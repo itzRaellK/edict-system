@@ -1,0 +1,37 @@
+# Next
+
+A aplicação reúne o trabalho dos colaboradores e o apoio de agentes de IA em desktop, web e mobile, com uma base compartilhada. O desenvolvimento começou pelo desktop. Harness e integrações, incluindo MCP onde fizer sentido, permitirão acessar as ferramentas e informações autorizadas para cada usuário. A [apresentação do projeto](../README.md) fica na raiz do repositório.
+
+## Descoberta do produto
+
+Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas abaixo ainda dependem da rotina, da infraestrutura e das prioridades do escritório.
+
+| Documento | Conteúdo |
+| --- | --- |
+| [Visão e possibilidades](application/00-visao-e-possibilidades.md) | Problema, capacidades possíveis e proposta de primeiro piloto |
+| [Arquitetura e tecnologias](application/01-arquitetura-e-tecnologias.md) | Desktop, serviço central, linguagens e opções de integração com IA |
+| [Plataformas e prioridade](platforms/readme.md) | Desktop primeiro, web e mobile futuros, com base compartilhada |
+| [Perguntas e decisões](application/02-perguntas-e-decisoes.md) | Informações que precisamos levantar e decisões em aberto |
+| [Esteira completa do escritório](flows/readme.md) | Mapa de atendimento, qualidade, setores, controladoria e financeiro |
+| [Base jurídica](knowledge/readme.md) | Fontes, vigência, jurisdição, atualização e orientação dos colaboradores |
+| [Eventos e automações](harness/eventos-e-automacoes.md) | Gatilhos de trabalho, execução de ferramentas e navegador desktop |
+| [Comercial externo e captação](application/03-comercial-externo-e-captacao.md) | Leads, clientes, origem comercial, documentos e possíveis demandas |
+| [Documentação do cliente e Drive](application/04-documentacao-do-cliente-e-drive.md) | Recebimento de arquivos, identificação e estrutura do Drive compartilhado |
+| [Comercial online e externo](application/05-comercial-online-e-integracao-com-externo.md) | Continuidade do atendimento, agendamentos e possibilidade de escuta no 3C |
+| [Transcrição e síntese das chamadas](application/06-transcricao-e-resumo-de-chamadas.md) | ElevenLabs, registro breve da conversa e feedback ao colaborador |
+| [Visita externa e contexto para análise](application/07-visita-externa-documentos-e-contexto.md) | Coleta, organização por unidade, transcrições e preparação de possíveis demandas |
+| [Supabase e SQLite](database/readme.md) | Dados centrais, segredos e conteúdo local |
+| [Arquivos e Backblaze B2](database/armazenamento-de-arquivos.md) | Separação entre arquivos e cadastros, regiões e relação com o Drive |
+| [Ramos e acessos](database/organizacao-e-acessos.md) | Organização configurável e contexto do colaborador |
+| [Exclusão e log textual](database/exclusao-e-log-de-movimentacoes.md) | Hard delete e histórico único, legível e independente de FKs |
+| [Harness do agente](harness/readme.md) | Contexto, execução de ferramentas, permissões e avaliação |
+| [Integrações e MCP](mcp/readme.md) | Quando usar MCP e como conectar sistemas |
+| [Skills por setor](skills/readme.md) | Procedimentos reutilizáveis e conhecimento aprovado |
+
+Os documentos distinguem requisitos confirmados, hipóteses e propostas. As referências técnicas ficam próximas dos assuntos que sustentam. Nas próximas conversas, atualizar o tópico correspondente e registrar decisões em [Perguntas e decisões](application/02-perguntas-e-decisoes.md).
+
+Conduzir a descoberta com um assunto de cada vez e perguntas apenas sobre o tópico em discussão, conforme preferência do usuário. A lista de pendências serve como registro interno, sem apresentar vários temas simultaneamente na conversa.
+
+Após a descoberta, em 27/11/2026 o usuário autorizou iniciar a aplicação desktop e escolheu Electron e TypeScript. O código e a documentação técnica estão em [next-desktop-app](../next-desktop-app/readme.md). O checkpoint atual inclui autenticação Supabase, interface própria, três temas por clique, esfera adaptada diretamente do Friday, efeitos sonoros, rascunhos SQLite por conta e o contrato inicial do harness. Os espelhos estruturais seguem pastas por schema e sete SQLs numerados, sem dados pessoais ou migrations permanentes.
+
+Web e mobile permanecem reservados em seus diretórios. Provedores reais, permissões corporativas, integrações MCP, arquivos Backblaze e automações da esteira continuam pendentes. A base atual não executa rotinas jurídicas ou financeiras nem gera respostas de IA para os usuários.

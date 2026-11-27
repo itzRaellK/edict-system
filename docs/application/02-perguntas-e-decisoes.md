@@ -1,0 +1,169 @@
+# Perguntas e decisões do projeto
+
+Registro atualizado em 27/11/2026. As respostas devem orientar o recorte do piloto e a escolha técnica. Discutir um tópico de cada vez, sem transformar esta lista em um questionário simultâneo para o usuário.
+
+O usuário autorizou iniciar o desktop pela interface de login e escolheu Electron com TypeScript. A base implementada utiliza React para a interface e Supabase Auth para autenticação. A tríade permanece Supabase, SQLite local e Backblaze B2, com desktop primeiro e web e mobile posteriores. A esteira, os agentes, o esquema físico e as demais integrações continuam em documentação e detalhamento.
+
+## Perguntas prioritárias
+
+1. Como detalhar, um tópico de cada vez, fila presencial, critérios documentais e encaminhamentos da esteira? O mapa geral já foi informado. O primeiro incremento técnico é o login do desktop em Electron e TypeScript; o primeiro fluxo operacional ainda será recortado.
+2. Quais três tarefas consomem mais tempo? Como são realizadas hoje e qual resultado seria útil?
+3. Como organizar os documentos hoje enviados ao Google Drive e quais sistemas participam da captação e do atendimento? O Asaas foi citado na etapa posterior de recebimento.
+4. Quantos colaboradores usarão o app, com que simultaneidade e em quais sistemas operacionais? Qual o hardware mais modesto?
+5. Como os colaboradores se autenticam hoje? Quais informações podem ser compartilhadas entre setores e unidades?
+6. O assistente começará respondendo e preparando rascunhos ou também executará ações? Quais ações?
+7. Que informações podem ser enviadas ao provedor de IA? Existem exigências contratuais, de hospedagem ou retenção?
+8. Quem aprova os procedimentos e mantém o conhecimento de cada área atualizado?
+9. É necessário funcionar sem internet? Quais funções precisam permanecer disponíveis?
+10. Qual o orçamento para infraestrutura e IA, e quem manterá o aplicativo?
+
+## Decisões em aberto
+
+| Tema | Hipótese ou proposta atual | Evidência necessária para decidir |
+| --- | --- | --- |
+| Primeiro caso de uso | Comercial externo: captação, leads, clientes, documentos e possíveis demandas | Conversão comercial e regras concretas do fluxo |
+| Esteira completa | Atendimento, qualidade, setores, requerimentos, reanálise, controladoria e financeiro ligados por contexto compartilhado | Critérios de passagem, responsáveis e variações por demanda |
+| Fila presencial | Atendimento geral e financeiro participam da fila; dúvidas, orientações, ligações, coleta e indicações | Unidades, prioridades, transferências e encerramento |
+| Qualidade documental | Conferir faltantes, legibilidade, titularidade, documentos de menor e vínculos relacionados | Checklists por etapa, revisão e tratamento de ambiguidades |
+| Fluxos dos ramos | Previdenciário com requerimentos e resultado administrativo; consumidor e trabalhista com análise, reanálise e distribuição | Rotas concretas, eventos judiciais e responsabilidades |
+| Controladoria | Comunicações administrativas previdenciárias e intimações diárias, montagem, adequação de arquivos e distribuição | Caixas, canais, prazos, portais e regras vigentes de envio |
+| Financeiro | Atendimento presencial, recebimentos, honorários, parcelas e avisos a inadimplentes por WhatsApp | Contratos, conciliação Asaas, mensagens e canal de envio |
+| Conhecimento jurídico | Base consolidada de leis, entendimentos, jurisdições e procedimentos com fontes | Acervo, versão, atualização, responsáveis e aplicabilidade |
+| Gatilhos e automações | Eventos criando tarefas de IA e ferramentas, incluindo Chromium no desktop | Regras de execução, confirmações, repetição, cancelamento e evidências |
+| Cadastro comercial | Tabelas separadas de leads e clientes, conforme proposta do usuário; referência opcional `leads.cliente_id` como desenho técnico proposto | Campos por etapa, recapturas, múltiplas demandas e consistência da conversão |
+| Recorte inicial do lead | Nome, CPF, telefone, FK do guia, FK do tipo de captação e campos de identificação, autoria e datas | Nomes e tipos físicos, validação e cadastros relacionados; conversão adiada |
+| Exclusão e histórico | Hard delete, triggers e log único com uma linha por movimentação, texto legível e referências sem FK | Cobertura das tabelas, identificação do autor, conteúdo textual, dependências e retenção |
+| Documentação do cliente | Arquivos identificados e nomeados enviados ao Drive compartilhado | Hierarquia e padrão de nomes já usados pelo escritório |
+| Visita do externo | Coleta de documentos, fotos, contratos, áudios e vídeos, com envio pelo aplicativo | Dispositivo em campo, conexão, preparação contratual e conferência do material |
+| Organização automática | Identificar material, nomear e enviar à pasta do cliente na unidade; criar pasta se necessário | Configuração dos destinos, nomenclatura existente, ambiguidade e confirmação dos envios |
+| Contexto para análise | Cadastro, documentos e relatos transcritos reunidos com fontes; possíveis demandas para avaliação | Representação do contexto, critérios aprovados, pendências e validação pelo responsável |
+| Comercial online e externo | Histórico e encaminhamento com continuidade entre as equipes, como proposta | Agendamento, retorno da visita e responsáveis por cada etapa |
+| Escuta no 3C | Intenção de acompanhar chamadas e documentar sobre o lead ou cliente, sem atuação de voz pelo agente | Produto e versão, áudio ao vivo ou gravação posterior, permissões e forma de acesso |
+| Transcrição | ElevenLabs, conforme preferência do usuário, com separação dos participantes | Modalidade, modelo de transcrição, acesso ao áudio e associação dos falantes ao cadastro |
+| Síntese ao final | Dois textos curtos e organizados: registro da conversa e feedback com pontos fortes e melhorias | Modelo de análise, critérios aprovados, revisão, acesso e armazenamento |
+| Apoio ao atendimento | Base de conhecimento sobre demandas e etapas para ajudar o colaborador a responder | Conteúdo aprovado, fontes e momentos de intervenção |
+| Conversão em cliente | Enriquecimento das informações pessoais, recebimento de documentos e assinatura dos contratos; documentos podem estar incompletos | Requisitos mínimos de cada condição e acionamento da conversão |
+| Agentes especializados | Intenção do usuário de integrar agentes responsáveis por partes da esteira | Divisão de responsabilidades, execução e coordenação |
+| Plataformas e prioridade | Desktop primeiro; web e mobile posteriores, sobre base unificada | Recorte inicial do desktop e critérios para iniciar cada frente futura |
+| Distribuição | Base central comum e recursos específicos por plataforma | Rede, infraestrutura, sincronização e requisitos offline |
+| Armazenamento local | SQLite para conversas, textos, anotações e outros dados locais | Delimitação, backup, sincronização e proteção |
+| Dados compartilhados | Supabase, integrante da tríade definida pelo usuário | Modelagem, acesso e operação |
+| Arquivos da nova arquitetura | Backblaze B2 escolhido; usuário informou já possuir chaves do bucket | Configuração e região efetivas, desempenho, custos e papel futuro do Drive |
+| Automação de tribunais | Capacidade prevista no desktop com navegador Chromium e Selenium | Portais, operações, autenticação, distribuição e compatibilidade |
+| Segredos de integrações | Supabase Vault, conforme proposta do usuário | Escopo das credenciais e execução autorizada no servidor |
+| Ramos de atuação | Classificação dos tipos de processos, com cadastro configurável; inicialmente previdenciário, consumidor e trabalhista | Conteúdo específico de cada ramo e associação opcional com setores jurídicos |
+| Contexto do colaborador | Dados pessoais e um setor principal para vínculo cadastral; permissões separadas definem visualização e ações | Vínculos de unidade e catálogo de recursos e operações |
+| Integração de IA | Comparar API e runtime pronto | Qualidade, custo e controle na mesma tarefa |
+| Modelo e provedor | Sem escolha | Avaliação com exemplos do escritório |
+| Integrações | Começar pela fonte prioritária | API disponível, autenticação e permissões |
+| MCP | Usar onde houver benefício de interoperabilidade | Conector existente ou necessidade de reutilização |
+
+## Histórico de decisões confirmadas
+
+Em 26/11/2026, o usuário definiu a intenção de criar um assistente desktop para múltiplos setores e unidades, usar modelos existentes e priorizar desempenho. Solicitou iniciar a documentação e explorar as opções antes da implementação.
+
+O usuário informou que o escritório atua principalmente em previdenciário, consumidor e trabalhista e estabeleceu que o produto deve permitir expandir e remover ramos com facilidade. Propôs Supabase para dados centrais e Vault para informações de acesso e tokens, além de SQLite local para conversas, textos e anotações. A distribuição exata dos dados permanece em definição.
+
+Setores e unidades serão cadastrados no Supabase, com o contexto do perfil autenticado fornecido ao agente. O colaborador mantém um setor principal; acessos para cobertura e auxílio são permissões adicionais. A representação dos vínculos de unidade e das concessões ainda será detalhada. Stack desktop, provedor de IA, hospedagem da execução, funções do piloto e orçamento permanecem em aberto.
+
+O usuário pediu conversas separadas por tópico, sem várias perguntas sobre temas diferentes na mesma resposta.
+
+O usuário esclareceu que ramos são os tipos de processos e setores são divisões organizacionais distintas. Citou consumidor administrativo e judicial, previdenciário administrativo e judicial, trabalhista com a mesma divisão, financeiro, atendimento, TI, comercial externo, comercial online e frota, entre outros. O colaborador terá dados pessoais e setor no banco; ramo não deve ser tratado como sinônimo de setor nem como vínculo pessoal obrigatório.
+
+O usuário definiu que o colaborador normalmente pertence a um único setor e mantém esse setor ao cobrir ou auxiliar outra pessoa. A atuação em outro setor deve ser viabilizada por uma permissão de acesso, sem criar uma nova lotação.
+
+O setor tem finalidade cadastral e de contexto organizacional. As permissões determinam o que o colaborador pode ver e fazer. Apenas Admin e TI podem administrar essas concessões; responsáveis comuns de setores não recebem essa atribuição. O usuário aprovou concessões revogáveis e com prazo opcional. Sem prazo, permanecem até revogação; com prazo, deixam de autorizar no vencimento. A identificação técnica dos responsáveis e o catálogo de permissões ainda serão modelados.
+
+Ao fechar uma decisão, registrar data, escolha, motivo e condição que justificaria revê-la. Atualizar também os documentos afetados para manter uma proposta coerente.
+
+## Descoberta do comercial externo
+
+O usuário descreveu a esteira completa, da prospecção ao recebimento, e propôs iniciar pela prospecção e atendimento, detalhando o comercial externo. Esse setor viaja para regiões com guias, preenche formulários, coleta documentos e contratos, tira fotos e costuma enviar os arquivos digitalizados ao Google Drive ao retornar ao escritório.
+
+No contexto mais amplo, o usuário mencionou nome, CPF, telefone, endereço, cidade ou região e guia, com origem comercial identificando a pessoa que captou. Para o recorte inicial, pediu limitar o lead a nome, CPF, telefone, FK do guia e FK do tipo de captação, além dos campos de identificação, autoria e datas. Os demais dados ficam como contexto para detalhamento posterior. O lead normalmente já tem uma possível demanda de um ramo, com tipos de ação dentro de cada ramo. O cadastro do cliente deverá ser mais rico, incluindo endereço completo com CEP e preservação da origem.
+
+O usuário definiu que o lead vira cliente com o enriquecimento das informações pessoais, o recebimento de documentos e a assinatura dos contratos. Não é necessário ter toda a documentação recebida nesse momento. Os requisitos mínimos e o acionamento da conversão ainda serão detalhados.
+
+O usuário propôs tabelas efetivamente separadas de leads e clientes, vinculadas por chave estrangeira, considerando que muitos leads podem nunca converter. Essa passa a ser a direção atual da modelagem. O desenho técnico sugerido usa `leads.cliente_id` opcional apontando para `clientes.id`, preservando o lead na conversão. A direção da chave, o tratamento de recapturas e as regras de consistência continuam como proposta, sem esquema físico fechado. Demandas, documentos e contratos podem ter registros relacionados próprios.
+
+O usuário deseja agentes especializados por partes do ecossistema e integrados no apoio ao fluxo completo. Sua divisão técnica ainda não foi definida. Detalhes e propostas de modelagem ficam em [Comercial externo e captação](03-comercial-externo-e-captacao.md).
+
+O usuário propôs hard delete como padrão e uma tabela única de logs alimentada por triggers. Pediu uma linha por movimentação, com descrição textual de quem fez, o que fez e o que foi apagado, sem FKs nem JSON, JSONB ou BLOB. Identificadores podem aparecer como texto. Campos e funcionamento estão documentados como possibilidades, sem implementação.
+
+O usuário descreveu a documentação do cliente: documentos, contratos, fotos, DOCX, PDF e outros arquivos são identificados, nomeados com dados como nome e CPF e enviados a um Drive compartilhado do Google, que possui estrutura interna própria a conhecer. Ver [documentação do cliente e Drive](04-documentacao-do-cliente-e-drive.md).
+
+## Descoberta do comercial online
+
+O usuário informou que o comercial online costuma contatar a pessoa por chamada no 3C e pode agendar atendimento presencial para o externo visitar e fechar. Pediu explorar a integração entre as equipes, escuta das chamadas para documentar sobre a pessoa e apoio da IA com conhecimento sobre processos e etapas para melhorar as respostas dos colaboradores.
+
+O produto exato chamado 3C não foi confirmado. A disponibilidade pública de APIs e eventos do 3C Plus foi identificada como referência condicional, sem comprovar acesso ao áudio ou capacidades da conta do escritório. Não há decisão de integração, criação de campos ou implementação. Ver [comercial online e integração com o externo](05-comercial-online-e-integracao-com-externo.md).
+
+O usuário especificou ElevenLabs para transcrever a conversa e pediu identificação dos participantes e comportamentos observáveis. Ao final, deseja condensação objetiva em duas frentes: documentação clara do atendimento e feedback para o colaborador, destacando pontos fortes e melhorias. Pediu texto organizado, direto e sem excesso de extensão. O formato e as possibilidades estão em [transcrição e síntese das chamadas](06-transcricao-e-resumo-de-chamadas.md). Transcrição ao vivo ou posterior, modelo de análise e regras de publicação permanecem em exploração.
+
+## Visita externa e preparação para análise
+
+Em 27/11/2026, o usuário descreveu o externo indo ao endereço, registrando o atendimento, fotografando, preparando contratos e recebendo documentos. Áudios e vídeos também podem ser coletados. O material é enviado à pasta do cliente para análise, e a nomenclatura dos documentos é parte essencial da organização.
+
+O usuário deseja automação a partir das fotos ou do envio pelo aplicativo: identificar o material, organizar nomes, localizar ou criar a pasta conforme a unidade, enviar os arquivos e anexar pontos de interesse dos áudios em texto. O conjunto deve formar um contexto unificado com informações pessoais, renda e dificuldades relatadas, apoiando a identificação de possíveis tipos de demandas para avaliação.
+
+As APIs do Drive documentam criação de pastas, uploads e suporte a Drives compartilhados; a configuração e as regras do escritório ainda precisam ser detalhadas. O formato do contexto e os critérios da análise não estão fechados. Ver [visita externa e contexto](07-visita-externa-documentos-e-contexto.md).
+
+## Avaliação de armazenamento dos arquivos
+
+Em 27/11/2026, o usuário propôs Backblaze para os arquivos da nova arquitetura e perguntou sobre disponibilidade no Brasil. O produto em avaliação é B2 Cloud Storage. A documentação regional consultada lista US East, US West, EU Central e Canada East, sem localização no Brasil ou na América do Sul. Uso a partir do Brasil e localização física dos arquivos são questões distintas.
+
+O usuário posteriormente confirmou a tríade Backblaze B2 para arquivos, Supabase para dados centrais e SQLite local e informou já possuir chaves para o bucket. A configuração, a região e a validade dos acessos não foram verificadas. Não houve integração ou migração executada nesta fase. O papel futuro do Drive continua em aberto. Fontes e detalhes em [armazenamento de arquivos](../database/armazenamento-de-arquivos.md).
+
+## Plataformas e sequência de desenvolvimento
+
+Em 27/11/2026, o usuário definiu a intenção de atender desktop, web e mobile com base unificada, mas capacidades próprias. Desktop terá recursos locais para navegação em tribunais com Chromium e automações Selenium. Web atenderá informações e funções pertinentes ao próprio aplicativo. Mobile deverá ser usado principalmente pelo comercial externo, incluindo fotos, áudios e coleta em campo.
+
+O usuário pediu pastas próprias para trabalhar cada frente e estabeleceu a prioridade no desktop, sem desenvolver tudo ao mesmo tempo. A documentação fica em [platforms](../platforms/readme.md). O código tem pastas próprias na raiz: `next-desktop-app`, `next-web-app` e `next-mobile-app`. Apenas o desktop tem projeto executável nesta etapa. O mecanismo de persistência local web e quais dados serão sincronizados ainda serão detalhados.
+
+## Stack e início do desktop
+
+Em 27/11/2026, o usuário decidiu utilizar Electron com TypeScript e deixar Rust para uma eventual avaliação futura. A escolha permite começar com tecnologias web conhecidas e manter Chromium na aplicação. React foi adotado para a interface. A primeira implementação é o login com Supabase Auth, com autenticação no processo principal, ponte restrita e sessão apenas em memória. Ver [projeto desktop](../../next-desktop-app/readme.md).
+
+A escolha pode ser revista se medições em máquinas representativas apontarem limitações materiais de memória, inicialização ou distribuição. Não há adoção de Rust, Tauri ou Selenium nesta implementação inicial. A base SQLite para rascunhos e os contratos do harness começaram a ser implementados; arquivos Backblaze, perfil, permissões e integração real dos provedores continuam como incrementos posteriores.
+
+## Espelhos de bancos e harness independente do provedor
+
+Em 27/11/2026, o usuário confirmou que os espelhos em `docs/database` devem conter somente a estrutura de SQLite e Supabase, sem dados dos usuários. Determinou que migrations não sejam mantidas: alterações autorizadas serão aplicadas em memória ou por arquivos temporários removidos e, em seguida, os dumps completos da estrutura real serão atualizados. O fluxo foi transformado na [skill next-database-mirrors](../database/skill/next-database-mirrors/SKILL.md).
+
+Foram criados o banco local inicial de rascunhos, seus logs textuais e o respectivo espelho. No Supabase, somente o schema `public` foi observado e exportado; schemas gerenciados ficaram fora do escopo e nenhuma tabela central foi alterada. Espelhos de estrutura não significam replicação automática de dados entre os bancos.
+
+O usuário também definiu que o harness deve aceitar tanto OpenAI quanto Claude por meio de um contrato comum. Os contratos e o ciclo inicial foram implementados com testes; provedores reais, ferramentas operacionais e o carregamento de permissões do escritório ainda não foram conectados.
+
+## Identidade e checkpoint desktop
+
+O nome do produto é Next. Dark Gray é o tema padrão; Dark Blue e Light também estão disponíveis. O usuário definiu troca direta por clique, com ícone de paleta e transição curva de cor pela janela, sem menu de seleção. O desenho neural deve reutilizar a base do próprio usuário no Friday: 1.400 nós Fibonacci com fios elásticos em Canvas 2D. O experimento com membrana WebGL foi substituído por essa base.
+
+O checkpoint inclui login Supabase, janela sem moldura padrão, formulário compacto, efeitos sonoros com teste, rascunhos locais por conta, logs textuais e contratos do harness. O README da raiz apresenta o projeto para o GitHub, sem instruções de execução. A documentação técnica continua nos diretórios de cada plataforma e em `docs`.
+
+## Mapeamento da esteira completa
+
+Em 27/11/2026, o usuário detalhou a fila de atendimento presencial, que também atende o financeiro. A equipe esclarece dúvidas, orienta, faz ligações, recebe e digitaliza documentos e contratos e capta indicações ao final. O material passa por conferência de ausência, qualidade, titularidade e situações como documentação de menores, antes e durante as análises especializadas.
+
+No previdenciário, informou análise, requerimentos, resultados e, quando negativo, reanálise mais profunda, complementação e avaliação da via judicial. Consumidor e trabalhista passam por análise, reanálise e distribuição. Audiências, acórdãos e sentenças foram citados como acontecimentos do acompanhamento, sem estabelecer uma ordem única para todos os casos.
+
+A controladoria acompanha diariamente e-mails administrativos previdenciários e intimações e participa da montagem e distribuição. O usuário destacou conferência e compactação dos arquivos para os tribunais. O desenho propõe regras por destino, preservação do original e confirmação do resultado efetivo do envio.
+
+Após resultado favorável e recebimento, o financeiro acompanha honorários, boletos parcelados e inadimplentes, com avisos por WhatsApp. Resultado, recebimento pelo cliente e baixa de honorários permanecem distintos na proposta de acompanhamento.
+
+O usuário reforçou a importância de automatizar elementos Chromium no desktop com gatilhos e IA e manter uma base jurídica consolidada e atualizada. Cada etapa deve alimentar o contexto global do cliente e o contexto específico da demanda ou processo. Ver [mapa da esteira](../flows/readme.md), [base jurídica](../knowledge/readme.md) e [eventos e automações](../harness/eventos-e-automacoes.md). Nenhuma rotina ou integração foi ativada.
+
+## Gestão de acesso e solicitação de atualização de senha
+
+Em 27/11/2026, o usuário definiu que o formulário de acesso deve oferecer uma requisição de redefinição de senha, atendida pelos responsáveis pela gestão de usuários, sem recuperação autônoma. O nome confirmado para a ação é “Solicitar redefinição de senha”. No front atual, ela abre um aviso para contatar esses responsáveis; o formulário de requisição e seu envio permanecem apenas documentados.
+
+O usuário propôs o seguinte fluxo futuro, registrado apenas como ideia:
+
+1. O colaborador informa seu e-mail na opção “Solicitar redefinição de senha”.
+2. A aplicação registra uma solicitação no banco e cria uma notificação para os responsáveis autorizados no painel administrativo. Apenas quem tem acesso autorizado ao painel pode consultar e tratar essa notificação; ela não é distribuída aos demais colaboradores.
+3. Um responsável confere a solicitação e gera uma nova senha no painel. A solicitação por si só não altera a senha nem concede acesso.
+4. O responsável envia a nova senha ao usuário por um canal ainda a definir.
+5. O usuário entra com essa credencial temporária e troca a senha após o acesso. Como proposta para detalhamento, exigir essa troca antes de liberar o uso normal do ambiente.
+
+O detalhamento deverá definir identificação e conferência do solicitante, permissões administrativas de consulta e atendimento, estados da solicitação, prevenção de duplicidades e abuso, canal de entrega e validade da senha temporária. A notificação e os logs não devem conter senhas. A futura mensagem de confirmação ao solicitante deve evitar expor a existência de uma conta para um e-mail informado.
+
+Nenhuma tabela, notificação, geração ou envio de senha foi implementado. Este incremento altera somente os textos e a orientação do formulário existente. A implementação futura deve ser compartilhada pelas plataformas, com as verificações de autorização e de troca obrigatória no serviço responsável pelo acesso.

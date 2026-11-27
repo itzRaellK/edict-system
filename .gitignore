@@ -1,0 +1,17 @@
+node_modules/
+.cache/
+.generated/
+dist/
+dist-electron/
+test-results/
+playwright-report/
+.env
+.env.*
+!.env.example
+*.log
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+*.db-wal
+*.db-shm

@@ -1,0 +1,67 @@
+# Dados locais e conhecimento compartilhado
+
+## Regra de alterações e espelhos
+
+Em 27/11/2026, o usuário definiu espelhos atualizados da **estrutura**, sem dados de usuários, para cada banco. SQLite e Supabase têm pastas próprias: [sqlite](sqlite/readme.md) e [supabase](supabase/readme.md). Isso não significa manter registros idênticos nos dois bancos.
+
+Não guardar migrations no repositório. Alterações autorizadas são aplicadas em memória ou por arquivos temporários removidos após a execução; em seguida, a estrutura real é exportada novamente. Os únicos SQL permanentes desse fluxo são snapshots completos do estado observado. O procedimento está na [skill next-database-mirrors](skill/next-database-mirrors/SKILL.md).
+
+O padrão confirmado é pasta por schema, com `01_<schema>_tables.sql`, `02_<schema>_views.sql`, `03_<schema>_functions.sql`, `04_<schema>_triggers.sql`, `05_<schema>_rls.sql`, `06_<schema>_grants.sql` e `07_<schema>_reference_data.sql`. O escopo inicial é SQLite `main` e Supabase `public`. O último arquivo não recebe registros enquanto a exportação for somente estrutural.
+
+Direção proposta pelo usuário em 26/11/2026: Supabase para dados centrais e Vault para informações de acesso e tokens de sistemas; SQLite no desktop para conversas, textos, anotações e outros dados locais. A divisão exata será refinada durante a descoberta.
+
+Em 27/11/2026, o usuário definiu a tríade Supabase, SQLite local e Backblaze B2, com o conteúdo dos arquivos no B2 e cadastros e referências no Supabase. Desktop, web e mobile terão base comum, com o desktop desenvolvido primeiro. A persistência local será adaptada por plataforma; o mecanismo web permanece em aberto. Ver [armazenamento de arquivos](armazenamento-de-arquivos.md) e [base compartilhada](../platforms/shared/readme.md). A substituição ou coexistência com o Drive não está definida.
+
+## Papel do SQLite
+
+SQLite é apropriado para armazenamento embarcado e cache local, sem exigir um servidor de banco na máquina do colaborador. Para acesso direto simultâneo de várias máquinas a um arquivo em rede, a documentação recomenda um banco cliente e servidor. Ver [usos apropriados do SQLite](https://sqlite.org/whentouse.html).
+
+| Dados | Local proposto | Observação |
+| --- | --- | --- |
+| Preferências da interface | SQLite local | Separar por usuário |
+| Rascunhos | SQLite local | Definir recuperação e retenção |
+| Conversas, textos e anotações | SQLite local | Definir backup, sincronização e acesso em outra máquina |
+| Documentos corporativos | Fonte original e índice central | Evitar cópia integral em cada desktop |
+| Dados pessoais dos colaboradores, setores, unidades e vínculos | Supabase | Manter um setor principal por colaborador e fornecer ao agente apenas o contexto necessário |
+| Ramos de atuação | Supabase, como proposta de modelagem | Classificar tipos de processos em cadastro distinto dos setores; permitir atualização sem fixar a lista no código |
+| Leads, clientes, origem comercial e demandas | Supabase, como direção de modelagem | Leads e clientes em tabelas separadas, com chave estrangeira após conversão; histórico e referências preservados |
+| Tipos de ação | Supabase, como proposta de modelagem | Catálogo configurável associado aos ramos e usado na classificação das demandas |
+| Referências dos documentos de captação | Supabase, como proposta | Arquivos hoje enviados ao Google Drive; destino futuro e integração ainda em discussão |
+| Conteúdo dos arquivos | Backblaze B2, conforme escolha do usuário | Fotos, documentos, contratos, áudios e vídeos; configuração regional e integração ainda não verificadas |
+| Permissões | Supabase e serviços responsáveis pelas operações | Determinam visualização e ações; gestão exclusiva de Admin e TI, revogação e prazo opcional; setor cadastral não concede acesso |
+| Log de movimentações | Supabase, como proposta | Tabela única com descrições textuais, autor e dados relevantes; sem FKs, JSON, JSONB ou BLOB |
+| Segredos de integrações | Supabase Vault | Recuperar apenas no componente autorizado que executa a integração |
+
+Não é necessário manter os mesmos dados nos dois bancos. A proposta é separar suas responsabilidades; qualquer sincronização precisa de regras próprias. Armazenar uma conversa somente no computador não garante recuperação após perda da máquina nem acesso em outro dispositivo.
+
+O primeiro domínio comercial está descrito em [Comercial externo e captação](../application/03-comercial-externo-e-captacao.md). Esse cadastro central continua conceitual. A primeira estrutura local implementada atende somente ao rascunho do assistente, descrito em [sqlite](sqlite/readme.md).
+
+A operação completa acrescenta fila presencial, atendimentos financeiros, conferência documental, análises, requerimentos, comunicações, distribuição, eventos judiciais, recebimentos e parcelas. São conceitos para futura modelagem, mantendo [contexto e encaminhamentos](../flows/contexto-e-encaminhamentos.md) por cliente, demanda, processo e etapa. Isso não amplia a tabela mínima de leads nem fixa novas tabelas nesta fase.
+
+O recorte inicial do lead contém nome, CPF, telefone, FK do guia, FK do tipo de captação e campos de identificação, autoria e datas. Outros campos e relacionamentos estão adiados. O usuário propôs hard delete e triggers para uma tabela única de log textual, preservando referências como texto e conteúdo legível após a exclusão. Ver [exclusão e log de movimentações](exclusao-e-log-de-movimentacoes.md). O esquema e os triggers desse domínio comercial ainda não foram implementados no Supabase; o log do rascunho local já segue a estrutura textual.
+
+O destino atual dos documentos é um Drive compartilhado do Google, com identificação por cliente e estrutura própria a conhecer. Ver [documentação do cliente e Drive](../application/04-documentacao-do-cliente-e-drive.md).
+
+## Vault e acesso aos dados centrais
+
+O [Supabase Vault](https://supabase.com/docs/guides/database/vault) armazena segredos criptografados e os disponibiliza descriptografados por uma view para acessos autorizados. Na arquitetura proposta, o componente de servidor executa a integração usando o segredo e devolve o resultado necessário. Tokens não devem entrar no contexto do modelo, no histórico ou em logs.
+
+Separar o cadastro da integração do segredo, com referência ao identificador no Vault e escopo da credencial: pessoal, da unidade ou do escritório, conforme cada sistema. Expiração, renovação e revogação dependerão da integração; armazenar o token não implementa esses fluxos automaticamente.
+
+Perfis e vínculos fornecem contexto ao agente. As consultas devem aplicar autorização efetiva, por exemplo com [Row Level Security do Supabase](https://supabase.com/docs/guides/database/postgres/row-level-security). Credenciais privilegiadas de servidor não entram no desktop; chamadas que as utilizem precisam validar explicitamente o escopo do usuário. Ver [organização e acessos](organizacao-e-acessos.md).
+
+## Como consultar o conhecimento
+
+Proposta de recuperação de contexto, também chamada RAG: localizar trechos relevantes de fontes autorizadas e entregá-los ao modelo junto da pergunta. Isso dispensa treinar o modelo para cada alteração de procedimento, mas a qualidade depende da busca e da atualização das fontes.
+
+Manter identificação da fonte, versão, responsável, datas de vigência e regras de acesso. A autorização deve ser aplicada antes que trechos entrem no contexto. A resposta deve permitir abrir a fonte correspondente.
+
+Busca textual é um começo possível. A extensão [SQLite FTS5](https://sqlite.org/fts5.html) oferece busca por texto completo; não é uma busca semântica por embeddings. Avaliar busca semântica ou híbrida com perguntas reais antes de adicionar um banco vetorial separado.
+
+## Atualização e limites do cache
+
+Definir quais dados podem ser copiados, por quanto tempo, com qual limite de tamanho e proteção. Isolar os dados locais por conta, impedir acesso da sessão seguinte e invalidar cache quando a fonte ou a permissão mudar. A política de preservação e remoção de conversas e anotações locais ainda será definida.
+
+A revogação não chega imediatamente a um computador desconectado. Se o conteúdo exigir autorização atual, manter a consulta online; o modo offline deve se limitar aos dados permitidos pela política acordada.
+
+Prever evolução compatível do esquema, backup dos dados que não podem ser reconstruídos e recuperação do cache, respeitando a regra de não guardar migrations. A atualização de bancos já distribuídos precisa de desenho próprio; um snapshot não resolve essa atualização automaticamente. Evitar sincronização geral de bancos no início: preferir caches que possam ser refeitos e comandos explícitos enviados ao servidor.

@@ -1,0 +1,34 @@
+{
+  "name": "@next/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist-electron/electron/main.cjs",
+  "scripts": {
+    "db:snapshot": "node scripts/database/snapshot.mjs",
+    "setup:electron": "node scripts/setup-electron.mjs",
+    "config": "node scripts/write-public-config.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
+    "build": "npm run config && npm run typecheck && vite build && tsc -p tsconfig.electron.json && node scripts/check-build.mjs",
+    "dev": "npm run config && tsc -p tsconfig.electron.json && node scripts/dev.mjs",
+    "start": "node scripts/start.mjs",
+    "test:core": "node --test tests/core/database.test.mjs tests/core/harness.test.mjs tests/core/snapshot.test.mjs",
+    "test": "npm run build && npm run test:core && playwright test"
+  },
+  "engines": { "node": ">=24.0.0" },
+  "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "electron": "45.5.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

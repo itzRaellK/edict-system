@@ -1,0 +1,37 @@
+# Skills e procedimentos por setor
+
+Uma skill é um conjunto reutilizável de orientações e recursos para uma tarefa, como preparar um relatório ou conferir dados de um cadastro. No produto proposto, pode combinar instruções, exemplos, modelos de documento e referências oficiais.
+
+## Divisão das responsabilidades
+
+| Componente | Papel |
+| --- | --- |
+| Skill | Explicar como executar uma tarefa do domínio |
+| Ferramenta | Consultar ou alterar um recurso de forma estruturada |
+| MCP | Padronizar a conexão com ferramentas e recursos |
+| Harness | Coordenar contexto e execução |
+| Modelo | Interpretar a solicitação e produzir respostas ou chamadas |
+| Serviço de autorização | Determinar quais recursos e operações são permitidos |
+
+Essas são as convenções propostas para o projeto. Precisaremos verificar os formatos suportados pelo runtime escolhido. Uma skill pode orientar o uso de ferramentas, mas não pode ampliar as permissões do colaborador.
+
+## Conteúdo proposto para cada procedimento
+
+- Objetivo, condições de uso e resultado esperado.
+- Setor e unidades em que se aplica.
+- Dados necessários e perguntas que o assistente deve fazer quando faltarem informações.
+- Etapas, ferramentas permitidas e situações que exigem revisão humana.
+- Exemplos aprovados e referências às fontes oficiais.
+- Responsável, versão, vigência e data de revisão.
+
+## Publicação e atualização
+
+Uma sugestão nasce como rascunho, passa pelo responsável do processo e recebe uma versão antes de ser publicada. Correções devem atualizar a fonte e os índices afetados, preservando histórico suficiente para entender qual orientação foi usada.
+
+Começar com poucas skills ligadas ao piloto. A divisão por setor deve refletir diferenças reais de procedimento, evitando duplicar regras que valem para toda a empresa.
+
+## Procedimentos ligados à esteira
+
+O usuário descreveu possibilidades de auxílio e treinamento dos colaboradores em atendimento, conferência documental, análise, requerimentos, reanálise, controladoria e financeiro. Esses procedimentos podem ser organizados por etapa e tipo de demanda, reutilizando o conhecimento comum e as diferenças de cada ramo.
+
+A [base jurídica](../knowledge/readme.md) preserva as fontes externas e suas versões. Uma skill pode orientar como consultar e usar esse material em uma tarefa, sem copiar uma orientação desatualizada para vários setores. Ver [esteira completa](../flows/readme.md) para os escopos operacionais já informados.

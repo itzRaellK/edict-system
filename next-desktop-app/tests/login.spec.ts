@@ -1,0 +1,305 @@
+import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { mkdir } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+
+const appDirectory = resolve(fileURLToPath(new URL('../', import.meta.url)));
+let server: Server;
+let endpoint: string;
+let electronApp: ElectronApplication;
+let closed = false;
+let page: Page;
+let requests: { email?: string; password?: string }[];
+let responseMode: 'success' | 'invalid' | 'unavailable';
+let responseDelay = 0;
+
+test.beforeAll(async () => {
+  server = createServer(async (request, response) => {
+    response.setHeader('Content-Type', 'application/json');
+    if (request.url?.startsWith('/auth/v1/token')) {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      requests.push(JSON.parse(body));
+      if (responseDelay) await new Promise(resolve => setTimeout(resolve, responseDelay));
+      if (responseMode === 'invalid') {
+        response.writeHead(400).end(JSON.stringify({ code: 'invalid_credentials', msg: 'Invalid login credentials' }));
+      } else if (responseMode === 'unavailable') {
+        response.destroy();
+      } else {
+        const payload = Buffer.from(JSON.stringify({ sub: 'test-account', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+        response.end(JSON.stringify({
+          access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.signature`, refresh_token: 'test-refresh-token',
+          token_type: 'bearer', expires_in: 3600,
+          user: { id: 'test-account', email: 'colaborador@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
+        }));
+      }
+    } else if (request.url?.startsWith('/auth/v1/logout')) response.writeHead(204).end();
+    else response.writeHead(404).end('{}');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+test.beforeEach(async ({}, testInfo) => {
+  closed = false;
+  requests = [];
+  responseMode = 'success';
+  responseDelay = 0;
+  const environment: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== 'ELECTRON_RUN_AS_NODE') environment[name] = value;
+  electronApp = await _electron.launch({
+    args: [appDirectory],
+    env: {
+      ...environment,
+      SUPABASE_URL: endpoint,
+      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_test',
+      NEXT_START_HIDDEN: '1',
+      NEXT_USER_DATA_DIR: join(appDirectory, '.cache/test-profiles', `test-${process.pid}-${testInfo.testId.replace(/[^a-zA-Z0-9]/g, '').slice(-30)}`),
+    },
+  });
+  page = await electronApp.firstWindow();
+  // Exercise real audio synthesis without playing test sounds in the office.
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+});
+
+test.afterEach(async () => { if (!closed) await electronApp?.close(); });
+test.afterAll(async () => { await new Promise<void>((resolve) => server.close(() => resolve())); });
+
+test('valida os campos, permite conferir a senha e exibe ajuda acessível', async () => {
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByText('Informe um e-mail válido.')).toBeVisible();
+  await expect(page.getByLabel('E-mail corporativo')).toBeFocused();
+  expect(requests).toHaveLength(0);
+  await page.getByLabel('Senha', { exact: true }).fill('minha senha de teste');
+  await page.getByRole('button', { name: 'Mostrar senha' }).click();
+  await expect(page.getByLabel('Senha', { exact: true })).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Ocultar senha' }).click();
+  await expect(page.getByLabel('Senha', { exact: true })).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Solicitar redefinição de senha' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+});
+
+test('autentica pelo processo principal e encerra a sessão sem expor tokens à interface', async () => {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha apenas para o teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Conta conectada' })).toBeVisible();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'success');
+  await expect(page.getByText('colaborador@example.com', { exact: true })).toBeVisible();
+  expect(requests).toHaveLength(1);
+  const account = await page.evaluate(() => window.next!.auth.getAccount());
+  expect(account).toEqual({ id: 'test-account', email: 'colaborador@example.com' });
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
+  await page.getByRole('button', { name: 'Sair da conta' }).click();
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
+});
+
+test('mantém o login e apresenta erro quando as credenciais são recusadas', async () => {
+  responseMode = 'invalid';
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha incorreta');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('E-mail ou senha incorretos');
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeEnabled();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'error');
+  expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
+});
+
+test('adapta a interface a uma janela menor e registra a prévia visual', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-desktop.png') });
+  await electronApp.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(780, 720); });
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-compact.png') });
+  for (const [width, height] of [[1366, 768], [1024, 600], [800, 500], [640, 480], [560, 420]]) {
+    await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
+    await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Solicitar redefinição de senha' })).toBeInViewport();
+    const dimensions = await page.locator('.access-card').boundingBox();
+    expect(dimensions!.width).toBeLessThanOrEqual(322);
+    expect(dimensions!.height).toBeLessThan(365);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/login-${width}x${height}.png`) });
+  }
+});
+
+test('troca e preserva o tema sem armazenar dados da conta', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-gray');
+  await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-blue');
+  await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-dark-blue.png') });
+  await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ 'next.theme': 'light' });
+  await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-light.png') });
+  await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-gray');
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-dark-gray.png') });
+});
+
+test('mantém controles próprios da janela e restringe os comandos nativos', async () => {
+  await expect(page.getByRole('button', { name: 'Minimizar', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Maximizar', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fechar Next', exact: true })).toBeVisible();
+  expect(await electronApp.evaluate(({ Menu, BrowserWindow }) => ({ menu: Menu.getApplicationMenu(), frame: BrowserWindow.getAllWindows()[0].isMenuBarVisible() }))).toEqual({ menu: null, frame: false });
+  await page.evaluate(() => {
+    (window as unknown as { observedWindowState?: unknown }).observedWindowState = undefined;
+    window.next!.window.onStateChanged(state => { (window as unknown as { observedWindowState: unknown }).observedWindowState = state; });
+  });
+  // Exercise the native state event while keeping the test window hidden.
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('window:state-changed', { maximized: true }));
+  await expect(page.getByRole('button', { name: 'Restaurar janela' })).toBeVisible();
+  await expect(page.locator('.desktop-shell')).toHaveClass(/is-maximized/);
+  const rejected = await page.evaluate(async () => {
+    try { await window.next!.window.setTheme('invalid' as never); return false; } catch { return true; }
+  });
+  expect(rejected).toBe(true);
+});
+
+test('desenha a esfera e respeita movimento reduzido e foco', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const signature = async () => (await page.locator('canvas').screenshot({ animations: 'allow' })).toString('base64');
+  const first = await signature();
+  expect(first.length).toBeGreaterThan(1000);
+  await expect(page.locator('canvas')).toHaveAttribute('data-renderer', 'reference-orb');
+  // Consecutive browser paints must keep a static sphere in reduced-motion mode.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await signature()).toBe(first);
+  await page.getByLabel('E-mail corporativo').focus();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'attentive');
+  await page.getByRole('heading', { name: 'Entrar', exact: true }).click();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'idle');
+});
+
+test('fecha o aplicativo pelo controle próprio da barra', async () => {
+  const finished = electronApp.waitForEvent('close');
+  await page.getByRole('button', { name: 'Fechar Next', exact: true }).click();
+  await finished;
+  closed = true;
+});
+
+test('anima quadros, pausa ao ocultar e retoma sem congelar', async () => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+  await page.clock.install();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const frame = async () => (await page.locator('canvas').screenshot({ animations: 'allow' })).toString('base64');
+  await page.clock.runFor(200);
+  const first = await frame();
+  await page.clock.runFor(500);
+  expect(await frame()).not.toBe(first);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const paused = await frame();
+  await page.clock.runFor(400);
+  expect(await frame()).toBe(paused);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.clock.runFor(400);
+  expect(await frame()).not.toBe(paused);
+});
+
+test('segue o movimento do sistema sem botão de pausa e preserva a preferência de som', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await expect(page.getByRole('button', { name: /Pausar animação|Ativar animação/ })).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+  await page.getByRole('button', { name: 'Configurações de som' }).click();
+  await page.getByRole('switch', { name: 'Silenciar efeitos sonoros' }).click();
+  await expect(page.getByRole('switch', { name: 'Ativar efeitos sonoros' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+  await page.getByRole('button', { name: 'Configurações de som' }).click();
+  await expect(page.getByRole('switch', { name: 'Ativar efeitos sonoros' })).toBeVisible();
+  await page.evaluate(() => { localStorage.removeItem('next.sound'); });
+});
+
+test('mostra processamento e sintetiza feedback de sucesso sem atrasar o login', async () => {
+  responseDelay = 600;
+  await page.evaluate(() => {
+    const Base = window.AudioContext;
+    (window as unknown as { audioContexts: AudioContext[] }).audioContexts = [];
+    window.AudioContext = class extends Base {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        (window as unknown as { audioContexts: AudioContext[] }).audioContexts.push(this);
+      }
+    };
+  });
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'thinking');
+  await expect(page.getByRole('button', { name: 'Entrando…' })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Conta conectada' })).toBeVisible();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'success');
+  expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.some(context => context.state === 'running'))).toBe(true);
+});
+
+test('salva o rascunho no SQLite do Electron e exige sessão para acessá-lo', async () => {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  const draft = page.getByLabel('Rascunho para o assistente');
+  await expect(draft).toBeEnabled();
+  await draft.fill('Conferir a documentação recebida no atendimento.');
+  await page.getByRole('button', { name: 'Salvar rascunho' }).click();
+  await expect(page.getByText('Rascunho salvo neste computador.', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Rascunho para o assistente')).toHaveValue('Conferir a documentação recebida no atendimento.');
+  await page.getByRole('button', { name: 'Sair da conta' }).click();
+  const rejected = await page.evaluate(async () => { try { await window.next!.workspace.getDraft(); return false; } catch { return true; } });
+  expect(rejected).toBe(true);
+});
+
+test('oferece teste explícito do som e respeita o silêncio', async () => {
+  await page.getByRole('button', { name: 'Configurações de som' }).click();
+  await expect(page.getByRole('button', { name: 'Testar som' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Testar som' }).click();
+  await page.getByRole('switch', { name: 'Silenciar efeitos sonoros' }).click();
+  await expect(page.getByRole('button', { name: 'Testar som' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Configurações de som' })).not.toBeVisible();
+});
+
+test('troca os temas diretamente sem perder o preenchimento do formulário', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await page.getByLabel('E-mail corporativo').fill('teste@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de demonstração');
+  const button = page.getByRole('button', { name: 'Alternar tema', exact: true });
+  for (const theme of ['dark-blue', 'light', 'dark-gray']) {
+    await button.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  }
+  await expect(page.getByLabel('E-mail corporativo')).toHaveValue('teste@example.com');
+  await expect(page.getByLabel('Senha', { exact: true })).toHaveValue('senha de demonstração');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
