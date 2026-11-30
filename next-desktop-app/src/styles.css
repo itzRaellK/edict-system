@@ -39,7 +39,6 @@ svg { width: 20px; height: 20px; flex-shrink: 0; }
 .brand-copy { position: relative; z-index: 2; text-align: center; margin-top: clamp(4px, 1.5vh, 20px); }
 h1, h2 { font-weight: var(--weight-medium); letter-spacing: -.8px; color: var(--color-text); }
 .brand-copy h2 { font-size: clamp(26px, 2.5vw, 44px); line-height: 1.22; font-weight: 400; letter-spacing: -1.2px; margin: 0; }
-.brand-copy p { color: var(--color-text-muted); font-size: clamp(12px, 1.05vw, 15px); line-height: 1.6; margin: clamp(10px, 2vh, 22px) 0 0; }
 .access-card { min-width: 0; width: 100%; max-width: var(--card-width); justify-self: center; position: relative; z-index: 2; }
 .panel-view { animation: panel-enter 360ms var(--ease-out) both; }
 .card-heading { margin-bottom: clamp(22px, 4vh, 40px); }
@@ -119,7 +118,6 @@ h1 { font-size: clamp(28px, 2.25vw, 38px); line-height: 1.25; margin: 0; }
   .cube-scene { width: min(100%, 220px); }
   .brand-copy { margin-top: 0; }
   .brand-copy h2 { font-size: 25px; }
-  .brand-copy p { font-size: 12px; margin-top: 10px; }
   .card-heading { margin-bottom: 18px; }
   .card-heading h1 { font-size: 26px; }
   .card-heading p { margin-top: 6px; }
@@ -131,7 +129,6 @@ h1 { font-size: clamp(28px, 2.25vw, 38px); line-height: 1.25; margin: 0; }
   .cube-scene { width: clamp(100px, 20vh, 180px); }
   .brand-copy { margin-top: 0; }
   .brand-copy h2 { font-size: 25px; letter-spacing: -.7px; }
-  .brand-copy p { display: none; }
   .access-card { flex-shrink: 0; max-width: 360px; }
   .card-heading { margin-bottom: 20px; }
   .card-heading h1 { font-size: 28px; }

@@ -116,7 +116,6 @@ export function App() {
           <div className="cube-scene"><NeuralField state={neuralState} /></div>
           <div className="brand-copy">
             <h2 id="brand-title">O próximo nível<br />da advocacia brasileira.</h2>
-            <p>Pessoas, conhecimento e agentes conectados.</p>
           </div>
         </section>
         <section ref={card} className={`access-card ${invalid ? 'has-error' : ''} ${busy ? 'is-busy' : ''}`} aria-label="Acesso ao Next">
