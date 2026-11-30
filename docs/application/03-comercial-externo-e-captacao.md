@@ -41,7 +41,7 @@ Guia e tipo de captação são cadastros relacionados, ainda sem detalhamento de
 
 Endereço, cidade, região, origem comercial, possíveis demandas e documentos fazem parte do contexto já informado, mas não serão acrescentados à tabela inicial do lead neste recorte. Situação comercial, data de conversão e referência ao cliente também ficam para discussão posterior, sem ampliar agora a lista de campos.
 
-A preferência atual é hard delete e log único de movimentações por triggers, em texto e sem FKs no histórico. Ver [exclusão e log textual](../database/exclusao-e-log-de-movimentacoes.md).
+A direção revisada em 30/11/2026 é soft delete para operações comuns autorizadas, hard delete somente por papel admin e eventos no schema `audit`. O domínio comercial permanece futuro; a modelagem recomeçou por `users`. Ver [exclusão e auditoria](../database/exclusao-e-log-de-movimentacoes.md).
 
 O lead é a etapa anterior à condição de cliente. O usuário quer organizar leads e clientes de forma independente na operação. Segundo a regra informada, o lead vira cliente com o enriquecimento das informações pessoais, o recebimento de documentos e a assinatura dos contratos. A documentação pode estar incompleta no momento da conversão.
 

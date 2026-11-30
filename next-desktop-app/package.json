@@ -10,9 +10,9 @@
     "config": "node scripts/write-public-config.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "build": "npm run config && npm run typecheck && vite build && tsc -p tsconfig.electron.json && node scripts/check-build.mjs",
-    "dev": "npm run config && tsc -p tsconfig.electron.json && node scripts/dev.mjs",
+    "dev": "node scripts/dev.mjs",
     "start": "node scripts/start.mjs",
-    "test:core": "node --test tests/core/database.test.mjs tests/core/harness.test.mjs tests/core/snapshot.test.mjs",
+    "test:core": "node --test tests/core/database.test.mjs tests/core/harness.test.mjs tests/core/snapshot.test.mjs tests/core/geo-source.test.mjs tests/core/dev-startup.test.mjs",
     "test": "npm run build && npm run test:core && playwright test"
   },
   "engines": { "node": ">=24.0.0" },

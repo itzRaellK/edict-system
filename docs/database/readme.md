@@ -1,12 +1,24 @@
 # Dados locais e conhecimento compartilhado
 
-## Regra de alterações e espelhos
+## SQLs de criação e revisão do modelo
 
-Em 27/11/2026, o usuário definiu espelhos atualizados da **estrutura**, sem dados de usuários, para cada banco. SQLite e Supabase têm pastas próprias: [sqlite](sqlite/readme.md) e [supabase](supabase/readme.md). Isso não significa manter registros idênticos nos dois bancos.
+Em 30/11/2026, o schema [users](supabase/users/readme.md) foi excluído e reconstruído no Supabase PostgreSQL 17.12, conforme autorização do usuário, em uma transação, sem migrar ou manter cópias dos registros antigos. Os sete SQLs de criação refletem a estrutura conferida: onze tabelas vazias, quatro funções e 22 triggers. A conta Auth foi preservada. Geo foi implantado depois, com 27 UFs, 5.571 cidades e a FK de cidade no cadastro. Os limites de permissões/audit e a incompatibilidade da função legada `public.count_records` com as views removidas estão explicitados no descritivo.
 
-Não guardar migrations no repositório. Alterações autorizadas são aplicadas em memória ou por arquivos temporários removidos após a execução; em seguida, a estrutura real é exportada novamente. Os únicos SQL permanentes desse fluxo são snapshots completos do estado observado. O procedimento está na [skill next-database-mirrors](skill/next-database-mirrors/SKILL.md).
+O [padrão universal de arquitetura](exclusao-e-log-de-movimentacoes.md#padrão-universal-de-estado-autoria-e-exclusão-lógica), confirmado pelo usuário, exige em toda tabela de negócio da aplicação, em qualquer banco e schema: `status` (`active`/`inactive`), `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at` e `inactivated_by`. Inclui associações, históricos e geo. Inativar registra data/autor; reativar limpa a inativação, preservando eventos no audit. Salários mantêm histórico em tabela própria. Contas bancárias e chaves Pix ficam em tabelas separadas, com cada chave vinculada ao usuário e à conta bancária, seguindo o mesmo padrão de estado e autoria. O [schema geo](supabase/geo/readme.md) contém a base municipal original do IBGE em `states` e `cities`, sem misturar distritos. Os códigos oficiais únicos impedem duplicação nas cargas; o fluxo de CEP usará ViaCEP sob demanda para localizar a cidade pelo código IBGE, sem base nacional de CEPs.
 
-O padrão confirmado é pasta por schema, com `01_<schema>_tables.sql`, `02_<schema>_views.sql`, `03_<schema>_functions.sql`, `04_<schema>_triggers.sql`, `05_<schema>_rls.sql`, `06_<schema>_grants.sql` e `07_<schema>_reference_data.sql`. O escopo inicial é SQLite `main` e Supabase `public`. O último arquivo não recebe registros enquanto a exportação for somente estrutural.
+O usuário definiu [audit](supabase/audit/readme.md) como schema próprio e exceção a esse bloco de CRUD: eventos gerados automaticamente pelas origens, sem edição ou exclusão, inclusive por admin. Registra movimentações, erros do banco e da aplicação no back/front, integrações e gastos por aplicação/funcionalidade. Toda exclusão física concluída na origem gera evento no audit. Não inventar outras exceções ao padrão das tabelas de negócio.
+
+O usuário corrigiu o entendimento de “espelhos”: o formato final deve ser SQL objetivo e legível para criar os objetos em uma base vazia com pré-requisitos declarados, sem saída bruta de dump. Os scripts representam o modelo validado; o documento deve distinguir proposta, aprovação e estrutura conferida no banco. Não são migrations nem scripts para reaplicar automaticamente em bancos existentes. SQLite e Supabase têm responsabilidades distintas, sem replicação implícita de registros.
+
+Manter pasta por banco e schema e sete categorias: `01_<schema>_tables.sql`, `02_<schema>_views.sql`, `03_<schema>_functions.sql`, `04_<schema>_triggers.sql`, `05_<schema>_rls.sql`, `06_<schema>_grants.sql` e `07_<schema>_reference_data.sql`. Índices e constraints acompanham tabelas. A ordem de instalação deve respeitar dependências entre schemas e funções; os números identificam categorias. Durante descoberta, manter somente o Markdown, sem antecipar SQLs vazios.
+
+Não guardar migrations, dados pessoais ou segredos. Reference data depende de aprovação explícita de cadastros de referência. O procedimento está na [skill do repositório](skill/next-database-mirrors/SKILL.md), atualizada para este contrato.
+
+Os SQLs existentes de SQLite `main` e Supabase `public` continuam identificados como extrações antigas; ainda não foram convertidos ao novo formato. O exportador `db:snapshot` também mantém seu comportamento anterior e pode sobrescrever arquivos: não é o gerador do novo modelo. O build desktop depende dos SQLs SQLite atuais, que não foram alterados nesta revisão.
+
+## Direção de dados registrada anteriormente
+
+O restante desta página mantém o contexto das responsabilidades dos bancos e dos domínios futuros; o domínio em revisão agora é `users`.
 
 Direção proposta pelo usuário em 26/11/2026: Supabase para dados centrais e Vault para informações de acesso e tokens de sistemas; SQLite no desktop para conversas, textos, anotações e outros dados locais. A divisão exata será refinada durante a descoberta.
 
@@ -28,8 +40,8 @@ SQLite é apropriado para armazenamento embarcado e cache local, sem exigir um s
 | Tipos de ação | Supabase, como proposta de modelagem | Catálogo configurável associado aos ramos e usado na classificação das demandas |
 | Referências dos documentos de captação | Supabase, como proposta | Arquivos hoje enviados ao Google Drive; destino futuro e integração ainda em discussão |
 | Conteúdo dos arquivos | Backblaze B2, conforme escolha do usuário | Fotos, documentos, contratos, áudios e vídeos; configuração regional e integração ainda não verificadas |
-| Permissões | Supabase e serviços responsáveis pelas operações | Determinam visualização e ações; gestão exclusiva de Admin e TI, revogação e prazo opcional; setor cadastral não concede acesso |
-| Log de movimentações | Supabase, como proposta | Tabela única com descrições textuais, autor e dados relevantes; sem FKs, JSON, JSONB ou BLOB |
+| Permissões | Supabase e serviços responsáveis pelas operações | Novo desenho por papéis em `users`; admin tem todas as permissões e exclusividade no hard delete; gestão e escopos concretos em revisão |
+| Auditoria | Schema `audit`, com regras próprias e modelo físico em revisão | Eventos automáticos imutáveis de movimentações, erros do banco/backend/frontend, integrações e gastos por aplicação/funcionalidade; sem FKs, JSON, JSONB ou BLOB no histórico proposto |
 | Segredos de integrações | Supabase Vault | Recuperar apenas no componente autorizado que executa a integração |
 
 Não é necessário manter os mesmos dados nos dois bancos. A proposta é separar suas responsabilidades; qualquer sincronização precisa de regras próprias. Armazenar uma conversa somente no computador não garante recuperação após perda da máquina nem acesso em outro dispositivo.
@@ -38,7 +50,7 @@ O primeiro domínio comercial está descrito em [Comercial externo e captação]
 
 A operação completa acrescenta fila presencial, atendimentos financeiros, conferência documental, análises, requerimentos, comunicações, distribuição, eventos judiciais, recebimentos e parcelas. São conceitos para futura modelagem, mantendo [contexto e encaminhamentos](../flows/contexto-e-encaminhamentos.md) por cliente, demanda, processo e etapa. Isso não amplia a tabela mínima de leads nem fixa novas tabelas nesta fase.
 
-O recorte inicial do lead contém nome, CPF, telefone, FK do guia, FK do tipo de captação e campos de identificação, autoria e datas. Outros campos e relacionamentos estão adiados. O usuário propôs hard delete e triggers para uma tabela única de log textual, preservando referências como texto e conteúdo legível após a exclusão. Ver [exclusão e log de movimentações](exclusao-e-log-de-movimentacoes.md). O esquema e os triggers desse domínio comercial ainda não foram implementados no Supabase; o log do rascunho local já segue a estrutura textual.
+O recorte anterior do lead contém nome, CPF, telefone, FK do guia, FK do tipo de captação e campos de identificação, autoria e datas. Outros campos e relacionamentos estão adiados. A regra atual é soft delete para operações comuns autorizadas, hard delete somente por admin e histórico em `audit`. Ver [exclusão e auditoria](exclusao-e-log-de-movimentacoes.md). Esse padrão ainda não foi implementado no Supabase; o log do rascunho SQLite mantém o comportamento anterior.
 
 O destino atual dos documentos é um Drive compartilhado do Google, com identificação por cliente e estrutura própria a conhecer. Ver [documentação do cliente e Drive](../application/04-documentacao-do-cliente-e-drive.md).
 

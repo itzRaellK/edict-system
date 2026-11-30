@@ -1,8 +1,8 @@
 :root {
   --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   --font-xs: 11px;
-  --font-sm: 12px;
-  --font-md: 13px;
+  --font-sm: 13px;
+  --font-md: 14px;
   --font-lg: 24px;
   --weight-regular: 400;
   --weight-medium: 500;
@@ -19,11 +19,12 @@
   --radius-md: 12px;
   --radius-lg: 18px;
   --radius-window: 12px;
-  --titlebar-height: 42px;
-  --control-height: 40px;
-  --card-width: 320px;
-  --card-padding: 24px;
-  --field-gap: 14px;
+  --titlebar-height: 46px;
+  --control-height: clamp(44px, 6.2vh, 52px);
+  --card-width: clamp(340px, 28vw, 410px);
+  --field-gap: clamp(16px, 2.8vh, 24px);
+  --cube-node: #b5b8b6;
+  --cube-glass-blur: 4px;
   --duration-fast: 160ms;
   --duration-normal: 320ms;
   --ease-out: cubic-bezier(.2, .7, .2, 1);
@@ -97,10 +98,10 @@
   --color-accent: #d5c3a5;
   --color-focus: #c6baa5;
   --color-focus-ring: rgb(198 186 165 / 15%);
-  --color-primary-start: #e4e3dc;
+  --color-primary-start: #d5c3a5;
   --color-primary-end: #c9ccc3;
   --color-primary-text: #252a26;
-  --color-primary-hover: #f2f2eb;
+  --color-primary-hover: #e2d2b7;
   --color-hover: rgb(212 219 205 / 8%);
   --color-danger: #ef9f9f;
   --color-danger-surface: rgb(142 58 65 / 15%);

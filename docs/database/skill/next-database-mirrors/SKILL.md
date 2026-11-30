@@ -1,35 +1,45 @@
 ---
 name: next-database-mirrors
-description: Alterar ou inspecionar os bancos do projeto Next e manter espelhos estruturais de SQLite e Supabase em docs/database, sem guardar arquivos de migration nem dados dos usuários.
+description: Planejar ou inspecionar os bancos do Next e manter SQLs de criação legíveis por schema em docs/database, sem migrations permanentes nem dados pessoais.
 ---
 
-# Bancos do Next e espelhos estruturais
+# Bancos do Next e SQLs por schema
 
-Use no projeto Next, identificado pelas pastas `next-desktop-app` e `docs/database`. Leia a documentação e os espelhos existentes antes de propor DDL. Esta skill não autoriza alterações além da tarefa pedida pelo usuário.
+Use no projeto identificado por `next-desktop-app` e `docs/database`. Leia a documentação do domínio antes de propor DDL. Esta skill não autoriza alterações além da tarefa pedida.
 
-## Regra do projeto
+## Contrato atual
 
-- SQLite local e Supabase central têm responsabilidades distintas. “Espelhos” são dumps atualizados da estrutura de cada banco, não replicação dos registros entre eles.
-- Organize os espelhos por banco e schema: `docs/database/sqlite/main/` e `docs/database/supabase/public/` no escopo inicial. Dentro de cada pasta de schema, siga exatamente `01_<schema>_tables.sql`, `02_<schema>_views.sql`, `03_<schema>_functions.sql`, `04_<schema>_triggers.sql`, `05_<schema>_rls.sql`, `06_<schema>_grants.sql` e `07_<schema>_reference_data.sql`. Índices, constraints, sequências e tipos ficam junto às definições de tabelas. Não volte a um dump monolítico nem use arquivos incrementais.
-- Registre procedência, data e escopo nos comentários de cabeçalho dos próprios SQLs; mantenha a pasta do schema com os sete arquivos, sem manifestos JSON. Nunca exporte registros de usuários, autenticação, conversas, documentos ou segredos. O arquivo `reference_data` permanece sem registros enquanto o escopo for somente estrutura; incluir dados cadastrais de referência exige definição explícita e não autoriza copiar dados pessoais.
-- Não mantenha migrations, diretórios de migrations, diffs incrementais de DDL, rollback SQL ou histórico de scripts aplicados no repositório. A referência permanente é o estado atual observado no banco.
-- Execute SQL de alteração em memória ou, se a ferramenta exigir arquivo, em arquivo temporário fora da árvore do projeto. Remova esse arquivo em `finally`, inclusive em caso de erro. Nunca apague arquivos que não foram criados para essa operação.
-- O dump completo de estrutura é um snapshot, não uma migration; não o substitua por um script incremental nem o reaplique em um banco existente para atualizar sua estrutura.
+Em 30/11/2026, o usuário corrigiu a interpretação anterior: os SQLs permanentes devem ser scripts objetivos de criação da estrutura, organizados por categoria, e não saídas brutas de dump. SQLite e Supabase têm responsabilidades distintas; não são réplicas de registros.
 
-## Executar uma alteração autorizada
+- Organize por banco e schema: `docs/database/sqlite/main/` e `docs/database/supabase/<schema>/`.
+- Regra universal confirmada para tabelas de negócio, em qualquer banco e schema, inclusive associações e históricos: `status` (`active`/`inactive`), `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at`, `inactivated_by`. Inativação preenche sua data/autoria e atualiza a última alteração; reativação limpa a inativação, preservando os eventos no audit. O usuário definiu `audit` como exceção: eventos automáticos imutáveis, sem CRUD manual, soft delete ou hard delete, inclusive para admin. Não copiar o bloco de edição/inativação para audit ou inventar outras exceções. Cada hard delete confirmado na origem deve gerar evento no audit. Consulte [exclusão e auditoria](../../exclusao-e-log-de-movimentacoes.md) e [as regras de audit](../../supabase/audit/readme.md).
+- Para schemas com SQL validado, mantenha as sete categorias: `01_<schema>_tables.sql`, `02_<schema>_views.sql`, `03_<schema>_functions.sql`, `04_<schema>_triggers.sql`, `05_<schema>_rls.sql`, `06_<schema>_grants.sql` e `07_<schema>_reference_data.sql`.
+- Índices, constraints, sequências e tipos acompanham tabelas; funções/RPCs ficam em functions. Categoria sem objetos contém apenas comentário objetivo.
+- Durante descoberta, pode existir somente o Markdown descritivo do schema. Não gerar SQL ou sete arquivos vazios antes da revisão solicitada.
+- Declare no documento se a estrutura é proposta, aprovada ou conferida no banco. Nunca apresente intenção como estado observado.
+- Ao gerar os scripts, use DDL legível e nomes qualificados, sem ruído de `pg_dump`, configurações de sessão copiadas, proprietários ou privilégios amplos herdados do ambiente.
+- Documente pré-requisitos e ordem real das dependências entre categorias e schemas. A numeração por categoria não garante, por si, instalação completa em sequência numérica.
+- Scripts de criação têm como alvo base vazia com os pré-requisitos declarados. Não são migrations, atualizador de banco existente ou promessa de idempotência; não usar DROP/cascatas para torná-los reaplicáveis.
+- Não versionar migrations, diffs incrementais, rollback SQL, históricos de aplicação, dados de usuários, contas Auth, documentos ou segredos. Reference data recebe somente cadastros explicitamente aprovados.
+- Dumps antigos podem permanecer como retrato identificado do legado até revisão autorizada. Exportação técnica pode ajudar a comparar o banco, mas não define o formato final dos SQLs.
 
-1. Confirme pelo acesso real qual banco, ambiente e schema serão afetados. Reaproveite a autorização da tarefa. A escolha de uma tabela ou de um ambiente diferente não é implícita.
-2. Observe o estado atual. Delimite a alteração; preserve os registros existentes e prepare recuperação proporcional ao efeito da mudança. Backups com dados, quando necessários, ficam fora de `docs/database` e do versionamento.
-3. Aplique o SQL por transação quando a operação permitir. Não crie infraestrutura de migrations nem use ferramentas que deixem arquivos incrementais ou um histórico remoto de migrations para contornar essa regra.
-4. Confira o resultado no banco, incluindo chaves, índices, triggers, funções, políticas RLS e grants pertinentes. As permissões do usuário devem ser verificadas no serviço; um agente ou um setor cadastral não as amplia.
-5. Exporte novamente a estrutura real do banco alterado. Em `next-desktop-app`, use `npm run db:snapshot -- sqlite <arquivo-existente>` ou `npm run db:snapshot -- supabase`. Os comandos são somente de leitura do banco. Confira seu escopo: o exportador Supabase inicial cobre `public`, não os schemas gerenciados `auth`, `storage` e `vault`.
-6. Verifique o dump e atualize a documentação correspondente. Se precisar ampliar o escopo de schemas, registre o novo escopo e cubra todos os objetos autorizados; não apresente um dump parcial como espelho integral do projeto.
+## Planejar sem executar
 
-## Falhas e limites
+Registre requisitos, colunas, vínculos e dúvidas no Markdown do schema. Separe decisões confirmadas de recomendações. Para `users`, leia [a proposta](../../supabase/users/readme.md); para exclusão e audit, leia [o padrão](../../exclusao-e-log-de-movimentacoes.md). Não acessar banco real nem alterar aplicação quando o escopo for apenas documental.
 
-- Se a aplicação falhar e a transação for revertida, não publique o SQL pretendido como se fosse o estado real. Se a ferramenta tiver cometido efeitos parciais, observe o banco antes de decidir o próximo passo.
-- Após timeout ou resposta ambígua, não repita DDL sem conferir o que foi aplicado.
-- Se o banco foi alterado mas a exportação falhou, informe separadamente “banco alterado” e “espelho desatualizado”. Preserve o último dump válido e conclua a atualização antes de declarar a tarefa pronta.
-- Não invente um snapshot quando faltar acesso. Registre a limitação e o escopo efetivamente observado.
-- Os dumps não são backup de dados, prova de sincronização em tempo real nem política de atualização de todas as instalações desktop. A atualização de bancos SQLite já distribuídos exige desenho próprio, respeitando a proibição de guardar migrations.
-- Credenciais permanecem no ambiente/armazenamento autorizado. Não copie URI com senha, chaves privadas, tokens ou dados do Vault para comandos exibidos, dumps ou logs.
+## Alterar um banco quando autorizado
+
+1. Identifique pelo acesso real banco, ambiente e schemas autorizados. Preserve os registros fora do escopo da alteração. Em recriações do zero, respeite o descarte autorizado e não crie ou retenha cópias dos registros anteriores sem pedido explícito do usuário; ele recusou essa preservação na reconstrução de `users`.
+2. Observe o estado atual e compare com o desenho validado. Schemas gerenciados `auth`, `storage` e `vault` não entram implicitamente no escopo.
+3. Aplique somente a mudança autorizada, em transação quando possível. SQL transitório pode ser executado em memória ou arquivo temporário fora da árvore, removido em `finally`. Não criar migrations permanentes.
+4. Confira objetos, índices, constraints, triggers, funções/RPCs, RLS e grants. Autorização é validada no serviço/banco; setor, liderança e instrução ao modelo não concedem acesso.
+5. Atualize os SQLs legíveis de criação e a documentação para refletir a estrutura conferida, sem substituir esse material por dump bruto.
+6. Após erro, timeout ou resposta ambígua, observe o que foi aplicado antes de repetir. Informe separadamente eventual banco alterado e documentação ainda desatualizada.
+
+## Limites do fluxo existente
+
+O comando `npm run db:snapshot` é um exportador legado. A versão Supabase cobre somente `public` e escreve nas pastas atuais; não executá-lo por rotina sobre SQLs revisados, pois pode sobrescrevê-los com formato de dump. Sua adaptação é trabalho separado.
+
+O build desktop usa os SQLs de SQLite `main` para inicializar bancos novos. Não reescrever esse legado sem verificar seus consumidores. Atualização de instalações existentes exige desenho próprio e não é resolvida pela reaplicação dos scripts.
+
+Credenciais ficam no ambiente autorizado; não copiar URI com senha, tokens, chaves privadas ou conteúdo do Vault para comandos exibidos, SQLs ou logs.

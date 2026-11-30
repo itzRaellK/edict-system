@@ -34,4 +34,4 @@ Medir envio e consulta com arquivos representativos das unidades, incluindo foto
 
 O acesso aos objetos precisa respeitar as permissões do aplicativo; as regras no banco Supabase não se estendem automaticamente a um armazenamento externo. A proposta é manter credenciais fora do desktop e validar o acesso antes de disponibilizar cada arquivo. O mecanismo técnico ainda será definido.
 
-Exclusão do cadastro, exclusão do objeto e tratamento de versões precisam de regras próprias. O hard delete proposto para dados operacionais não fecha, por si, a política de exclusão dos arquivos. O log continua textual, sem arquivos binários nem segredos.
+Exclusão do cadastro, exclusão do objeto e tratamento de versões precisam de regras próprias. A direção revisada em 30/11/2026 usa soft delete nas operações comuns autorizadas e hard delete somente por admin; isso não determina, por si, a exclusão de arquivos externos. O audit proposto continua textual, sem arquivos binários nem segredos.

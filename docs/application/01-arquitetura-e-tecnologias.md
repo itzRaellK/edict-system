@@ -1,5 +1,17 @@
 # Arquitetura e tecnologias do assistente
 
+## Regra universal das tabelas
+
+Decisão confirmada em 30/11/2026: toda tabela de negócio da aplicação, em qualquer banco e schema atual ou futuro, terá `status` (`active`/`inactive`), `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at` e `inactivated_by`. O padrão inclui associações, históricos, salários, contas bancárias e geo.
+
+O usuário esclareceu que [audit](../database/supabase/audit/readme.md) é um schema próprio, com regras de eventos imutáveis: recebe automaticamente movimentações, erros de banco/backend/frontend, integrações e gastos por aplicação/funcionalidade. Não oferece criação manual, atualização, inativação ou exclusão de eventos, nem para admin. Não copiar para audit os metadados de edição/exclusão das tabelas de negócio. Toda exclusão física concluída na origem gera evento em audit.
+
+A exclusão lógica preserva a linha, passa o estado para `inactive`, registra data e autor da inativação e atualiza os campos de última alteração. Reativação limpa os campos de inativação, mantendo os eventos anteriores no audit. Os campos de criação são preservados. Hard delete é exclusivo de admin.
+
+Não omitir, substituir ou inventar outras exceções a esse conjunto por iniciativa da implementação; o regime de audit foi definido explicitamente pelo usuário. O [contrato de exclusão e autoria](../database/exclusao-e-log-de-movimentacoes.md) detalha a regra. A decisão orienta a modelagem daqui para frente. Em 30/11/2026, `users` foi recriado no Supabase com a estrutura inicial conferida; a integração operacional de permissões e auditoria continua pendente, conforme o descritivo do schema.
+
+## Contexto da arquitetura
+
 Direção definida pelo usuário em 27/11/2026: desktop, web e mobile sobre uma base comum, com Supabase, SQLite local e Backblaze B2. O desktop vem primeiro, com Electron, TypeScript e interface React, começando pelo login. Vault permanece na proposta de segredos de integrações. A distribuição dos agentes, a tecnologia do serviço central e as stacks web e mobile ainda serão detalhadas. Ver [plataformas e prioridades](../platforms/readme.md).
 
 Backblaze B2 foi escolhido para o conteúdo dos arquivos da nova arquitetura, com referências e permissões no Supabase. O usuário informou já possuir chaves para o bucket. Não há região brasileira na lista oficial consultada; a configuração concreta não foi verificada. O papel futuro do Drive e a migração ainda não foram definidos. Ver [arquivos e Backblaze B2](../database/armazenamento-de-arquivos.md).

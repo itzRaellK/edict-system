@@ -2,10 +2,20 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'vite';
 import electron from 'electron';
 import { fileURLToPath } from 'node:url';
+import { prepareElectron } from './prepare-electron.mjs';
 
 const appDirectory = fileURLToPath(new URL('../', import.meta.url));
-const server = await createServer({ root: appDirectory });
-await server.listen();
+const started = performance.now();
+// Mantém a mesma allowlist de configuração usada no build, sem subprocesso npm.
+await import('./write-public-config.mjs');
+let server;
+try {
+  await Promise.all([prepareElectron(appDirectory), (async () => {
+    server = await createServer({ root: appDirectory, configLoader: 'native' });
+    await server.listen();
+  })()]);
+} catch (error) { await server?.close(); throw error; }
+console.log(`Modo dev preparado em ${Math.round(performance.now() - started)} ms.`);
 server.printUrls();
 const environment = { ...process.env, NEXT_DEV_SERVER_URL: 'http://127.0.0.1:1420' };
 delete environment.ELECTRON_RUN_AS_NODE;

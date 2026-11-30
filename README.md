@@ -19,8 +19,8 @@
 <br />
 
 <div align="center">
-  <img src="docs/assets/next-login-dark-gray.png" width="1120" alt="Tela de acesso do Next no tema Dark Gray, com esfera neural âmbar e formulário de login" />
-  <p><sub>Primeira interface do Next · Dark Gray · esfera animada adaptada do projeto Friday</sub></p>
+  <img src="docs/assets/next-login-dark-gray.png" width="1120" alt="Tela de acesso do Next no tema Dark Gray, com cubo de vidro preto com bordas abauladas e formulário de login" />
+  <p><sub>Next · Dark Gray · cubo de vidro e interface responsiva</sub></p>
 </div>
 
 ## Visão
@@ -55,10 +55,11 @@ A primeira entrega está concentrada no desktop. A interface e a base local já 
 | Desktop | Electron, React e TypeScript, com barra de janela própria. |
 | Acesso | Login com Supabase Auth; tokens permanecem no processo principal. |
 | Identidade | Dark Gray como padrão, além de Dark Blue e Light, com troca direta por clique. |
-| Movimento e som | Esfera neural baseada no Friday, transição de tinta entre temas e efeitos sonoros com teste e silêncio. |
+| Movimento e som | Cubo de vidro com bordas abauladas, rotação contínua, transição de tinta e efeitos sonoros configuráveis após o acesso. |
 | Conteúdo local | Rascunhos em SQLite, isolados por conta e acessados por worker. |
 | Harness | Contratos de provedor e ferramentas, validação de argumentos, autorização e limites de execução. |
 | Bancos | Espelhos estruturais por esquema e categoria; sem dados de usuários e sem migrations permanentes. |
+| Geografia | Base oficial do IBGE carregada: 27 UFs e 5.571 cidades, com identificação estável por código. |
 | Web e mobile | Diretórios reservados para etapas futuras. |
 
 > **Em construção:** os adaptadores reais de OpenAI e Claude, o carregamento das permissões corporativas, as integrações MCP e as automações do escritório ainda não estão conectados. O harness atual não gera respostas de IA para os usuários.
@@ -90,7 +91,7 @@ A primeira entrega está concentrada no desktop. A interface e a base local já 
   <tr><td><strong>Harness</strong></td><td>Contrato comum para provedores, contexto e execução de ferramentas autorizadas.</td></tr>
 </table>
 
-O modelo não define a autorização. As regras devem ser aplicadas pelo serviço que executa cada operação. Os espelhos dos bancos documentam a estrutura observada; não representam replicação automática dos registros entre SQLite e Supabase.
+O modelo não define a autorização. As regras devem ser aplicadas pelo serviço que executa cada operação. A estrutura inicial de [usuários e permissões](docs/database/supabase/users/readme.md) foi criada e conferida no Supabase; sua integração com as telas e regras operacionais continua em desenvolvimento. SQLite e Supabase têm responsabilidades distintas, sem replicação automática de registros.
 
 ## Organização do projeto
 
@@ -116,7 +117,7 @@ nome_do_schema/
 └── 07_nome_do_schema_reference_data.sql
 ```
 
-<p>O escopo inicial cobre SQLite <code>main</code> e Supabase <code>public</code>. O arquivo de dados de referência permanece sem registros nesta etapa. Alterações de estrutura devem ser seguidas pela atualização dos espelhos, conforme a skill do projeto.</p>
+<p>A base existente cobre SQLite <code>main</code> e a extração anterior de Supabase <code>public</code>. O schema <code>users</code> foi recriado no Supabase e possui scripts de criação legíveis por categoria, conferidos e sem dados pessoais; permissões operacionais e integrações continuam em desenvolvimento.</p>
 </details>
 
 ## Documentação

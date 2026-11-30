@@ -1,0 +1,3 @@
+-- Next | schema users | reference_data
+-- Sem carga inicial de dados de referencia aprovada para este schema.
+-- Este arquivo nao inclui dados pessoais nem cria cadastros automaticamente.

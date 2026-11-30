@@ -1,0 +1,19 @@
+-- Next | schema users | rls
+-- Scripts de criacao para schema novo; nao sao migrations.
+-- Aplicado e conferido no Supabase PostgreSQL 17.12 em 2026-11-30T15:16:14.206078Z.
+-- Escopo observado: somente users; sem dados pessoais nestes arquivos.
+-- Ordem de instalacao e dependencias: readme.md.
+
+-- Sem politicas permissivas nesta entrega: clientes nao podem ler ou alterar dados.
+-- O catalogo e o escopo de permissoes de RH/gestores ainda serao validados.
+ALTER TABLE users.units ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.sectors ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.roles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.permissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.contract_types ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.job_positions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.role_permissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.salaries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.bank_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.pix ENABLE ROW LEVEL SECURITY;

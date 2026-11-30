@@ -112,7 +112,7 @@ test('mantém o login e apresenta erro quando as credenciais são recusadas', as
   expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
 });
 
-test('adapta a interface a uma janela menor e registra a prévia visual', async () => {
+test('adapta o login por largura e altura, incluindo 1360 × 760 e telas estreitas', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
   await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-desktop.png') });
@@ -121,13 +121,17 @@ test('adapta a interface a uma janela menor e registra a prévia visual', async 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
   await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-compact.png') });
-  for (const [width, height] of [[1366, 768], [1024, 600], [800, 500], [640, 480], [560, 420]]) {
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setMinimumSize(280, 300));
+  for (const [width, height] of [[1920, 1080], [1360, 760], [1024, 600], [800, 500], [640, 480], [560, 420], [390, 844], [320, 640]]) {
     await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
     await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
     await expect(page.getByRole('button', { name: 'Solicitar redefinição de senha' })).toBeInViewport();
     const dimensions = await page.locator('.access-card').boundingBox();
-    expect(dimensions!.width).toBeLessThanOrEqual(322);
-    expect(dimensions!.height).toBeLessThan(365);
+    expect(dimensions!.width).toBeLessThanOrEqual(410);
+    expect(dimensions!.width).toBeGreaterThanOrEqual(Math.min(280, width - 48));
+    await expect(page.getByLabel('E-mail corporativo')).toBeInViewport();
+    await expect(page.getByLabel('Senha', { exact: true })).toBeInViewport();
+    expect(await page.locator('.access-layout').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: join(appDirectory, `.cache/screenshots/login-${width}x${height}.png`) });
   }
@@ -173,15 +177,26 @@ test('mantém controles próprios da janela e restringe os comandos nativos', as
   expect(rejected).toBe(true);
 });
 
-test('desenha a esfera e respeita movimento reduzido e foco', async () => {
+test('desenha o cubo de vidro e respeita movimento reduzido e foco', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await expect(page.locator('canvas')).toHaveAttribute('data-renderer', 'glass-cube');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const signature = async () => (await page.locator('canvas').screenshot({ animations: 'allow' })).toString('base64');
+  const pixels = await page.locator('canvas').evaluate(canvas => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    const gl = canvas.getContext('webgl2')!;
+    const data = new Uint8Array(canvas.width * canvas.height * 4);
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    let painted = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]) painted++;
+    return { painted, error: gl.getError() };
+  });
+  expect(pixels.painted).toBeGreaterThan(1000);
+  expect(pixels.error).toBe(0);
   const first = await signature();
   expect(first.length).toBeGreaterThan(1000);
-  await expect(page.locator('canvas')).toHaveAttribute('data-renderer', 'reference-orb');
-  // Consecutive browser paints must keep a static sphere in reduced-motion mode.
+  // Consecutive browser paints must keep the cube static in reduced-motion mode.
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(await signature()).toBe(first);
   await page.getByLabel('E-mail corporativo').focus();
@@ -226,6 +241,10 @@ test('anima quadros, pausa ao ocultar e retoma sem congelar', async () => {
 });
 
 test('segue o movimento do sistema sem botão de pausa e preserva a preferência de som', async () => {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Conta conectada' })).toBeVisible();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
   await expect(page.getByRole('button', { name: /Pausar animação|Ativar animação/ })).toHaveCount(0);
@@ -280,6 +299,10 @@ test('salva o rascunho no SQLite do Electron e exige sessão para acessá-lo', a
 });
 
 test('oferece teste explícito do som e respeita o silêncio', async () => {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Conta conectada' })).toBeVisible();
   await page.getByRole('button', { name: 'Configurações de som' }).click();
   await expect(page.getByRole('button', { name: 'Testar som' })).toBeEnabled();
   await page.getByRole('button', { name: 'Testar som' }).click();
@@ -287,6 +310,43 @@ test('oferece teste explícito do som e respeita o silêncio', async () => {
   await expect(page.getByRole('button', { name: 'Testar som' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Configurações de som' })).not.toBeVisible();
+});
+
+test('mantém a barra apenas com marca, tema e controles da janela, sem rodapé', async () => {
+  const bar = page.locator('.window-bar');
+  await expect(bar.getByText('Next', { exact: true })).toBeVisible();
+  await expect(bar.getByRole('button')).toHaveCount(4);
+  await expect(bar.locator('.window-identity svg path')).toHaveCount(1);
+  await expect(bar.locator('filter, linearGradient, radialGradient')).toHaveCount(0);
+  await expect(page.locator('footer, .stage-footer')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
+});
+
+test('mantém o formulário acessível com zoom de 200% e erros de validação', async () => {
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(2));
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByText('Informe um e-mail válido.')).toBeVisible();
+  await expect(page.getByLabel('E-mail corporativo')).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Solicitar redefinição de senha' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entendi' })).toBeInViewport();
+});
+
+test('adapta a interface sem bridge desktop e omite controles nativos', async () => {
+  const opened = electronApp.waitForEvent('window');
+  await electronApp.evaluate(async ({ BrowserWindow }, file) => {
+    const preview = new BrowserWindow({ show: false, width: 390, height: 844, frame: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    await preview.loadFile(file);
+  }, join(appDirectory, 'dist/index.html'));
+  const preview = await opened;
+  await preview.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(preview.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  await expect(preview.locator('.window-bar').getByRole('button')).toHaveCount(1);
+  await expect(preview.getByRole('button', { name: 'Alternar tema', exact: true })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Minimizar', exact: true })).toHaveCount(0);
+  await expect(preview.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
+  await preview.screenshot({ path: join(appDirectory, '.cache/screenshots/login-mobile.png') });
 });
 
 test('troca os temas diretamente sem perder o preenchimento do formulário', async () => {

@@ -1,24 +1,47 @@
 # Supabase central
 
-O exportador inicial observa somente o schema `public`, incluindo tabelas, índices, funções, triggers, políticas RLS e grants. Os schemas gerenciados `auth`, `storage` e `vault` ficam fora desse escopo. O arquivo não contém dados de usuários nem conteúdo do Vault.
+## Revisão atual: começar por `users`
 
-O acesso de desenvolvimento usa a conexão PostgreSQL do ambiente e `pg_dump`, sem URI ou senha em argumentos. A aplicação desktop continua usando somente a chave pública e a sessão do colaborador. A conexão privilegiada não é incluída no aplicativo.
+Em 30/11/2026, o schema [users](users/readme.md) foi recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário e validação local dos SQLs. A pasta contém os sete scripts de criação e o descritivo da estrutura conferida: onze tabelas vazias, quatro funções e 22 triggers. A conta Auth foi preservada. Não foram migrados os dados antigos de `users` nem mantidas cópias de seus registros. Geo também foi implantado com 27 UFs, 5.571 cidades e a FK no cadastro, conforme [seu descritivo](geo/readme.md). Permissões operacionais de usuários e audit seguem pendentes; a função legada `public.count_records` foi preservada, mas depende das views antigas removidas e precisa de revisão própria.
 
-O padrão confirmado pelo usuário é uma pasta por schema e arquivos numerados por categoria. O escopo atual fica em:
+O schema [audit](audit/readme.md) possui regras próprias para eventos automáticos imutáveis de movimentações, erros de banco/backend/frontend, integrações e gastos por aplicação/funcionalidade. Sua pasta contém apenas o descritivo, sem SQL ou implementação. Não recebe o bloco de edição/inativação das tabelas de negócio; não permite CRUD manual ou exclusão dos eventos, nem por admin. Cada exclusão física concluída na origem deve gerar evento em audit. Ver também [exclusão e auditoria](../exclusao-e-log-de-movimentacoes.md).
+
+## Geo e referência pública
+
+A carga inicial de geo foi autorizada pelo usuário e usa somente o catálogo original do IBGE. O arquivo `07_geo_reference_data.sql` contém esses cadastros públicos, com códigos únicos e atualização que preserva UUIDs e inativações. Não contém CEPs nem dados pessoais. A consulta de CEP da aplicação usará ViaCEP sob demanda; a interface e a exposição de geo na Data API ainda não foram configuradas.
+
+## Formato dos SQLs
+
+Scripts objetivos e legíveis de criação para uma base vazia com pré-requisitos declarados, separados por schema e categoria:
 
 ```text
-public/
-├── 01_public_tables.sql
-├── 02_public_views.sql
-├── 03_public_functions.sql
-├── 04_public_triggers.sql
-├── 05_public_rls.sql
-├── 06_public_grants.sql
-└── 07_public_reference_data.sql
+<schema>/
+├── readme.md
+├── 01_<schema>_tables.sql
+├── 02_<schema>_views.sql
+├── 03_<schema>_functions.sql
+├── 04_<schema>_triggers.sql
+├── 05_<schema>_rls.sql
+├── 06_<schema>_grants.sql
+└── 07_<schema>_reference_data.sql
 ```
 
-Funções e RPCs ficam em `functions`; tabelas, tipos, sequências, índices e constraints ficam em `tables`. Políticas e habilitação de RLS ficam em `rls`. O arquivo `reference_data` permanece sem registros porque o escopo confirmado contém somente estrutura. Os arquivos são snapshots completos de suas categorias, não migrations.
+Durante descoberta, criar somente o descritivo Markdown. Os sete SQLs entram depois da revisão; categoria sem objetos pode conter um comentário objetivo. Não antecipar views, funções ou dados de referência sem necessidade.
 
-Os SQLs registram data, origem e escopo nos próprios cabeçalhos e são publicados a partir de uma extração real concluída. Se faltar acesso, a ausência do espelho deve permanecer explícita; não criar um SQL fictício para preencher esta pasta.
+Funções e RPCs ficam em `functions`; tabelas, tipos, sequências, índices e constraints em `tables`; RLS e políticas em `rls`; privilégios em `grants`. Dependências de instalação entre schemas e categorias devem ser declaradas: numeração por categoria não garante ordem completa de execução.
 
-Consulte a [skill](../skill/next-database-mirrors/SKILL.md) antes de alterar o banco.
+Não incluir cabeçalhos e configurações de `pg_dump`, proprietários do ambiente original, dados pessoais, segredos ou permissões amplas copiadas. Scripts de criação não são migrations, atualização automática de banco existente ou promessa de reexecução idempotente. Estado proposto, aprovado e conferido no banco devem ser identificados no documento.
+
+## Extração antiga de `public`
+
+A pasta `public` preserva o material extraído em 27/11/2026. Ele documenta apenas aquele schema observado naquela data; não é o padrão de apresentação dos novos SQLs nem comprova o estado remoto atual.
+
+A extração anterior não incluiu os schemas gerenciados `auth`, `storage` e `vault`. Não contém dados de usuários ou conteúdo do Vault. Os arquivos antigos ainda não foram reformatados ou removidos nesta revisão.
+
+O exportador legado `npm run db:snapshot -- supabase` usa `pg_dump`, cobre somente `public` e grava nas pastas atuais. Não o executar como rotina sobre scripts revisados, pois pode substituí-los por dumps. A adaptação do exportador será tratada separadamente.
+
+## Acesso
+
+O aplicativo usa configuração pública e a sessão do colaborador. Conexões privilegiadas e credenciais de administração não entram no aplicativo distribuído. Expor schemas personalizados na API exige decisão explícita, RLS e grants apropriados; criar `users` não amplia automaticamente seu acesso.
+
+Antes de alterar banco ou scripts, seguir a [skill do repositório](../skill/next-database-mirrors/SKILL.md).

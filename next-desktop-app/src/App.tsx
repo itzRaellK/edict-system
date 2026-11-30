@@ -7,6 +7,7 @@ import { WindowBar } from './components/WindowBar';
 import { Button, IconButton, TextField } from './design-system/primitives';
 import { useExperience } from './feedback/ExperienceProvider';
 import { AgentDraft } from './components/AgentDraft';
+import { SoundSettings } from './components/SoundSettings';
 
 const messages: Record<AuthFailure, string> = {
   invalid_credentials: 'E-mail ou senha incorretos. Confira seus dados e tente novamente.',
@@ -109,11 +110,17 @@ export function App() {
   return <div className={`desktop-shell ${maximized ? 'is-maximized' : ''}`}>
     <WindowBar onMaximized={setMaximized} />
     <main className="access-stage">
-      <NeuralField state={neuralState} />
-      <div className="ambient-haze" aria-hidden="true" />
+      <div className="cube-glass-layer" aria-hidden="true" />
       <div className="access-layout">
-        <section ref={card} className={`glass-surface access-card ${invalid ? 'has-error' : ''} ${busy ? 'is-busy' : ''}`} aria-label="Acesso ao Next">
-          <div className="card-reflection" aria-hidden="true" />
+        <section className="brand-panel" aria-labelledby="brand-title">
+          <div className="cube-scene"><NeuralField state={neuralState} /></div>
+          <div className="brand-copy">
+            <h2 id="brand-title">O próximo nível<br />da advocacia brasileira.</h2>
+            <p>Pessoas, conhecimento e agentes conectados.</p>
+          </div>
+        </section>
+        <section ref={card} className={`access-card ${invalid ? 'has-error' : ''} ${busy ? 'is-busy' : ''}`} aria-label="Acesso ao Next">
+          <span className="sr-only" role="status">{status}</span>
           {booting ? <div className="session-loading" role="status"><span className="spinner" /> Preparando acesso…</div> : account ?
             <section className="account-content panel-view" aria-labelledby="account-heading" key="account">
               <span className="surface-symbol success-symbol"><Icon name="check" /></span>
@@ -121,20 +128,19 @@ export function App() {
               <div className="account-card"><Icon name="mail" /><strong>{account.email}</strong></div>
               <AgentDraft key={account.id} />
               {error && <div className="form-message" role="alert">{error}</div>}
-              <Button variant="secondary" onClick={signOut} disabled={busy}>{busy ? 'Saindo…' : 'Sair da conta'}<Icon name="logout" /></Button>
+              <div className="account-actions"><Button variant="secondary" onClick={signOut} disabled={busy}>{busy ? 'Saindo…' : 'Sair da conta'}<Icon name="logout" /></Button><SoundSettings /></div>
             </section> : <div className="panel-view" key="login">
-              <div className="card-heading"><h1>Entrar</h1><span className="access-lock" aria-hidden="true">{busy ? <span className="spinner" /> : <Icon name={invalid ? 'close' : 'lock'} />}</span></div>
+              <div className="card-heading"><h1>Entrar</h1><p>Acesse seu ambiente de trabalho.</p></div>
               <form onSubmit={signIn} noValidate aria-label="Entrar na conta" aria-busy={busy} onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
                 <TextField ref={emailField} id="email" name="email" label="E-mail corporativo" icon="mail" type="email" placeholder="seu.nome@escritorio.com.br" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={320} value={email} disabled={busy} onChange={(event) => { setEmail(event.target.value); setFields(current => ({ ...current, email: undefined })); setError(''); }} error={fields.email} required />
                 <TextField ref={passwordField} id="password" name="password" label="Senha" icon="lock" type={visible ? 'text' : 'password'} placeholder="Sua senha" autoComplete="current-password" maxLength={4096} value={password} disabled={busy} onChange={(event) => { setPassword(event.target.value); setFields(current => ({ ...current, password: undefined })); setError(''); }} error={fields.password} required trailing={<IconButton className="password-toggle" label={visible ? 'Ocultar senha' : 'Mostrar senha'} icon={visible ? 'eye-off' : 'eye'} aria-pressed={visible} onClick={() => setVisible(current => !current)} disabled={busy} />} />
                 {error && <div className="form-message" role="alert">{error}</div>}
                 <Button className="sign-in-button" type="submit" disabled={busy}>{busy ? <><span className="spinner" /> Entrando…</> : <>Entrar <Icon name="arrow" /></>}</Button>
               </form>
-              <div className="card-footer"><Button variant="text" onClick={() => { play('tap'); setHelpOpen(true); }}>Solicitar redefinição de senha <Icon name="arrow" /></Button></div>
+              <div className="access-help"><Button variant="text" onClick={() => { play('tap'); setHelpOpen(true); }}>Solicitar redefinição de senha <Icon name="arrow" /></Button></div>
             </div>}
         </section>
       </div>
-      <footer className="stage-footer"><span className={`activity-status state-${neuralState}`} role="status"><span />{status}</span><span className="copyright">© {new Date().getFullYear()} Next</span></footer>
     </main>
     <AccessHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
   </div>;

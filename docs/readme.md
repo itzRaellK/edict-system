@@ -4,6 +4,8 @@ A aplicação reúne o trabalho dos colaboradores e o apoio de agentes de IA em 
 
 ## Descoberta do produto
 
+Em 30/11/2026, o [schema users](database/supabase/users/readme.md) foi recriado no Supabase após autorização do usuário, com onze tabelas vazias, quatro funções, 22 triggers e sete SQLs de criação conferidos. A conta Auth foi preservada; permissões operacionais de usuários e audit permanecem em desenvolvimento. Geo foi implantado com 27 UFs e 5.571 cidades oficiais do IBGE, sem base global de CEPs. A função legada `public.count_records` foi mantida, mas precisa de revisão por depender de views antigas removidas. O checkpoint executável anterior foi preservado.
+
 Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas abaixo ainda dependem da rotina, da infraestrutura e das prioridades do escritório.
 
 | Documento | Conteúdo |
@@ -23,7 +25,10 @@ Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas 
 | [Supabase e SQLite](database/readme.md) | Dados centrais, segredos e conteúdo local |
 | [Arquivos e Backblaze B2](database/armazenamento-de-arquivos.md) | Separação entre arquivos e cadastros, regiões e relação com o Drive |
 | [Ramos e acessos](database/organizacao-e-acessos.md) | Organização configurável e contexto do colaborador |
-| [Exclusão e log textual](database/exclusao-e-log-de-movimentacoes.md) | Hard delete e histórico único, legível e independente de FKs |
+| [Usuários e permissões](database/supabase/users/readme.md) | Proposta de tabelas e colunas para revisão antes dos SQLs |
+| [Exclusão e auditoria](database/exclusao-e-log-de-movimentacoes.md) | Soft delete nas tabelas de negócio e hard delete por admin com registro em audit |
+| [Geografia e CEP](database/supabase/geo/readme.md) | Estados/cidades oficiais, identificação por código IBGE e consulta de CEP sob demanda |
+| [Schema audit](database/supabase/audit/readme.md) | Eventos automáticos imutáveis de movimentações, erros e gastos por aplicação/funcionalidade |
 | [Harness do agente](harness/readme.md) | Contexto, execução de ferramentas, permissões e avaliação |
 | [Integrações e MCP](mcp/readme.md) | Quando usar MCP e como conectar sistemas |
 | [Skills por setor](skills/readme.md) | Procedimentos reutilizáveis e conhecimento aprovado |

@@ -1,6 +1,26 @@
 # Perguntas e decisões do projeto
 
-Registro atualizado em 27/11/2026. As respostas devem orientar o recorte do piloto e a escolha técnica. Discutir um tópico de cada vez, sem transformar esta lista em um questionário simultâneo para o usuário.
+Registro atualizado em 30/11/2026. Discutir um tópico de cada vez, validando as informações do usuário e apontando inconsistências antes da implementação.
+
+## Recomeço por usuários — direção atual
+
+Em 30/11/2026, após revisar o descritivo, o usuário autorizou excluir e reconstruir `users`. Os sete SQLs foram validados em PostgreSQL 18 local e aplicados em uma transação no Supabase PostgreSQL 17.12, sem migrar ou manter cópias dos registros antigos, conforme orientação do usuário. O novo schema tem onze tabelas vazias, quatro funções e 22 triggers; a conta Auth foi preservada e não houve alteração de objetos externos, exceto a reconstrução necessária dos triggers internos das FKs de `users`. `public.count_records` permaneceu intacta, mas referencia views antigas removidas e exige revisão própria. O código executável continua como checkpoint anterior.
+
+- Cadastro de usuários com informações pessoais, endereço, vestuário e dados financeiros; unidade, setor, papel, tipo de contrato e cargo em tabelas próprias.
+- Nome em `name`, com até 120 caracteres; somente e-mail corporativo de login, e-mail pessoal e um celular. Na interface, “Endereço” e “Cidade”. Campos não solicitados de nome preferido, país, admissão/desligamento, periodicidade salarial, titular bancário e conta/chave principal foram removidos do descritivo.
+- Salários em `users.salaries`, preservando valor e moeda de cada registro anterior. O usuário solicitou `currency_code`, com códigos como `BRL` e `USD`; proposta de tipo `varchar(3)`. Alterar valor ou moeda inativa o registro anterior e cria o novo. Contas em `users.bank_accounts` e chaves em `users.pix`, cada chave obrigatoriamente vinculada ao usuário e à conta do mesmo usuário, com estado e autoria próprios; a proposta de array foi substituída por decisão do usuário. Todas essas tabelas mantêm `active`/`inactive` e os metadados padrão de criação e atualização.
+- Geo: o usuário escolheu somente a base oficial original primeiro, com possibilidade de enriquecimento manual ou por outras fontes no futuro. Foram aplicadas `geo.states` e `geo.cities`, com 27 UFs e 5.571 códigos municipais distintos do IBGE e todos os campos padrão. O código oficial é único e orienta a sincronização; não unir nomes iguais ou importar distritos como cidades adicionais. A FK `users.users.city_id` já referencia `geo.cities.id`.
+- Unidade e setor são independentes; flags indicam gestão da unidade e liderança do setor. Confirmado pelo usuário: líder de setor responde somente pelo setor na própria unidade, conforme o par `unit_id` + `sector_id` do usuário.
+- Papéis configuráveis recebem permissões. Admin tem todas as permissões e exclusividade no hard delete. Ser do setor TI não confere esse papel.
+- RH administra cadastros e dados funcionais; gestores administram a equipe da própria unidade; TI usa o papel admin para administração completa. Telas próprias, com permissões por papel e operação, sem concessão manual por registro.
+- Regra universal de arquitetura para tabelas de negócio, em todos os bancos e schemas: `status` (`active`/`inactive`), `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at` e `inactivated_by`. Inclui associações, históricos e geo. Na inativação, registrar data/autor e atualizar a última alteração; na reativação, limpar a inativação e preservar eventos no audit. Os campos de criação permanecem preservados. A exceção de audit foi definida explicitamente pelo usuário; não inventar outras. Unicidade considera inativos conforme cada regra de negócio.
+- Esclarecimento do usuário: `audit` é schema próprio para eventos automáticos de movimentações, erros de banco/backend/frontend, integrações e gastos por aplicação/funcionalidade. Não há CRUD manual, edição, inativação ou exclusão de eventos, nem por admin. O bloco de edição/exclusão das tabelas de negócio não se aplica a audit. Cada hard delete concluído na origem gera evento em audit. Triggers de alterações confirmadas não cobrem sozinhos erros, interrupções e gastos.
+- CEP: consulta sob demanda pelo ViaCEP, correspondência por `ibge` e conferência de UF; sem tabela global de CEPs. Guardar apenas o CEP/endereço do cadastro. A consulta de exemplo foi validada, mas interface, exposição de geo na Data API e sincronização periódica permanecem futuras.
+- SQLs permanentes são scripts de criação legíveis nas sete categorias, sem dumps brutos ou migrations. Após a revisão e autorização, o conjunto inicial foi gerado. Nenhum dado de referência foi inventado; acesso de clientes começa fechado e hard delete fica bloqueado até integrar audit. A implantação posterior de geo concluiu a FK do campo de cidade. A referência pública do IBGE foi explicitamente autorizada e incluída em `07_geo_reference_data.sql`.
+
+A [proposta de `users`](../database/supabase/users/readme.md) descreve as colunas revisadas e os pontos ainda pendentes, incluindo unicidade de CPF e chaves Pix, quantidade de contas/chaves ativas, operações por papel e integração de CEP com a base de [geo](../database/supabase/geo/readme.md). O alcance local da liderança e o padrão universal de estado/autoria estão confirmados. O [padrão de exclusão e auditoria](../database/exclusao-e-log-de-movimentacoes.md) substitui a preferência antiga por hard delete comum. Decisões anteriores abaixo são contexto histórico quando divergirem desta seção.
+
+## Checkpoint anterior
 
 O usuário autorizou iniciar o desktop pela interface de login e escolheu Electron com TypeScript. A base implementada utiliza React para a interface e Supabase Auth para autenticação. A tríade permanece Supabase, SQLite local e Backblaze B2, com desktop primeiro e web e mobile posteriores. A esteira, os agentes, o esquema físico e as demais integrações continuam em documentação e detalhamento.
 
@@ -21,7 +41,7 @@ O usuário autorizou iniciar o desktop pela interface de login e escolheu Electr
 
 | Tema | Hipótese ou proposta atual | Evidência necessária para decidir |
 | --- | --- | --- |
-| Primeiro caso de uso | Comercial externo: captação, leads, clientes, documentos e possíveis demandas | Conversão comercial e regras concretas do fluxo |
+| Primeiro domínio em revisão | `users`: cadastro, organização, papéis e permissões | Revisão das colunas e regras antes dos SQLs; comercial fica como contexto futuro |
 | Esteira completa | Atendimento, qualidade, setores, requerimentos, reanálise, controladoria e financeiro ligados por contexto compartilhado | Critérios de passagem, responsáveis e variações por demanda |
 | Fila presencial | Atendimento geral e financeiro participam da fila; dúvidas, orientações, ligações, coleta e indicações | Unidades, prioridades, transferências e encerramento |
 | Qualidade documental | Conferir faltantes, legibilidade, titularidade, documentos de menor e vínculos relacionados | Checklists por etapa, revisão e tratamento de ambiguidades |
@@ -32,7 +52,7 @@ O usuário autorizou iniciar o desktop pela interface de login e escolheu Electr
 | Gatilhos e automações | Eventos criando tarefas de IA e ferramentas, incluindo Chromium no desktop | Regras de execução, confirmações, repetição, cancelamento e evidências |
 | Cadastro comercial | Tabelas separadas de leads e clientes, conforme proposta do usuário; referência opcional `leads.cliente_id` como desenho técnico proposto | Campos por etapa, recapturas, múltiplas demandas e consistência da conversão |
 | Recorte inicial do lead | Nome, CPF, telefone, FK do guia, FK do tipo de captação e campos de identificação, autoria e datas | Nomes e tipos físicos, validação e cadastros relacionados; conversão adiada |
-| Exclusão e histórico | Hard delete, triggers e log único com uma linha por movimentação, texto legível e referências sem FK | Cobertura das tabelas, identificação do autor, conteúdo textual, dependências e retenção |
+| Exclusão e histórico | Soft delete com `active`/`inactive`; hard delete somente por admin; eventos textuais no schema `audit` | Unicidade por campo, dependências, acesso ao audit e tratamento persistente de falhas/interrupções |
 | Documentação do cliente | Arquivos identificados e nomeados enviados ao Drive compartilhado | Hierarquia e padrão de nomes já usados pelo escritório |
 | Visita do externo | Coleta de documentos, fotos, contratos, áudios e vídeos, com envio pelo aplicativo | Dispositivo em campo, conexão, preparação contratual e conferência do material |
 | Organização automática | Identificar material, nomear e enviar à pasta do cliente na unidade; criar pasta se necessário | Configuração dos destinos, nomenclatura existente, ambiguidade e confirmação dos envios |
@@ -138,7 +158,13 @@ O usuário também definiu que o harness deve aceitar tanto OpenAI quanto Claude
 
 O nome do produto é Next. Dark Gray é o tema padrão; Dark Blue e Light também estão disponíveis. O usuário definiu troca direta por clique, com ícone de paleta e transição curva de cor pela janela, sem menu de seleção. O desenho neural deve reutilizar a base do próprio usuário no Friday: 1.400 nós Fibonacci com fios elásticos em Canvas 2D. O experimento com membrana WebGL foi substituído por essa base.
 
-O checkpoint inclui login Supabase, janela sem moldura padrão, formulário compacto, efeitos sonoros com teste, rascunhos locais por conta, logs textuais e contratos do harness. O README da raiz apresenta o projeto para o GitHub, sem instruções de execução. A documentação técnica continua nos diretórios de cada plataforma e em `docs`.
+Em 30/11/2026, a direção visual passou para um cubo preto translúcido, com conexões neurais discretas e sem reflexos de iluminação ou acabamento fosco. A marca da barra é apenas a silhueta do cubo. O login não terá rodapé; a barra reúne marca, tema e controles da janela. O formulário deve compactar espaços e dimensões em telas como 1360 × 760 e passar para uma coluna em telas estreitas, preservando ampliação de texto e acesso aos campos. Os projetos web e mobile continuam reservados.
+
+Após aprovar o cubo, o usuário pediu blur nos neurônios internos e rotação lenta e contínua em todos os eixos, sem repetição perceptível de uma sequência curta. O blur fica contido no interior, com contorno nítido; as velocidades dos eixos são distintas e as fases não reiniciam ao completar voltas. A preferência de movimento reduzido continua respeitada.
+
+Após avaliar esse resultado, o usuário decidiu remover os neurônios e manter somente o cubo preto translúcido, com bordas abauladas médias e reflexos de luz nas bordas. O blur passa a ser uma camada acima do cubo e abaixo do formulário e dos textos; a intensidade foi ampliada para 4 px. A rotação contínua nos três eixos foi preservada. Como a abertura ocorre por `npm run dev`, a revisão também reduz o trabalho da renderização inicial e reaproveita a compilação do processo principal.
+
+O checkpoint inclui login Supabase, janela sem moldura padrão, formulário responsivo, efeitos sonoros com teste, rascunhos locais por conta, logs textuais e contratos do harness. O README da raiz apresenta o projeto para o GitHub, sem instruções de execução. A documentação técnica continua nos diretórios de cada plataforma e em `docs`.
 
 ## Mapeamento da esteira completa
 
