@@ -1,0 +1,121 @@
+# Nav e conversas no Início
+
+Base visual aprovada pelo usuário em 30/11/2026, com autorização para implementar e reduzir o tamanho das fontes. A primeira interface está implementada; integração com IA e persistência de chats continuam pendentes.
+
+## Base inicial aprovada e recorte implementado
+
+A [imagem de referência aprovada](../design/nav/base-inicial.png) fixa a composição contínua, sem caixas aparentes, com cubo desfocado e camada preta atrás dos textos. Os textos da imagem foram considerados grandes; a implementação usa corpo de 13–14 px, controles de 11–13 px e saudação de 16–18 px. Em dispositivos com ponteiro impreciso, a escrita usa 16 px para evitar zoom de entrada e mantém ações com área de toque adequada.
+
+O Início abre no Nav e permite alternar para Visão geral, que preserva apenas a saudação existente. Timeline, calendário e tarefas ainda não foram implementados. A troca de visualização preserva conversa e rascunho; a navegação não grava uma preferência inicial entre sessões.
+
+O cubo reutiliza o renderizador WebGL existente, com rotação contínua nos três eixos. No Nav, o blur inicial é de 18 px e a camada preta tem opacidade de 48% nos temas escuros, reduzida para 5% no Light. São tokens ajustáveis, separados do blur de 4 px do login. O estado atual do cubo é repouso, sem simular escuta, pensamento ou resposta de um agente inexistente. A troca de visualização mantém o renderizador e sua orientação; a área oculta deixa de solicitar quadros ao ficar sem dimensões.
+
+Conversas e pastas funcionam somente em memória, dentro da sessão autenticada: criar conversa, escrever/enviar texto para o histórico local da interface, criar pasta, mover conversa, recolher pasta e inativar conversa. A primeira mensagem dá nome à conversa; conversas vazias repetidas são evitadas. A UI não oferece exclusão de pasta, pois o destino de suas conversas ainda não foi definido. Registros inativados deixam de aparecer na sessão; nenhuma exclusão física ou gravação em banco é feita.
+
+Enviar registra apenas o texto do usuário nessa sessão e informa que o Nav ainda não está conectado. Não há resposta de demonstração, chamada de modelo, execução de tarefa, sincronização, upload ou gravação de chats em localStorage/SQLite/Supabase. Ao sair ou recarregar a aplicação, esse estado é descartado. Credenciais e contratos de autenticação não mudaram.
+
+O compositor cresce até `min(160px, 24dvh)` e depois usa rolagem interna. Enter envia; Shift+Enter quebra linha; composição de texto por IME não dispara envio. O histórico usa área rolável independente, com texto quebrado por largura disponível, sem empurrar o compositor para fora da janela.
+
+A organização lateral começa recolhida abaixo de 900 px e se recolhe ao cruzar esse limite. Em telas estreitas, abre como diálogo sobreposto com foco contido e fechamento por Escape; no desktop amplo, integra o mesmo fundo, sem borda ou moldura. A topbar traz sino, tema e perfil, nessa ordem. O perfil consulta os dados já carregados; a notificação é somente um espaço inicial, sem serviço de notificações conectado. O tema permanece na barra desktop durante o login e passa à topbar inferior após entrar. Não há ícones de som ou saída.
+
+Implementação: [NavWorkspace](../../next-desktop-app/src/components/nav/NavWorkspace.tsx), [compositor](../../next-desktop-app/src/components/nav/NavComposer.tsx), [organização das conversas](../../next-desktop-app/src/components/nav/NavConversationList.tsx), [estado da sessão](../../next-desktop-app/shared/nav-workspace.ts) e [estilos](../../next-desktop-app/src/components/nav/nav.css).
+
+
+## Direção informada pelo usuário
+
+- Nav é o agente do sistema Next e coordena os demais agentes do sistema.
+- A identidade visual do Nav é o cubo preto translúcido já definido para o Next.
+- O colaborador conversa com Nav para pedir soluções, tarefas e ações dentro da aplicação.
+- A interface precisa permitir criar e excluir conversas e criar pastas para organizá-las.
+- Cada usuário deve acessar suas próprias conversas, identificadas por ID.
+- Início terá duas visualizações alternáveis: Nav e a visão geral com timeline, processos fixados, calendário e tarefas.
+- Armazenamento somente local e armazenamento central foram levantados. O usuário apontou preferência inicial pelo acesso em qualquer dispositivo e pediu avaliar o crescimento do banco; a distribuição final continua em discussão.
+
+## Referência Friday
+
+Referência fornecida pelo próprio autor: [friday-voice-tutor](https://github.com/itzRaellK/friday-voice-tutor). Foi encontrada uma cópia local em `C:/Dev/Produção/desktop-app-voice-instructor`, cujo remote aponta para esse repositório. A análise foi da cópia local, sem afirmar que corresponde à revisão mais recente no GitHub.
+
+No Friday, `App.tsx` compõe um palco central com `Orb`, `Captions` e `Composer`, acompanhado por `HistoryPanel` recolhível à direita. `Captions` destaca a última troca; `HistoryPanel` apresenta as mensagens da conversa atual e oferece Nova conversa. Esse painel não é, por si só, um organizador de várias conversas e pastas. A organização solicitada para Next precisa de um desenho adicional.
+
+A adaptação aproveita essa composição, com o cubo do Next em lugar da esfera, tipografia compacta e as cores existentes. Não transportar automaticamente as funções de estudo de idiomas, traduções, correções, microfone sempre aberto ou integração local do modelo. Texto é o primeiro meio de entrada discutido. Na revisão seguinte, o usuário também pediu estados visuais para escuta, leitura, pensamento e resposta, inspirados no Friday; a integração de voz e seus controles ainda precisam ser detalhados.
+
+## Direção visual aprovada e detalhes de evolução
+
+Dentro da aba Início, um seletor compacto `Nav | Visão geral` permite alternar as visualizações. Manter a barra desktop acima da topbar da aplicação e a ordem sino, tema e perfil à direita da topbar. Não acrescentar controles de som ou saída.
+
+### Revisão: composição contínua, sem caixas aparentes
+
+O usuário rejeitou as marcações de campos e blocos da primeira imagem do Nav. A direção passa a ser um espaço visual contínuo, como um ambiente no vazio: controles leves sobre o mesmo fundo, sem cards, bordas de campo permanentes, botão grande para Nova conversa ou divisória vertical forte. O painel à direita deve ser objetivo e discreto, deixando a atenção na conversa e na presença do cubo.
+
+O cubo deixa de ocupar uma faixa própria acima das mensagens e passa a compor o fundo da área de conversa. Preservar vidro preto translúcido, cantos abaulados médios e ausência de neurônios ou partículas. Ele continua rotacionando lentamente nos três eixos, com pausa por visibilidade e movimento reduzido. Aplicar blur ao cubo e uma camada preta entre ele e os textos, deixando sua presença pouco visível. Textos, controles e indicadores permanecem nítidos; não aplicar blur ao contêiner que também os contém.
+
+| Ordem das camadas | Responsabilidade |
+| --- | --- |
+| Fundo | Fundo do tema e cubo animado, desfocado e sem capturar cliques ou foco |
+| Acima do cubo | Camada preta translúcida para reduzir a presença do objeto e proteger a leitura |
+| Primeiro plano | Histórico e resposta do Nav, com tipografia legível e rolagem |
+| Controles | Compositor e ações; organização de conversas/pastas à direita, com tratamento discreto |
+
+A intensidade do blur, a opacidade da camada preta e a dimensão do cubo serão ajustadas na avaliação visual, sem tratá-las como números já aprovados. Os temas Light e Dark Blue continuam previstos; calibrar o tratamento de fundo por tema para manter o contraste, sem escurecer os textos junto com o cubo.
+
+### Campo de mensagem e respostas extensas
+
+O compositor aparece integrado ao fundo, sem retângulo ou bloco delimitador em repouso. Cresce conforme as linhas digitadas até uma altura máxima proporcional ao espaço disponível. Ao atingir esse limite, o texto passa a rolar dentro do campo; o compositor não toma toda a tela. Preservar um indicador de foco visível durante uso por teclado e uma ação de envio pequena e inequívoca, sem depender de uma borda permanente para comunicar sua função.
+
+A resposta do Nav fica à frente do cubo, usa largura de leitura limitada e aproveita a altura disponível acima do compositor. Uma resposta longa continua por rolagem, sem corte do conteúdo, fonte minúscula ou expansão que esconda o campo de mensagem. Textos longos precisam de alinhamento adequado à leitura; a legenda central curta do Friday não deve determinar a apresentação de uma resposta inteira. Quebrar linhas extensas e não deixar links ou conteúdos largos provocarem rolagem horizontal da página.
+
+Em telas menores, reduzir espaços e recolher a organização lateral antes de comprometer a leitura. Considerar a altura do compositor e o teclado virtual ao reservar a área rolável. Trocar para Visão geral deve preservar conversa, posição de leitura e rascunho.
+
+### Organização de conversas e pastas
+
+Manter à direita uma lista compacta, recolhível, com Nova conversa, criação de pasta, nomes de pastas/conversas e menus contextuais. Usar o mesmo fundo da área principal, sem moldura de painel, bordas de cards ou divisórias chamativas. Seleção pode usar contraste discreto de texto e marcador pequeno; ações secundárias aparecem no hover e no foco, continuando disponíveis por toque. O tratamento final desses estados ainda será revisado.
+
+### Estados do cubo
+
+O usuário pediu mudanças de cor associadas a ações reais do Nav, à semelhança do Friday: escutando, lendo, pensando e respondendo. Estado em repouso também deve existir. A mudança atua discretamente na presença e nas bordas do cubo, sempre atrás do blur e da camada preta; não recolorir a aplicação inteira ou criar flashes para cada ação.
+
+A cópia local do Friday possui `idle`, `listening`, `thinking` e `speaking`, com transições graduais; leitura não é um estado separado naquela implementação. Para Next, diferenciar leitura/processamento de entrada, planejamento, resposta em texto e eventual fala quando essas operações existirem. O nome e a cor final de cada estado ainda serão definidos usando os tokens existentes dos temas. Não copiar automaticamente a paleta do Friday nem introduzir novas cores sem revisão.
+
+Cor não será a única indicação: um rótulo pequeno poderá informar o estado, com significado preservado quando movimento reduzido estiver ativo. A UI deve refletir eventos do serviço responsável. Não mostrar escuta sem captura de áudio real, pensamento após conclusão ou sucesso sem resultado confirmado. A integração de voz e o funcionamento dos agentes continuam fora do estudo visual atual.
+
+O estudo começa em Dark Gray: fundo `#121315`, superfícies `#1C1E20`/`#232628`, texto `#EAEAE7`, secundário `#B6B8B3`, discreto `#90958F`, destaque `#D5C3A5`. Os outros temas devem continuar usando os próprios tokens, sem uma paleta exclusiva para Nav. Fonte: [tokens da aplicação](../../next-desktop-app/src/design-system/tokens.css).
+
+Em telas como 1360 × 760, dimensionar cubo, espaços e texto pela largura e altura disponíveis. Em telas estreitas, o painel de conversas pode virar uma sobreposição recolhível. O compositor deve continuar acessível com o teclado virtual; não aplicar zoom forçado. A organização lateral é específica das conversas, sem criar navegação global por sidebar.
+
+A imagem aprovada é um estudo: nomes, conversas e respostas nela exibidos são exemplos visuais. A implementação abre no Nav, reduz as fontes e começa sem mensagens fictícias. Detalhes de persistência e evolução dos menus permanecem em revisão.
+
+## Armazenamento: alternativas em discussão
+
+| Alternativa | Benefício | Limitação |
+| --- | --- | --- |
+| Apenas SQLite no desktop | Histórico disponível no computador, inclusive para leitura sem conexão | Não oferece continuidade em outros dispositivos por si só |
+| Supabase central | Permite recuperar a mesma conversa após autenticar em outro dispositivo | Requer definir acesso, paginação e disponibilidade sem conexão |
+| Supabase central com cache SQLite | Combina continuidade central com recuperação local recente | Exige regras de cache, sincronização e conflitos; não é uma réplica geral dos bancos |
+
+**Proposta para revisão:** Supabase como origem dos chats sincronizados; SQLite para rascunhos e cache limitado no desktop. A conversa estar na interface local não implica que o modelo rode localmente. Acesso ao histórico offline e execução de um agente offline são capacidades diferentes.
+
+Conceitualmente, pastas organizam conversas e cada conversa reúne mensagens individuais. Guardar o texto de cada mensagem com seu vínculo à conversa evita regravar uma transcrição inteira a cada envio e permite carregar o histórico em páginas. Este texto não define nomes de schemas, tabelas, RPCs ou colunas finais; essa modelagem virá antes dos SQLs.
+
+A titularidade deve ser resolvida pelo serviço a partir da sessão autenticada, sem aceitar que o cliente escolha livremente o usuário dono. Isso atende ao pedido de cada pessoa enxergar seus chats sem criar um catálogo manual de permissões por conversa. Escopos administrativos ainda precisam de definição explícita; não presumir que papel admin implica leitura irrestrita das conversas pessoais.
+
+Manter anexos fora do texto do banco, seguindo a escolha anterior de [Backblaze B2](../database/armazenamento-de-arquivos.md), com referências e autorização na aplicação. Não gravar imagens, áudio ou vídeo em base64 nas mensagens. O provedor de anexos não foi conectado.
+
+O tamanho deve ser estimado pelo volume de usuários, mensagens e tamanho médio do texto, somados a índices e metadados. Acesso paginado e cache limitado controlam o volume carregado, mas não reduzem o histórico total armazenado. A política de retenção continua aberta; não definir descarte automático sem decisão do usuário. Na integração com IA, contexto enviado ao modelo precisa de estratégia própria, pois guardar todo o histórico não exige reenviar todas as mensagens a cada resposta.
+
+Sincronização futura precisa tratar identificadores estáveis, tentativas repetidas sem duplicação, falhas, alterações concorrentes e troca de conta. A precedência entre edições ainda não foi escolhida. Sem conexão, pode ser possível guardar um rascunho; isso não autoriza simular resposta de IA ou execução de uma tarefa.
+
+## Exclusão e auditoria
+
+Excluir uma conversa ou pasta seguirá o padrão universal de exclusão lógica: `status` (`active`/`inactive`), `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at`, `inactivated_by`. Hard delete permanece exclusivo de admin, com evento em audit; audit é imutável e possui regras próprias.
+
+Ainda definir o que acontece com as conversas ao inativar uma pasta: mover para fora dela ou inativar junto. Não executar cascatas por suposição. A retenção de histórico e a relação com eventos de audit também precisam de detalhamento; o texto integral das conversas não deve ser duplicado indiscriminadamente no audit.
+
+Fechar uma aba ou recolher o painel apenas muda a interface e não exclui conversas. O X de fechamento fica neutro em repouso; a proposta é usar `--color-close` (`#C33E54`) no hover e no foco, com ícone branco nesse estado. O usuário rejeitou o fundo vermelho permanente da imagem anterior.
+
+## Nav e os demais agentes
+
+Nav recebe a solicitação e coordena agentes especializados conforme o contexto e as ferramentas autorizadas. A coordenação deve usar o [harness existente](../harness/readme.md) e preservar o acesso do usuário em cada execução; delegar não amplia permissões.
+
+A interface deve diferenciar pedido recebido, execução, conclusão e erro. Uma resposta textual do modelo não comprova que uma tarefa foi criada ou alterada: o resultado precisa vir da ferramenta responsável. O estado visual do cubo deve acompanhar esses eventos reais. Credenciais de provedores e integrações permanecem no serviço autorizado, fora do renderer e das mensagens.
+
+O nome Nav e seu papel estão definidos como direção de produto. Os agentes especializados, os adaptadores de IA, o serviço de coordenação e a persistência dos chats ainda serão implementados. A implementação inicial altera somente a interface e seu estado de sessão; não cria tabelas nem conecta provedores.

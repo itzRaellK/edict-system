@@ -1,0 +1,36 @@
+import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { IconButton } from '../../design-system/primitives';
+
+export function NavComposer({ value, onChange, onSend, focusRequest }: {
+  value: string; onChange(value: string): void; onSend(): void; focusRequest: number;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const element = field.current;
+    if (!element) return;
+    const resize = () => {
+      element.style.height = '0px';
+      element.style.height = `${element.scrollHeight}px`;
+    };
+    resize();
+    let lastWidth = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      const width = element.clientWidth;
+      if (width !== lastWidth) { lastWidth = width; resize(); }
+    });
+    observer.observe(element);
+    window.addEventListener('resize', resize);
+    return () => { observer.disconnect(); window.removeEventListener('resize', resize); };
+  }, [value]);
+  useLayoutEffect(() => { if (focusRequest) field.current?.focus(); }, [focusRequest]);
+  const submit = (event: FormEvent) => { event.preventDefault(); if (value.trim()) onSend(); };
+  const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault(); if (value.trim()) onSend();
+    }
+  };
+  return <form className="nav-composer" aria-label="Escrever para o Nav" onSubmit={submit}>
+    <textarea ref={field} rows={1} value={value} aria-label="Mensagem para o Nav" placeholder="Converse com o Nav…" onChange={event => onChange(event.target.value)} onKeyDown={keyDown} />
+    <IconButton className="nav-send" label="Enviar mensagem" icon="send" disabled={!value.trim()} onClick={() => { if (value.trim()) onSend(); }} />
+  </form>;
+}

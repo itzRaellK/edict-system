@@ -165,3 +165,18 @@ h1 { font-size: clamp(28px, 2.25vw, 38px); line-height: 1.25; margin: 0; }
 
 .workspace-bar { height: var(--workspace-bar-height); display: flex; align-items: center; gap: 16px; padding-inline: 24px; border-bottom: 1px solid var(--color-border); }
 @media (max-width: 700px) { .workspace-bar { padding-inline: 12px; gap: 12px; } .workspace-tab { min-width: 80px; } }
+
+/* Resting tabs remain quiet; closing a view does not delete its data. */
+.workspace-tab { min-width: 84px; height: 100%; border: 0; border-radius: 0; }
+.workspace-tab.is-active { background: transparent; box-shadow: inset 0 -2px var(--color-accent); }
+.workspace-tab > [role=tab] { font-size: 12px; }
+.workspace-tab .tab-close:hover, .workspace-tab .tab-close:focus-visible { background: var(--color-close); color: var(--color-close-text); }
+.workspace-actions { display: flex; align-items: center; gap: 3px; position: relative; flex-shrink: 0; }
+.workspace-actions .icon-button { width: 32px; height: 32px; }
+.workspace-actions .icon-button > svg { width: 16px; height: 16px; }
+.workspace-popover { position: absolute; z-index: 10; right: 0; top: calc(100% + 10px); width: min(280px, calc(100vw - 32px)); padding: 18px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-background-raised); color: var(--color-text); }
+.workspace-popover h2 { font-size: 13px; line-height: 1.5; letter-spacing: 0; margin: 0 0 8px; overflow-wrap: anywhere; }
+.workspace-popover p { font-size: 12px; line-height: 1.65; color: var(--color-text-secondary); margin: 4px 0; overflow-wrap: anywhere; }
+.home-workspace { outline: none; }
+.home-error { position: absolute; z-index: 5; top: 46px; left: 20px; right: 20px; max-width: 460px; }
+@media (pointer: coarse) { .workspace-actions .icon-button { width: 40px; height: 40px; } }

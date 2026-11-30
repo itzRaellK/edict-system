@@ -22,7 +22,7 @@ export function WorkspaceTabs({ navigation, onActivate, onClose }: {
   return <div className="workspace-tabs" role="tablist" aria-label="Páginas abertas" ref={list}>
     {navigation.tabs.map((tab, index) => <div className={`workspace-tab ${tab.id === navigation.activeId ? 'is-active' : ''}`} key={tab.id}>
       <button type="button" role="tab" id={`tab-${tab.id}`} aria-controls={`page-${tab.id}`} aria-selected={tab.id === navigation.activeId} tabIndex={tab.id === navigation.activeId ? 0 : -1} onClick={() => activate(tab.id)} onKeyDown={event => keyDown(event, index)}>{tab.title}</button>
-      {tab.closable && <IconButton variant="danger" className="tab-close" label={`Fechar ${tab.title}`} icon="close" onClick={() => { play('tap'); onClose(tab.id); }} />}
+      {tab.closable && <IconButton className="tab-close" label={`Fechar ${tab.title}`} icon="close" onClick={() => { play('tap'); onClose(tab.id); }} />}
     </div>)}
   </div>;
 }

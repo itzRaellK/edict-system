@@ -8,6 +8,7 @@ import { Button, IconButton, TextField } from './design-system/primitives';
 import { useExperience } from './feedback/ExperienceProvider';
 import { HomePage } from './components/HomePage';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
+import { WorkspaceActions } from './components/WorkspaceActions';
 import { createWorkspace, workspaceReducer } from '../shared/workspace-tabs';
 
 const messages: Record<AuthFailure, string> = {
@@ -121,10 +122,11 @@ export function App() {
   const status = booting ? 'Preparando acesso' : busy ? (account ? 'Encerrando sessão' : 'Autenticando') : invalid ? 'Verifique seu acesso' : account ? 'Sessão iniciada' : 'Aguardando acesso';
 
   return <div className={`desktop-shell ${maximized ? 'is-maximized' : ''}`}>
-    <WindowBar onMaximized={setMaximized} />
+    <WindowBar onMaximized={setMaximized} showTheme={!account} />
     {account ? <>
       <nav className="workspace-bar" aria-label="Navegação da aplicação">
         <WorkspaceTabs navigation={navigation} onActivate={id => dispatch({ type: 'activate', id })} onClose={id => dispatch({ type: 'close', id })} />
+        <WorkspaceActions profile={account.profile} />
       </nav>
       <HomePage key={account.id} profile={account.profile} error={error} />
     </> : <main className="access-stage">

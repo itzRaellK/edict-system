@@ -3,7 +3,7 @@ import { IconButton } from '../design-system/primitives';
 import { CubeMark } from './CubeMark';
 import { ThemeSettings } from './ThemeSettings';
 
-export function WindowBar({ onMaximized }: { onMaximized(value: boolean): void }) {
+export function WindowBar({ onMaximized, showTheme = true }: { onMaximized(value: boolean): void; showTheme?: boolean }) {
   const [maximized, setMaximized] = useState(false);
   useEffect(() => {
     let active = true;
@@ -18,9 +18,9 @@ export function WindowBar({ onMaximized }: { onMaximized(value: boolean): void }
   return <header className="window-bar">
     <div className="window-identity"><CubeMark /><span>Next</span></div>
     <div className="window-actions">
-      <ThemeSettings />
+      {showTheme && <ThemeSettings />}
       {window.next && <>
-        <span className="window-divider" aria-hidden="true" />
+        {showTheme && <span className="window-divider" aria-hidden="true" />}
         <IconButton label="Minimizar" icon="minimize" onClick={() => control('minimize')} />
         <IconButton label={maximized ? 'Restaurar janela' : 'Maximizar'} icon={maximized ? 'restore' : 'maximize'} onClick={() => control('toggleMaximize')} />
         <IconButton className="window-close" label="Fechar Next" icon="close" onClick={() => control('close')} />

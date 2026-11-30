@@ -63,7 +63,7 @@ A interface não expõe IPC genérico nem Node.js. A janela bloqueia navegação
 O ícone nativo reutiliza a silhueta do cubo em um selo grafite, sem efeitos, e fica em `assets/app-icon.svg`, `app-icon.png` e `app-icon.ico`. O ICO reúne nove resoluções de 16 a 256 px para o Windows; o PNG tem 512 px. `BrowserWindow.icon` usa esse recurso na janela, e o Windows recebe também o identificador estável `br.com.next.desktop` e a propriedade de ícone da barra de tarefas. Funciona no modo dev e no build local; uma janela já aberta precisa ser reiniciada para receber a alteração. O futuro empacotador deverá incluir esses assets e configurar o ícone do executável/instalador separadamente.
 
 
-Next é apresentado com a silhueta monocromática de um cubo. A barra contém somente marca, troca de tema e controles de minimizar, maximizar/restaurar e fechar. Os controles nativos aparecem apenas quando a ponte desktop está disponível. A janela usa `frame: false`, com área de arraste e comandos validados pelo processo principal. Os cantos internos têm raio de 12 px e ficam retos ao maximizar.
+Next é apresentado com a silhueta monocromática de um cubo. No login, a barra contém marca, troca de tema e controles de minimizar, maximizar/restaurar e fechar. Após entrar, o tema passa à topbar de navegação abaixo da barra desktop, junto de sino e perfil. Os controles nativos aparecem apenas quando a ponte desktop está disponível. A janela usa `frame: false`, com área de arraste e comandos validados pelo processo principal. Os cantos internos têm raio de 12 px e ficam retos ao maximizar.
 
 O login não tem rodapé. A composição reúne o cubo e “O próximo nível da advocacia brasileira.” à esquerda, com formulário à direita, sem cartão. A ação “Solicitar redefinição de senha” mantém a orientação administrativa existente.
 
@@ -85,11 +85,17 @@ A abertura da janela respeita a área útil e a escala do monitor, com tamanho m
 
 Mensagens, foco, envio e confirmação mantêm os estados e a ajuda acessível. Os efeitos sonoros continuam locais e respeitam a preferência `next.sound`; os controles de som e saída foram removidos da topbar por solicitação do usuário. Falhas de áudio não impedem autenticação.
 
-## Pós-login: Início
+## Pós-login: Início e Nav
 
-A página principal contém somente a saudação com o nome do perfil autenticado. O painel “Conta conectada” e o formulário provisório de rascunho foram removidos. A barra desktop preserva marca, tema e controles nativos. A topbar de navegação fica logo abaixo, com uma aba fixa Início, base reutilizável de seleção/fechamento para futuras páginas. A topbar contém somente as abas, sem botões de som ou saída. Não há sidebar ou outra barra adicional. O X das futuras abas é branco sobre fundo vermelho, pela variante destrutiva reutilizável. A saudação usa escala compacta de 18 a 22 px, com espaçamentos menores.
+A [base visual aprovada do Nav](../docs/application/08-nav-e-conversas.md) está implementada no Início: espaço contínuo sem caixas aparentes, cubo rotacionando ao fundo com blur de 18 px, camada preta independente e textos nítidos. A escrita e as mensagens usam 13–14 px; a saudação usa 16–18 px. O compositor cresce até `min(160px, 24dvh)` e passa a rolar, mantendo o histórico em uma área independente. A interface acompanha largura e altura sem zoom forçado.
 
-Login preserva processamento, erros visuais e sons; o sucesso abre Início e direciona o foco à saudação. Perfil ausente/inativo impede a entrada. Recuperação da conta e operações locais revalidam o perfil. Veja [escopo e evolução da página](../docs/application/04-inicio-e-navegacao.md).
+`src/components/nav` reúne o workspace, o compositor e a organização das conversas. O modelo `shared/nav-workspace.ts` mantém somente estado em memória da sessão autenticada. É possível criar conversas/pastas, mover conversas, recolher pastas e inativar conversas. Enviar registra o texto do usuário na sessão e apresenta a indisponibilidade do agente; não chama um modelo ou produz respostas fictícias. Recarregar/sair descarta esse estado. Não há gravação de chats em localStorage, SQLite ou Supabase nesta etapa.
+
+O seletor Nav / Visão geral preserva conversa e rascunho; a visão geral mantém a saudação anterior, sem criar timeline/calendário/tarefas de demonstração. O painel de conversas é discreto no desktop amplo e começa recolhido abaixo de 900 px; nessas telas, abre como diálogo sobreposto com gerenciamento de foco e Escape.
+
+A topbar fica abaixo da barra desktop, com Início fixa e os controles sino, tema e perfil nessa ordem. O perfil apenas consulta o contexto validado já carregado; o espaço de notificações ainda não está conectado. O X das futuras abas fica neutro em repouso, com o vermelho existente e ícone branco no hover/foco. Controles de som e saída continuam ausentes. O cubo não simula estados de execução: mudanças por escuta/leitura/pensamento/resposta serão conectadas aos eventos reais do Nav.
+
+Login preserva processamento, erros visuais e sons; o sucesso abre Início e direciona o foco ao conteúdo. Perfil ausente/inativo impede a entrada. Recuperação da conta e operações locais revalidam o perfil. Veja [escopo e evolução da página](../docs/application/04-inicio-e-navegacao.md).
 
 ## Verificar
 
@@ -102,7 +108,7 @@ Os testes usam um servidor local que simula respostas de autenticação. Exercit
 
 O build verifica se valores privados do `.env.local` foram incluídos por acidente nos arquivos gerados. Prévias visuais produzidas pelos testes ficam em `.cache/screenshots`.
 
-Validação em 30/11/2026: build, dezenove testes de núcleo e vinte e um testes de interface passaram no Windows. O login usa respostas locais simuladas nos testes; a autenticação real foi confirmada pelo usuário em etapa anterior. A cobertura atual inclui 1360 × 760, telas estreitas, zoom de 200%, validação, temas, pixels efetivamente desenhados pelo WebGL, movimento reduzido, barra e uma janela sem ponte desktop. O cache de desenvolvimento foi conferido com compilação real, alterações de fonte, saídas apagadas/modificadas e erros de tipo que devem impedir a abertura. A execução automatizada do Electron precisou ocorrer fora do sandbox do ambiente de desenvolvimento, mantendo o sandbox da janela do aplicativo habilitado.
+Validação do checkpoint anterior em 30/11/2026: build, dezenove testes de núcleo e vinte e um testes de interface passaram no Windows. O login usa respostas locais simuladas nos testes; a autenticação real foi confirmada pelo usuário em etapa anterior. A cobertura atual inclui 1360 × 760, telas estreitas, zoom de 200%, validação, temas, pixels efetivamente desenhados pelo WebGL, movimento reduzido, barra e uma janela sem ponte desktop. No incremento do Nav, o build e os 24 testes de núcleo passaram; os 23 cenários de interface foram conferidos, incluindo organização em pastas, preservação de rascunho entre visualizações/temas, limpeza ao sair, escrita longa limitada, rolagem independente, 1360 × 760 até 320 × 640 e diálogo de conversas com teclado em telas estreitas. O cache de desenvolvimento foi conferido com compilação real, alterações de fonte, saídas apagadas/modificadas e erros de tipo que devem impedir a abertura. A execução automatizada do Electron precisou ocorrer fora do sandbox do ambiente de desenvolvimento, mantendo o sandbox da janela do aplicativo habilitado.
 
 ## Base local e harness
 

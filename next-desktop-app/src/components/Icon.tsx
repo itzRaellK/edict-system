@@ -1,8 +1,20 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette';
+export type IconName = 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash';
 
 const paths: Record<IconName, React.ReactNode> = {
+  send: <path d="M12 20V4m-7 7 7-7 7 7" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  folder: <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />,
+  'folder-plus': <><path d="M21 10V8a2 2 0 0 0-2-2h-7l-2-3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7M18 14v8m-4-4h8" /></>,
+  more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
+  'chevron-right': <path d="m9 5 7 7-7 7" />,
+  'chevron-down': <path d="m5 9 7 7 7-7" />,
+  'panel-close': <><path d="M7 4v16M20 12H11m5-5-5 5 5 5" /></>,
+  'panel-open': <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></>,
+  bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></>,
+  profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></>,
+  trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></>,
   palette: <><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1.4-3.4 1.8 1.8 0 0 1 1.3-3.1H18A3 3 0 0 0 21 11c0-4.4-4-8-9-8Z" /><circle cx="7.5" cy="10" r=".8" fill="currentColor" stroke="none" /><circle cx="11" cy="6.8" r=".8" fill="currentColor" stroke="none" /><circle cx="15.5" cy="8" r=".8" fill="currentColor" stroke="none" /></>,
   sound: <><path d="m11 4-6 5H2v6h3l6 5V4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" /></>,
   muted: <><path d="m11 4-6 5H2v6h3l6 5V4ZM16 9l6 6m0-6-6 6" /></>,

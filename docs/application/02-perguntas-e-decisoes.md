@@ -201,3 +201,23 @@ O usuário solicitou remover o painel “Conta conectada” e o rascunho provis�
 Calendário, tarefas, processos fixados, notificações, mensagens e timeline social do escritório são evolução futura. Schemas `notifications` e `timeline` foram mencionados, mas a criação foi adiada pelo próprio recorte do usuário. Detalhes em [Início e navegação](04-inicio-e-navegacao.md).
 
 Em seguida, o usuário determinou remover os ícones de som e saída da topbar. Ela contém somente as abas. Botões de ação destrutiva devem ter fundo vermelho e ícone branco. A saudação foi reduzida para escala compacta de 18 a 22 px, acompanhando largura e altura e sem alterar o zoom do usuário.
+
+## Revisão visual da Início — próxima imagem
+
+O usuário definiu processos fixados à esquerda, timeline mais larga no centro e calendário mensal vigente à direita, com tarefas em cards abaixo dele para o dia atual. O campo de publicação terá crescimento automático até uma altura máxima a definir, suporte a texto/imagem/vídeo/GIF e rodapé interno sutil com Publicar no canto inferior direito. Os atalhos de navegação da primeira proposta podem ser mantidos provisoriamente.
+
+Na topbar inferior, a ordem à direita será sino de notificações, tema e perfil. O perfil deverá permitir tratar os próprios dados e a intenção de redefinição de senha; o fluxo será detalhado antes da implementação. Esta revisão foi registrada para geração de imagem, sem alterar o aplicativo ou criar schemas. Ver [composição visual da Início](04-inicio-e-navegacao.md#composição-visual-em-definição).
+
+## Nav e alternância no Início
+
+O usuário definiu Nav como o agente que coordena os demais agentes do Next, representado pelo cubo. Propôs duas visualizações no Início: conversa com Nav e a visão geral já discutida. Pediu criar/excluir conversas e organizar chats em pastas, com histórico por usuário. Considerou guardar no SQLite e depois indicou preferência inicial por centralizar no Supabase para acessar de qualquer dispositivo, mantendo em discussão tamanho e sincronização. A proposta de Supabase central com cache local ainda não é uma decisão de implementação. A referência é a interface de seu Friday; foi analisada uma cópia local vinculada ao repositório informado. Ver [Nav e conversas](08-nav-e-conversas.md).
+
+O X das abas deve existir, mas o fundo vermelho permanente da imagem foi rejeitado. A proposta é X neutro em repouso e estado de hover/foco com o vermelho já definido, `--color-close` (`#C33E54`), sem inventar outro tom. Esta revisão visual não altera a regra de exclusão dos registros. Nenhum componente executável foi alterado neste estudo.
+
+### Revisão da composição do Nav
+
+O usuário pediu uma interface contínua, sem marcações de campos ou blocos. O cubo passa ao fundo, rotacionando, desfocado e atenuado por uma camada preta; as mensagens ficam nítidas por cima. A organização de conversas à direita deve ser mínima e não disputar atenção. O compositor adapta sua altura à mensagem até um limite, e respostas extensas precisam usar o espaço disponível e rolagem sem esconder a escrita. O cubo mudará de cor conforme estados reais de escuta, leitura, pensamento e resposta, inspirado no Friday; cores, intensidades e integração de voz ainda serão detalhadas. Atualização apenas documental e de estudo visual. Ver [Nav e conversas](08-nav-e-conversas.md).
+
+### Base inicial aprovada e implementação autorizada
+
+O usuário aprovou a composição contínua do Nav como base inicial e pediu começar a implementação com fontes menores. A interface foi criada com corpo de 13–14 px, títulos de 16–18 px, cubo desfocado por trás de camada preta e conteúdo nítido. Conversas/pastas funcionam apenas em memória por sessão; não há provedor ou persistência de chats conectado. A imagem aprovada e o recorte entregue estão em [Nav e conversas](08-nav-e-conversas.md).

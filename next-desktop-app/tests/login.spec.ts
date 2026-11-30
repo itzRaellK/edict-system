@@ -399,34 +399,47 @@ test('revalida o perfil e encerra o acesso quando ele deixa de estar ativo', asy
   expect(rejected).toBe(true);
 });
 
-test('Início mostra somente a saudação e as abas ficam abaixo da barra desktop', async () => {
+test('Início abre o Nav compacto e preserva a separação entre as barras', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
-  await expect(page.getByRole('tablist', { name: 'Páginas abertas' })).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(page.getByRole('tab', { name: 'Início' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: 'Fechar Início' })).toHaveCount(0);
-  await expect(page.locator('header')).toHaveCount(1);
-  await expect(page.locator('header').getByRole('tablist')).toHaveCount(0);
   const topbar = page.getByRole('navigation', { name: 'Navegação da aplicação' });
-  await expect(topbar.getByRole('tablist')).toBeVisible();
-  const frame = await page.locator('header').boundingBox(), tabs = await topbar.boundingBox();
+  const frame = await page.locator('.window-bar').boundingBox(), tabs = await topbar.boundingBox();
   expect(tabs!.y).toBeGreaterThanOrEqual(frame!.y + frame!.height - 1);
-  await expect(page.locator('aside, footer, .access-layout, canvas')).toHaveCount(0);
-  await expect(page.locator('.home-content').locator('> *')).toHaveCount(1);
+  await expect(page.locator('.window-bar').getByRole('button', { name: 'Alternar tema' })).toHaveCount(0);
+  await expect(topbar.getByRole('button')).toHaveCount(3);
+  const actions = await topbar.locator('.workspace-actions button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+  expect(actions).toEqual(['Notificações', 'Alternar tema', 'Meu perfil']);
+  await expect(page.locator('.nav-workspace canvas')).toHaveAttribute('data-renderer', 'glass-cube');
+  await expect(page.locator('footer, .access-layout')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Início' }).focus();
   await page.keyboard.press('Delete');
   await expect(page.getByRole('tab', { name: 'Início' })).toBeVisible();
-  for (const [width, height] of [[1360, 760], [800, 500], [560, 420]]) {
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setMinimumSize(280, 300));
+  for (const [width, height] of [[1360, 760], [1024, 600], [800, 500], [560, 420], [390, 844], [320, 640]]) {
     await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
     await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeInViewport();
+    await expect(page.getByLabel('Mensagem para o Nav')).toBeInViewport();
     await expect(page.getByRole('tab', { name: 'Início' })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.locator('.nav-workspace').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    expect(await page.getByLabel('Mensagem para o Nav').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(14);
     await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
-    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/home-${width}x${height}.png`) });
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/nav-${width}x${height}.png`) });
   }
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
+  await expect(page.getByRole('dialog', { name: 'Conversas com o Nav' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Recolher conversas' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Mostrar conversas' })).toBeFocused();
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
+  await page.getByRole('button', { name: 'Criar nova conversa', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Conversas com o Nav' })).toHaveCount(0);
+  await expect(page.getByLabel('Mensagem para o Nav')).toBeFocused();
 });
 
 test('não libera o Início quando a leitura do perfil falha', async () => {
@@ -437,4 +450,79 @@ test('não libera o Início quando a leitura do perfil falha', async () => {
   await expect(page.getByRole('alert')).toContainText('Não foi possível conectar');
   await expect(page.getByRole('tablist')).toHaveCount(0);
   expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
+});
+
+async function enterNav() {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByLabel('Mensagem para o Nav')).toBeVisible();
+}
+
+test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair', async () => {
+  test.setTimeout(45_000);
+  await enterNav();
+  const composer = page.getByLabel('Mensagem para o Nav');
+  await composer.fill('Preparar pauta da equipe');
+  await page.getByRole('button', { name: 'Visão geral', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nav', exact: true }).click();
+  await expect(composer).toHaveValue('Preparar pauta da equipe');
+  await page.getByRole('button', { name: 'Criar pasta', exact: true }).click();
+  await page.getByLabel('Nome da pasta').fill('Rotina');
+  await page.getByRole('button', { name: 'Salvar pasta' }).click();
+  await expect(page.getByRole('button', { name: 'Rotina', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
+  await expect(page.locator('.nav-message-user')).toContainText('Preparar pauta da equipe');
+  await expect(page.locator('.nav-message-assistant')).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('apenas nesta sessão');
+  await page.getByRole('button', { name: 'Opções de Preparar pauta da equipe' }).click();
+  await page.getByLabel('Pasta de Preparar pauta da equipe').selectOption({ label: 'Rotina' });
+  await expect(page.locator('.nav-folder')).toContainText('Preparar pauta da equipe');
+  await page.getByRole('button', { name: 'Criar nova conversa', exact: true }).click();
+  await expect(composer).toBeFocused();
+  await composer.fill('Outro assunto');
+  await page.getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
+  await page.getByRole('button', { name: 'Opções de Outro assunto' }).click();
+  await page.getByRole('button', { name: 'Excluir conversa', exact: true }).click();
+  await expect(page.locator('.nav-message-user')).toContainText('Preparar pauta da equipe');
+  await expect(page.getByRole('button', { name: 'Outro assunto', exact: true })).toHaveCount(0);
+  await page.evaluate(() => window.next!.auth.signOut());
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  await enterNav();
+  await expect(page.locator('.nav-message')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Rotina', exact: true })).toHaveCount(0);
+  await expect(composer).toHaveValue('');
+});
+
+test('limita a escrita longa, mantém leitura e envio acessíveis e respeita os temas', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enterNav();
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
+  const composer = page.getByLabel('Mensagem para o Nav');
+  const longText = Array.from({ length: 100 }, (_, index) => `Linha ${index + 1}: conteúdo de teste para verificar leitura e escrita extensas.`).join('\n');
+  const short = await composer.boundingBox();
+  await composer.fill(longText);
+  const grown = await composer.boundingBox();
+  expect(grown!.height).toBeGreaterThan(short!.height);
+  expect(grown!.height).toBeLessThanOrEqual(160);
+  expect(await composer.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Enviar mensagem', exact: true })).toBeInViewport();
+  await page.getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
+  await expect(page.locator('.nav-message-text')).toHaveText(longText);
+  expect(await page.getByRole('region', { name: 'Histórico da conversa' }).evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expect(composer).toBeInViewport();
+  expect((await composer.boundingBox())!.height).toBeLessThanOrEqual(40);
+  await composer.fill('Rascunho preservado entre temas');
+  for (const theme of ['dark-blue', 'light', 'dark-gray']) {
+    await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(composer).toHaveValue('Rascunho preservado entre temas');
+    await expect(composer).toBeInViewport();
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/nav-${theme}.png`) });
+  }
+  await page.evaluate(() => document.body.style.zoom = '2');
+  await expect(composer).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Enviar mensagem', exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

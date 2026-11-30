@@ -27,6 +27,8 @@
   --field-gap: clamp(16px, 2.8vh, 24px);
   --cube-node: #b5b8b6;
   --cube-glass-blur: 4px;
+  --nav-cube-blur: 18px;
+  --nav-cube-veil: rgb(0 0 0 / 48%);
   --duration-fast: 160ms;
   --duration-normal: 320ms;
   --ease-out: cubic-bezier(.2, .7, .2, 1);
@@ -125,6 +127,7 @@
 }
 
 :root[data-theme='light'] {
+  --nav-cube-veil: rgb(0 0 0 / 5%);
   color-scheme: light;
   --color-background: #e7edf2;
   --color-background-raised: #dce6ee;

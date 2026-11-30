@@ -4,7 +4,7 @@ A aplicação reúne o trabalho dos colaboradores e o apoio de agentes de IA em 
 
 ## Descoberta do produto
 
-Em 30/11/2026, o [schema users](database/supabase/users/readme.md) foi recriado no Supabase após autorização do usuário, com onze tabelas, cinco funções, 22 triggers e sete SQLs de criação conferidos. A conta Auth foi preservada e o perfil administrador solicitado foi configurado; permissões operacionais de usuários e audit permanecem em desenvolvimento. Geo foi implantado com 27 UFs e 5.571 cidades oficiais do IBGE, sem base global de CEPs. A função legada `public.count_records` foi mantida, mas precisa de revisão por depender de views antigas removidas. O checkpoint anterior está registrado; a interface agora abre Início com saudação após validar o próprio perfil.
+Em 30/11/2026, o [schema users](database/supabase/users/readme.md) foi recriado no Supabase após autorização do usuário, com onze tabelas, cinco funções, 22 triggers e sete SQLs de criação conferidos. A conta Auth foi preservada e o perfil administrador solicitado foi configurado; permissões operacionais de usuários e audit permanecem em desenvolvimento. Geo foi implantado com 27 UFs e 5.571 cidades oficiais do IBGE, sem base global de CEPs. A função legada `public.count_records` foi mantida, mas precisa de revisão por depender de views antigas removidas. O checkpoint anterior está registrado; a interface abre Início no Nav após validar o próprio perfil, com a base visual aprovada e conversas somente na sessão, sem provedor de IA conectado.
 
 Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas abaixo ainda dependem da rotina, da infraestrutura e das prioridades do escritório.
 
@@ -27,6 +27,7 @@ Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas 
 | [Ramos e acessos](database/organizacao-e-acessos.md) | Organização configurável e contexto do colaborador |
 | [Usuários e permissões](database/supabase/users/readme.md) | Proposta de tabelas e colunas para revisão antes dos SQLs |
 | [Início e navegação](application/04-inicio-e-navegacao.md) | Saudação, barra de abas, feedbacks e evolução futura do pós-login |
+| [Nav e conversas](application/08-nav-e-conversas.md) | Agente coordenador, duas visualizações do Início e alternativas para histórico de chats |
 | [Exclusão e auditoria](database/exclusao-e-log-de-movimentacoes.md) | Soft delete nas tabelas de negócio e hard delete por admin com registro em audit |
 | [Geografia e CEP](database/supabase/geo/readme.md) | Estados/cidades oficiais, identificação por código IBGE e consulta de CEP sob demanda |
 | [Schema audit](database/supabase/audit/readme.md) | Eventos automáticos imutáveis de movimentações, erros e gastos por aplicação/funcionalidade |
