@@ -23,4 +23,4 @@ O primeiro recorte é um rascunho de trabalho do agente. Ele permanece local e n
 
 O espelho atual serve de estrutura inicial para bancos novos. Ele não deve ser reaplicado sobre bancos existentes como atualização. A compatibilidade de versões distribuídas ainda precisa de desenho próprio, sem arquivos permanentes de migration.
 
-Consulte a [skill](../skill/next-database-mirrors/SKILL.md) antes de alterar a estrutura.
+Consulte a [skill](../../skills/next-database-mirrors/SKILL.md) antes de alterar a estrutura.

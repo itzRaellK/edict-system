@@ -1,6 +1,6 @@
 # Next Desktop
 
-Primeira interface do aplicativo, construída com Electron, React e TypeScript. O recorte inicial é login com Supabase Auth, ajuda de acesso, confirmação da conta e encerramento da sessão. A identidade combina um cubo de vidro preto translúcido com bordas abauladas, formulário sem cartão e barra própria de janela.
+Primeira interface do aplicativo, construída com Electron, React e TypeScript. O recorte inicial é login com Supabase Auth, ajuda de acesso, carregamento do perfil, página Início e encerramento da sessão. A identidade combina um cubo de vidro preto translúcido com bordas abauladas, formulário sem cartão e barra própria de janela.
 
 ## Executar
 
@@ -34,9 +34,9 @@ O script de configuração lê o `.env.local` já existente na raiz do repositó
 
 A configuração pública selecionada fica em `.generated/public-config.json`, ignorado pelo Git. A conexão PostgreSQL, chaves secretas do Supabase e credenciais Backblaze não são incluídas. O exemplo de variáveis está em [.env.example](.env.example).
 
-O login utiliza uma conta já existente no Supabase Auth. Criação de contas, redefinição de senha, MFA e carregamento de perfil, setor e permissões não foram implementados neste recorte. O formulário apresenta “Solicitar redefinição de senha”. Por enquanto, essa ação abre um aviso para contatar os responsáveis pela gestão de usuários. A proposta futura de requisição por e-mail, notificação administrativa e senha temporária está [documentada nas decisões do projeto](../docs/application/02-perguntas-e-decisoes.md#gestão-de-acesso-e-solicitação-de-atualização-de-senha).
+O login utiliza uma conta já existente no Supabase Auth. O acesso exige um perfil ativo em `users.users` e papel ativo. A RPC `users.get_my_profile()` carrega o contexto da própria sessão antes de abrir Início. Criação administrativa de contas, redefinição de senha e MFA não foram implementadas neste recorte. O formulário apresenta “Solicitar redefinição de senha”. Por enquanto, essa ação abre um aviso para contatar os responsáveis pela gestão de usuários. A proposta futura de requisição por e-mail, notificação administrativa e senha temporária está [documentada nas decisões do projeto](../docs/application/02-perguntas-e-decisoes.md#gestão-de-acesso-e-solicitação-de-atualização-de-senha).
 
-A autenticação acontece no processo principal. A interface recebe apenas identificador e e-mail; tokens ficam em memória no processo principal e não são persistidos em SQLite, localStorage ou arquivos. Fechar completamente o aplicativo encerra a sessão local. Persistência segura de sessão será uma decisão posterior.
+A autenticação acontece no processo principal. A interface recebe identificador e e-mail da conta mais o contexto validado do perfil (nome, unidade, setor, papel e permissões); tokens ficam em memória no processo principal e não são persistidos em SQLite, localStorage ou arquivos. Fechar completamente o aplicativo encerra a sessão local. Persistência segura de sessão será uma decisão posterior.
 
 ## Organização
 
@@ -60,6 +60,9 @@ A interface não expõe IPC genérico nem Node.js. A janela bloqueia navegação
 
 ## Identidade e comportamento
 
+O ícone nativo reutiliza a silhueta do cubo em um selo grafite, sem efeitos, e fica em `assets/app-icon.svg`, `app-icon.png` e `app-icon.ico`. O ICO reúne nove resoluções de 16 a 256 px para o Windows; o PNG tem 512 px. `BrowserWindow.icon` usa esse recurso na janela, e o Windows recebe também o identificador estável `br.com.next.desktop` e a propriedade de ícone da barra de tarefas. Funciona no modo dev e no build local; uma janela já aberta precisa ser reiniciada para receber a alteração. O futuro empacotador deverá incluir esses assets e configurar o ícone do executável/instalador separadamente.
+
+
 Next é apresentado com a silhueta monocromática de um cubo. A barra contém somente marca, troca de tema e controles de minimizar, maximizar/restaurar e fechar. Os controles nativos aparecem apenas quando a ponte desktop está disponível. A janela usa `frame: false`, com área de arraste e comandos validados pelo processo principal. Os cantos internos têm raio de 12 px e ficam retos ao maximizar.
 
 O login não tem rodapé. A composição reúne o cubo e “O próximo nível da advocacia brasileira.” à esquerda, com formulário à direita, sem cartão. A ação “Solicitar redefinição de senha” mantém a orientação administrativa existente.
@@ -80,7 +83,13 @@ A densidade acompanha largura e altura por CSS, sem alterar o zoom do usuário. 
 
 A abertura da janela respeita a área útil e a escala do monitor, com tamanho máximo inicial de 1120 × 740 e mínimo de 560 × 420, limitado pelo monitor. Os testes também liberam dimensões menores para conferir o layout de 320 × 640 até 1920 × 1080, incluindo 1360 × 760, e uma janela sem preload para verificar a ausência de controles nativos. Isso valida a interface compartilhável; `next-web-app` e `next-mobile-app` continuam reservados, e não há autenticação web implementada neste recorte.
 
-Mensagens, foco, envio e confirmação mantêm os estados e a ajuda acessível. Os efeitos sonoros continuam locais e passam a ser configurados na área de conta conectada, fora da barra do login. O controle permite silenciar e testar som, com preferência em `next.sound`. Falhas de áudio não impedem autenticação.
+Mensagens, foco, envio e confirmação mantêm os estados e a ajuda acessível. Os efeitos sonoros continuam locais e respeitam a preferência `next.sound`; os controles de som e saída foram removidos da topbar por solicitação do usuário. Falhas de áudio não impedem autenticação.
+
+## Pós-login: Início
+
+A página principal contém somente a saudação com o nome do perfil autenticado. O painel “Conta conectada” e o formulário provisório de rascunho foram removidos. A barra desktop preserva marca, tema e controles nativos. A topbar de navegação fica logo abaixo, com uma aba fixa Início, base reutilizável de seleção/fechamento para futuras páginas. A topbar contém somente as abas, sem botões de som ou saída. Não há sidebar ou outra barra adicional. O X das futuras abas é branco sobre fundo vermelho, pela variante destrutiva reutilizável. A saudação usa escala compacta de 18 a 22 px, com espaçamentos menores.
+
+Login preserva processamento, erros visuais e sons; o sucesso abre Início e direciona o foco à saudação. Perfil ausente/inativo impede a entrada. Recuperação da conta e operações locais revalidam o perfil. Veja [escopo e evolução da página](../docs/application/04-inicio-e-navegacao.md).
 
 ## Verificar
 
@@ -93,15 +102,15 @@ Os testes usam um servidor local que simula respostas de autenticação. Exercit
 
 O build verifica se valores privados do `.env.local` foram incluídos por acidente nos arquivos gerados. Prévias visuais produzidas pelos testes ficam em `.cache/screenshots`.
 
-Validação em 30/11/2026: build, quinze testes de núcleo e dezessete testes de interface passaram no Windows. O login usa respostas locais simuladas nos testes; a autenticação real foi confirmada pelo usuário em etapa anterior. A cobertura atual inclui 1360 × 760, telas estreitas, zoom de 200%, validação, temas, pixels efetivamente desenhados pelo WebGL, movimento reduzido, barra e uma janela sem ponte desktop. O cache de desenvolvimento foi conferido com compilação real, alterações de fonte, saídas apagadas/modificadas e erros de tipo que devem impedir a abertura. A execução automatizada do Electron precisou ocorrer fora do sandbox do ambiente de desenvolvimento, mantendo o sandbox da janela do aplicativo habilitado.
+Validação em 30/11/2026: build, dezenove testes de núcleo e vinte e um testes de interface passaram no Windows. O login usa respostas locais simuladas nos testes; a autenticação real foi confirmada pelo usuário em etapa anterior. A cobertura atual inclui 1360 × 760, telas estreitas, zoom de 200%, validação, temas, pixels efetivamente desenhados pelo WebGL, movimento reduzido, barra e uma janela sem ponte desktop. O cache de desenvolvimento foi conferido com compilação real, alterações de fonte, saídas apagadas/modificadas e erros de tipo que devem impedir a abertura. A execução automatizada do Electron precisou ocorrer fora do sandbox do ambiente de desenvolvimento, mantendo o sandbox da janela do aplicativo habilitado.
 
 ## Base local e harness
 
-Após o login, o usuário pode preparar e salvar manualmente um rascunho para o assistente. Ele é persistido em SQLite por conta autenticada, em worker, com log textual por gravação. A interface não informa o identificador da conta nem recebe acesso a SQL. Mudança ou encerramento da sessão fecha os workers; respostas pendentes são verificadas novamente contra a sessão atual. O rascunho não é enviado a um provedor ou sincronizado com Supabase.
+A infraestrutura local permite persistir rascunhos em SQLite por conta autenticada, em worker, com log textual por gravação. Ela não adiciona um painel à página Início. A interface não informa o identificador da conta nem recebe acesso a SQL. Mudança ou encerramento da sessão fecha os workers; respostas pendentes são verificadas novamente contra a sessão atual. O serviço de rascunho não é enviado a um provedor nem sincronizado com Supabase; seu formulário provisório foi removido do pós-login. A conta e o perfil são revalidados antes de acessar esse serviço.
 
 O harness utiliza os contratos de [agent.ts](shared/agent.ts), independentes de OpenAI e Anthropic. Ele seleciona ferramentas autorizadas, revalida a permissão antes de executar, limita etapas e chamadas, acompanha cancelamento e impede repetir um identificador de operação com argumentos diferentes. Os testes usam provedores simulados somente para verificar o contrato e as regras. Adaptadores reais das APIs, serviço de execução e carregamento das permissões ainda serão implementados; nenhum modelo gera respostas na interface atual.
 
-As estruturas ficam em [docs/database](../docs/database/readme.md). Em 30/11/2026, o usuário corrigiu o formato esperado para SQLs de criação legíveis por categoria, sem dumps brutos ou migrations permanentes. A [skill do repositório](../docs/database/skill/next-database-mirrors/SKILL.md) foi atualizada; a instalação global não foi alterada. O [schema users](../docs/database/supabase/users/readme.md) foi recriado em transação no Supabase PostgreSQL 17.12, com onze tabelas vazias, quatro funções e 22 triggers; os sete SQLs de criação foram conferidos. A conta Auth foi preservada. Os dados antigos de `users` não foram migrados e suas cópias não foram mantidas. O desktop ainda não carrega perfis ou permissões desse schema. A função legada `public.count_records` permaneceu intacta, mas depende de views antigas removidas e precisa de revisão separada.
+As estruturas ficam em [docs/database](../docs/database/readme.md). Em 30/11/2026, o usuário corrigiu o formato esperado para SQLs de criação legíveis por categoria, sem dumps brutos ou migrations permanentes. A [skill do repositório](../docs/skills/next-database-mirrors/SKILL.md) foi atualizada; a instalação global não foi alterada. O [schema users](../docs/database/supabase/users/readme.md) foi recriado em transação no Supabase PostgreSQL 17.12, com onze tabelas, cinco funções e 22 triggers; os sete SQLs de criação foram conferidos. A conta Auth foi preservada e o perfil administrador solicitado foi configurado. Os dados antigos de `users` não foram migrados e suas cópias não foram mantidas. O desktop agora carrega o próprio perfil e os códigos de permissões via RPC restrita; telas de administração e operações corporativas ainda são incrementos futuros. A função legada `public.count_records` permaneceu intacta, mas depende de views antigas removidas e precisa de revisão separada.
 
 Os comandos abaixo são exportadores legados: continuam escrevendo arquivos no formato anterior e podem sobrescrever os SQLs de destino. Não usá-los como geradores do novo modelo; sua adaptação não integra esta revisão documental.
 
@@ -120,4 +129,4 @@ O fluxo de CEP usará ViaCEP sob demanda e localizará a cidade pelo código IBG
 
 ## Próximas partes
 
-Carregamento de perfil e permissões, adaptadores dos provedores, histórico de conversas, sincronização de conteúdo, acesso autorizado aos arquivos Backblaze e ferramentas de automação serão incrementos separados. A base de fluxos e agentes reutilizáveis continua documentada em [fluxos](../docs/flows/readme.md) e [harness](../docs/harness/readme.md).
+Administração de perfis e permissões, adaptadores dos provedores, histórico de conversas, sincronização de conteúdo, acesso autorizado aos arquivos Backblaze e ferramentas de automação serão incrementos separados. A base de fluxos e agentes reutilizáveis continua documentada em [fluxos](../docs/flows/readme.md) e [harness](../docs/harness/readme.md).

@@ -4,7 +4,7 @@ Registro atualizado em 30/11/2026. Discutir um tópico de cada vez, validando as
 
 ## Recomeço por usuários — direção atual
 
-Em 30/11/2026, após revisar o descritivo, o usuário autorizou excluir e reconstruir `users`. Os sete SQLs foram validados em PostgreSQL 18 local e aplicados em uma transação no Supabase PostgreSQL 17.12, sem migrar ou manter cópias dos registros antigos, conforme orientação do usuário. O novo schema tem onze tabelas vazias, quatro funções e 22 triggers; a conta Auth foi preservada e não houve alteração de objetos externos, exceto a reconstrução necessária dos triggers internos das FKs de `users`. `public.count_records` permaneceu intacta, mas referencia views antigas removidas e exige revisão própria. O código executável continua como checkpoint anterior.
+Em 30/11/2026, após revisar o descritivo, o usuário autorizou excluir e reconstruir `users`. Os sete SQLs foram validados em PostgreSQL 18 local e aplicados em uma transação no Supabase PostgreSQL 17.12, sem migrar ou manter cópias dos registros antigos, conforme orientação do usuário. O novo schema tem onze tabelas vazias, quatro funções e 22 triggers; a conta Auth foi preservada e não houve alteração de objetos externos, exceto a reconstrução necessária dos triggers internos das FKs de `users`. `public.count_records` permaneceu intacta, mas referencia views antigas removidas e exige revisão própria. O checkpoint anterior foi registrado antes da construção de Início. O desktop agora valida o próprio perfil antes de abrir a página principal.
 
 - Cadastro de usuários com informações pessoais, endereço, vestuário e dados financeiros; unidade, setor, papel, tipo de contrato e cargo em tabelas próprias.
 - Nome em `name`, com até 120 caracteres; somente e-mail corporativo de login, e-mail pessoal e um celular. Na interface, “Endereço” e “Cidade”. Campos não solicitados de nome preferido, país, admissão/desligamento, periodicidade salarial, titular bancário e conta/chave principal foram removidos do descritivo.
@@ -148,7 +148,7 @@ A escolha pode ser revista se medições em máquinas representativas apontarem 
 
 ## Espelhos de bancos e harness independente do provedor
 
-Em 27/11/2026, o usuário confirmou que os espelhos em `docs/database` devem conter somente a estrutura de SQLite e Supabase, sem dados dos usuários. Determinou que migrations não sejam mantidas: alterações autorizadas serão aplicadas em memória ou por arquivos temporários removidos e, em seguida, os dumps completos da estrutura real serão atualizados. O fluxo foi transformado na [skill next-database-mirrors](../database/skill/next-database-mirrors/SKILL.md).
+Em 27/11/2026, o usuário confirmou que os espelhos em `docs/database` devem conter somente a estrutura de SQLite e Supabase, sem dados dos usuários. Determinou que migrations não sejam mantidas: alterações autorizadas serão aplicadas em memória ou por arquivos temporários removidos e, em seguida, os dumps completos da estrutura real serão atualizados. O fluxo foi transformado na [skill next-database-mirrors](../skills/next-database-mirrors/SKILL.md).
 
 Foram criados o banco local inicial de rascunhos, seus logs textuais e o respectivo espelho. No Supabase, somente o schema `public` foi observado e exportado; schemas gerenciados ficaram fora do escopo e nenhuma tabela central foi alterada. Espelhos de estrutura não significam replicação automática de dados entre os bancos.
 
@@ -193,3 +193,11 @@ O usuário propôs o seguinte fluxo futuro, registrado apenas como ideia:
 O detalhamento deverá definir identificação e conferência do solicitante, permissões administrativas de consulta e atendimento, estados da solicitação, prevenção de duplicidades e abuso, canal de entrega e validade da senha temporária. A notificação e os logs não devem conter senhas. A futura mensagem de confirmação ao solicitante deve evitar expor a existência de uma conta para um e-mail informado.
 
 Nenhuma tabela, notificação, geração ou envio de senha foi implementado. Este incremento altera somente os textos e a orientação do formulário existente. A implementação futura deve ser compartilhada pelas plataformas, com as verificações de autorização e de troca obrigatória no serviço responsável pelo acesso.
+
+## Início após o login
+
+O usuário solicitou remover o painel “Conta conectada” e o rascunho provisório. O recorte atual é somente Início com saudação pelo nome do perfil autenticado, com uma topbar de abas abaixo da barra do aplicativo desktop. Início é fixa; futuras páginas poderão ser fechadas por um X vermelho. Preservar a barra desktop acima da topbar de abas; não criar sidebar, outras barras ou conteúdo fictício. Feedbacks visuais e sonoros fazem parte do fluxo e respeitam silêncio e movimento reduzido.
+
+Calendário, tarefas, processos fixados, notificações, mensagens e timeline social do escritório são evolução futura. Schemas `notifications` e `timeline` foram mencionados, mas a criação foi adiada pelo próprio recorte do usuário. Detalhes em [Início e navegação](04-inicio-e-navegacao.md).
+
+Em seguida, o usuário determinou remover os ícones de som e saída da topbar. Ela contém somente as abas. Botões de ação destrutiva devem ter fundo vermelho e ícone branco. A saudação foi reduzida para escala compacta de 18 a 22 px, acompanhando largura e altura e sem alterar o zoom do usuário.

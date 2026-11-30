@@ -53,10 +53,11 @@ A primeira entrega está concentrada no desktop. A interface e a base local já 
 | Área | Estado atual |
 | :--- | :--- |
 | Desktop | Electron, React e TypeScript, com barra de janela própria. |
-| Acesso | Login com Supabase Auth; tokens permanecem no processo principal. |
+| Acesso | Supabase Auth e validação do próprio perfil; tokens permanecem no processo principal. |
 | Identidade | Dark Gray como padrão, além de Dark Blue e Light, com troca direta por clique. |
 | Movimento e som | Cubo de vidro com bordas abauladas, rotação contínua, transição de tinta e efeitos sonoros configuráveis após o acesso. |
-| Conteúdo local | Rascunhos em SQLite, isolados por conta e acessados por worker. |
+| Início | Saudação com o nome do perfil e navegação em abas abaixo da barra desktop. |
+| Conteúdo local | Infraestrutura SQLite por conta, sem painel provisório no Início. |
 | Harness | Contratos de provedor e ferramentas, validação de argumentos, autorização e limites de execução. |
 | Bancos | Espelhos estruturais por esquema e categoria; sem dados de usuários e sem migrations permanentes. |
 | Geografia | Base oficial do IBGE carregada: 27 UFs e 5.571 cidades, com identificação estável por código. |
@@ -127,7 +128,7 @@ nome_do_schema/
 | Visão e decisões | [Produto e possibilidades](docs/application/00-visao-e-possibilidades.md) · [Decisões](docs/application/02-perguntas-e-decisoes.md) |
 | Esteira do escritório | [Fluxos de trabalho](docs/flows/readme.md) |
 | Agentes | [Harness](docs/harness/readme.md) · [Skills](docs/skills/readme.md) · [MCP](docs/mcp/readme.md) |
-| Dados | [Bancos e espelhos](docs/database/readme.md) · [Skill de bancos](docs/database/skill/next-database-mirrors/SKILL.md) |
+| Dados | [Bancos e espelhos](docs/database/readme.md) · [Skill de bancos](docs/skills/next-database-mirrors/SKILL.md) |
 | Plataformas | [Desktop, web e mobile](docs/platforms/readme.md) |
 | Conhecimento | [Base jurídica](docs/knowledge/readme.md) |
 

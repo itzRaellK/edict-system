@@ -4,6 +4,7 @@
   --font-sm: 13px;
   --font-md: 14px;
   --font-lg: 24px;
+  --font-page-title: clamp(18px, min(1.5vw, 3vh), 22px);
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -20,6 +21,7 @@
   --radius-lg: 18px;
   --radius-window: 12px;
   --titlebar-height: 46px;
+  --workspace-bar-height: 44px;
   --control-height: clamp(44px, 6.2vh, 52px);
   --card-width: clamp(340px, 28vw, 410px);
   --field-gap: clamp(16px, 2.8vh, 24px);

@@ -5,8 +5,8 @@ export function Button({ variant = 'primary', className = '', ...props }: Button
   return <button className={`button button-${variant} ${className}`} {...props} />;
 }
 
-export function IconButton({ label, icon, className = '', ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & { label: string; icon: IconName }) {
-  return <button type="button" aria-label={label} title={label} className={`icon-button ${className}`} {...props}><Icon name={icon} /></button>;
+export function IconButton({ label, icon, variant = 'default', className = '', ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & { label: string; icon: IconName; variant?: 'default' | 'danger' }) {
+  return <button type="button" aria-label={label} title={label} className={`icon-button ${variant === 'danger' ? 'icon-button-danger' : ''} ${className}`} {...props}><Icon name={icon} /></button>;
 }
 
 export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { label: string; icon: IconName; error?: string; trailing?: ReactNode }>(

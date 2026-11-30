@@ -12,7 +12,7 @@ O usuário corrigiu o entendimento de “espelhos”: o formato final deve ser S
 
 Manter pasta por banco e schema e sete categorias: `01_<schema>_tables.sql`, `02_<schema>_views.sql`, `03_<schema>_functions.sql`, `04_<schema>_triggers.sql`, `05_<schema>_rls.sql`, `06_<schema>_grants.sql` e `07_<schema>_reference_data.sql`. Índices e constraints acompanham tabelas. A ordem de instalação deve respeitar dependências entre schemas e funções; os números identificam categorias. Durante descoberta, manter somente o Markdown, sem antecipar SQLs vazios.
 
-Não guardar migrations, dados pessoais ou segredos. Reference data depende de aprovação explícita de cadastros de referência. O procedimento está na [skill do repositório](skill/next-database-mirrors/SKILL.md), atualizada para este contrato.
+Não guardar migrations, dados pessoais ou segredos. Reference data depende de aprovação explícita de cadastros de referência. O procedimento está na [skill do repositório](../skills/next-database-mirrors/SKILL.md), atualizada para este contrato.
 
 Os SQLs existentes de SQLite `main` e Supabase `public` continuam identificados como extrações antigas; ainda não foram convertidos ao novo formato. O exportador `db:snapshot` também mantém seu comportamento anterior e pode sobrescrever arquivos: não é o gerador do novo modelo. O build desktop depende dos SQLs SQLite atuais, que não foram alterados nesta revisão.
 

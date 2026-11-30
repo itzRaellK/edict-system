@@ -4,7 +4,8 @@
 -- Escopo observado: somente users; sem dados pessoais nestes arquivos.
 -- Ordem de instalacao e dependencias: readme.md.
 
--- Sem politicas permissivas nesta entrega: clientes nao podem ler ou alterar dados.
+-- Sem politicas permissivas: clientes nao acessam diretamente as tabelas.
+-- O proprio contexto e retornado somente pela RPC users.get_my_profile().
 -- O catalogo e o escopo de permissoes de RH/gestores ainda serao validados.
 ALTER TABLE users.units ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users.sectors ENABLE ROW LEVEL SECURITY;

@@ -1,6 +1,14 @@
-# Skills e procedimentos por setor
+# Skills e procedimentos reutilizáveis
 
 Uma skill é um conjunto reutilizável de orientações e recursos para uma tarefa, como preparar um relatório ou conferir dados de um cadastro. No produto proposto, pode combinar instruções, exemplos, modelos de documento e referências oficiais.
+
+## Organização no repositório
+
+As skills mantidas neste repositório ficam em `docs/skills/<nome>/SKILL.md`. Recursos de cada skill, como `agents`, `scripts` e referências, acompanham sua pasta. A regra inclui skills de desenvolvimento e os procedimentos previstos para os colaboradores.
+
+| Skill | Finalidade |
+| --- | --- |
+| [next-database-mirrors](next-database-mirrors/SKILL.md) | Planejar e conferir bancos do Next e manter seus SQLs de criação organizados |
 
 ## Divisão das responsabilidades
 

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Account, SignInResult } from '../shared/auth.js';
+import { isUserProfile } from '../shared/profile.js';
 
 interface PublicConfiguration { supabaseUrl: string; supabasePublishableKey: string }
 
@@ -9,6 +10,7 @@ export class DesktopAuth {
   private client: SupabaseClient | null = null;
   private account: Account | null = null;
   private pending = false;
+  private sessionVersion = 0;
 
   constructor(private readonly appDirectory: string, private readonly changed: (account: Account | null) => void) {}
 
@@ -38,9 +40,10 @@ export class DesktopAuth {
         },
       });
       this.client = client;
-      client.auth.onAuthStateChange((event, session) => {
+      client.auth.onAuthStateChange((event) => {
         if (this.client !== client) return;
-        if (event === 'SIGNED_OUT' || !session) {
+        if (event === 'SIGNED_OUT') {
+          this.sessionVersion++;
           this.account = null;
           this.changed(null);
         }
@@ -58,6 +61,7 @@ export class DesktopAuth {
     const client = this.getClient();
     if (!client) return { ok: false, code: 'configuration' };
     this.pending = true;
+    const version = ++this.sessionVersion;
     try {
       const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
@@ -67,7 +71,13 @@ export class DesktopAuth {
         return { ok: false, code: 'invalid_credentials' };
       }
       if (!data.session || !data.user?.email) return { ok: false, code: 'unavailable' };
-      this.account = { id: data.user.id, email: data.user.email };
+      const { data: profile, error: profileError } = await client.schema('users').rpc('get_my_profile');
+      if (version !== this.sessionVersion || this.client !== client) return { ok: false, code: 'unavailable' };
+      if (profileError || !isUserProfile(profile)) {
+        await this.signOut();
+        return { ok: false, code: profileError ? 'unavailable' : 'access_denied' };
+      }
+      this.account = { id: data.user.id, email: data.user.email, profile };
       this.changed(this.account);
       return { ok: true, account: this.account };
     } catch {
@@ -75,7 +85,20 @@ export class DesktopAuth {
     } finally { this.pending = false; }
   }
 
+  async refreshAccount(): Promise<Account | null> {
+    const account = this.account, client = this.client, version = this.sessionVersion;
+    if (!account || !client) return null;
+    const { data: profile, error } = await client.schema('users').rpc('get_my_profile');
+    if (version !== this.sessionVersion || this.client !== client) return null;
+    if (error) throw new Error('Não foi possível verificar o perfil.');
+    if (!isUserProfile(profile)) { await this.signOut(); return null; }
+    this.account = { ...account, profile };
+    if (JSON.stringify(account.profile) !== JSON.stringify(profile)) this.changed(this.account);
+    return this.account;
+  }
+
   async signOut() {
+    this.sessionVersion++;
     this.account = null;
     this.changed(null);
     const client = this.client;

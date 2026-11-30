@@ -12,7 +12,7 @@ Use no projeto identificado por `next-desktop-app` e `docs/database`. Leia a doc
 Em 30/11/2026, o usuário corrigiu a interpretação anterior: os SQLs permanentes devem ser scripts objetivos de criação da estrutura, organizados por categoria, e não saídas brutas de dump. SQLite e Supabase têm responsabilidades distintas; não são réplicas de registros.
 
 - Organize por banco e schema: `docs/database/sqlite/main/` e `docs/database/supabase/<schema>/`.
-- Regra universal confirmada para tabelas de negócio, em qualquer banco e schema, inclusive associações e históricos: `status` (`active`/`inactive`), `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at`, `inactivated_by`. Inativação preenche sua data/autoria e atualiza a última alteração; reativação limpa a inativação, preservando os eventos no audit. O usuário definiu `audit` como exceção: eventos automáticos imutáveis, sem CRUD manual, soft delete ou hard delete, inclusive para admin. Não copiar o bloco de edição/inativação para audit ou inventar outras exceções. Cada hard delete confirmado na origem deve gerar evento no audit. Consulte [exclusão e auditoria](../../exclusao-e-log-de-movimentacoes.md) e [as regras de audit](../../supabase/audit/readme.md).
+- Regra universal confirmada para tabelas de negócio, em qualquer banco e schema, inclusive associações e históricos: `status` (`active`/`inactive`), `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at`, `inactivated_by`. Inativação preenche sua data/autoria e atualiza a última alteração; reativação limpa a inativação, preservando os eventos no audit. O usuário definiu `audit` como exceção: eventos automáticos imutáveis, sem CRUD manual, soft delete ou hard delete, inclusive para admin. Não copiar o bloco de edição/inativação para audit ou inventar outras exceções. Cada hard delete confirmado na origem deve gerar evento no audit. Consulte [exclusão e auditoria](../../database/exclusao-e-log-de-movimentacoes.md) e [as regras de audit](../../database/supabase/audit/readme.md).
 - Para schemas com SQL validado, mantenha as sete categorias: `01_<schema>_tables.sql`, `02_<schema>_views.sql`, `03_<schema>_functions.sql`, `04_<schema>_triggers.sql`, `05_<schema>_rls.sql`, `06_<schema>_grants.sql` e `07_<schema>_reference_data.sql`.
 - Índices, constraints, sequências e tipos acompanham tabelas; funções/RPCs ficam em functions. Categoria sem objetos contém apenas comentário objetivo.
 - Durante descoberta, pode existir somente o Markdown descritivo do schema. Não gerar SQL ou sete arquivos vazios antes da revisão solicitada.
@@ -25,7 +25,7 @@ Em 30/11/2026, o usuário corrigiu a interpretação anterior: os SQLs permanent
 
 ## Planejar sem executar
 
-Registre requisitos, colunas, vínculos e dúvidas no Markdown do schema. Separe decisões confirmadas de recomendações. Para `users`, leia [a proposta](../../supabase/users/readme.md); para exclusão e audit, leia [o padrão](../../exclusao-e-log-de-movimentacoes.md). Não acessar banco real nem alterar aplicação quando o escopo for apenas documental.
+Registre requisitos, colunas, vínculos e dúvidas no Markdown do schema. Separe decisões confirmadas de recomendações. Para `users`, leia [a proposta](../../database/supabase/users/readme.md); para exclusão e audit, leia [o padrão](../../database/exclusao-e-log-de-movimentacoes.md). Não acessar banco real nem alterar aplicação quando o escopo for apenas documental.
 
 ## Alterar um banco quando autorizado
 

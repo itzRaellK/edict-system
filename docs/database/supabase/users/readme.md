@@ -8,15 +8,15 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 
 ## Estrutura aplicada e limites
 
-- Onze tabelas, quatro funções auxiliares, dois triggers por tabela, RLS habilitada e sete arquivos organizados por categoria. Nenhuma view ou dado de referência foi acrescentado.
+- Onze tabelas, cinco funções, dois triggers por tabela, RLS habilitada e sete arquivos organizados por categoria. Nenhuma view foi acrescentada. O primeiro perfil administrador solicitado foi configurado no banco; seus registros não são versionados.
 - Todas as tabelas mantêm estado, criação, atualização e inativação com data e autoria. O banco define os metadados; valores de autoria enviados livremente na gravação não são aceitos como identidade do executor.
 - Nome limitado a 120 caracteres, dois e-mails e um celular. Campos pessoais sem obrigatoriedade confirmada permanecem opcionais; não foram impostos catálogos de gênero, vestuário, bancos ou tipos de Pix.
 - Unidades/setores/cargos/contratos têm código único somente entre ativos. Códigos técnicos de papéis e permissões são únicos em todos os estados. CPF e chave Pix ainda não recebem unicidade, pois sua regra não foi fechada. E-mail corporativo é único entre usuários ativos; `auth_user_id` permanece globalmente único.
 - Salários preservam valor e moeda e permitem somente um registro ativo por usuário. A troca deve inativar o anterior e inserir o novo na mesma transação; ainda não existe RPC operacional de alteração salarial.
 - Pix exige usuário e conta pertencente ao mesmo usuário, por FK composta. Não há array nem indicador de conta/chave principal.
 - `city_id` é `uuid` opcional com FK para `geo.cities.id`, criada na implantação de geo em 30/11/2026. O catálogo possui 27 UFs e 5.571 cidades da base municipal oficial do IBGE; a relação é completada por `01_geo_tables.sql`, depois de instalar a base de `users`.
-- O papel admin não foi semeado nem associado a uma conta. O bootstrap e o catálogo de permissões serão definidos, sem inventar usuários ou dados de referência.
-- RLS está habilitada sem políticas permissivas; `anon`, `authenticated` e `service_role` não recebem acesso ao schema, às tabelas ou às funções nesta base. Isso mantém a estrutura fechada até implementar o contrato de operações e autorização. Nenhuma tela de RH, gestores ou TI está conectada a esta estrutura.
+- O primeiro perfil foi vinculado à conta Auth existente, com unidade, setor e papel `admin` ativos, conforme solicitado. Não foi inventado um catálogo de permissões: admin mantém acesso integral pelas regras do papel. Dados pessoais e IDs dessa configuração não entram nos scripts de criação.
+- RLS permanece habilitada sem políticas permissivas e sem acesso direto às tabelas para clientes. `authenticated` recebe somente USAGE no schema e EXECUTE na RPC `users.get_my_profile()`. Essa função SECURITY DEFINER usa `search_path` fixo, resolve `auth.uid()` sem parâmetros e retorna apenas o contexto de um usuário e papel ativos. Chamadas anônimas são recusadas. O desktop já usa essa RPC antes de abrir Início; telas de RH, gestores e TI continuam pendentes.
 - `guard_hard_delete` exige admin ativo e bloqueia a exclusão enquanto a integração com audit não existir. Não há caminho liberado para apagar registros sem produzir o evento obrigatório. A criação do schema `audit` não integra esta entrega.
 - Triggers de metadados não são a integração de auditoria de movimentações. Essa integração permanece pendente; os scripts não a apresentam como pronta.
 
@@ -27,9 +27,10 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 | `users.current_actor_id()` | Resolver o usuário ativo pelo identificador de `auth.uid()` |
 | `users.is_admin()` | Verificar usuário e papel ativos com código `admin` |
 | `users.set_record_metadata()` | Preencher e preservar criação, atualização e inativação; usada por trigger |
+| `users.get_my_profile()` | Retornar somente o contexto do próprio perfil ativo, com unidade, setor, papel e permissões ativas; sem dados financeiros |
 | `users.guard_hard_delete()` | Bloquear exclusão não administrativa e exclusão sem integração audit; usada por trigger |
 
-As funções de resolução têm `search_path` fixo e não são expostas a clientes. Em operações de instalação sem identidade de sessão, a autoria humana pode ficar nula, conforme a regra já documentada para bootstrap e sistema.
+As funções têm `search_path` fixo. Apenas `users.get_my_profile()` é executável por clientes autenticados; as auxiliares permanecem internas. Em operações de instalação sem identidade de sessão, a autoria humana pode ficar nula, conforme a regra já documentada para bootstrap e sistema.
 
 ### Recriação e conferência no Supabase
 
@@ -40,6 +41,12 @@ Antes do commit, foi executado um ensaio com rollback. A operação definitiva v
 Após o commit, foram conferidos: onze tabelas vazias; quatro funções com `search_path` fixo; 22 triggers; 77 campos universais; RLS em todas as tabelas; ausência de privilégios de tabela/schema/função para `anon`, `authenticated` e `service_role`; tipos e limites dos campos críticos; índices de salário ativo/e-mail; FKs de Pix. Nenhuma view foi criada. Depois dessa entrega, geo foi implantado com a base oficial e a FK de cidade foi validada; audit continua ausente.
 
 Dependência legada identificada: `public.count_records(text,jsonb)` foi preservada sem alteração, mas seu corpo referencia views antigas removidas de `users`, como `profile_details` e `unit_list`. Essa função não é compatível com a estrutura nova e deve ser adaptada ou removida em tarefa própria autorizada para `public`. Não foram criadas views de compatibilidade nem modificados outros schemas para mantê-la funcionando.
+
+### Integração do próprio perfil
+
+Em 30/11/2026, a leitura via RPC e o primeiro perfil administrador foram configurados e conferidos no Supabase. O schema `users` já estava na lista de schemas expostos; não foi alterada a exposição de outros schemas. As tabelas seguem privadas. A RPC não aceita ID de usuário como argumento, não retorna dados financeiros e não oferece escrita.
+
+A validação remota confirmou: perfil da própria sessão visível para `authenticated`; perfil de identidade sem vínculo retorna nulo; usuário ou papel inativos retornam nulo; leitura direta de `users.users` continua negada; `anon` não executa a RPC. As alterações usadas nos testes de inativação foram revertidas com rollback e o perfil permaneceu ativo. O endpoint anônimo foi recusado com HTTP 401 / código 42501. Conferência concluída em `2026-11-30T18:01:32.969716Z`.
 
 ### Validação local concluída
 
@@ -287,7 +294,7 @@ Exemplo: A ativo tem código X; A é inativado; B pode receber X se essa for a r
 
 ## Funções e RPCs reutilizáveis
 
-Contratos pretendidos para as próximas operações; somente as quatro funções auxiliares listadas no início estão implementadas nos scripts:
+Contratos pretendidos para as próximas operações; as cinco funções listadas no início estão implementadas nos scripts; os demais contratos continuam futuros:
 
 | Contrato               | Responsabilidade                                                                  |
 | ---------------------- | --------------------------------------------------------------------------------- |

@@ -12,6 +12,9 @@ if (!app.isPackaged) {
   app.setPath('userData', dataDirectory);
 }
 app.setName('Next');
+const applicationId = 'br.com.next.desktop';
+const applicationIcon = join(appDirectory, 'assets', process.platform === 'win32' ? 'app-icon.ico' : 'app-icon.png');
+if (process.platform === 'win32') app.setAppUserModelId(applicationId);
 let window: BrowserWindow | null = null;
 let auth: DesktopAuth;
 let workspace: WorkspaceStore;
@@ -34,7 +37,7 @@ function createWindow() {
     width: Math.min(1120, Math.floor(area.width * 0.92)),
     height: Math.min(740, Math.floor(area.height * 0.9)),
     minWidth: Math.min(560, area.width), minHeight: Math.min(420, area.height),
-    title: 'Next', backgroundColor: '#121315',
+    title: 'Next', icon: applicationIcon, backgroundColor: '#121315',
     frame: false, roundedCorners: true,
     autoHideMenuBar: true, show: false,
     webPreferences: {
@@ -44,6 +47,7 @@ function createWindow() {
     },
   });
   window.setMenu(null);
+  if (process.platform === 'win32') window.setAppDetails({ appId: applicationId, appIconPath: applicationIcon, appIconIndex: 0 });
   window.once('ready-to-show', () => { if (process.env.NEXT_START_HIDDEN !== '1') window?.show(); });
   const publishState = () => {
     if (window && !window.isDestroyed()) window.webContents.send('window:state-changed', { maximized: window.isMaximized() });
@@ -66,12 +70,12 @@ void app.whenReady().then(() => {
     if (!account) void workspace.close();
     if (window && !window.isDestroyed()) window.webContents.send('auth:account-changed', account);
   });
-  ipcMain.handle('auth:get-account', (event) => { assertTrusted(event); return auth.getAccount(); });
+  ipcMain.handle('auth:get-account', (event) => { assertTrusted(event); return auth.refreshAccount(); });
   ipcMain.handle('auth:sign-in', (event, input: unknown) => { assertTrusted(event); return auth.signIn(input); });
   ipcMain.handle('auth:sign-out', (event) => { assertTrusted(event); return auth.signOut(); });
   async function draftOperation(event: IpcMainInvokeEvent, action: 'read' | 'save', content?: unknown) {
     assertTrusted(event);
-    const actor = auth.getAccount()?.id;
+    const actor = (await auth.refreshAccount())?.id;
     if (!actor) throw new Error('Sessão necessária.');
     if (action === 'save' && (typeof content !== 'string' || content.length > 12000)) throw new Error('Rascunho inválido.');
     const draft = await workspace.request(actor, action, content as string | undefined);

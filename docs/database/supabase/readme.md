@@ -2,7 +2,7 @@
 
 ## Revisão atual: começar por `users`
 
-Em 30/11/2026, o schema [users](users/readme.md) foi recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário e validação local dos SQLs. A pasta contém os sete scripts de criação e o descritivo da estrutura conferida: onze tabelas vazias, quatro funções e 22 triggers. A conta Auth foi preservada. Não foram migrados os dados antigos de `users` nem mantidas cópias de seus registros. Geo também foi implantado com 27 UFs, 5.571 cidades e a FK no cadastro, conforme [seu descritivo](geo/readme.md). Permissões operacionais de usuários e audit seguem pendentes; a função legada `public.count_records` foi preservada, mas depende das views antigas removidas e precisa de revisão própria.
+Em 30/11/2026, o schema [users](users/readme.md) foi recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário e validação local dos SQLs. A pasta contém os sete scripts de criação e o descritivo da estrutura conferida: onze tabelas, cinco funções e 22 triggers. A conta Auth foi preservada e o perfil administrador solicitado foi configurado. A RPC do próprio perfil já atende o pós-login; as tabelas continuam privadas. Não foram migrados os dados antigos de `users` nem mantidas cópias de seus registros. Geo também foi implantado com 27 UFs, 5.571 cidades e a FK no cadastro, conforme [seu descritivo](geo/readme.md). Permissões operacionais de usuários e audit seguem pendentes; a função legada `public.count_records` foi preservada, mas depende das views antigas removidas e precisa de revisão própria.
 
 O schema [audit](audit/readme.md) possui regras próprias para eventos automáticos imutáveis de movimentações, erros de banco/backend/frontend, integrações e gastos por aplicação/funcionalidade. Sua pasta contém apenas o descritivo, sem SQL ou implementação. Não recebe o bloco de edição/inativação das tabelas de negócio; não permite CRUD manual ou exclusão dos eventos, nem por admin. Cada exclusão física concluída na origem deve gerar evento em audit. Ver também [exclusão e auditoria](../exclusao-e-log-de-movimentacoes.md).
 
@@ -44,4 +44,4 @@ O exportador legado `npm run db:snapshot -- supabase` usa `pg_dump`, cobre somen
 
 O aplicativo usa configuração pública e a sessão do colaborador. Conexões privilegiadas e credenciais de administração não entram no aplicativo distribuído. Expor schemas personalizados na API exige decisão explícita, RLS e grants apropriados; criar `users` não amplia automaticamente seu acesso.
 
-Antes de alterar banco ou scripts, seguir a [skill do repositório](../skill/next-database-mirrors/SKILL.md).
+Antes de alterar banco ou scripts, seguir a [skill do repositório](../../skills/next-database-mirrors/SKILL.md).

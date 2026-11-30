@@ -14,6 +14,15 @@ let page: Page;
 let requests: { email?: string; password?: string }[];
 let responseMode: 'success' | 'invalid' | 'unavailable';
 let responseDelay = 0;
+let profileMode: 'active' | 'denied' | 'unavailable' = 'active';
+const testProfile = {
+  id: 'test-profile', name: 'Pessoa de Teste',
+  unit: { id: 'test-unit', name: 'Unidade de Teste' },
+  sector: { id: 'test-sector', name: 'Setor de Teste' },
+  role: { id: 'test-role', code: 'admin', name: 'Administrador' },
+  isAdmin: true, permissions: [],
+};
+let profileRequests: { authorized: boolean; schema?: string; body: unknown }[] = [];
 
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
@@ -35,6 +44,12 @@ test.beforeAll(async () => {
           user: { id: 'test-account', email: 'colaborador@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
         }));
       }
+    } else if (request.url?.startsWith('/rest/v1/rpc/get_my_profile')) {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      profileRequests.push({ authorized: Boolean(request.headers.authorization?.startsWith('Bearer eyJ')), schema: request.headers['content-profile'] as string | undefined, body: body ? JSON.parse(body) : {} });
+      if (profileMode === 'unavailable') response.writeHead(503).end(JSON.stringify({ message: 'Profile unavailable' }));
+      else response.end(JSON.stringify(profileMode === 'denied' ? null : testProfile));
     } else if (request.url?.startsWith('/auth/v1/logout')) response.writeHead(204).end();
     else response.writeHead(404).end('{}');
   });
@@ -47,6 +62,7 @@ test.beforeEach(async ({}, testInfo) => {
   requests = [];
   responseMode = 'success';
   responseDelay = 0;
+  profileMode = 'active'; profileRequests = [];
   const environment: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== 'ELECTRON_RUN_AS_NODE') environment[name] = value;
   electronApp = await _electron.launch({
@@ -88,15 +104,18 @@ test('autentica pelo processo principal e encerra a sessão sem expor tokens à 
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha apenas para o teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Conta conectada' })).toBeVisible();
-  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'success');
-  await expect(page.getByText('colaborador@example.com', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Início' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Conta conectada')).toHaveCount(0);
+  await expect(page.getByLabel('Rascunho para o assistente')).toHaveCount(0);
   expect(requests).toHaveLength(1);
   const account = await page.evaluate(() => window.next!.auth.getAccount());
-  expect(account).toEqual({ id: 'test-account', email: 'colaborador@example.com' });
+  expect(account).toEqual({ id: 'test-account', email: 'colaborador@example.com', profile: testProfile });
+  expect(profileRequests.length).toBeGreaterThan(0);
+  expect(profileRequests.every(request => request.authorized && request.schema === 'users' && JSON.stringify(request.body) === '{}')).toBe(true);
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
-  await page.getByRole('button', { name: 'Sair da conta' }).click();
+  await page.evaluate(() => window.next!.auth.signOut());
   await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
 });
@@ -241,23 +260,15 @@ test('anima quadros, pausa ao ocultar e retoma sem congelar', async () => {
 });
 
 test('segue o movimento do sistema sem botão de pausa e preserva a preferência de som', async () => {
-  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
-  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Conta conectada' })).toBeVisible();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
   await expect(page.getByRole('button', { name: /Pausar animação|Ativar animação/ })).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
-  await page.getByRole('button', { name: 'Configurações de som' }).click();
-  await page.getByRole('switch', { name: 'Silenciar efeitos sonoros' }).click();
-  await expect(page.getByRole('switch', { name: 'Ativar efeitos sonoros' })).toBeVisible();
+  await page.evaluate(() => localStorage.setItem('next.sound', 'off'));
   await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
-  await page.getByRole('button', { name: 'Configurações de som' }).click();
-  await expect(page.getByRole('switch', { name: 'Ativar efeitos sonoros' })).toBeVisible();
-  await page.evaluate(() => { localStorage.removeItem('next.sound'); });
+  expect(await page.evaluate(() => localStorage.getItem('next.sound'))).toBe('off');
+  await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
 });
 
 test('mostra processamento e sintetiza feedback de sucesso sem atrasar o login', async () => {
@@ -277,39 +288,41 @@ test('mostra processamento e sintetiza feedback de sucesso sem atrasar o login',
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'thinking');
   await expect(page.getByRole('button', { name: 'Entrando…' })).toBeDisabled();
-  await expect(page.getByRole('heading', { name: 'Conta conectada' })).toBeVisible();
-  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'success');
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Início' })).toHaveAttribute('aria-selected', 'true');
   expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.some(context => context.state === 'running'))).toBe(true);
 });
 
-test('salva o rascunho no SQLite do Electron e exige sessão para acessá-lo', async () => {
+test('mantém o armazenamento local protegido por sessão, sem painel de rascunho no Início', async () => {
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  const draft = page.getByLabel('Rascunho para o assistente');
-  await expect(draft).toBeEnabled();
-  await draft.fill('Conferir a documentação recebida no atendimento.');
-  await page.getByRole('button', { name: 'Salvar rascunho' }).click();
-  await expect(page.getByText('Rascunho salvo neste computador.', { exact: true })).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel('Rascunho para o assistente')).toHaveValue('Conferir a documentação recebida no atendimento.');
-  await page.getByRole('button', { name: 'Sair da conta' }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByLabel('Rascunho para o assistente')).toHaveCount(0);
+  await page.evaluate(() => window.next!.workspace.saveDraft('Texto do teste de IPC.'));
+  expect(await page.evaluate(async () => (await window.next!.workspace.getDraft()).content)).toBe('Texto do teste de IPC.');
+  await page.evaluate(() => window.next!.auth.signOut());
   const rejected = await page.evaluate(async () => { try { await window.next!.workspace.getDraft(); return false; } catch { return true; } });
   expect(rejected).toBe(true);
 });
 
-test('oferece teste explícito do som e respeita o silêncio', async () => {
+test('respeita o silêncio nos feedbacks sem oferecer controles de som na topbar', async () => {
+  await page.evaluate(() => localStorage.setItem('next.sound', 'off'));
+  await page.addInitScript(() => {
+    const Base = window.AudioContext;
+    (window as unknown as { audioContexts: AudioContext[] }).audioContexts = [];
+    window.AudioContext = class extends Base {
+      constructor(options?: AudioContextOptions) { super(options); (window as unknown as { audioContexts: AudioContext[] }).audioContexts.push(this); }
+    };
+  });
+  await page.reload();
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Conta conectada' })).toBeVisible();
-  await page.getByRole('button', { name: 'Configurações de som' }).click();
-  await expect(page.getByRole('button', { name: 'Testar som' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Testar som' }).click();
-  await page.getByRole('switch', { name: 'Silenciar efeitos sonoros' }).click();
-  await expect(page.getByRole('button', { name: 'Testar som' })).toBeDisabled();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: 'Configurações de som' })).not.toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.length)).toBe(0);
+  await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sair da conta' })).toHaveCount(0);
 });
 
 test('mantém a barra apenas com marca, tema e controles da janela, sem rodapé', async () => {
@@ -362,4 +375,66 @@ test('troca os temas diretamente sem perder o preenchimento do formulário', asy
   await expect(page.getByLabel('E-mail corporativo')).toHaveValue('teste@example.com');
   await expect(page.getByLabel('Senha', { exact: true })).toHaveValue('senha de demonstração');
   await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('nega a entrada sem perfil ativo, mesmo após autenticar no Auth', async () => {
+  profileMode = 'denied';
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('perfil ativo');
+  await expect(page.getByRole('tablist')).toHaveCount(0);
+  expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
+});
+
+test('revalida o perfil e encerra o acesso quando ele deixa de estar ativo', async () => {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  profileMode = 'denied';
+  expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  const rejected = await page.evaluate(async () => { try { await window.next!.workspace.getDraft(); return false; } catch { return true; } });
+  expect(rejected).toBe(true);
+});
+
+test('Início mostra somente a saudação e as abas ficam abaixo da barra desktop', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByRole('tablist', { name: 'Páginas abertas' })).toBeVisible();
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Fechar Início' })).toHaveCount(0);
+  await expect(page.locator('header')).toHaveCount(1);
+  await expect(page.locator('header').getByRole('tablist')).toHaveCount(0);
+  const topbar = page.getByRole('navigation', { name: 'Navegação da aplicação' });
+  await expect(topbar.getByRole('tablist')).toBeVisible();
+  const frame = await page.locator('header').boundingBox(), tabs = await topbar.boundingBox();
+  expect(tabs!.y).toBeGreaterThanOrEqual(frame!.y + frame!.height - 1);
+  await expect(page.locator('aside, footer, .access-layout, canvas')).toHaveCount(0);
+  await expect(page.locator('.home-content').locator('> *')).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Início' }).focus();
+  await page.keyboard.press('Delete');
+  await expect(page.getByRole('tab', { name: 'Início' })).toBeVisible();
+  for (const [width, height] of [[1360, 760], [800, 500], [560, 420]]) {
+    await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
+    await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeInViewport();
+    await expect(page.getByRole('tab', { name: 'Início' })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/home-${width}x${height}.png`) });
+  }
+});
+
+test('não libera o Início quando a leitura do perfil falha', async () => {
+  profileMode = 'unavailable';
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível conectar');
+  await expect(page.getByRole('tablist')).toHaveCount(0);
+  expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
 });

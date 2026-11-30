@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useReducer, useRef, useState, type FormEvent } from 'react';
 import type { Account, AuthFailure } from '../shared/auth';
 import type { NeuralState } from './ambient/NeuralRenderer';
 import { Icon } from './components/Icon';
@@ -6,10 +6,12 @@ import { NeuralField } from './components/NeuralField';
 import { WindowBar } from './components/WindowBar';
 import { Button, IconButton, TextField } from './design-system/primitives';
 import { useExperience } from './feedback/ExperienceProvider';
-import { AgentDraft } from './components/AgentDraft';
-import { SoundSettings } from './components/SoundSettings';
+import { HomePage } from './components/HomePage';
+import { WorkspaceTabs } from './components/WorkspaceTabs';
+import { createWorkspace, workspaceReducer } from '../shared/workspace-tabs';
 
 const messages: Record<AuthFailure, string> = {
+  access_denied: 'Seu usuário não possui um perfil ativo com acesso à aplicação. Procure a administração.',
   invalid_credentials: 'E-mail ou senha incorretos. Confira seus dados e tente novamente.',
   email_not_confirmed: 'Seu e-mail ainda precisa ser confirmado. Procure a administração ou a TI.',
   rate_limited: 'Muitas tentativas em pouco tempo. Aguarde um momento e tente novamente.',
@@ -46,6 +48,7 @@ export function App() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [maximized, setMaximized] = useState(false);
+  const [navigation, dispatch] = useReducer(workspaceReducer, undefined, createWorkspace);
   const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLElement>(null);
@@ -69,6 +72,25 @@ export function App() {
     } else setBooting(false);
     return () => { active = false; unsubscribe?.(); };
   }, []);
+
+  useEffect(() => {
+    dispatch({ type: 'reset' });
+    document.title = account ? 'Início · Next' : 'Next';
+  }, [account?.id]);
+
+  useEffect(() => {
+    const bridge = window.next;
+    if (!account || !bridge) return;
+    let active = true;
+    const check = () => {
+      if (document.hidden) return;
+      void bridge.auth.getAccount().then(next => { if (active) setAccount(next); })
+        .catch(() => { if (active) { setError(messages.unavailable); play('error'); } });
+    };
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => { active = false; window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
+  }, [account?.id, play]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,22 +116,18 @@ export function App() {
     finally { setBusy(false); }
   }
 
-  async function signOut() {
-    if (!window.next || busy) return;
-    setBusy(true);
-    play('exit');
-    try { await window.next.auth.signOut(); setAccount(null); setError(''); setFocused(false); }
-    catch { setError('Não foi possível encerrar a sessão. Tente novamente.'); signalError(); }
-    finally { setBusy(false); }
-  }
-
   const invalid = Boolean(error || fields.email || fields.password);
   const neuralState: NeuralState = booting || busy ? 'thinking' : invalid ? 'error' : account ? 'success' : focused ? 'attentive' : 'idle';
   const status = booting ? 'Preparando acesso' : busy ? (account ? 'Encerrando sessão' : 'Autenticando') : invalid ? 'Verifique seu acesso' : account ? 'Sessão iniciada' : 'Aguardando acesso';
 
   return <div className={`desktop-shell ${maximized ? 'is-maximized' : ''}`}>
     <WindowBar onMaximized={setMaximized} />
-    <main className="access-stage">
+    {account ? <>
+      <nav className="workspace-bar" aria-label="Navegação da aplicação">
+        <WorkspaceTabs navigation={navigation} onActivate={id => dispatch({ type: 'activate', id })} onClose={id => dispatch({ type: 'close', id })} />
+      </nav>
+      <HomePage key={account.id} profile={account.profile} error={error} />
+    </> : <main className="access-stage">
       <div className="cube-glass-layer" aria-hidden="true" />
       <div className="access-layout">
         <section className="brand-panel" aria-labelledby="brand-title">
@@ -120,15 +138,7 @@ export function App() {
         </section>
         <section ref={card} className={`access-card ${invalid ? 'has-error' : ''} ${busy ? 'is-busy' : ''}`} aria-label="Acesso ao Next">
           <span className="sr-only" role="status">{status}</span>
-          {booting ? <div className="session-loading" role="status"><span className="spinner" /> Preparando acesso…</div> : account ?
-            <section className="account-content panel-view" aria-labelledby="account-heading" key="account">
-              <span className="surface-symbol success-symbol"><Icon name="check" /></span>
-              <h1 id="account-heading">Conta conectada</h1>
-              <div className="account-card"><Icon name="mail" /><strong>{account.email}</strong></div>
-              <AgentDraft key={account.id} />
-              {error && <div className="form-message" role="alert">{error}</div>}
-              <div className="account-actions"><Button variant="secondary" onClick={signOut} disabled={busy}>{busy ? 'Saindo…' : 'Sair da conta'}<Icon name="logout" /></Button><SoundSettings /></div>
-            </section> : <div className="panel-view" key="login">
+          {booting ? <div className="session-loading" role="status"><span className="spinner" /> Preparando acesso…</div> : <div className="panel-view" key="login">
               <div className="card-heading"><h1>Entrar</h1><p>Acesse seu ambiente de trabalho.</p></div>
               <form onSubmit={signIn} noValidate aria-label="Entrar na conta" aria-busy={busy} onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
                 <TextField ref={emailField} id="email" name="email" label="E-mail corporativo" icon="mail" type="email" placeholder="seu.nome@escritorio.com.br" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={320} value={email} disabled={busy} onChange={(event) => { setEmail(event.target.value); setFields(current => ({ ...current, email: undefined })); setError(''); }} error={fields.email} required />
@@ -140,7 +150,7 @@ export function App() {
             </div>}
         </section>
       </div>
-    </main>
+    </main>}
     <AccessHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
   </div>;
 }
