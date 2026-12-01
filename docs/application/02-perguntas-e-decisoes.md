@@ -264,3 +264,8 @@ Configurações de integração: o usuário recusou criar configuração editáv
 ## Secrets em conjunto — 01/12/2026
 
 O usuário autorizou implementar a base comum e um modal que cria várias secrets, com visualização do exemplo Backblaze. Nome da integração uma vez, blocos Nome + Valor e adicionar/remover antes de salvar. A gravação usa uma RPC atômica, com rollback de metadados/Vault/audit se qualquer item falha. Cadastro da integração e FK nas secrets foram aplicados, preservando registros anteriores. Bucket next-system permanece constante no backend, conforme a preferência confirmada; não foi criado formulário de configuração para ele. [Fluxo e estado](11-secrets-em-conjunto.md).
+
+
+## Modal fixo e lista de rascunhos — 01/12/2026
+
+O usuário pediu commitar antes de refinar; checkpoint local `fe746cf` criado. Rejeitou crescimento/deslocamento do modal com mais itens e definiu dimensões fixas. Implementado um editor de secret e lista compacta de nomes abaixo. Adicionar à lista, editar e remover são ações locais; apenas Salvar secrets grava o conjunto. Cabeçalho/rodapé estáveis e rolagem interna. [Fluxo atualizado](11-secrets-em-conjunto.md).

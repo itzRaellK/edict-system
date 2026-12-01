@@ -19,6 +19,22 @@
 
 .settings-sections a[aria-current="page"] { border-bottom-color: var(--color-accent); }
 
-.secret-entry { min-width: 0; margin: 0; border: 0; border-top: 1px solid var(--color-border); padding: 12px 0 0; display: grid; gap: 12px; }
-.secret-entry-heading { display: flex; align-items: center; justify-content: space-between; min-height: 28px; color: var(--color-text-secondary); font-size: 12px; }
-.secret-add-entry.button { justify-content: flex-start; width: fit-content; padding: 6px 0; min-height: 30px; font-size: 12px; color: var(--color-accent); }
+.secret-batch-modal .modal-body { display: flex; overflow: hidden; }
+.secret-batch-modal .modal-form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.secret-batch-fields { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 14px; }
+.secret-integration-field { flex-shrink: 0; }
+.secret-entry { min-width: 0; flex-shrink: 0; margin: 0; border: 0; border-top: 1px solid var(--color-border); padding: 10px 0 0; display: grid; gap: 10px; }
+.secret-entry-heading { display: flex; align-items: center; justify-content: space-between; height: 28px; color: var(--color-text-secondary); font-size: 12px; }
+.secret-add-entry.button { justify-content: flex-start; width: fit-content; padding: 4px 0; min-height: 30px; font-size: 12px; color: var(--color-accent); }
+.secret-draft-list { display: flex; flex-direction: column; flex: 1; min-height: 64px; border-top: 1px solid var(--color-border); padding-top: 10px; }
+.secret-list-heading { display: flex; align-items: center; justify-content: space-between; color: var(--color-text-secondary); font-size: 11px; margin-bottom: 5px; flex-shrink: 0; }
+.secret-draft-list ul { min-height: 0; flex: 1; overflow: auto; list-style: none; padding: 0; margin: 0; outline-offset: -2px; }
+.secret-draft-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; font-size: 12px; }
+.secret-draft-list li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.secret-draft-list li > div { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.secret-draft-list .secret-draft-empty { color: var(--color-text-muted); font-size: 11px; }
+@media(max-height:600px) {
+  .secret-batch-modal .modal-body { display: block; overflow-y: auto; }
+  .secret-batch-fields { height: auto; }
+  .secret-draft-list { flex: none; height: 128px; }
+}

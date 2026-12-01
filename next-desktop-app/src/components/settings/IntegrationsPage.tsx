@@ -4,7 +4,7 @@ import type { IntegrationFailure, SecretFilters, SecretSummary } from '../../../
 import { Button, IconButton } from '../../design-system/primitives';
 import { useExperience } from '../../feedback/ExperienceProvider';
 import { Modal } from '../Modal';
-import { SecretBatchFields,newSecretBatch,type DraftSecretBatch } from './SecretBatchFields';
+import { SecretBatchFields,newSecretBatch,filledSecrets,type DraftSecretBatch } from './SecretBatchFields';
 import { DataTable, type TableColumn } from '../data/DataTable';
 import { TableFilters, type FilterDefinition } from '../data/TableFilters';
 import type { SelectedOption } from '../data/SearchableSelect';
@@ -53,17 +53,18 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
   function fail(code:IntegrationFailure) {setError(errors[code]);play('error');}
   async function save(event:FormEvent) {
     event.preventDefault();if(!editor||busy) return;
+    const entries=editor.mode==='create'?filledSecrets(editor.batch):[];
     if(editor.mode==='edit') {if(!editor.name.trim()){fail('validation');return;}}
     else {
-      if(!editor.batch.integrationName.trim()||editor.batch.secrets.some(item=>!item.name.trim()||!item.value)){fail('validation');return;}
-      if(new Set(editor.batch.secrets.map(item=>item.name.trim())).size!==editor.batch.secrets.length){setError('Use um nome diferente para cada secret deste conjunto.');play('error');return;}
+      if(!editor.batch.integrationName.trim()||!entries.length||entries.some(item=>!item.name.trim()||!item.value)){fail('validation');return;}
+      if(new Set(entries.map(item=>item.name.trim())).size!==entries.length){setError('Use um nome diferente para cada secret deste conjunto.');play('error');return;}
     }
     setBusy(true);setError('');setNotice('');play('submit');
     try {
       const bridge=window.next?.integrations;
-      const result=editor.mode==='edit'?await bridge?.update({id:editor.id,name:editor.name,...(editor.value?{value:editor.value}:{})}):await bridge?.createBatch({name:editor.batch.integrationName,secrets:editor.batch.secrets.map(({name,value})=>({name,value}))});
+      const result=editor.mode==='edit'?await bridge?.update({id:editor.id,name:editor.name,...(editor.value?{value:editor.value}:{})}):await bridge?.createBatch({name:editor.batch.integrationName,secrets:entries.map(({name,value})=>({name,value}))});
       if(!alive.current) return;
-      if(result?.ok) {setEditor(null);setNotice(editor.mode==='create'&&editor.batch.secrets.length>1?'Secrets salvas.':'Secret salva.');play('success');await data.reload();}
+      if(result?.ok) {setEditor(null);setNotice(editor.mode==='create'&&entries.length>1?'Secrets salvas.':'Secret salva.');play('success');await data.reload();}
       else fail(result?.code ?? 'unavailable');
     } catch {if(alive.current) fail('unavailable');}
     finally {if(alive.current) setBusy(false);}
@@ -105,7 +106,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     {!profile.isAdmin?<p className="settings-access" role="status">Seu papel não permite administrar integrações.</p>:<>
       {error && !editor && <p className="settings-error" role="alert">{error}</p>}
       {notice && <p className="settings-notice" role="status">{notice}</p>}
-      <Modal open={!!editor} title={editing?'Editar secret':editor?.mode==='create'&&editor.batch.secrets.length>1?'Novas secrets':'Nova secret'} busy={busy} onClose={()=>setEditor(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':editor?.mode==='create'&&editor.batch.secrets.length>1?'Salvar secrets':'Salvar secret'}</Button></>}>
+      <Modal open={!!editor} size={editing?'compact':'default'} className={editing?'':'secret-batch-modal'} title={editing?'Editar secret':'Novas secrets'} busy={busy} onClose={()=>setEditor(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':editing?'Salvar secret':'Salvar secrets'}</Button></>}>
       {editor&&<form id={formId} className="modal-form" onSubmit={save} aria-label={editing?'Editar secret':'Nova secret'}>
         {editor.mode==='create'?<SecretBatchFields draft={editor.batch} busy={busy} onChange={batch=>setEditor({mode:'create',batch})} />:<>
           {editor.integrationName&&<p>Integração: {editor.integrationName}</p>}

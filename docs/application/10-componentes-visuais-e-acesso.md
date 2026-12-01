@@ -50,3 +50,5 @@ No Light, ação principal azul `#2563EB`, hover e acentos `#1D4ED8`, texto sobr
 
 
 Os botões de ícone usam exclusivamente o componente global `IconButton`, com tamanhos xs/sm/md definidos nos tokens como quadrados de 28/32/36 px e tamanho de toque de 40 px. A barra usa sm, com redução para 28 px em telas estreitas. Páginas não sobrescrevem largura/altura ou raio. Fechar a janela usa a variante global danger-hover; não há regra particular deformando o botão em 38 × 32 px.
+
+Revisão do modal após o checkpoint `fe746cf`: tamanho fixo por variante, 440×600 px no cadastro e 440×360 px nos compactos, limitado à viewport. O corpo ocupa o espaço restante entre header/footer e recebe rolagem interna. Cadastro de secrets mantém um editor único e lista de nomes de rascunhos, sem expandir o modal a cada item.

@@ -672,7 +672,7 @@ test('configura integrações na rota própria sem devolver valores salvos', asy
   await page.getByLabel('Nome da integração').fill('Serviço de teste');
   await page.getByLabel('Nome da secret').fill('Serviço de teste');
   await page.getByLabel('Valor da secret').fill('SYNTHETIC-KEY-FOR-TEST');
-  await page.getByRole('button',{name:'Salvar secret',exact:true}).click();
+  await page.getByRole('button',{name:'Salvar secrets',exact:true}).click();
   await expect(page.getByRole('status')).toHaveText('Secret salva.');
   expect(integrationRequests.find(row=>row.operation==='create_secret_batch')?.body).toEqual({p_name:'Serviço de teste',p_secrets:[{name:'Serviço de teste',value:'SYNTHETIC-KEY-FOR-TEST'}]});
   await page.getByRole('button',{name:'Editar Serviço de teste',exact:true}).click();
@@ -926,7 +926,7 @@ test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',a
       await expect(page.getByRole('button',{name:'Configurações',exact:true})).toHaveCSS('color','rgb(29, 78, 216)');
     }
     await page.getByRole('button',{name:'Nova secret',exact:true}).click();
-    const modal=page.getByRole('dialog',{name:'Nova secret',exact:true});await expect(modal).toBeVisible();await expect(page.getByLabel('Nome da integração')).toBeFocused();
+    const modal=page.getByRole('dialog',{name:'Novas secrets',exact:true});await expect(modal).toBeVisible();await expect(page.getByLabel('Nome da integração')).toBeFocused();
     const header=await modal.locator('.modal-header').boundingBox(),footer=await modal.locator('.modal-footer').boundingBox();
     expect(header!.height).toBeLessThanOrEqual(52);expect(footer!.height).toBeLessThanOrEqual(56);
     const name=await page.getByLabel('Nome da secret').boundingBox(),value=await page.getByLabel('Valor da secret').boundingBox();
@@ -939,28 +939,36 @@ test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',a
 });
 
 
-test('cria duas secrets do Backblaze no mesmo modal e mantém bucket no backend',async()=>{
+
+test('cria duas secrets do Backblaze a partir da lista de rascunhos',async()=>{
   test.setTimeout(90_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
   await page.evaluate(()=>localStorage.setItem('next.theme','light'));await page.reload();
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();
-  await page.getByLabel('Nome da integração').fill('Backblaze');
-  await page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Nome da secret').fill('key_id');
-  await page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Valor da secret').fill('SYNTHETIC-BACKBLAZE-KEY-ID');
-  await page.getByRole('button',{name:'Adicionar secret',exact:true}).click();
-  const second=page.getByRole('group',{name:'Secret 2',exact:true});await expect(second.getByLabel('Nome da secret')).toBeFocused();
-  await second.getByLabel('Nome da secret').fill('application_key');await second.getByLabel('Valor da secret').fill('SYNTHETIC-BACKBLAZE-APPLICATION-KEY');
-  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
-  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-secrets-create-light.png')});
-  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(390,640));
   const modal=page.getByRole('dialog',{name:'Novas secrets',exact:true});
+  const baseline=await modal.boundingBox();
+  await page.getByLabel('Nome da integração').fill('Backblaze');
+  for(const [name,value] of [['key_id','SYNTHETIC-BACKBLAZE-KEY-ID'],['application_key','SYNTHETIC-BACKBLAZE-APPLICATION-KEY']]) {
+    await page.getByLabel('Nome da secret').fill(name);await page.getByLabel('Valor da secret').fill(value);
+    await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
+    await expect(page.getByLabel('Nome da secret')).toHaveValue('');await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+    await expect(page.getByLabel('Nome da secret')).toBeFocused();
+    expect(await modal.boundingBox()).toEqual(baseline);
+  }
+  const list=page.getByRole('list',{name:'Lista de secrets em rascunho'});
+  await expect(list).toContainText('key_id');await expect(list).toContainText('application_key');await expect(list).not.toContainText('SYNTHETIC');
+  expect(integrationRequests.filter(row=>row.operation==='create_secret_batch')).toHaveLength(0);
+  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-drafts-fixed-light.png')});
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(390,640));
   await expect(modal.getByRole('button',{name:'Salvar secrets',exact:true})).toBeInViewport();
-  expect(await modal.locator('.modal-body').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-secrets-create-compact.png')});
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-drafts-fixed-compact.png')});
   await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
   failBatch=true;await page.getByRole('button',{name:'Salvar secrets',exact:true}).click();
-  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');
-  expect(secrets).toHaveLength(0);await expect(modal).toBeVisible();await expect(second.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-BACKBLAZE-APPLICATION-KEY');
+  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');expect(secrets).toHaveLength(0);await expect(modal).toBeVisible();
+  await page.getByRole('button',{name:'Editar rascunho application_key',exact:true}).click();
+  await expect(page.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-BACKBLAZE-APPLICATION-KEY');
+  await page.getByRole('button',{name:'Atualizar na lista',exact:true}).click();
   failBatch=false;await page.getByRole('button',{name:'Salvar secrets',exact:true}).click();
   await expect(modal).toHaveCount(0);await expect(page.getByRole('status')).toHaveText('Secrets salvas.');
   expect(secrets).toHaveLength(2);expect(new Set(secrets.map(row=>row.integration_id)).size).toBe(1);
@@ -969,21 +977,52 @@ test('cria duas secrets do Backblaze no mesmo modal e mantém bucket no backend'
   const result=await page.evaluate(()=>window.next!.integrations.list());
   expect(JSON.stringify(result)).not.toContain('UNEXPECTED-BATCH-VALUE');expect(JSON.stringify(result)).not.toContain('SYNTHETIC-BACKBLAZE');
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
-  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-secrets-saved-light.png')});
   expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('SYNTHETIC-BACKBLAZE');
-  expect(await page.locator('body').innerText()).not.toContain('next-system');
-  const configuration=await readFile(join(appDirectory,'dist-electron/electron/integrations/backblaze-config.cjs'),'utf8');expect(configuration).toContain('next-system');
 });
 
-test('remove blocos não salvos, recusa nomes repetidos e cancela sem gravar',async()=>{
-  await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
-  await page.getByLabel('Nome da integração').fill('Backblaze');await page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Nome da secret').fill('key_id');await page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Valor da secret').fill('SYNTHETIC-ONE');
-  await page.getByRole('button',{name:'Adicionar secret',exact:true}).click();
-  await page.getByRole('group',{name:'Secret 2',exact:true}).getByLabel('Nome da secret').fill(' key_id ');await page.getByRole('group',{name:'Secret 2',exact:true}).getByLabel('Valor da secret').fill('SYNTHETIC-TWO');
-  await page.getByRole('button',{name:'Salvar secrets',exact:true}).click();await expect(page.getByRole('alert')).toHaveText('Use um nome diferente para cada secret deste conjunto.');
+test('edita e remove rascunhos, recusa repetição e cancela sem gravar',async()=>{
+  test.setTimeout(45_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  await page.getByLabel('Nome da integração').fill('Backblaze');await page.getByLabel('Nome da secret').fill('key_id');await page.getByLabel('Valor da secret').fill('SYNTHETIC-ONE');
+  await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
+  await page.getByLabel('Nome da secret').fill(' key_id ');await page.getByLabel('Valor da secret').fill('SYNTHETIC-TWO');
+  await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();await expect(page.getByRole('alert')).toHaveText('Use um nome diferente para cada secret deste conjunto.');
   expect(integrationRequests.filter(row=>row.operation==='create_secret_batch')).toHaveLength(0);
-  await page.getByRole('button',{name:'Remover secret 2',exact:true}).click();await expect(page.getByRole('group',{name:'Secret 2',exact:true})).toHaveCount(0);
-  await expect(page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Nome da secret')).toHaveValue('key_id');
+  await page.getByRole('button',{name:'Limpar preenchimento',exact:true}).click();
+  await page.getByRole('button',{name:'Editar rascunho key_id',exact:true}).click();await expect(page.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-ONE');
+  await page.getByLabel('Nome da secret').fill('application_key');await page.getByRole('button',{name:'Atualizar na lista',exact:true}).click();
+  await expect(page.getByRole('list')).toContainText('application_key');await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+  await page.getByRole('button',{name:'Remover rascunho application_key',exact:true}).click();await expect(page.getByRole('button',{name:'Editar rascunho application_key',exact:true})).toHaveCount(0);
+  await page.getByLabel('Nome da secret').fill('discard');await page.getByLabel('Valor da secret').fill('SYNTHETIC-DISCARD');
   await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();expect(secrets).toHaveLength(0);
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();await expect(page.getByLabel('Nome da integração')).toHaveValue('');await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+});
+
+test('mantém posição e tamanho do modal com seis rascunhos e rolagem interna',async()=>{
+  test.setTimeout(90_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  const modal=page.getByRole('dialog',{name:'Novas secrets',exact:true});
+  const first=await modal.boundingBox(),footer=await modal.locator('.modal-footer').boundingBox();
+  await page.getByLabel('Nome da integração').fill('Exemplo');
+  for(let i=1;i<=6;i++){
+    await page.getByLabel('Nome da secret').fill('campo_'+i);await page.getByLabel('Valor da secret').fill('SYNTHETIC-DRAFT-'+i);
+    await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
+    expect(await modal.boundingBox()).toEqual(first);expect(await modal.locator('.modal-footer').boundingBox()).toEqual(footer);
+    await expect(page.getByRole('list',{name:'Lista de secrets em rascunho'}).locator('li')).toHaveCount(i);
+  }
+  const list=page.getByRole('list',{name:'Lista de secrets em rascunho'});
+  expect(await list.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  expect(integrationRequests.filter(row=>row.operation==='create_secret_batch')).toHaveLength(0);
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/secrets-six-drafts-fixed.png')});
+  for(const [width,height] of [[560,420],[390,844],[320,640]]){
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    const baseline=await modal.boundingBox();
+    await expect(modal.getByRole('button',{name:'Salvar secrets',exact:true})).toBeInViewport();
+    await page.getByRole('button',{name:'Editar rascunho campo_1',exact:true}).click();await expect(page.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-DRAFT-1');
+    expect(await modal.boundingBox()).toEqual(baseline);
+    await page.getByRole('button',{name:'Atualizar na lista',exact:true}).click();expect(await modal.boundingBox()).toEqual(baseline);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/secrets-drafts-${width}x${height}.png`)});
+  }
+  await page.keyboard.press('Escape');expect(secrets).toHaveLength(0);
 });

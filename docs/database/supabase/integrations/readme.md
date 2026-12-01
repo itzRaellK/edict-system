@@ -51,7 +51,7 @@ As respostas trazem apenas metadados. O batch retorna o ID/nome da integração 
 
 ## Interface
 
-Rota #/configuracoes/integracoes. Um modal global recebe o nome da integração uma vez e blocos Nome + Valor, um input por linha. Adicionar secret acrescenta um bloco; remover descarta somente campos ainda não gravados, preservando pelo menos um bloco. Salvar usa a RPC em conjunto; falha mantém o formulário para correção/nova tentativa. Cancelar/Escape descarta os valores transitórios.
+Rota #/configuracoes/integracoes. Um modal global recebe o nome da integração uma vez e blocos Nome + Valor, um input por linha. Na revisão do modal fixo, um único formulário prepara rascunhos numa lista compacta de nomes; adicionar, editar e remover são ações locais. O campo novo vazio é ignorado ao salvar a lista. Salvar usa a RPC em conjunto; falha mantém o formulário para correção/nova tentativa. Cancelar/Escape descarta os valores transitórios.
 
 A tabela mostra Integração, Nome, Status, Atualizada em e Ações. Edição continua individual e começa sem o valor salvo; vazio preserva a credencial. Paginação permanece 100/50. Filtros têm rascunho: Aplicar confirma modificações; Limpar também remove condições já aplicadas. Valores não são persistidos em localStorage ou SQLite.
 

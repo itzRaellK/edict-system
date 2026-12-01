@@ -187,3 +187,12 @@ Os dados anteriores sem vínculo permanecem intactos. A tabela nova e a FK segue
 Exemplo: integração Backblaze, secrets key_id e application_key. O bucket next-system fica na constante de backend `electron/integrations/backblaze-config.cts`; não é enviado ao renderer. O executor do serviço de arquivos ainda não foi conectado. Alterações no preload/main requerem reiniciar npm run dev.
 
 Validação do cadastro em conjunto: build, 26 testes de núcleo e seis cenários de interface afetados passaram. Ensaios no Supabase foram revertidos, incluindo falha no segundo item, autoria/audit, unicidade de nomes ativos, inativação/reativação e rollback de rotação recusada. A RPC está aplicada e o acesso anônimo foi negado com HTTP 401/42501. Prévias reais de criação e listagem do exemplo Backblaze em `.cache/screenshots/backblaze-secrets-*.png`, com dados fictícios.
+
+
+## Modal fixo e rascunhos de secrets
+
+Após o checkpoint local `fe746cf`, o modal usa dimensões fixas por variante: 440×600 px no cadastro e 440×360 px nos compactos, sempre limitadas à viewport. A quantidade de itens não desloca o diálogo ou seu footer. Lista e corpo usam rolagem interna quando necessário.
+
+`SecretBatchFields` mantém um único formulário e uma lista compacta de rascunhos, mostrando apenas nomes e ações de editar/remover. Adicionar à lista não chama RPC; limpa o formulário para outro item. Editar mantém o valor digitado apenas no estado da sessão. Salvar inclui toda a lista e um preenchimento ativo completo, ignorando o campo novo vazio. Dados parciais/repetidos são recusados; Cancelar/Escape descarta tudo. Não houve mudança de contrato da ponte, SQL ou banco nesta revisão.
+
+Validação do refinamento: build e seis cenários afetados de interface passaram. Diálogo e footer mantiveram dimensões/posição com seis rascunhos; lista com rolagem interna, edição/remoção local, cancelamento e criação atômica preservados. Telas de 1360×760 até 320×640 verificadas. Prévias em `.cache/screenshots/*drafts*.png`.

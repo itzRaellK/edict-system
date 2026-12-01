@@ -12,7 +12,13 @@ Dentro de uma integração, nomes de secrets ativas são únicos; inativas não 
 
 ## Modal
 
-Nome da integração informado uma vez. Começa com uma secret, Nome + Valor, um input por linha. Adicionar secret acrescenta outro bloco; remover descarta somente o bloco ainda não salvo. Pelo menos uma secret, até 100 por operação; cada nome tem até 120 caracteres e cada valor até 65.536.
+Revisão posterior de 01/12/2026: nome da integração uma vez e apenas um formulário Nome + Valor aberto. Adicionar à lista recolhe o preenchimento em uma lista compacta de nomes e libera o mesmo campo para outra secret. A lista permite editar e remover rascunhos; valores não são exibidos nela. Nenhuma dessas ações chama o banco.
+
+O modal tem largura de 440 px e altura de 600 px, limitadas ao espaço da viewport. A quantidade de itens não muda seu tamanho ou posição. Cabeçalho/rodapé ficam fixos e a lista rola dentro do corpo. Em janelas baixas, o corpo também pode rolar, preservando o rodapé. Modais compactos usam 440×360 px.
+
+Salvar secrets envia os rascunhos e, se houver, o preenchimento ativo completo, sem descartar o que foi digitado. Um campo novo totalmente vazio é ignorado e não bloqueia o salvamento da lista. Campos parciais e nomes repetidos são recusados. Trocar para edição de outro item preserva o preenchimento completo atual e pede completar dados parciais antes da troca. Enter no campo de valor prepara o item na lista. Cancelar/Escape descarta todo o conjunto local.
+
+Pelo menos uma secret, até 100 por operação; cada nome tem até 120 caracteres e cada valor até 65.536. Essa revisão altera somente a interface; contratos e banco permanecem os mesmos.
 
 Salvar chama uma única RPC, `create_secret_batch`, que valida o conjunto, cria a integração e todas as secrets na mesma transação. Falha reverte integração, metadados, Vault e eventos do conjunto. JSON é apenas formato do argumento da RPC; não se cria coluna JSON ou texto contendo referências.
 
@@ -36,3 +42,10 @@ Build e 26 testes de núcleo passaram. Seis cenários afetados de interface fora
 Imagens reais: `next-desktop-app/.cache/screenshots/backblaze-secrets-create-light.png`, `backblaze-secrets-create-compact.png` e `backblaze-secrets-saved-light.png`. Em janela compacta, o corpo do modal rola sem ocultar o footer. Acesso anônimo à RPC recusado com HTTP 401/42501.
 
 A regra de nomes foi ensaiada em transação revertida: colisão ativa recusada, reaproveitamento após inativar permitido, reativação conflitante recusada e rotação do valor revertida quando o renomeio falha. O limite de cem entradas também foi conferido.
+
+Checkpoint anterior ao refinamento do modal: `fe746cf`, commitado localmente antes das alterações conforme solicitado.
+
+
+Validação do modal fixo: build e seis cenários afetados de interface passaram. Foram conferidos os fluxos de criação/edição/status/exclusão, ajuda/modal global, superfície nos três temas, lista Backblaze, edição/remoção/duplicidade/cancelamento de rascunhos e estabilidade geométrica com seis itens. Bounding boxes do diálogo e footer permaneceram iguais após cada inclusão. Telas de 1360×760 até 320×640 verificadas, sem rolagem horizontal da página. Nenhuma RPC de criação foi chamada antes de Salvar secrets.
+
+Prévias atualizadas: `backblaze-drafts-fixed-light.png`, `backblaze-drafts-fixed-compact.png`, `secrets-six-drafts-fixed.png` e `secrets-drafts-*.png`, em `next-desktop-app/.cache/screenshots/`. Esses arquivos usam dados fictícios de teste.
