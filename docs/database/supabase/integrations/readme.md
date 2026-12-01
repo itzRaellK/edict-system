@@ -78,3 +78,9 @@ Nome da integração Backblaze; secrets key_id e application_key. O nome do buck
 Revisão aplicada e conferida em `2026-12-01T16:22:56.787054Z`: filtro Integração usa UUID do conjunto e pesquisa pelo nome; Vazio corresponde a integration_id NULL. As duas condições novas da listagem têm defaults para preservar chamadas anteriores. Sem novas tabelas, views ou leitura de valores.
 
 Ensaio posterior revertido confirmou filtro por UUID, combinação com nome, associação NULL, opções distintas e offset, validação e compatibilidade com a chamada antiga de cinco argumentos. Nenhuma credencial cadastrada foi alterada.
+
+## Executor backend — 01/12/2026
+
+O novo [backend de execução](../../../../next-backend/readme.md) consulta o Vault por conexão PostgreSQL privada, com TLS e CA verificada. A secret é escolhida por UUID configurado no servidor ou por nome ativo sem ambiguidade; conjunto inativo também bloqueia o uso. Não há RPC ou endpoint de retorno do valor aos clientes. A gestão administrativa existente permanece sem leitura de valores.
+
+O ensaio do executor confirmou acesso à configuração OpenAI existente sem imprimir seu valor nem chamar a API paga. Nenhum objeto, grant ou registro deste schema foi alterado. A conexão do executor precisa dos privilégios de leitura correspondentes; service_role não ganha acesso automaticamente. Na VPS, usar uma credencial de banco dedicada com os acessos mínimos documentados no backend.

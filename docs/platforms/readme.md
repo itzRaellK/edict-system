@@ -15,7 +15,7 @@ Essas pastas contêm a documentação de cada plataforma. O código fica nos dir
 
 ## Base definida
 
-A tríade informada pelo usuário é Supabase, SQLite local e Backblaze B2. Supabase concentra cadastros e referências compartilhados; Backblaze B2 guarda o conteúdo dos arquivos; SQLite atende os dados locais conforme a plataforma e o uso. Vault permanece como parte da proposta de gestão de segredos no Supabase.
+A tríade informada pelo usuário é Supabase, SQLite local e Backblaze B2. Supabase concentra cadastros e referências compartilhados; Backblaze B2 guarda o conteúdo dos arquivos; SQLite atende os dados locais conforme a plataforma e o uso. Vault já concentra os segredos de integrações; o backend autorizado utiliza os valores sem distribuí-los aos clientes.
 
 A base comum significa identidade, dados de negócio, regras, permissões e histórico consistentes entre as plataformas. Isso não obriga a repetir todas as funções ou a usar o mesmo mecanismo local em cada ambiente. Persistência no navegador, sincronização entre dispositivos e visibilidade de notas ou conversas locais ainda serão detalhadas.
 
@@ -24,3 +24,7 @@ A base comum significa identidade, dados de negócio, regras, permissões e hist
 O usuário autorizou começar a implementação do desktop pela interface de login. Os fluxos e a arquitetura comum continuam sendo detalhados conforme necessários. Web e mobile mantêm suas necessidades futuras documentadas, sem iniciar sua implementação.
 
 Preparar separações entre regras do negócio, interface e recursos da plataforma. Navegação automatizada no computador, câmera no celular e armazenamento no navegador são capacidades distintas que não devem se tornar pré-requisitos de toda a base.
+
+## Backend de execução aprovado em 01/12/2026
+
+[next-backend](../../next-backend/readme.md) concentra integrações, processamento documental por APIs externas, Nav/subfluxos com LangGraph, workers e agendamentos na VPS. Redis mantém a fila com persistência em disco. Cadastros e funcionalidades comuns continuam nos componentes atuais. O contrato HTTP serve às três plataformas; a conexão das interfaces e o deploy ainda não foram feitos. Navegação automatizada permanece local ao desktop. [Decisão e escopo](../application/12-backend-de-execucao.md).

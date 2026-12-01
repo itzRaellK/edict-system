@@ -1,6 +1,10 @@
 # Harness de execução do agente
 
-## Base implementada no desktop
+## Execução atual no backend
+
+Decisão de 01/12/2026: [next-backend](../../next-backend/readme.md) executa Nav com LangGraph e um subfluxo documental, com contrato AgentFlow para especializações futuras. Credenciais são consultadas no Vault somente pelo executor servidor. Fila Redis, worker e agendamento técnico têm base em Docker Compose; a interface desktop ainda não foi conectada. Não há análise jurídica específica ou ferramentas de alteração de negócio implementadas. [Escopo aprovado](../application/12-backend-de-execucao.md).
+
+## Base anterior do desktop
 
 O usuário decidiu manter um harness comum para OpenAI e Claude, escolhendo o provedor conforme a API utilizada. A primeira implementação está em `next-desktop-app/electron/agent/harness.cts`, com contratos em `shared/agent.ts`: provedor normalizado, contexto autenticado, permissões, ferramentas e resultados.
 

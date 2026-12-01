@@ -1,0 +1,53 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {Worker,Queue} from 'bullmq';
+import {RunQueue,queueNames,redisConnection} from '../dist/jobs.js';
+
+const url=process.env.TEST_REDIS_URL;
+const actor=()=>({id:randomUUID(),authId:randomUUID(),name:'Fixture',isAdmin:true,role:'admin',permissions:[]});
+const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),messages:[{role:'user',text:'Teste de fila'}],documents:[]});
+test('Redis: isolated ownership, duplicate IDs, capacity, worker concurrency and schedules',{skip:!url},async()=>{
+ const name='next-test-'+randomUUID();
+ const runs=new RunQueue({REDIS_URL:url,MAX_PENDING_RUNS:500,WORKER_CONCURRENCY:3},name);
+ let worker,operations;
+ try{
+  await runs.ready();
+  const a=actor(),b=actor(),request=input();
+  await Promise.all([runs.submit(a,request),runs.submit(a,request)]);
+  const counts=await runs.queue.getJobCounts('wait');
+  assert.equal(counts.wait,1);
+  assert.equal((await runs.get(a,request.requestId)).status,'waiting');
+  await assert.rejects(runs.get(b,request.requestId),/run_not_found/);
+  await assert.rejects(runs.submit(a,{...request,messages:[{role:'user',text:'Different content'}]}),/request_conflict/);
+
+  // 200 fictional users/jobs; not a benchmark of the model or the VPS.
+  const batch=Array.from({length:200},()=>({actor:actor(),input:input()}));
+  for(const item of batch)await runs.submit(item.actor,item.input);
+  let active=0,peak=0;
+  worker=new Worker(name,async job=>{
+   active++;peak=Math.max(peak,active);
+   try {await new Promise(r=>setTimeout(r,10));return {text:job.data.actorId,model:'fixture',inputTokens:0,outputTokens:0};}
+   finally{active--;}
+  },{connection:redisConnection(url,true),concurrency:10,maxStalledCount:0});
+  const deadline=Date.now()+15000;
+  while(Date.now()<deadline) {
+   const count=await runs.queue.getJobCounts('completed');
+   if(count.completed===201)break;
+   await new Promise(r=>setTimeout(r,30));
+  }
+  assert.equal((await runs.queue.getJobCounts('completed')).completed,201);
+  assert.ok(peak<=3);assert.ok(peak>=1);
+  const result=await runs.get(batch[0].actor,batch[0].input.requestId);
+  assert.equal(result.result.text,batch[0].actor.id);
+  assert.equal((await runs.queue.getJob(batch[0].actor.id+'-'+batch[0].input.requestId)).opts.attempts,1);
+
+  operations=new Queue(name+'-operations',{connection:redisConnection(url,true)});
+  await operations.upsertJobScheduler('fixture-cleanup',{pattern:'0 0 * * * *',tz:'UTC'},{name:'fixture-cleanup',data:{}});
+  await operations.upsertJobScheduler('fixture-cleanup',{pattern:'0 0 * * * *',tz:'UTC'},{name:'fixture-cleanup',data:{}});
+  assert.equal((await operations.getJobSchedulers()).length,1);
+  await operations.removeJobScheduler('fixture-cleanup');
+ }finally{
+  await worker?.close();await operations?.obliterate({force:true});await operations?.close();await runs.queue.obliterate({force:true});await runs.close();
+ }
+});
