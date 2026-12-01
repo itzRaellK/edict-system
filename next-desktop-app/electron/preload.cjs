@@ -1,6 +1,15 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('next', {
+  integrations: {
+    createBatch: input => ipcRenderer.invoke('integrations:create-batch',input),
+    list: input => ipcRenderer.invoke('integrations:list', input),
+    options: input => ipcRenderer.invoke('integrations:options', input),
+    create: input => ipcRenderer.invoke('integrations:create', input),
+    update: input => ipcRenderer.invoke('integrations:update', input),
+    setStatus: input => ipcRenderer.invoke('integrations:set-status', input),
+    remove: input => ipcRenderer.invoke('integrations:remove', input),
+  },
   workspace: {
     getDraft: () => ipcRenderer.invoke('workspace:get-draft'),
     saveDraft: (content) => ipcRenderer.invoke('workspace:save-draft', content),
@@ -18,6 +27,8 @@ contextBridge.exposeInMainWorld('next', {
     },
   },
   auth: {
+    getRemembered: () => ipcRenderer.invoke('auth:remembered'),
+    forget: () => ipcRenderer.invoke('auth:forget'),
     getAccount: () => ipcRenderer.invoke('auth:get-account'),
     signIn: (credentials) => ipcRenderer.invoke('auth:sign-in', credentials),
     signOut: () => ipcRenderer.invoke('auth:sign-out'),

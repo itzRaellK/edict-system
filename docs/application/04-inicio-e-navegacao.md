@@ -1,16 +1,37 @@
-# Início e navegação por abas
+# Início e navegação
 
-Base visual do Nav aprovada e implementação inicial em 30/11/2026. O checkpoint anterior é `4e76da5`; esta revisão evolui a saudação inicial para a interface de conversas.
+Revisão de 01/12/2026. O usuário substituiu a topbar de abas pela sidebar curta de ações e pediu correção do contraste, sobretudo no Light. Esta revisão prevalece sobre a composição anterior por abas.
 
 ## Recorte atual
 
-Após autenticar e validar o perfil, abrir Início no modo Nav. A composição usa cubo desfocado ao fundo, camada preta e texto nítido, sem cards ou campo com caixa aparente. A saudação vem do nome do perfil; corpo de 13–14 px e títulos de 16–18 px reduzem o tamanho da proposta visual. A escrita cresce até um limite e o histórico possui rolagem própria.
+Após autenticar e validar o perfil, abrir Início no modo Nav. A composição mantém cubo desfocado ao fundo e texto nítido, sem cards ou campo com caixa aparente. Corpo de 13–14 px e saudação de 16–18 px acompanham a densidade da janela. O compositor cresce até um limite; o histórico tem rolagem própria.
 
-Conversas e pastas são organizadas em memória por sessão: criar conversa e pasta, mover conversa, recolher e inativar conversa. Enviar adiciona somente o texto do usuário ao histórico da interface e informa que o agente ainda não está conectado. Não há persistência de chats, integração com IA ou ações reais do Nav. Sair/recarregar descarta esses dados. O compositor e o histórico são preservados ao alternar para Visão geral, que ainda contém somente a saudação anterior.
+A aplicação tem uma única barra superior. Marca à esquerda; após entrar, notificações e tema à direita, seguidos de um divisor vertical sutil e dos controles nativos de minimizar, maximizar/restaurar e fechar. Sem ponte desktop, os controles nativos e o divisor não aparecem. No login, o sino não aparece.
 
-A barra desktop permanece acima da topbar de navegação. No login, contém marca, tema e controles nativos; após entrar, o tema passa à topbar inferior, que apresenta abas e, à direita, sino, tema e perfil. Perfil consulta os dados já carregados, sem edição; notificações ainda não têm um serviço conectado. Não adicionar controles de som ou saída. A organização de chats à direita pertence somente ao Nav, não é uma sidebar global.
+A navegação usa uma sidebar flutuante de 44 px, sobreposta à página, com raio de 16 px e afastada das bordas, com botões de ícones e rótulos acessíveis/dicas. Início fica no topo. Na base, perfil fica acima de Configurações (engrenagem), seguido de Sair da conta. A saída usa sempre `--color-close` (`#C33E54`) e ícone branco em qualquer tema. Ela encerra a sessão pela ponte existente e limpa o estado do usuário. Perfil consulta o contexto já validado; a edição ainda não foi implementada. Notificações continuam sem serviço conectado.
 
-O X de abas adicionais é neutro em repouso e usa o vermelho existente `#C33E54` com ícone branco no hover/foco. Início continua fixa e sem X. Mais detalhes e a [imagem aprovada](../design/nav/base-inicial.png) estão em [Nav e conversas](08-nav-e-conversas.md).
+## Contrato de navegação
+
+- A topbar de abas e seu código foram removidos. Não acrescentar outra faixa de navegação abaixo da barra da janela.
+- A sidebar apresenta apenas ações disponíveis, sem páginas fictícias ou ícones sem função.
+- Início permanece a página principal; seu ícone retorna ao modo Nav e preserva os dados da sessão.
+- Nav e Visão geral alternam dentro de Início, preservando conversa e rascunho. Visão geral mantém a saudação anterior; calendário, timeline e tarefas continuam futuros.
+- Conversas e pastas pertencem ao painel específico do Nav à direita e não são a navegação global.
+- O painel começa recolhido em todas as resoluções. Abertura/fechamento usam 280 ms, com opacidade/deslocamento e redistribuição da largura no desktop. Conteúdo fica montado; quando recolhido, sai da navegação por teclado e da árvore acessível.
+- Abaixo de 900 px, o painel abre sobre o conteúdo como diálogo. Foco fica contido, Escape recolhe e o acionador recupera foco. Criar/selecionar conversa recolhe o painel para liberar a conversa.
+- Movimento reduzido desativa as transições. Sair ou trocar a conta descarta chats e pastas da sessão.
+
+## Contraste dos temas
+
+A opacidade anterior do cubo fazia uma grande área preta cobrir o fundo claro e prejudicava a leitura. O Nav agora limita a decoração por tema: opacidade de 10% nos escuros e 4,5% no Light; a camada preta fica em 12% e 2%, respectivamente. O blur de 18 px afeta só o cubo. O texto discreto do Light passa a `#4C6070`; as demais cores principais dos temas são preservadas. Esses tokens não alteram o cubo do login.
+
+A verificação cobre o contraste do texto sobre os extremos preto/branco possíveis na camada do cubo, além das prévias reais de tela nos três temas. Texto e controles permanecem acima das camadas decorativas.
+
+## Conversas e estado da sessão
+
+Criar conversa/pasta, mover e inativar conversa funcionam somente em memória da sessão autenticada. Enviar adiciona apenas o texto do usuário e informa que o agente ainda não está conectado. Recarregar/sair descarta os dados. Não há persistência de chats, integração com IA ou execução real de tarefas.
+
+A referência visual e os detalhes estão em [Nav e conversas](08-nav-e-conversas.md). A imagem aprovada anteriormente serve à composição do fundo/conversa; a navegação segue a revisão atual.
 
 ## Visão geral — composição futura em definição
 
@@ -30,29 +51,6 @@ Na timeline, o usuário poderá escrever mensagens e anexar imagens, vídeos e G
 
 Os atalhos para abrir outras páginas podem permanecer como na primeira proposta visual, enquanto a navegação é refinada. Isso não torna a disposição dos atalhos uma decisão definitiva.
 
-Na topbar de navegação, abaixo da barra desktop, os botões de ação ficam à direita, nesta ordem: sino de notificações, troca de tema e perfil. O sino fica imediatamente à esquerda do tema. O perfil dará acesso à consulta/atualização dos próprios dados, incluindo a intenção de alterar ou redefinir a própria senha. Os campos editáveis, a validação e a relação com o fluxo administrativo de recuperação de senha serão detalhados antes da implementação. Não adicionar controles de som ou saída à topbar.
-
-A barra desktop mantém somente marca e controles nativos na proposta; o botão de tema migra para a topbar inferior. Preservar saudação e tipografia compactas, sem sidebar ou rodapé da página. O rodapé do campo de publicação é interno ao componente e não é um rodapé global.
-
-## Início com duas visualizações — Nav e Visão geral
-
-O usuário propôs duas visualizações dentro da mesma aba Início: conversa com **Nav**, o agente que coordena os agentes do Next, e a composição de calendário, tarefas, processos fixados e timeline. O cubo preto translúcido é a identidade visual do Nav. A implementação inicial abre no Nav; a persistência da preferência entre sessões ainda será definida.
-
-A proposta de alternância usa um seletor compacto `Nav | Visão geral` no conteúdo do Início. Trocar a visualização deve preservar conversa, rascunho e posição da outra visualização; não criar outra aba para cada modo. O painel de conversas/pastas pertence ao modo Nav e pode ser recolhido; não é uma sidebar global de navegação. Na revisão mais recente, o modo Nav passa a ter uma composição contínua, sem caixas aparentes: cubo desfocado ao fundo, camada preta acima dele e textos nítidos em primeiro plano. A organização à direita fica discreta, sem moldura; o compositor cresce até um limite e respostas extensas usam a área de leitura com rolagem. Mudanças de cor do cubo representarão estados reais como escuta, leitura, pensamento e resposta; o mapeamento de cores ainda será revisado.
-
-A referência é a interface do Friday fornecida pelo usuário. O estudo aproveita a composição do palco, do campo de mensagem e do painel lateral, adaptando esfera para cubo e usando os tokens do Next. O desenho completo e as alternativas de armazenamento estão em [Nav e conversas](08-nav-e-conversas.md). A interface do Nav já está implementada com estado de sessão; agente e histórico sincronizado permanecem pendentes.
-
-## Contrato de navegação
-
-- Início é a aba inicial, fixa, sem botão de fechar.
-- Próximas páginas serão abertas em abas da aplicação; abrir novamente uma página já aberta seleciona sua aba existente.
-- Revisão visual de 30/11/2026: abas adicionais mantêm X discreto e neutro em repouso. O fundo vermelho permanente da imagem foi rejeitado. A proposta em avaliação usa o token existente `--color-close` (`#C33E54`) no hover e no foco visível, com X branco nesse estado; não criar outro vermelho. Fechar uma aba apenas fecha sua visualização, sem excluir seus dados. A revisão já está aplicada ao componente de abas.
-- Fechar a aba ativa seleciona a vizinha; fechar outra aba preserva a seleção atual. Início permanece disponível.
-- A navegação é controlada pela aplicação, sem criar novas janelas Electron. Cada nova página deverá registrar seu conteúdo e os requisitos de acesso.
-- Trocar ou encerrar a sessão limpa as abas anteriores. Abas não são persistidas entre contas.
-- A barra usa tablist/tab/tabpanel, seleção acessível e teclas de direção, Home, End e Delete nas abas fecháveis.
-- Apenas a aba Início está disponível neste recorte. O comportamento de abertura/fechamento fica preparado para as próximas páginas, sem criar telas vazias fictícias.
-
 ## Auth e perfil
 
 O Supabase Auth autentica. O cadastro em `users.users` é vinculado por `auth_user_id`, distinto do ID do perfil. Usuário e papel precisam estar ativos para entrar. A RPC `users.get_my_profile()` resolve exclusivamente `auth.uid()`, sem parâmetro que permita escolher outro usuário.
@@ -70,7 +68,7 @@ Somente `authenticated` pode executar essa RPC. As tabelas continuam sem leitura
 | Envio do login | Estado de processamento e controles bloqueados | Envio |
 | Acesso confirmado, com perfil válido | Transição para Início e foco na saudação | Sucesso |
 | Validação ou falha | Campo/mensagem acessível; movimento breve quando permitido | Erro |
-| Navegação ou fechamento de aba | Seleção e conteúdo correspondentes | Toque discreto |
+| Retorno a Início | Conteúdo correspondente | Toque discreto |
 | Saída da conta | Retorno ao login e limpeza da navegação | Saída |
 
 Os sons são locais, respeitam a preferência de silêncio e não impedem operações se o áudio falhar. Não tocar ao digitar ou abrir automaticamente o aplicativo. Movimento reduzido desativa as animações, mantendo os indicadores de estado. Os três temas e a adaptação à largura/altura continuam disponíveis.
@@ -80,3 +78,9 @@ Os sons são locais, respeitam a preferência de silêncio e não impedem opera�
 Início deverá reunir calendário, tarefas, processos fixados para acompanhar status, notificações, mensagens entre colegas e uma timeline de publicações do escritório, como divulgação e dicas.
 
 Foram mencionados schemas próprios `notifications` e `timeline` para bases reutilizáveis. Eles não são criados neste incremento. Modelagem, colunas, permissões, vínculos e fluxos desses domínios serão revisados antes dos SQLs e da interface operacional.
+
+## Configurações — 01/12/2026
+
+A engrenagem fica entre perfil e saída e abre `#/configuracoes/integracoes`. A página é acessível pela sidebar; o cadastro de secrets exige admin ativo no serviço e no banco. A conversa do Nav é preservada ao navegar. A barra da janela não tem border-bottom; a separação dos controles nativos permanece apenas no divisor vertical. Botões de ação usam raio de 12 px, e controles maiores de 16 px. O fluxo e seus limites estão em [integrações](../database/supabase/integrations/readme.md).
+
+Configurações agora registra abas de páginas independentes, importadas por demanda, com Integrações como primeira página. A listagem usa tabela reutilizável e filtros pesquisáveis com paginação real no banco. Consulte [tabelas e filtros](09-tabelas-e-filtros.md).

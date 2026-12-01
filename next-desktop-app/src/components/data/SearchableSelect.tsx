@@ -1,0 +1,92 @@
+import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { IconButton } from '../../design-system/primitives';
+import { FILTER_BATCH_SIZE } from '../../../shared/pagination';
+import './data.css';
+
+export interface SelectedOption { value: string | null; label: string }
+export interface OptionPage { options: {value:string;label:string}[]; nextOffset:number|null }
+interface Props { label:string; selected?:SelectedOption; onChange(value:SelectedOption|undefined):void; loadOptions(search:string,offset:number,limit:typeof FILTER_BATCH_SIZE):Promise<OptionPage> }
+export function SearchableSelect({label,selected,onChange,loadOptions}:Props) {
+  const id=useId(), listId=id+'-list';
+  const [open,setOpen]=useState(false), [search,setSearch]=useState('');
+  const [options,setOptions]=useState<OptionPage['options']>([]);
+  const [next,setNext]=useState<number|null>(null), [loading,setLoading]=useState(false), [error,setError]=useState('');
+  const [active,setActive]=useState(0);
+  const root=useRef<HTMLDivElement>(null), input=useRef<HTMLInputElement>(null), list=useRef<HTMLDivElement>(null);
+  const [position,setPosition]=useState({top:0,left:0,width:200,maxHeight:200});
+  useLayoutEffect(()=>{
+    if(!open)return;
+    const place=(event?:Event)=>{
+      if(event?.type==='scroll' && list.current?.contains(event.target as Node))return;
+      const rect=root.current?.querySelector('.searchable-input')?.getBoundingClientRect();if(!rect)return;
+      const minTop=(document.querySelector('.window-bar')?.getBoundingClientRect().bottom ?? 0)+8;
+      const below=innerHeight-rect.bottom-12, above=rect.top-minTop-6;
+      const wanted=Math.min(200,(options.length+1)*32+8+(loading||error||!options.length?32:0));
+      const upward=below<wanted && above>below;
+      const height=Math.max(40,Math.min(wanted,upward?above:below));
+      setPosition({top:upward?rect.top-height-6:rect.bottom+6,left:Math.max(8,Math.min(rect.left,innerWidth-rect.width-8)),width:rect.width,maxHeight:height});
+    };
+    place();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
+    return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);};
+  },[open,options.length,loading,error]);
+  const request=useRef({generation:0,pending:false,search:'',offset:null as number|null});
+  const choices:SelectedOption[]=[{value:null,label:'Vazio'},...options];
+  const load=useCallback(async (query:string,offset:number,reset:boolean)=>{
+    if (!reset && request.current.pending) return;
+    if (reset) { request.current.generation++; request.current.search=query; request.current.offset=null; setOptions([]); setNext(null); setActive(0); }
+    const generation=request.current.generation;
+    request.current.pending=true; setLoading(true); setError('');
+    try {
+      const result=await loadOptions(query,offset,FILTER_BATCH_SIZE);
+      if(result.options.length>FILTER_BATCH_SIZE || (result.nextOffset!==null && (!result.options.length || result.nextOffset<=offset))) throw new Error('Página de opções inválida.');
+      if (request.current.generation!==generation) return;
+      setOptions(current=>reset?result.options:[...current,...result.options.filter(option=>!current.some(item=>item.value===option.value))]);
+      request.current.offset=result.nextOffset; setNext(result.nextOffset);
+    } catch { if (request.current.generation===generation) setError('Não foi possível carregar as opções.'); }
+    finally { if(request.current.generation===generation) {request.current.pending=false;setLoading(false);} }
+  },[loadOptions]);
+  useEffect(()=>{
+    request.current.generation++; request.current.pending=false;
+    if (!open) return;
+    // Invalidate immediately, including the debounce interval, so older searches cannot append.
+    setOptions([]); setNext(null); setLoading(true); setError(''); setActive(0);
+    if (list.current) list.current.scrollTop=0;
+    const timer=setTimeout(()=>void load(search,0,true),200);
+    return ()=>{clearTimeout(timer);request.current.generation++;request.current.pending=false;};
+  },[open,search,load]);
+  useEffect(()=>{
+    if (!open) return;
+    const outside=(event:PointerEvent)=>{if(!root.current?.contains(event.target as Node)&&!list.current?.contains(event.target as Node)) setOpen(false);};
+    document.addEventListener('pointerdown',outside);
+    return ()=>document.removeEventListener('pointerdown',outside);
+  },[open]);
+  function show() { if(!open) {setSearch('');setActive(0);setOpen(true);} }
+  function choose(option:SelectedOption) {onChange(option);setOpen(false);input.current?.focus();}
+  function key(event:KeyboardEvent<HTMLInputElement>) {
+    if (event.key==='Escape' && open) {event.preventDefault();event.stopPropagation();setOpen(false);return;}
+    if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+      event.preventDefault();
+      if(!open) {show();return;}
+      const index=Math.max(0,Math.min(choices.length-1,active+(event.key==='ArrowDown'?1:-1)));
+      setActive(index);
+      document.getElementById(listId+'-'+index)?.scrollIntoView({block:'nearest'});
+      if(index>=choices.length-2 && next!==null && !loading && !error) void load(search,next,false);
+    }
+    if(event.key==='Enter' && open) {event.preventDefault();choose(choices[active] ?? choices[0]);}
+    if(event.key==='Tab') setOpen(false);
+  }
+  return <div className="searchable-select" ref={root} onBlur={event=>{if(event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)&&!list.current?.contains(event.relatedTarget as Node)) setOpen(false);}}>
+    <label htmlFor={id}>{label}</label>
+    <div className="searchable-input"><input ref={input} id={id} role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={listId} aria-activedescendant={open?listId+'-'+Math.min(active,choices.length-1):undefined} autoComplete="off" maxLength={120} placeholder="Todos" value={open?search:selected?.label ?? ''} onClick={show} onKeyDown={key} onChange={event=>{setSearch(event.target.value);setOpen(true);}} />
+      {selected!==undefined && <IconButton size="xs" label={`Limpar ${label}`} icon="close" onClick={()=>{onChange(undefined);setSearch('');}} />}
+      <IconButton size="xs" label={`Opções de ${label}`} icon="chevron-down" aria-expanded={open} onClick={()=>{if(open)setOpen(false);else {show();input.current?.focus();}}} />
+    </div>
+    {open && createPortal(<div className="searchable-options" data-search-options="" style={position} onPointerDown={event=>event.stopPropagation()} ref={list} onScroll={event=>{const el=event.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<48 && next!==null && !loading && !error) void load(search,next,false);}}>
+      <div role="listbox" id={listId} aria-label={`Opções de ${label}`} aria-busy={loading}>{choices.map((option,index)=><div key={option.value ?? '__null'} id={listId+'-'+index} role="option" aria-selected={selected?.value===option.value} className={active===index?'option-active':''} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(option)}>{option.label}</div>)}</div>
+      {loading && <p aria-live="polite">Carregando…</p>}
+      {!loading && !error && !options.length && <p>Nenhuma opção encontrada.</p>}
+      {error && <div role="alert"><p>{error}</p><button type="button" onClick={()=>void load(search,request.current.offset ?? 0,request.current.offset===null)}>Tentar novamente</button></div>}
+    </div>,document.body)}
+  </div>;
+}

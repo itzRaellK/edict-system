@@ -26,10 +26,14 @@ Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas 
 | [Arquivos e Backblaze B2](database/armazenamento-de-arquivos.md) | Separação entre arquivos e cadastros, regiões e relação com o Drive |
 | [Ramos e acessos](database/organizacao-e-acessos.md) | Organização configurável e contexto do colaborador |
 | [Usuários e permissões](database/supabase/users/readme.md) | Proposta de tabelas e colunas para revisão antes dos SQLs |
-| [Início e navegação](application/04-inicio-e-navegacao.md) | Saudação, barra de abas, feedbacks e evolução futura do pós-login |
+| [Início e navegação](application/04-inicio-e-navegacao.md) | Sidebar de ícones, barra da janela, temas, feedbacks e evolução do pós-login |
+| [Secrets em conjunto](application/11-secrets-em-conjunto.md) | Cadastro atômico de várias credenciais por integração e exemplo Backblaze |
+| [Componentes visuais e acesso](application/10-componentes-visuais-e-acesso.md) | Superfície única, texto neutro, modal compacto, filtros e login memorizado |
+| [Tabelas e filtros](application/09-tabelas-e-filtros.md) | Componentes reutilizáveis, lotes 100/50 e páginas de configurações por demanda |
 | [Nav e conversas](application/08-nav-e-conversas.md) | Agente coordenador, duas visualizações do Início e alternativas para histórico de chats |
 | [Exclusão e auditoria](database/exclusao-e-log-de-movimentacoes.md) | Soft delete nas tabelas de negócio e hard delete por admin com registro em audit |
 | [Geografia e CEP](database/supabase/geo/readme.md) | Estados/cidades oficiais, identificação por código IBGE e consulta de CEP sob demanda |
+| [Integrações e secrets](database/supabase/integrations/readme.md) | Cadastro mínimo de secrets no Vault e metadados de estado/autoria |
 | [Schema audit](database/supabase/audit/readme.md) | Eventos automáticos imutáveis de movimentações, erros e gastos por aplicação/funcionalidade |
 | [Harness do agente](harness/readme.md) | Contexto, execução de ferramentas, permissões e avaliação |
 | [Integrações e MCP](mcp/readme.md) | Quando usar MCP e como conectar sistemas |

@@ -4,7 +4,11 @@
 
 Em 30/11/2026, o schema [users](users/readme.md) foi recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário e validação local dos SQLs. A pasta contém os sete scripts de criação e o descritivo da estrutura conferida: onze tabelas, cinco funções e 22 triggers. A conta Auth foi preservada e o perfil administrador solicitado foi configurado. A RPC do próprio perfil já atende o pós-login; as tabelas continuam privadas. Não foram migrados os dados antigos de `users` nem mantidas cópias de seus registros. Geo também foi implantado com 27 UFs, 5.571 cidades e a FK no cadastro, conforme [seu descritivo](geo/readme.md). Permissões operacionais de usuários e audit seguem pendentes; a função legada `public.count_records` foi preservada, mas depende das views antigas removidas e precisa de revisão própria.
 
-O schema [audit](audit/readme.md) possui regras próprias para eventos automáticos imutáveis de movimentações, erros de banco/backend/frontend, integrações e gastos por aplicação/funcionalidade. Sua pasta contém apenas o descritivo, sem SQL ou implementação. Não recebe o bloco de edição/inativação das tabelas de negócio; não permite CRUD manual ou exclusão dos eventos, nem por admin. Cada exclusão física concluída na origem deve gerar evento em audit. Ver também [exclusão e auditoria](../exclusao-e-log-de-movimentacoes.md).
+O schema [audit](audit/readme.md) possui regras próprias para eventos automáticos imutáveis de movimentações, erros de banco/backend/frontend, integrações e gastos por aplicação/funcionalidade. A base inicial `audit.events` foi aplicada em 01/12/2026 para movimentações de secrets, com oito colunas e proteção de imutabilidade. A cobertura geral de outros domínios, erros e gastos permanece pendente. Não recebe o bloco de edição/inativação das tabelas de negócio; não permite CRUD manual ou exclusão dos eventos, nem por admin. Cada exclusão física concluída na origem deve gerar evento em audit. Ver também [exclusão e auditoria](../exclusao-e-log-de-movimentacoes.md).
+
+## Integrações e Vault
+
+O [descritivo de integrações](integrations/readme.md) documenta uma única tabela de metadados para as secrets: ID compartilhado com o Vault, nome e campos universais de estado/autoria. Os valores continuam somente no Vault. A criação dos sete SQLs estruturais foi autorizada em 01/12/2026 e validada em PostgreSQL 18 local, com Vault representado apenas pela identidade. A estrutura foi aplicada por `psql` no Supabase PostgreSQL 17.12 e conferida em `2026-12-01T12:30:53.809346Z`: nove colunas, quatro FKs, três checks, dois triggers e RLS, sem registros ou acesso direto de clientes. A página Configurações → Integrações está conectada às seis RPCs administrativas, com audit automático e metadados filtrados; valores permanecem no Vault.
 
 ## Geo e referência pública
 
@@ -45,3 +49,7 @@ O exportador legado `npm run db:snapshot -- supabase` usa `pg_dump`, cobre somen
 O aplicativo usa configuração pública e a sessão do colaborador. Conexões privilegiadas e credenciais de administração não entram no aplicativo distribuído. Expor schemas personalizados na API exige decisão explícita, RLS e grants apropriados; criar `users` não amplia automaticamente seu acesso.
 
 Antes de alterar banco ou scripts, seguir a [skill do repositório](../../skills/next-database-mirrors/SKILL.md).
+
+Em `2026-12-01T13:49:06.073467Z`, a revisão de integrações foi conferida com uma view privada de quatro metadados, nove funções e três triggers. A listagem antiga sem limite foi substituída por consulta com cursor de até 100 registros; filtros consultam até 50 opções por chamada. As seis RPCs validam admin ativo; não há acesso direto à view ou aos valores salvos.
+
+Revisão de cadastro em conjunto conferida em `2026-12-01T15:38:01.156883Z`: integrations possui duas tabelas (cadastro de integrações e secrets vinculadas), dez funções, seis triggers, uma view de seis metadados e sete RPCs administrativas. A criação do conjunto é atômica e não armazena referências em JSON. Credenciais anteriores foram preservadas.

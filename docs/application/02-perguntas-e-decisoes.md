@@ -221,3 +221,46 @@ O usuário pediu uma interface contínua, sem marcações de campos ou blocos. O
 ### Base inicial aprovada e implementação autorizada
 
 O usuário aprovou a composição contínua do Nav como base inicial e pediu começar a implementação com fontes menores. A interface foi criada com corpo de 13–14 px, títulos de 16–18 px, cubo desfocado por trás de camada preta e conteúdo nítido. Conversas/pastas funcionam apenas em memória por sessão; não há provedor ou persistência de chats conectado. A imagem aprovada e o recorte entregue estão em [Nav e conversas](08-nav-e-conversas.md).
+
+## Secrets e configurações — 01/12/2026
+
+O usuário pediu uma base simples para salvar, atualizar e apagar as secrets que já possui, sem escolher um provedor primeiro. Após esclarecer o papel do Vault, autorizou uma tabela adicional objetiva para os metadados da aplicação. A proposta usa somente ID vinculado ao Vault, nome e o padrão universal de estado/autoria; o valor permanece exclusivamente no Vault. A página prevista é Configurações → Integrações. Foi criado o [descritivo do domínio](../database/supabase/integrations/readme.md), ainda sem SQLs, alteração no banco ou página executável.
+
+Após revisar o modelo mínimo, o usuário autorizou criar os SQLs. Os sete arquivos estruturais de `integrations` foram gerados e validados em PostgreSQL 18 temporário, sem acesso ao Supabase ou a secrets reais. A base contém uma tabela privada e reutiliza os triggers de autoria/estado e proteção de hard delete de `users`. RPCs operacionais, audit e página executável seguem para a próxima etapa; a estrutura não libera acesso direto a clientes. Ver [SQLs de criação](../database/supabase/integrations/readme.md#sqls-de-criação).
+
+Em seguida, o usuário autorizou e solicitou aplicar pelo `psql` com a connection string. Os sete SQLs de `integrations` foram aplicados em transação no Supabase PostgreSQL 17.12 e conferidos em nova conexão em `2026-12-01T12:30:53.809346Z`. O domínio possui uma tabela privada com nove colunas, quatro FKs, três checks e dois triggers reutilizados. RLS está habilitada; clientes não recebem acesso direto. Não foram criados registros nem alteradas secrets ou permissões do Vault. Os SQLs e o [descritivo](../database/supabase/integrations/readme.md) refletem a estrutura conferida.
+
+## Sidebar e leitura dos temas — 01/12/2026
+
+O usuário substituiu a topbar de abas pela sidebar curta de ícones. Perfil e saída ficam na base, com saída sempre vermelha e ícone branco; notificações e tema passam à barra da janela, com divisor sutil antes dos controles nativos. Conversas/pastas começam recolhidas e têm animação suave de abertura/fechamento. A implementação ajusta a opacidade do cubo por tema e escurece o texto discreto do Light para corrigir a área preta que prejudicava a leitura, preservando a composição contínua. Esta decisão substitui as instruções anteriores de manter abas e não criar sidebar. Ver [navegação atual](04-inicio-e-navegacao.md).
+
+Na revisão seguinte, o usuário pediu remover o contorno externo da janela e transformar a sidebar em um componente flutuante sobre a página, arredondado e afastado das bordas, seguindo a referência enviada. A implementação usa largura de 44 px, raio de 16 px e posicionamento absoluto; a página ocupa toda a área e seu conteúdo reserva espaço para as ações.
+
+## Página de configurações e credenciais — 01/12/2026
+
+O usuário pediu remover o border-bottom da barra superior, criar Configurações → Integrações, posicionar a engrenagem abaixo do perfil e arredondar mais os botões. A implementação usa rota interna por hash, preserva o Início e conecta um formulário objetivo de nome/valor ao Vault por RPCs administrativas, sem recuperar o valor salvo. Botões de ação têm raio de 12 px; controles maiores, 16 px.
+
+Para cumprir a auditoria obrigatória das movimentações de secrets, a base inicial `audit.events` foi aplicada junto das operações, com oito campos de evento já previstos no contrato, sem FKs/JSON/segredos e sem campos de CRUD. O ensaio transacional confirmou rollback de rotação se audit falha, imutabilidade e autorização por papel. Instalação conferida em `2026-12-01T13:20:10.241974Z`; API anônima negada. A cobertura geral de erros, gastos e demais domínios continua pendente. Ver [integrações](../database/supabase/integrations/readme.md) e [audit](../database/supabase/audit/readme.md).
+
+
+## Configurações, tabelas e filtros — 01/12/2026
+
+Confirmado e implementado: abas de Configurações carregam páginas independentes por demanda, começando por Integrações. Componentes de tabela, painel de filtros e input pesquisável são reutilizáveis; tabela carrega no máximo 100 por requisição, opções no máximo 50, ambos com rolagem. O ícone de filtro fica à esquerda de adicionar, apenas um +. Vazio é a primeira opção e representa NULL; limpar retorna a Todos, sem condição.
+
+View privada de metadados `integrations.secrets_overview` e RPCs limitadas foram aplicadas e conferidas no Supabase. A leitura antiga sem limite foi substituída. Não foi criado catálogo de provedores nem tabela adicional. Nenhum valor salvo é exibido. [Regras e componentes](09-tabelas-e-filtros.md).
+
+
+## Correções de interface e memorização — 01/12/2026
+
+O usuário recusou texto verde, tipografia variável, superfícies divergentes, cubo praticamente invisível e formulários inline. Definiu modal global de header/footer curtos, um input por linha, opções de filtro sobrepostas de até seis linhas e scroll interno, e opção de memorizar usuário/senha.
+
+Correção explícita do fluxo: Limpar remove as seleções e os filtros já aplicados à tabela; Aplicar só confirma quando há modificação. Fechar sem aplicar não altera os dados. [Contrato atualizado](10-componentes-visuais-e-acesso.md).
+
+Em nova correção de 01/12/2026, o usuário definiu rounded-full para os botões e azul como cor principal do Light. Aplicado token de raio 9999 px, ações #2563EB, hover/acentos #1D4ED8 e ícones/textos brancos nas ações principais. [Padrão atualizado](10-componentes-visuais-e-acesso.md).
+
+Configurações de integração: o usuário recusou criar configuração editável/tabela para valores fixos como o nome do bucket. Podem ser constantes do backend, sem envio desnecessário ao frontend. Credenciais continuam no Vault; o processo principal do Electron é distribuído e não deve conter chaves privadas. Nenhuma estrutura adicional foi implementada para esses parâmetros.
+
+
+## Secrets em conjunto — 01/12/2026
+
+O usuário autorizou implementar a base comum e um modal que cria várias secrets, com visualização do exemplo Backblaze. Nome da integração uma vez, blocos Nome + Valor e adicionar/remover antes de salvar. A gravação usa uma RPC atômica, com rollback de metadados/Vault/audit se qualquer item falha. Cadastro da integração e FK nas secrets foram aplicados, preservando registros anteriores. Bucket next-system permanece constante no backend, conforme a preferência confirmada; não foi criado formulário de configuração para ele. [Fluxo e estado](11-secrets-em-conjunto.md).

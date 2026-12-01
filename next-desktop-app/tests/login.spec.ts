@@ -2,7 +2,7 @@ import { test, expect, _electron, type ElectronApplication, type Page } from '@p
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { mkdir,readFile,stat } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 
 const appDirectory = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -10,11 +10,12 @@ let server: Server;
 let endpoint: string;
 let electronApp: ElectronApplication;
 let closed = false;
+let launchEnvironment:Record<string,string>;
 let page: Page;
 let requests: { email?: string; password?: string }[];
 let responseMode: 'success' | 'invalid' | 'unavailable';
 let responseDelay = 0;
-let profileMode: 'active' | 'denied' | 'unavailable' = 'active';
+let profileMode: 'active' | 'denied' | 'unavailable' | 'readonly' = 'active';
 const testProfile = {
   id: 'test-profile', name: 'Pessoa de Teste',
   unit: { id: 'test-unit', name: 'Unidade de Teste' },
@@ -23,6 +24,12 @@ const testProfile = {
   isAdmin: true, permissions: [],
 };
 let profileRequests: { authorized: boolean; schema?: string; body: unknown }[] = [];
+let secrets: { id: string; name: string; status: string; updated_at: string; integration_id?:string;integration_name?:string }[] = [];
+let integrationRequests: { operation: string; schema?: string; body: Record<string,unknown> }[] = [];
+let secretCounter = 0;
+let integrationCounter=0,failBatch=false;
+let failList=false, failOptions=false;
+
 
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
@@ -49,7 +56,42 @@ test.beforeAll(async () => {
       for await (const chunk of request) body += chunk;
       profileRequests.push({ authorized: Boolean(request.headers.authorization?.startsWith('Bearer eyJ')), schema: request.headers['content-profile'] as string | undefined, body: body ? JSON.parse(body) : {} });
       if (profileMode === 'unavailable') response.writeHead(503).end(JSON.stringify({ message: 'Profile unavailable' }));
-      else response.end(JSON.stringify(profileMode === 'denied' ? null : testProfile));
+      else response.end(JSON.stringify(profileMode === 'denied' ? null : profileMode === 'readonly' ? { ...testProfile,isAdmin:false,role:{id:'readonly-role',code:'member',name:'Colaborador'} } : testProfile));
+    } else if (request.url?.startsWith('/rest/v1/rpc/')) {
+      let body=''; for await (const chunk of request) body+=chunk;
+      const args=JSON.parse(body||'{}');
+      const operation=request.url.split('/').at(-1)!;
+      integrationRequests.push({operation,schema:request.headers['content-profile'] as string|undefined,body:args});
+      if (profileMode==='readonly') { response.writeHead(403).end(JSON.stringify({code:'42501'})); return; }
+      if (operation==='list_secrets') {
+        if(failList) { failList=false; response.writeHead(503).end(JSON.stringify({code:'503'}));return; }
+        const rows=secrets.filter(row=>(!args.p_after||row.id>args.p_after)&&(!args.p_name_set||row.name===args.p_name)&&(!args.p_status_set||row.status===args.p_status)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,100);
+        response.end(JSON.stringify(rows.map(row=>({...row,value:'UNEXPECTED-RESPONSE-MUST-BE-FILTERED'}))));return;
+      }
+      if (operation==='secret_filter_options') {
+        if(failOptions) { failOptions=false;response.writeHead(503).end(JSON.stringify({code:'503'}));return; }
+        const search=String(args.p_search).toLowerCase();
+        const options=[...new Set(secrets.map(row=>args.p_field==='name'?row.name:row.status))].sort().map(value=>({value,label:args.p_field==='status'?(value==='active'?'Ativa':'Inativa'):value})).filter(option=>option.label.toLowerCase().includes(search)||option.value.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+50);
+        if(search==='serviço 0') await new Promise(resolve=>setTimeout(resolve,600));
+        response.end(JSON.stringify(options));return;
+      }
+      if(operation==='create_secret_batch') {
+        if(failBatch){response.writeHead(503).end(JSON.stringify({code:'503'}));return;}
+        const id=`10000000-0000-4000-8000-${String(++integrationCounter).padStart(12,'0')}`;
+        const created=args.p_secrets.map((item:{name:string;value:string})=>({id:`00000000-0000-4000-8000-${String(++secretCounter).padStart(12,'0')}`,name:item.name,status:'active',updated_at:new Date().toISOString(),integration_id:id,integration_name:args.p_name}));
+        secrets.unshift(...created);response.end(JSON.stringify({id,name:args.p_name,secrets:created.map((row:unknown)=>({...row as object,value:'UNEXPECTED-BATCH-VALUE-MUST-BE-FILTERED'}))}));return;
+      }
+      if (operation==='create_secret') {
+        const row={id:`00000000-0000-4000-8000-${String(++secretCounter).padStart(12,'0')}`,name:args.p_name,status:'active',updated_at:new Date().toISOString()};
+        secrets.unshift(row); response.end(JSON.stringify(row)); return;
+      }
+      const index=secrets.findIndex(row=>row.id===args.p_id);
+      if (index<0) { response.writeHead(404).end(JSON.stringify({code:'P0002'})); return; }
+      if (operation==='delete_secret') { secrets.splice(index,1); response.end('null'); return; }
+      if (operation==='update_secret') secrets[index]={...secrets[index],name:args.p_name,updated_at:new Date().toISOString()};
+      else if (operation==='set_secret_status') secrets[index]={...secrets[index],status:args.p_status,updated_at:new Date().toISOString()};
+      else { response.writeHead(404).end('{}'); return; }
+      response.end(JSON.stringify(secrets[index]));
     } else if (request.url?.startsWith('/auth/v1/logout')) response.writeHead(204).end();
     else response.writeHead(404).end('{}');
   });
@@ -62,19 +104,14 @@ test.beforeEach(async ({}, testInfo) => {
   requests = [];
   responseMode = 'success';
   responseDelay = 0;
-  profileMode = 'active'; profileRequests = [];
+  profileMode = 'active'; profileRequests = []; secrets=[]; integrationRequests=[]; secretCounter=0;integrationCounter=0;failBatch=false;failList=false;failOptions=false;
   const environment: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== 'ELECTRON_RUN_AS_NODE') environment[name] = value;
-  electronApp = await _electron.launch({
-    args: [appDirectory],
-    env: {
-      ...environment,
-      SUPABASE_URL: endpoint,
-      SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_test',
-      NEXT_START_HIDDEN: '1',
-      NEXT_USER_DATA_DIR: join(appDirectory, '.cache/test-profiles', `test-${process.pid}-${testInfo.testId.replace(/[^a-zA-Z0-9]/g, '').slice(-30)}`),
-    },
-  });
+  launchEnvironment={
+    ...environment,SUPABASE_URL:endpoint,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_local_test',NEXT_START_HIDDEN:'1',
+    NEXT_USER_DATA_DIR:join(appDirectory,'.cache/test-profiles',`test-${process.pid}-${testInfo.testId.replace(/[^a-zA-Z0-9]/g,'').slice(-30)}`),
+  };
+  electronApp=await _electron.launch({args:[appDirectory],env:launchEnvironment});
   page = await electronApp.firstWindow();
   // Exercise real audio synthesis without playing test sounds in the office.
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));
@@ -105,7 +142,7 @@ test('autentica pelo processo principal e encerra a sessão sem expor tokens à 
   await page.getByLabel('Senha', { exact: true }).fill('senha apenas para o teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Início' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText('Conta conectada')).toHaveCount(0);
   await expect(page.getByLabel('Rascunho para o assistente')).toHaveCount(0);
   expect(requests).toHaveLength(1);
@@ -115,7 +152,7 @@ test('autentica pelo processo principal e encerra a sessão sem expor tokens à 
   expect(profileRequests.every(request => request.authorized && request.schema === 'users' && JSON.stringify(request.body) === '{}')).toBe(true);
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
-  await page.evaluate(() => window.next!.auth.signOut());
+  await page.getByRole('button', { name: 'Sair da conta', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
 });
@@ -150,7 +187,7 @@ test('adapta o login por largura e altura, incluindo 1360 × 760 e telas estreit
     expect(dimensions!.width).toBeGreaterThanOrEqual(Math.min(280, width - 48));
     await expect(page.getByLabel('E-mail corporativo')).toBeInViewport();
     await expect(page.getByLabel('Senha', { exact: true })).toBeInViewport();
-    expect(await page.locator('.access-layout').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    expect(await page.locator('.access-layout').evaluate(el => el.scrollHeight <= el.clientHeight + 1),`Layout ${width} × ${height}`).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: join(appDirectory, `.cache/screenshots/login-${width}x${height}.png`) });
   }
@@ -181,6 +218,18 @@ test('mantém controles próprios da janela e restringe os comandos nativos', as
   await expect(page.getByRole('button', { name: 'Minimizar', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Maximizar', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Fechar Next', exact: true })).toBeVisible();
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+  for(const [width,height] of [[1360,760],[560,420],[320,640]]) {
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    const buttons=page.locator('.window-actions .icon-button');
+    for(const button of await buttons.all()) {
+      const rect=await button.boundingBox();expect(rect!.width).toBe(rect!.height);
+      await expect(button).toHaveAttribute('data-size','sm');await expect(button).toHaveCSS('border-radius','9999px');
+    }
+    await page.getByRole('button',{name:'Fechar Next',exact:true}).hover();
+    await expect(page.getByRole('button',{name:'Fechar Next',exact:true})).toHaveCSS('background-color','rgb(195, 62, 84)');
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/window-actions-${width}.png`),clip:{x:0,y:0,width,height:46}});
+  }
   expect(await electronApp.evaluate(({ Menu, BrowserWindow }) => ({ menu: Menu.getApplicationMenu(), frame: BrowserWindow.getAllWindows()[0].isMenuBarVisible() }))).toEqual({ menu: null, frame: false });
   await page.evaluate(() => {
     (window as unknown as { observedWindowState?: unknown }).observedWindowState = undefined;
@@ -289,7 +338,7 @@ test('mostra processamento e sintetiza feedback de sucesso sem atrasar o login',
   await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'thinking');
   await expect(page.getByRole('button', { name: 'Entrando…' })).toBeDisabled();
   await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Início' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
   expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.some(context => context.state === 'running'))).toBe(true);
 });
 
@@ -322,7 +371,8 @@ test('respeita o silêncio nos feedbacks sem oferecer controles de som na topbar
   await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.length)).toBe(0);
   await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Sair da conta' })).toHaveCount(0);
+  await expect(page.locator('.window-bar').getByRole('button', { name: 'Sair da conta' })).toHaveCount(0);
+  await expect(page.locator('.workspace-sidebar').getByRole('button', { name: 'Sair da conta' })).toBeVisible();
 });
 
 test('mantém a barra apenas com marca, tema e controles da janela, sem rodapé', async () => {
@@ -383,7 +433,7 @@ test('nega a entrada sem perfil ativo, mesmo após autenticar no Auth', async ()
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('perfil ativo');
-  await expect(page.getByRole('tablist')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Navegação da aplicação' })).toHaveCount(0);
   expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
 });
 
@@ -399,41 +449,51 @@ test('revalida o perfil e encerra o acesso quando ele deixa de estar ativo', asy
   expect(rejected).toBe(true);
 });
 
-test('Início abre o Nav compacto e preserva a separação entre as barras', async () => {
+test('Início usa uma sidebar curta e uma única barra superior, com conversas recolhidas', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
-  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Início' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: 'Fechar Início' })).toHaveCount(0);
-  const topbar = page.getByRole('navigation', { name: 'Navegação da aplicação' });
-  const frame = await page.locator('.window-bar').boundingBox(), tabs = await topbar.boundingBox();
-  expect(tabs!.y).toBeGreaterThanOrEqual(frame!.y + frame!.height - 1);
-  await expect(page.locator('.window-bar').getByRole('button', { name: 'Alternar tema' })).toHaveCount(0);
-  await expect(topbar.getByRole('button')).toHaveCount(3);
-  const actions = await topbar.locator('.workspace-actions button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
-  expect(actions).toEqual(['Notificações', 'Alternar tema', 'Meu perfil']);
+  await enterNav();
+  const sidebar = page.getByRole('navigation', { name: 'Navegação da aplicação' });
+  await expect(sidebar.getByRole('button', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('tablist')).toHaveCount(0);
+  await expect(page.locator('.workspace-bar')).toHaveCount(0);
+  const frame = await page.locator('.window-bar').boundingBox(), rail = await sidebar.boundingBox();
+  expect(rail!.y).toBeGreaterThanOrEqual(frame!.y + frame!.height - 1);
+  expect(rail!.width).toBeLessThanOrEqual(44);
+  expect(rail!.x).toBeGreaterThan(0);
+  expect(rail!.y).toBeGreaterThan(frame!.y + frame!.height);
+  await expect(sidebar).toHaveCSS('position','absolute');
+  await expect(sidebar).toHaveCSS('border-radius','9999px');
+  await expect(page.getByRole('button',{name:'Início',exact:true})).toHaveCSS('border-radius','9999px');
+  await expect(page.getByRole('button',{name:'Sair da conta',exact:true})).toHaveCSS('border-radius','9999px');
+  await expect(page.locator('.desktop-shell')).toHaveCSS('border-top-width','0px');
+  const utilities = await page.locator('.window-utilities button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+  expect(utilities).toEqual(['Notificações', 'Alternar tema']);
+  await expect(page.locator('.window-divider')).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'Meu perfil' })).toBeVisible();
+  const profile = await sidebar.getByRole('button', { name: 'Meu perfil' }).boundingBox();
+  const exit = await sidebar.getByRole('button', { name: 'Sair da conta' }).boundingBox();
+  const cog=await sidebar.getByRole('button',{name:'Configurações',exact:true}).boundingBox();
+  expect(cog!.y).toBeGreaterThan(profile!.y);
+  expect(exit!.y).toBeGreaterThan(cog!.y);
+  await expect(page.locator('.window-bar')).toHaveCSS('border-bottom-width','0px');
+  await expect(page.getByRole('button', { name: 'Mostrar conversas' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#nav-conversations-panel')).toHaveAttribute('aria-hidden', 'true');
   await expect(page.locator('.nav-workspace canvas')).toHaveAttribute('data-renderer', 'glass-cube');
-  await expect(page.locator('footer, .access-layout')).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Início' }).focus();
-  await page.keyboard.press('Delete');
-  await expect(page.getByRole('tab', { name: 'Início' })).toBeVisible();
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setMinimumSize(280, 300));
   for (const [width, height] of [[1360, 760], [1024, 600], [800, 500], [560, 420], [390, 844], [320, 640]]) {
     await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
     await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeInViewport();
     await expect(page.getByLabel('Mensagem para o Nav')).toBeInViewport();
-    await expect(page.getByRole('tab', { name: 'Início' })).toBeInViewport();
+    await expect(sidebar.getByRole('button', { name: 'Sair da conta' })).toBeInViewport();
+    await expect(page.locator('.window-bar').getByRole('button', { name: 'Alternar tema' })).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await page.locator('.nav-workspace').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
-    expect(await page.getByLabel('Mensagem para o Nav').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeLessThanOrEqual(14);
     await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
-    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/nav-${width}x${height}.png`) });
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/nav-sidebar-${width}x${height}.png`) });
   }
   await page.getByRole('button', { name: 'Mostrar conversas' }).click();
   await expect(page.getByRole('dialog', { name: 'Conversas com o Nav' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Recolher conversas' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Recolher conversas', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Mostrar conversas' })).toBeFocused();
   await page.getByRole('button', { name: 'Mostrar conversas' }).click();
@@ -448,7 +508,7 @@ test('não libera o Início quando a leitura do perfil falha', async () => {
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Não foi possível conectar');
-  await expect(page.getByRole('tablist')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Navegação da aplicação' })).toHaveCount(0);
   expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
 });
 
@@ -468,6 +528,7 @@ test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair'
   await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
   await page.getByRole('button', { name: 'Nav', exact: true }).click();
   await expect(composer).toHaveValue('Preparar pauta da equipe');
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
   await page.getByRole('button', { name: 'Criar pasta', exact: true }).click();
   await page.getByLabel('Nome da pasta').fill('Rotina');
   await page.getByRole('button', { name: 'Salvar pasta' }).click();
@@ -525,4 +586,404 @@ test('limita a escrita longa, mantém leitura e envio acessíveis e respeita os 
   await expect(composer).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Enviar mensagem', exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('mantém contraste dos textos sobre o cubo e saída vermelha nos três temas', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enterNav();
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
+  await page.getByRole('button', { name: 'Meu perfil', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Meu perfil' })).toContainText('Setor de Teste');
+  await page.getByRole('region', { name: 'Meu perfil' }).getByRole('heading').click();
+  await expect(page.getByRole('region', { name: 'Meu perfil' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Meu perfil', exact: true })).toBeFocused();
+  for (const theme of ['dark-gray', 'dark-blue', 'light']) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const samples=await page.evaluate(()=>['.nav-empty h2','.nav-empty p','.nav-connection','.nav-composer textarea'].map(selector=>{
+      const element=document.querySelector(selector)!;const rect=element.getBoundingClientRect();
+      return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,color:getComputedStyle(element).color.match(/[\d.]+/g)!.slice(0,3).map(Number)};
+    }));
+    await page.locator('.nav-main').evaluate(el=>(el as HTMLElement).style.opacity='0');
+    await expect(page.locator('.nav-main')).toHaveCSS('opacity','0');
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const background=await page.screenshot({path:join(appDirectory,`.cache/screenshots/contrast-background-${theme}.png`)});
+    const contrast=await electronApp.evaluate(({nativeImage},{areas,bytes,viewportWidth})=>{
+      const image=nativeImage.createFromBuffer(Buffer.from(bytes));const size=image.getSize(),pixels=image.toBitmap(),scale=size.width/viewportWidth;
+      const luminance=(rgb:number[])=>rgb.reduce((sum,c,i)=>{const v=c/255;return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4);},0);
+      let lowest=Infinity,worst:unknown;
+      for(const area of areas)for(let y=Math.ceil(area.y*scale);y<Math.min(size.height,(area.y+area.height)*scale);y+=5)for(let x=Math.ceil(area.x*scale);x<Math.min(size.width,(area.x+area.width)*scale);x+=5){
+        const i=(y*size.width+x)*4;const a=luminance(area.color),b=luminance([pixels[i+2],pixels[i+1],pixels[i]]);const ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(ratio<lowest){lowest=ratio;worst={area,x,y,background:[pixels[i+2],pixels[i+1],pixels[i]],size,scale,bytes:pixels.length};}
+      }
+      return {lowest,worst};
+    },{areas:samples,bytes:[...background],viewportWidth:await page.evaluate(()=>innerWidth)});
+    await page.locator('.nav-main').evaluate(el=>(el as HTMLElement).style.opacity='');
+    expect(contrast.lowest,JSON.stringify({theme,...contrast})).toBeGreaterThanOrEqual(4.5);
+    await expect(page.getByRole('button', { name: 'Sair da conta' })).toHaveCSS('background-color','rgb(195, 62, 84)');
+    await expect(page.getByRole('button', { name: 'Sair da conta' })).toHaveCSS('color','rgb(255, 255, 255)');
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/nav-sidebar-${theme}.png`) });
+  }
+});
+
+test('anima abertura e fechamento das conversas e respeita movimento reduzido', async () => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await enterNav();
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
+  const panel = page.locator('#nav-conversations-panel');
+  await expect(panel).toHaveAttribute('aria-hidden','true');
+  expect(await panel.evaluate(el => getComputedStyle(el).transitionDuration)).toContain('0.28s');
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
+  await expect(panel).toHaveCSS('opacity','1');
+  await page.getByRole('button', { name: 'Criar pasta', exact: true }).click();
+  await page.getByLabel('Nome da pasta').fill('Pasta em preparação');
+  await page.getByRole('button', { name: 'Recolher conversas', exact: true }).click();
+  await expect(panel).toHaveAttribute('inert','');
+  await expect(panel).toHaveCSS('opacity','0');
+  await expect(page.getByRole('button', { name: 'Criar pasta', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
+  await expect(page.getByLabel('Nome da pasta')).toHaveValue('Pasta em preparação');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion','off');
+  expect(await panel.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
+  await page.getByRole('button', { name: 'Recolher conversas', exact: true }).click();
+  await expect(panel).toHaveCSS('opacity','0');
+});
+
+
+test('configura integrações na rota própria sem devolver valores salvos', async () => {
+  test.setTimeout(90_000);
+  await enterNav();
+  await page.getByLabel('Mensagem para o Nav').fill('Rascunho que deve permanecer');
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await expect(page).toHaveURL(/#\/configuracoes\/integracoes$/);
+  await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toBeVisible();
+  await expect(page.getByText('Você ainda não cadastrou secrets.')).toBeVisible();
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  await electronApp.evaluate(({ BrowserWindow })=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+  for (const [width,height] of [[1360,760],[560,420],[390,844],[320,640]]) {
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    await expect(page.getByLabel('Nome da secret')).toBeVisible();
+    await expect(page.getByLabel('Valor da secret')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/settings-${width}x${height}.png`)});
+  }
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+  await page.getByLabel('Nome da integração').fill('Serviço de teste');
+  await page.getByLabel('Nome da secret').fill('Serviço de teste');
+  await page.getByLabel('Valor da secret').fill('SYNTHETIC-KEY-FOR-TEST');
+  await page.getByRole('button',{name:'Salvar secret',exact:true}).click();
+  await expect(page.getByRole('status')).toHaveText('Secret salva.');
+  expect(integrationRequests.find(row=>row.operation==='create_secret_batch')?.body).toEqual({p_name:'Serviço de teste',p_secrets:[{name:'Serviço de teste',value:'SYNTHETIC-KEY-FOR-TEST'}]});
+  await page.getByRole('button',{name:'Editar Serviço de teste',exact:true}).click();
+  await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+  await page.getByLabel('Valor da secret').fill('SYNTHETIC-CANCELLED');
+  await page.getByRole('dialog',{name:'Editar secret',exact:true}).getByRole('button',{name:'Cancelar',exact:true}).click();
+  expect(integrationRequests.filter(row=>row.operation==='update_secret')).toHaveLength(0);
+  await page.getByRole('button',{name:'Editar Serviço de teste',exact:true}).click();
+  await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+  await page.getByLabel('Nome da secret').fill('Serviço renomeado');
+  await page.getByRole('button',{name:'Salvar secret',exact:true}).click();
+  expect(integrationRequests.find(row=>row.operation==='update_secret')?.body.p_value).toBeNull();
+  await page.getByRole('button',{name:'Inativar Serviço renomeado',exact:true}).click();
+  await expect(page.locator('.data-row')).toContainText('Inativa');
+  await page.getByRole('button',{name:'Ativar Serviço renomeado',exact:true}).click();
+  await expect(page.locator('.data-row')).toContainText('Ativa');
+  const listed=await page.evaluate(()=>window.next!.integrations.list());
+  expect(JSON.stringify(listed)).not.toContain('UNEXPECTED-RESPONSE');
+  expect(JSON.stringify(listed)).not.toContain('SYNTHETIC-KEY');
+  await page.getByRole('button',{name:'Início',exact:true}).click();
+  await expect(page.getByLabel('Mensagem para o Nav')).toHaveValue('Rascunho que deve permanecer');
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Editar Serviço renomeado',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Excluir Serviço renomeado',exact:true}).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button',{name:'Excluir definitivamente',exact:true}).click();
+  await expect(page.getByText('Você ainda não cadastrou secrets.')).toBeVisible();
+  expect(integrationRequests.every(request=>request.schema==='integrations')).toBe(true);
+  expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('SYNTHETIC');
+});
+
+test('protege configurações de integrações para papéis sem administração', async () => {
+  profileMode='readonly';
+  await enterNav();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('Seu papel não permite');
+  await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCount(0);
+  expect(await page.evaluate(()=>window.next!.integrations.create({name:'Teste',value:'SYNTHETIC-DENIED'}))).toEqual({ok:false,code:'denied'});
+  expect(await page.evaluate(()=>window.next!.integrations.createBatch({name:'Teste',secrets:[{name:'api_key',value:'SYNTHETIC-DENIED'}]}))).toEqual({ok:false,code:'denied'});
+  expect(integrationRequests).toHaveLength(0);
+});
+
+
+function seedIntegrationRows(count:number) {
+  secrets=Array.from({length:count},(_,index)=>({id:`00000000-0000-4000-8000-${String(index+1).padStart(12,'0')}`,name:`Serviço ${String(index+1).padStart(3,'0')}`,status:index%2?'inactive':'active',updated_at:'2026-12-01T12:00:00Z'}));
+  secretCounter=count;
+}
+test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 50',async()=>{
+  test.setTimeout(60_000);seedIntegrationRows(235);await enterNav();
+  expect(integrationRequests).toHaveLength(0);
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  const table=page.getByRole('table',{name:'Integrações',exact:true});
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets')).toHaveLength(1);
+  const viewport=table.locator('..');
+  failList=true;
+  await viewport.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(200);
+  await viewport.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(table.locator('tbody tr')).toHaveCount(235);
+  const lists=integrationRequests.filter(r=>r.operation==='list_secrets');
+  expect(lists.map(r=>r.body.p_after)).toEqual([null,secrets[99].id,secrets[99].id,secrets[199].id]);
+  expect(integrationRequests.filter(r=>r.operation==='secret_filter_options')).toHaveLength(0);
+  await page.getByRole('button',{name:'Filtros',exact:true}).click();
+  const panelBefore=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
+  const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+  let options=page.getByRole('listbox',{name:'Opções de Nome',exact:true});
+  await expect(options.getByRole('option')).toHaveCount(51);
+  const panelAfter=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
+  expect(panelAfter!.height).toBe(panelBefore!.height);
+  const popup=await options.locator('..').boundingBox();
+  expect(popup!.height).toBeLessThanOrEqual(202);
+  expect(await options.locator('..').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await expect(page.getByRole('button',{name:'Limpar filtros',exact:true})).toHaveCSS('cursor','default');
+  await expect(options.getByRole('option').first()).toHaveText('Vazio');
+  await options.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(options.getByRole('option')).toHaveCount(101);
+  await options.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(options.getByRole('option')).toHaveCount(151);
+  expect(integrationRequests.filter(r=>r.operation==='secret_filter_options').map(r=>r.body.p_offset)).toEqual([0,50,100]);
+  await name.fill('Serviço 23');
+  await expect(options.getByRole('option')).toHaveCount(7);
+  const beforeApply=integrationRequests.filter(r=>r.operation==='list_secrets').length;
+  await options.getByRole('option',{name:'Serviço 235',exact:true}).click();
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets')).toHaveLength(beforeApply);
+  await expect(table.locator('tbody tr')).toHaveCount(235);
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(1);await expect(table).toContainText('Serviço 235');
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_after:null,p_name_set:true,p_name:'Serviço 235'});
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Aplicar',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  await name.click();await options.getByRole('option',{name:'Vazio',exact:true}).click();
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(page.getByText('Nenhuma integração encontrada para estes filtros.')).toBeVisible();
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_name_set:true,p_name:null});
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+  await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  await page.getByRole('combobox',{name:'Status',exact:true}).click();
+  await page.getByRole('option',{name:'Inativa',exact:true}).click();
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_status_set:true,p_status:'inactive'});
+  await expect(table.locator('tbody')).not.toContainText('Ativa');
+  const add=await page.getByRole('button',{name:'Nova secret',exact:true}).boundingBox();
+  const filter=await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).boundingBox();
+  expect(filter!.x).toBeLessThan(add!.x);
+});
+
+test('recupera falhas de consulta e ignora opções de buscas anteriores',async()=>{
+  test.setTimeout(60_000);seedIntegrationRows(235);failList=true;await enterNav();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');
+  await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(100);
+  await page.getByRole('button',{name:'Filtros',exact:true}).click();
+  failOptions=true;
+  const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível carregar as opções.');
+  await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+  await expect(page.getByRole('option')).toHaveCount(51);
+  await name.fill('Serviço 0');
+  await expect.poll(()=>integrationRequests.some(r=>r.body.p_search==='Serviço 0')).toBe(true);
+  await name.fill('Serviço 235');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('option').last()).toHaveText('Serviço 235');
+  // Wait for the deliberately delayed old request to finish.
+  await page.waitForTimeout(800);
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await name.press('ArrowDown');await name.press('Enter');
+  await expect(name).toHaveValue('Serviço 235');
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1);
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+  await name.click();await name.fill('sem correspondência');
+  await expect(page.getByText('Nenhuma opção encontrada.')).toBeVisible();
+  await expect(page.getByRole('option').first()).toHaveText('Vazio');
+  await name.press('Escape');await name.press('Escape');
+  await expect(page.getByRole('group',{name:'Filtros da tabela'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Filtros (1 ativos)',exact:true})).toBeFocused();
+});
+
+test('mantém tabela e filtros legíveis nos três temas e em telas compactas',async()=>{
+  test.setTimeout(90_000);seedIntegrationRows(12);await enterNav();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(12);
+  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
+  for(const theme of ['dark-gray','dark-blue','light']) {
+    await page.evaluate(value=>{localStorage.setItem('next.theme',value);},theme);await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(12);
+    await page.getByRole('button',{name:'Filtros',exact:true}).click();
+    await page.getByRole('combobox',{name:'Nome',exact:true}).click();
+    await expect(page.getByRole('option')).toHaveCount(13);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/settings-table-${theme}.png`)});
+    await page.getByRole('button',{name:'Fechar filtros',exact:true}).click();
+  }
+  for(const [width,height] of [[560,420],[390,844],[320,640]]) {
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    await expect(page.getByRole('table')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.getByRole('button',{name:'Filtros',exact:true}).click();
+    const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+    const panel=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
+    expect(panel!.x).toBeGreaterThanOrEqual(0);
+    expect(panel!.x+panel!.width).toBeLessThanOrEqual(await page.evaluate(()=>innerWidth));
+    expect(panel!.y).toBeGreaterThanOrEqual(46);
+    expect(panel!.y+panel!.height).toBeLessThanOrEqual(await page.evaluate(()=>innerHeight));
+    await expect(page.getByRole('option')).toHaveCount(13);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/settings-table-${width}x${height}.png`)});
+    await name.press('ArrowDown');await name.press('Enter');
+    await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1);
+    await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+    await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+    await page.getByRole('button',{name:'Fechar filtros',exact:true}).click();
+  }
+});
+
+
+test('memoriza acesso criptografado sem devolver senha e permite esquecer',async()=>{
+  test.setTimeout(60_000);
+  const email='remember@example.com',password='SYNTHETIC-REMEMBERED-PASSWORD';
+  await page.getByLabel('E-mail corporativo').fill(email);await page.getByLabel('Senha',{exact:true}).fill(password);
+  await page.getByRole('checkbox',{name:'Memorizar usuário e senha'}).check();
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await expect(page.getByLabel('Mensagem para o Nav')).toBeVisible();
+  const directory=await electronApp.evaluate(({app})=>app.getPath('userData'));
+  const file=join(directory,'remembered-login.enc');
+  const bytes=await readFile(file);
+  expect(bytes.includes(Buffer.from(password))).toBe(false);expect(bytes.includes(Buffer.from(email))).toBe(false);
+  expect(await page.evaluate(()=>window.next!.auth.getRemembered())).toEqual({email});
+  expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain(password);
+  await electronApp.close();
+  electronApp=await _electron.launch({args:[appDirectory],env:launchEnvironment});page=await electronApp.firstWindow();
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));
+  await expect(page.getByRole('heading',{name:'Entrar',exact:true})).toBeVisible();
+  await expect(page.getByLabel('E-mail corporativo')).toHaveValue(email);
+  await expect(page.getByLabel('Senha',{exact:true})).toHaveValue('');
+  await expect(page.getByLabel('Senha',{exact:true})).toHaveAttribute('placeholder','Senha memorizada neste computador');
+  await expect(page.getByRole('checkbox',{name:'Memorizar usuário e senha'})).toBeChecked();
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await expect(page.getByLabel('Mensagem para o Nav')).toBeVisible();
+  expect(requests.at(-1)).toMatchObject({email,password});
+  await page.getByRole('button',{name:'Sair da conta',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Memorizar usuário e senha'}).uncheck();
+  await expect.poll(()=>page.evaluate(()=>window.next!.auth.getRemembered())).toBeNull();
+  await expect.poll(async()=>stat(file).then(()=>true,()=>false)).toBe(false);
+  await page.reload();await expect(page.getByLabel('E-mail corporativo')).toHaveValue('');
+  await expect(page.getByRole('checkbox',{name:'Memorizar usuário e senha'})).not.toBeChecked();
+  responseMode='invalid';await page.getByLabel('E-mail corporativo').fill(email);await page.getByLabel('Senha',{exact:true}).fill('synthetic-invalid');
+  await page.getByRole('checkbox',{name:'Memorizar usuário e senha'}).check();await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('E-mail ou senha incorretos.');
+  expect(await page.evaluate(()=>window.next!.auth.getRemembered())).toBeNull();
+});
+
+test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',async()=>{
+  test.setTimeout(90_000);seedIntegrationRows(8);await enterNav();
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  for(const theme of ['dark-gray','dark-blue','light']){
+    await page.evaluate(value=>localStorage.setItem('next.theme',value),theme);await page.reload();
+    await expect(page.getByLabel('Mensagem para o Nav')).toBeVisible();
+    const styles=await page.evaluate(()=>{
+      const css=getComputedStyle(document.documentElement),bar=getComputedStyle(document.querySelector('.window-bar')!),pageStyle=getComputedStyle(document.querySelector('main[aria-label="Início"]')!);
+      return {background:pageStyle.backgroundColor,bar:bar.backgroundColor,font:pageStyle.fontFamily,style:pageStyle.fontStyle,opacity:getComputedStyle(document.querySelector('.nav-background-cube')!).opacity,success:css.getPropertyValue('--color-success').trim(),normal:css.getPropertyValue('--color-text').trim()};
+    });
+    expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeGreaterThanOrEqual(.2);
+    await expect(page.locator('.nav-background-cube canvas')).toBeVisible();
+    await expect(page.locator('.nav-background-cube canvas')).toHaveAttribute('data-renderer','glass-cube');
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const rect=await page.locator('.nav-background-cube').boundingBox();
+    const pixels=await electronApp.evaluate(async({BrowserWindow},area)=>{
+      const image=await BrowserWindow.getAllWindows()[0].webContents.capturePage();const {width,height}=image.getSize(),data=image.toBitmap();
+      const points=[];const y=Math.min(height-1,Math.floor(area.y+area.height*.35));
+      for(let x=Math.max(0,Math.ceil(area.x));x<Math.min(width,area.x+area.width);x+=8){const i=(y*width+x)*4;points.push(data[i]+data[i+1]+data[i+2]);}return Math.max(...points)-Math.min(...points);
+    },rect!);
+    expect(pixels).toBeGreaterThan(8);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/nav-corrected-${theme}.png`)});
+    await page.getByRole('button',{name:'Configurações',exact:true}).click();
+    expect(await page.locator('main[aria-label="Configurações"]').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(styles.background);
+    await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCSS('border-radius','9999px');
+    if(theme==='light') {
+      await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCSS('background-color','rgb(37, 99, 235)');
+      await expect(page.getByRole('button',{name:'Configurações',exact:true})).toHaveCSS('color','rgb(29, 78, 216)');
+    }
+    await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+    const modal=page.getByRole('dialog',{name:'Nova secret',exact:true});await expect(modal).toBeVisible();await expect(page.getByLabel('Nome da integração')).toBeFocused();
+    const header=await modal.locator('.modal-header').boundingBox(),footer=await modal.locator('.modal-footer').boundingBox();
+    expect(header!.height).toBeLessThanOrEqual(52);expect(footer!.height).toBeLessThanOrEqual(56);
+    const name=await page.getByLabel('Nome da secret').boundingBox(),value=await page.getByLabel('Valor da secret').boundingBox();
+    expect(name!.x).toBe(value!.x);expect(name!.width).toBe(value!.width);expect(name!.y+name!.height).toBeLessThan(value!.y);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/modal-corrected-${theme}.png`)});
+    await page.keyboard.press('Escape');await expect(modal).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toBeFocused();
+    await page.getByRole('button',{name:'Início',exact:true}).click();
+  }
+});
+
+
+test('cria duas secrets do Backblaze no mesmo modal e mantém bucket no backend',async()=>{
+  test.setTimeout(90_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.evaluate(()=>localStorage.setItem('next.theme','light'));await page.reload();
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  await page.getByLabel('Nome da integração').fill('Backblaze');
+  await page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Nome da secret').fill('key_id');
+  await page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Valor da secret').fill('SYNTHETIC-BACKBLAZE-KEY-ID');
+  await page.getByRole('button',{name:'Adicionar secret',exact:true}).click();
+  const second=page.getByRole('group',{name:'Secret 2',exact:true});await expect(second.getByLabel('Nome da secret')).toBeFocused();
+  await second.getByLabel('Nome da secret').fill('application_key');await second.getByLabel('Valor da secret').fill('SYNTHETIC-BACKBLAZE-APPLICATION-KEY');
+  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-secrets-create-light.png')});
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(390,640));
+  const modal=page.getByRole('dialog',{name:'Novas secrets',exact:true});
+  await expect(modal.getByRole('button',{name:'Salvar secrets',exact:true})).toBeInViewport();
+  expect(await modal.locator('.modal-body').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-secrets-create-compact.png')});
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+  failBatch=true;await page.getByRole('button',{name:'Salvar secrets',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');
+  expect(secrets).toHaveLength(0);await expect(modal).toBeVisible();await expect(second.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-BACKBLAZE-APPLICATION-KEY');
+  failBatch=false;await page.getByRole('button',{name:'Salvar secrets',exact:true}).click();
+  await expect(modal).toHaveCount(0);await expect(page.getByRole('status')).toHaveText('Secrets salvas.');
+  expect(secrets).toHaveLength(2);expect(new Set(secrets.map(row=>row.integration_id)).size).toBe(1);
+  expect(integrationRequests.filter(row=>row.operation==='create_secret')).toHaveLength(0);
+  expect(integrationRequests.filter(row=>row.operation==='create_secret_batch').at(-1)?.body).toEqual({p_name:'Backblaze',p_secrets:[{name:'key_id',value:'SYNTHETIC-BACKBLAZE-KEY-ID'},{name:'application_key',value:'SYNTHETIC-BACKBLAZE-APPLICATION-KEY'}]});
+  const result=await page.evaluate(()=>window.next!.integrations.list());
+  expect(JSON.stringify(result)).not.toContain('UNEXPECTED-BATCH-VALUE');expect(JSON.stringify(result)).not.toContain('SYNTHETIC-BACKBLAZE');
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-secrets-saved-light.png')});
+  expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('SYNTHETIC-BACKBLAZE');
+  expect(await page.locator('body').innerText()).not.toContain('next-system');
+  const configuration=await readFile(join(appDirectory,'dist-electron/electron/integrations/backblaze-config.cjs'),'utf8');expect(configuration).toContain('next-system');
+});
+
+test('remove blocos não salvos, recusa nomes repetidos e cancela sem gravar',async()=>{
+  await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  await page.getByLabel('Nome da integração').fill('Backblaze');await page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Nome da secret').fill('key_id');await page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Valor da secret').fill('SYNTHETIC-ONE');
+  await page.getByRole('button',{name:'Adicionar secret',exact:true}).click();
+  await page.getByRole('group',{name:'Secret 2',exact:true}).getByLabel('Nome da secret').fill(' key_id ');await page.getByRole('group',{name:'Secret 2',exact:true}).getByLabel('Valor da secret').fill('SYNTHETIC-TWO');
+  await page.getByRole('button',{name:'Salvar secrets',exact:true}).click();await expect(page.getByRole('alert')).toHaveText('Use um nome diferente para cada secret deste conjunto.');
+  expect(integrationRequests.filter(row=>row.operation==='create_secret_batch')).toHaveLength(0);
+  await page.getByRole('button',{name:'Remover secret 2',exact:true}).click();await expect(page.getByRole('group',{name:'Secret 2',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('group',{name:'Secret 1',exact:true}).getByLabel('Nome da secret')).toHaveValue('key_id');
+  await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();expect(secrets).toHaveLength(0);
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();await expect(page.getByLabel('Nome da integração')).toHaveValue('');await expect(page.getByLabel('Valor da secret')).toHaveValue('');
 });

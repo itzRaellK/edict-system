@@ -56,6 +56,8 @@ O destino atual dos documentos é um Drive compartilhado do Google, com identifi
 
 ## Vault e acesso aos dados centrais
 
+Em 01/12/2026, a base mínima de [integrações e secrets](supabase/integrations/readme.md) foi aplicada e conferida no Supabase por `psql`. Ela contém um cadastro de integrações e metadados de secrets com o mesmo ID do Vault, nome, vínculo e o padrão universal de estado/autoria. Valores permanecem exclusivamente no Vault; a tabela permanece privada, e a página Configurações → Integrações utiliza sete RPCs administrativas e a view privada de metadados, com tabela em lotes de 100 e opções em lotes de 50, com auditoria automática das movimentações de secrets.
+
 O [Supabase Vault](https://supabase.com/docs/guides/database/vault) armazena segredos criptografados e os disponibiliza descriptografados por uma view para acessos autorizados. Na arquitetura proposta, o componente de servidor executa a integração usando o segredo e devolve o resultado necessário. Tokens não devem entrar no contexto do modelo, no histórico ou em logs.
 
 Separar o cadastro da integração do segredo, com referência ao identificador no Vault e escopo da credencial: pessoal, da unidade ou do escritório, conforme cada sistema. Expiração, renovação e revogação dependerão da integração; armazenar o token não implementa esses fluxos automaticamente.

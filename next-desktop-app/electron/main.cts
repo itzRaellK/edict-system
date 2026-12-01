@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen, session, type I
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
+import { LoginMemory } from './login-memory.cjs';
 import { DesktopAuth } from './auth.cjs';
 import { WorkspaceStore } from './database/workspace-store.cjs';
 
@@ -25,9 +26,11 @@ const developmentUrl = !app.isPackaged && process.env.NEXT_DEV_SERVER_URL === 'h
 function assertTrusted(event: IpcMainInvokeEvent) {
   const frame = event.senderFrame;
   if (!window || !frame || event.sender !== window.webContents || frame !== window.webContents.mainFrame) throw new Error('Acesso não permitido.');
+  const frameUrl = new URL(frame.url);
+  frameUrl.hash = '';
   const trusted = developmentUrl
-    ? new URL(frame.url).origin === developmentUrl
-    : frame.url === pathToFileURL(entryFile).href;
+    ? frameUrl.origin === developmentUrl
+    : frameUrl.href === pathToFileURL(entryFile).href;
   if (!trusted) throw new Error('Acesso não permitido.');
 }
 
@@ -66,13 +69,23 @@ void app.whenReady().then(() => {
   workspace = new WorkspaceStore(app.getPath('userData'), join(appDirectory, '.generated/sqlite-schema.sql'));
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
+  const loginMemory=new LoginMemory(app.getPath('userData'));
   auth = new DesktopAuth(appDirectory, (account) => {
     if (!account) void workspace.close();
     if (window && !window.isDestroyed()) window.webContents.send('auth:account-changed', account);
-  });
+  },loginMemory);
+  ipcMain.handle('auth:remembered', event=>{assertTrusted(event);return loginMemory.summary();});
+  ipcMain.handle('auth:forget', async event=>{assertTrusted(event);await loginMemory.clear();});
   ipcMain.handle('auth:get-account', (event) => { assertTrusted(event); return auth.refreshAccount(); });
   ipcMain.handle('auth:sign-in', (event, input: unknown) => { assertTrusted(event); return auth.signIn(input); });
   ipcMain.handle('auth:sign-out', (event) => { assertTrusted(event); return auth.signOut(); });
+  ipcMain.handle('integrations:list', (event,input: unknown) => { assertTrusted(event); return auth.integration('list',input); });
+  ipcMain.handle('integrations:options', (event,input: unknown) => { assertTrusted(event); return auth.integration('options',input); });
+  ipcMain.handle('integrations:create-batch', (event,input: unknown)=>{assertTrusted(event);return auth.integration('createBatch',input);});
+  ipcMain.handle('integrations:create', (event,input: unknown) => { assertTrusted(event); return auth.integration('create',input); });
+  ipcMain.handle('integrations:update', (event,input: unknown) => { assertTrusted(event); return auth.integration('update',input); });
+  ipcMain.handle('integrations:set-status', (event,input: unknown) => { assertTrusted(event); return auth.integration('setStatus',input); });
+  ipcMain.handle('integrations:remove', (event,input: unknown) => { assertTrusted(event); return auth.integration('remove',input); });
   async function draftOperation(event: IpcMainInvokeEvent, action: 'read' | 'save', content?: unknown) {
     assertTrusted(event);
     const actor = (await auth.refreshAccount())?.id;

@@ -3,11 +3,11 @@ import type { NavAction, NavConversation, NavSession } from '../../../shared/nav
 import { Icon } from '../Icon';
 import { IconButton } from '../../design-system/primitives';
 
-export function NavConversationList({ session, dispatch, onNewConversation, onClose, modal, onSelectConversation }: {
-  onSelectConversation(): void; modal: boolean; session: NavSession; dispatch: Dispatch<NavAction>; onNewConversation(): void; onClose(): void;
+export function NavConversationList({ session, dispatch, onNewConversation, onClose, modal, onSelectConversation, active }: {
+  active: boolean; onSelectConversation(): void; modal: boolean; session: NavSession; dispatch: Dispatch<NavAction>; onNewConversation(): void; onClose(): void;
 }) {
   const panel = useRef<HTMLElement>(null);
-  useEffect(() => { if (modal) panel.current?.querySelector<HTMLButtonElement>('button')?.focus(); }, [modal]);
+  useEffect(() => { if (modal && active) panel.current?.querySelector<HTMLButtonElement>('button')?.focus(); }, [modal, active]);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [name, setName] = useState('');
   const [folderError, setFolderError] = useState('');
@@ -28,7 +28,7 @@ export function NavConversationList({ session, dispatch, onNewConversation, onCl
     return <li key={chat.id} className={`nav-conversation-item ${chat.id === session.activeId ? 'is-selected' : ''}`}>
       <div className="nav-conversation-row">
         <button className="nav-conversation-link" type="button" aria-current={chat.id === session.activeId ? 'true' : undefined} title={chat.title} onClick={() => { dispatch({ type: 'activate', id: chat.id }); setMenu(null); onSelectConversation(); }}><span>{chat.title}</span></button>
-        <IconButton className="nav-row-menu" label={`Opções de ${chat.title}`} icon="more" aria-expanded={menu === chat.id} aria-controls={`chat-options-${chat.id}`} onClick={() => setMenu(current => current === chat.id ? null : chat.id)} />
+        <IconButton size="xs" className="nav-row-menu" label={`Opções de ${chat.title}`} icon="more" aria-expanded={menu === chat.id} aria-controls={`chat-options-${chat.id}`} onClick={() => setMenu(current => current === chat.id ? null : chat.id)} />
       </div>
       {menu === chat.id && <div id={`chat-options-${chat.id}`} className="nav-chat-options" onKeyDown={event => { if (event.key === 'Escape') { setMenu(null); (event.currentTarget.previousElementSibling?.querySelector('.nav-row-menu') as HTMLButtonElement)?.focus(); } }}>
         <label>Pasta<select aria-label={`Pasta de ${chat.title}`} value={chat.folderId ?? ''} onChange={event => { dispatch({ type: 'move', id: chat.id, folderId: event.target.value || null }); setMenu(null); }}><option value="">Sem pasta</option>{session.folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}</select></label>
@@ -36,7 +36,7 @@ export function NavConversationList({ session, dispatch, onNewConversation, onCl
       </div>}
     </li>;
   }
-  return <aside ref={panel} className="nav-conversations" role={modal ? 'dialog' : undefined} aria-modal={modal || undefined} aria-label="Conversas com o Nav" onKeyDown={event => {
+  return <aside ref={panel} className="nav-conversations" role={modal && active ? 'dialog' : undefined} aria-modal={(modal && active) || undefined} aria-label="Conversas com o Nav" onKeyDown={event => {
     if (event.key === 'Escape' && !creatingFolder && !menu) { event.stopPropagation(); onClose(); }
     if (modal && event.key === 'Tab') {
       const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input, select')).filter(element => element.getClientRects().length > 0);
@@ -45,14 +45,14 @@ export function NavConversationList({ session, dispatch, onNewConversation, onCl
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   }}>
-    <div className="nav-list-heading"><h2>Conversas</h2><IconButton label="Recolher conversas" icon="panel-close" onClick={onClose} /></div>
+    <div className="nav-list-heading"><h2>Conversas</h2><IconButton size="xs" label="Recolher conversas" icon="panel-close" onClick={onClose} /></div>
     <button type="button" className="nav-text-action nav-new-conversation" aria-label="Criar nova conversa" onClick={onNewConversation}><Icon name="plus" />Nova conversa</button>
     <div className="nav-list-scroll">
-      <div className="nav-folder-heading"><h3>Pastas</h3><button ref={createButton} type="button" className="icon-button" aria-label="Criar pasta" title="Criar pasta" aria-expanded={creatingFolder} onClick={() => { setCreatingFolder(current => !current); setFolderError(''); }}><Icon name="folder-plus" /></button></div>
+      <div className="nav-folder-heading"><h3>Pastas</h3><IconButton ref={createButton} size="xs" label="Criar pasta" icon="folder-plus" aria-expanded={creatingFolder} onClick={() => {setCreatingFolder(current=>!current);setFolderError('');}} /></div>
       {creatingFolder && <form className="nav-folder-form" onSubmit={createFolder} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closeFolderForm(); } }}>
         <input autoFocus aria-label="Nome da pasta" maxLength={60} value={name} onChange={event => { setName(event.target.value); setFolderError(''); }} placeholder="Nome da pasta" aria-invalid={!!folderError} aria-describedby={folderError ? 'nav-folder-error' : undefined} />
-        <IconButton label="Salvar pasta" icon="check" disabled={!name.trim()} onClick={createFolder} />
-        <IconButton label="Cancelar criação da pasta" icon="close" onClick={closeFolderForm} />
+        <IconButton size="xs" label="Salvar pasta" icon="check" disabled={!name.trim()} onClick={createFolder} />
+        <IconButton size="xs" label="Cancelar criação da pasta" icon="close" onClick={closeFolderForm} />
         {folderError && <p id="nav-folder-error" className="nav-inline-error" role="alert">{folderError}</p>}
       </form>}
       {!session.folders.length && !creatingFolder && <p className="nav-list-empty">Organize suas conversas em pastas.</p>}

@@ -31,6 +31,6 @@ export function NavComposer({ value, onChange, onSend, focusRequest }: {
   };
   return <form className="nav-composer" aria-label="Escrever para o Nav" onSubmit={submit}>
     <textarea ref={field} rows={1} value={value} aria-label="Mensagem para o Nav" placeholder="Converse com o Nav…" onChange={event => onChange(event.target.value)} onKeyDown={keyDown} />
-    <IconButton className="nav-send" label="Enviar mensagem" icon="send" disabled={!value.trim()} onClick={() => { if (value.trim()) onSend(); }} />
+    <IconButton size="sm" className="nav-send" label="Enviar mensagem" icon="send" disabled={!value.trim()} onClick={() => { if (value.trim()) onSend(); }} />
   </form>;
 }

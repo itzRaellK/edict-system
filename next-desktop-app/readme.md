@@ -63,7 +63,7 @@ A interface não expõe IPC genérico nem Node.js. A janela bloqueia navegação
 O ícone nativo reutiliza a silhueta do cubo em um selo grafite, sem efeitos, e fica em `assets/app-icon.svg`, `app-icon.png` e `app-icon.ico`. O ICO reúne nove resoluções de 16 a 256 px para o Windows; o PNG tem 512 px. `BrowserWindow.icon` usa esse recurso na janela, e o Windows recebe também o identificador estável `br.com.next.desktop` e a propriedade de ícone da barra de tarefas. Funciona no modo dev e no build local; uma janela já aberta precisa ser reiniciada para receber a alteração. O futuro empacotador deverá incluir esses assets e configurar o ícone do executável/instalador separadamente.
 
 
-Next é apresentado com a silhueta monocromática de um cubo. No login, a barra contém marca, troca de tema e controles de minimizar, maximizar/restaurar e fechar. Após entrar, o tema passa à topbar de navegação abaixo da barra desktop, junto de sino e perfil. Os controles nativos aparecem apenas quando a ponte desktop está disponível. A janela usa `frame: false`, com área de arraste e comandos validados pelo processo principal. Os cantos internos têm raio de 12 px e ficam retos ao maximizar.
+Next é apresentado com a silhueta monocromática de um cubo. No login, a barra contém marca, troca de tema e controles de minimizar, maximizar/restaurar e fechar. Após entrar, o sino acompanha o tema nessa mesma barra, com divisor antes dos controles nativos. Perfil e saída ficam na sidebar curta de ícones. Os controles nativos aparecem apenas quando a ponte desktop está disponível. A janela usa `frame: false`, com área de arraste e comandos validados pelo processo principal. Os cantos internos têm raio de 12 px e ficam retos ao maximizar.
 
 O login não tem rodapé. A composição reúne o cubo e “O próximo nível da advocacia brasileira.” à esquerda, com formulário à direita, sem cartão. A ação “Solicitar redefinição de senha” mantém a orientação administrativa existente.
 
@@ -87,15 +87,17 @@ Mensagens, foco, envio e confirmação mantêm os estados e a ajuda acessível. 
 
 ## Pós-login: Início e Nav
 
-A [base visual aprovada do Nav](../docs/application/08-nav-e-conversas.md) está implementada no Início: espaço contínuo sem caixas aparentes, cubo rotacionando ao fundo com blur de 18 px, camada preta independente e textos nítidos. A escrita e as mensagens usam 13–14 px; a saudação usa 16–18 px. O compositor cresce até `min(160px, 24dvh)` e passa a rolar, mantendo o histórico em uma área independente. A interface acompanha largura e altura sem zoom forçado.
+O Início usa a [composição contínua do Nav](../docs/application/08-nav-e-conversas.md), com texto nítido e cubo desfocado ao fundo. Na revisão de 01/12/2026, a topbar de abas foi removida e substituída por sidebar flutuante de ícones de 44 px, com raio de 16 px e afastada das bordas. Ela contém Início e, na base, perfil acima de saída. Sair da conta sempre usa vermelho `#C33E54` e ícone branco, encerra a sessão pelo processo principal e descarta o estado da conta.
 
-`src/components/nav` reúne o workspace, o compositor e a organização das conversas. O modelo `shared/nav-workspace.ts` mantém somente estado em memória da sessão autenticada. É possível criar conversas/pastas, mover conversas, recolher pastas e inativar conversas. Enviar registra o texto do usuário na sessão e apresenta a indisponibilidade do agente; não chama um modelo ou produz respostas fictícias. Recarregar/sair descarta esse estado. Não há gravação de chats em localStorage, SQLite ou Supabase nesta etapa.
+Notificações e tema ficam na única barra superior, separados por divisor sutil dos controles nativos. Perfil consulta o contexto já carregado; notificações ainda não estão conectadas. O login mantém tema e controles da janela, sem sino. A navegação não tem ícones de som.
 
-O seletor Nav / Visão geral preserva conversa e rascunho; a visão geral mantém a saudação anterior, sem criar timeline/calendário/tarefas de demonstração. O painel de conversas é discreto no desktop amplo e começa recolhido abaixo de 900 px; nessas telas, abre como diálogo sobreposto com gerenciamento de foco e Escape.
+No Nav, o cubo recebe blur de 18 px e opacidade de 10% nos temas escuros, 4,5% no Light. A camada preta independente usa 12% nos escuros e 2% no claro. O texto discreto do Light é `#4C6070`. As cores principais continuam nos tokens existentes; a decoração não compete com a leitura. O cubo do login preserva seu tratamento separado.
 
-A topbar fica abaixo da barra desktop, com Início fixa e os controles sino, tema e perfil nessa ordem. O perfil apenas consulta o contexto validado já carregado; o espaço de notificações ainda não está conectado. O X das futuras abas fica neutro em repouso, com o vermelho existente e ícone branco no hover/foco. Controles de som e saída continuam ausentes. O cubo não simula estados de execução: mudanças por escuta/leitura/pensamento/resposta serão conectadas aos eventos reais do Nav.
+O painel de conversas inicia recolhido em todas as resoluções. Abertura/fechamento usam 280 ms, preservam os componentes e respeitam movimento reduzido. Fechado, o conteúdo fica inerte e fora da árvore acessível. Em telas menores que 900 px, abre como diálogo com foco contido, Escape e retorno de foco; criar/selecionar conversa libera a área principal.
 
-Login preserva processamento, erros visuais e sons; o sucesso abre Início e direciona o foco ao conteúdo. Perfil ausente/inativo impede a entrada. Recuperação da conta e operações locais revalidam o perfil. Veja [escopo e evolução da página](../docs/application/04-inicio-e-navegacao.md).
+O corpo usa 13–14 px; o compositor cresce até `min(160px, 24dvh)` e depois rola. O histórico tem área independente. Nav / Visão geral preserva conversa e rascunho; Visão geral mantém apenas a saudação. Não há calendário, timeline ou tarefas fictícios.
+
+`src/components/nav` e `shared/nav-workspace.ts` mantêm conversas/pastas apenas em memória por sessão. Enviar registra o texto do usuário e informa que o Nav ainda não está conectado. Recarregar/sair descarta esse estado. Não há persistência de chats ou provedor de IA conectado. Perfil ausente/inativo continua impedindo acesso. Veja [navegação atual](../docs/application/04-inicio-e-navegacao.md).
 
 ## Verificar
 
@@ -109,6 +111,20 @@ Os testes usam um servidor local que simula respostas de autenticação. Exercit
 O build verifica se valores privados do `.env.local` foram incluídos por acidente nos arquivos gerados. Prévias visuais produzidas pelos testes ficam em `.cache/screenshots`.
 
 Validação do checkpoint anterior em 30/11/2026: build, dezenove testes de núcleo e vinte e um testes de interface passaram no Windows. O login usa respostas locais simuladas nos testes; a autenticação real foi confirmada pelo usuário em etapa anterior. A cobertura atual inclui 1360 × 760, telas estreitas, zoom de 200%, validação, temas, pixels efetivamente desenhados pelo WebGL, movimento reduzido, barra e uma janela sem ponte desktop. No incremento do Nav, o build e os 24 testes de núcleo passaram; os 23 cenários de interface foram conferidos, incluindo organização em pastas, preservação de rascunho entre visualizações/temas, limpeza ao sair, escrita longa limitada, rolagem independente, 1360 × 760 até 320 × 640 e diálogo de conversas com teclado em telas estreitas. O cache de desenvolvimento foi conferido com compilação real, alterações de fonte, saídas apagadas/modificadas e erros de tipo que devem impedir a abertura. A execução automatizada do Electron precisou ocorrer fora do sandbox do ambiente de desenvolvimento, mantendo o sandbox da janela do aplicativo habilitado.
+
+Validação da revisão de 01/12/2026: build, 20 testes de núcleo e 25 cenários de interface passaram. Os cenários afetados pelo refinamento da sidebar flutuante também passaram após a alteração. A cobertura inclui contraste de leitura sobre os extremos possíveis da camada do cubo nos três temas, saída vermelha/branca, ausência de contorno externo, sidebar sobreposta e arredondada, 1360 × 760 até 320 × 640, painel inicialmente fechado, animação e movimento reduzido. As prévias reais estão em `.cache/screenshots/nav-sidebar-*.png`.
+
+## Configurações e integrações
+
+A engrenagem da sidebar fica abaixo do perfil e abre `#/configuracoes/integracoes`. A página lista metadados e permite criar, editar, inativar/reativar e excluir secrets. O valor salvo não é recuperado: editar começa vazio e mantém a credencial quando nenhum valor novo é enviado. Cancelar descarta a edição sem chamar o serviço. Sair da página desmonta o formulário; a conversa do Início permanece montada e preservada.
+
+As operações passam por canais específicos do preload, revalidação do perfil no processo principal e RPCs de `integrations`, com admin ativo conferido também no banco. A ponte filtra as respostas para ID, nome, estado e última alteração; mensagens brutas do banco não são enviadas ao renderer. A página não guarda credenciais em localStorage ou SQLite. Os novos valores transitam somente para o Vault.
+
+As seis RPCs e o audit automático foram aplicados e conferidos no Supabase em 01/12/2026. [Estrutura e operações](../docs/database/supabase/integrations/readme.md). A rotação e a exclusão são revertidas se o evento obrigatório falha. O audit inicial cobre movimentações de secrets, com eventos imutáveis; coleta geral de erros, outros schemas e gastos continua pendente.
+
+A linha inferior da barra da janela foi removida. Botões de ação usam raio de 12 px; controles maiores, 16 px. Alterações na ponte/preload exigem reiniciar o processo `npm run dev`; apenas recarregar a interface não atualiza os handlers do processo principal.
+
+Verificações deste incremento: build, 22 testes de núcleo e 27 cenários de interface passaram. Os testes de configurações foram repetidos após o ajuste de Cancelar, com prévias de 1360 × 760 até 320 × 640. O ensaio com Vault real foi revertido, sem registros fictícios persistidos. A API anônima foi recusada com HTTP 401/42501.
 
 ## Base local e harness
 
@@ -136,3 +152,38 @@ O fluxo de CEP usará ViaCEP sob demanda e localizará a cidade pelo código IBG
 ## Próximas partes
 
 Administração de perfis e permissões, adaptadores dos provedores, histórico de conversas, sincronização de conteúdo, acesso autorizado aos arquivos Backblaze e ferramentas de automação serão incrementos separados. A base de fluxos e agentes reutilizáveis continua documentada em [fluxos](../docs/flows/readme.md) e [harness](../docs/harness/readme.md).
+
+
+## Tabelas e filtros por demanda
+
+Configurações registra páginas separadas por rota/aba e importação lazy; Integrações só consulta dados ao ser aberta. `src/components/data` fornece `DataTable`, `useInfiniteData`, `TableFilters` e `SearchableSelect`, sem dependência de integrações. Cada página informa suas colunas, carregador e filtros.
+
+A tabela consulta 100 registros por vez com cursor UUID; rolar busca o próximo lote, preservando os anteriores. Falha mantém as linhas já carregadas e oferece tentar novamente. O filtro fica imediatamente à esquerda de adicionar (+), abre inputs pesquisáveis e só busca opções ao abrir/digitar: 50 por vez, mais 50 ao rolar. Busca usa debounce e invalidação das respostas antigas; trocar filtro reinicia os dados e descarta páginas pendentes. Vazio corresponde a NULL; limpar significa nenhuma condição.
+
+O painel se reposiciona para caber na janela, tem teclado/ARIA e mantém a tabela rolável em telas estreitas. As consultas usam a view privada `integrations.secrets_overview`, por RPC administrativa, sem ler valores salvos do Vault. Os limites também são impostos no banco e na ponte. [Contrato e componentes](../docs/application/09-tabelas-e-filtros.md).
+
+Validação da paginação: build e 24 testes de núcleo passaram; cinco cenários de interface afetados foram conferidos, incluindo operações, restrição de papel, lotes 100/50, falha e nova tentativa, busca concorrente, NULL, filtros, teclado e os três temas, em 1360 × 760 até 320 × 640. Prévias em `.cache/screenshots/settings-table-*.png`. Os componentes reutilizáveis usam limites de `shared/pagination.ts` e recusam páginas maiores ou cursores sem avanço.
+
+
+## Revisão visual e acesso memorizado
+
+O [contrato atualizado](../docs/application/10-componentes-visuais-e-acesso.md) centraliza `ApplicationShell`, `Modal` e estilos de uma única superfície. Tipografia Segoe UI regular, texto neutro sem verde, modais de edição com corpo de uma coluna e header/footer compactos. O cubo do Nav fica visível com blur de 12 px, opacidade de 70% nos escuros e 24% no claro; seu véu fica localizado, preservando o fundo comum com a barra.
+
+Seleções de filtro ficam em rascunho até Aplicar. O botão só habilita quando há alteração. Limpar também remove imediatamente as condições da tabela. As opções abrem sobrepostas em portal com até seis linhas e rolagem interna. Lotes do banco permanecem 100/50.
+
+A opção Memorizar usuário e senha usa `electron/login-memory.cts` e a API assíncrona safeStorage. Só armazena após login/perfil válidos, em arquivo criptografado na pasta userData. O renderer recebe e-mail e estado de disponibilidade, nunca a senha salva; não há sessão automática, tokens persistidos ou gravação em SQLite/localStorage. Desmarcar remove o arquivo. Mudanças do processo principal/preload exigem encerrar e iniciar `npm run dev` novamente.
+
+Validação desta revisão: build, 24 testes de núcleo e 32 cenários de interface conferidos. A compactação do login foi corrigida após a primeira rodada, e os cenários afetados passaram novamente. A cobertura inclui acesso memorizado após reinício real, remoção do arquivo, ausência de senha no retorno IPC, contraste real nos três temas, modal e foco, limites de opções sobrepostas e Aplicar/Limpar. Prévias em `.cache/screenshots/*corrected-*.png` e `settings-table-*.png`.
+
+Refinamento de botões: rounded-full global (9999 px), ações de ícone circulares e texto em pílula. No Light, ação principal #2563EB, hover/acentos #1D4ED8 e texto branco; foco e seleção seguem esse azul. Substitui os raios 12/16 px dos botões e a cor principal anterior.
+
+
+## Cadastro de várias secrets
+
+O [fluxo aprovado](../docs/application/11-secrets-em-conjunto.md) cria uma integração e suas credenciais em um modal. `SecretBatchFields` permite acrescentar/remover blocos Nome + Valor; o grupo é informado uma vez. `create_secret_batch` valida 1–100 entradas e grava integração, secrets no Vault e audit em uma transação. Falha preserva o formulário e não deixa registros parciais. A listagem inclui a integração e continua paginada em 100/50. Edição e status continuam por secret; exclusão da última remove também o cadastro vazio, com auditoria.
+
+Os dados anteriores sem vínculo permanecem intactos. A tabela nova e a FK seguem os metadados universais e RLS. A ponte valida entrada e associação dos summaries e não retorna valores. Sem tabelas por provedor ou referências guardadas em JSON. JSONB aparece apenas no argumento/retorno da RPC.
+
+Exemplo: integração Backblaze, secrets key_id e application_key. O bucket next-system fica na constante de backend `electron/integrations/backblaze-config.cts`; não é enviado ao renderer. O executor do serviço de arquivos ainda não foi conectado. Alterações no preload/main requerem reiniciar npm run dev.
+
+Validação do cadastro em conjunto: build, 26 testes de núcleo e seis cenários de interface afetados passaram. Ensaios no Supabase foram revertidos, incluindo falha no segundo item, autoria/audit, unicidade de nomes ativos, inativação/reativação e rollback de rotação recusada. A RPC está aplicada e o acesso anônimo foi negado com HTTP 401/42501. Prévias reais de criação e listagem do exemplo Backblaze em `.cache/screenshots/backblaze-secrets-*.png`, com dados fictícios.

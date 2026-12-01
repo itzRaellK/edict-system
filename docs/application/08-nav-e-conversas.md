@@ -8,7 +8,7 @@ A [imagem de referência aprovada](../design/nav/base-inicial.png) fixa a compos
 
 O Início abre no Nav e permite alternar para Visão geral, que preserva apenas a saudação existente. Timeline, calendário e tarefas ainda não foram implementados. A troca de visualização preserva conversa e rascunho; a navegação não grava uma preferência inicial entre sessões.
 
-O cubo reutiliza o renderizador WebGL existente, com rotação contínua nos três eixos. No Nav, o blur inicial é de 18 px e a camada preta tem opacidade de 48% nos temas escuros, reduzida para 5% no Light. São tokens ajustáveis, separados do blur de 4 px do login. O estado atual do cubo é repouso, sem simular escuta, pensamento ou resposta de um agente inexistente. A troca de visualização mantém o renderizador e sua orientação; a área oculta deixa de solicitar quadros ao ficar sem dimensões.
+O cubo reutiliza o renderizador WebGL existente, com rotação contínua nos três eixos. No Nav, o blur inicial é de 18 px e a camada preta tem opacidade de 12% nos temas escuros, reduzida para 2% no Light. A opacidade do próprio cubo é de 10% nos escuros e 4,5% no Light para manter a leitura. São tokens ajustáveis, separados do blur de 4 px do login. O estado atual do cubo é repouso, sem simular escuta, pensamento ou resposta de um agente inexistente. A troca de visualização mantém o renderizador e sua orientação; a área oculta deixa de solicitar quadros ao ficar sem dimensões.
 
 Conversas e pastas funcionam somente em memória, dentro da sessão autenticada: criar conversa, escrever/enviar texto para o histórico local da interface, criar pasta, mover conversa, recolher pasta e inativar conversa. A primeira mensagem dá nome à conversa; conversas vazias repetidas são evitadas. A UI não oferece exclusão de pasta, pois o destino de suas conversas ainda não foi definido. Registros inativados deixam de aparecer na sessão; nenhuma exclusão física ou gravação em banco é feita.
 
@@ -16,7 +16,7 @@ Enviar registra apenas o texto do usuário nessa sessão e informa que o Nav ain
 
 O compositor cresce até `min(160px, 24dvh)` e depois usa rolagem interna. Enter envia; Shift+Enter quebra linha; composição de texto por IME não dispara envio. O histórico usa área rolável independente, com texto quebrado por largura disponível, sem empurrar o compositor para fora da janela.
 
-A organização lateral começa recolhida abaixo de 900 px e se recolhe ao cruzar esse limite. Em telas estreitas, abre como diálogo sobreposto com foco contido e fechamento por Escape; no desktop amplo, integra o mesmo fundo, sem borda ou moldura. A topbar traz sino, tema e perfil, nessa ordem. O perfil consulta os dados já carregados; a notificação é somente um espaço inicial, sem serviço de notificações conectado. O tema permanece na barra desktop durante o login e passa à topbar inferior após entrar. Não há ícones de som ou saída.
+A organização lateral começa recolhida em todas as resoluções, abre/fecha em 280 ms e se recolhe ao cruzar para uma tela menor que 900 px. Em telas estreitas, abre como diálogo sobreposto com foco contido e fechamento por Escape; no desktop amplo, integra o mesmo fundo, sem borda ou moldura. A revisão de 01/12/2026 remove a topbar de abas. A sidebar curta flutuante contém Início e, na base, perfil acima de saída vermelha com ícone branco. Notificações e tema ficam na barra da janela, com divisor sutil antes dos controles nativos. O perfil consulta os dados já carregados; notificações continuam sem serviço conectado. Não há controle de som na navegação.
 
 Implementação: [NavWorkspace](../../next-desktop-app/src/components/nav/NavWorkspace.tsx), [compositor](../../next-desktop-app/src/components/nav/NavComposer.tsx), [organização das conversas](../../next-desktop-app/src/components/nav/NavConversationList.tsx), [estado da sessão](../../next-desktop-app/shared/nav-workspace.ts) e [estilos](../../next-desktop-app/src/components/nav/nav.css).
 
@@ -41,7 +41,7 @@ A adaptação aproveita essa composição, com o cubo do Next em lugar da esfera
 
 ## Direção visual aprovada e detalhes de evolução
 
-Dentro da aba Início, um seletor compacto `Nav | Visão geral` permite alternar as visualizações. Manter a barra desktop acima da topbar da aplicação e a ordem sino, tema e perfil à direita da topbar. Não acrescentar controles de som ou saída.
+Dentro da aba Início, um seletor compacto `Nav | Visão geral` permite alternar as visualizações. Na revisão atual, manter uma única barra superior, com sino e tema separados dos controles nativos por divisor; perfil e saída pertencem à base da sidebar de ícones.
 
 ### Revisão: composição contínua, sem caixas aparentes
 
@@ -110,7 +110,7 @@ Excluir uma conversa ou pasta seguirá o padrão universal de exclusão lógica:
 
 Ainda definir o que acontece com as conversas ao inativar uma pasta: mover para fora dela ou inativar junto. Não executar cascatas por suposição. A retenção de histórico e a relação com eventos de audit também precisam de detalhamento; o texto integral das conversas não deve ser duplicado indiscriminadamente no audit.
 
-Fechar uma aba ou recolher o painel apenas muda a interface e não exclui conversas. O X de fechamento fica neutro em repouso; a proposta é usar `--color-close` (`#C33E54`) no hover e no foco, com ícone branco nesse estado. O usuário rejeitou o fundo vermelho permanente da imagem anterior.
+Recolher o painel apenas muda a interface e não exclui conversas. A navegação por abas foi substituída pela sidebar em 01/12/2026; a saída da conta usa o vermelho existente `--color-close` (`#C33E54`) com ícone branco em qualquer tema.
 
 ## Nav e os demais agentes
 
@@ -119,3 +119,5 @@ Nav recebe a solicitação e coordena agentes especializados conforme o contexto
 A interface deve diferenciar pedido recebido, execução, conclusão e erro. Uma resposta textual do modelo não comprova que uma tarefa foi criada ou alterada: o resultado precisa vir da ferramenta responsável. O estado visual do cubo deve acompanhar esses eventos reais. Credenciais de provedores e integrações permanecem no serviço autorizado, fora do renderer e das mensagens.
 
 O nome Nav e seu papel estão definidos como direção de produto. Os agentes especializados, os adaptadores de IA, o serviço de coordenação e a persistência dos chats ainda serão implementados. A implementação inicial altera somente a interface e seu estado de sessão; não cria tabelas nem conecta provedores.
+
+Revisão visual posterior em 01/12/2026: o [componente comum da aplicação](10-componentes-visuais-e-acesso.md) mantém o mesmo fundo de Configurações e da barra. O cubo do Nav volta a ficar perceptível: blur de 12 px e opacidade de 70% nos escuros, 24% no Light; camada preta restrita à região do cubo, com bordas suaves. Esses valores substituem os 18 px, 10%/4,5% e o véu sobre toda a página descritos anteriormente. Texto em cinzas neutros/acentos próprios, sem mensagens verdes.

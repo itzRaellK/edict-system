@@ -5,9 +5,14 @@ export function Button({ variant = 'primary', className = '', ...props }: Button
   return <button className={`button button-${variant} ${className}`} {...props} />;
 }
 
-export function IconButton({ label, icon, variant = 'default', className = '', ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & { label: string; icon: IconName; variant?: 'default' | 'danger' }) {
-  return <button type="button" aria-label={label} title={label} className={`icon-button ${variant === 'danger' ? 'icon-button-danger' : ''} ${className}`} {...props}><Icon name={icon} /></button>;
+export type IconButtonSize = 'xs' | 'sm' | 'md';
+interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
+  label: string; icon: IconName; size?: IconButtonSize;
+  variant?: 'default' | 'danger' | 'danger-hover'; badge?: ReactNode;
 }
+export const IconButton = forwardRef<HTMLButtonElement,IconButtonProps>(function IconButton({label,icon,size='md',variant='default',badge,className='',...props},ref) {
+  return <button ref={ref} type="button" aria-label={label} title={label} data-size={size} className={`icon-button ${variant!=='default'?`icon-button-${variant}`:''} ${className}`} {...props}><Icon name={icon} />{badge}</button>;
+});
 
 export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { label: string; icon: IconName; error?: string; trailing?: ReactNode }>(
   function TextField({ label, icon, error, trailing, id, ...props }, ref) {

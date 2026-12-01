@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Account, SignInResult } from '../shared/auth.js';
+import { LoginMemory } from './login-memory.cjs';
 import { isUserProfile } from '../shared/profile.js';
+import { integrationRequest, integrationPage, secretSummary, secretBatchSummary, type IntegrationAction, type IntegrationResult, type SecretSummary, type SecretPage, type FilterOptionsPage, type SecretBatchSummary } from '../shared/integrations.js';
 
 interface PublicConfiguration { supabaseUrl: string; supabasePublishableKey: string }
 
@@ -12,7 +14,7 @@ export class DesktopAuth {
   private pending = false;
   private sessionVersion = 0;
 
-  constructor(private readonly appDirectory: string, private readonly changed: (account: Account | null) => void) {}
+  constructor(private readonly appDirectory: string, private readonly changed: (account: Account | null) => void, private readonly loginMemory: LoginMemory) {}
 
   getAccount() { return this.account; }
 
@@ -54,16 +56,23 @@ export class DesktopAuth {
 
   async signIn(input: unknown): Promise<SignInResult> {
     if (!input || typeof input !== 'object') return { ok: false, code: 'validation' };
-    const { email, password } = input as Record<string, unknown>;
-    if (typeof email !== 'string' || typeof password !== 'string' || email.length > 320 || password.length > 4096 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !password) return { ok: false, code: 'validation' };
+    const { email, password, remember = false } = input as Record<string, unknown>;
+    if (typeof email !== 'string' || typeof password !== 'string' || typeof remember !== 'boolean' || email.length > 320 || password.length > 4096 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || (!password && !remember)) return { ok: false, code: 'validation' };
     if (this.pending) return { ok: false, code: 'rate_limited' };
     const client = this.getClient();
     if (!client) return { ok: false, code: 'configuration' };
     this.pending = true;
     const version = ++this.sessionVersion;
     try {
-      const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password });
+      let actualPassword=password;
+      if(!actualPassword && remember) {
+        const saved=await this.loginMemory.read();
+        if(!saved || saved.email.toLowerCase()!==email.trim().toLowerCase())return {ok:false,code:'validation'};
+        actualPassword=saved.password;
+      }
+      if(version!==this.sessionVersion || this.client!==client)return {ok:false,code:'unavailable'};
+      const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password:actualPassword });
       if (error) {
         if (error.code === 'email_not_confirmed') return { ok: false, code: 'email_not_confirmed' };
         if (error.status === 429) return { ok: false, code: 'rate_limited' };
@@ -77,9 +86,15 @@ export class DesktopAuth {
         await this.signOut();
         return { ok: false, code: profileError ? 'unavailable' : 'access_denied' };
       }
+      let remembered=false;
+      try {
+        if(remember) {await this.loginMemory.save(email.trim(),actualPassword);remembered=true;}
+        else await this.loginMemory.clear();
+      } catch { /* Authentication remains valid when remembering is unavailable. */ }
+      if(version!==this.sessionVersion || this.client!==client)return {ok:false,code:'unavailable'};
       this.account = { id: data.user.id, email: data.user.email, profile };
       this.changed(this.account);
-      return { ok: true, account: this.account };
+      return { ok: true, account: this.account, remembered };
     } catch {
       return { ok: false, code: 'unavailable' };
     } finally { this.pending = false; }
@@ -95,6 +110,27 @@ export class DesktopAuth {
     this.account = { ...account, profile };
     if (JSON.stringify(account.profile) !== JSON.stringify(profile)) this.changed(this.account);
     return this.account;
+  }
+
+  async integration(action: IntegrationAction, input?: unknown): Promise<IntegrationResult<SecretPage | FilterOptionsPage | SecretSummary | SecretBatchSummary | null>> {
+    const request = integrationRequest(action, input);
+    if (!request) return { ok: false, code: 'validation' };
+    const version = this.sessionVersion, client = this.client;
+    try {
+      const account = await this.refreshAccount();
+      if (!account?.profile.isAdmin || !client || client !== this.client || version !== this.sessionVersion) return { ok: false, code: 'denied' };
+      const { data, error } = await client.schema('integrations').rpc(request.rpc, request.args);
+      if (version !== this.sessionVersion || client !== this.client || this.account?.id !== account.id) return { ok: false, code: 'denied' };
+      if (error) return { ok: false, code: error.code === '42501' ? 'denied' : ['22023','23505'].includes(error.code) ? 'validation' : error.code === 'P0002' ? 'not_found' : 'unavailable' };
+      if(action==='createBatch') {const batch=secretBatchSummary(data);return batch?{ok:true,data:batch}:{ok:false,code:'failed'};}
+      if (action === 'remove') return { ok: true, data: null };
+      if (action === 'list' || action === 'options') {
+        const page = integrationPage(action,data,input);
+        return page ? { ok:true,data:page } : { ok:false,code:'failed' };
+      }
+      const row = secretSummary(data);
+      return row ? { ok: true, data: row } : { ok: false, code: 'failed' };
+    } catch { return { ok: false, code: 'unavailable' }; }
   }
 
   async signOut() {

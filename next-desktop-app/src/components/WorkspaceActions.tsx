@@ -1,24 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { UserProfile } from '../../shared/profile';
-import { IconButton } from '../design-system/primitives';
-import { ThemeSettings } from './ThemeSettings';
+import { IconButton, type IconButtonSize } from '../design-system/primitives';
+import type { IconName } from './Icon';
 
-export function WorkspaceActions({ profile }: { profile: UserProfile }) {
-  const [open, setOpen] = useState<'profile' | 'notifications' | null>(null);
+function PopoverAction({ label, icon, id, children, size='md' }: { size?:IconButtonSize; label: string; icon: IconName; id: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const close = (event: PointerEvent) => { if (!container.current?.contains(event.target as Node)) setOpen(null); };
+    const close = (event: PointerEvent) => { if (!container.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setOpen(false); container.current?.querySelector<HTMLButtonElement>('button')?.focus(); }
+    };
     document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape); };
   }, [open]);
-  return <div className="workspace-actions" ref={container} onKeyDown={event => {
-    if (event.key === 'Escape' && open) { container.current?.querySelector<HTMLButtonElement>(`[data-panel="${open}"]`)?.focus(); setOpen(null); }
-  }}>
-    <IconButton label="Notificações" icon="bell" data-panel="notifications" aria-expanded={open === 'notifications'} aria-controls="workspace-notifications" onClick={() => setOpen(current => current === 'notifications' ? null : 'notifications')} />
-    <ThemeSettings />
-    <IconButton label="Meu perfil" icon="profile" data-panel="profile" aria-expanded={open === 'profile'} aria-controls="workspace-profile" onClick={() => setOpen(current => current === 'profile' ? null : 'profile')} />
-    {open === 'notifications' && <section className="workspace-popover" id="workspace-notifications" aria-label="Notificações"><h2>Notificações</h2><p>Seus avisos aparecerão aqui.</p></section>}
-    {open === 'profile' && <section className="workspace-popover" id="workspace-profile" aria-label="Meu perfil"><h2>{profile.name}</h2><p>{profile.sector.name} · {profile.unit.name}</p><p>{profile.role.name}</p></section>}
+  return <div className="workspace-action" ref={container} onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) setOpen(false); }}>
+    <IconButton size={size} label={label} icon={icon} aria-expanded={open} aria-controls={id} onClick={() => setOpen(current => !current)} />
+    {open && <section className="workspace-popover" id={id} aria-label={label}>{children}</section>}
   </div>;
+}
+
+export function NotificationAction({size='md'}:{size?:IconButtonSize}) {
+  return <PopoverAction size={size} label="Notificações" icon="bell" id="workspace-notifications"><h2>Notificações</h2><p>Seus avisos aparecerão aqui.</p></PopoverAction>;
+}
+export function ProfileAction({ profile }: { profile: UserProfile }) {
+  return <PopoverAction label="Meu perfil" icon="profile" id="workspace-profile"><h2>{profile.name}</h2><p>{profile.sector.name} · {profile.unit.name}</p><p>{profile.role.name}</p></PopoverAction>;
 }

@@ -1,6 +1,6 @@
 # Schema `audit` — regras próprias
 
-Data: 30/11/2026. Regras confirmadas pelo usuário; modelo físico ainda em revisão. Sem SQL gerado e sem alteração no banco.
+Regras confirmadas pelo usuário; base inicial de eventos de secrets aplicada em 01/12/2026 no Supabase PostgreSQL 17.12. A auditoria geral de outros domínios, erros, integrações e gastos ainda será detalhada.
 
 ## Finalidade
 
@@ -24,7 +24,7 @@ Uma conclusão posterior, correção ou novo resultado gera outro evento, preser
 
 Toda exclusão física concluída em uma tabela de negócio deve produzir um evento no audit. O evento identifica a origem, o registro excluído, quem executou e quando ocorreu, com descrição independente da existência futura do registro.
 
-No banco central, a proposta é confirmar exclusão e evento na mesma transação; se a auditoria obrigatória falhar, a exclusão não deve ser confirmada. Esse mecanismo ainda não foi implementado.
+No banco central, a proposta é confirmar exclusão e evento na mesma transação; se a auditoria obrigatória falhar, a exclusão não deve ser confirmada. O mecanismo já atende às secrets de integrações; outros domínios continuam pendentes.
 
 ## Erros e gastos
 
@@ -32,6 +32,20 @@ Triggers de alterações confirmadas não cobrem sozinhos erros do banco, backen
 
 Falhas com rollback precisam de registro independente da transação revertida. Os detalhes de coleta, campos de erro, associação à aplicação/funcionalidade e medição dos gastos ainda serão definidos. Não criar tabelas, campos financeiros adicionais ou processos de coleta por suposição.
 
-O requisito já registrado para o histórico é texto legível, sem FKs, JSON/JSONB/BLOB ou segredos. A estrutura concreta será revisada antes dos SQLs; não usar o audit como fonte operacional para calcular o salário atual ou o estado de uma sincronização.
+O requisito já registrado para o histórico é texto legível, sem FKs, JSON/JSONB/BLOB ou segredos. A base mínima de eventos de secrets foi implementada; evoluções para os demais usos serão revisadas antes de novos SQLs. Não usar o audit como fonte operacional para calcular salário atual ou estado de sincronização.
 
 O [contrato de exclusão e auditoria](../../exclusao-e-log-de-movimentacoes.md) reúne o contexto e a proposta inicial de eventos.
+
+## Base necessária ao cadastro de secrets — 01/12/2026
+
+A conexão da página Configurações → Integrações exige registrar as alterações de secrets. O recorte inicial usa `audit.events` somente como destino automático dessas movimentações, com os campos já propostos no contrato: `id` (UUID), `occurred_at` (timestamptz), `event_type`, `actor_id`, `source_schema`, `source_table`, `record_id` e `notes` (texto). Não há FKs, JSON, valores de secrets, estado active/inactive ou campos de edição/inativação.
+
+A criação/atualização/inativação/reativação/exclusão da secret acrescenta um evento na mesma transação. Clientes não recebem escrita direta ou funções de criação manual de eventos. UPDATE, DELETE e TRUNCATE são recusados por triggers; admin da aplicação também não pode alterar os eventos. Isso não implementa ainda coleta geral de erros, gastos, integrações interrompidas ou auditoria de todos os demais schemas.
+
+## SQLs e estado conferido
+
+Os sete arquivos numerados desta pasta criam schema/tabela, função de proteção, triggers, RLS e grants, sem dados. Para instalação nova, executar 01 → 07 antes dos SQLs operacionais de `integrations`, com `users` e Vault disponíveis, dentro de transação. Não são migrations ou scripts de reaplicação.
+
+Base aplicada em `2026-12-01T13:18:45.460633Z` e conferida em nova conexão em `2026-12-01T13:20:10.241974Z`: oito colunas, RLS, dois triggers (UPDATE/DELETE e TRUNCATE recusados), nenhum grant direto para anon/authenticated/service_role e nenhum evento inserido pela instalação. `integrations.log_secret_change()` é a origem automática inicial. Não existe RPC de criação manual de evento. O ensaio com dados fictícios confirmou imutabilidade e rollback das movimentações de secrets quando audit falha.
+
+Em 01/12/2026, o cadastro em conjunto passou a registrar também a criação/exclusão da origem `integrations.integrations`, além de cada secret. Os eventos seguem automáticos e sem valores. Não houve mudança estrutural em audit; o novo lote e seus eventos são transacionais.
