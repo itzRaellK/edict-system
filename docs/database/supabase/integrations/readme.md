@@ -1,6 +1,6 @@
 # Integrações e secrets
 
-Estado conferido no Supabase PostgreSQL 17.12 em `2026-12-01T15:38:01.156883Z`. Cadastro em conjunto aplicado em `2026-12-01T15:37:33.464959Z`. Pré-requisitos: Vault gerenciado, auxiliares do schema users e audit.events.
+Estado conferido no Supabase PostgreSQL 17.12 em `2026-12-01T16:22:56.787054Z`. Cadastro em conjunto aplicado em `2026-12-01T15:37:33.464959Z`. Pré-requisitos: Vault gerenciado, auxiliares do schema users e audit.events.
 
 ## Tabelas
 
@@ -35,7 +35,7 @@ A associação é opcional apenas para preservar os cadastros anteriores, sem in
 
 | RPC | Ação |
 | --- | --- |
-| list_secrets(p_after,p_name_set,p_name,p_status_set,p_status) | Até 100 metadados por chamada, cursor UUID e filtros |
+| list_secrets(p_after,p_name_set,p_name,p_status_set,p_status,p_integration_set,p_integration) | Até 100 metadados por chamada, cursor UUID e filtros |
 | secret_filter_options(p_field,p_search,p_offset) | Até 50 opções distintas por chamada |
 | create_secret_batch(p_name,p_secrets) | Criar integração e uma a cem secrets atomicamente |
 | create_secret(p_name,p_value) | Operação individual anterior, preservada por compatibilidade |
@@ -74,3 +74,7 @@ Conferência após aplicação: duas tabelas, uma view de seis colunas, dez fun�
 Nome da integração Backblaze; secrets key_id e application_key. O nome do bucket next-system fica na constante BACKBLAZE_BUCKET_NAME em electron/integrations/backblaze-config.cts. É configuração sem sigilo, separada das credenciais, sem campo editável e sem envio por IPC. O cadastro não conecta ainda um executor de arquivos ou valida credenciais no Backblaze.
 
 [Fluxo aprovado e exemplo visual](../../../application/11-secrets-em-conjunto.md).
+
+Revisão aplicada e conferida em `2026-12-01T16:22:56.787054Z`: filtro Integração usa UUID do conjunto e pesquisa pelo nome; Vazio corresponde a integration_id NULL. As duas condições novas da listagem têm defaults para preservar chamadas anteriores. Sem novas tabelas, views ou leitura de valores.
+
+Ensaio posterior revertido confirmou filtro por UUID, combinação com nome, associação NULL, opções distintas e offset, validação e compatibilidade com a chamada antiga de cinco argumentos. Nenhuma credencial cadastrada foi alterada.

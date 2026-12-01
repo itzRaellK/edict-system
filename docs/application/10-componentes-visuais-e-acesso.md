@@ -49,6 +49,58 @@ Correção explícita posterior em 01/12/2026: botões usam `--radius-full: 9999
 No Light, ação principal azul `#2563EB`, hover e acentos `#1D4ED8`, texto sobre a ação branco `#FFFFFF`, foco azul e seleção/hover com transparência do mesmo azul. Esses tokens substituem os tons anteriores `#385B70`, `#446E85` e seus derivados. Botões de adicionar, login, salvar/aplicar e estados de seleção usam a mesma base. Saída e exclusão continuam no vermelho já definido.
 
 
-Os botões de ícone usam exclusivamente o componente global `IconButton`, com tamanhos xs/sm/md definidos nos tokens como quadrados de 28/32/36 px e tamanho de toque de 40 px. A barra usa sm, com redução para 28 px em telas estreitas. Páginas não sobrescrevem largura/altura ou raio. Fechar a janela usa a variante global danger-hover; não há regra particular deformando o botão em 38 × 32 px.
+Os botões de ícone usam exclusivamente o componente global `IconButton`, com tamanhos xs/sm/md definidos nos tokens como quadrados de 28/32/36 px e tamanho de toque de 40 px. No modo compacto xs/sm/md usam 24/28/32 px; a barra usa sm, com redução adicional para xs em telas estreitas. Alvos de toque permanecem em 40 px. Páginas não sobrescrevem largura/altura ou raio. Fechar a janela usa a variante global danger-hover; não há regra particular deformando o botão em 38 × 32 px.
 
 Revisão do modal após o checkpoint `fe746cf`: tamanho fixo por variante, 440×600 px no cadastro e 440×360 px nos compactos, limitado à viewport. O corpo ocupa o espaço restante entre header/footer e recebe rolagem interna. Cadastro de secrets mantém um editor único e lista de nomes de rascunhos, sem expandir o modal a cada item.
+
+
+## Experiência com rótulos internos — 01/12/2026
+
+Checkpoint local anterior: `fe859f0`, criado antes desta revisão. O modal de criação/edição passa a se chamar apenas Secrets, com cabeçalho curto dimensionado pela escala responsiva abaixo. Removidos os subtítulos Nova secret/Editar rascunho e a instrução da lista vazia. O footer fica com Cancelar e Salvar.
+
+`FormInput`, em design-system/primitives.tsx, usa placeholder nativo para apresentar Integração, Nome da secret e Valor dentro dos campos, com cor secundária a 78% e fonte definida pela escala responsiva abaixo. É uma indicação visual: não preenche value, não participa do payload e não pode ser selecionada como conteúdo do input. Some ao digitar. O label HTML permanece para tecnologia assistiva, oculto apenas visualmente; nomes acessíveis, foco, required, validação e refs são preservados.
+
+A experiência está aplicada inicialmente aos formulários do modal Secrets, sem alterar o login; filtros receberam a mesma direção visual na revisão seguinte. Campos de edição usam a mesma base, mantendo a orientação curta sobre preservar o segredo salvo. O tamanho fixo e a lista de rascunhos continuam.
+
+Validação: build e seis cenários de interface afetados conferidos. Placeholders e valores vazios verificados nos três temas; acessibilidade por nome, gravação do payload digitado, rascunhos, edição/cancelamento e tamanho fixo preservados. Com o espaço liberado, seis itens cabem sem rolagem; o cenário de rolagem foi ajustado para doze rascunhos e passou nas telas compactas. Prévias em `.cache/screenshots/modal-placeholders-*.png`, `backblaze-placeholders-light.png` e `secrets-twelve-drafts-minimal.png`.
+
+
+## Tipografia e densidade responsivas
+
+A aplicação usa Tailwind CSS 4 com o plugin oficial do Vite, adotado na revisão de 01/12/2026. Cores/raios ficam em `design-system/tokens.css`; tamanhos tipográficos e medidas responsivas compartilhadas ficam em `design-system/density.css`. O mapeamento `@theme inline` de `design-system/tailwind.css` gera utilitários ligados a essas variáveis; componentes consomem os papéis tipográficos sem repetir font-size em pixels. A família continua Segoe UI com alternativas system-ui/sans-serif.
+
+A escala compacta entra quando a viewport tem largura até 1366 px **ou** altura até 768 px, incluindo 1360×760. Assim, uma janela larga e baixa também compacta, e uma janela estreita e alta segue o mesmo padrão. A atualização é automática no redimensionamento, sem aplicar zoom ou remontar páginas/formulários.
+
+| Papel | Compacto | Exemplos |
+| --- | --- | --- |
+| Título | 15 px | Configurações, saudação, Entrar, cabeçalho do modal e painel de filtros |
+| Subtítulo | 12 px | Seção Integrações, identificação Nav, descrição da saudação/login |
+| Texto | 10 px | Tabelas, cabeçalhos de coluna, chips, campos, placeholders, botões, abas, mensagens e contadores |
+
+Na escala normal, títulos de página/modal/filtros usam 18 px e seções 15 px. Texto mantém variantes semânticas de 11–14 px; a marca na janela usa 16 px. Título e frase do login preservam clamps de 28–38 e 26–44 px, respectivamente. Todos esses aliases passam para 15/12/10 no modo compacto; não há override de fontes por tema nem fonte especial de campo em toque. O zoom escolhido pelo usuário continua sob seu controle.
+
+A compactação inclui barra de janela 40 px, sidebar 40 px, ações xs/sm/md de 24/28/32 px, campos comuns de formulário de 32 px e botão comum de 36 px. Linhas de tabela, margens e espaçamentos dos formulários também diminuem. Em toque, alvos de ícones permanecem 40 px e a sidebar acomoda essa geometria; a tipografia segue a mesma escala.
+
+`SearchableSelect` e `TableFilters` calculam posição/tamanho a partir dos mesmos tokens que o CSS. Opções compactas têm 28 px, com máximo de seis linhas e scroll interno; o lote de dados continua 50. A tabela continua com lotes de 100 e modais mantêm 440×600/440×360 px, limitados à viewport, com rolagem interna. Alterações de densidade preservam rascunhos, seleções e valores digitados.
+
+Alinhamento e sinalização semântica estão em [tabelas e filtros](09-tabelas-e-filtros.md). Verde fica restrito ao chip de status ativo; texto geral continua neutro e o azul permanece a cor de ação do Light.
+
+Validação da densidade: build e seis cenários direcionados de interface passaram, incluindo login em oito resoluções, redimensionamento por largura/altura, retorno à escala normal, três temas, preservação de rascunhos/formulários, modais fixos com doze itens, opções sobrepostas com seis linhas, zoom de 200% e controles da janela. Prévias reais em `.cache/screenshots/*density*.png`.
+
+
+## Framework e componentes globais
+
+Tailwind CSS e @tailwindcss/vite 4.3.5 estão instalados com versões exatas no package-lock. O plugin compila as classes no build do Vite; não existe CDN ou runtime remoto. Referências oficiais: [integração Vite](https://tailwindcss.com/docs/installation/using-vite), [tokens com @theme inline](https://tailwindcss.com/docs/theme) e [integração sem substituir o reset](https://tailwindcss.com/docs/preflight).
+
+`design-system/tailwind.css` configura as camadas theme/base/components/utilities e detecta fontes apenas no diretório src, incluindo módulos carregados por demanda. O reset anterior foi mantido, sem importar Preflight nesta adoção. As cores e fontes de catálogo do framework são substituídas por aliases dos tokens da aplicação: bg-canvas, bg-action, text-ink, text-title, text-subtitle, text-body, text-detail, entre outros. A troca de tema e a escala de densidade continuam automáticas, sem duplicação de paletas. O espaçamento base é 4 px, evitando que a fonte de raiz de 10 px reduza novamente as medidas em rem do catálogo padrão.
+
+Button, IconButton, FormInput, ApplicationShell, DataTable/TableRowActions, Modal, filtros e StatusChip já usam a composição de utilitários. Regras compartilhadas de variantes aplicam @apply; arquivos CSS que precisam desses aliases usam @reference. Os estilos específicos estão na camada components, com utilities acima para composição previsível. Dimensões fixas de modal, animações, glass cube e detalhes próprios da aplicação continuam em CSS específico. `rounded-pill` referencia o raio full existente de 9999 px.
+
+Novos componentes devem usar os componentes globais e os papéis do tema. Para classes Tailwind condicionais, use nomes completos em mapas, sem concatenar fragmentos de utilitários. A variante compact expressa a mesma condição de largura/altura quando uma diferença estrutural for necessária; fontes já respondem pelos tokens.
+
+No login, a frase O próximo nível da advocacia brasileira. é um texto contínuo, sem br forçado. Na escala compacta de 1360×760 fica numa única linha; em espaços menores, a quebra natural preserva o layout. O botão Entrar mantém o rótulo no centro geométrico, com seta absoluta à direita sem deslocar o texto. O estado Entrando mantém spinner e texto juntos.
+
+Validação do Tailwind: build, 26 testes de núcleo e sete cenários direcionados de interface passaram. Conferidos temas, frase em uma linha em 1360×760, centro geométrico do rótulo Entrar, largura compacta de 340 px, resoluções de 1920×1080 a 320×640, zoom de 200%, modais/filtros animados, rascunhos Backblaze e atualização local das linhas. As três verificações de login/densidade passaram novamente após centralizar a largura do formulário. Prévias reais em `.cache/screenshots/login-tailwind-*-1360x760.png`.
+
+
+Revisão do modal de edição de secrets: usa a variante global `short`, largura 440 px e altura fixa de 320 px na escala normal ou 256 px na compacta, limitada à viewport. A medida está em `density.css`. Mantém nome da integração, dois campos e a orientação direta Vazio mantém a chave atual. O corpo conserva rolagem interna para erros ou conteúdo longo. Cadastro continua em 440×600 px e demais compactos em 440×360 px.

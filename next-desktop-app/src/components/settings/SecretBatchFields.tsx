@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_SECRET_BATCH } from '../../../shared/integrations';
-import { Button, IconButton } from '../../design-system/primitives';
+import { Button, IconButton, FormInput } from '../../design-system/primitives';
 import { Icon } from '../Icon';
 
 export interface DraftSecret { key:string; name:string; value:string }
@@ -54,14 +54,14 @@ export function SecretBatchFields({draft,onChange,busy}:{draft:DraftSecretBatch;
     else prepare();
   }
   return <div className="secret-batch-fields">
-    <label className="secret-integration-field">Integração<input data-modal-autofocus="" aria-label="Nome da integração" required maxLength={120} autoComplete="off" placeholder="Ex.: Backblaze" value={draft.integrationName} disabled={busy} onChange={event=>onChange({...draft,integrationName:event.target.value})} /></label>
-    <fieldset className="secret-entry" aria-label="Preencher secret" onKeyDown={key}>
-      <div className="secret-entry-heading"><span>{editing?'Editar rascunho':'Nova secret'}</span>{hasInput&&<IconButton size="xs" label="Limpar preenchimento" icon="close" disabled={busy} onClick={()=>{
+    <FormInput containerClassName="secret-integration-field" label="Integração" data-modal-autofocus="" aria-label="Nome da integração" required maxLength={120} autoComplete="off" value={draft.integrationName} disabled={busy} onChange={event=>onChange({...draft,integrationName:event.target.value})} />
+    <fieldset className={`secret-entry ${hasInput?'has-clear':''}`} aria-label="Preencher secret" onKeyDown={key}>
+      {hasInput&&<IconButton className="secret-clear-entry" size="xs" label="Limpar preenchimento" icon="close" disabled={busy} onClick={()=>{
         onChange({...draft,secrets:draft.secrets.map(item=>item.key===active.key?{...item,name:'',value:''}:item)});
         setEditing(false);setError('');nameField.current?.focus();
-      }} />}</div>
-      <label>Nome<input ref={nameField} aria-label="Nome da secret" required={required} maxLength={120} autoComplete="off" placeholder="Ex.: key_id" value={active.name} disabled={busy||full} onChange={event=>update('name',event.target.value)} /></label>
-      <label>Valor<input ref={valueField} aria-label="Valor da secret" type="password" required={required} maxLength={65536} autoComplete="new-password" spellCheck={false} value={active.value} disabled={busy||full} onChange={event=>update('value',event.target.value)} /></label>
+      }} />}
+      <FormInput ref={nameField} label="Nome da secret" required={required} maxLength={120} autoComplete="off" value={active.name} disabled={busy||full} onChange={event=>update('name',event.target.value)} />
+      <FormInput ref={valueField} label="Valor" aria-label="Valor da secret" type="password" required={required} maxLength={65536} autoComplete="new-password" spellCheck={false} value={active.value} disabled={busy||full} onChange={event=>update('value',event.target.value)} />
       {error&&<p className="settings-error" role="alert">{error}</p>}
       <Button type="button" className="secret-add-entry" variant="text" disabled={busy||full} onClick={prepare}><Icon name={editing?'check':'plus'} />{editing?'Atualizar na lista':'Adicionar à lista'}</Button>
     </fieldset>
@@ -72,7 +72,6 @@ export function SecretBatchFields({draft,onChange,busy}:{draft:DraftSecretBatch;
           <IconButton size="xs" label={`Editar rascunho ${item.name}`} icon="edit" disabled={busy} onClick={()=>edit(item)} />
           <IconButton size="xs" variant="danger-hover" label={`Remover rascunho ${item.name}`} icon="trash" disabled={busy} onClick={()=>onChange({...draft,secrets:draft.secrets.filter(entry=>entry.key!==item.key)})} />
         </div></li>)}
-        {!list.length&&<li className="secret-draft-empty">As secrets adicionadas aparecem aqui.</li>}
       </ul>
     </section>
   </div>;

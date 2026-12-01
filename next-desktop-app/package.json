@@ -15,7 +15,9 @@
     "test:core": "node --test tests/core/database.test.mjs tests/core/harness.test.mjs tests/core/snapshot.test.mjs tests/core/geo-source.test.mjs tests/core/dev-startup.test.mjs tests/core/nav-workspace.test.mjs tests/core/integrations.test.mjs",
     "test": "npm run build && npm run test:core && playwright test"
   },
-  "engines": { "node": ">=24.0.0" },
+  "engines": {
+    "node": ">=24.0.0"
+  },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",
     "react": "19.3.1",
@@ -23,11 +25,13 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
+    "@tailwindcss/vite": "4.3.5",
     "@types/node": "^24.0.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "electron": "45.5.0",
+    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vite": "8.4.0"
   }

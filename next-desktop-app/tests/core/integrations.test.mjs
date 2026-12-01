@@ -15,9 +15,12 @@ test('normalização de respostas descarta valores e credenciais inesperados', (
  assert(!JSON.stringify(result).includes('DO-NOT-FORWARD'));
 });
 test('consulta diferencia sem filtro e NULL e valida cursor e opções antes do IPC',()=>{
- assert.deepEqual(integrationRequest('list'),{rpc:'list_secrets',args:{p_after:null,p_name_set:false,p_name:null,p_status_set:false,p_status:null}});
- assert.deepEqual(integrationRequest('list',{after:id,filters:{name:null,status:'inactive'}})?.args,{p_after:id,p_name_set:true,p_name:null,p_status_set:true,p_status:'inactive'});
- for(const value of [null,{after:'broken'},{filters:{status:'other'}},{filters:{name:'a'.repeat(121)}}]) assert.equal(integrationRequest('list',value),null);
+ assert.deepEqual(integrationRequest('list'),{rpc:'list_secrets',args:{p_after:null,p_name_set:false,p_name:null,p_status_set:false,p_status:null,p_integration_set:false,p_integration:null}});
+ assert.deepEqual(integrationRequest('list',{after:id,filters:{name:null,status:'inactive'}})?.args,{p_after:id,p_name_set:true,p_name:null,p_status_set:true,p_status:'inactive',p_integration_set:false,p_integration:null});
+ for(const value of [null,{after:'broken'},{filters:{integration:'broken'}},{filters:{status:'other'}},{filters:{name:'a'.repeat(121)}}]) assert.equal(integrationRequest('list',value),null);
+ assert.equal(integrationRequest('list',{filters:{integration:null}}).args.p_integration_set,true);
+ assert.equal(integrationRequest('list',{filters:{integration:id}}).args.p_integration,id);
+ assert.equal(integrationRequest('options',{field:'integration'}).args.p_field,'integration');
  assert.deepEqual(integrationRequest('options',{field:'name',search:'abc',offset:50}),{rpc:'secret_filter_options',args:{p_field:'name',p_search:'abc',p_offset:50}});
  for(const value of [{field:'value'},{field:'name',offset:-1},{field:'name',offset:0.5},{field:'name',offset:2147483598},{field:'name',search:'x'.repeat(121)}]) assert.equal(integrationRequest('options',value),null);
 });

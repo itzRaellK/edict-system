@@ -1,0 +1,7 @@
+@reference "../design-system/tailwind.css";
+@layer components {
+.status-chip { min-height: 23px; padding: 3px 9px; line-height: 16px; @apply bg-status-inactive-surface text-status-inactive; }
+.status-chip[data-status="active"] { @apply bg-status-active-surface text-status-active; }
+
+.status-chip { transition: color var(--duration-fast), background-color var(--duration-fast); }
+}

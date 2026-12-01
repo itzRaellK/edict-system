@@ -1,33 +1,67 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button } from '../../design-system/primitives';
+import { reducedMotion } from '../usePresence';
 import './data.css';
 
-export interface TableColumn<T> { key: string; title: string; render(row: T): ReactNode; className?: string }
+export interface TableColumn<T> { key:string; title:string; render(row:T):ReactNode; className?:string }
 interface Props<T> {
-  label: string; columns: TableColumn<T>[]; rows: T[]; rowKey(row:T): string;
-  loading: boolean; hasMore: boolean; error: string; onLoadMore(): void;
-  emptyMessage: string; actions?: ReactNode;
+  label:string; columns:TableColumn<T>[]; rows:T[]; rowKey(row:T):string;
+  loading:boolean; hasMore:boolean; error:string; onLoadMore():void;
+  emptyMessage:string; actions?:ReactNode;
 }
 export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,onLoadMore,emptyMessage,actions}:Props<T>) {
-  const viewport=useRef<HTMLDivElement>(null);
-  const sentinel=useRef<HTMLDivElement>(null);
+  const viewport=useRef<HTMLDivElement>(null),sentinel=useRef<HTMLDivElement>(null),body=useRef<HTMLTableSectionElement>(null);
+  const positions=useRef(new Map<string,number>());
+  const animations=useRef<Animation[]>([]);
+  useLayoutEffect(()=>{
+    for(const animation of animations.current)animation.cancel();
+    animations.current=[];
+    const previous=positions.current,next=new Map<string,number>();
+    const container=viewport.current;
+    if(!container)return;
+    const region=container.getBoundingClientRect();
+    const delay=document.querySelector('.app-modal[open]')?180:0;
+    for(const element of body.current?.rows??[]) {
+      const key=element.dataset.rowKey!;
+      const rect=element.getBoundingClientRect();
+      const top=rect.top-region.top+container.scrollTop;
+      next.set(key,top);
+      if(reducedMotion()||rect.bottom<region.top||rect.top>region.bottom)continue;
+      const old=previous.get(key);
+      if(old!==undefined&&Math.abs(old-top)>.5) {
+        animations.current.push(element.animate([{transform:`translateY(${old-top}px)`},{transform:'translateY(0)'}],{delay,fill:'backwards',duration:260,easing:'cubic-bezier(.2,.7,.2,1)'}));
+      } else if(old===undefined) {
+        animations.current.push(element.animate([{opacity:0,transform:'translateY(-7px)'},{opacity:1,transform:'translateY(0)'}],{delay,fill:'backwards',duration:260,easing:'cubic-bezier(.2,.7,.2,1)'}));
+      }
+    }
+    positions.current=next;
+  },[rows]);
+  useEffect(()=>()=>{for(const animation of animations.current)animation.cancel();},[]);
   useEffect(()=>{
-    if (!hasMore || loading || error || !sentinel.current) return;
-    const observer=new IntersectionObserver(entries=>{ if (entries.some(entry=>entry.isIntersecting)) onLoadMore(); },{root:viewport.current,rootMargin:'0px 0px 120px 0px'});
+    const preference=matchMedia('(prefers-reduced-motion: reduce)');
+    const stop=()=>{if(preference.matches)for(const animation of animations.current)animation.cancel();};
+    preference.addEventListener('change',stop);
+    return()=>preference.removeEventListener('change',stop);
+  },[]);
+  useEffect(()=>{
+    if(!hasMore||loading||error||!sentinel.current)return;
+    const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting))onLoadMore();},{root:viewport.current,rootMargin:'0px 0px 120px 0px'});
     observer.observe(sentinel.current);
-    return ()=>observer.disconnect();
+    return()=>observer.disconnect();
   },[hasMore,loading,error,onLoadMore]);
-  return <div className="data-table">
-    <div className="data-toolbar">{actions}</div>
-    <div className="data-viewport" ref={viewport} tabIndex={0} role="region" aria-label={label}>
-      <table aria-label={label} aria-busy={loading}><thead><tr>{columns.map(column=><th key={column.key} scope="col" className={column.className}>{column.title}</th>)}</tr></thead>
-        <tbody>{rows.map(row=><tr key={rowKey(row)} className="data-row">{columns.map(column=><td key={column.key} className={column.className}>{column.render(row)}</td>)}</tr>)}</tbody>
+  return <div className="data-table min-w-0">
+    <div className="data-toolbar relative z-4 flex items-center justify-end gap-1.5">{actions}</div>
+    <div className="data-viewport overflow-auto" ref={viewport} tabIndex={0} role="region" aria-label={label}>
+      <table className="w-full border-collapse text-center text-detail" aria-label={label} aria-busy={loading}><thead><tr>{columns.map(column=><th key={column.key} scope="col" className={column.className}>{column.title}</th>)}</tr></thead>
+        <tbody ref={body}>{rows.map(row=><tr key={rowKey(row)} data-row-key={rowKey(row)} className="data-row">{columns.map(column=><td key={column.key} className={column.className}>{column.render(row)}</td>)}</tr>)}</tbody>
       </table>
-      {!loading && !error && !rows.length && <p className="data-empty">{emptyMessage}</p>}
-      {error && <div className="data-load-error" role="alert"><span>{error}</span><Button variant="text" onClick={onLoadMore}>Tentar novamente</Button></div>}
-      {loading && <p className="data-loading" aria-live="polite">Carregando…</p>}
+      {!loading&&!error&&!rows.length&&<p className="data-empty">{emptyMessage}</p>}
+      {error&&<div className="data-load-error" role="alert"><span>{error}</span><Button variant="text" onClick={onLoadMore}>Tentar novamente</Button></div>}
+      {loading&&<p className="data-loading" aria-live="polite">Carregando…</p>}
       <div ref={sentinel} className="data-sentinel" />
-      {hasMore && !loading && !error && <Button className="data-load-more" variant="text" onClick={onLoadMore}>Carregar mais</Button>}
+      {hasMore&&!loading&&!error&&<Button className="data-load-more" variant="text" onClick={onLoadMore}>Carregar mais</Button>}
     </div>
   </div>;
 }
+
+export function TableRowActions({children}:{children:ReactNode}) {return <div className="data-row-actions flex shrink-0 items-center justify-center gap-[3px]">{children}</div>;}

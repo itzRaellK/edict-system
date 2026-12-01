@@ -269,3 +269,17 @@ O usuário autorizou implementar a base comum e um modal que cria várias secret
 ## Modal fixo e lista de rascunhos — 01/12/2026
 
 O usuário pediu commitar antes de refinar; checkpoint local `fe746cf` criado. Rejeitou crescimento/deslocamento do modal com mais itens e definiu dimensões fixas. Implementado um editor de secret e lista compacta de nomes abaixo. Adicionar à lista, editar e remover são ações locais; apenas Salvar secrets grava o conjunto. Cabeçalho/rodapé estáveis e rolagem interna. [Fluxo atualizado](11-secrets-em-conjunto.md).
+
+
+## Podar títulos e experimentar campos — 01/12/2026
+
+Checkpoint local `fe859f0` criado antes do ajuste, conforme pedido. O usuário pediu título Secrets, menos captions/subtítulos e indicação visual dentro dos campos sem preencher dados. Implementado FormInput com placeholder discreto, label acessível preservado e campo realmente vazio. Experiência inicial no modal de secrets; layout fixo e fluxo de rascunhos preservados.
+
+
+Revisão das tabelas e filtros em 01/12/2026: primeira coluna à esquerda e demais centralizadas; ações compartilhadas com hover azul/branco na edição e vermelho/branco na pausa/exclusão; chips verde ativo e cinza inativo. CRUD atualiza linhas locais sem reiniciar a consulta; animações de entrada/saída preservam conteúdo, foco e dimensões dos modais. O filtro por integração foi incluído nas RPCs e aplicado, mantendo limites 100/50 e Vazio como NULL. [Contrato atualizado](09-tabelas-e-filtros.md) e [tamanhos de fonte](10-componentes-visuais-e-acesso.md).
+
+
+Densidade responsiva aprovada: em telas como 1360×760, títulos 15 px, subtítulos 12 px e demais textos 10 px. A escala e as medidas de compactação ficam centralizadas, aplicadas automaticamente por largura ou altura da viewport. A base inicial de CSS foi substituída pela adoção de Tailwind CSS 4, preservando os tokens e a escala responsiva. [Regras](10-componentes-visuais-e-acesso.md).
+
+
+Framework aprovado e adotado: Tailwind CSS 4 integrado ao Vite e aos componentes globais, com tokens próprios por tema e densidade. O login usa frase sem quebra forçada e rótulo Entrar centralizado, com a seta fora do fluxo. [Contrato](10-componentes-visuais-e-acesso.md).

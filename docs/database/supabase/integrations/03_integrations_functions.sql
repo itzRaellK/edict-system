@@ -1,3 +1,4 @@
+-- Filtro por integracao conferido em 2026-12-01T16:22:56.787054Z.
 -- Cadastro em conjunto conferido em 2026-12-01T15:38:01.156883Z.
 -- View e paginacao conferidas em 2026-12-01T13:49:06.073467Z.
 -- Operacoes aplicadas e conferidas em 2026-12-01T13:20:10.241974Z (Supabase PostgreSQL 17.12).
@@ -42,12 +43,12 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION integrations.list_secrets(p_after uuid,p_name_set boolean,p_name text,p_status_set boolean,p_status text)
+CREATE FUNCTION integrations.list_secrets(p_after uuid,p_name_set boolean,p_name text,p_status_set boolean,p_status text,p_integration_set boolean DEFAULT false,p_integration uuid DEFAULT NULL)
 RETURNS TABLE(id uuid,name text,status text,updated_at timestamptz,integration_id uuid,integration_name text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 BEGIN
   PERFORM integrations.require_secret_admin();
-  IF p_name_set IS NULL OR p_status_set IS NULL OR char_length(p_name) > 120 OR (p_status IS NOT NULL AND p_status NOT IN ('active','inactive')) THEN
+  IF p_name_set IS NULL OR p_status_set IS NULL OR p_integration_set IS NULL OR char_length(p_name) > 120 OR (p_status IS NOT NULL AND p_status NOT IN ('active','inactive')) THEN
     RAISE EXCEPTION 'Filtro invalido.' USING ERRCODE = '22023';
   END IF;
   RETURN QUERY
@@ -55,6 +56,7 @@ BEGIN
   WHERE (p_after IS NULL OR s.id > p_after)
     AND (NOT p_name_set OR s.name IS NOT DISTINCT FROM p_name)
     AND (NOT p_status_set OR s.status IS NOT DISTINCT FROM p_status)
+    AND (NOT p_integration_set OR s.integration_id IS NOT DISTINCT FROM p_integration)
   ORDER BY s.id
   LIMIT 100;
 END;
@@ -65,10 +67,15 @@ RETURNS TABLE(value text,label text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 BEGIN
   PERFORM integrations.require_secret_admin();
-  IF p_field IS NULL OR p_field NOT IN ('name','status') OR p_search IS NULL OR char_length(p_search) > 120 OR p_offset IS NULL OR p_offset < 0 OR p_offset > 2147483597 THEN
+  IF p_field IS NULL OR p_field NOT IN ('integration','name','status') OR p_search IS NULL OR char_length(p_search) > 120 OR p_offset IS NULL OR p_offset < 0 OR p_offset > 2147483597 THEN
     RAISE EXCEPTION 'Filtro invalido.' USING ERRCODE = '22023';
   END IF;
-  IF p_field = 'name' THEN
+  IF p_field = 'integration' THEN
+    RETURN QUERY SELECT DISTINCT s.integration_id::text COLLATE "C",s.integration_name COLLATE "C"
+    FROM integrations.secrets_overview AS s
+    WHERE s.integration_id IS NOT NULL AND strpos(lower(s.integration_name),lower(p_search)) > 0
+    ORDER BY 2,1 LIMIT 50 OFFSET p_offset;
+  ELSIF p_field = 'name' THEN
     RETURN QUERY SELECT DISTINCT s.name COLLATE "C",s.name COLLATE "C"
     FROM integrations.secrets_overview AS s
     WHERE s.name IS NOT NULL AND strpos(lower(s.name),lower(p_search)) > 0

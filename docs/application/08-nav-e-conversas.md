@@ -121,3 +121,6 @@ A interface deve diferenciar pedido recebido, execução, conclusão e erro. Uma
 O nome Nav e seu papel estão definidos como direção de produto. Os agentes especializados, os adaptadores de IA, o serviço de coordenação e a persistência dos chats ainda serão implementados. A implementação inicial altera somente a interface e seu estado de sessão; não cria tabelas nem conecta provedores.
 
 Revisão visual posterior em 01/12/2026: o [componente comum da aplicação](10-componentes-visuais-e-acesso.md) mantém o mesmo fundo de Configurações e da barra. O cubo do Nav volta a ficar perceptível: blur de 12 px e opacidade de 70% nos escuros, 24% no Light; camada preta restrita à região do cubo, com bordas suaves. Esses valores substituem os 18 px, 10%/4,5% e o véu sobre toda a página descritos anteriormente. Texto em cinzas neutros/acentos próprios, sem mensagens verdes.
+
+
+Revisão da densidade: a escala central de `design-system/density.css` usa saudação 15 px, identificação/subtítulos 12 px e mensagens/compositor 10 px quando a janela tem até 1366 px de largura ou 768 px de altura. Redimensionar preserva o rascunho da conversa; cores/blur e comportamento do cubo continuam por tema. [Contrato compartilhado](10-componentes-visuais-e-acesso.md).

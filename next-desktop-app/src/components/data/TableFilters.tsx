@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import { Button, IconButton } from '../../design-system/primitives';
 import { FILTER_BATCH_SIZE } from '../../../shared/pagination';
 import { SearchableSelect, type OptionPage, type SelectedOption } from './SearchableSelect';
+import { usePresence } from '../usePresence';
 import './data.css';
 
 export type FilterValues=Record<string,SelectedOption|undefined>;
@@ -11,6 +12,7 @@ export interface FilterDefinition {
 }
 export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:FilterDefinition[];onApply(values:FilterValues):void;onClear():void;disabled?:boolean}) {
   const [open,setOpen]=useState(false);
+  const present=usePresence(open);
   const [draft,setDraft]=useState<FilterValues>({});
   const root=useRef<HTMLDivElement>(null), trigger=useRef<HTMLButtonElement>(null);
   const id=useId();
@@ -20,7 +22,7 @@ export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:F
     const place=(event?:Event)=>{
       if(event?.type==='scroll' && (root.current?.contains(event.target as Node) || (event.target as Element)?.closest?.('[data-search-options]'))) return;
       const anchor=trigger.current?.getBoundingClientRect();if(!anchor)return;
-      const width=Math.min(300,innerWidth-28);
+      const width=Math.min(parseFloat(getComputedStyle(root.current!).getPropertyValue('--filter-width'))||300,innerWidth-28);
       const bar=document.querySelector('.window-bar')?.getBoundingClientRect().bottom ?? 0;
       const top=Math.max(bar+8,Math.min(anchor.bottom+8,innerHeight-340));
       setPosition({top,left:Math.max(12,Math.min(anchor.right+42-width,innerWidth-width-12)),width,maxHeight:innerHeight-top-12});
@@ -45,10 +47,10 @@ export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:F
   }
   return <div className="table-filters" ref={root}>
     <IconButton ref={trigger} className="filter-trigger" label={active?`Filtros (${active} ativos)`:'Filtros'} title="Filtros" icon="filter" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={toggle} badge={active>0?<span className="filter-count">{active}</span>:undefined} />
-    {open&&<div id={id} className="filters-popover" style={position} role="group" aria-label="Filtros da tabela" onBlur={event=>{const next=event.relatedTarget as Element|null;if(next&&!root.current?.contains(next)&&!next.closest('[data-search-options]'))setOpen(false);}}>
-      <div className="filters-heading"><strong>Filtros</strong><IconButton size="xs" label="Fechar filtros" icon="close" onClick={()=>{setOpen(false);trigger.current?.focus();}} /></div>
-      {filters.map(filter=><SearchableSelect key={filter.key} label={filter.label} selected={draft[filter.key]} loadOptions={filter.loadOptions} onChange={value=>setDraft(current=>({...current,[filter.key]:value}))} />)}
-      <div className="filters-footer"><Button variant="text" disabled={!canClear} onClick={()=>{setDraft({});if(active)onClear();}}>Limpar filtros</Button><Button disabled={!changed} onClick={()=>{if(!changed)return;onApply(draft);setOpen(false);trigger.current?.focus();}}>Aplicar</Button></div>
+    {present&&<div id={id} data-state={open?'open':'closed'} inert={!open} className="filters-popover fixed overflow-auto" style={position} role="group" aria-label="Filtros da tabela" onBlur={event=>{const next=event.relatedTarget as Element|null;if(next&&!root.current?.contains(next)&&!next.closest('[data-search-options]'))setOpen(false);}}>
+      <div className="filters-heading flex items-center justify-between"><strong>Filtros</strong><IconButton size="xs" label="Fechar filtros" icon="close" onClick={()=>{setOpen(false);trigger.current?.focus();}} /></div>
+      {filters.map(filter=><SearchableSelect disabled={!open} key={filter.key} label={filter.label} selected={draft[filter.key]} loadOptions={filter.loadOptions} onChange={value=>setDraft(current=>({...current,[filter.key]:value}))} />)}
+      <div className="filters-footer flex justify-between gap-3"><Button variant="text" disabled={!canClear} onClick={()=>{setDraft({});if(active)onClear();}}>Limpar filtros</Button><Button disabled={!changed} onClick={()=>{if(!changed)return;onApply(draft);setOpen(false);trigger.current?.focus();}}>Aplicar</Button></div>
     </div>}
   </div>;
 }

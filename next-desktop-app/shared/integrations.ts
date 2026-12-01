@@ -5,11 +5,11 @@ export type SecretStatus = 'active' | 'inactive';
 export interface SecretSummary { id: string; name: string; status: SecretStatus; updated_at: string; integration?: {id:string;name:string} }
 export type IntegrationFailure = 'denied' | 'validation' | 'not_found' | 'unavailable' | 'failed';
 export type IntegrationResult<T> = { ok: true; data: T } | { ok: false; code: IntegrationFailure };
-export interface SecretFilters { name?: string | null; status?: string | null }
+export interface SecretFilters { integration?: string | null; name?: string | null; status?: string | null }
 export interface SecretListInput { after?: string | null; filters?: SecretFilters }
 export interface SecretPage { rows: SecretSummary[]; nextCursor: string | null }
 export interface FilterOption { value: string; label: string }
-export interface FilterOptionsInput { field: 'name' | 'status'; search?: string; offset?: number }
+export interface FilterOptionsInput { field: 'integration' | 'name' | 'status'; search?: string; offset?: number }
 export interface FilterOptionsPage { options: FilterOption[]; nextOffset: number | null }
 export const MAX_SECRET_BATCH=100;
 export interface SecretBatchInput { name:string; secrets:{name:string;value:string}[] }
@@ -42,9 +42,10 @@ export function integrationRequest(action: IntegrationAction, value: unknown): {
     if (!input || typeof input !== 'object') return null;
     const { after, filters = {} } = input as SecretListInput;
     if ((after != null && !uuid(after)) || !filters || typeof filters !== 'object') return null;
+    if(filters.integration!==undefined&&filters.integration!==null&&!uuid(filters.integration))return null;
     if (filters.name !== undefined && filters.name !== null && (typeof filters.name !== 'string' || filters.name.length > 120)) return null;
     if (filters.status !== undefined && filters.status !== null && !['active','inactive'].includes(filters.status)) return null;
-    return { rpc:'list_secrets',args:{p_after:after ?? null,p_name_set:filters.name !== undefined,p_name:filters.name ?? null,p_status_set:filters.status !== undefined,p_status:filters.status ?? null} };
+    return { rpc:'list_secrets',args:{p_after:after ?? null,p_name_set:filters.name !== undefined,p_name:filters.name ?? null,p_status_set:filters.status !== undefined,p_status:filters.status ?? null,p_integration_set:filters.integration!==undefined,p_integration:filters.integration??null} };
   }
   if (!value || typeof value !== 'object') return null;
   const input = value as Record<string, unknown>;
@@ -59,7 +60,7 @@ export function integrationRequest(action: IntegrationAction, value: unknown): {
     return {rpc:'create_secret_batch',args:{p_name:input.name.trim(),p_secrets:secrets}};
   }
   if (action === 'options') {
-    if (!['name','status'].includes(String(input.field)) || (input.search !== undefined && (typeof input.search !== 'string' || input.search.length > 120)) || (input.offset !== undefined && (!Number.isSafeInteger(input.offset) || Number(input.offset)<0 || Number(input.offset)>2147483597))) return null;
+    if (!['integration','name','status'].includes(String(input.field)) || (input.search !== undefined && (typeof input.search !== 'string' || input.search.length > 120)) || (input.offset !== undefined && (!Number.isSafeInteger(input.offset) || Number(input.offset)<0 || Number(input.offset)>2147483597))) return null;
     return {rpc:'secret_filter_options',args:{p_field:input.field,p_search:input.search ?? '',p_offset:input.offset ?? 0}};
   }
   if (action !== 'create' && !uuid(input.id)) return null;

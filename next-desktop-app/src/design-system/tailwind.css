@@ -1,0 +1,55 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+/* Preserve Next's existing reset while adopting the framework. */
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "../";
+
+/* The app owns colors, typography and density; utilities follow the active theme. */
+@theme inline {
+  --spacing: 4px;
+  --color-*: initial;
+  --text-*: initial;
+  --color-canvas: var(--color-background);
+  --color-raised: var(--color-background-raised);
+  --color-ink: var(--color-text);
+  --color-ink-secondary: var(--color-text-secondary);
+  --color-ink-muted: var(--color-text-muted);
+  --color-outline: var(--color-border);
+  --color-field: var(--color-input);
+  --color-field-hover: var(--color-input-hover);
+  --color-interaction: var(--color-hover);
+  --color-action: var(--color-primary-start);
+  --color-action-hover: var(--color-primary-hover);
+  --color-on-action: var(--color-primary-text);
+  --color-accent-ui: var(--color-accent);
+  --color-focus-ui: var(--color-focus);
+  --color-error: var(--color-danger);
+  --color-destructive: var(--color-close);
+  --color-on-destructive: var(--color-close-text);
+  --color-blue-action: var(--color-action-blue);
+  --color-on-blue-action: var(--color-close-text);
+  --color-status-active: var(--color-chip-active);
+  --color-status-active-surface: var(--color-chip-active-bg);
+  --color-status-inactive: var(--color-chip-inactive);
+  --color-status-inactive-surface: var(--color-chip-inactive-bg);
+  --font-ui: var(--font-sans);
+  --text-title: var(--font-title);
+  --text-subtitle: var(--font-subtitle);
+  --text-body: var(--font-body);
+  --text-detail: var(--font-small);
+  --text-caption: var(--font-caption);
+  --text-control: var(--font-control);
+  --text-surface-title: var(--font-surface-title);
+  --radius-pill: var(--radius-full);
+  --radius-control-ui: var(--radius-control);
+  --radius-field-ui: var(--radius-action);
+  --spacing-control: var(--control-height);
+  --spacing-field: var(--form-input-height);
+}
+
+/* Use this variant only for structural differences; font roles already adapt. */
+@custom-variant compact {
+  @media (max-width: 1366px), (max-height: 768px) {
+    @slot;
+  }
+}

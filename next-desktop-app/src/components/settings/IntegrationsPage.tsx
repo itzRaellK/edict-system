@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { UserProfile } from '../../../shared/profile';
 import type { IntegrationFailure, SecretFilters, SecretSummary } from '../../../shared/integrations';
-import { Button, IconButton } from '../../design-system/primitives';
+import { Button, IconButton, FormInput } from '../../design-system/primitives';
 import { useExperience } from '../../feedback/ExperienceProvider';
 import { Modal } from '../Modal';
+import { StatusChip } from '../StatusChip';
 import { SecretBatchFields,newSecretBatch,filledSecrets,type DraftSecretBatch } from './SecretBatchFields';
-import { DataTable, type TableColumn } from '../data/DataTable';
+import { DataTable, TableRowActions, type TableColumn } from '../data/DataTable';
 import { TableFilters, type FilterDefinition } from '../data/TableFilters';
 import type { SelectedOption } from '../data/SearchableSelect';
 import { useInfiniteData } from '../data/useInfiniteData';
@@ -27,13 +28,20 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const loader=useCallback(async (after:string|null)=>{
     const selected:SecretFilters={};
+    if(filters.integration!==undefined)selected.integration=filters.integration.value;
     if(filters.name!==undefined) selected.name=filters.name.value;
     if(filters.status!==undefined) selected.status=filters.status.value;
     const result=await window.next?.integrations.list({after,filters:selected});
     if(!result?.ok) throw new Error(errors[result?.code ?? 'unavailable']);
     return result.data;
   },[filters]);
-  const data=useInfiniteData(loader,profile.isAdmin);
+  const data=useInfiniteData(loader,profile.isAdmin,row=>
+    (filters.integration===undefined||(row.integration?.id??null)===filters.integration.value)&&(filters.name===undefined||row.name===filters.name.value)&&(filters.status===undefined||row.status===filters.status.value));
+  const loadIntegrations=useCallback(async(search:string,offset:number)=>{
+    const result=await window.next?.integrations.options({field:'integration',search,offset});
+    if(!result?.ok)throw new Error(errors[result?.code??'unavailable']);
+    return result.data;
+  },[]);
   const loadNames=useCallback(async (search:string,offset:number)=>{
     const result=await window.next?.integrations.options({field:'name',search,offset});
     if(!result?.ok) throw new Error(errors[result?.code ?? 'unavailable']);
@@ -45,6 +53,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     return result.data;
   },[]);
   const definitions:FilterDefinition[]=[
+    {key:'integration',label:'Integração',selected:filters.integration,loadOptions:loadIntegrations},
     {key:'name',label:'Nome',selected:filters.name,loadOptions:loadNames},
     {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses},
   ];
@@ -64,7 +73,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
       const bridge=window.next?.integrations;
       const result=editor.mode==='edit'?await bridge?.update({id:editor.id,name:editor.name,...(editor.value?{value:editor.value}:{})}):await bridge?.createBatch({name:editor.batch.integrationName,secrets:entries.map(({name,value})=>({name,value}))});
       if(!alive.current) return;
-      if(result?.ok) {setEditor(null);setNotice(editor.mode==='create'&&entries.length>1?'Secrets salvas.':'Secret salva.');play('success');await data.reload();}
+      if(result?.ok) {data.upsert('secrets' in result.data?result.data.secrets:[result.data]);setEditor(null);setNotice(editor.mode==='create'&&entries.length>1?'Secrets salvas.':'Secret salva.');play('success');}
       else fail(result?.code ?? 'unavailable');
     } catch {if(alive.current) fail('unavailable');}
     finally {if(alive.current) setBusy(false);}
@@ -74,7 +83,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     try {
       const result=await window.next?.integrations.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
       if(!alive.current) return;
-      if(result?.ok) {setNotice(result.data.status==='active'?'Secret ativada.':'Secret inativada.');play('success');await data.reload();}
+      if(result?.ok) {data.upsert([result.data]);setNotice(result.data.status==='active'?'Secret ativada.':'Secret inativada.');play('success');}
       else fail(result?.code ?? 'unavailable');
     } catch {if(alive.current) fail('unavailable');}
     finally {if(alive.current) setBusy(false);}
@@ -85,7 +94,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
       const result=await window.next?.integrations.remove({id:deleting.id});
       if(!alive.current) return;
       setDeleting(null);
-      if(result?.ok) {setNotice('Secret excluída.');play('success');await data.reload();}
+      if(result?.ok) {data.remove(deleting.id);setNotice('Secret excluída.');play('success');}
       else fail(result?.code ?? 'unavailable');
     } catch {if(alive.current) {setDeleting(null);fail('unavailable');}}
     finally {if(alive.current) setBusy(false);}
@@ -93,26 +102,26 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
   const columns:TableColumn<SecretSummary>[]=[
     {key:'integration',title:'Integração',className:'data-name-column',render:row=>row.integration?.name ?? '—'},
     {key:'name',title:'Nome',className:'data-name-column',render:row=>row.name},
-    {key:'status',title:'Status',className:'data-status-column',render:row=><span>{row.status==='active'?'Ativa':'Inativa'}</span>},
+    {key:'status',title:'Status',className:'data-status-column',render:row=><StatusChip status={row.status} activeLabel="Ativa" inactiveLabel="Inativa" />},
     {key:'updated_at',title:'Atualizada em',className:'data-date-column',render:row=>new Date(row.updated_at).toLocaleString('pt-BR')},
-    {key:'actions',title:'Ações',className:'data-actions-column',render:row=><div className="secret-row-actions">
-      <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" disabled={busy} onClick={()=>{setEditor({mode:'edit',id:row.id,name:row.name,value:'',integrationName:row.integration?.name});setError('');setNotice('');}} />
-      <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} disabled={busy} onClick={()=>void changeStatus(row)} />
-      <IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" className="secret-delete" disabled={busy} onClick={()=>setDeleting(row)} />
-    </div>},
+    {key:'actions',title:'Ações',className:'data-actions-column',render:row=><TableRowActions>
+      <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({mode:'edit',id:row.id,name:row.name,value:'',integrationName:row.integration?.name});setError('');setNotice('');}} />
+      <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void changeStatus(row)} />
+      <IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(row)} />
+    </TableRowActions>},
   ];
   return <>
     <div className="settings-heading"><div><h2>Integrações</h2><p>Organize as chaves e os tokens dos seus serviços.</p></div></div>
     {!profile.isAdmin?<p className="settings-access" role="status">Seu papel não permite administrar integrações.</p>:<>
-      {error && !editor && <p className="settings-error" role="alert">{error}</p>}
-      {notice && <p className="settings-notice" role="status">{notice}</p>}
-      <Modal open={!!editor} size={editing?'compact':'default'} className={editing?'':'secret-batch-modal'} title={editing?'Editar secret':'Novas secrets'} busy={busy} onClose={()=>setEditor(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':editing?'Salvar secret':'Salvar secrets'}</Button></>}>
+      {error && !editor && <p className="settings-error settings-feedback" role="alert">{error}</p>}
+      {notice && <p className="settings-notice settings-feedback" role="status">{notice}</p>}
+      <Modal open={!!editor} size={editing?'short':'default'} className={editing?'':'secret-batch-modal'} title="Secrets" busy={busy} onClose={()=>setEditor(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
       {editor&&<form id={formId} className="modal-form" onSubmit={save} aria-label={editing?'Editar secret':'Nova secret'}>
         {editor.mode==='create'?<SecretBatchFields draft={editor.batch} busy={busy} onChange={batch=>setEditor({mode:'create',batch})} />:<>
-          {editor.integrationName&&<p>Integração: {editor.integrationName}</p>}
-          <label>Nome<input data-modal-autofocus="" aria-label="Nome da secret" value={editor.name} maxLength={120} required disabled={busy} autoComplete="off" onChange={event=>setEditor({...editor,name:event.target.value})} /></label>
-          <label>Novo valor (opcional)<input aria-label="Valor da secret" type="password" value={editor.value} maxLength={65536} disabled={busy} autoComplete="new-password" spellCheck={false} onChange={event=>setEditor({...editor,value:event.target.value})} /></label>
-          <p>Deixe o valor vazio para manter o que já está salvo.</p>
+          {editor.integrationName&&<p>{editor.integrationName}</p>}
+          <FormInput label="Nome da secret" data-modal-autofocus="" value={editor.name} maxLength={120} required disabled={busy} autoComplete="off" onChange={event=>setEditor({...editor,name:event.target.value})} />
+          <FormInput label="Novo valor (opcional)" aria-label="Valor da secret" type="password" value={editor.value} maxLength={65536} disabled={busy} autoComplete="new-password" spellCheck={false} onChange={event=>setEditor({...editor,value:event.target.value})} />
+          <p>Vazio mantém a chave atual.</p>
         </>}
         {error&&<p className="settings-error" role="alert">{error}</p>}
       </form>}

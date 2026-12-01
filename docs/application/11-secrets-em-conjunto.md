@@ -49,3 +49,6 @@ Checkpoint anterior ao refinamento do modal: `fe746cf`, commitado localmente ant
 Validação do modal fixo: build e seis cenários afetados de interface passaram. Foram conferidos os fluxos de criação/edição/status/exclusão, ajuda/modal global, superfície nos três temas, lista Backblaze, edição/remoção/duplicidade/cancelamento de rascunhos e estabilidade geométrica com seis itens. Bounding boxes do diálogo e footer permaneceram iguais após cada inclusão. Telas de 1360×760 até 320×640 verificadas, sem rolagem horizontal da página. Nenhuma RPC de criação foi chamada antes de Salvar secrets.
 
 Prévias atualizadas: `backblaze-drafts-fixed-light.png`, `backblaze-drafts-fixed-compact.png`, `secrets-six-drafts-fixed.png` e `secrets-drafts-*.png`, em `next-desktop-app/.cache/screenshots/`. Esses arquivos usam dados fictícios de teste.
+
+
+Revisão visual após o checkpoint local `fe859f0`: título Secrets, ação final Salvar e campos com placeholders visuais, sem captions externos ou subtítulo de criação. A lista vazia não recebe instrução redundante. Os hints são apenas visuais; o payload continua recebendo somente dados digitados. [Componente e acessibilidade](10-componentes-visuais-e-acesso.md).

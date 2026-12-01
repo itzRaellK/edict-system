@@ -151,7 +151,7 @@ export function App() {
         <section className="brand-panel" aria-labelledby="brand-title">
           <div className="cube-scene"><NeuralField state={neuralState} /></div>
           <div className="brand-copy">
-            <h2 id="brand-title">O próximo nível<br />da advocacia brasileira.</h2>
+            <h2 id="brand-title">O próximo nível da advocacia brasileira.</h2>
           </div>
         </section>
         <section ref={card} className={`access-card ${invalid ? 'has-error' : ''} ${busy ? 'is-busy' : ''}`} aria-label="Acesso ao Next">
@@ -166,7 +166,7 @@ export function App() {
                   if(!checked){void window.next?.auth.forget().then(()=>setSavedEmail('')).catch(()=>{setRemember(true);setError('Não foi possível remover o acesso memorizado. Tente novamente.');});}
                 }} />Memorizar usuário e senha</label>
                 {error && <div className="form-message" role="alert">{error}</div>}
-                <Button className="sign-in-button" type="submit" disabled={busy}>{busy ? <><span className="spinner" /> Entrando…</> : <>Entrar <Icon name="arrow" /></>}</Button>
+                <Button className="sign-in-button relative text-center" type="submit" disabled={busy}>{busy ? <><span className="spinner" /> Entrando…</> : <><span>Entrar</span><Icon name="arrow" className="pointer-events-none absolute right-4" /></>}</Button>
               </form>
               <div className="access-help"><Button variant="text" onClick={() => { play('tap'); setHelpOpen(true); }}>Solicitar redefinição de senha <Icon name="arrow" /></Button></div>
             </div>}

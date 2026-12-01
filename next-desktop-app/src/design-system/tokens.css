@@ -1,10 +1,5 @@
 :root {
   --font-sans: 'Segoe UI', system-ui, sans-serif;
-  --font-xs: 11px;
-  --font-sm: 13px;
-  --font-md: 14px;
-  --font-lg: 24px;
-  --font-page-title: clamp(18px, min(1.5vw, 3vh), 22px);
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -29,9 +24,7 @@
   --radius-window: 12px;
   --titlebar-height: 46px;
   --sidebar-width: 44px;
-  --control-height: clamp(44px, 6.2vh, 52px);
   --card-width: clamp(340px, 28vw, 410px);
-  --field-gap: clamp(16px, 2.8vh, 24px);
   --cube-node: #b5b8b6;
   --cube-glass-blur: 4px;
   --nav-cube-blur: 12px;
@@ -178,4 +171,18 @@
   --neural-secondary: #754c64;
   --neural-spark: #b25f25;
   --color-neural-halo: #d7b798;
+}
+
+:root {
+  --color-action-blue: #2563eb;
+  --color-chip-active: #86d9a7;
+  --color-chip-active-bg: rgb(40 170 96 / 15%);
+  --color-chip-inactive: #bcc1cb;
+  --color-chip-inactive-bg: rgb(170 181 197 / 12%);
+}
+:root[data-theme='light'] {
+  --color-chip-active: #166534;
+  --color-chip-active-bg: rgb(34 150 77 / 12%);
+  --color-chip-inactive: #4b5563;
+  --color-chip-inactive-bg: rgb(90 104 123 / 12%);
 }

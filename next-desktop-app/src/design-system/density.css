@@ -1,0 +1,103 @@
+/* Shared typography and density. Components consume roles instead of local px. */
+:root {
+  --font-title: 18px;
+  --font-subtitle: 15px;
+  --font-body: 13px;
+  --font-small: 12px;
+  --font-caption: 11px;
+  --font-counter: 9px;
+  --font-control: 14px;
+  --font-window-brand: 16px;
+  --font-surface-title: var(--font-title);
+  --font-login-title: clamp(28px, 2.25vw, 38px);
+  --font-brand-display: clamp(26px, 2.5vw, 44px);
+  --font-xs: var(--font-caption);
+  --font-sm: var(--font-body);
+  --font-md: var(--font-control);
+  --font-lg: 24px;
+  --font-page-title: clamp(18px, min(1.5vw, 3vh), 22px);
+  --control-height: clamp(44px, 6.2vh, 52px);
+  --field-gap: clamp(16px, 2.8vh, 24px);
+  --form-input-height: 38px;
+  --modal-short-height: 320px;
+  --button-small-height: 34px;
+  --button-text-height: 36px;
+  --button-padding-y: 10px;
+  --page-padding-y: 24px;
+  --section-margin-top: 22px;
+  --section-margin-bottom: 24px;
+  --component-gap: 14px;
+  --modal-padding-x: 16px;
+  --modal-body-padding-y: 18px;
+  --modal-bar-padding-y: 10px;
+  --table-margin-top: 18px;
+  --table-toolbar-gap: 12px;
+  --table-cell-padding-y: 12px;
+  --table-cell-padding-x: 14px;
+  --table-chrome-height: 270px;
+  --filter-padding: 16px;
+  --filter-width: 300px;
+  --filter-option-height: 32px;
+  --filter-option-padding-y: 8px;
+  --action-glyph-size: 17px;
+  --action-glyph-small-size: 14px;
+}
+
+/* Either constrained dimension enables the same compact scale in every theme. */
+@media (max-width: 1366px), (max-height: 768px) {
+  :root {
+    --font-title: 15px;
+    --font-subtitle: 12px;
+    --font-body: 10px;
+    --font-small: var(--font-body);
+    --font-caption: var(--font-body);
+    --font-counter: var(--font-body);
+    --font-control: var(--font-body);
+    --font-window-brand: var(--font-subtitle);
+    --font-surface-title: var(--font-title);
+    --font-login-title: var(--font-title);
+    --font-brand-display: var(--font-title);
+    --font-lg: var(--font-title);
+    --font-page-title: var(--font-title);
+    --titlebar-height: 40px;
+    --sidebar-width: 40px;
+    --action-size-xs: 24px;
+    --action-size-sm: 28px;
+    --action-size-md: 32px;
+    --control-height: 36px;
+    --field-gap: 12px;
+    --card-width: 340px;
+    --form-input-height: 32px;
+    --modal-short-height: 256px;
+    --button-small-height: 28px;
+    --button-text-height: 28px;
+    --button-padding-y: 7px;
+    --page-padding-y: 16px;
+    --section-margin-top: 16px;
+    --section-margin-bottom: 18px;
+    --component-gap: 10px;
+    --modal-padding-x: 12px;
+    --modal-body-padding-y: 14px;
+    --modal-bar-padding-y: 8px;
+    --table-margin-top: 12px;
+    --table-toolbar-gap: 8px;
+    --table-cell-padding-y: 8px;
+    --table-cell-padding-x: 10px;
+    --table-chrome-height: 230px;
+    --filter-padding: 12px;
+    --filter-width: 280px;
+    --filter-option-height: 28px;
+    --filter-option-padding-y: 6px;
+    --action-glyph-size: 15px;
+    --action-glyph-small-size: 12px;
+  }
+}
+
+@media (max-height: 540px) {
+  :root { --card-width: 310px; }
+}
+
+/* Target geometry stays usable on touch devices while typography follows density. */
+@media (pointer: coarse) {
+  :root { --control-height: 44px; --form-input-height: 40px; --sidebar-width: 48px; --titlebar-height: 44px; --button-text-height: 40px; }
+}

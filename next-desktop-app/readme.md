@@ -196,3 +196,47 @@ Após o checkpoint local `fe746cf`, o modal usa dimensões fixas por variante: 4
 `SecretBatchFields` mantém um único formulário e uma lista compacta de rascunhos, mostrando apenas nomes e ações de editar/remover. Adicionar à lista não chama RPC; limpa o formulário para outro item. Editar mantém o valor digitado apenas no estado da sessão. Salvar inclui toda a lista e um preenchimento ativo completo, ignorando o campo novo vazio. Dados parciais/repetidos são recusados; Cancelar/Escape descarta tudo. Não houve mudança de contrato da ponte, SQL ou banco nesta revisão.
 
 Validação do refinamento: build e seis cenários afetados de interface passaram. Diálogo e footer mantiveram dimensões/posição com seis rascunhos; lista com rolagem interna, edição/remoção local, cancelamento e criação atômica preservados. Telas de 1360×760 até 320×640 verificadas. Prévias em `.cache/screenshots/*drafts*.png`.
+
+
+## Experiência de campos no modal Secrets
+
+Após o checkpoint local `fe859f0`, o modal usa título Secrets e ação final Salvar. Os captions externos e o subtítulo de preenchimento foram removidos. `FormInput` centraliza rótulo HTML acessível e placeholder visual discreto: o input inicia vazio, a indicação some ao digitar e não é enviada na gravação. O componente mantém os atributos e refs nativos. A lista vazia fica sem instrução redundante, e o tamanho fixo continua igual.
+
+A experiência foi aplicada inicialmente à criação/edição de secrets. Prévias em `.cache/screenshots/modal-placeholders-*.png` e `backblaze-placeholders-light.png`, com dados fictícios.
+
+Verificação do experimento: build e seis cenários afetados de interface validados. O teste de rolagem usa doze itens porque a redução de títulos liberou espaço para seis sem rolar. Diálogo e footer mantiveram posição/dimensões; placeholders foram conferidos como indicação visual, com value vazio antes da digitação e payload apenas com dados informados.
+
+
+## Atualização local de linhas e sinalização
+
+`DataTable` centraliza alinhamento (primeira coluna à esquerda; demais ao centro) e animações de entrada/deslocamento; `TableRowActions` organiza ações e `IconButton` fornece os hovers azul/branco e vermelho/branco. `StatusChip` usa verde para ativo e cinza para inativo. O azul principal do Light permanece igual.
+
+`useInfiniteData.upsert/remove` reconcilia as respostas das mutações com as linhas existentes, mantém cursor/rolagem e os filtros, deduplica as próximas páginas e sobrepõe mudanças locais às respostas em andamento. Não há reload após cada CRUD. Novas linhas entram no início, com movimento discreto e respeito a movimento reduzido; feedback não desloca o conteúdo da página.
+
+Filtros agora oferecem Integração, Nome e Status com rótulos discretos no campo. Integração consulta por UUID e Vazio significa associação NULL; há defaults nas novas condições da RPC para aceitar clientes anteriores. A ampliação foi aplicada e conferida no Supabase, sem mudar tabelas, credenciais ou permissões. Modais e popovers mantêm presença por 180 ms na saída; diálogo conserva conteúdo e tamanho fixo, bloqueia interação e devolve foco ao fechar.
+
+A [escala de fontes atual](../docs/application/10-componentes-visuais-e-acesso.md) documenta os tamanhos encontrados no CSS, incluindo variações compactas e de toque. As regras dos componentes ficam em [tabelas e filtros](../docs/application/09-tabelas-e-filtros.md).
+
+Validação desta revisão: build e 26 testes de núcleo passaram; oito cenários direcionados de interface confirmaram paginação 100/50, três temas/telas compactas, Backblaze, identidade das linhas, ausência de reload no CRUD, filtros ativos, criação concorrente, deduplicação, entrada/saída e foco dos overlays, movimento reduzido e filtro de integração/NULL. SQLs correspondem às funções aplicadas; permissões administrativas, duas tabelas, uma view, dez funções e RLS preservados. Prévias reais com dados fictícios: `.cache/screenshots/table-local-chips-light.png` e `filters-integration-minimal.png`.
+
+
+## Densidade e tipografia centralizadas
+
+A interface usa Tailwind CSS 4, integrado ao Vite e aos tokens da aplicação. `src/design-system/density.css` define os papéis tipográficos e as medidas comuns; componentes usam esses tokens, junto às cores e raios de `tokens.css`. Em viewport até 1366 px de largura ou 768 px de altura, a escala é 15 px para títulos, 12 px para subtítulos e 10 px para os demais textos, incluindo login, Nav, configurações, tabelas, filtros e formulários.
+
+A mesma condição compacta alturas, margens, linhas e ações. A escala normal volta ao aumentar ambas as dimensões, preservando rascunhos e seleções. Não há zoom forçado ou regras diferentes por tema. Opções calculam geometria pelos tokens (28 px e seis linhas no compacto); o modal continua com tamanho fixo. [Contrato visual atualizado](../docs/application/10-componentes-visuais-e-acesso.md).
+
+Validação da densidade: build e seis cenários direcionados de interface passaram, incluindo login em oito resoluções, redimensionamento por largura/altura, retorno à escala normal, três temas, preservação de rascunhos/formulários, modais fixos com doze itens, opções sobrepostas com seis linhas, zoom de 200% e controles da janela. Prévias reais em `.cache/screenshots/*density*.png`.
+
+
+## Tailwind e login
+
+Tailwind CSS e @tailwindcss/vite 4.3.5 estão fixados no manifesto e lockfile. O Vite compila as classes localmente. `design-system/tailwind.css` mapeia as cores/fontes existentes com @theme inline e limita a detecção de classes a src; o reset anterior continua e CSS específico fica na camada components. Espaçamento base de 4 px preserva as medidas ao usar raiz compacta de 10 px.
+
+A composição já é usada por Button, IconButton, FormInput, ApplicationShell, tabela/ações, Modal, filtros e chips de status. Variantes reaproveitam @apply/@reference, os três temas e a escala 15/12/10. O cubo e as animações continuam nos estilos próprios. Novos componentes devem seguir os aliases semânticos, sem repetir cores ou tamanhos de fonte nas páginas.
+
+A frase do login não contém quebra forçada: ocupa uma linha em 1360×760 e adapta naturalmente em outras dimensões. O rótulo Entrar fica centralizado independentemente da seta à direita. [Contrato e fontes oficiais](../docs/application/10-componentes-visuais-e-acesso.md).
+
+Validação do Tailwind: build, 26 testes de núcleo e sete cenários direcionados de interface passaram. Conferidos temas, frase em uma linha em 1360×760, centro geométrico do rótulo Entrar, largura compacta de 340 px, resoluções de 1920×1080 a 320×640, zoom de 200%, modais/filtros animados, rascunhos Backblaze e atualização local das linhas. As três verificações de login/densidade passaram novamente após centralizar a largura do formulário. Prévias reais em `.cache/screenshots/login-tailwind-*-1360x760.png`.
+
+Edição de secrets usa a variante global Modal short: altura fixa 320 px na escala normal e 256 px na compacta, largura 440 px limitada à viewport. Apenas a edição usa essa variante; cadastro preserva a lista e suas dimensões. O campo vazio continua preservando a chave no Vault.
