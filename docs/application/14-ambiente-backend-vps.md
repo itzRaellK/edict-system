@@ -128,8 +128,18 @@ Inventário users: onze tabelas, treze views, 26 funções e 31 triggers. Valida
 
 ## Saudação da Nav — publicada em 02/12/2026
 
-Release ativa: `20261202-nav-chat-93a942ccfb76`, imagem `next-backend:20261202-nav-chat-93a942ccfb76` também marcada local. Publicação aprovada explicitamente junto do checkpoint. API/worker recriados com --no-deps, preservando configuração privada modo 600 e sem DDL. current aponta para essa release.
+Release da revisão de saudação: `20261202-nav-chat-93a942ccfb76`, imagem `next-backend:20261202-nav-chat-93a942ccfb76` também marcada local. Publicação aprovada explicitamente junto do checkpoint. API/worker recriados com --no-deps, preservando configuração privada modo 600 e sem DDL. current aponta para essa release.
 
 Verificados health/live, conectividade do banco/fila, presença da nova persona no worker e recusa de acesso sem sessão. Comparação antes/depois confirmou Redis e os 19 containers alheios com IDs/imagens/estado/início/reinícios/portas idênticos; redes, volumes e imagens dos demais projetos também idênticos. DNS/domínio/proxy não foram alterados. Publicação tem restauração automática da imagem/symlink anterior em falha; não foi necessária.
 
 O desktop possui mensagens do usuário à direita e Nav à esquerda, indicador de espera alinhado, cubo atenuado e metadados de fontes sem linha técnica visível. Build, quatro cenários Electron, 39 testes de backend e saudação real com identidade fictícia passaram antes de publicar. Nenhuma conversa de diagnóstico foi persistida.
+
+## Organização de grupos e tom da Nav — publicada em 02/12/2026
+
+Release ativa: `20261202-nav-updates-5eb8b703999e`, imagem `next-backend:20261202-nav-updates-5eb8b703999e` também marcada local. Checkpoint 1f15073 criado e enviado à main antes de publicar, conforme solicitado. Fonte da imagem comparada por hash com o backend do checkpoint. current aponta para esta release; somente API/worker do Next foram recriados com --no-deps. Configuração privada preservada com modo 600; sem DDL, alteração de DNS/domínio/proxy ou publicação de credenciais.
+
+Verificados health/live, banco/fila, presença da persona revisada e método inactivateMany. O artefato publicado recebeu teste de rota com serviço de exclusão simulado e dois IDs fictícios (204); chamada sem sessão na API ativa foi recusada (401). Nenhum registro real foi excluído na publicação. Diagnóstico transacional anterior no Supabase conferiu atomicidade, propriedade, bloqueio de conversa em andamento, idempotência, metadados e audit, com rollback integral.
+
+Comparação de inventário antes/depois: Redis preservado; os 19 containers de outros projetos mantiveram IDs/imagens/estado/início/reinícios/portas. Redes, volumes e imagens alheias idênticos. Primeira tentativa falhou na codificação do script antes de executar alterações; serviços anteriores foram conferidos saudáveis e o envio foi repetido com UTF-8 explícito. Publicação final concluída sem necessidade de restauração.
+
+Desktop precisa ser reaberto para carregar a atualização do validador IPC que permite inactivate com lista de IDs. Pastas/vínculos continuam locais; excluir grupo também inativa suas conversas, em transação única. Conversas externas não são afetadas. Documentação funcional: [Nav e conversas](08-nav-e-conversas.md).

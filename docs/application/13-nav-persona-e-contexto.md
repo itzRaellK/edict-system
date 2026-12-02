@@ -78,10 +78,10 @@ A persona orienta cumprimentar pelo primeiro nome autenticado, com variação na
 
 39 testes locais aprovados e uma chamada real ao modelo com identidade inteiramente fictícia confirmaram saudação pelo primeiro nome sem inventar profissão. Nenhuma conversa ou dado pessoal real foi enviado/gravado nesse diagnóstico. Imagem `20261202-nav-chat-93a942ccfb76` publicada na VPS após aprovação explícita do usuário. Somente API/worker do Next foram recriados; banco, fila, nova persona e autenticação conferidos. Redis e os recursos dos 19 containers de outros projetos preservados. Nenhuma mudança de banco é necessária para esta revisão.
 
-## Conversa sem roteiro — revisão local de 02/12/2026
+## Conversa sem roteiro — publicada em 02/12/2026
 
 Persona revisada para acompanhar o conteúdo em vez de abrir todas as respostas com bordões: primeiro nome no cumprimento inicial, sem vocativo repetido. Remove instruções de entusiasmo automático e orienta evitar autodepreciação, promessas de uma resposta melhor, elogios à própria piada e pedidos de aprovação depois de responder. Crítica deve mudar a abordagem, sem concordância teatral. Humor não recebe emojis para indicar risada; tom informal não exige intimidade ou inventar profissão.
 
 Diagnósticos com histórico e identidade fictícios observaram respostas sem repetição de nome ou comentários sobre o próprio desempenho; um pedido simples de recado recebeu somente a frase pedida. Isso valida exemplos de forma, não garante qualidade de humor. Não há reescrita de mensagens antigas ou pós-processamento para simular texto do modelo.
 
-Estado: código local e imagem `20261202-nav-updates-5eb8b703999e` prontos, ainda não publicados. Mesma atualização inclui o endpoint transacional de exclusão das conversas de um grupo. A VPS continua na revisão de saudação anterior até aprovação da nova publicação.
+Estado: imagem `20261202-nav-updates-5eb8b703999e` publicada com aprovação explícita após o checkpoint 1f15073 e envio da main. Mesma atualização inclui o endpoint transacional de exclusão das conversas de um grupo. Banco/fila, persona, rota e autenticação conferidos; sem DDL ou alteração do histórico de mensagens.
