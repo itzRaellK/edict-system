@@ -26,6 +26,7 @@ export type NavAction =
   | { type: 'inactivate'; id: string; fallbackId: string }
   | { type: 'create-folder'; id: string; name: string }
   | { type: 'toggle-folder'; id: string }
+  | { type: 'delete-folder'; id: string; fallbackId:string }
   | { type: 'move'; id: string; folderId: string | null };
 
 const emptyConversation = (id: string): NavConversation => ({ id, title: 'Nova conversa', folderId: null, status: 'active', draft: '', messages: [] });
@@ -87,6 +88,15 @@ export function navReducer(state: NavSession, action: NavAction): NavSession {
       const name = action.name.trim().slice(0, 60);
       if (!name || state.folders.some(folder => folder.id === action.id || folder.name.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'))) return state;
       return { ...state, folders: [...state.folders, { id: action.id, name, collapsed: false }] };
+    }
+    case 'delete-folder': {
+      if(!state.folders.some(folder=>folder.id===action.id))return state;
+      const conversations=state.conversations.map(chat=>chat.folderId===action.id?{...chat,status:'inactive' as const}:chat);
+      const folders=state.folders.filter(folder=>folder.id!==action.id);
+      const active=conversations.find(chat=>chat.id===state.activeId&&chat.status==='active')??conversations.find(chat=>chat.status==='active');
+      if(active)return {...state,folders,conversations,activeId:active.id};
+      if(conversations.some(chat=>chat.id===action.fallbackId))return state;
+      return {...state,folders,conversations:[...conversations,emptyConversation(action.fallbackId)],activeId:action.fallbackId};
     }
     case 'toggle-folder':
       return { ...state, folders: state.folders.map(folder => folder.id === action.id ? { ...folder, collapsed: !folder.collapsed } : folder) };

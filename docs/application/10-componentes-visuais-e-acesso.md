@@ -170,3 +170,9 @@ Pastas usam Modal/FormInput/Button globais, com criação local e erro de nome d
 O formulário de Usuário inclui exatamente nome, CPF com máscara, e-mail corporativo, setor, unidade, cargo, tipo de contrato, papel e flags de líder/gestor. Cargo/contrato usam tabelas/FKs existentes, sem dados novos de endereço ou finanças. Modal user mantém altura fixa 548 px compacta/668 px normal (limitada à viewport), mesma geometria na criação/edição e skeleton com oito controles e duas flags. Seletores seguem as views e os limites globais, sem buscar perfil novamente.
 
 Validação: build desktop, 46 testes de núcleo e sete cenários de interface afetados aprovados nas execuções finais; build backend e 33 testes aprovados, com um teste de Redis externo não executado. Conferidos layout/foco em desktop/mobile, opções globais e modais de pastas, confirmação de conversa, tooltip, tamanhos e alinhamento do skeleton, round-trip de cargo/contrato e preservação dos dados fora do formulário. Prévias com fixtures locais: .cache/screenshots/nav-conversations-shared-light.png e users-operational-modal-light.png.
+
+## Modais estreitos e foco estrutural — 02/12/2026
+
+Modal global aceita width narrow (320 px, limitado à viewport) sem alterar o padrão 440 px, e returnFocus opcional para resolver o controle de destino depois de mover/remover itens. Snapshot de fechamento preserva também a largura. Confirm usa padding vertical da barra no corpo, acomodando nome e uma frase curta sem scroll. Seletor pesquisável como primeiro filho direto do corpo não recebe margem superior extra. Inputs e botões preservam foco visível; o histórico da Nav mantém foco/seleção de texto e rolagem por teclado, sem contorno de campo em toda a área.
+
+A lista Nav reserva seis pixels para evitar recortar contornos de ícones. Conteúdo animado da pasta usa wrapper de recorte com espaço interno para os controles, sem impedir o recolhimento completo.

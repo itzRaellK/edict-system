@@ -16,7 +16,7 @@ declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
   authenticate(header:unknown):Promise<Actor>;
   runs:Runs;
-  conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'>;
+  conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'|'inactivateMany'>;
   documents:Pick<Documents,'upload'|'assertAvailable'>;
   ready():Promise<void>;
   documentUploaded(actor:Actor,id:string):Promise<void>;
@@ -103,6 +103,11 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const parsed=z.object({id:z.uuid(),beforeTurn:z.coerce.number().int().positive().optional()}).strict().safeParse({...(request.params as object),...(request.query as object)});
     if(!parsed.success)throw new ServiceError('invalid_request',400);
     return services.conversations.get(request.actor!,parsed.data.id,parsed.data.beforeTurn);
+  });
+  app.post('/v1/nav/conversations/inactivate',async(request,reply)=>{
+    const parsed=z.object({conversationIds:z.array(z.uuid()).min(1).max(1000)}).strict().safeParse(request.body);
+    if(!parsed.success||new Set(parsed.data.conversationIds).size!==parsed.data.conversationIds.length)throw new ServiceError('invalid_request',400);
+    await services.conversations.inactivateMany(request.actor!,parsed.data.conversationIds);return reply.code(204).send();
   });
   app.post('/v1/nav/conversations/:id/inactivate',async(request,reply)=>{
     const id=z.uuid().safeParse((request.params as {id:string}).id);

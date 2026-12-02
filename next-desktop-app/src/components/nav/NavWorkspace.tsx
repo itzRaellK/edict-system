@@ -137,6 +137,17 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     else setNotice(failure(response.code));
     setLoadingHistory(false);
   };
+  const deleteFolder=async(id:string):Promise<string|null>=>{
+    const members=latest.current.conversations.filter(chat=>chat.folderId===id&&chat.status==='active');
+    if(members.some(chat=>chat.pending))return 'Aguarde as respostas em andamento antes de excluir a pasta.';
+    const conversationIds=members.filter(chat=>chat.remote||chat.messages.length>0).map(chat=>chat.id);
+    if(conversationIds.length){
+      const response=await nav.inactivate({conversationIds});
+      if(!live.current)return 'A sessão foi encerrada.';
+      if(!response.ok){play('error');return failure(response.code);}
+    }
+    dispatch({type:'delete-folder',id,fallbackId:crypto.randomUUID()});play('success');return null;
+  };
   const panelToggle=<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="nav-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
   return <section className={`nav-workspace ${panelOpen ? 'has-conversations' : ''}`} hidden={!visible} aria-label="Nav">
     <div className="nav-atmosphere" aria-hidden="true"><div className="nav-background-cube"><NeuralField state={active.error||active.messages.at(-1)?.reply?.kind==='error'?'error':active.pending?'thinking':'idle'} /><div className="nav-black-veil" /></div></div>
@@ -151,7 +162,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
       </div>
     </div>
     <div id="nav-conversations-panel" className={`nav-conversations-panel ${panelOpen ? 'is-open' : ''}`} aria-hidden={!panelOpen} inert={!panelOpen}>
-      <NavConversationList navigationControl={narrow&&panelOpen?panelToggle:undefined} active={panelOpen && visible} modal={narrow} onSelectConversation={() => { if (narrow) closePanel(); }} session={session} dispatch={listDispatch} onNewConversation={newConversation} onClose={closePanel} />
+      <NavConversationList deleteFolder={deleteFolder} navigationControl={narrow&&panelOpen?panelToggle:undefined} active={panelOpen && visible} modal={narrow} onSelectConversation={() => { if (narrow) closePanel(); }} session={session} dispatch={listDispatch} onNewConversation={newConversation} onClose={closePanel} />
       {panelOpen&&nextCursor&&<button type="button" className="nav-text-action" onClick={()=>void loadList(nextCursor)}>Mais conversas</button>}
     </div>
   </section>;

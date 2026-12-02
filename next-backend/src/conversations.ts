@@ -82,11 +82,16 @@ export class Conversations {
   async storedResult(actor:Actor,id:string,requestId:string){
     return this.rpc<{result:RunResult|null;activeUntil:number|null}>('get_run_result',[actor.authId,actor.id,id,requestId]);
   }
-  async inactivate(actor:Actor,id:string) {
+  async inactivate(actor:Actor,id:string) {return this.inactivateMany(actor,[id]);}
+  async inactivateMany(actor:Actor,ids:readonly string[]) {
+    if(!ids.length||ids.length>1000||new Set(ids).size!==ids.length)throw new ServiceError('invalid_request',400);
     await this.transaction(actor,async client=>{
-      const row=await this.owned(client,actor,id,true);
-      if(row.active_request_id)throw new ServiceError('conversation_busy',409);
-      await client.query("UPDATE nav.conversations SET status='inactive' WHERE id=$1 AND owner_id=$2",[id,actor.id]);
+      const result=await client.query('SELECT id,status,active_request_id FROM nav.conversations WHERE id=ANY($1::uuid[]) AND owner_id=$2 ORDER BY id FOR UPDATE',[ids,actor.id]);
+      if(result.rows.length!==ids.length)throw new ServiceError('conversation_not_found',404);
+      if(result.rows.some(row=>row.status==='active'&&row.active_request_id))throw new ServiceError('conversation_busy',409);
+      // Revalidate once after waiting on all locks, never once per record.
+      await client.query('SELECT users.resolve_nav_actor($1,$2)',[actor.authId,actor.id]);
+      await client.query("UPDATE nav.conversations SET status='inactive' WHERE id=ANY($1::uuid[]) AND owner_id=$2 AND status='active'",[ids,actor.id]);
     });
   }
   async search(actor:Actor,id:string,query:string) {

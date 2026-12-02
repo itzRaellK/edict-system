@@ -140,3 +140,19 @@ Interface atualizada no desktop: mensagens do usuário alinhadas à direita e re
 O cubo mantém forma/blur/rotação e recebe opacidade .09 no Light e .38 nos modos escuros, exclusivamente no palco Nav; não altera o cubo do login. As fontes estruturadas continuam no contrato/histórico e no controle de referências do backend, mas seus nomes técnicos não aparecem abaixo da fala. Rascunhos de encaminhamento continuam explicitamente marcados como não enviados.
 
 Validação: build e quatro cenários Electron aprovados, incluindo alinhamento, recuperação de histórico, mensagens longas, contraste nos três temas e viewport 360 px. Capturas em .cache/screenshots/nav-chat-aligned-{light,dark-gray,dark-blue,mobile}.png usam apenas fixtures locais. Persona de saudação atualizada, validada separadamente com identidade fictícia e publicada na release 20261202-nav-chat-93a942ccfb76 após aprovação explícita.
+
+## Organização sem expansão de linhas — revisão de 02/12/2026
+
+Implementada e validada localmente; operação em lote e revisão de tom aguardam publicação do backend na imagem `20261202-nav-updates-5eb8b703999e`.
+
+Cada linha de conversa tem ações sobrepostas à direita: três pontos e lixeira, com fade da cor do tema sobre o título. Aparecem no hover/foco e ficam disponíveis em toque; não acrescentam campos abaixo da linha nem alteram sua altura. Três pontos abre Modal global estreito para escolher pasta e confirmar Mover, ou acessar a exclusão. Alterar o seletor não move a conversa até confirmar. Lixeira abre a confirmação diretamente. Modais de pasta/conversa/exclusão têm largura narrow de 320 px, altura confirm fixa e limite de viewport; sem scroll em conteúdo curto. Listas reservam espaço aos contornos de foco e o foco retorna ao controle de origem ou a Criar pasta se ele estiver oculto/removido.
+
+Pastas abrem/recolhem com transição de altura, opacidade e seta em 280 ms, usando o movimento reduzido global. Conteúdo recolhido fica inert e fora da navegação por teclado. Não usar hidden imediato para encerrar uma transição.
+
+Regra corrigida explicitamente pelo usuário: excluir pasta/grupo também exclui suas conversas. Nunca devolver as conversas para Conversas recentes. A confirmação explica a consequência e permite cancelar; respostas em andamento impedem concluir. Conversas externas ao grupo permanecem. Se o grupo ativo era o último, a interface abre uma conversa vazia após concluir.
+
+As pastas/vínculos continuam locais à sessão; o cliente reúne IDs das conversas do grupo e solicita uma única exclusão lógica transacional no backend, até 1000 IDs únicos. O dono vem da sessão, não do cliente. A API bloqueia IDs de outros donos, inexistentes e conversas em execução antes de alterar qualquer linha. Revalida acesso após os locks e utiliza os metadados/audit existentes. Retry de lote já inativado é idempotente. Só após sucesso a interface remove o grupo; em falha, mantém grupo/conversas e permite tentar novamente. Conversas locais vazias não exigem linha no banco.
+
+A ponte reutiliza inactivate com lista de IDs, sem novo canal genérico ou acesso a SQL. Reabrir o desktop é necessário para carregar a validação de transporte atualizada; a interface pode atualizar por HMR em dev, mas o processo principal não. Publicar API/worker antes de usar a exclusão de grupo. Não há DDL novo.
+
+Validações: build; dez testes de transporte/sessão; 40 testes backend (Redis externo skip); onze verificações do backend contra o Supabase com rollback integral de fixtures/audit/grant temporário. Cenário Electron cobre modais sem rolagem, ausência de deslocamento ao abrir opções, mover só ao confirmar, cancelar/excluir, falha de lote mantendo o grupo, exclusão das conversas e preservação das externas. Captura: .cache/screenshots/nav-delete-folder-compact-light.png. Validação específica de animação/movimento reduzido realizada separadamente.

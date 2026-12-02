@@ -15,18 +15,23 @@ export interface NavBridge {
   get(input:{conversationId:string;beforeTurn?:number}):Promise<NavResult<ConversationDetail>>;
   submit(input:{conversationId:string;requestId:string;message:string}):Promise<NavResult<NavRun>>;
   status(input:{conversationId:string;requestId:string}):Promise<NavResult<NavRun>>;
-  inactivate(input:{conversationId:string}):Promise<NavResult<null>>;
+  inactivate(input:{conversationId:string}|{conversationIds:string[]}):Promise<NavResult<null>>;
 }
 export type NavOperation = keyof NavBridge;
 const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export function navRequest(operation:NavOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
-  const allowed:Record<NavOperation,string[]>={list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message'],status:['conversationId','requestId'],inactivate:['conversationId']};
+  const allowed:Record<NavOperation,string[]>={list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message'],status:['conversationId','requestId'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   if(operation==='list') {
     if(value.after!==undefined && (typeof value.after!=='string' || value.after.length>300))return null;
     return {path:'/v1/nav/conversations'+(value.after?'?after='+encodeURIComponent(value.after as string):''),method:'GET'};
+  }
+  if(operation==='inactivate'&&value.conversationIds!==undefined){
+    const ids=value.conversationIds;
+    if(value.conversationId!==undefined||!Array.isArray(ids)||!ids.length||ids.length>1000||ids.some(id=>!uuid(id))||new Set(ids).size!==ids.length)return null;
+    return {path:'/v1/nav/conversations/inactivate',method:'POST',body:JSON.stringify({conversationIds:ids})};
   }
   if(!uuid(value.conversationId))return null;
   if(operation==='get') {

@@ -2,13 +2,20 @@ import type {IncomingMessage,ServerResponse} from 'node:http';
 import {randomUUID} from 'node:crypto';
 export const navFixtures=new Map<string,any>();
 export const navCalls:{body:any;authorized:boolean}[]=[];
-export let navDelay=0;
-export function resetNavFixture(){navFixtures.clear();navCalls.length=0;navDelay=0;}
+export let navDelay=0;let failBatch=false;
+export function failNavBatchOnce(){failBatch=true;}
+export function resetNavFixture(){navFixtures.clear();navCalls.length=0;navDelay=0;failBatch=false;}
 export function delayNavFixture(ms:number){navDelay=ms;}
 export async function serveNavFixture(request:IncomingMessage,response:ServerResponse) {
  if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
  const url=new URL(request.url!,'http://fixture');
  const parts=url.pathname.split('/');
+ if(url.pathname==='/v1/nav/conversations/inactivate'&&request.method==='POST'){
+  let raw='';for await(const chunk of request)raw+=chunk;const {conversationIds}=JSON.parse(raw);
+  if(failBatch){failBatch=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}
+  if(!Array.isArray(conversationIds)||conversationIds.some(id=>!navFixtures.has(id)||navFixtures.get(id).activeRequestId)){response.writeHead(409).end(JSON.stringify({error:'conversation_busy'}));return;}
+  for(const id of conversationIds)navFixtures.delete(id);response.writeHead(204).end();return;
+ }
  if(url.pathname==='/v1/nav/conversations'){
   response.end(JSON.stringify({items:[...navFixtures.values()].map(({id,title,updatedAt})=>({id,title,updatedAt})),nextCursor:null}));return;
  }

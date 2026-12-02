@@ -100,3 +100,9 @@ Validacao final em 02/12/2026: funcoes aplicadas, backend e3851cc25a33 implantad
 Ver [contrato e exemplos](../docs/application/15-pesquisa-organizacional-nav.md). `node scripts/check-directory.mjs --proposed` verifica SQLs propostos e consultas no banco com rollback integral. A opção `--live-synthetic` acrescenta chamadas reais ao provedor, com leitor bloqueado fora dos IDs/nomes sintéticos criados na transação; nenhum dado cadastral real é enviado nesse diagnóstico. Não imprime textos, chaves ou identificadores pessoais.
 
 Estado da pesquisa organizacional de 02/12/2026: aplicada no Supabase e publicada com aprovação explícita na release 20261202-organization-48c287c4ea43. Banco, fila, contrato profissional e preservação dos recursos alheios conferidos.
+
+## Exclusão de conversas de um grupo — preparada para publicação
+
+POST /v1/nav/conversations/inactivate recebe somente conversationIds (1–1000 UUIDs únicos), autentica pelo mesmo fluxo da Nav e chama Conversations.inactivateMany. Locks ordenados, conferência de dono/pedido em andamento e revalidação de acesso antecedem um único UPDATE transacional. Audit/metadados são os existentes; sem DDL ou hard delete. Lote já inativado pode ser reenviado sem novos eventos de alteração. Inativação individual reutiliza a mesma implementação.
+
+As pastas são locais à sessão: a API não recebe um folderId nem autoriza por esse identificador; somente IDs de conversas do dono autenticado. A exclusão visual do grupo só ocorre após sucesso do lote. Diagnóstico sem modelo: node scripts/check-nav-deletion.mjs, com fixtures e privilégios temporários totalmente revertidos. Imagem preparada: 20261202-nav-updates-5eb8b703999e; publicação pendente, não confundir com a API ativa anterior.

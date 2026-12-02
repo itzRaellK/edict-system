@@ -31,3 +31,10 @@ test('loading persisted history keeps local drafts and associates an unfinished 
  assert.equal(state.conversations[0].draft,'Em edição');assert.equal(state.conversations[0].pending,'running');
  assert.equal(state.conversations[0].remote,true);
 });
+
+
+test('Nav batch inactivation accepts bounded unique conversation IDs only',()=>{
+ const conversationIds=[randomUUID(),randomUUID()];const request=navRequest('inactivate',{conversationIds});
+ assert.equal(request.path,'/v1/nav/conversations/inactivate');assert.deepEqual(JSON.parse(request.body),{conversationIds});
+ for(const payload of [{conversationIds:[]},{conversationIds:['bad']},{conversationIds:[conversationIds[0],conversationIds[0]]},{conversationIds,conversationId:conversationIds[0]},{conversationIds,ownerId:randomUUID()}])assert.equal(navRequest('inactivate',payload),null);
+});

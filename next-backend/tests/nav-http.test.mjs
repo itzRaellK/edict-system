@@ -8,7 +8,7 @@ const input=()=>({conversationId:randomUUID(),requestId:randomUUID(),message:'Me
 const headers={authorization:'Bearer fixture-session'};
 function services() {
  return {authenticate:async()=>actor,ready:async()=>{},documents:{upload:async()=>{},assertAvailable:async()=>{}},documentUploaded:async()=>{},
- conversations:{register:async()=>({created:true,result:null,activeUntil:null}),storedResult:async()=>({result:null,activeUntil:null}),fail:async()=>{},list:async()=>({items:[],nextCursor:null}),get:async()=>({messages:[]}),inactivate:async()=>{}},
+ conversations:{register:async()=>({created:true,result:null,activeUntil:null}),storedResult:async()=>({result:null,activeUntil:null}),fail:async()=>{},list:async()=>({items:[],nextCursor:null}),get:async()=>({messages:[]}),inactivate:async()=>{},inactivateMany:async()=>{}},
  runs:{submit:async(_actor,body)=>({requestId:body.requestId,status:'waiting'}),get:async()=>({status:'active'})}};
 }
 test('HTTP replays a persisted reply without queueing or invoking the provider again',async()=>{
@@ -59,4 +59,17 @@ test('access revoked during an event wait never releases the completed reply',as
  service.runs.wait=async()=>{revoked=true;return {requestId:request.requestId,status:'completed',result:{text:'PRIVATE'}};};
  const app=await createApp(service);
  try{const response=await app.inject({method:'GET',url:'/v1/nav/runs/'+request.requestId+'?conversationId='+request.conversationId+'&wait=true',headers});assert.equal(response.statusCode,403);assert.equal(response.body.includes('PRIVATE'),false);}finally{await app.close();}
+});
+
+
+test('batch conversation deletion is authenticated, bounded and never accepts an owner from the caller',async()=>{
+ const service=services(),conversationIds=[randomUUID(),randomUUID()];let calls=[];
+ service.conversations.inactivateMany=async(current,ids)=>{calls.push({current,ids});};
+ const app=await createApp(service);
+ try{
+  for(const payload of [{conversationIds:[]},{conversationIds:['bad']},{conversationIds:[conversationIds[0],conversationIds[0]]},{conversationIds,ownerId:randomUUID()}])assert.equal((await app.inject({method:'POST',url:'/v1/nav/conversations/inactivate',headers,payload})).statusCode,400);
+  assert.equal(calls.length,0);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/conversations/inactivate',headers,payload:{conversationIds}})).statusCode,204);
+  assert.equal(calls.length,1);assert.equal(calls[0].current,actor);assert.deepEqual(calls[0].ids,conversationIds);
+ }finally{await app.close();}
 });

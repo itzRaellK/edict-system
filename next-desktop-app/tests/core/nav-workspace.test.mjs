@@ -51,3 +51,19 @@ test('inativar a última conversa deixa uma nova vazia e uma sessão nova não h
   assert.equal(state.conversations[1].messages.length, 0);
   assert.equal(createNavSession('another-session').conversations[0].messages.length, 0);
 });
+
+
+test('excluir pasta inativa suas conversas e preserva conversas externas',()=>{
+ const original=reduce(createNavSession('first'),{type:'draft',text:'Mensagem do grupo'},{type:'send',messageId:'sent'},
+  {type:'create-folder',id:'folder',name:'Rotina'},{type:'move',id:'first',folderId:'folder'},
+  {type:'create-conversation',id:'second'},{type:'draft',text:'Fora do grupo'},
+  {type:'create-conversation',id:'third'},{type:'move',id:'third',folderId:'folder'});
+ const outside=original.conversations[1];
+ const state=navReducer(original,{type:'delete-folder',id:'folder',fallbackId:'new'});
+ assert.equal(state.activeId,'second');assert.equal(state.folders.length,0);
+ assert.deepEqual(state.conversations.filter(c=>c.folderId==='folder').map(c=>c.status),['inactive','inactive']);
+ assert.deepEqual(state.conversations[1],outside);assert.equal(original.conversations[0].status,'active');
+ assert.equal(navReducer(state,{type:'delete-folder',id:'missing',fallbackId:'new'}),state);
+ const empty=navReducer(reduce(createNavSession('only'),{type:'create-folder',id:'folder',name:'Grupo'},{type:'move',id:'only',folderId:'folder'}),{type:'delete-folder',id:'folder',fallbackId:'blank'});
+ assert.equal(empty.activeId,'blank');assert.equal(empty.conversations.filter(c=>c.status==='active').length,1);
+});
