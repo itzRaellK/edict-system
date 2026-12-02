@@ -1,8 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {IconButton,Button} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 import {OptionsSkeleton} from '../data/DataSkeleton';
-import {Tooltip} from '../Tooltip';
+import {SelectionChip} from '../SelectionChip';
 export type PermissionDraft=Record<string,{option:SelectedOption;enabled:boolean}>;
 export function RolePermissions({roleId,changes,onChange,disabled,allPermissions=false}:{roleId:string|null;changes:PermissionDraft;onChange(changes:PermissionDraft):void;disabled:boolean;allPermissions?:boolean}){
  const [assigned,setAssigned]=useState<SelectedOption[]>([]),[next,setNext]=useState<number|null>(null),[loading,setLoading]=useState(!!roleId),[error,setError]=useState(false);
@@ -30,7 +30,7 @@ export function RolePermissions({roleId,changes,onChange,disabled,allPermissions
  return <fieldset className="role-permissions"><legend>Permissões</legend>
   <SearchableSelect label="Adicionar permissão" disabled={disabled||allPermissions} selected={undefined} loadOptions={available} onChange={option=>{if(option?.value)onChange({...changes,[option.value]:{option,enabled:true}});}}/>
   <div className="role-permissions-list" tabIndex={0} aria-label="Permissões atribuídas" onScroll={event=>{const element=event.currentTarget;if(element.scrollHeight-element.scrollTop-element.clientHeight<40&&next!==null&&!loading&&!error)void load(next);}}>
-   {[...visible].map(([id,option])=><div className="role-permission" key={id}><Tooltip content={option.label}><span tabIndex={0}>{option.label}</span></Tooltip><IconButton size="xs" icon="close" variant="danger-hover" label={`Remover permissão ${option.label}`} title={allPermissions?'Administrador possui todas as permissões':undefined} disabled={disabled||allPermissions} onClick={()=>onChange({...changes,[id]:{option,enabled:false}})}/></div>)}
+   {[...visible].map(([id,option])=><SelectionChip key={id} className="role-permission" label={option.label} removeLabel={`Remover permissão ${option.label}`} disabled={disabled} locked={allPermissions} lockedLabel="Permissão automática do administrador" onRemove={()=>onChange({...changes,[id]:{option,enabled:false}})}/>)}
    {!loading&&!error&&allPermissions&&!visible.size&&<p className="permissions-empty">Nenhuma permissão cadastrada.</p>}
    {loading&&<OptionsSkeleton label="Carregando permissões" rows={3}/>}
    {error&&<Button variant="text" onClick={()=>void load(next??0,next===null)}>Tentar novamente</Button>}

@@ -1,3 +1,4 @@
+import {viewClient} from './view-client.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
@@ -6,18 +7,18 @@ const {userRequest,managedUser,userDetail,userPage,emptyUserFields}=require('../
 const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const row=n=>({id:id(n),name:'Colaborador '+n,corporate_email:null,status:'active',updated_at:'2026-12-02T12:00:00Z',has_access:false,unit:{id:id(200),name:'Unidade'},sector:{id:id(201),name:'Setor'},role:{id:id(202),name:'Colaborador',code:'member'},contract_type:null,job_position:null});
 test('users requests distinguish absent and NULL filters, bound pages and whitelist operations/fields',()=>{
- assert.deepEqual(userRequest('list').args.p_filters,{});
- assert.deepEqual(userRequest('list',{filters:{unit:null}}).args.p_filters,{unit:null});
+ assert.deepEqual(userRequest('list').filters,[]);
+ assert.deepEqual(userRequest('list',{filters:{unit:null}}).filters,[{column:'unit',operator:'is',value:null}]);
  assert.equal(userRequest('list',{filters:{salary:'all'}}),null);
  assert.equal(userRequest('list',{after:'arbitrary'}),null);
  assert.equal(userRequest('options',{field:'city'}),null);
- assert.equal(userRequest('options',{field:'city',purpose:'form',offset:50}).args.p_offset,50);
+ assert.equal(userRequest('options',{field:'city',purpose:'form',offset:50}).offset,50);
  assert.equal(userRequest('options',{field:'unit',offset:-1}),null);
  assert.equal(userRequest('options',{field:'status',purpose:'form'}),null);
  const fields={...emptyUserFields(),name:'Pessoa',unit_id:id(200),sector_id:id(201),role_id:id(202)};
- assert.ok(userRequest('save',{id:null,fields}));
- for(const key of ['auth_user_id','status','created_by','updated_at','salary','personal_email','phone','address','birth_date','contract_type_id','job_position_id','city_id'])assert.equal(userRequest('save',{id:null,fields:{...fields,[key]:'forged'}}),null);
- assert.deepEqual(Object.keys(userRequest('save',{id:null,fields}).args.p_data).sort(),['name','cpf','corporate_email','unit_id','sector_id','role_id','is_unit_manager','is_sector_leader'].sort());
+ assert.ok(userRequest('save',{id:null,fields}));assert.ok(userRequest('save',{id:null,fields:{...fields,job_position_id:id(204),contract_type_id:id(205)}}));
+ for(const key of ['auth_user_id','status','created_by','updated_at','salary','personal_email','phone','address','birth_date','city_id'])assert.equal(userRequest('save',{id:null,fields:{...fields,[key]:'forged'}}),null);
+ assert.deepEqual(Object.keys(userRequest('save',{id:null,fields}).args.p_data).sort(),['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id','is_unit_manager','is_sector_leader'].sort());
  assert.equal(userRequest('save',{id:null,fields:{...fields,corporate_email:'invalid'}}),null);
  assert.equal(userRequest('save',{id:null,fields:{...fields,is_sector_leader:true,sector_id:null}}),null);
  assert.equal(userRequest('setStatus',{id:id(1),status:'deleted'}),null);
@@ -39,18 +40,18 @@ test('users responses strip unexpected personal/auth fields and reject incoheren
 });
 
 
-test('users uses the authorized RPC directly, refreshes on refusal and rejects a reply from an old session',async()=>{
+test('users reads the view without an extra profile request, refreshes on refusal and rejects a reply from an old session',async()=>{
  const {DesktopAuth}=require('../../dist-electron/electron/auth.cjs');
  const auth=Object.create(DesktopAuth.prototype);
  const summary=row(1),fields={...emptyUserFields(),name:summary.name,unit_id:summary.unit.id,sector_id:summary.sector.id,role_id:summary.role.id};
  const detail={row:summary,fields};
  let refreshes=0,queries=0,refused=false,release;
- const client={schema:schema=>{assert.equal(schema,'users');return {rpc:async()=>{queries++;return refused?{data:null,error:{code:'42501'}}:{data:detail,error:null};}};}};
+ const client=viewClient(request=>{assert.equal(request.schema,'users');assert.equal(request.view,'user_edit_details');queries++;return refused?{data:null,error:{code:'42501'}}:{data:detail,error:null};});
  Object.assign(auth,{client,account:{id:id(99),profile:{id:id(98),isAdmin:true}},sessionVersion:1,refreshAccount:async()=>{refreshes++;return auth.account;}});
  assert.equal((await auth.manageUsers('get',{id:summary.id})).ok,true);
  assert.equal(queries,1);assert.equal(refreshes,0);
  refused=true;assert.deepEqual(await auth.manageUsers('get',{id:summary.id}),{ok:false,code:'denied'});assert.equal(refreshes,1);
- client.schema=()=>({rpc:()=>new Promise(resolve=>{release=resolve;})});
- const pending=auth.manageUsers('get',{id:summary.id});auth.sessionVersion++;
+ client.schema=viewClient(()=>new Promise(resolve=>{release=resolve;})).schema;
+ const pending=auth.manageUsers('get',{id:summary.id});await new Promise(resolve=>setImmediate(resolve));auth.sessionVersion++;
  release({data:detail,error:null});assert.deepEqual(await pending,{ok:false,code:'denied'});
 });

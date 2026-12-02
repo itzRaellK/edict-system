@@ -43,52 +43,9 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION integrations.list_secrets(p_after uuid,p_name_set boolean,p_name text,p_status_set boolean,p_status text,p_integration_set boolean DEFAULT false,p_integration uuid DEFAULT NULL)
-RETURNS TABLE(id uuid,name text,status text,updated_at timestamptz,integration_id uuid,integration_name text)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
-BEGIN
-  PERFORM integrations.require_secret_admin();
-  IF p_name_set IS NULL OR p_status_set IS NULL OR p_integration_set IS NULL OR char_length(p_name) > 120 OR (p_status IS NOT NULL AND p_status NOT IN ('active','inactive')) THEN
-    RAISE EXCEPTION 'Filtro invalido.' USING ERRCODE = '22023';
-  END IF;
-  RETURN QUERY
-  SELECT s.id,s.name,s.status,s.updated_at,s.integration_id,s.integration_name FROM integrations.secrets_overview AS s
-  WHERE (p_after IS NULL OR s.id > p_after)
-    AND (NOT p_name_set OR s.name IS NOT DISTINCT FROM p_name)
-    AND (NOT p_status_set OR s.status IS NOT DISTINCT FROM p_status)
-    AND (NOT p_integration_set OR s.integration_id IS NOT DISTINCT FROM p_integration)
-  ORDER BY s.id
-  LIMIT 100;
-END;
-$$;
 
-CREATE FUNCTION integrations.secret_filter_options(p_field text,p_search text,p_offset integer)
-RETURNS TABLE(value text,label text)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
-BEGIN
-  PERFORM integrations.require_secret_admin();
-  IF p_field IS NULL OR p_field NOT IN ('integration','name','status') OR p_search IS NULL OR char_length(p_search) > 120 OR p_offset IS NULL OR p_offset < 0 OR p_offset > 2147483627 THEN
-    RAISE EXCEPTION 'Filtro invalido.' USING ERRCODE = '22023';
-  END IF;
-  IF p_field = 'integration' THEN
-    RETURN QUERY SELECT DISTINCT s.integration_id::text COLLATE "C",s.integration_name COLLATE "C"
-    FROM integrations.secrets_overview AS s
-    WHERE s.integration_id IS NOT NULL AND strpos(lower(s.integration_name),lower(p_search)) > 0
-    ORDER BY 2,1 LIMIT 20 OFFSET p_offset;
-  ELSIF p_field = 'name' THEN
-    RETURN QUERY SELECT DISTINCT s.name COLLATE "C",s.name COLLATE "C"
-    FROM integrations.secrets_overview AS s
-    WHERE s.name IS NOT NULL AND strpos(lower(s.name),lower(p_search)) > 0
-    ORDER BY 1 LIMIT 20 OFFSET p_offset;
-  ELSE
-    RETURN QUERY
-    SELECT DISTINCT s.status COLLATE "C",(CASE s.status WHEN 'active' THEN 'Ativa' WHEN 'inactive' THEN 'Inativa' END) COLLATE "C"
-    FROM integrations.secrets_overview AS s
-    WHERE s.status IS NOT NULL AND (strpos(lower(CASE s.status WHEN 'active' THEN 'Ativa' WHEN 'inactive' THEN 'Inativa' END),lower(p_search)) > 0 OR strpos(lower(s.status),lower(p_search)) > 0)
-    ORDER BY 1 LIMIT 20 OFFSET p_offset;
-  END IF;
-END;
-$$;
+
+
 
 CREATE FUNCTION integrations.create_secret(p_name text,p_value text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$

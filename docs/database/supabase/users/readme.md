@@ -8,10 +8,10 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 
 ## Estrutura aplicada e limites
 
-- Onze tabelas, dezesseis funções, 24 triggers, uma view privada, RLS habilitada e sete arquivos organizados por categoria. Gestão administrativa acrescentada em 02/12/2026. O primeiro perfil administrador solicitado foi configurado no banco; seus registros não são versionados.
+- Onze tabelas, 23 funções, 31 triggers, doze views (onze projeções de leitura e settings_access privada), RLS habilitada e sete arquivos organizados por categoria. Gestão administrativa acrescentada em 02/12/2026. O primeiro perfil administrador solicitado foi configurado no banco; seus registros não são versionados.
 - Todas as tabelas mantêm estado, criação, atualização e inativação com data e autoria. O banco define os metadados; valores de autoria enviados livremente na gravação não são aceitos como identidade do executor.
 - Nome limitado a 120 caracteres, dois e-mails e um celular. Campos pessoais sem obrigatoriedade confirmada permanecem opcionais; não foram impostos catálogos de gênero, vestuário, bancos ou tipos de Pix.
-- Unidades/setores/cargos/contratos têm código único somente entre ativos. Códigos técnicos de papéis e permissões são únicos em todos os estados. CPF e chave Pix ainda não recebem unicidade, pois sua regra não foi fechada. E-mail corporativo é único entre usuários ativos; `auth_user_id` permanece globalmente único.
+- Unidades/setores/cargos/contratos não têm coluna code. Códigos técnicos de papéis e permissões são internos e únicos em todos os estados. CPF e chave Pix ainda não recebem unicidade, pois sua regra não foi fechada. E-mail corporativo é único entre usuários ativos; `auth_user_id` permanece globalmente único.
 - Salários preservam valor e moeda e permitem somente um registro ativo por usuário. A troca deve inativar o anterior e inserir o novo na mesma transação; ainda não existe RPC operacional de alteração salarial.
 - Pix exige usuário e conta pertencente ao mesmo usuário, por FK composta. Não há array nem indicador de conta/chave principal.
 - `city_id` é `uuid` opcional com FK para `geo.cities.id`, criada na implantação de geo em 30/11/2026. O catálogo possui 27 UFs e 5.571 cidades da base municipal oficial do IBGE; a relação é completada por `01_geo_tables.sql`, depois de instalar a base de `users`.
@@ -318,8 +318,9 @@ O controle definido é por papel, funcionalidade e operação, com a equipe do g
 
 ## Views, consultas e componentes
 
-- Nenhuma view é necessária inicialmente. Começar com colunas explícitas e joins de FKs.
-- Criar view somente para consulta estável compartilhada, com benefício e autorização demonstrados; não uma por tabela ou tela.
+- As leituras administrativas de Configurações usam projeções privadas em views, com colunas explícitas; listagens, filtros e retornos de gravação reutilizam essas projeções.
+- Usuários usa user_overview; os cinco catálogos usam sectors_overview, units_overview, job_positions_overview, contract_types_overview e roles_overview. Não materializar nem duplicar registros.
+- Clientes consultam as views diretamente pelo Supabase, com filtros/paginação e perfil carregado no login. SELECT nas tabelas continua bloqueado; funções permanecem nas gravações.
 - Componentes previstos: formulário cadastral, seletor de cadastros ativos, estado ativo/inativo, listagem paginada, conflitos e confirmação de exclusão física para admin.
 - Ocultar ações na interface não substitui autorização no serviço.
 - Não criar gerador de CRUD nem componentes executáveis antes de fechar o contrato de usuários.
@@ -420,7 +421,7 @@ Contexto conferido pelo papel restrito next_backend: clientes authenticated/anon
 
 Abas: Usuarios, Setores, Unidades, Cargos, Tipos de contratos e Papeis, seguidas de Integracoes. Conferido no banco: users.sectors, users.units, users.job_positions, users.contract_types e users.roles ja sao tabelas proprias. users.users referencia cada uma por FK; nao ha restricao entre catalogos de unidades e setores.
 
-Setores, unidades, cargos e tipos de contratos administram somente name e description. Papeis administram somente name, description e atribuicoes de permissoes; code e interno e automatico. Todos preservam status e metadados universais. Listagem por cursor UUID limita 100; filtros nome/codigo/status e seletores pesquisaveis limitam 20. Operacoes exigem admin atual, revalidado depois do lock administrativo. Nao conceder acesso direto a tabelas/views nem criar novas tabelas ou views para estas telas.
+Setores, unidades, cargos e tipos de contratos administram somente name e description. Papeis administram somente name, description e atribuicoes de permissoes; code e interno e automatico. Todos preservam status e metadados universais. Listagem por cursor UUID limita 100; filtros nome/codigo/status e seletores pesquisaveis limitam 20. Operacoes exigem admin atual, revalidado depois do lock administrativo. Nao conceder acesso direto a tabelas/views. A leitura dos catalogos passa pelas views privadas descritas na revisao de 02/12/2026 abaixo, sem tabelas novas.
 
 Papeis atribuem permissoes existentes por users.role_permissions. O editor consulta permissoes em lotes de 20 e salva apenas adicoes/remocoes, preservando atribuicoes ainda nao carregadas. Alteracoes do papel e das atribuicoes sao atomicas; remover permissao inativa o vinculo, reatribuir reativa. O papel admin mantem todas as permissoes e nao pode perder seu codigo, ser inativado ou excluido pelo catalogo. Este recorte nao cadastra novas permissoes.
 
@@ -446,3 +447,74 @@ can_manage_settings e auxiliar privado, sem EXECUTE para clientes. require_user_
 
 
 Estado final da revisao: 29 funcoes em users, uma view privada e onze tabelas; 31 triggers preservados. Os quatro catalogos nao possuem code, e suas dependencias locais de check/indice foram removidas junto da coluna apos autorizacao. O papel conserva code interno. 39 corpos de funcao users/integrations correspondem aos scripts, com can_manage_settings privado e sem privilegios adicionais do executor. Catalogos: 88 verificacoes revertidas; politica: 12 verificacoes, incluindo nove cenarios SQL somente de leitura e acesso total implicito do admin. Nao foram criadas contas Auth nem persistidas fixtures.
+
+
+## Views de leitura dos catálogos — revisão de 02/12/2026
+
+Estado: aplicado no Supabase e comparado aos SQLs de criação em 02/12/2026. A revisão substitui a decisão anterior de consultar tabelas diretamente nas RPCs de catálogo.
+
+| View privada | Origem | Colunas |
+| --- | --- | --- |
+| users.sectors_overview | users.sectors | id, name, description, status, updated_at |
+| users.units_overview | users.units | id, name, description, status, updated_at |
+| users.job_positions_overview | users.job_positions | id, name, description, status, updated_at |
+| users.contract_types_overview | users.contract_types | id, name, description, status, updated_at |
+| users.roles_overview | users.roles | id, name, code, description, status, updated_at |
+
+code de Papéis continua interno e não vira campo de formulário; nos demais retornos RPC continua null por compatibilidade, sem coluna nas tabelas/views. As views são comuns, privadas e security_invoker, sem SELECT para PUBLIC, anon, authenticated, service_role ou next_backend. Não filtram registros inativos, necessários para administração e reativação.
+
+list_catalog, catalog_options e catalog_row passam a ler essas projeções. user_options também usa as cinco views para seletores do formulário de usuários. A lista fechada de catálogos permanece obrigatória; nenhum nome de relação vindo do cliente é interpolado sem validação. RPCs conservam autorização settings.manage/admin, limites 100/20, filtros NULL, cursor e formato de resposta. Escritas, auditoria, FKs e proteção administrativa continuam nas tabelas e funções existentes. Não criar índices novos sem evidência de necessidade; o SQL reescrito pela view conserva acesso aos índices das tabelas.
+
+
+Medição SQL: mediana de três execuções por catálogo, com EXPLAIN ANALYZE e sessão autenticada administrativa, na base atual. Antes: setores 0,414 ms; unidades 0,669 ms; cargos 0,373 ms; contratos 0,395 ms; papéis 0,364 ms. Depois: 0,456 / 0,396 / 0,382 / 0,398 / 0,405 ms, respectivamente. Tempos incluem a execução da RPC no banco, não a rede nem a interface; amostra pequena de cadastros não é estimativa para uma base grande. A mudança padroniza a arquitetura, sem ganho de velocidade demonstrado nesta amostra.
+
+Validação desta revisão: 138 verificações de catálogos e 48 de usuários no Supabase, com rollback integral das fixtures/eventos; quatro cenários Electron de CRUD, permissões e filtros/paginação aprovados. Nova conexão confirmou seis views, onze tabelas, 29 funções e 31 triggers em users, com os quatro corpos de função alterados idênticos aos SQLs canônicos.
+
+
+## Leitura direta e perfil reutilizado — correção de 02/12/2026
+
+Estado: aplicado no Supabase. Esta revisão substitui o transporte por RPC descrito nas seções anteriores. Todas as leituras de Configurações são GETs de views via Supabase; o Electron usa o perfil e as permissões já recebidos no login. Não chama get_my_profile ao trocar de aba, abrir edição ou paginar; mudanças próprias e recusas explícitas de acesso continuam podendo atualizar o perfil.
+
+settings_access é uma view privada que concentra a regra admin/settings.manage antes expressa em can_manage_settings; essa função permanece privada para as escritas e delega à mesma regra. As views expostas têm security_invoker=false e security_barrier=true com autorização explícita via subconsulta não correlacionada: a decisão é avaliada no banco dentro da leitura (InitPlan), sem chamada HTTP extra e sem avaliação por registro. Não depender apenas da interface nem conceder SELECT nas tabelas. As views recebem somente SELECT de authenticated; anon/service_role/next_backend não ganham acesso às projeções. Sessão sem acesso recebe zero registros; INSERT/UPDATE/DELETE nas views são proibidos por grants.
+
+| View | Uso |
+| --- | --- |
+| user_overview | Tabela de usuários, com resumo profissional |
+| sectors_overview, units_overview, job_positions_overview, contract_types_overview, roles_overview | Tabelas e seletores de vínculos ativos |
+| user_edit_details | row/fields somente dos oito campos administrativos para edição, sem dados de RH |
+| catalog_filter_options | Valores distintos de nome/status dos cinco catálogos |
+| user_filter_options | Valores distintos dos filtros de usuários e opções de cidades para o futuro formulário de RH |
+| permissions_overview | Permissões ativas disponíveis |
+| role_permissions_overview | Permissões atribuídas e acesso completo do papel admin |
+| settings_access | Decisão interna de autorização; não é acessível diretamente pelo cliente |
+
+Foram removidas as seis RPCs de leitura list_users, user_options, get_user, list_catalog, catalog_options e role_permission_options. Escritas, metadados, auditoria e auxiliares internos permanecem. Retornos de gravações ainda usam catalog_row/managed_user_row internamente; não constituem requisição adicional de leitura. Opções distintas são projeções comuns, sem armazenamento duplicado.
+
+Limites 100/20 são aplicados nos construtores fixos de consulta na ponte, com cursor id para tabelas e offset estável para opções; o servidor aplica os filtros e LIMIT/OFFSET recebidos. Não há LIMIT fixo dentro da view que corte o universo antes dos filtros. Buscas escapam sintaxe PostgREST e os metacaracteres da busca por expressão regular; colunas, schemas e views não são escolhidos livremente pelo renderer. Para instalações novas: users.01 e geo.01 antes de users.02; em seguida funções/triggers/RLS/grants conforme as dependências existentes. Não criar grants de escrita nas views.
+
+Validação final da leitura direta: build, 46 testes de núcleo e dez cenários afetados de interface aprovados nas execuções finais; 144 verificações de catálogos, 48 de usuários e 12 de política no Supabase, com fixtures/eventos revertidos. Confirmados GETs das views e uma única consulta de perfil no login ao navegar pelas sete abas, ausência das oito RPCs removidas, 31 funções restantes nos dois schemas idênticas aos SQLs canônicos, grants somente de leitura e autorização em InitPlan com no máximo uma execução por consulta. Buscas verificadas com acentos, aspas, %/_/* e barra invertida.
+
+
+## Campos operacionais em Configurações — revisão de 02/12/2026
+
+Estado: aplicado e conferido no Supabase. O recorte administrativo agora permite exatamente dez campos: name, cpf, corporate_email, sector_id, unit_id, job_position_id, contract_type_id, role_id, is_sector_leader e is_unit_manager. Cargo e tipo de contrato usam as tabelas/FKs existentes, sem colunas novas. Permanecem opcionais; atribuições novas exigem referência ativa. A edição preserva uma referência inativa já existente se não for alterada, como nos outros vínculos.
+
+user_edit_details projeta somente esses campos editáveis, e save_user insere/atualiza somente esse conjunto. Endereço, dados bancários/Pix, salário e demais dados pessoais não participam do formulário nem são sobrescritos. Leituras continuam diretamente nas views pelo perfil do login; não recriar RPC de leitura. Esta revisão não acrescenta cargo/contrato ao contexto organizacional enviado à Nav.
+
+Validação deste recorte: 56 verificações no Supabase, com rollback dos cadastros/eventos temporários, incluindo criação, edição, limpeza e rejeição de referências inválidas de cargo/contrato. Demais colunas pessoais/endereço/financeiras preservadas. user_edit_details e save_user seguem nas mesmas categorias e conservam grants, auditoria e proteções administrativas.
+
+## Pesquisa organizacional entre pessoas e unidades — aplicada e conferida
+
+Implementação de 02/12/2026 em [pesquisa organizacional da Nav](../../../application/15-pesquisa-organizacional-nav.md). SQLs desta seção foram aplicados em transação no Supabase e conferidos com o executor restrito após aprovação explícita de publicação. Demais objetos previamente conferidos permanecem como documentado acima.
+
+Projeção privada nova: organization_directory, com userId, name, jobPosition, unit, sector, isSectorLeader e isUnitManager. Não é view de Configurações e não tem SELECT para os clientes nem para next_backend; somente os núcleos definer a utilizam. Sem tabelas novas ou duplicação de registros.
+
+Auxiliares privados: organization_search_key(text) normaliza apenas caixa/acentos para comparar nomes literais; organization_profile(uuid) monta o perfil profissional comum e listas de vinte líderes/gestores, com totais. Sem tokenização, embeddings ou índice derivado de conhecimento. Cargo vem da FK job_position_id existente. Campos de papel/permissões e dados de RH não integram esse retorno.
+
+RPC nova query_organization(uuid,jsonb), exclusiva de next_backend: operações profile/people/units/sectors, filtros fechados, referências UUID resolvidas pelo executor, projeções list/count, cursor UUID e até vinte linhas. Valida acesso Nav vigente e não restringe o alvo à lotação do solicitante. Retorna versão/operação, linhas ou perfil, total real, completude e cursor; status inativo não participa das consultas. Opções de interface continuam no limite 20 e tabelas no limite 100, sem mudança.
+
+get_organizational_context(uuid) passa a reutilizar organization_profile e deixa de retornar papel; resolve_nav_actor mantém autorização interna inalterada. Todos os helpers continuam privados. Os índices existentes de usuário/unidade/setor são preservados; não foi criado índice sem evidência de necessidade. Busca parcial literal de nomes pode percorrer os candidatos; esta entrega não a apresenta como busca indexada ou benchmark de escala.
+
+Aplicação deve ser coordenada com o backend: preparar imagem, interromper apenas API/worker do Next, aplicar projeção/funções/grants em transação e iniciar a nova release. O contrato antigo é incompatível com o parser estrito novo e vice-versa; em falha, restaurar a definição anterior de get_organizational_context junto da imagem anterior. Fixtures/eventos e concessões temporárias dos diagnósticos foram totalmente revertidos. Aplicação e publicação concluídas na release 20261202-organization-48c287c4ea43. Inventário conferido: onze tabelas, treze views, 26 funções e 31 triggers. Nenhuma tabela ou coluna de negócio foi adicionada; as mudanças são a projeção privada, três funções novas, a atualização do contexto próprio e os grants exclusivos do executor.
+
+Conferência posterior à publicação: 60 verificações do diretório aprovadas no banco efetivamente aplicado, com rollback integral das fixtures/eventos. Os quatro corpos de função correspondem aos SQLs canônicos; grants dos quatro papéis clientes/executor e as sete colunas da projeção profissional foram conferidos.

@@ -6,10 +6,12 @@ import type {Conversations} from '../conversations.js';
 import {executionSettings} from '../settings.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalAgent} from './organization.js';
+import type {OrganizationReader} from '../organization-directory.js';
 import type {ModelProvider} from './provider.js';
 
 export interface RuntimeServices {
  profile(authId:string):Promise<Actor>;
+ organization?:OrganizationReader;
  conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'>;
 }
 export class AgentRuntime {
@@ -32,7 +34,7 @@ export class AgentRuntime {
     facts:[organizationFacts(organization)],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
     specialists:[
-     ...(this.provider?[organizationalAgent(this.provider,organization,signal,authorize)]:[]),
+     ...(this.provider?[organizationalAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined)]:[]),
      {id:'conversation_history',kind:'tool',description:'Buscar uma expressao no historico desta conversa. E uma ferramenta de consulta, nao um subagente.',
       run:async query=>{
        const records=await this.services.conversations.search(actor,task.input.conversationId,query);

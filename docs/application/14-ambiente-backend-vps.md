@@ -110,3 +110,26 @@ Validacoes: 55 conferencias de banco com rollback e privilegios temporarios reve
 Diagnostico real da Nav passou: memoria e isolamento por conversa, idempotencia, resposta sobre setor/unidade/liderancas e subagente Sol selecionando ferramenta e concluindo com fonte. Ausencia de liderancas e resultado valido. Planejamento/conclusao do subagente sao fases distintas para evitar repeticao de ferramentas. Todas as conversas/eventos diagnosticos foram revertidos; nenhum chat sintetico permaneceu.
 
 Comparacao do fluxo interno, com conexao aquecida: antes media 7738,85 ms e 31 viagens de banco; depois tres respostas curtas em 2329/2066/2180 ms, media 2191,67 ms, cinco viagens por resposta. Aproximadamente 72% menos tempo nesta amostra. O numero inclui registro, runtime, Vault, persistencia e leitura do resultado; exclui login/autenticacao HTTP, fila, transporte do desktop e pintura. A amostra e pequena e as saidas novas tinham 38-39 tokens, ante 62-64 anteriores; nao e garantia de tempo do clique ate a tela. Comando repetivel: check-nav.mjs --latency no ambiente privado do worker.
+
+
+## Revisão de português da Nav — 02/12/2026
+
+Release da revisão de português: 20261202-nav-ptbr-3198d1ee609a; imagem next-backend:20261202-nav-ptbr-3198d1ee609a, também marcada local. Atualizado somente nav-persona.ts a partir da versão anterior conferida. Após aprovação explícita do usuário, api/worker foram recriados com --no-deps; Redis permaneceu com o mesmo ID, volumes e estado. Inventário dos 19 containers de outros projetos permaneceu idêntico (IDs, imagens, estado, início/restarts e portas). DNS/domínio/proxy não foram alterados.
+
+Uma primeira verificação sem sessão usou /health/ready, que exige autenticação e retornou 401; o procedimento restaurou automaticamente os serviços anteriores antes da nova publicação. Verificação final usa /health/live e as mesmas verificações internas de banco/fila do ready dentro do container. Banco, fila e presença da nova persona no artefato foram confirmados. Arquivo de preparo removido; current aponta para a nova release e a configuração privada preserva modo 600.
+
+## Pesquisa organizacional — publicada em 02/12/2026
+
+Release `20261202-organization-48c287c4ea43` publicada após aprovação explícita do usuário. O bloqueio inicial da revisão automática foi resolvido pela autorização. Projeção, quatro corpos de função (três novos) e grants de users aplicados em transação, durante breve parada somente de API/worker do Next; ambos foram recriados com --no-deps e a mesma rede/volumes. current aponta para essa release e next-backend:local para sua imagem. Nenhum .env foi enviado: configuração privada existente preservada no servidor com modo 600.
+
+Verificações dentro do worker, com credencial next_backend: acesso ao banco/fila, identidade autorizada, perfil profissional tipado com cargo, ausência de role/permissões, RPC nova funcional e endpoint recusando acesso sem sessão. Comparação integral do inventário antes/depois: Redis manteve ID/estado/início; os 19 containers de outros projetos mantiveram IDs/imagens/estado/início/reinícios/portas. Redes, volumes e imagens de outros projetos permaneceram idênticos. DNS/domínio/proxy não foram alterados. Arquivos temporários de publicação removidos.
+
+Inventário users: onze tabelas, treze views, 26 funções e 31 triggers. Validações funcionais e contrato em [pesquisa organizacional](15-pesquisa-organizacional-nav.md).
+
+## Saudação da Nav — publicada em 02/12/2026
+
+Release ativa: `20261202-nav-chat-93a942ccfb76`, imagem `next-backend:20261202-nav-chat-93a942ccfb76` também marcada local. Publicação aprovada explicitamente junto do checkpoint. API/worker recriados com --no-deps, preservando configuração privada modo 600 e sem DDL. current aponta para essa release.
+
+Verificados health/live, conectividade do banco/fila, presença da nova persona no worker e recusa de acesso sem sessão. Comparação antes/depois confirmou Redis e os 19 containers alheios com IDs/imagens/estado/início/reinícios/portas idênticos; redes, volumes e imagens dos demais projetos também idênticos. DNS/domínio/proxy não foram alterados. Publicação tem restauração automática da imagem/symlink anterior em falha; não foi necessária.
+
+O desktop possui mensagens do usuário à direita e Nav à esquerda, indicador de espera alinhado, cubo atenuado e metadados de fontes sem linha técnica visível. Build, quatro cenários Electron, 39 testes de backend e saudação real com identidade fictícia passaram antes de publicar. Nenhuma conversa de diagnóstico foi persistida.

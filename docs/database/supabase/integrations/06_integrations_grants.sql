@@ -3,18 +3,16 @@
 -- View e paginacao conferidas em 2026-12-01T13:49:06.073467Z.
 -- Operacoes aplicadas e conferidas em 2026-12-01T13:20:10.241974Z (Supabase PostgreSQL 17.12).
 -- Next | schema integrations | grants
--- Somente RPCs delimitadas. Cada RPC revalida admin ativo no banco.
+-- Leituras por views autorizadas; funcoes somente para escrita/Vault.
 REVOKE ALL ON SCHEMA integrations FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON ALL TABLES IN SCHEMA integrations FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA integrations FROM PUBLIC, anon, authenticated, service_role;
 GRANT USAGE ON SCHEMA integrations TO authenticated;
-GRANT EXECUTE ON FUNCTION integrations.list_secrets(uuid,boolean,text,boolean,text,boolean,uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION integrations.create_secret(text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION integrations.update_secret(uuid,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION integrations.set_secret_status(uuid,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION integrations.delete_secret(uuid) TO authenticated;
-GRANT EXECUTE ON FUNCTION integrations.secret_filter_options(text,text,integer) TO authenticated;
--- Nenhum grant de tabela ou view, leitura de valores ou alteracao dos privilegios do Vault.
+-- Nenhum SELECT nas tabelas ou nos valores do Vault para clientes.
 
 GRANT EXECUTE ON FUNCTION integrations.create_secret_batch(text,jsonb) TO authenticated;
 
@@ -26,3 +24,5 @@ GRANT SELECT (id,status) ON integrations.integrations TO next_backend;
 GRANT USAGE ON SCHEMA vault TO next_backend;
 GRANT SELECT (id,decrypted_secret) ON vault.decrypted_secrets TO next_backend;
 GRANT EXECUTE ON FUNCTION vault._crypto_aead_det_decrypt(bytea,bytea,bigint,bytea,bytea) TO next_backend;
+GRANT SELECT ON integrations.secrets_overview,
+ integrations.secret_filter_options TO authenticated;

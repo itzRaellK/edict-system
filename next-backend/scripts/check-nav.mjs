@@ -10,6 +10,7 @@ import {Conversations} from '../dist/conversations.js';
 import {OpenAIProvider} from '../dist/agents/provider.js';
 import {navFlow} from '../dist/agents/flows.js';
 import {AgentRuntime} from '../dist/agents/runtime.js';
+import {OrganizationDirectory} from '../dist/organization-directory.js';
 import {organizationalAgent} from '../dist/agents/organization.js';
 const config=readConfig(),database=createDatabase(config),latencyOnly=process.argv.includes('--latency');
 let client,step='connect',queryCount=0;const samples=[],generated=[];
@@ -21,7 +22,7 @@ try{
  const identity=new Identity(config,wrapped),actor=await identity.profile(candidate.rows[0].auth_user_id);
  const conversations=new Conversations(wrapped),vault=new VaultSecrets(wrapped),providerTimes=[];
  const originalProvider=new OpenAIProvider(vault),provider={respond:async call=>{const start=performance.now();const value=await originalProvider.respond(call);providerTimes.push(performance.now()-start);return value;}};
- const runtime=new AgentRuntime(navFlow(provider),{profile:id=>identity.profile(id),conversations},config.settings.workers.runTimeoutMs,provider);
+ const runtime=new AgentRuntime(navFlow(provider),{profile:id=>identity.profile(id),conversations,organization:new OrganizationDirectory(wrapped)},config.settings.workers.runTimeoutMs,provider);
  const make=(message,conversationId=randomUUID())=>({requestId:randomUUID(),conversationId,message});
  async function run(input){
   generated.push(input.conversationId);const count=queryCount,index=providerTimes.length,start=performance.now();

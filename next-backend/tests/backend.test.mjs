@@ -98,7 +98,7 @@ test('worker checks revocation before execution and does not invoke the model',a
 });
 test('worker writes started/completed events with usage and no message content',async()=>{
  const events=[];
- const organization={userId:actor.id,name:actor.name,role:{id:randomUUID(),name:'Admin',code:'admin'},unit:null,sector:null,isSectorLeader:false,isUnitManager:false,sectorLeaders:[],unitManagers:[]};
+ const organization={userId:actor.id,name:actor.name,jobPosition:null,unit:null,sector:null,isSectorLeader:false,isUnitManager:false,sectorLeaders:[],unitManagers:[],sectorLeadersTotal:0,unitManagersTotal:0};
  const runtime=new AgentRuntime({run:async()=>({text:'Resultado',model:'test',inputTokens:10,outputTokens:2})},{
   profile:async()=>actor,conversations:{prepare:async()=>{events.push([actor,'nav.started']);return {actor,organization,context:{summary:'',summarizedThroughTurn:0,messages:[]}};},finish:async(_a,_i,result)=>{events.push([actor,'nav.completed']);return result;},fail:async()=>{},search:async()=>[],saveSummary:async()=>{}},
  });

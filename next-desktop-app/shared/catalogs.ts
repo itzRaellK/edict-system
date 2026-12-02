@@ -1,3 +1,4 @@
+import {viewQuery,optionsQuery,where,searchable} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 export const catalogKeys=['sectors','units','job_positions','contract_types','roles'] as const;
 export type CatalogKey=typeof catalogKeys[number];
@@ -29,7 +30,8 @@ export function catalogRequest(operation:CatalogOperation,input:unknown){
  if(!object(input))return null;
  if(operation==='permissions'){
   if(input.roleId!==null&&!uuid(input.roleId)||!['available','assigned'].includes(input.mode as string)||input.search!==undefined&&!text(input.search,120)||!offset(input.offset))return null;
-  return {rpc:'role_permission_options',args:{p_role_id:input.roleId,p_mode:input.mode,p_search:input.search??'',p_offset:input.offset??0}};
+  const query=optionsQuery('users',input.mode==='available'?'permissions_overview':'role_permissions_overview',Number(input.offset??0));
+  if(input.mode==='assigned')where(query,'role_id',input.roleId as string|null);query.order=['label','code','value'];return searchable(query,String(input.search??''),['label','code']);
  }
  if(!catalogKeys.includes(input.catalog as CatalogKey))return null;
  const p_catalog=input.catalog as CatalogKey;
@@ -37,11 +39,12 @@ export function catalogRequest(operation:CatalogOperation,input:unknown){
   if(input.after!==undefined&&input.after!==null&&!uuid(input.after))return null;
   const filters=input.filters??{};if(!object(filters))return null;
   for(const [key,value] of Object.entries(filters))if(!filterFields.includes(key)||value!==null&&(!text(value,120)||key==='status'&&!statuses.includes(value)))return null;
-  return {rpc:'list_catalog',args:{p_catalog,p_after:input.after??null,p_filters:filters}};
+  const query=viewQuery('users',p_catalog+'_overview',p_catalog==='roles'?'id,name,code,description,status,updated_at':'id,name,description,status,updated_at');
+  if(input.after)where(query,'id',input.after as string,'gt');for(const [key,value]of Object.entries(filters))where(query,key,value as string|null);return query;
  }
  if(operation==='options'){
   if(!filterFields.includes(input.field as string)||input.search!==undefined&&!text(input.search,120)||!offset(input.offset))return null;
-  return {rpc:'catalog_options',args:{p_catalog,p_field:input.field,p_search:input.search??'',p_offset:input.offset??0}};
+  const query=optionsQuery('users','catalog_filter_options',Number(input.offset??0));where(query,'catalog',p_catalog);where(query,'field',input.field as string);return searchable(query,String(input.search??''));
  }
  if(operation==='save'){
   if(input.id!==null&&!uuid(input.id)||!object(input.fields))return null;
@@ -61,6 +64,7 @@ export function catalogRequest(operation:CatalogOperation,input:unknown){
  return null;
 }
 export function catalogRow(value:unknown):CatalogRow|null{
+ if(object(value)&&value.code===undefined)value={...value,code:null};
  if(!object(value)||!uuid(value.id)||!text(value.name,120)||!value.name.trim()||value.code!==null&&(!text(value.code,120)||!value.code.trim())||value.description!==null&&!text(value.description,4096)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at)))return null;
  return {id:value.id,name:value.name,code:value.code as string|null,description:value.description as string|null,status:value.status as CatalogStatus,updated_at:value.updated_at};
 }

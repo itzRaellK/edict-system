@@ -141,3 +141,32 @@ Ajuste global das paginas de Configuracoes: SettingsPage aplica settings-section
 Tooltip clona um unico elemento que aceite ref/eventos, sem wrapper que altere flex/grid ou geometria. Aceita conteudo textual/contextual, preserva eventos e refs do gatilho e liga a descricao por aria-describedby enquanto aberto. Hover do mouse abre apos 400 ms; foco de teclado abre imediatamente. Escape fecha apenas a dica, preservando foco e modal; clique, blur e rolagem a dispensam. O mouse pode entrar na propria dica sem fecha-la. Nao substituir labels por tooltips nem esconder informacao essencial apenas neles.
 
 A dica usa popover manual na camada superior, dentro do dialog quando necessario, com posicao limitada a viewport e abertura acima se nao houver espaco abaixo. Usa cores e tipografia existentes, contorno sutil, cantos arredondados e transicoes de 180 ms com movimento reduzido. Nao usar title nativo em elementos da interface.
+
+
+## Descricao multilinha e permissoes visuais - 02/12/2026
+
+FormTextarea e o campo multilinha global, com label acessivel, placeholder, quatro linhas por padrao, fonte/cores/densidade existentes e resize desabilitado para preservar a geometria do modal. CatalogPage reutiliza esse campo em criacao e edicao dos cinco catalogos; quebras de linha persistem na descricao existente, sem alterar contratos ou SQLs.
+
+SelectionChip e o componente global para itens selecionados: fundo tonal e contorno sutis, formato full, indicacao de selecao, nome com tooltip e IconButton de remocao. Selecao protegida usa cadeado com explicacao acessivel. RolePermissions organiza os chips em linhas com quebra e rolagem interna; mantem lotes de 20, deltas de atribuicao e acesso completo automatico do admin. Os botoes preservam a geometria global e o hover vermelho na remocao.
+
+Validacao: build e quatro cenarios Electron existentes aprovados, incluindo CRUD dos cinco catalogos, quatro linhas e altura na escala compacta, descricao com quebras de linha apos salvar/reabrir, chips/remocao e cadeados administrativos, permissao settings.manage e mesma geometria de criacao/edicao. Preview local com fixtures: .cache/screenshots/roles-permissions-light.png.
+
+
+## Light neutro, marca alinhada e modais proporcionais - 02/12/2026
+
+Light usa fundo #FAFAFA, superficies/campos #FFFFFF e hover neutro #F5F5F5. Texto principal #202124, secundario #52525B e discreto #71717A. Bordas, sombras e decoracao tambem sao neutras. Azul #2563EB/#1D4ED8 permanece nas acoes, foco e indicadores de selecao; nomes de abas, marca e textos comuns nao ficam azuis. Status ativo conserva o verde semantico.
+
+A marca da janela e a sidebar compartilham sidebar-inset, sidebar-width e brand-mark-size. O centro do cubo acompanha o centro da sidebar sem padding dependente da largura da janela, inclusive na densidade compacta e no breakpoint estreito.
+
+Modal oferece variantes globais fields (dois campos: 296 px normal / 244 px compacta) e confirm (confirmacao: 192 px / 160 px). Largura 440 px limitada a viewport, header/footer fixos, corpo com scroll quando necessario e as mesmas animacoes existentes. Catalogos simples usam fields com FormTextarea de quatro linhas; papeis mantem form para permissoes. Confirmacoes de exclusao de usuarios, catalogos e secrets usam confirm e Button danger global, sempre vermelho com texto branco. Criacao/edicao compartilham a mesma variante por formulario.
+
+
+## Início e cadastro operacional — revisão de 02/12/2026
+
+O painel de conversas recebe apenas um divisor vertical neutro e discreto; não altera a superfície ou o cubo. O botão da direita foi removido. O único controle permanece à esquerda na navegação; em telas estreitas ele se move para a esquerda do título do painel para continuar acessível sem duplicar ação.
+
+Pastas usam Modal/FormInput/Button globais, com criação local e erro de nome duplicado. Mover conversa usa SearchableSelect: opções sobrepostas, seis linhas e lotes locais de 20. Exclusão pede confirmação no Modal compacto e usa Button danger; continua sendo a inativação existente. Tooltip global prefere posição acima quando há espaço, para preservar acesso às ações próximas.
+
+O formulário de Usuário inclui exatamente nome, CPF com máscara, e-mail corporativo, setor, unidade, cargo, tipo de contrato, papel e flags de líder/gestor. Cargo/contrato usam tabelas/FKs existentes, sem dados novos de endereço ou finanças. Modal user mantém altura fixa 548 px compacta/668 px normal (limitada à viewport), mesma geometria na criação/edição e skeleton com oito controles e duas flags. Seletores seguem as views e os limites globais, sem buscar perfil novamente.
+
+Validação: build desktop, 46 testes de núcleo e sete cenários de interface afetados aprovados nas execuções finais; build backend e 33 testes aprovados, com um teste de Redis externo não executado. Conferidos layout/foco em desktop/mobile, opções globais e modais de pastas, confirmação de conversa, tooltip, tamanhos e alinhamento do skeleton, round-trip de cargo/contrato e preservação dos dados fora do formulário. Prévias com fixtures locais: .cache/screenshots/nav-conversations-shared-light.png e users-operational-modal-light.png.

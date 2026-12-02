@@ -85,10 +85,18 @@ Fontes: [Structured Outputs](https://developers.openai.com/api/docs/guides/struc
 
 ## Banco agrupado e contexto organizacional - 02/12/2026
 
-users.resolve_nav_actor/get_organizational_context sao funcoes exclusivas do executor. O contexto inclui somente identidade profissional, setor, unidade, papel, flags, lideres do mesmo setor/unidade e gestores da mesma unidade. Ausencias e multiplas liderancas sao explicitas. Informacoes de RH e credenciais nao entram no contexto do modelo. Nao ha tabelas de conhecimento duplicadas ou embeddings.
+users.resolve_nav_actor/get_organizational_context sao funcoes exclusivas do executor. O contexto inclui somente identidade profissional, cargo, setor, unidade, flags, lideres do mesmo setor/unidade e gestores da mesma unidade. Ausencias e multiplas liderancas sao explicitas. Informacoes de RH e credenciais nao entram no contexto do modelo. Nao ha tabelas de conhecimento duplicadas ou embeddings.
 
 nav.register_run/prepare_run/finish_run/fail_run/get_run_result/save_run_summary agrupam as operacoes antes distribuidas em varios comandos de rede. Autorizacao atual, dono, bloqueios, lease e auditoria permanecem no banco. prepare devolve perfil, contexto da conversa e contexto organizacional em uma chamada; finish revalida e grava resposta/audit atomicamente. Falha tecnica pode encerrar um pedido revogado, apenas mediante correspondencia Auth/perfil e dono; nunca devolve conteudo. Chamadas ao modelo acontecem fora de transacoes.
 
-O subagente nao e uma RPC nem uma persona de atendimento: recebe um objetivo, seleciona ferramentas, consulta evidencias e conclui para a Nav. Planejamento permite ferramentas; conclusao nao pode solicitar a mesma consulta novamente. Fontes sao obrigatorias apos uma consulta, inclusive para ausencia de liderancas. Tokens das chamadas do subagente integram uso/auditoria da execucao.
+O subagente nao e uma RPC nem uma persona de atendimento: recebe um objetivo, seleciona ferramentas, consulta evidencias e conclui para a Nav. Ferramentas podem ter contrato de entrada tipado e até três rodadas de consulta/raciocínio no especialista organizacional; a última decisão conclui sem novas consultas. Consultas idênticas compartilham resultado somente no turno atual. Fontes sao obrigatorias apos uma consulta, inclusive para ausencia de liderancas. Tokens das chamadas do subagente integram uso/auditoria da execucao.
 
 Validacao final em 02/12/2026: funcoes aplicadas, backend e3851cc25a33 implantado na VPS, respostas organizacionais Terra e execucao real Sol confirmadas. Diagnosticos foram revertidos. Fluxo interno curto passou de 31 para cinco viagens ao banco e de 7,74 s para 2,19 s medios (tres amostras novas, sem incluir autenticacao HTTP/transporte/pintura; tamanhos de saida variaram). Conferencias detalhadas em docs/application/14-ambiente-backend-vps.md.
+
+## Pesquisa organizacional
+
+`organization-directory.ts` valida os contratos, resolve nomes/referências e aplica escopos; `agents/organization.ts` coordena essas ferramentas no LangGraph. `OrganizationDirectory` é injetado no worker. Ferramentas: get_my_organization e query_organization. Nenhuma role/permissão, CPF, contato ou finança é entregue como conhecimento ao modelo. Não há embeddings nem cópia de cadastros.
+
+Ver [contrato e exemplos](../docs/application/15-pesquisa-organizacional-nav.md). `node scripts/check-directory.mjs --proposed` verifica SQLs propostos e consultas no banco com rollback integral. A opção `--live-synthetic` acrescenta chamadas reais ao provedor, com leitor bloqueado fora dos IDs/nomes sintéticos criados na transação; nenhum dado cadastral real é enviado nesse diagnóstico. Não imprime textos, chaves ou identificadores pessoais.
+
+Estado da pesquisa organizacional de 02/12/2026: aplicada no Supabase e publicada com aprovação explícita na release 20261202-organization-48c287c4ea43. Banco, fila, contrato profissional e preservação dos recursos alheios conferidos.

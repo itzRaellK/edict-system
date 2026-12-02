@@ -1,4 +1,5 @@
-import {resetNavFixture,serveNavFixture,navCalls,delayNavFixture} from './nav-fixture';
+import {viewRead} from './view-fixture';
+import {resetNavFixture,serveNavFixture,navCalls,delayNavFixture,navFixtures} from './nav-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -61,12 +62,13 @@ test.beforeAll(async () => {
       profileRequests.push({ authorized: Boolean(request.headers.authorization?.startsWith('Bearer eyJ')), schema: request.headers['content-profile'] as string | undefined, body: body ? JSON.parse(body) : {} });
       if (profileMode === 'unavailable') response.writeHead(503).end(JSON.stringify({ message: 'Profile unavailable' }));
       else response.end(JSON.stringify(profileMode === 'denied' ? null : profileMode === 'readonly' ? { ...testProfile,isAdmin:false,role:{id:'readonly-role',code:'member',name:'Colaborador'} } : testProfile));
-    } else if(request.url?.startsWith('/rest/v1/rpc/list_users')) {response.end('[]');
-    } else if (request.url?.startsWith('/rest/v1/rpc/')) {
+    } else if(request.url?.startsWith('/rest/v1/user_overview')) {viewRead(request);response.end('[]');
+    } else if (request.url?.startsWith('/rest/v1/')) {
       let body=''; for await (const chunk of request) body+=chunk;
-      const args=JSON.parse(body||'{}');
-      const operation=request.url.split('/').at(-1)!;
-      integrationRequests.push({operation,schema:request.headers['content-profile'] as string|undefined,body:args});
+      const direct=viewRead(request);const args=direct?.args??JSON.parse(body||'{}');
+      const operation=direct?.operation??request.url!.split('/').at(-1)!;
+      if(!direct&&['list_secrets','secret_filter_options'].includes(operation))throw Error('Read RPC must not be requested');
+      integrationRequests.push({operation,schema:(request.headers['accept-profile']??request.headers['content-profile']) as string|undefined,body:args});
       if (profileMode==='readonly') { response.writeHead(403).end(JSON.stringify({code:'42501'})); return; }
       if (operation==='list_secrets') {
         if(failList) { failList=false; response.writeHead(503).end(JSON.stringify({code:'503'}));return; }
@@ -508,7 +510,7 @@ test('Início usa uma sidebar curta e uma única barra superior, com conversas r
   }
   await page.getByRole('button', { name: 'Mostrar conversas' }).click();
   await expect(page.getByRole('dialog', { name: 'Conversas com o Nav' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Recolher conversas', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Recolher painel de conversas', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Mostrar conversas' })).toBeFocused();
   await page.getByRole('button', { name: 'Mostrar conversas' }).click();
@@ -536,7 +538,7 @@ async function enterNav() {
 
 test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair', async () => {
   test.setTimeout(45_000);
-  await enterNav();
+  await enterNav();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
   const composer = page.getByLabel('Mensagem para o Nav');
   await composer.fill('Preparar pauta da equipe');
   await page.getByRole('button', { name: 'Visão geral', exact: true }).click();
@@ -553,7 +555,11 @@ test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair'
   await expect(page.locator('.nav-message-assistant')).toContainText('Resposta de integra');
   expect(Object.keys(navCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
   await page.getByRole('button', { name: 'Opções de Preparar pauta da equipe' }).click();
-  await page.getByLabel('Pasta de Preparar pauta da equipe').selectOption({ label: 'Rotina' });
+  await page.getByRole('combobox',{name:'Pasta de Preparar pauta da equipe'}).click();await expect(page.getByRole('option',{name:'Rotina',exact:true})).toBeVisible();
+  await page.evaluate(()=>document.documentElement.dataset.theme='light');await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-conversations-shared-light.png')});
+  await expect(page.getByRole('button',{name:'Recolher conversas',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Recolher painel de conversas',exact:true})).toHaveCount(1);
+  expect(await page.locator('#nav-conversations-panel').evaluate(element=>getComputedStyle(element,'::before').width)).toBe('1px');
+  await page.getByRole('option',{name:'Rotina',exact:true}).click();
   await expect(page.locator('.nav-folder')).toContainText('Preparar pauta da equipe');
   await page.getByRole('button', { name: 'Criar nova conversa', exact: true }).click();
   await expect(composer).toBeFocused();
@@ -561,6 +567,7 @@ test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair'
   await page.getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
   await page.getByRole('button', { name: 'Opções de Outro assunto' }).click();
   await page.getByRole('button', { name: 'Excluir conversa', exact: true }).click();
+  await page.getByRole('dialog',{name:'Excluir conversa?'}).getByRole('button',{name:'Excluir conversa',exact:true}).click();
   await expect(page.locator('.nav-message-user')).toContainText('Preparar pauta da equipe');
   await expect(page.getByRole('button', { name: 'Outro assunto', exact: true })).toHaveCount(0);
   await page.evaluate(() => window.next!.auth.signOut());
@@ -651,17 +658,17 @@ test('anima abertura e fechamento das conversas e respeita movimento reduzido', 
   await page.getByRole('button', { name: 'Mostrar conversas' }).click();
   await expect(panel).toHaveCSS('opacity','1');
   await page.getByRole('button', { name: 'Criar pasta', exact: true }).click();
-  await page.getByLabel('Nome da pasta').fill('Pasta em preparação');
-  await page.getByRole('button', { name: 'Recolher conversas', exact: true }).click();
+  await page.getByLabel('Nome da pasta').fill('Pasta em preparação');await page.getByRole('dialog',{name:'Pasta',exact:true}).getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.getByRole('button', { name: 'Recolher painel de conversas', exact: true }).click();
   await expect(panel).toHaveAttribute('inert','');
   await expect(panel).toHaveCSS('opacity','0');
   await expect(page.getByRole('button', { name: 'Criar pasta', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Mostrar conversas' }).click();
-  await expect(page.getByLabel('Nome da pasta')).toHaveValue('Pasta em preparação');
+  await page.getByRole('button',{name:'Criar pasta',exact:true}).click();await expect(page.getByLabel('Nome da pasta')).toHaveValue('');await page.getByRole('dialog',{name:'Pasta',exact:true}).getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('html')).toHaveAttribute('data-motion','off');
   expect(await panel.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
-  await page.getByRole('button', { name: 'Recolher conversas', exact: true }).click();
+  await page.getByRole('button', { name: 'Recolher painel de conversas', exact: true }).click();
   await expect(panel).toHaveCSS('opacity','0');
 });
 
@@ -1343,4 +1350,44 @@ test('Nav recebe respostas na conversa correta e recupera o histórico pelo back
  await expect(page.locator('.nav-message-user')).toContainText('Assunto reservado A');
  await expect(page.locator('.nav-message-assistant')).toContainText('Resposta de integração da interface.');
  await expect(composer).toHaveValue('');
+});
+
+
+test('apresenta mensagens em lados distintos, fontes internas ocultas e espera alinhada nos três temas',async()=>{
+ test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),requestId=crypto.randomUUID(),createdAt=new Date().toISOString();
+ const reply={version:1,conversationId:id,requestId,kind:'reply',text:'Oi, Pessoa! Vamos organizar as prioridades da equipe?\n\nPosso te acompanhar nessa.',sources:[{id:'message:fixture',label:'Mensagem desta conversa'},{id:'organization:current_user',label:'Cadastro organizacional atual'}],handoff:null};
+ navFixtures.set(id,{id,title:'Conversa de apresentação',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages:[
+  {id:crypto.randomUUID(),requestId,turn:1,role:'user',text:'Olá, vamos começar?',createdAt,reply:null},
+  {id:crypto.randomUUID(),requestId,turn:1,role:'assistant',text:reply.text,createdAt,reply},
+ ]});
+ await enterNav();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Conversa de apresentação',exact:true}).click();
+ await expect(page.locator('.nav-message-assistant')).toContainText('Oi, Pessoa!');
+ await expect(page.getByText('Cadastro organizacional atual',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('Mensagem desta conversa',{exact:true})).toHaveCount(0);
+ for(const theme of ['light','dark-gray','dark-blue']){
+  await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  const user=await page.locator('.nav-message-user').boundingBox(),assistant=await page.locator('.nav-message-assistant').boundingBox(),list=await page.locator('.nav-message-list').boundingBox();
+  expect(user!.x).toBeGreaterThan(assistant!.x+100);expect(Math.abs(user!.x+user!.width-list!.x-list!.width)).toBeLessThanOrEqual(4);
+  expect(Math.abs(assistant!.x-list!.x)).toBeLessThanOrEqual(4);
+  await expect(page.locator('.nav-message-text').first()).toHaveCSS('font-size','10px');
+  await expect(page.locator('.nav-background-cube')).toHaveCSS('opacity',theme==='light'?'0.09':'0.38');
+  await page.screenshot({path:join(appDirectory,`.cache/screenshots/nav-chat-aligned-${theme}.png`)});
+ }
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(360,640));
+ await expect(page.getByLabel('Mensagem para o Nav')).toBeInViewport();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-chat-aligned-mobile.png')});
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
+ delayNavFixture(1400);await page.getByLabel('Mensagem para o Nav').fill('Outra mensagem.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.locator('.nav-message-pending')).toBeVisible();
+ const pending=await page.locator('.nav-message-pending').boundingBox(),list=await page.locator('.nav-message-list').boundingBox();
+ expect(Math.abs(pending!.x-list!.x)).toBeLessThanOrEqual(4);
+ await expect(page.locator('.nav-message-pending')).toHaveCount(0);
 });

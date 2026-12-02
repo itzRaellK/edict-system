@@ -55,3 +55,17 @@ TableSkeletonRows usa 20 linhas no carregamento inicial, na paginacao e no fallb
 
 
 Revisao dos cadastros: todos os cinco formularios usam somente Nome e Descricao, com Permissoes no papel. As tabelas usam Descricao no lugar de Codigo e os filtros sao Nome/Status. Criacao e edicao de Papeis usam exatamente o mesmo formulario, tamanho e bloco de permissoes; o Administrador exibe as permissoes efetivas, com controles protegidos. settings.manage libera Configuracoes para papeis autorizados; hard delete continua exclusivo de admin. Code foi removido fisicamente dos quatro catalogos apos autorizacao explicita, mantendo o identificador tecnico apenas em roles.
+
+
+## Leituras por views em todas as abas de Configurações — 02/12/2026
+
+Usuários usa users.user_overview; Setores, Unidades, Cargos, Tipos de contratos e Papéis usam users.sectors_overview, users.units_overview, users.job_positions_overview, users.contract_types_overview e users.roles_overview. Integrações mantém integrations.secrets_overview. As views são projeções privadas; a aplicação chama RPCs com autorização, filtros e paginação no banco. Não acessar tabelas/views diretamente pelos clientes.
+
+Nos cinco catálogos, list_catalog, catalog_options e catalog_row compartilham as views; retorno de gravações é reconciliado na tabela sem recarregar a lista. user_options lê as mesmas views nas opções de vínculo do formulário de usuários. Contratos continuam em 100 registros por página de tabela e 20 por página de opções, com Vazio/NULL, filtros em rascunho e Aplicar/Limpar preservados. Não houve mudança nos componentes ou no transporte Electron/Supabase.
+
+
+## Consultas diretas das views e perfil único — 02/12/2026
+
+Correção do transporte: Configurações usa GETs de views do Supabase para tabelas, filtros, opções, permissões e detalhe do usuário. Não usa RPC intermediária de leitura nem busca o perfil a cada aba/paginação/registro. O perfil carregado no login controla a navegação; a própria consulta aplica a autorização do banco através de settings_access, sem chamada extra. Integrações também deixou de executar refreshAccount antes de toda operação.
+
+view-query/read-view centralizam filtros, busca literal com escape, ordem, cursor e limites 100/20; IPC e schemas/colunas de cada operação continuam validados. Views de opções fazem DISTINCT no banco para evitar duplicatas e lacunas na paginação. As oito antigas RPCs de leitura foram removidas no Supabase e dos SQLs canônicos. Funções de escrita continuam cuidando de transações, auditoria, FKs e Vault; atualizam somente as linhas afetadas na interface. Consulte os contratos atuais nos readmes dos schemas users/integrations.

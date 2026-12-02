@@ -1,3 +1,5 @@
+import {viewClient} from './view-client.mjs';
+import {createRequire} from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { integrationRequest, secretSummary, integrationPage,secretBatchSummary } from '../../dist-electron/shared/integrations.js';
@@ -15,13 +17,13 @@ test('normalização de respostas descarta valores e credenciais inesperados', (
  assert(!JSON.stringify(result).includes('DO-NOT-FORWARD'));
 });
 test('consulta diferencia sem filtro e NULL e valida cursor e opções antes do IPC',()=>{
- assert.deepEqual(integrationRequest('list'),{rpc:'list_secrets',args:{p_after:null,p_name_set:false,p_name:null,p_status_set:false,p_status:null,p_integration_set:false,p_integration:null}});
- assert.deepEqual(integrationRequest('list',{after:id,filters:{name:null,status:'inactive'}})?.args,{p_after:id,p_name_set:true,p_name:null,p_status_set:true,p_status:'inactive',p_integration_set:false,p_integration:null});
+ assert.equal(integrationRequest('list').view,'secrets_overview');assert.equal(integrationRequest('list').limit,100);
+ assert.deepEqual(integrationRequest('list',{after:id,filters:{name:null,status:'inactive'}}).filters,[{column:'id',operator:'gt',value:id},{column:'name',operator:'is',value:null},{column:'status',operator:'eq',value:'inactive'}]);
  for(const value of [null,{after:'broken'},{filters:{integration:'broken'}},{filters:{status:'other'}},{filters:{name:'a'.repeat(121)}}]) assert.equal(integrationRequest('list',value),null);
- assert.equal(integrationRequest('list',{filters:{integration:null}}).args.p_integration_set,true);
- assert.equal(integrationRequest('list',{filters:{integration:id}}).args.p_integration,id);
- assert.equal(integrationRequest('options',{field:'integration'}).args.p_field,'integration');
- assert.deepEqual(integrationRequest('options',{field:'name',search:'abc',offset:50}),{rpc:'secret_filter_options',args:{p_field:'name',p_search:'abc',p_offset:50}});
+ assert.deepEqual(integrationRequest('list',{filters:{integration:null}}).filters[0],{column:'integration_id',operator:'is',value:null});
+ assert.equal(integrationRequest('list',{filters:{integration:id}}).filters[0].value,id);
+ assert.equal(integrationRequest('options',{field:'integration'}).filters[0].value,'integration');
+ assert.equal(integrationRequest('options',{field:'name',search:'abc',offset:50}).offset,50);assert.equal(integrationRequest('options',{field:'name'}).view,'secret_filter_options');
  for(const value of [{field:'value'},{field:'name',offset:-1},{field:'name',offset:0.5},{field:'name',offset:2147483628},{field:'name',search:'x'.repeat(121)}]) assert.equal(integrationRequest('options',value),null);
 });
 test('respostas limitadas a 100/20 e cursores só avançam em lote cheio',()=>{
@@ -52,4 +54,14 @@ test('retorno do conjunto só aceita associação coerente e remove valores ines
  assert.equal(secretBatchSummary({id:group,name:'Backblaze',secrets:[{...child,integration_id:id}]}),null);
  assert.equal(secretBatchSummary({id:group,name:'Backblaze',secrets:[]}),null);
  assert.equal(secretBatchSummary({id:group,name:'Backblaze',secrets:[child,child]}),null);
+});
+
+
+test('integration reads reuse the login profile and never perform a profile or read RPC request',async()=>{
+ const require=createRequire(import.meta.url),{DesktopAuth}=require('../../dist-electron/electron/auth.cjs');
+ const auth=Object.create(DesktopAuth.prototype);let queries=0,refreshes=0;
+ const client=viewClient(request=>{queries++;assert.equal(request.schema,'integrations');return {data:[],error:null};});
+ Object.assign(auth,{client,account:{id,profile:{id,isAdmin:true}},sessionVersion:1,refreshAccount:async()=>{refreshes++;throw Error('Unexpected profile refresh');}});
+ assert.equal((await auth.integration('list',{})).ok,true);assert.equal((await auth.integration('options',{field:'name'})).ok,true);
+ assert.equal(queries,2);assert.equal(refreshes,0);
 });

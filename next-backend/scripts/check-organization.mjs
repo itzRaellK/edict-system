@@ -11,6 +11,10 @@ try{
  client=await database.connect();await client.query('BEGIN');
  // SET permission is enabled only inside this rolled-back diagnostic transaction.
  await client.query('GRANT next_backend TO postgres WITH INHERIT FALSE');
+ if(process.argv.includes('--proposed')){
+  const views=await readFile(new URL('../../docs/database/supabase/users/02_users_views.sql',import.meta.url),'utf8');
+  await client.query(views.slice(views.indexOf('-- Projecao profissional privada:')).replace('CREATE VIEW','CREATE OR REPLACE VIEW'));
+ }
  if(process.argv.includes('--proposed'))for(const [schema,marker] of [['users','-- Contexto da Nav.'],['nav','-- Funcoes do executor.']]){
   const sql=await readFile(new URL('../../docs/database/supabase/'+schema+'/03_'+schema+'_functions.sql',import.meta.url),'utf8');
   await client.query(sql.slice(sql.indexOf(marker)).replaceAll('CREATE FUNCTION','CREATE OR REPLACE FUNCTION'));
@@ -40,7 +44,7 @@ try{
  equal(org.unitManagers.some(p=>p.id===leader2),true);equal(org.unitManagers.some(p=>p.id===manager),true);
  equal(org.sectorLeaders.some(p=>[manager,outside,inactive].includes(p.id)),false);
  equal(org.unitManagers.some(p=>[outside,inactive].includes(p.id)),false);
- equal(['cpf','auth_user_id','personal_email','salary','permissions'].some(key=>key in org),false);
+ equal(['role','cpf','auth_user_id','personal_email','salary','permissions'].some(key=>key in org),false);
  await denied('SELECT users.get_organizational_context($1)',[randomUUID()],'42501');
  const conversationId=randomUUID(),requestId=randomUUID(),args=[actor.auth_user_id,actor.id,conversationId,requestId];
  const register=message=>client.query('SELECT nav.register_run($1,$2,$3,$4,$5) AS data',[...args,message]);

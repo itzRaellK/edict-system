@@ -98,3 +98,8 @@ O padrao atual substitui lotes anteriores de 50 por 20 opcoes por chamada, no co
 
 
 Revisao de 02/12/2026: settings.manage autoriza leitura de metadados, cadastro, atualizacao e inativacao/reativacao. Excluir fisicamente permanece exclusivo de admin, inclusive pelo guard_secret_delete. Mutacoes revalidam autorizacao depois do lock users.management. A ponte aplica o mesmo controle com sessao atual; nao ha leitura de valores do Vault pela interface nem grants adicionais para clientes ou next_backend.
+
+
+## Leitura direta em Configurações — 02/12/2026
+
+Estado: aplicado. secrets_overview é consultada diretamente pelo Supabase, com SELECT de authenticated e autorização funcional explícita por users.settings_access (security_barrier; sem acesso às tabelas/Vault). secret_filter_options passa a ser uma view de opções distintas por field/value/label; valores secretos nunca são selecionados. As funções de leitura list_secrets e secret_filter_options foram removidas; funções de escrita/Vault/auditoria continuam. Perfil é reutilizado do login, sem refresh anterior a cada chamada. Consultas da ponte limitam tabela em 100 e opções em 20, filtrando/paginando no servidor. Dependência de instalação: users.02 antes de integrations.02.

@@ -7,7 +7,7 @@ import {navFlow} from '../dist/agents/flows.js';
 import {AgentRuntime} from '../dist/agents/runtime.js';
 import {ServiceError} from '../dist/errors.js';
 const reference=name=>({id:randomUUID(),name});
-const org=()=>({userId:randomUUID(),name:'Pessoa atual',role:{...reference('Colaborador'),code:'member'},unit:reference('Unidade A'),sector:reference('TI'),isSectorLeader:false,isUnitManager:false,sectorLeaders:[reference('Lider A'),reference('Lider B')],unitManagers:[]});
+const org=()=>({userId:randomUUID(),name:'Pessoa atual',jobPosition:reference('Analista'),unit:reference('Unidade A'),sector:reference('TI'),isSectorLeader:false,isUnitManager:false,sectorLeaders:[reference('Lider A'),reference('Lider B')],unitManagers:[],sectorLeadersTotal:2,unitManagersTotal:0});
 const response=value=>({text:JSON.stringify(value),model:'fixture',inputTokens:2,outputTokens:1});
 const decision=(text,extra={})=>({kind:'reply',text,delegations:[],sourceIds:[],handoff:null,...extra});
 function context(organization){const input={conversationId:randomUUID(),requestId:randomUUID(),message:'Quem e meu lider?'};return {actor:{id:organization.userId,authId:randomUUID(),name:organization.name,role:'member',isAdmin:false,permissions:['nav.run']},input,context:{summary:'',summarizedThroughTurn:0,messages:[{id:randomUUID(),requestId:input.requestId,role:'user',turn:1,text:input.message}]},facts:[organizationFacts(organization)],signal:new AbortController().signal,authorize:async()=>{},saveSummary:async()=>{},specialists:[]};}
@@ -17,7 +17,7 @@ test('organizational context is actor-bound and sends only professional names/fl
  assert.throws(()=>parseOrganization(source,randomUUID()),/organizational_context_unavailable/);
  assert.throws(()=>parseOrganization({...source,cpf:'private'},source.userId),/organizational_context_unavailable/);
  const facts=organizationFacts(source);assert.equal(facts.sources[0].id,'organization:current_user');
- assert.equal(JSON.stringify(facts).includes(source.userId),false);
+ assert.equal(JSON.stringify(facts).includes(source.userId),false);assert.equal('role' in JSON.parse(facts.text),false);assert.equal('permissions' in JSON.parse(facts.text),false);assert.equal(JSON.parse(facts.text).jobPosition,'Analista');
  assert.deepEqual(JSON.parse(facts.text).sectorLeaders,['Lider A','Lider B']);assert.deepEqual(JSON.parse(facts.text).unitManagers,[]);
 });
 

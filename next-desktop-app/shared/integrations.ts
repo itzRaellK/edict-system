@@ -1,3 +1,4 @@
+import {viewQuery,optionsQuery,where,searchable,type ViewQuery} from './view-query.js';
 import { TABLE_BATCH_SIZE, FILTER_BATCH_SIZE } from './pagination.js';
 export { TABLE_BATCH_SIZE, FILTER_BATCH_SIZE } from './pagination.js';
 
@@ -36,16 +37,18 @@ export function secretSummary(value: unknown): SecretSummary | null {
   }
   return {id:row.id,name:row.name,status:row.status as SecretStatus,updated_at:row.updated_at,...(integration?{integration}:{})};
 }
-export function integrationRequest(action: IntegrationAction, value: unknown): { rpc: string; args: Record<string, unknown> } | null {
+export function integrationRequest(action: IntegrationAction, value: unknown): { rpc: string; args: Record<string, unknown> } | ViewQuery | null {
   if (action === 'list') {
     const input = value === undefined ? {} : value;
     if (!input || typeof input !== 'object') return null;
     const { after, filters = {} } = input as SecretListInput;
     if ((after != null && !uuid(after)) || !filters || typeof filters !== 'object') return null;
+    if(Object.keys(filters).some(key=>!['integration','name','status'].includes(key)))return null;
     if(filters.integration!==undefined&&filters.integration!==null&&!uuid(filters.integration))return null;
     if (filters.name !== undefined && filters.name !== null && (typeof filters.name !== 'string' || filters.name.length > 120)) return null;
     if (filters.status !== undefined && filters.status !== null && !['active','inactive'].includes(filters.status)) return null;
-    return { rpc:'list_secrets',args:{p_after:after ?? null,p_name_set:filters.name !== undefined,p_name:filters.name ?? null,p_status_set:filters.status !== undefined,p_status:filters.status ?? null,p_integration_set:filters.integration!==undefined,p_integration:filters.integration??null} };
+    const query=viewQuery('integrations','secrets_overview','id,name,status,updated_at,integration_id,integration_name');
+    if(after)where(query,'id',after,'gt');for(const [field,value]of Object.entries(filters))if(value!==undefined)where(query,field==='integration'?'integration_id':field,value);return query;
   }
   if (!value || typeof value !== 'object') return null;
   const input = value as Record<string, unknown>;
@@ -61,7 +64,7 @@ export function integrationRequest(action: IntegrationAction, value: unknown): {
   }
   if (action === 'options') {
     if (!['integration','name','status'].includes(String(input.field)) || (input.search !== undefined && (typeof input.search !== 'string' || input.search.length > 120)) || (input.offset !== undefined && (!Number.isSafeInteger(input.offset) || Number(input.offset)<0 || Number(input.offset)>2147483627))) return null;
-    return {rpc:'secret_filter_options',args:{p_field:input.field,p_search:input.search ?? '',p_offset:input.offset ?? 0}};
+    const query=optionsQuery('integrations','secret_filter_options',Number(input.offset??0));where(query,'field',input.field as string);return searchable(query,String(input.search??''));
   }
   if (action !== 'create' && !uuid(input.id)) return null;
   if (action === 'remove') return { rpc: 'delete_secret', args: { p_id: input.id } };

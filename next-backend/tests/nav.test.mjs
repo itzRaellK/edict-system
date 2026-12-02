@@ -15,7 +15,7 @@ function context(name='Colaborador',text='Olá') {
 test('Nav answers normal conversation directly with structured, server-bound identity',async()=>{
  let call;const ctx=context();
  const result=await navFlow({respond:async value=>{call=value;return output(decision('Oi! Vamos nessa.'));}}).run(ctx);
- assert.equal(call.model,'terra');assert.ok(call.schema);assert.match(call.instructions,/calor humano/);
+ assert.equal(call.model,'terra');assert.ok(call.schema);assert.match(call.instructions,/calor humano/);assert.match(call.instructions,/ortografia, acentuação e concordância/);assert.match(call.instructions,/não os consulte, deduza ou apresente/);
  assert.equal(result.reply.conversationId,ctx.input.conversationId);assert.equal(result.reply.requestId,ctx.input.requestId);
  assert.equal(result.reply.kind,'reply');assert.equal(result.text,'Oi! Vamos nessa.');
 });

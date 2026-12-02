@@ -20,6 +20,8 @@
   --field-gap: clamp(16px, 2.8vh, 24px);
   --form-input-height: 38px;
   --modal-short-height: 320px;
+  --modal-fields-height: 296px;
+  --modal-confirm-height: 192px;
   --modal-form-height: 560px;
   --button-small-height: 34px;
   --button-text-height: 36px;
@@ -74,6 +76,8 @@
     --card-width: 340px;
     --form-input-height: 32px;
     --modal-short-height: 256px;
+    --modal-fields-height: 244px;
+    --modal-confirm-height: 160px;
     --modal-form-height: 460px;
     --button-small-height: 28px;
     --button-text-height: 28px;

@@ -1,0 +1,7 @@
+@layer components {
+.selection-chip { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-width:0; padding:4px 5px 4px 10px; border:1px solid color-mix(in srgb,var(--color-accent) 22%,var(--color-border)); border-radius:var(--radius-full); background:color-mix(in srgb,var(--color-accent) 8%,var(--color-input)); color:var(--color-text); }
+.selection-chip-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--font-body); line-height:1.6; }
+.selection-chip > .selection-chip-check { width:var(--action-glyph-small-size); height:var(--action-glyph-small-size); flex-shrink:0; color:var(--color-accent); }
+.selection-chip-lock { display:grid; place-items:center; flex-shrink:0; width:var(--action-size-xs); height:var(--action-size-xs); color:var(--color-text-secondary); }
+.selection-chip-lock > svg { width:var(--action-glyph-small-size); height:var(--action-glyph-small-size); }
+}

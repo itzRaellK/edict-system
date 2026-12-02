@@ -2,6 +2,9 @@
 @layer components {
 .app-modal { width: min(440px,calc(100vw - 32px)); height: min(600px,calc(100dvh - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-control); box-shadow: 0 16px 64px var(--color-overlay); }
 .app-modal[data-size="short"] { height: min(var(--modal-short-height),calc(100dvh - 32px)); }
+.app-modal[data-size="fields"] { height:min(var(--modal-fields-height),calc(100dvh - 32px)); }
+.app-modal[data-size="confirm"] { height:min(var(--modal-confirm-height),calc(100dvh - 32px)); }
+.app-modal[data-size="user"] { height:min(calc(var(--modal-form-height) + 2 * (var(--form-input-height) + 2px + var(--component-gap))),calc(100dvh - 32px)); }
 .app-modal[data-size="form"] { height:min(var(--modal-form-height),calc(100dvh - 32px)); }
 .app-modal[data-size="compact"] { height: min(360px,calc(100dvh - 32px)); }
 .app-modal::backdrop { background: var(--color-overlay); }

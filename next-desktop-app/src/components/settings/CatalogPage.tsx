@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {canManageSettings,type UserProfile} from '../../../shared/profile';
 import type {CatalogKey,CatalogRow,CatalogFields,CatalogFailure,CatalogFilters} from '../../../shared/catalogs';
-import {Button,FormInput,IconButton} from '../../design-system/primitives';
+import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
 import {Modal} from '../Modal';
 import {StatusChip} from '../StatusChip';
 import {useExperience} from '../../feedback/ExperienceProvider';
@@ -60,15 +60,15 @@ export default function CatalogPage({profile,catalog}:{profile:UserProfile;catal
   {error&&!editor&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}{notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
   <DataTable label={label.plural} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(option=>option!==undefined)?'Nenhum registro encontrado para estes filtros.':'Nenhum registro cadastrado.'} actions={<><TableFilters filters={[{key:'name',label:'Nome',selected:filters.name,loadOptions:loadName},{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label={label.add} icon="plus" className="settings-add" disabled={busy} onClick={()=>edit()}/></>}/>
  </>}
- <Modal open={!!editor} size={catalog==='roles'?'form':'short'} title={label.singular} busy={busy} onClose={()=>{setEditor(null);setError('');}} footer={<><Button variant="text" disabled={busy} onClick={()=>{setEditor(null);setError('');}}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
+ <Modal open={!!editor} size={catalog==='roles'?'form':'fields'} title={label.singular} busy={busy} onClose={()=>{setEditor(null);setError('');}} footer={<><Button variant="text" disabled={busy} onClick={()=>{setEditor(null);setError('');}}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
  {editor&&<form id={formId} className="modal-form" aria-label={editor.id?`Editar ${label.singular}`:label.add} onSubmit={save}>
   <FormInput label="Nome" data-modal-autofocus="" required maxLength={120} autoComplete="off" value={editor.fields.name} disabled={busy} onChange={event=>setEditor({...editor,fields:{...editor.fields,name:event.target.value}})}/>
 
-  <FormInput label="Descrição" maxLength={4096} autoComplete="off" value={editor.fields.description??''} disabled={busy} onChange={event=>setEditor({...editor,fields:{...editor.fields,description:event.target.value||null}})}/>
+  <FormTextarea label="Descrição" rows={4} maxLength={4096} autoComplete="off" value={editor.fields.description??''} disabled={busy} onChange={event=>setEditor({...editor,fields:{...editor.fields,description:event.target.value||null}})}/>
   {catalog==='roles'&&<RolePermissions roleId={editor.id} allPermissions={editor.protected} disabled={busy} changes={editor.permissions} onChange={permissions=>setEditor({...editor,permissions})}/>}
   {error&&<p className="settings-error" role="alert">{error}</p>}
  </form>}
  </Modal>
- <Modal open={!!deleting} size="short" title={`Excluir ${label.singular.toLocaleLowerCase('pt-BR')}?`} busy={busy} onClose={()=>{setDeleting(null);setError('');}} footer={<><Button variant="text" disabled={busy} onClick={()=>{setDeleting(null);setError('');}}>Cancelar</Button><Button className="settings-delete-confirm" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}><p>{deleting?.name}</p>{error&&<p className="settings-error" role="alert">{error}</p>}</Modal>
+ <Modal open={!!deleting} size="confirm" title={`Excluir ${label.singular.toLocaleLowerCase('pt-BR')}?`} busy={busy} onClose={()=>{setDeleting(null);setError('');}} footer={<><Button variant="text" disabled={busy} onClick={()=>{setDeleting(null);setError('');}}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}><p>{deleting?.name}</p>{error&&<p className="settings-error" role="alert">{error}</p>}</Modal>
  </>;
 }

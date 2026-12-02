@@ -14,12 +14,11 @@ const failure = (code:string) => code==='conversation_busy'?'Esta conversa já t
   code==='provider_limit'||code==='rate_limited'?'Limite de chamadas atingido. Tente novamente em instantes.':
   'Não foi possível conectar à Nav. Verifique se o next-backend está em execução.';
 
-export function NavMessages({ messages }: { messages: readonly NavMessage[] }) {
+export function NavMessages({ messages, pending = false }: { messages: readonly NavMessage[]; pending?: boolean }) {
   return <div className="nav-message-list">{messages.map(message => <article key={message.id} className={`nav-message nav-message-${message.role}`}>
     <h3>{message.role === 'user' ? 'Você' : 'Nav'}</h3><div className="nav-message-text">{message.text}</div>
-    {!!message.reply?.sources.length && <small className="nav-message-sources">{message.reply.sources.map(source=>source.label).join(' · ')}</small>}
     {message.reply?.handoff && <details className="nav-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><div className="nav-message-text">{message.reply.handoff.summary}</div></details>}
-  </article>)}</div>;
+  </article>)}{pending && <article className="nav-message nav-message-assistant nav-message-pending"><h3>Nav</h3><span className="nav-typing" role="status"><span className="sr-only">Nav está pensando…</span><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /></span></article>}</div>;
 }
 
 export function NavWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
@@ -138,21 +137,21 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     else setNotice(failure(response.code));
     setLoadingHistory(false);
   };
+  const panelToggle=<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="nav-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
   return <section className={`nav-workspace ${panelOpen ? 'has-conversations' : ''}`} hidden={!visible} aria-label="Nav">
     <div className="nav-atmosphere" aria-hidden="true"><div className="nav-background-cube"><NeuralField state={active.error||active.messages.at(-1)?.reply?.kind==='error'?'error':active.pending?'thinking':'idle'} /><div className="nav-black-veil" /></div></div>
     <div className="nav-main" inert={narrow && panelOpen}>
-      <header className="nav-heading"><div className="nav-identity"><h1>Nav</h1><span className="nav-connection">{connection}</span></div><div className="nav-view-actions">{children}<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="nav-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} /></div></header>
-      <div className="nav-conversation-body" ref={history} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory||!!active.pending}>
+      <header className="nav-heading"><div className="nav-identity"><h1>Nav</h1><span className="nav-connection">{connection}</span></div><div className="nav-view-actions">{children}{!(narrow&&panelOpen)&&panelToggle}</div></header>
+      <div className="nav-conversation-body" ref={history} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory}>
         {active.beforeTurn && <button type="button" className="nav-text-action" disabled={loadingHistory} onClick={()=>void older()}>Mensagens anteriores</button>}
-        {active.messages.length ? <NavMessages messages={active.messages} /> : <div className="nav-empty"><h2>Olá, {profile.name}.</h2><p>Por onde começamos?</p></div>}
-        {active.pending && !active.error && <p className="nav-session-notice" role="status">Nav está pensando…</p>}
+        {active.messages.length ? <NavMessages messages={active.messages} pending={!!active.pending&&!active.error} /> : <div className="nav-empty"><h2>Olá, {profile.name}.</h2><p>Por onde começamos?</p></div>}
       </div>
       <div className="nav-writing-area"><NavComposer value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory} />
         {(active.error||notice) && <p className="nav-session-notice" role="alert">{active.error||notice} {active.error&&active.pending&&<button type="button" className="nav-text-action" onClick={()=>{const message=active.messages.find(item=>item.requestId===active.pending&&item.role==='user');if(message)void submit(active.id,active.pending!,message.text);}}>Tentar novamente</button>}{!active.pending&&<button type="button" className="nav-text-action" onClick={()=>{void loadList();setHistoryRequest(current=>current+1);}}>Reconectar</button>}</p>}
       </div>
     </div>
     <div id="nav-conversations-panel" className={`nav-conversations-panel ${panelOpen ? 'is-open' : ''}`} aria-hidden={!panelOpen} inert={!panelOpen}>
-      <NavConversationList active={panelOpen && visible} modal={narrow} onSelectConversation={() => { if (narrow) closePanel(); }} session={session} dispatch={listDispatch} onNewConversation={newConversation} onClose={closePanel} />
+      <NavConversationList navigationControl={narrow&&panelOpen?panelToggle:undefined} active={panelOpen && visible} modal={narrow} onSelectConversation={() => { if (narrow) closePanel(); }} session={session} dispatch={listDispatch} onNewConversation={newConversation} onClose={closePanel} />
       {panelOpen&&nextCursor&&<button type="button" className="nav-text-action" onClick={()=>void loadList(nextCursor)}>Mais conversas</button>}
     </div>
   </section>;

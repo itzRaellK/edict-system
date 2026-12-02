@@ -1,8 +1,7 @@
 @layer components {
-.nav-message-sources, .nav-handoff summary { font-size: var(--font-caption); color: var(--color-text-muted); }
+.nav-handoff summary { font-size: var(--font-caption); color: var(--color-text-muted); }
 .nav-handoff { margin-top: 12px; }
 .nav-handoff summary { cursor: pointer; }
-.nav-message-sources { display: block; margin-top: 8px; }
 /* Decoration stays behind independently scrollable text and writing. */
 .home-workspace { position: relative; overflow: hidden; }
 .nav-workspace { position: relative; isolation: isolate; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 280ms var(--ease-out); --nav-panel-width: clamp(208px, 18vw, 248px); --nav-copy-size: var(--font-control); }
@@ -23,18 +22,26 @@
 .nav-view-actions { gap: 10px; }
 .home-view-switch { gap: 12px; flex-shrink: 0; }
 .home-view-switch button { padding: 4px 0; border: 0; background: transparent; color: var(--color-text-secondary); font-size: var(--font-small); white-space: nowrap; }
-.home-view-switch button[aria-pressed=true] { color: var(--color-accent); }
+.home-view-switch button[aria-pressed=true] { color:var(--color-text); font-weight:500; }
 .home-view-switch > span { color: var(--color-text-muted); font-size: var(--font-small); }
 .nav-conversation-body { min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; outline-offset: -2px; }
 .nav-message-list, .nav-empty, .nav-writing-area { width: 100%; max-width: 680px; margin-inline: auto; }
 .nav-empty { min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding-block: 24px; }
 .nav-empty h2 { font-size: var(--font-title); font-weight: 500; letter-spacing: 0; line-height: 1.45; overflow-wrap: anywhere; margin: 0; }
 .nav-empty p { margin: 8px 0 0; font-size: var(--font-subtitle); color: var(--color-text-secondary); }
-.nav-message-list { padding: clamp(16px, 4vh, 40px) 2px 24px; }
-.nav-message { margin: 0 0 28px; overflow-wrap: anywhere; }
+.nav-message-list { display: flex; flex-direction: column; gap: 24px; padding: clamp(16px, 4vh, 40px) 2px 24px; }
+.nav-message { min-width: 0; max-width: 100%; margin: 0; overflow-wrap: anywhere; }
+.nav-message-assistant { align-self: flex-start; width: 100%; }
+.nav-message-user { align-self: flex-end; width: fit-content; max-width: 82%; }
+.nav-message-user h3 { text-align: right; }
 .nav-message h3 { margin: 0 0 8px; font-size: var(--font-caption); color: var(--color-text-secondary); font-weight: 500; }
-.nav-message-text { white-space: pre-wrap; font-size: var(--nav-copy-size); line-height: 1.75; }
-.nav-message-user .nav-message-text { color: var(--color-text-secondary); }
+.nav-message-text { color: var(--color-text); white-space: pre-wrap; font-size: var(--nav-copy-size); line-height: 1.75; }
+.nav-typing { display: inline-flex; align-items: center; gap: 4px; min-height: 18px; }
+.nav-typing > span[aria-hidden] { width: 4px; height: 4px; border-radius: var(--radius-full); background: var(--color-text-secondary); opacity: .45; animation: nav-thinking 1400ms ease-in-out infinite; }
+.nav-typing > span[aria-hidden]:nth-last-child(2) { animation-delay: 160ms; }
+.nav-typing > span[aria-hidden]:last-child { animation-delay: 320ms; }
+@keyframes nav-thinking { 0%, 60%, 100% { opacity: .45; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .nav-typing > span[aria-hidden] { animation: none; opacity: .65; } }
 .nav-writing-area { min-width: 0; }
 .nav-composer { display: flex; align-items: end; gap: 12px; padding: 8px 0 0; }
 .nav-composer textarea { display: block; flex: 1; min-width: 0; min-height: 34px; max-height: min(160px, 24dvh); resize: none; padding: 6px 2px; background: transparent; border: 0; border-radius: 0; color: var(--color-text); font-size: var(--nav-copy-size); line-height: 1.65; outline: none; overflow-y: auto; }
@@ -45,11 +52,14 @@
 .nav-composer .nav-send > svg { width: 18px; height: 18px; }
 .nav-session-notice { margin: 6px 0 0; font-size: var(--font-caption); line-height: 1.5; color: var(--color-text-muted); }
 .nav-conversations-panel { position: relative; z-index: 3; min-width: 0; min-height: 0; overflow: hidden; opacity: 0; visibility: hidden; transform: translateX(12px); transition: opacity 280ms var(--ease-out), transform 280ms var(--ease-out), visibility 0s 280ms; }
+.nav-conversations-panel::before { content:""; position:absolute; z-index:4; left:0; top:12px; bottom:16px; width:1px; background:linear-gradient(transparent,var(--color-border) 8%,var(--color-border) 92%,transparent); pointer-events:none; }
 .nav-conversations-panel.is-open { opacity: 1; visibility: visible; transform: translateX(0); transition-delay: 0s; }
-.nav-conversations { width: var(--nav-panel-width); height: 100%; position: relative; min-width: 0; min-height: 0; z-index: 3; display: flex; flex-direction: column; padding: 18px 20px 20px 0; font-size: var(--font-small); }
+.nav-conversations { width: var(--nav-panel-width); height: 100%; position: relative; min-width: 0; min-height: 0; z-index: 3; display: flex; flex-direction: column; padding: 18px 20px 20px 16px; font-size: var(--font-small); }
 .nav-list-heading, .nav-folder-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nav-list-heading { justify-content:flex-start; }
 .nav-list-heading h2 { font-size: var(--font-subtitle); letter-spacing: 0; font-weight: 500; margin: 0; }
-.nav-text-action { display: flex; align-items: center; gap: 10px; background: transparent; border: 0; padding: 8px 0; color: var(--color-text-secondary); font-size: var(--font-small); text-align: left; }
+.nav-text-action.button { justify-content:flex-start; width:fit-content; min-height:var(--button-small-height); font-weight:400;
+ display: flex; align-items: center; gap: 10px; background: transparent; border: 0; padding: 8px 0; color: var(--color-text-secondary); font-size: var(--font-small); text-align: left; }
 .nav-text-action:hover { color: var(--color-text); }
 .nav-text-action > svg { width: 15px; height: 15px; }
 .nav-new-conversation { margin: 12px 0 18px; }
@@ -70,14 +80,10 @@
 .nav-conversation-item .nav-row-menu { opacity: 0; }
 .nav-conversation-item:hover .nav-row-menu, .nav-conversation-item:focus-within .nav-row-menu, .nav-row-menu[aria-expanded=true] { opacity: 1; }
 .nav-conversations .nav-recent-heading { margin: 22px 0 8px; }
-.nav-folder-form { display: flex; align-items: center; flex-wrap: wrap; gap: 3px; margin: 6px 0 12px; }
-.nav-folder-form input { width: 100%; min-width: 0; padding: 7px 2px; background: transparent; color: var(--color-text); border: 0; border-bottom: 1px solid var(--color-border); font-size: var(--font-small); }
-.nav-folder-form input:focus-visible { outline: 1px solid var(--color-focus); outline-offset: 2px; }
 .nav-inline-error { font-size: var(--font-caption); color: var(--color-danger); line-height: 1.5; margin: 4px 0; }
 .nav-chat-options { padding: 4px 2px 12px 10px; }
-.nav-chat-options label { display: flex; flex-direction: column; gap: 5px; font-size: var(--font-caption); color: var(--color-text-muted); }
-.nav-chat-options select { width: 100%; padding: 5px; font: inherit; color: var(--color-text); background: var(--color-background-raised); border: 1px solid var(--color-border); border-radius: 4px; }
-.nav-delete { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px; font-size: var(--font-caption); background: transparent; border: 0; border-radius: var(--radius-full); color: var(--color-text-secondary); }
+.nav-chat-options .searchable-select { margin-top:4px; }
+.nav-delete.button { width:fit-content; min-height:var(--button-small-height); font-weight:400; display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px; font-size: var(--font-caption); background: transparent; border: 0; border-radius: var(--radius-full); color: var(--color-text-secondary); }
 .nav-delete svg { width: 12px; height: 12px; }
 .nav-delete:hover, .nav-delete:focus-visible { background: var(--color-close); color: var(--color-close-text); }
 .home-overview { height: 100%; overflow: auto; }

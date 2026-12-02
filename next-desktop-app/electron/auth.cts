@@ -1,3 +1,4 @@
+import {readView} from './read-view.cjs';
 import {catalogRequest,catalogRow,catalogPage,type CatalogOperation,type CatalogFailure,type CatalogResult,type CatalogRow,type CatalogPage,type CatalogOptions} from '../shared/catalogs.js';
 import {lookupPostalAddress} from './postal-code.cjs';
 import {postalDigits,type PostalResult} from '../shared/postal-code.js';
@@ -123,10 +124,10 @@ export class DesktopAuth {
     if (!request) return { ok: false, code: 'validation' };
     const version = this.sessionVersion, client = this.client;
     try {
-      const account = await this.refreshAccount();
+      const account = this.account;
       if ((!account||!canManageSettings(account.profile)) || !client || client !== this.client || version !== this.sessionVersion) return { ok: false, code: 'denied' };
       if(action==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
-      const { data, error } = await client.schema('integrations').rpc(request.rpc, request.args);
+      const { data, error } = 'view' in request?await readView(client,request):await client.schema('integrations').rpc(request.rpc, request.args);
       if (version !== this.sessionVersion || client !== this.client || this.account?.id !== account.id) return { ok: false, code: 'denied' };
       if (error) return { ok: false, code: error.code === '42501' ? 'denied' : ['22023','23505'].includes(error.code) ? 'validation' : error.code === 'P0002' ? 'not_found' : 'unavailable' };
       if(action==='createBatch') {const batch=secretBatchSummary(data);return batch?{ok:true,data:batch}:{ok:false,code:'failed'};}
@@ -145,11 +146,12 @@ export class DesktopAuth {
     if(!request)return {ok:false,code:'validation'};
     const version=this.sessionVersion,client=this.client;
     try {
-      // Every users RPC validates the current identity and admin role in PostgreSQL.
+      // Profile is reused locally; view authorization and write functions enforce access in PostgreSQL.
       const account=this.account;
       if((!account||!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
       if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
-      const {data,error}=await client.schema('users').rpc(request.rpc,request.args);
+      if('view' in request&&request.view==='roles_overview'&&operation==='options'&&!account.profile.isAdmin)request.filters.push({column:'code',operator:'neq',value:'admin'});
+      const {data,error}='view' in request?await readView(client,request):await client.schema('users').rpc(request.rpc,request.args);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error) {
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* The RPC already denied access. */ }}
@@ -162,7 +164,7 @@ export class DesktopAuth {
       let result:ManagedUser|UserDetail|UserPage|UserOptionPage|null;
       if(operation==='remove')result=null;
       else if(operation==='list'||operation==='options')result=userPage(operation,data,input);
-      else if(operation==='get')result=userDetail(data);
+      else if(operation==='get'){if(data===null)return {ok:false,code:'not_found'};result=userDetail(data);}
       else result=managedUser(data);
       if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
       if(['save','setStatus','remove'].includes(operation)&&(input as {id?:string})?.id===account.profile.id) {
@@ -178,7 +180,7 @@ export class DesktopAuth {
     if(!client||(!account||!canManageSettings(account.profile)))return {ok:false,code:'denied'};
     try {
       if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
-      const {data,error}=await client.schema('users').rpc(request.rpc,request.args);
+      const {data,error}='view' in request?await readView(client,request):await client.schema('users').rpc(request.rpc,request.args);
       if(client!==this.client||version!==this.sessionVersion||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}

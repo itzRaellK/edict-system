@@ -132,3 +132,11 @@ Revisão visual posterior em 01/12/2026: o [componente comum da aplicação](10-
 
 
 Revisão da densidade: a escala central de `design-system/density.css` usa saudação 15 px, identificação/subtítulos 12 px e mensagens/compositor 10 px quando a janela tem até 1366 px de largura ou 768 px de altura. Redimensionar preserva o rascunho da conversa; cores/blur e comportamento do cubo continuam por tema. [Contrato compartilhado](10-componentes-visuais-e-acesso.md).
+
+## Chat, legibilidade e espera — 02/12/2026
+
+Interface atualizada no desktop: mensagens do usuário alinhadas à direita e respostas da Nav à esquerda, em uma única coluna de conversa compartilhada com o compositor. Textos longos continuam com quebra e rolagem na região do histórico; preservar densidade e composição sem caixas aparentes. Mensagens usam a cor principal de texto do tema. A espera aparece como mensagem da Nav com três pontos e anúncio acessível, alinhada no mesmo contêiner; não há aviso avulso deslocado. Animação respeita movimento reduzido.
+
+O cubo mantém forma/blur/rotação e recebe opacidade .09 no Light e .38 nos modos escuros, exclusivamente no palco Nav; não altera o cubo do login. As fontes estruturadas continuam no contrato/histórico e no controle de referências do backend, mas seus nomes técnicos não aparecem abaixo da fala. Rascunhos de encaminhamento continuam explicitamente marcados como não enviados.
+
+Validação: build e quatro cenários Electron aprovados, incluindo alinhamento, recuperação de histórico, mensagens longas, contraste nos três temas e viewport 360 px. Capturas em .cache/screenshots/nav-chat-aligned-{light,dark-gray,dark-blue,mobile}.png usam apenas fixtures locais. Persona de saudação atualizada, validada separadamente com identidade fictícia e publicada na release 20261202-nav-chat-93a942ccfb76 após aprovação explícita.

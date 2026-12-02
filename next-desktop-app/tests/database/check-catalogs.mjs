@@ -1,3 +1,4 @@
+import {catalogs,catalogRequest} from './direct-reads.mjs';
 // Manual verification against the authorized Supabase; fixtures/events always roll back.
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -12,19 +13,31 @@ const call=async(name,args)=>{if(name==='save_catalog'){const {name,description}
 const counts=async()=>((await client.query(`SELECT (SELECT count(*)::int FROM users.users) AS users,(SELECT count(*)::int FROM audit.events) AS events,(SELECT count(*)::int FROM users.role_permissions) AS links,${['units','sectors','roles','contract_types','job_positions'].map(key=>`(SELECT count(*)::int FROM users.${key}) AS ${key}`).join(',')}`)).rows[0]);
 try{
  const initial=await counts();await client.query('BEGIN');
+ stage='private_views';
+ for(const key of ['units','sectors','roles','contract_types','job_positions']){
+  const view='users.'+key+'_overview';
+  const relation=(await client.query("SELECT c.relkind,c.reloptions FROM pg_class c WHERE c.oid=to_regclass($1)",[view])).rows[0];
+  equal(relation?.relkind,'v');equal(relation.reloptions.includes('security_invoker=false'),true);
+  const columns=(await client.query("SELECT attname FROM pg_attribute WHERE attrelid=to_regclass($1) AND attnum>0 AND NOT attisdropped ORDER BY attnum",[view])).rows.map(row=>row.attname);
+  equal(columns,key==='roles'?['id','name','code','description','status','updated_at']:['id','name','description','status','updated_at']);
+  for(const role of ['anon','authenticated','service_role','next_backend'])equal((await client.query("SELECT has_table_privilege($1,$2,'SELECT') AS allowed",[role,view])).rows[0].allowed,role==='authenticated');
+ }
  const actor=(await client.query("SELECT u.id,u.auth_user_id,u.role_id FROM users.users u JOIN users.roles r ON r.id=u.role_id WHERE u.status='active' AND r.status='active' AND r.code='admin' AND u.auth_user_id IS NOT NULL LIMIT 1")).rows[0];assert.ok(actor);
  await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[actor.auth_user_id]);
- stage='permissions';await client.query('SET LOCAL ROLE anon');await denied('SELECT users.list_catalog($1)',['units'],'42501');await client.query('SET LOCAL ROLE authenticated');
+ stage='permissions';await client.query('SET LOCAL ROLE anon');await denied('SELECT * FROM users.units_overview',[],'42501');await client.query('SET LOCAL ROLE authenticated');
+ for(const key of ['units','sectors','roles','contract_types','job_positions'])await denied(`DELETE FROM users.${key}_overview WHERE false`,[],'42501');
  await denied('SELECT * FROM users.roles',[],'42501');await denied('SELECT users.catalog_row($1,$2)',['roles',actor.role_id],'42501');
- await denied('SELECT users.list_catalog($1)',['users;drop schema users'],'22023');await denied('SELECT users.list_catalog($1,NULL,$2)',['units',{salary:'all'}],'22023');
+ equal(catalogRequest('list',{catalog:'users;drop schema users'}),null);equal(catalogRequest('list',{catalog:'units',filters:{salary:'all'}}),null);
  const suffix=randomUUID(),saved={};
  stage='catalog_crud';
  for(const key of ['units','sectors','roles','contract_types','job_positions']){
   const fields={name:'Transacional '+key,description:null};
   const row=await call('save_catalog',[key,null,fields,{}]);saved[key]=row;if(key==='roles'){equal(typeof row.code,'string');equal(row.code.length,36);}
   equal(row.name,fields.name);equal(row.status,'active');equal(Object.keys(row).sort(),['id','name','code','description','status','updated_at'].sort());
+  equal((await catalogs(client,'list',{catalog:key,filters:{name:fields.name}})).rows.some(item=>item.id===row.id),true);
   const updated=await call('save_catalog',[key,row.id,{...fields,description:'Atualizacao'},{}]);equal(updated.description,'Atualizacao');equal(updated.code,row.code);
   equal((await call('set_catalog_status',[key,row.id,'inactive'])).status,'inactive');
+  equal((await catalogs(client,'list',{catalog:key,filters:{name:fields.name,status:'inactive'}})).rows.some(item=>item.id===row.id),true);
   equal((await call('set_catalog_status',[key,row.id,'active'])).status,'active');
   await denied(`SELECT * FROM users.${key}`,[],'42501');
   await client.query('RESET ROLE');
@@ -38,9 +51,9 @@ try{
  const permissions=(await client.query("INSERT INTO users.permissions(code,resource,action,name) SELECT 'check.'||$1||'.'||g,'check','read','Permissao '||lpad(g::text,3,'0') FROM generate_series(1,45) g RETURNING id",[suffix])).rows.map(row=>row.id);
  await client.query('SET LOCAL ROLE authenticated');
  await call('save_catalog',['roles',saved.roles.id,saved.roles,{add:permissions,remove:[]}].map((v,i)=>i===2?{name:v.name,code:v.code,description:v.description}:v));
- const assigned=(await client.query("SELECT * FROM users.role_permission_options($1,'assigned','',0)",[saved.roles.id])).rows;equal(assigned.length,20);
- equal((await client.query("SELECT * FROM users.role_permission_options($1,'assigned','',20)",[saved.roles.id])).rows.length,20);
- equal((await client.query("SELECT * FROM users.role_permission_options($1,'assigned','',40)",[saved.roles.id])).rows.length,5);
+ const assigned=(await catalogs(client,'permissions',{roleId:saved.roles.id,mode:'assigned',offset:0})).rows;equal(assigned.length,20);
+ equal((await catalogs(client,'permissions',{roleId:saved.roles.id,mode:'assigned',offset:20})).rows.length,20);
+ equal((await catalogs(client,'permissions',{roleId:saved.roles.id,mode:'assigned',offset:40})).rows.length,5);
  const fields={name:saved.roles.name,code:saved.roles.code,description:null};
  await call('save_catalog',['roles',saved.roles.id,fields,{add:[],remove:[permissions[0]]}]);
  await client.query('RESET ROLE');equal((await client.query("SELECT count(*)::int AS count FROM users.role_permissions WHERE role_id=$1 AND status='active'",[saved.roles.id])).rows[0].count,44);
@@ -55,14 +68,23 @@ try{
  stage='pagination';await client.query('RESET ROLE');
  await client.query("INSERT INTO users.units(name) SELECT 'Catalog page' FROM generate_series(1,105) g WHERE $1::text IS NOT NULL",[suffix]);
  await client.query('SET LOCAL ROLE authenticated');
- const first=(await client.query('SELECT * FROM users.list_catalog($1,NULL,$2)',['units',{name:'Catalog page'}])).rows;equal(first.length,100);
- equal((await client.query('SELECT * FROM users.list_catalog($1,$2,$3)',['units',first.at(-1).id,{name:'Catalog page'}])).rows.length,5);
- equal((await client.query('SELECT * FROM users.list_catalog($1,NULL,$2)',['units',{name:null}])).rows.length,0);
+ const first=(await catalogs(client,'list',{catalog:'units',filters:{name:'Catalog page'}})).rows;equal(first.length,100);
+ equal((await catalogs(client,'list',{catalog:'units',after:first.at(-1).id,filters:{name:'Catalog page'}})).rows.length,5);
+ equal((await catalogs(client,'list',{catalog:'units',filters:{name:null}})).rows.length,0);
  await client.query('RESET ROLE');await client.query("INSERT INTO users.units(name) SELECT 'Option '||g FROM generate_series(1,45) g");await client.query('SET LOCAL ROLE authenticated');
- const opts=(await client.query("SELECT * FROM users.catalog_options('units','name','Option ',0)")).rows;equal(opts.length,20);
- const opts2=(await client.query("SELECT * FROM users.catalog_options('units','name','Option ',20)")).rows;equal(opts2.length,20);equal(opts.some(a=>opts2.some(b=>a.value===b.value)),false);
+ const opts=(await catalogs(client,'options',{catalog:'units',field:'name',search:'Option ',offset:0})).rows;equal(opts.length,20);
+ const opts2=(await catalogs(client,'options',{catalog:'units',field:'name',search:'Option ',offset:20})).rows;equal(opts2.length,20);equal(opts.some(a=>opts2.some(b=>a.value===b.value)),false);
+ stage='literal_search';
+ const special=String.raw`Name ÁRVORE "quote", %_* marker\path`;
+ await call('save_catalog',['units',null,{name:special,description:null},{}]);
+ for(const search of ['árvore','"quote",','%_*',String.raw`marker\path`])equal((await catalogs(client,'options',{catalog:'units',field:'name',search})).rows.some(option=>option.value===special),true);
+ stage='permission_initplan';
+ const plan=(await client.query('EXPLAIN (ANALYZE,FORMAT JSON) SELECT id,name FROM users.units_overview ORDER BY id LIMIT 100')).rows[0]['QUERY PLAN'][0].Plan;
+ const nodes=[];function visit(node){nodes.push(node);for(const child of node.Plans??[])visit(child);}visit(plan);
+ const init=nodes.filter(node=>node['Subplan Name']?.startsWith('InitPlan'));
+ equal(init.length>0,true);equal(init.every(node=>node['Actual Loops']<=1),true);
  stage='references';
- const user=await call('save_user',[null,{name:'Colaborador transacional',cpf:null,corporate_email:null,unit_id:saved.units.id,sector_id:saved.sectors.id,role_id:saved.roles.id,is_sector_leader:false,is_unit_manager:false}]);
+ const user=await call('save_user',[null,{name:'Colaborador transacional',cpf:null,corporate_email:null,unit_id:saved.units.id,sector_id:saved.sectors.id,role_id:saved.roles.id,job_position_id:null,contract_type_id:null,is_sector_leader:false,is_unit_manager:false}]);
  await client.query('RESET ROLE');await client.query('UPDATE users.users SET contract_type_id=$1,job_position_id=$2 WHERE id=$3',[saved.contract_types.id,saved.job_positions.id,user.id]);await client.query('SET LOCAL ROLE authenticated');
  for(const [key,row]of Object.entries(saved))await denied('SELECT users.delete_catalog($1,$2)',[key,row.id],'23503');
  await call('delete_user',[user.id]);
@@ -72,7 +94,7 @@ try{
   await client.query('RESET ROLE');equal((await client.query("SELECT count(*)::int AS count FROM audit.events WHERE source_schema='users' AND source_table=$1 AND record_id=$2 AND event_type='deleted'",[key,row.id])).rows[0].count,1);await client.query('SET LOCAL ROLE authenticated');
  }
  stage='unexpected_fields';for(const key of Object.keys(saved))await denied('SELECT users.save_catalog($1,$2,$3)',[key,saved[key].id,{name:'Recusado',description:null,code:'forged'}],'22023');
- stage='nonadmin';await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[randomUUID()]);await denied('SELECT users.list_catalog($1)',['units'],'42501');await denied('SELECT users.save_catalog($1,NULL,$2)',['units',{name:'Recusado',code:'refused',description:null}],'42501');
+ stage='nonadmin';await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[randomUUID()]);equal((await catalogs(client,'list',{catalog:'units'})).rows.length,0);await denied('SELECT users.save_catalog($1,NULL,$2)',['units',{name:'Recusado',code:'refused',description:null}],'42501');
  await client.query('RESET ROLE');stage='grants';
  equal((await client.query("SELECT has_function_privilege('next_backend','users.save_catalog(text,uuid,jsonb,jsonb)','EXECUTE') AS allowed")).rows[0].allowed,false);
  await client.query('ROLLBACK');equal(await counts(),initial);console.log(JSON.stringify({verified:true,checks,rolledBack:true}));

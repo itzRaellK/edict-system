@@ -363,3 +363,40 @@ Criacao/edicao de Papeis compartilham a mesma estrutura, incluindo permissoes. A
 Validacao da correcao: build, 45 testes de nucleo e cinco cenarios Electron aprovados. Conferidos os cinco cadastros sem input Codigo, mesma geometria de criacao/edicao de Papeis, lista de permissoes efetivas do admin, acesso por settings.manage e ausencia de hard delete para nao admin. No Supabase, 88 verificacoes de catalogos com rollback, 12 verificacoes da politica (nove cenarios SQL de leitura), remocao das quatro colunas e comparacao dos 39 corpos de funcao de users/integrations. A validacao organizacional da Nav foi adaptada para a protecao atual do admin sem desativa-la.
 
 A verificacao organizacional final da Nav passou por 56 assercoes com rollback, preservando a protecao do administrador e a recusa de identidade invalida.
+
+
+Refinamento visual: descricoes de catalogos usam FormTextarea global de quatro linhas, altura pela densidade e sem resize manual. RolePermissions usa SelectionChip reutilizavel, com selecao, nome/tooltip, remocao e cadeado administrativo, organizado em linhas com scroll interno. Modal preserva dimensoes e a mesma estrutura na criacao/edicao. Build e quatro cenarios Electron passaram, incluindo round-trip de descricao com quebras de linha.
+
+
+Light revisado em 02/12/2026: fundo #FAFAFA, superficies #FFFFFF e textos cinza neutro; azul apenas nas acoes/foco/indicadores. Marca e sidebar compartilham tokens para manter o centro do cubo alinhado ao redimensionar. Modal fields usa 296/244 px e confirm 192/160 px (normal/compacta), com corpo interno e Button danger global vermelho/branco. Catalogos simples mantem descricao de quatro linhas e formulario identico na criacao/edicao.
+
+
+## Views privadas das abas de Configurações — 02/12/2026
+
+Todas as abas de listagem de Configurações leem views pelas RPCs existentes. Aos resumos de Usuários/Integrações somam-se users.sectors_overview, units_overview, job_positions_overview, contract_types_overview e roles_overview. list_catalog, catalog_options, catalog_row e os seletores de user_options usam essas projeções, mantendo 100/20, formato de retorno e permissões. Aplicado no Supabase; SQLs de criação nas categorias 02/03/06 atualizados. Nenhuma mudança de componente ou configuração local é necessária.
+
+Medição EXPLAIN ANALYZE: medianas por catálogo abaixo de 1 ms antes/depois, em três amostras na base atual. Isso mede somente execução no PostgreSQL; latência de rede e renderização não estão incluídas. Testes de banco em tests/database/check-catalogs.mjs verificam também colunas/security_invoker, recusa de SELECT direto e presença de registros ativos/inativos, sempre com rollback das fixtures e eventos.
+
+Validação desta revisão: 138 verificações de catálogos e 48 de usuários no Supabase, com rollback integral das fixtures/eventos; quatro cenários Electron de CRUD, permissões e filtros/paginação aprovados. Nova conexão confirmou seis views, onze tabelas, 29 funções e 31 triggers em users, com os quatro corpos de função alterados idênticos aos SQLs canônicos.
+
+
+## Consultas diretas das views e perfil único — 02/12/2026
+
+Correção do transporte: Configurações usa GETs de views do Supabase para tabelas, filtros, opções, permissões e detalhe do usuário. Não usa RPC intermediária de leitura nem busca o perfil a cada aba/paginação/registro. O perfil carregado no login controla a navegação; a própria consulta aplica a autorização do banco através de settings_access, sem chamada extra. Integrações também deixou de executar refreshAccount antes de toda operação.
+
+view-query/read-view centralizam filtros, busca literal com escape, ordem, cursor e limites 100/20; IPC e schemas/colunas de cada operação continuam validados. Views de opções fazem DISTINCT no banco para evitar duplicatas e lacunas na paginação. As oito antigas RPCs de leitura foram removidas no Supabase e dos SQLs canônicos. Funções de escrita continuam cuidando de transações, auditoria, FKs e Vault; atualizam somente as linhas afetadas na interface. Consulte os contratos atuais nos readmes dos schemas users/integrations.
+
+Validação final da leitura direta: build, 46 testes de núcleo e dez cenários afetados de interface aprovados nas execuções finais; 144 verificações de catálogos, 48 de usuários e 12 de política no Supabase, com fixtures/eventos revertidos. Confirmados GETs das views e uma única consulta de perfil no login ao navegar pelas sete abas, ausência das oito RPCs removidas, 31 funções restantes nos dois schemas idênticas aos SQLs canônicos, grants somente de leitura e autorização em InitPlan com no máximo uma execução por consulta. Buscas verificadas com acentos, aspas, %/_/* e barra invertida.
+
+A ponte Electron mudou: reiniciar npm run dev carrega as consultas diretas. GETs não usam repetição automática do cliente; Tentar novamente continua sob controle do componente global. As instâncias interativas preexistentes não foram encerradas pelo desenvolvimento.
+
+
+## Início e cadastro operacional — revisão de 02/12/2026
+
+O painel de conversas recebe apenas um divisor vertical neutro e discreto; não altera a superfície ou o cubo. O botão da direita foi removido. O único controle permanece à esquerda na navegação; em telas estreitas ele se move para a esquerda do título do painel para continuar acessível sem duplicar ação.
+
+Pastas usam Modal/FormInput/Button globais, com criação local e erro de nome duplicado. Mover conversa usa SearchableSelect: opções sobrepostas, seis linhas e lotes locais de 20. Exclusão pede confirmação no Modal compacto e usa Button danger; continua sendo a inativação existente. Tooltip global prefere posição acima quando há espaço, para preservar acesso às ações próximas.
+
+O formulário de Usuário inclui exatamente nome, CPF com máscara, e-mail corporativo, setor, unidade, cargo, tipo de contrato, papel e flags de líder/gestor. Cargo/contrato usam tabelas/FKs existentes, sem dados novos de endereço ou finanças. Modal user mantém altura fixa 548 px compacta/668 px normal (limitada à viewport), mesma geometria na criação/edição e skeleton com oito controles e duas flags. Seletores seguem as views e os limites globais, sem buscar perfil novamente.
+
+Validação: build desktop, 46 testes de núcleo e sete cenários de interface afetados aprovados nas execuções finais; build backend e 33 testes aprovados, com um teste de Redis externo não executado. Conferidos layout/foco em desktop/mobile, opções globais e modais de pastas, confirmação de conversa, tooltip, tamanhos e alinhamento do skeleton, round-trip de cargo/contrato e preservação dos dados fora do formulário. Prévias com fixtures locais: .cache/screenshots/nav-conversations-shared-light.png e users-operational-modal-light.png.

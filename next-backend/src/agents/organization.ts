@@ -1,11 +1,28 @@
 import type {OrganizationContext} from '../organization.js';
 import {organizationFacts} from '../organization.js';
+import {OrganizationResearch,OrganizationRequestSchema,type OrganizationReader} from '../organization-directory.js';
+import type {ConversationContext} from './nav-contract.js';
 import {executionSettings} from '../settings.js';
 import type {ModelProvider} from './provider.js';
 import {createSubagent} from './subagent.js';
-export function organizationalAgent(provider:ModelProvider,context:OrganizationContext,signal:AbortSignal,authorize:()=>Promise<void>){
- return createSubagent({id:'organization',description:'Analisar a identidade profissional do colaborador atual, unidade, setor e liderancas confirmadas.',
-  instructions:'Voce e o subagente de contexto organizacional do Next. Trabalhe para a Nav, com fatos do cadastro atual. Lider de setor e da mesma unidade e setor. Gestor e da mesma unidade. Papel administrativo nao significa lideranca. Liste todas as liderancas retornadas e indique ausencia sem inventar nomes. Nao afirme tarefas, reunioes ou mensagens executadas; estas ferramentas ainda nao existem.',
-  model:executionSettings.agents.organizationModel,provider,signal,authorize,
-  tools:[{id:'get_my_organization',description:'Obter o contexto atual do usuario autenticado, resolvido no schema users e preparado neste turno.',run:async()=>organizationFacts(context)}]});
+
+export function organizationalAgent(provider:ModelProvider,context:OrganizationContext,signal:AbortSignal,authorize:()=>Promise<void>,
+ research?:{reader:OrganizationReader;authId:string;history:ConversationContext}){
+ const directory=research?new OrganizationResearch(research.reader,research.authId,context,research.history):null;
+ return createSubagent({id:'organization',description:'Consultar e combinar perfis profissionais, colegas de qualquer setor/unidade, equipes, lideres, gestores, unidades e setores. Resolve nomes e referencias da conversa. Sem dados de acesso ou RH.',
+  instructions:`Você é o subagente organizacional do Next, coordenado pela Nav. Use os fatos atuais e as ferramentas disponíveis, sem inventar dados.
+Nunca consulte ou apresente papel/role/permissões como conhecimento sobre pessoas. Cargo é a função profissional; pode estar ausente.
+Eu/meu/minha sempre é o usuário autenticado, não a pessoa anterior. Quem é fulano usa profile com person name; quem sou eu usa get_my_organization.
+query_organization recebe referências {kind:self|name|context|reference,value:null|nome|token}. self e context exigem value null. reference usa somente token entregue em toolContext ou resultado; nunca UUID. context retoma entidade confirmada desta conversa; sem certeza, peça esclarecimento.
+Para minha equipe use members com person self (mesmo setor E unidade). Para minha unidade use members com unit self e sector null. Setor citado sem unidade abrange todas as unidades; lugar explícito deve ser preservado. Não restrinja outras pessoas à lotação do solicitante.
+Liderança de pessoa usa leaders com person correspondente. sector é líder desse setor na unidade; unit é gestor da unidade independentemente do setor. all mantém os dois grupos distintos. Um gestor pode também ser líder. Não some grupos como se fossem pessoas diferentes.
+Homônimos exigem esclarecimento; não escolha o primeiro. Use unidade/setor para desambiguar nomes quando informados. Falta de lotação, lista vazia, resultado parcial e indisponibilidade são situações diferentes.
+units lista unidades ativas; sectors lista setores ativos. sectors com unit lista setores com colaboradores ativos nessa unidade; não há associação cadastral unidade/setor.
+projection count usa totalCount real, nunca tamanho de rows. Listas são limitadas; anuncie parcial quando complete false, sem afirmar que listou todos. after usa só next devolvido nesta execução, preservando os mesmos filtros; não invente tokens.
+Selecione até três consultas por rodada e continue somente se necessário. Um pedido objetivo não exige listar toda a equipe. Um resumo amplo reúne somente fatos disponíveis em users; tarefas, dígitos, processos, cobertura de cidades e mensagens ainda não são ferramentas deste especialista. Não afirme ações externas concluídas.`,
+  model:executionSettings.agents.organizationModel,provider,signal,authorize,maxToolRounds:directory?3:1,
+  toolContext:()=>directory?.references()??[],
+  tools:[{id:'get_my_organization',description:'Perfil profissional e lideranças do usuário autenticado, preparados neste turno, sem nova consulta.',run:async()=>organizationFacts(context)},
+   ...(directory?[{id:'query_organization',description:'Pesquisa estruturada de perfil, integrantes, lideranças, unidades e setores, por nome ou referência confirmada. Até vinte resultados por página.',requestSchema:OrganizationRequestSchema,run:(request:unknown)=>directory.query(request)}]:[])],
+ });
 }

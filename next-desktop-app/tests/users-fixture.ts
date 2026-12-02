@@ -1,3 +1,4 @@
+import {viewRead} from './view-fixture';
 import {catalogKeys,type CatalogKey,type CatalogRow} from '../shared/catalogs';
 import {randomUUID} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
@@ -21,6 +22,7 @@ function resetCatalogs(){
 export let allowed=true;
 let settingsAccess=false;
 export function allowSettingsManagement(){allowed=false;settingsAccess=true;}
+export let profileReadCount=0;
 export let completedUserReads=0;
 const operationDelays=new Map<string,number>();
 export function delayUserOperation(operation:string,ms:number){operationDelays.set(operation,ms);}
@@ -29,9 +31,9 @@ export function delayUserReads(ms:number){userReadDelay=ms;}
 export const integrationRows:{id:string;name:string;status:string;updated_at:string;integration_id:string;integration_name:string}[]=[];
 export let userRows:ManagedUser[]=[];
 export const userFields=new Map<string,UserFields&{personal_email?:string;phone?:string;birth_date?:string;address?:string;clothing_size?:string}>();
-export let userCalls:{operation:string;args:Record<string,unknown>}[]=[];
+export let userCalls:{operation:string;args:Record<string,unknown>;view?:string;method?:string;url?:string}[]=[];
 export function resetUsers(count=3){
- resetCatalogs();settingsAccess=false;allowed=true;userCalls=[];integrationRows.length=0;operationDelays.clear();userReadDelay=0;completedUserReads=0;
+ resetCatalogs();profileReadCount=0;settingsAccess=false;allowed=true;userCalls=[];integrationRows.length=0;operationDelays.clear();userReadDelay=0;completedUserReads=0;
  userRows=Array.from({length:count},(_,n)=>({
   id:uid(n+1),name:'Colaborador '+String(n+1).padStart(3,'0'),corporate_email:'pessoa'+(n+1)+'@example.com',
   status:'active',updated_at:'2026-12-02T12:00:00Z',has_access:false,unit,sector,role,contract_type:null,job_position:null,
@@ -48,14 +50,15 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
  }
  if(request.url?.startsWith('/auth/v1/logout')){response.writeHead(204).end();return;}
  if(request.url?.startsWith('/v1/nav/conversations')){response.end(JSON.stringify({items:[],nextCursor:null}));return;}
- const operation=request.url?.split('/').at(-1);
- if(operation==='get_my_profile'){
+ const direct=viewRead(request);const operation=direct?.operation??request.url?.split('/').at(-1);
+ if(operation==='get_my_profile'){profileReadCount++;
   response.end(JSON.stringify(allowed?profile:{...profile,isAdmin:false,role,permissions:settingsAccess?['settings.manage']:[]}));return;
  }
- if(!request.url?.startsWith('/rest/v1/rpc/')){response.writeHead(404).end('{}');return;}
+ if(!direct&&!request.url?.startsWith('/rest/v1/rpc/')){response.writeHead(404).end('{}');return;}
  let body='';for await(const chunk of request)body+=chunk;
- const args=JSON.parse(body||'{}') as Record<string,any>;
- userCalls.push({operation:operation!,args});
+ const args=direct?.args??JSON.parse(body||'{}') as Record<string,any>;
+ if(!direct&&['list_catalog','catalog_options','role_permission_options','list_users','user_options','get_user','list_secrets','secret_filter_options'].includes(operation!))throw Error('Read RPC must not be requested');
+ userCalls.push({operation:operation!,args,...(direct?{view:direct.view,method:direct.method,url:direct.url}:{})});
  const delay=operationDelays.get(operation!);if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
  const fail=(message:string,code='P0002')=>response.writeHead(code==='42501'?403:400).end(JSON.stringify({message,code}));
  if(!allowed&&!settingsAccess){fail('permission_denied','42501');return;}
@@ -102,7 +105,7 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
   let options:{value:string;label:string}[]=[];
   const field=args.p_field;
   if(args.p_purpose==='form'){
-   options=field==='unit'?[{value:unit.id,label:unit.name},{value:uid(904),label:'Unidade B'}]:field==='sector'?[{value:sector.id,label:sector.name}]:field==='role'?[{value:role.id,label:role.name}]:field==='city'?[{value:uid(905),label:'Cidade Exemplo - SP'}]:[];
+   options=field==='unit'?[{value:unit.id,label:unit.name},{value:uid(904),label:'Unidade B'}]:field==='sector'?[{value:sector.id,label:sector.name}]:field==='role'?[{value:role.id,label:role.name}]:field==='city'?[{value:uid(905),label:'Cidade Exemplo - SP'}]:field==='job_position'||field==='contract_type'?catalogRows[field==='job_position'?'job_positions':'contract_types'].filter(row=>row.status==='active').map(row=>({value:row.id,label:row.name})):[];
   }else if(field==='name')options=[...new Set(userRows.map(row=>row.name))].sort().map(value=>({value,label:value}));
   else if(field==='status')options=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
   else options=[...new Map(userRows.flatMap(row=>row[field as 'unit'|'sector'|'role']?[row[field as 'unit'|'sector'|'role']!]:[]).map(item=>[item.id,{value:item.id,label:item.name}])).values()];
@@ -120,7 +123,7 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
   const id=args.p_id??randomUUID(),old=userRows.find(row=>row.id===id);
   const row:ManagedUser={id,name:fields.name,corporate_email:fields.corporate_email,status:old?.status??'active',updated_at:new Date().toISOString(),has_access:false,
    unit:fields.unit_id?{id:fields.unit_id,name:fields.unit_id===uid(904)?'Unidade B':unit.name}:null,
-   sector:fields.sector_id?sector:null,role:fields.role_id?role:null,contract_type:null,job_position:null};
+   sector:fields.sector_id?sector:null,role:fields.role_id?role:null,contract_type:fields.contract_type_id?{id:fields.contract_type_id,name:catalogRows.contract_types.find(row=>row.id===fields.contract_type_id)?.name??'Contrato'}:null,job_position:fields.job_position_id?{id:fields.job_position_id,name:catalogRows.job_positions.find(row=>row.id===fields.job_position_id)?.name??'Cargo'}:null};
   userFields.set(id,{...userFields.get(id),...fields});userRows=old?userRows.map(current=>current.id===id?row:current):[row,...userRows];
   response.end(JSON.stringify({...row,auth_user_id:'must-not-cross-the-bridge'}));return;
  }

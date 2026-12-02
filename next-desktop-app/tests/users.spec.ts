@@ -5,7 +5,7 @@ import {createServer,type Server} from 'node:http';
 import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join,resolve,dirname,basename} from 'node:path';
-import {resetUsers,denyUsers,serveUsers,userCalls,userRows,uid,userFields,delayUserReads,completedUserReads,delayUserOperation,integrationRows,catalogRows,seedCatalogs,roleAssignments,permissionRows,role,allowSettingsManagement} from './users-fixture';
+import {resetUsers,denyUsers,serveUsers,userCalls,userRows,uid,userFields,delayUserReads,completedUserReads,delayUserOperation,integrationRows,catalogRows,seedCatalogs,roleAssignments,permissionRows,role,allowSettingsManagement,profileReadCount} from './users-fixture';
 
 test.describe.configure({timeout:60000});
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
@@ -64,7 +64,7 @@ test('users reuses settings, edits in a fixed modal and reconciles only changed 
  const modal=page.getByRole('dialog',{name:'Usuário',exact:true});
  const original=await modal.boundingBox();
  await page.getByRole('textbox',{name:'Nome',exact:true}).fill('Pessoa Nova');
- await modal.getByRole('textbox',{name:'E-mail profissional',exact:true}).fill('nova@example.com');
+ await modal.getByRole('textbox',{name:'E-mail corporativo',exact:true}).fill('nova@example.com');
  await modal.getByRole('combobox',{name:'Unidade',exact:true}).click();
  await expect(modal.getByRole('option',{name:'Vazio',exact:true})).toBeVisible();
  expect(await page.locator('.searchable-options').evaluate(element=>!!element.closest('dialog'))).toBe(true);
@@ -155,7 +155,7 @@ test('users keeps the shared themes and compact density, with one input per row 
  await page.getByRole('button',{name:'Novo usu\u00e1rio',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Usu\u00e1rio',exact:true});
  const box=await modal.boundingBox();
- expect(box!.height).toBe(460);
+ expect(box!.height).toBe(548);
  await expect(page.getByRole('heading',{name:'Usu\u00e1rios',exact:true})).toHaveCount(0);
  const controls=await modal.locator('.form-input input').evaluateAll(elements=>elements.map(element=>element.getBoundingClientRect().x));
  expect(new Set(controls).size).toBe(1);
@@ -163,26 +163,26 @@ test('users keeps the shared themes and compact density, with one input per row 
  expect(content.scroll).toBeLessThanOrEqual(content.height);
  await page.screenshot({path:join(root,'.cache/screenshots','users-modal-light.png')});
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1920,1080));
- await expect(modal).toHaveCSS('height','560px');
+ await expect(modal).toHaveCSS('height','668px');
  const expanded=await modal.locator('.modal-body').evaluate(element=>({height:element.clientHeight,scroll:element.scrollHeight}));
  expect(expanded.scroll).toBeLessThanOrEqual(expanded.height);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-test('admin form exposes only onboarding fields and preserves RH data on edit',async()=>{
+test('admin form exposes operational fields and preserves RH data on edit',async()=>{
  await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
  await expect(page).toHaveURL(/configuracoes\/usuarios$/);
  await expect(page.locator('.settings-sections a').first()).toHaveText('Usuários');
  await expect(page.locator('th')).toHaveText(['Nome','E-mail corporativo','Setor','Unidade','Papel','Status','Ações']);
  await page.getByRole('button',{name:'Novo usuário',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Usuário',exact:true});
- const allowed=['name','cpf','corporate_email','unit_id','sector_id','role_id','is_unit_manager','is_sector_leader'].sort();
+ const allowed=['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id','is_unit_manager','is_sector_leader'].sort();
  async function checkFields(){
   await expect(modal.getByRole('textbox')).toHaveCount(3);
-  await expect(modal.getByRole('combobox')).toHaveCount(3);
+  await expect(modal.getByRole('combobox')).toHaveCount(5);
   await expect(modal.getByRole('checkbox')).toHaveCount(2);
   await expect(modal.getByRole('textbox',{name:'CPF',exact:true})).toBeVisible();
-  await expect(modal.getByRole('textbox',{name:'E-mail profissional',exact:true})).toBeVisible();
+  await expect(modal.getByRole('textbox',{name:'E-mail corporativo',exact:true})).toBeVisible();
   await expect(modal.locator('legend')).toHaveText(['Dados do usuário','Vínculo profissional']);
  }
  await checkFields();
@@ -203,7 +203,7 @@ test('admin form exposes only onboarding fields and preserves RH data on edit',a
  userFields.set(uid(1),{...userFields.get(uid(1))!,...rh});
  await page.getByRole('button',{name:'Editar Colaborador 001',exact:true}).click();
  await expect(modal.getByRole('textbox',{name:'Nome',exact:true})).toHaveValue('Colaborador 001');
- await checkFields();
+ await checkFields();await choose('Cargo',catalogRows.job_positions[0].name);await choose('Tipo de contrato',catalogRows.contract_types[0].name);
  const detail=await page.evaluate(id=>window.next!.users.get({id}),uid(1));
  expect(detail.ok).toBe(true);
  if(detail.ok)expect(Object.keys(detail.data.fields).sort()).toEqual(allowed);
@@ -211,7 +211,12 @@ test('admin form exposes only onboarding fields and preserves RH data on edit',a
  await expect(modal.getByRole('textbox',{name:'CPF',exact:true})).toHaveValue('123.456.789-09');
  await modal.getByRole('button',{name:'Salvar',exact:true}).click();await expect(modal).not.toBeVisible();
  expect(Object.keys(userCalls.filter(call=>call.operation==='save_user').at(-1)!.args.p_data as object).sort()).toEqual(allowed);
- expect(userFields.get(uid(1))).toMatchObject({...rh,cpf:'12345678909'});
+ expect(userFields.get(uid(1))).toMatchObject({...rh,cpf:'12345678909',job_position_id:catalogRows.job_positions[0].id,contract_type_id:catalogRows.contract_types[0].id});
+ await page.getByRole('button',{name:'Editar Colaborador 001',exact:true}).click();
+ await expect(modal.getByRole('combobox',{name:'Cargo',exact:true})).toHaveValue(catalogRows.job_positions[0].name);
+ await expect(modal.getByRole('combobox',{name:'Tipo de contrato',exact:true})).toHaveValue(catalogRows.contract_types[0].name);
+ await page.evaluate(()=>document.documentElement.dataset.theme='light');await page.screenshot({path:join(root,'.cache/screenshots/users-operational-modal-light.png')});
+
 });
 
 
@@ -265,7 +270,7 @@ test('edit opens before a slow read, cancellation discards late data and a new d
  await page.getByRole('button',{name:'Editar Colaborador 001',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Usu\u00e1rio',exact:true});
  await expect(modal.getByRole('status',{name:'Carregando usu\u00e1rio'})).toBeVisible();
- await expect(modal.locator('.skeleton-field')).toHaveCount(6);
+ await expect(modal.locator('.skeleton-field')).toHaveCount(8);
  await expect(modal.locator('.skeleton-checkbox')).toHaveCount(2);
  await expect(modal).toHaveAttribute('aria-busy','true');
  await expect(modal.getByRole('button',{name:'Salvar',exact:true})).toBeDisabled();
@@ -279,7 +284,7 @@ test('edit opens before a slow read, cancellation discards late data and a new d
  await expect(modal).not.toBeVisible();
  await page.getByRole('button',{name:'Editar Colaborador 002',exact:true}).click();
  await expect(modal.getByRole('status',{name:'Carregando usu\u00e1rio'})).toBeVisible();
- await expect(modal.locator('.skeleton-field')).toHaveCount(6);
+ await expect(modal.locator('.skeleton-field')).toHaveCount(8);
  await expect(modal.locator('.skeleton-checkbox')).toHaveCount(2);
  await expect(modal).toHaveAttribute('aria-busy','true');
  const pendingBox=await modal.boundingBox();
@@ -289,8 +294,8 @@ test('edit opens before a slow read, cancellation discards late data and a new d
  await expect(modal).toHaveAttribute('aria-busy','false');
  expect(await modal.boundingBox()).toEqual(pendingBox);
  const loadedFields=await modal.locator('.form-input input,.searchable-input').evaluateAll(elements=>elements.map(element=>{const box=element.getBoundingClientRect();return {x:box.x,y:box.y,height:box.height,width:box.width};}));
- expect(loadedFields).toHaveLength(6);
- for(let index=0;index<6;index++){
+ expect(loadedFields).toHaveLength(8);
+ for(let index=0;index<8;index++){
   expect(loadedFields[index].x).toBeCloseTo(pendingFields[index].x,0);
   expect(loadedFields[index].y).toBeCloseTo(pendingFields[index].y,0);
   expect(loadedFields[index].height).toBe(pendingFields[index].height);
@@ -526,6 +531,13 @@ test('roles edit permission deltas without dropping assignments outside the firs
  await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});await openUsers();await page.getByRole('button',{name:'Alternar tema',exact:true}).click();await page.getByRole('button',{name:'Alternar tema',exact:true}).click();await page.getByRole('link',{name:'Papéis',exact:true}).click();
  await page.getByRole('button',{name:'Editar Colaborador',exact:true}).click();const modal=page.getByRole('dialog',{name:'Papel',exact:true});
  await expect(modal.locator('.role-permission')).toHaveCount(20);
+ const description=modal.getByRole('textbox',{name:'Descrição',exact:true});
+ expect(await description.evaluate(element=>element.tagName)).toBe('TEXTAREA');await expect(description).toHaveAttribute('rows','4');
+ const text='Primeira linha'+String.fromCharCode(10)+'Segunda linha'+String.fromCharCode(10)+'Terceira linha'+String.fromCharCode(10)+'Quarta linha';await description.fill(text);
+ const geometry=await description.evaluate(element=>{const style=getComputedStyle(element);return {height:element.clientHeight,line:parseFloat(style.lineHeight),padding:parseFloat(style.paddingTop)+parseFloat(style.paddingBottom),resize:style.resize};});
+ expect(geometry.height).toBeGreaterThanOrEqual(geometry.line*4+geometry.padding-1);expect(geometry.resize).toBe('none');
+ expect(await modal.locator('.selection-chip').first().evaluate(element=>getComputedStyle(element).borderRadius)).toBe('9999px');
+
  await modal.locator('.role-permission').first().getByRole('button').click();
  await modal.getByRole('combobox',{name:'Adicionar permissão',exact:true}).click();
  await expect(page.getByRole('option')).toHaveCount(21);await page.locator('.searchable-options').evaluate(element=>element.scrollTop=element.scrollHeight);await expect(page.getByRole('option')).toHaveCount(41);
@@ -534,7 +546,7 @@ test('roles edit permission deltas without dropping assignments outside the firs
  await modal.getByRole('button',{name:'Salvar',exact:true}).click();await expect(modal).not.toBeVisible();
  const change=userCalls.filter(call=>call.operation==='save_catalog').at(-1)!.args.p_permissions as {add:string[];remove:string[]};expect(change.add).toEqual([newPermission.id]);expect(change.remove).toEqual([permissionRows[0].id]);
  expect(roleAssignments.get(role.id)?.has(permissionRows[24].id)).toBe(true);expect(roleAssignments.get(role.id)?.has(permissionRows[0].id)).toBe(false);expect(roleAssignments.get(role.id)?.size).toBe(25);
- await page.getByRole('button',{name:'Editar Colaborador',exact:true}).click();await expect(modal.locator('.role-permission')).toHaveCount(20);
+ await page.getByRole('button',{name:'Editar Colaborador',exact:true}).click();await expect(modal.locator('.role-permission')).toHaveCount(20);await expect(description).toHaveValue(text);
  await modal.locator('.role-permissions-list').evaluate(element=>element.scrollTop=element.scrollHeight);await expect(modal.locator('.role-permission')).toHaveCount(25);
  
  await page.screenshot({path:join(root,'.cache/screenshots/roles-permissions-light.png')});
@@ -583,6 +595,55 @@ test('admin editing shares the creation layout and lists every effective permiss
  expect(await modal.boundingBox()).toEqual(rect);expect(await modal.locator('.form-input,.searchable-select').evaluateAll(elements=>elements.map(element=>{const r=element.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}))).toEqual(fields);
  await expect(modal.getByText('Gerenciar configurações',{exact:true})).toBeVisible();await expect(modal.locator('.role-permission')).toHaveCount(20);
  await modal.locator('.role-permissions-list').evaluate(element=>element.scrollTop=element.scrollHeight);await expect(modal.locator('.role-permission')).toHaveCount(40);
- await expect(modal.locator('.role-permission button:enabled')).toHaveCount(0);
+ await expect(modal.locator('.role-permission button:enabled')).toHaveCount(0);await expect(modal.locator('.selection-chip-lock')).toHaveCount(40);
  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+});
+
+
+test('neutral light, aligned branding and compact editor/confirmation variants survive window resizing',async()=>{
+ await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
+ await page.getByRole('button',{name:'Alternar tema',exact:true}).click();await page.getByRole('button',{name:'Alternar tema',exact:true}).click();
+ await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+ await page.getByRole('link',{name:'Cargos',exact:true}).click();
+ for(const [width,height]of [[1360,760],[1920,1080],[640,760],[560,760]]){
+  await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+  await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);
+  const result=await page.evaluate(()=>{
+   const mark=document.querySelector('.window-identity svg')!.getBoundingClientRect(),rail=document.querySelector('.workspace-sidebar')!.getBoundingClientRect();
+   const style=getComputedStyle(document.documentElement),tab=document.querySelector('.settings-sections a[aria-current="page"]')!;
+   return {mark:mark.x+mark.width/2,rail:rail.x+rail.width/2,canvas:style.getPropertyValue('--color-background').trim(),ink:style.getPropertyValue('--color-text').trim(),brand:getComputedStyle(document.querySelector('.window-identity')!).color,tab:getComputedStyle(tab).color,selected:getComputedStyle(tab).borderBottomColor};
+  });
+  expect(result.mark).toBeCloseTo(result.rail,1);expect(result.canvas).toBe('#fafafa');expect(result.ink).toBe('#202124');expect(result.brand).toBe('rgb(32, 33, 36)');expect(result.tab).toBe('rgb(32, 33, 36)');expect(result.selected).toBe('rgb(29, 78, 216)');
+  await page.getByRole('button',{name:'Novo cargo',exact:true}).click();const modal=page.getByRole('dialog',{name:'Cargo',exact:true});
+  await expect(modal).toHaveAttribute('data-size','fields');expect((await modal.boundingBox())!.height).toBe(width>1366&&height>768?296:244);
+  await expect(modal.getByRole('textbox',{name:'Descrição',exact:true})).toHaveAttribute('rows','4');
+  expect(await modal.locator('.modal-body').evaluate(element=>element.scrollHeight<=element.clientHeight)).toBe(true);
+  if(width===1360)await page.screenshot({path:join(root,'.cache/screenshots/catalog-compact-light.png')});
+  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.locator('.data-row').first().getByRole('button',{name:/^Excluir /}).click();
+  const confirm=page.getByRole('dialog',{name:'Excluir cargo?',exact:true});await expect(confirm).toHaveAttribute('data-size','confirm');expect((await confirm.boundingBox())!.height).toBe(width>1366&&height>768?192:160);
+  const danger=confirm.getByRole('button',{name:'Excluir definitivamente',exact:true});expect(await danger.evaluate(element=>getComputedStyle(element).color)).toBe('rgb(255, 255, 255)');
+  expect(await danger.evaluate(element=>{const color=getComputedStyle(element).backgroundColor.match(/[0-9]+/g)!.map(Number);return color[0]>color[1]&&color[0]>color[2];})).toBe(true);
+  if(width===1360)await page.screenshot({path:join(root,'.cache/screenshots/confirm-compact-light.png')});
+  await confirm.getByRole('button',{name:'Cancelar',exact:true}).click();
+ }
+});
+
+
+test('settings reads views directly and reuses login permissions across all tabs',async()=>{
+ await showNativeTestWindow();await openUsers();await expect(page.locator('.data-row')).toHaveCount(3);expect(profileReadCount).toBe(1);
+ for(const [name,view]of [['Setores','sectors_overview'],['Unidades','units_overview'],['Cargos','job_positions_overview'],['Tipos de contratos','contract_types_overview'],['Papéis','roles_overview'],['Integrações','secrets_overview'],['Usuários','user_overview']]){
+  const count=userCalls.length,link=page.getByRole('link',{name,exact:true});await link.click();await expect(link).toHaveAttribute('aria-current','page');
+  await expect.poll(()=>userCalls.slice(count).some(call=>call.view===view)).toBe(true);await expect(page.locator('.data-table')).toBeVisible();
+ }
+ const result=await page.evaluate(async id=>{
+  const user=await window.next!.users.get({id});
+  const filter=await window.next!.users.options({field:'name',search:'Colaborador',offset:0});
+  const integration=await window.next!.integrations.options({field:'name',search:'',offset:0});
+  const permission=await window.next!.catalogs.permissions({roleId:null,mode:'available',search:'',offset:0});
+  return [user.ok,filter.ok,integration.ok,permission.ok];
+ },uid(1));
+ expect(result).toEqual([true,true,true,true]);expect(profileReadCount).toBe(1);
+ const reads=userCalls.filter(call=>['list_users','list_catalog','list_secrets','user_options','catalog_options','secret_filter_options','get_user','role_permission_options'].includes(call.operation));
+ expect(reads.length).toBeGreaterThan(7);expect(reads.every(call=>call.method==='GET'&&!!call.view&&!call.url!.includes('/rpc/'))).toBe(true);
 });

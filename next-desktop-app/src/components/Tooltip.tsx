@@ -23,8 +23,8 @@ export function Tooltip({content,children}:{content:ReactNode;children:ReactElem
   tooltip.showPopover();
   const place=()=>{
    const a=trigger.getBoundingClientRect(),t=tooltip.getBoundingClientRect();
-   const below=a.bottom+8;
-   setPosition({left:Math.max(8,Math.min(a.left+(a.width-t.width)/2,innerWidth-t.width-8)),top:Math.max(8,below+t.height<=innerHeight-8?below:a.top-t.height-8)});
+   const below=a.bottom+8,above=a.top-t.height-8;
+   setPosition({left:Math.max(8,Math.min(a.left+(a.width-t.width)/2,innerWidth-t.width-8)),top:Math.max(8,Math.min(above>=8?above:below,innerHeight-t.height-8))});
   };
   place();window.addEventListener('resize',place);
   return()=>{window.removeEventListener('resize',place);if(tooltip.matches(':popover-open'))tooltip.hidePopover();};

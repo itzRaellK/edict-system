@@ -1,9 +1,10 @@
+import {viewQuery,optionsQuery,where,searchable} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 import type {PostalResult} from './postal-code.js';
 import type {ProfileReference} from './profile.js';
 
 export const userTextFields=['name','cpf','corporate_email'] as const;
-export const userReferenceFields=['unit_id','sector_id','role_id'] as const;
+export const userReferenceFields=['unit_id','sector_id','job_position_id','contract_type_id','role_id'] as const;
 export type UserFields={name:string;is_unit_manager:boolean;is_sector_leader:boolean}&Record<Exclude<typeof userTextFields[number],'name'>,string|null>&Record<typeof userReferenceFields[number],string|null>;
 export type UserStatus='active'|'inactive';
 export interface ManagedUser {
@@ -66,19 +67,23 @@ export function userRequest(operation:UserOperation,input:unknown={}) {
    if(!filterFields.includes(key)||value!==null&&(!text(value,120)||key==='status'&&!['active','inactive'].includes(value)||!['name','status'].includes(key)&&!uuid(value)))return null;
    filters[key as UserFilterKey]=value as string|null;
   }
-  return {rpc:'list_users',args:{p_after:input.after??null,p_filters:filters}};
+  const query=viewQuery('users','user_overview','id,name,corporate_email,status,updated_at,has_access,unit,sector,role,contract_type,job_position');
+  if(input.after)where(query,'id',input.after as string,'gt');for(const [key,value]of Object.entries(filters))where(query,['unit','sector','role'].includes(key)&&value!==null?key+'->>id':key,value!);return query;
  }
  if(operation==='options') {
   if(!optionFields.includes(input.field as string)||input.search!==undefined&&!text(input.search,120)||input.offset!==undefined&&(!Number.isSafeInteger(input.offset)||(input.offset as number)<0||(input.offset as number)>2147483627)||input.purpose!==undefined&&!['filter','form'].includes(input.purpose as string))return null;
   if((input.purpose??'filter')==='filter'&&!filterFields.includes(input.field as string)||input.purpose==='form'&&['name','status'].includes(input.field as string))return null;
-  return {rpc:'user_options',args:{p_field:input.field,p_search:input.search??'',p_offset:input.offset??0,p_purpose:input.purpose??'filter'}};
+  const catalog={unit:'units',sector:'sectors',role:'roles',contract_type:'contract_types',job_position:'job_positions'}[input.field as string];
+  const form=input.purpose==='form'&&catalog;const query=optionsQuery('users',form?catalog+'_overview':'user_filter_options',Number(input.offset??0),form?'value:id,label:name':'value,label');
+  if(form){query.order=['name','id'];where(query,'status','active');return searchable(query,String(input.search??''),['name']);}
+  where(query,'field',input.field as string);where(query,'purpose',String(input.purpose??'filter'));return searchable(query,String(input.search??''));
  }
  if(operation==='save'){
   if(input.id!==null&&!uuid(input.id))return null;
   const data=fields(input.fields);return data?{rpc:'save_user',args:{p_id:input.id,p_data:data}}:null;
  }
  if(!uuid(input.id))return null;
- if(operation==='get')return {rpc:'get_user',args:{p_id:input.id}};
+ if(operation==='get'){const query=viewQuery('users','user_edit_details','row,fields',1);where(query,'id',input.id);query.single=true;return query;}
  if(operation==='remove')return {rpc:'delete_user',args:{p_id:input.id}};
  if(operation==='setStatus'&&['active','inactive'].includes(input.status as string))return {rpc:'set_user_status',args:{p_id:input.id,p_status:input.status}};
  return null;
@@ -96,7 +101,7 @@ export function managedUser(value:unknown):ManagedUser|null {
 export function userDetail(value:unknown):UserDetail|null {
  if(!object(value))return null;
  const row=managedUser(value.row),data=fields(value.fields);
- return row&&data&&row.name===data.name&&(row.unit?.id??null)===data.unit_id&&(row.sector?.id??null)===data.sector_id&&(row.role?.id??null)===data.role_id&&row.corporate_email===data.corporate_email?{row,fields:data}:null;
+ return row&&data&&row.name===data.name&&(row.unit?.id??null)===data.unit_id&&(row.sector?.id??null)===data.sector_id&&(row.role?.id??null)===data.role_id&&(row.job_position?.id??null)===data.job_position_id&&(row.contract_type?.id??null)===data.contract_type_id&&row.corporate_email===data.corporate_email?{row,fields:data}:null;
 }
 export function userPage(operation:'list'|'options',value:unknown,input:unknown):UserPage|UserOptionPage|null {
  if(!Array.isArray(value)||value.length>(operation==='list'?TABLE_BATCH_SIZE:FILTER_BATCH_SIZE))return null;

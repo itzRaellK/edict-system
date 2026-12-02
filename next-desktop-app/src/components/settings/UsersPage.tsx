@@ -118,13 +118,13 @@ export default function UsersPage({profile}:{profile:UserProfile}){
    <DataTable label="Usuários" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum usuário encontrado para estes filtros.':'Nenhum usuário cadastrado.'}
     actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo usuário" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>{setEditor({id:null,active:true,fields:emptyUserFields(),refs:{}});setError('');setNotice('');play('tap');}}/></>}/>
   </>}
-  <Modal open={!!editor||!!editorLoading} title="Usuário" size="form" busy={busy} loading={!!editorLoading} onClose={closeEditor} footer={<><Button variant="text" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||!!editorLoading}>{busy?'Salvando…':'Salvar'}</Button></>}>
+  <Modal open={!!editor||!!editorLoading} title="Usuário" size="user" busy={busy} loading={!!editorLoading} onClose={closeEditor} footer={<><Button variant="text" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||!!editorLoading}>{busy?'Salvando…':'Salvar'}</Button></>}>
    {editorLoading&&<UserFormSkeleton/>}
    {editor&&<form id={formId} className="modal-form user-form" aria-label={editor.id?'Editar usuário':'Novo usuário'} onSubmit={save}>
     <UserFields editor={editor} busy={busy} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}/>{error&&<p className="settings-error" role="alert">{error}</p>}
    </form>}
   </Modal>
-  <Modal open={!!deleting} title="Excluir usuário?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button className="settings-delete-confirm" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
+  <Modal open={!!deleting} size="confirm" title="Excluir usuário?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
    <p>{deleting?.name}</p><p>O cadastro será excluído permanentemente.</p>{error&&<p className="settings-error" role="alert">{error}</p>}
   </Modal>
  </>;

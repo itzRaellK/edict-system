@@ -1,3 +1,4 @@
+-- Pesquisa organizacional aplicada e conferida no Supabase em 02/12/2026, coordenada com o backend.
 -- Gestao administrativa users.users aplicada e conferida em 02/12/2026.
 -- Next | schema users | functions
 -- Scripts de criacao para schema novo; nao sao migrations.
@@ -112,10 +113,7 @@ $$;
 -- Gestao de usuarios. Tabelas privadas; somente RPCs administrativas delimitadas.
 CREATE FUNCTION users.can_manage_settings()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
- SELECT EXISTS(SELECT 1 FROM users.users u JOIN users.roles r ON r.id=u.role_id AND r.status='active'
- WHERE u.auth_user_id=auth.uid() AND u.status='active' AND (r.code='admin' OR EXISTS(
- SELECT 1 FROM users.role_permissions rp JOIN users.permissions p ON p.id=rp.permission_id
- WHERE rp.role_id=r.id AND rp.status='active' AND p.status='active' AND p.code='settings.manage')));
+ SELECT allowed FROM users.settings_access;
 $$;
 
 CREATE FUNCTION users.require_user_admin()
@@ -125,79 +123,9 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION users.list_users(p_after uuid DEFAULT NULL,p_filters jsonb DEFAULT '{}'::jsonb)
-RETURNS SETOF users.user_overview
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE item record;
-BEGIN
-  PERFORM users.require_user_admin();
-  IF p_filters IS NULL OR jsonb_typeof(p_filters)<>'object' THEN
-    RAISE EXCEPTION 'invalid_filters' USING ERRCODE='22023';
-  END IF;
-  FOR item IN SELECT key,value FROM jsonb_each(p_filters) LOOP
-    IF item.key NOT IN ('name','status','unit','sector','role')
-       OR jsonb_typeof(item.value) NOT IN ('string','null')
-       OR char_length(item.value#>>'{}')>120 THEN
-      RAISE EXCEPTION 'invalid_filters' USING ERRCODE='22023';
-    END IF;
-    IF item.key IN ('unit','sector','role') AND item.value<>'null'::jsonb THEN
-      PERFORM (item.value#>>'{}')::uuid;
-    END IF;
-  END LOOP;
-  IF p_filters ? 'status' AND p_filters->>'status' NOT IN ('active','inactive') THEN
-    RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023';
-  END IF;
-  RETURN QUERY SELECT v.* FROM users.user_overview v
-  WHERE (p_after IS NULL OR v.id>p_after)
-    AND (NOT p_filters ? 'name' OR v.name IS NOT DISTINCT FROM p_filters->>'name')
-    AND (NOT p_filters ? 'status' OR v.status IS NOT DISTINCT FROM p_filters->>'status')
-    AND (NOT p_filters ? 'unit' OR v.unit->>'id' IS NOT DISTINCT FROM p_filters->>'unit')
-    AND (NOT p_filters ? 'sector' OR v.sector->>'id' IS NOT DISTINCT FROM p_filters->>'sector')
-    AND (NOT p_filters ? 'role' OR v.role->>'id' IS NOT DISTINCT FROM p_filters->>'role')
-  ORDER BY v.id LIMIT 100;
-END;
-$$;
 
-CREATE FUNCTION users.user_options(p_field text,p_search text DEFAULT '',p_offset integer DEFAULT 0,p_purpose text DEFAULT 'filter')
-RETURNS TABLE(value text,label text)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-BEGIN
-  PERFORM users.require_user_admin();
-  IF p_field IS NULL OR p_field NOT IN ('name','status','unit','sector','role','contract_type','job_position','city')
-     OR p_search IS NULL OR char_length(p_search)>120 OR p_offset IS NULL OR p_offset<0 OR p_offset>2147483627
-     OR p_purpose IS NULL OR p_purpose NOT IN ('filter','form')
-     OR (p_purpose='filter' AND p_field IN ('contract_type','job_position','city'))
-     OR (p_purpose='form' AND p_field IN ('name','status')) THEN
-    RAISE EXCEPTION 'invalid_options' USING ERRCODE='22023';
-  END IF;
-  IF p_purpose='filter' THEN
-    RETURN QUERY
-    SELECT DISTINCT candidate.value::text COLLATE "C",candidate.label::text COLLATE "C"
-    FROM users.user_overview v
-    CROSS JOIN LATERAL (
-      SELECT CASE p_field WHEN 'name' THEN v.name WHEN 'status' THEN v.status
-                  WHEN 'unit' THEN v.unit->>'id' WHEN 'sector' THEN v.sector->>'id' WHEN 'role' THEN v.role->>'id' END AS value,
-             CASE p_field WHEN 'name' THEN v.name WHEN 'status' THEN CASE v.status WHEN 'active' THEN 'Ativo' ELSE 'Inativo' END
-                  WHEN 'unit' THEN v.unit->>'name' WHEN 'sector' THEN v.sector->>'name' WHEN 'role' THEN v.role->>'name' END AS label
-    ) candidate
-    WHERE candidate.value IS NOT NULL AND (strpos(lower(candidate.label),lower(p_search))>0 OR strpos(lower(candidate.value),lower(p_search))>0)
-    ORDER BY 2,1 LIMIT 20 OFFSET p_offset;
-  ELSE
-    RETURN QUERY
-    SELECT catalog.id::text,catalog.name::text FROM (
-      SELECT u.id,u.name FROM users.units u WHERE p_field='unit' AND u.status='active'
-      UNION ALL SELECT s.id,s.name FROM users.sectors s WHERE p_field='sector' AND s.status='active'
-      UNION ALL SELECT r.id,r.name FROM users.roles r WHERE p_field='role' AND r.status='active' AND (r.code<>'admin' OR users.is_admin())
-      UNION ALL SELECT c.id,c.name FROM users.contract_types c WHERE p_field='contract_type' AND c.status='active'
-      UNION ALL SELECT j.id,j.name FROM users.job_positions j WHERE p_field='job_position' AND j.status='active'
-      UNION ALL SELECT c.id,c.name||' - '||s.abbreviation FROM geo.cities c JOIN geo.states s ON s.id=c.state_id
-        WHERE p_field='city' AND c.status='active' AND s.status='active'
-    ) catalog
-    WHERE strpos(lower(catalog.name),lower(p_search))>0
-    ORDER BY catalog.name COLLATE "C",catalog.id LIMIT 20 OFFSET p_offset;
-  END IF;
-END;
-$$;
+
+
 
 -- Projecao interna usada somente apos autorizacao do chamador.
 CREATE FUNCTION users.managed_user_row(p_id uuid)
@@ -205,20 +133,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
   SELECT to_jsonb(v) FROM users.user_overview v WHERE v.id=p_id;
 $$;
 
-CREATE FUNCTION users.get_user(p_id uuid)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE result jsonb;
-BEGIN
-  PERFORM users.require_user_admin();
-  SELECT jsonb_build_object('row',users.managed_user_row(u.id),
-    'fields',jsonb_build_object('name',u.name,'cpf',u.cpf,'corporate_email',u.corporate_email,
-      'unit_id',u.unit_id,'sector_id',u.sector_id,'role_id',u.role_id,
-      'is_unit_manager',u.is_unit_manager,'is_sector_leader',u.is_sector_leader))
-  INTO result FROM users.users u WHERE u.id=p_id;
-  IF result IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-  RETURN result;
-END;
-$$;
+
 
 -- Hard delete somente nas origens com auditoria transacional implementada.
 CREATE FUNCTION users.guard_hard_delete()
@@ -271,7 +186,7 @@ $$;
 CREATE FUNCTION users.save_user(p_id uuid,p_data jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE
-  allowed text[]:=ARRAY['name','cpf','corporate_email','unit_id','sector_id','role_id','is_unit_manager','is_sector_leader'];
+  allowed text[]:=ARRAY['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id','is_unit_manager','is_sector_leader'];
   entry record; previous users.users; data users.users; saved_id uuid;
 BEGIN
   PERFORM users.require_user_admin();
@@ -314,14 +229,16 @@ BEGIN
   IF data.unit_id IS NOT NULL AND data.unit_id IS DISTINCT FROM previous.unit_id AND NOT EXISTS (SELECT 1 FROM users.units t WHERE t.id=data.unit_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_unit' USING ERRCODE='22023'; END IF;
   IF data.sector_id IS NOT NULL AND data.sector_id IS DISTINCT FROM previous.sector_id AND NOT EXISTS (SELECT 1 FROM users.sectors t WHERE t.id=data.sector_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_sector' USING ERRCODE='22023'; END IF;
   IF data.role_id IS NOT NULL AND data.role_id IS DISTINCT FROM previous.role_id AND NOT EXISTS (SELECT 1 FROM users.roles t WHERE t.id=data.role_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_role' USING ERRCODE='22023'; END IF;
+  IF data.job_position_id IS NOT NULL AND data.job_position_id IS DISTINCT FROM previous.job_position_id AND NOT EXISTS (SELECT 1 FROM users.job_positions t WHERE t.id=data.job_position_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_job_position_id' USING ERRCODE='22023'; END IF;
+  IF data.contract_type_id IS NOT NULL AND data.contract_type_id IS DISTINCT FROM previous.contract_type_id AND NOT EXISTS (SELECT 1 FROM users.contract_types t WHERE t.id=data.contract_type_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_contract_type_id' USING ERRCODE='22023'; END IF;
   IF p_id IS NULL THEN
-    INSERT INTO users.users(name,cpf,corporate_email,unit_id,sector_id,role_id,is_unit_manager,is_sector_leader)
-    VALUES(data.name,data.cpf,data.corporate_email,data.unit_id,data.sector_id,data.role_id,data.is_unit_manager,data.is_sector_leader)
+    INSERT INTO users.users(name,cpf,corporate_email,unit_id,sector_id,job_position_id,contract_type_id,role_id,is_unit_manager,is_sector_leader)
+    VALUES(data.name,data.cpf,data.corporate_email,data.unit_id,data.sector_id,data.job_position_id,data.contract_type_id,data.role_id,data.is_unit_manager,data.is_sector_leader)
     RETURNING id INTO saved_id;
   ELSE
     -- Configuracoes administra o cadastro inicial; demais colunas pertencem ao fluxo de RH.
     UPDATE users.users SET name=data.name,cpf=data.cpf,corporate_email=data.corporate_email,
-      unit_id=data.unit_id,sector_id=data.sector_id,role_id=data.role_id,
+      unit_id=data.unit_id,sector_id=data.sector_id,job_position_id=data.job_position_id,contract_type_id=data.contract_type_id,role_id=data.role_id,
       is_unit_manager=data.is_unit_manager,is_sector_leader=data.is_sector_leader
     WHERE id=p_id RETURNING id INTO saved_id;
   END IF;
@@ -396,30 +313,108 @@ BEGIN
 END;
 $$;
 
+-- Auxiliares privados do contrato profissional. Nenhuma identidade de acesso no retorno.
+CREATE FUNCTION users.organization_search_key(p_value text)
+RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
+ SELECT translate(lower(btrim(p_value)), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc');
+$$;
+
+CREATE FUNCTION users.organization_profile(p_user_id uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT to_jsonb(p)||jsonb_build_object(
+  'sectorLeaders',coalesce((SELECT jsonb_agg(v.person ORDER BY v.name,v.id) FROM (
+    SELECT jsonb_build_object('id',l."userId",'name',l.name) AS person,l.name,l."userId" AS id
+    FROM users.organization_directory l WHERE l."isSectorLeader" AND p.unit IS NOT NULL AND p.sector IS NOT NULL
+     AND l.unit->>'id'=p.unit->>'id' AND l.sector->>'id'=p.sector->>'id'
+    ORDER BY l.name,l."userId" LIMIT 20) v),'[]'::jsonb),
+  'unitManagers',coalesce((SELECT jsonb_agg(v.person ORDER BY v.name,v.id) FROM (
+    SELECT jsonb_build_object('id',l."userId",'name',l.name) AS person,l.name,l."userId" AS id
+    FROM users.organization_directory l WHERE l."isUnitManager" AND p.unit IS NOT NULL AND l.unit->>'id'=p.unit->>'id'
+    ORDER BY l.name,l."userId" LIMIT 20) v),'[]'::jsonb),
+  'sectorLeadersTotal',(SELECT count(*) FROM users.organization_directory l WHERE l."isSectorLeader" AND p.unit IS NOT NULL AND p.sector IS NOT NULL AND l.unit->>'id'=p.unit->>'id' AND l.sector->>'id'=p.sector->>'id'),
+  'unitManagersTotal',(SELECT count(*) FROM users.organization_directory l WHERE l."isUnitManager" AND p.unit IS NOT NULL AND l.unit->>'id'=p.unit->>'id'))
+ FROM users.organization_directory p WHERE p."userId"=p_user_id;
+$$;
+
 CREATE FUNCTION users.get_organizational_context(p_auth_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE actor jsonb;
 BEGIN
-  PERFORM users.resolve_nav_actor(p_auth_id);
-  RETURN (SELECT jsonb_build_object('userId',u.id,'name',u.name,
-    'role',jsonb_build_object('id',r.id,'name',r.name,'code',r.code),
-    'unit',CASE WHEN un.id IS NOT NULL THEN jsonb_build_object('id',un.id,'name',un.name) END,
-    'sector',CASE WHEN s.id IS NOT NULL THEN jsonb_build_object('id',s.id,'name',s.name) END,
-    'isSectorLeader',u.is_sector_leader,'isUnitManager',u.is_unit_manager,
-    'sectorLeaders',CASE WHEN un.id IS NULL OR s.id IS NULL THEN '[]'::jsonb ELSE coalesce((
-      SELECT jsonb_agg(jsonb_build_object('id',leader.id,'name',leader.name) ORDER BY leader.name,leader.id)
-      FROM users.users leader WHERE leader.status='active' AND leader.is_sector_leader
-        AND leader.unit_id=u.unit_id AND leader.sector_id=u.sector_id),'[]'::jsonb) END,
-    'unitManagers',CASE WHEN un.id IS NULL THEN '[]'::jsonb ELSE coalesce((
-      SELECT jsonb_agg(jsonb_build_object('id',manager.id,'name',manager.name) ORDER BY manager.name,manager.id)
-      FROM users.users manager WHERE manager.status='active' AND manager.is_unit_manager
-        AND manager.unit_id=u.unit_id),'[]'::jsonb) END)
-  FROM users.users u JOIN users.roles r ON r.id=u.role_id AND r.status='active'
-    LEFT JOIN users.units un ON un.id=u.unit_id AND un.status='active'
-    LEFT JOIN users.sectors s ON s.id=u.sector_id AND s.status='active'
-  WHERE u.auth_user_id=p_auth_id AND u.status='active');
+ actor:=users.resolve_nav_actor(p_auth_id);
+ RETURN users.organization_profile((actor->>'id')::uuid);
 END;
 $$;
 
+-- BEGIN ORGANIZATION QUERY
+-- Operacoes e filtros fechados: somente o backend validado fornece IDs resolvidos.
+CREATE FUNCTION users.query_organization(p_auth_id uuid,p_query jsonb)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE op text; selection text; leadership text; term text; cap integer; after_id uuid;
+ person_id uuid; unit_id uuid; sector_id uuid; data jsonb; total integer; remaining integer; page_count integer; cursor_id text;
+BEGIN
+ PERFORM users.resolve_nav_actor(p_auth_id);
+ IF p_query IS NULL OR jsonb_typeof(p_query)<>'object' OR EXISTS(
+  SELECT 1 FROM jsonb_object_keys(p_query) k WHERE k NOT IN ('operation','personId','unitId','sectorId','leadership','query','projection','limit','after')) THEN
+  RAISE EXCEPTION 'invalid_organization_query' USING ERRCODE='22023';
+ END IF;
+ IF EXISTS(SELECT 1 FROM jsonb_each(p_query) e WHERE e.key<>'limit' AND jsonb_typeof(e.value) NOT IN ('string','null'))
+ OR (p_query ? 'limit' AND (jsonb_typeof(p_query->'limit')<>'number' OR (p_query->>'limit') !~ '^[0-9]{1,2}$')) THEN
+  RAISE EXCEPTION 'invalid_organization_query' USING ERRCODE='22023';
+ END IF;
+ op:=p_query->>'operation';selection:=coalesce(p_query->>'projection','list');leadership:=p_query->>'leadership';
+ term:=nullif(users.organization_search_key(p_query->>'query'),'');cap:=coalesce((p_query->>'limit')::integer,20);
+ IF op IS NULL OR op NOT IN ('profile','people','units','sectors') OR selection NOT IN ('list','count') OR cap NOT BETWEEN 1 AND 20
+ OR char_length(coalesce(p_query->>'query',''))>120 OR (leadership IS NOT NULL AND leadership NOT IN ('all','sector','unit')) THEN
+  RAISE EXCEPTION 'invalid_organization_query' USING ERRCODE='22023';
+ END IF;
+ BEGIN
+  person_id:=(p_query->>'personId')::uuid;unit_id:=(p_query->>'unitId')::uuid;sector_id:=(p_query->>'sectorId')::uuid;after_id:=(p_query->>'after')::uuid;
+ EXCEPTION WHEN invalid_text_representation THEN RAISE EXCEPTION 'invalid_organization_query' USING ERRCODE='22023'; END;
+ IF (op='profile' AND (person_id IS NULL OR num_nonnulls(unit_id,sector_id,leadership,term,after_id)>0 OR selection<>'list'))
+ OR (op IN ('units','sectors') AND num_nonnulls(person_id,leadership)>0)
+ OR (op='units' AND unit_id IS NOT NULL) OR (op='sectors' AND sector_id IS NOT NULL)
+ OR (selection='count' AND after_id IS NOT NULL) THEN
+  RAISE EXCEPTION 'invalid_organization_query' USING ERRCODE='22023';
+ END IF;
+ -- Escopo explicito inativo/inexistente nunca vira consulta global.
+ IF (person_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM users.organization_directory WHERE "userId"=person_id))
+ OR (unit_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM users.units WHERE id=unit_id AND status='active'))
+ OR (sector_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM users.sectors WHERE id=sector_id AND status='active')) THEN
+  RETURN jsonb_build_object('version',1,'operation',op,'rows','[]'::jsonb,'profile',NULL,'totalCount',0,'complete',true,'nextCursor',NULL);
+ END IF;
+ IF op='profile' THEN
+  data:=users.organization_profile(person_id);
+  RETURN jsonb_build_object('version',1,'operation',op,'rows','[]'::jsonb,'profile',data,'totalCount',CASE WHEN data IS NULL THEN 0 ELSE 1 END,'complete',true,'nextCursor',NULL);
+ END IF;
+ WITH candidates AS MATERIALIZED (
+  SELECT p."userId" AS id,p.name,to_jsonb(p) AS row
+  FROM users.organization_directory p WHERE op='people'
+   AND (person_id IS NULL OR p."userId"=person_id)
+   AND (unit_id IS NULL OR p.unit->>'id'=unit_id::text)
+   AND (sector_id IS NULL OR p.sector->>'id'=sector_id::text)
+   AND (leadership IS NULL OR (leadership IN ('all','sector') AND p."isSectorLeader") OR (leadership IN ('all','unit') AND p."isUnitManager"))
+  UNION ALL
+  SELECT c.id,c.name,jsonb_build_object('id',c.id,'name',c.name) FROM users.units c
+  WHERE op='units' AND c.status='active' AND (sector_id IS NULL OR EXISTS(SELECT 1 FROM users.organization_directory p WHERE p.unit->>'id'=c.id::text AND p.sector->>'id'=sector_id::text))
+  UNION ALL
+  SELECT c.id,c.name,jsonb_build_object('id',c.id,'name',c.name) FROM users.sectors c
+  WHERE op='sectors' AND c.status='active' AND (unit_id IS NULL OR EXISTS(SELECT 1 FROM users.organization_directory p WHERE p.sector->>'id'=c.id::text AND p.unit->>'id'=unit_id::text))
+ ), matched AS MATERIALIZED (
+  SELECT * FROM candidates c WHERE term IS NULL OR strpos(users.organization_search_key(c.name),term)>0
+ ), filtered AS MATERIALIZED (
+  SELECT * FROM matched m WHERE term IS NULL OR users.organization_search_key(m.name)=term
+   OR NOT EXISTS(SELECT 1 FROM matched exact WHERE users.organization_search_key(exact.name)=term)
+ ), page AS (
+  SELECT * FROM filtered WHERE selection='list' AND (after_id IS NULL OR id>after_id) ORDER BY id LIMIT cap
+ )
+ SELECT (SELECT count(*) FROM filtered),(SELECT count(*) FROM filtered WHERE after_id IS NULL OR id>after_id),coalesce(jsonb_agg(page.row ORDER BY page.id),'[]'::jsonb),count(page.id),max(page.id::text)
+ INTO total,remaining,data,page_count,cursor_id FROM page;
+ RETURN jsonb_build_object('version',1,'operation',op,'rows',data,'profile',NULL,'totalCount',total,
+  'complete',selection='count' OR remaining<=page_count,
+  'nextCursor',CASE WHEN selection='list' AND remaining>page_count THEN cursor_id END);
+END;
+$$;
+-- END ORGANIZATION QUERY
 
 -- BEGIN CATALOG MANAGEMENT
 -- Catalogos existentes: consultas delimitadas, sem acesso direto a tabelas.
@@ -437,56 +432,17 @@ CREATE FUNCTION users.catalog_row(p_catalog text,p_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE result jsonb; target name; identity_column text;
 BEGIN
-  target:=users.catalog_table(p_catalog);identity_column:=CASE WHEN p_catalog='roles' THEN 'code' ELSE 'NULL::text' END;
+  target:=(users.catalog_table(p_catalog)::text||'_overview')::name;identity_column:=CASE WHEN p_catalog='roles' THEN 'code' ELSE 'NULL::text' END;
   EXECUTE format('SELECT to_jsonb(r) FROM (SELECT id,name,%s AS code,description,status,updated_at FROM users.%I WHERE id=$1) r',identity_column,target) INTO result USING p_id;
   RETURN result;
 END;
 $$;
 
-CREATE FUNCTION users.list_catalog(p_catalog text,p_after uuid DEFAULT NULL,p_filters jsonb DEFAULT '{}'::jsonb)
-RETURNS TABLE(id uuid,name text,code text,description text,status text,updated_at timestamptz)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE item record; target name;
-BEGIN
-  PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
-  IF p_filters IS NULL OR jsonb_typeof(p_filters)<>'object' THEN RAISE EXCEPTION 'invalid_filters' USING ERRCODE='22023'; END IF;
-  FOR item IN SELECT key,value FROM jsonb_each(p_filters) LOOP
-    IF item.key NOT IN ('name','status') OR jsonb_typeof(item.value) NOT IN ('string','null') OR char_length(item.value#>>'{}')>120 THEN RAISE EXCEPTION 'invalid_filters' USING ERRCODE='22023'; END IF;
-  END LOOP;
-  IF p_filters ? 'status' AND p_filters->>'status' NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
-  RETURN QUERY EXECUTE format('SELECT t.id,t.name,%s AS code,t.description,t.status,t.updated_at FROM users.%I t
-    WHERE ($1 IS NULL OR t.id>$1)
-      AND (NOT $2 ? ''name'' OR t.name IS NOT DISTINCT FROM $2->>''name'')
-      AND (NOT $2 ? ''status'' OR t.status IS NOT DISTINCT FROM $2->>''status'')
-    ORDER BY t.id LIMIT 100',CASE WHEN p_catalog='roles' THEN 't.code' ELSE 'NULL::text' END,target) USING p_after,p_filters;
-END;
-$$;
 
-CREATE FUNCTION users.catalog_options(p_catalog text,p_field text,p_search text DEFAULT '',p_offset integer DEFAULT 0)
-RETURNS TABLE(value text,label text)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE target name;
-BEGIN
-  PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
-  IF p_field IS NULL OR p_field NOT IN ('name','status') OR p_search IS NULL OR char_length(p_search)>120 OR p_offset IS NULL OR p_offset<0 OR p_offset>2147483627 THEN RAISE EXCEPTION 'invalid_options' USING ERRCODE='22023'; END IF;
-  RETURN QUERY EXECUTE format('SELECT DISTINCT t.%1$I::text COLLATE "C",(CASE WHEN $1=''status'' THEN CASE t.status WHEN ''active'' THEN ''Ativo'' ELSE ''Inativo'' END ELSE t.%1$I END)::text COLLATE "C"
-    FROM users.%2$I t WHERE strpos(lower(t.%1$I),lower($2))>0 OR ($1=''status'' AND strpos(lower(CASE t.status WHEN ''active'' THEN ''Ativo'' ELSE ''Inativo'' END),lower($2))>0)
-    ORDER BY 2,1 LIMIT 20 OFFSET $3',p_field,target) USING p_field,p_search,p_offset;
-END;
-$$;
 
-CREATE FUNCTION users.role_permission_options(p_role_id uuid DEFAULT NULL,p_mode text DEFAULT 'available',p_search text DEFAULT '',p_offset integer DEFAULT 0)
-RETURNS TABLE(value text,label text)
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-BEGIN
-  PERFORM users.require_user_admin();
-  IF p_mode IS NULL OR p_mode NOT IN ('available','assigned') OR p_search IS NULL OR char_length(p_search)>120 OR p_offset IS NULL OR p_offset<0 OR p_offset>2147483627 THEN RAISE EXCEPTION 'invalid_options' USING ERRCODE='22023'; END IF;
-  RETURN QUERY SELECT p.id::text,p.name::text FROM users.permissions p
-  WHERE (p_mode='available' AND p.status='active' OR p_mode='assigned' AND ((p.status='active' AND EXISTS(SELECT 1 FROM users.roles r WHERE r.id=p_role_id AND r.code='admin' AND r.status='active')) OR EXISTS(SELECT 1 FROM users.role_permissions rp WHERE rp.role_id=p_role_id AND rp.permission_id=p.id AND rp.status='active')))
-    AND (strpos(lower(p.name),lower(p_search))>0 OR strpos(lower(p.code),lower(p_search))>0)
-  ORDER BY p.name COLLATE "C",p.code COLLATE "C",p.id LIMIT 20 OFFSET p_offset;
-END;
-$$;
+
+
+
 
 CREATE FUNCTION users.save_catalog(p_catalog text,p_id uuid,p_data jsonb,p_permissions jsonb DEFAULT '{}'::jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
