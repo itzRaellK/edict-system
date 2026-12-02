@@ -1,5 +1,30 @@
 # Next Desktop
 
+## Acesso privado da estacao a VPS
+
+O perfil SSH exclusivo fica em ~/.ssh/next-backend.conf, fora do repositorio. Ha um modelo em scripts/backend-tunnel.ssh.example. A chave existente e a identidade do host ja estavam cadastradas nesta estacao. Usar somente uma instancia gerenciadora do tunel por vez.
+
+npm run dev prepara o Vite/Electron e o SSH em paralelo. npm start usa o build existente e abre o mesmo tunel. npm run backend:tunnel permite abrir somente a conexao para diagnostico; encerre-a antes de usar um inicializador, pois eles recusam a porta 13100 ocupada. A identidade do host e conferida estritamente; nao ha senha, chave privada, permissao root ou conexao privilegiada de banco embutida no Electron.
+
+O tunel escuta somente em 127.0.0.1:13100 e encaminha para 127.0.0.1:3100 da VPS. A janela abre sem aguardar SSH/health. As chamadas da Nav aguardam a conexao privada estar pronta; falhas aparecem no terminal e mantem o backend indisponivel, sem impedir o login. Queda posterior informa interrupcao; reiniciar o Next restabelece a conexao. Nao ha fallback silencioso para o Docker local. Ao fechar a instancia ou interromper seu inicializador, somente seus processos sao encerrados, aguardando o fechamento dos handles no Windows.
+
+Essa e uma conexao da estacao de desenvolvimento. A configuracao SSH nao e distribuida a colaboradores e nao muda a forma futura de acesso das plataformas web/mobile. Nenhum dominio, DNS, proxy ou container da VPS foi alterado nesta atualizacao.
+
+Validacao: build, 36 testes de nucleo e tres cenarios Electron direcionados passaram. O tunel real respondeu; um login real com a memoria protegida do aplicativo consultou conversas na VPS sem tokens no renderer. O inicializador start foi exercitado com abertura/encerramento completos. O modo dev detectou a instancia preexistente na porta 1420 e liberou seu proprio tunel sem encerrar o processo existente. A instancia aberta precisa ser reiniciada para carregar a nova ponte do Electron.
+
+
+## Nav conectada ao backend
+
+Revisão de 01/12/2026: o desktop usa o backend privado da VPS pelo túnel SSH em 127.0.0.1:13100. npm run dev e npm start abrem o Electron enquanto conectam o túnel em paralelo; chamadas da Nav aguardam health/live antes de enviar a sessão; ao encerrar, fecham somente os processos criados por essa execução. O endereco da conexao fica em shared/backend.ts, reexportado por electron/backend-config.cts. A porta 3100 do Docker local permanece independente. Reinicie a instância após mudanças em main/preload.
+
+A ponte nav expõe list/get/submit/status/inactivate, com argumentos limitados e destino fixo. O token Supabase permanece no processo principal; somente message, conversationId e requestId são enviados para gerar resposta. O backend valida sessão/permissão e carrega o histórico canônico do dono.
+
+Conversas/mensagens persistem no Supabase. Pastas, vínculos de pasta e rascunhos digitados continuam locais à sessão. O painel carrega até 100 conversas; a leitura busca até 100 mensagens por vez, com acesso às anteriores. Uma resposta pendente não se mistura ao chat que o usuário selecionar depois.
+
+Persona, contrato, resumos e especialistas estão em [Nav: persona e contexto](../docs/application/13-nav-persona-e-contexto.md). Encaminhamento a outro colaborador ainda é um rascunho marcado como não enviado. A implantação privada na VPS está descrita em [Ambiente do backend](../docs/application/14-ambiente-backend-vps.md); a entrega de notificações permanece pendente.
+
+Validação da base anterior: build sem credenciais privadas nos artefatos, 29 testes de núcleo e cinco cenários direcionados Electron passaram. A UI usa transporte simulado nos testes; separadamente, três chamadas reais Terra via Vault confirmaram persistência e isolamento dos contextos no backend, revertendo as escritas diagnósticas. [Operação e verificação](../next-backend/readme.md).
+
 Primeira interface do aplicativo, construída com Electron, React e TypeScript. O recorte inicial é login com Supabase Auth, ajuda de acesso, carregamento do perfil, página Início e encerramento da sessão. A identidade combina um cubo de vidro preto translúcido com bordas abauladas, formulário sem cartão e barra própria de janela.
 
 ## Executar
@@ -14,7 +39,15 @@ npm run dev
 
 O primeiro setup baixa o runtime do Electron e mantém seu cache nesta pasta. `npm run dev` prepara a configuração pública, verifica o código do processo principal e inicia o Vite em paralelo, usando o carregador nativo de configuração do Node.js 24. O [preparo do Electron](scripts/prepare-electron.mjs) compara hashes das fontes, configuração, dependências e saídas compiladas. Quando todos coincidem com uma compilação válida, dispensa o compilador; alterações, arquivos ausentes ou saídas modificadas exigem recompilação. Os hashes ficam em `.cache/dev-electron-state.json`; o cache incremental do TypeScript fica em `dist-electron/.dev.tsbuildinfo`. Erros de compilação impedem a abertura e não substituem a saída válida anterior. A interface tem recarga automática. Alterações no processo principal ou no preload exigem reiniciar o comando.
 
-O terminal informa o tempo de preparação, separado do carregamento da janela. Na medição local de 30/11/2026, uma reabertura sem alterações preparou o modo dev em 123 ms. A primeira compilação ainda exige mais tempo; essa medição não representa o tempo total de abertura em todo hardware. No desenho anterior, o cálculo das conexões gerou tarefas de aproximadamente 200 ms na thread da interface; elas não apareceram nas três amostras após sua remoção.
+O Vite 8 usa `experimental.bundledDev` somente no desenvolvimento. A escolha elimina o bloqueio observado na preparação das dependências; as versões existentes de Vite/React/Tailwind foram preservadas. O plugin de CSP aplica a permissão de estilos/scripts inline e WebSocket exclusivamente em `serve`; o build mantém a política restrita. Por ser uma opção experimental, verificar o teste de desenvolvimento ao atualizar plugins. Consulte a [documentação do Vite](https://vite.dev/blog/announcing-vite8-1).
+
+A medição de 01/12/2026 registrou o evento de renderização `ready-to-show` em aproximadamente 1,4 segundo com compilação em cache; ela não confirmou que a janela estava visível no Windows. Em 02/12/2026, foi corrigido `windowsHide: true` aplicado indevidamente ao Electron: o inicializador agora usa `windowsHide: false` para a aplicação interativa. A instância que estava carregada e oculta foi exibida sem encerrá-la. O teste `desktop-window.spec.ts` inicia o Electron pelo inicializador real e verifica a janela nativa com `IsWindowVisible`, usando perfil temporário e sem chamadas ao banco. Helpers de fundo continuam ocultos.
+
+O desenvolvimento não imprime logs de rotina de configuração, URL, tempos ou eventos internos da janela/backend. Erros continuam sendo informados. O teste com Vite real verifica estilos/Tailwind e Fast Refresh preservando os campos digitados; isso é independente da verificação de visibilidade nativa. Tempos variam com hardware/cache/rede; fontes do processo principal alteradas ainda exigem compilação.
+
+O inicializador registra a disponibilidade do seu túnel em `.cache/backend-connections/<sessao>.json`, sem credenciais. O processo principal aguarda esse estado antes das chamadas da Nav, inclusive se o usuário entrar antes da conexão. Arquivos ausentes, inválidos, conexão interrompida ou espera superior a 15 segundos recusam a chamada. Encerrar remove somente o marcador e os processos da própria execução. Configuração pública e SQL gerados não são regravados quando o conteúdo não mudou.
+
+Validação específica: `npm run build`, `npm run test:core` e `npx playwright test dev-startup.spec.ts desktop-window.spec.ts`. O teste de desenvolvimento usa uma cópia temporária das fontes para exercitar Fast Refresh sem editar o projeto ou criar registros no banco.
 
 Para validar e abrir o build local:
 
@@ -130,7 +163,7 @@ Verificações deste incremento: build, 22 testes de núcleo e 27 cenários de i
 
 A infraestrutura local permite persistir rascunhos em SQLite por conta autenticada, em worker, com log textual por gravação. Ela não adiciona um painel à página Início. A interface não informa o identificador da conta nem recebe acesso a SQL. Mudança ou encerramento da sessão fecha os workers; respostas pendentes são verificadas novamente contra a sessão atual. O serviço de rascunho não é enviado a um provedor nem sincronizado com Supabase; seu formulário provisório foi removido do pós-login. A conta e o perfil são revalidados antes de acessar esse serviço.
 
-O harness utiliza os contratos de [agent.ts](shared/agent.ts), independentes de OpenAI e Anthropic. Ele seleciona ferramentas autorizadas, revalida a permissão antes de executar, limita etapas e chamadas, acompanha cancelamento e impede repetir um identificador de operação com argumentos diferentes. Os testes usam provedores simulados somente para verificar o contrato e as regras. Adaptadores reais das APIs, serviço de execução e carregamento das permissões ainda serão implementados; nenhum modelo gera respostas na interface atual.
+O harness utiliza os contratos de [agent.ts](shared/agent.ts), independentes de OpenAI e Anthropic. Ele seleciona ferramentas autorizadas, revalida a permissão antes de executar, limita etapas e chamadas, acompanha cancelamento e impede repetir um identificador de operação com argumentos diferentes. Os testes usam provedores simulados somente para verificar o contrato e as regras. Esse harness é a base legada de contratos. A execução atual usa next-backend, LangGraph e OpenAI Responses API; a Nav já recebe respostas reais por uma ponte específica do Electron, com autorização no backend.
 
 As estruturas ficam em [docs/database](../docs/database/readme.md). Em 30/11/2026, o usuário corrigiu o formato esperado para SQLs de criação legíveis por categoria, sem dumps brutos ou migrations permanentes. A [skill do repositório](../docs/skills/next-database-mirrors/SKILL.md) foi atualizada; a instalação global não foi alterada. O [schema users](../docs/database/supabase/users/readme.md) foi recriado em transação no Supabase PostgreSQL 17.12, com onze tabelas, cinco funções e 22 triggers; os sete SQLs de criação foram conferidos. A conta Auth foi preservada e o perfil administrador solicitado foi configurado. Os dados antigos de `users` não foram migrados e suas cópias não foram mantidas. O desktop agora carrega o próprio perfil e os códigos de permissões via RPC restrita; telas de administração e operações corporativas ainda são incrementos futuros. A função legada `public.count_records` permaneceu intacta, mas depende de views antigas removidas e precisa de revisão separada.
 
@@ -151,7 +184,7 @@ O fluxo de CEP usará ViaCEP sob demanda e localizará a cidade pelo código IBG
 
 ## Próximas partes
 
-Administração de perfis e permissões, adaptadores dos provedores, histórico de conversas, sincronização de conteúdo, acesso autorizado aos arquivos Backblaze e ferramentas de automação serão incrementos separados. A base de fluxos e agentes reutilizáveis continua documentada em [fluxos](../docs/flows/readme.md) e [harness](../docs/harness/readme.md).
+Administração de perfis/permissões, sincronização de conteúdo, acesso aos arquivos Backblaze e ferramentas de automação continuam como incrementos separados. O histórico da Nav já persiste no Supabase; a integração atual está descrita abaixo. A base de fluxos e agentes reutilizáveis continua documentada em [fluxos](../docs/flows/readme.md) e [harness](../docs/harness/readme.md).
 
 
 ## Tabelas e filtros por demanda

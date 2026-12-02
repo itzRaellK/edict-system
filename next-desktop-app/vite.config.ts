@@ -5,8 +5,8 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss(), {
     name: 'next-development-csp',
-    transformIndexHtml(html, context) {
-      if (!context.server) return html;
+    apply: 'serve',
+    transformIndexHtml(html) {
       return html
         .replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
         .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
@@ -14,6 +14,8 @@ export default defineConfig({
     },
   }],
   base: './',
+  // Vite 8 bundles the dev graph directly, avoiding its blocked dependency crawl here.
+  experimental: { bundledDev: true },
   server: { host: '127.0.0.1', port: 1420, strictPort: true },
   build: { target: 'es2022', sourcemap: false },
 });

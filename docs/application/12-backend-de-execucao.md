@@ -1,17 +1,19 @@
 # Backend de execução para as três plataformas
 
-Decisão de 01/12/2026: utilizar a VPS para processamento de chamadas, integrações, envio de documentos a APIs externas, Nav/subagentes, workers e crons. O escopo não é mover todas as funcionalidades da aplicação para esse backend.
+Decisão de 01/12/2026: VPS para processamento de chamadas, integrações, documentos para APIs externas, Nav/subagentes, workers e crons. Cadastros comuns continuam nos componentes atuais e Supabase.
 
-A implementação inicial fica em next-backend, com API e worker em containers separados da mesma imagem e Redis em container próprio. Não foi criado um pacote shared na raiz. Desktop/web/mobile consomem um contrato HTTP; o código de cada plataforma mantém suas adaptações.
+next-backend contém API Fastify e worker da mesma imagem, com Redis separado e persistência AOF/volume. O projeto Compose chama-se next-backend. Não há pacote shared na raiz ou navegador no serviço; automação de navegador é exclusiva do desktop.
 
-Supabase continua com Auth, dados de negócio, permissões e Vault. O executor acessa os segredos no servidor; respostas HTTP, jobs e logs não carregam credenciais. OCR/análise documental é feito por API externa. Navegação automatizada permanece exclusiva do desktop.
+Supabase fornece Auth, dados, permissões e Vault. A chave OpenAI é localizada por OPENAI_KEY; nenhum UUID/valor OpenAI vai ao .env. Arquivos .env.local contêm somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. Configurações sem sigilo ficam em TypeScript, inclusive modelos Luna/Sol/Terra.
 
-Redis foi aprovado após comparação com uma fila no Supabase. Configuração inicial: volume persistente, AOF a cada segundo, noeviction, 256 MB para dados e limite de 1 GB para o container. Documentos não são armazenados no Redis.
+Nav usa LangGraph para coordenação estruturada e especialistas conhecidos. Conversa cotidiana pode ser respondida diretamente; dados/ações dependem de capacidades autorizadas. A análise documental automática anterior foi retirada. Hoje existem consulta do próprio perfil e busca no histórico; fluxos jurídicos/skills documentais continuam pendentes.
 
-Nav usa LangGraph e chama um subfluxo documental separado quando há PDFs. O resultado volta à Nav para composição da resposta. AgentFlow é o contrato para outras especializações; procedimentos previdenciários e revisão jurídica ainda não foram aprovados nem implementados. Skills e novas ferramentas serão adicionadas com contratos e autorização próprios.
+A entrada recebe conversationId, requestId e message. O backend carrega histórico do dono no schema nav e devolve envelope estruturado. Cada chat tem contexto independente, resumo incremental e originais preservados. Terra coordena; Luna resume. Não há memória cruzada implícita ou retomada durável de um grafo interrompido.
 
-O primeiro contrato é assíncrono: enviar PDF, enfileirar solicitação e consultar resultado pelo requestId com a sessão Supabase. Há verificação de perfil e permissão na API e no worker. Admin pode testar; a permissão nav.run para outros papéis ainda não foi cadastrada.
+Desktop consome a API pelo processo principal Electron. Sessão e chaves privadas ficam fora do renderer. Cada resposta atualiza seu chat mesmo após alternar a conversa. Web/mobile ainda não têm clientes implementados.
 
-A interface desktop permanece no estado anterior, sem conexão a esse serviço. Não há deploy na VPS, chats persistentes ou validação da capacidade para 200 usuários. Eventos operacionais são automáticos em audit.events; os registros da fila são transitórios e não substituem a auditoria.
+Encaminhamentos são rascunhos explícitos neste incremento. Entrega e notificação precisam de implementação própria; Nav não afirma envio.
 
-Detalhes de execução, limites e endpoints: [backend](../../next-backend/readme.md).
+A base está executando localmente em Docker e foi validada com chamadas reais Terra via Vault. O deploy privado na VPS foi concluído com credencial dedicada, API em loopback, worker e Redis isolados. Domínio, DNS, proxy e outros projetos foram preservados. O desktop desta estação já usa túnel SSH gerenciado pelos inicializadores; acesso público e demais plataformas continuam separados; não houve benchmark para 200 usuários. Veja [ambiente implantado](14-ambiente-backend-vps.md).
+
+[Operação, limites e evidências](../../next-backend/readme.md). [Persona e memória](13-nav-persona-e-contexto.md).

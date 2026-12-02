@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import type { MultipartFile } from '@fastify/multipart';
 import { ServiceError } from './errors.js';
+import { executionSettings } from './settings.js';
 
 export class Documents {
   readonly root: string;
@@ -28,8 +29,8 @@ export class Documents {
   private async inspect(file:string) {
     try {
       const info=await stat(file);
-      if(info.size>10*1024*1024)throw new ServiceError('document_too_large',413);
-      if(Date.now()-info.mtimeMs>24*60*60*1000)throw new ServiceError('document_expired',410);
+      if(info.size>executionSettings.documents.maxFileBytes)throw new ServiceError('document_too_large',413);
+      if(Date.now()-info.mtimeMs>executionSettings.documents.retentionMs)throw new ServiceError('document_expired',410);
       const handle=await open(file,'r');
       try {
         const header=Buffer.alloc(5);await handle.read(header,0,5,0);
@@ -57,7 +58,7 @@ export class Documents {
         if(!entry.isFile()||!/^[0-9a-f-]{36}\.pdf$/i.test(entry.name))continue;
         const file=join(directory,entry.name);
         const info=await stat(file);
-        if(now-info.mtimeMs>24*60*60*1000) {await rm(file,{force:true});count++;}
+        if(now-info.mtimeMs>executionSettings.documents.retentionMs) {await rm(file,{force:true});count++;}
       }
     }
     return count;

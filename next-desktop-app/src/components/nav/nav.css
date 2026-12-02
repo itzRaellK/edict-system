@@ -1,4 +1,8 @@
 @layer components {
+.nav-message-sources, .nav-handoff summary { font-size: var(--font-caption); color: var(--color-text-muted); }
+.nav-handoff { margin-top: 12px; }
+.nav-handoff summary { cursor: pointer; }
+.nav-message-sources { display: block; margin-top: 8px; }
 /* Decoration stays behind independently scrollable text and writing. */
 .home-workspace { position: relative; overflow: hidden; }
 .nav-workspace { position: relative; isolation: isolate; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 280ms var(--ease-out); --nav-panel-width: clamp(208px, 18vw, 248px); --nav-copy-size: var(--font-control); }

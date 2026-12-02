@@ -1,0 +1,43 @@
+import type {IncomingMessage,ServerResponse} from 'node:http';
+import {randomUUID} from 'node:crypto';
+export const navFixtures=new Map<string,any>();
+export const navCalls:{body:any;authorized:boolean}[]=[];
+export let navDelay=0;
+export function resetNavFixture(){navFixtures.clear();navCalls.length=0;navDelay=0;}
+export function delayNavFixture(ms:number){navDelay=ms;}
+export async function serveNavFixture(request:IncomingMessage,response:ServerResponse) {
+ if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
+ const url=new URL(request.url!,'http://fixture');
+ const parts=url.pathname.split('/');
+ if(url.pathname==='/v1/nav/conversations'){
+  response.end(JSON.stringify({items:[...navFixtures.values()].map(({id,title,updatedAt})=>({id,title,updatedAt})),nextCursor:null}));return;
+ }
+ if(url.pathname==='/v1/nav/runs'&&request.method==='POST'){
+  let raw='';for await(const chunk of request)raw+=chunk;
+  const input=JSON.parse(raw);navCalls.push({body:input,authorized:true});
+  let chat=navFixtures.get(input.conversationId);
+  if(!chat){chat={id:input.conversationId,title:input.message.replace(/\s+/g,' ').slice(0,120),updatedAt:new Date().toISOString(),messages:[],activeRequestId:null,beforeTurn:null};navFixtures.set(chat.id,chat);}
+  const old=chat.messages.find((message:any)=>message.requestId===input.requestId&&message.role==='assistant');
+  if(old){response.end(JSON.stringify({requestId:input.requestId,status:'completed',result:{text:old.text,reply:old.reply}}));return;}
+  const turn=chat.messages.filter((item:any)=>item.role==='user').length+1;
+  chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'user',text:input.message,createdAt:new Date().toISOString(),reply:null});
+  chat.activeRequestId=input.requestId;
+  if(navDelay)await new Promise(resolve=>setTimeout(resolve,navDelay));
+  const text='Resposta de integração da interface.';
+  const reply={version:1,conversationId:chat.id,requestId:input.requestId,kind:'reply',text,sources:[],handoff:null};
+  chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'assistant',text,createdAt:new Date().toISOString(),reply});
+  chat.activeRequestId=null;response.end(JSON.stringify({requestId:input.requestId,status:'completed',result:{text,reply}}));return;
+ }
+ if(parts[3]==='conversations'){
+  const chat=navFixtures.get(parts[4]);
+  if(!chat){response.writeHead(404).end('{}');return;}
+  if(parts[5]==='inactivate'){navFixtures.delete(chat.id);response.writeHead(204).end();return;}
+  response.end(JSON.stringify(chat));return;
+ }
+ if(parts[3]==='runs'){
+  const chat=navFixtures.get(url.searchParams.get('conversationId')!);
+  const answer=chat?.messages.find((item:any)=>item.requestId===parts[4]&&item.role==='assistant');
+  response.end(JSON.stringify(answer?{requestId:parts[4],status:'completed',result:{text:answer.text,reply:answer.reply}}:{requestId:parts[4],status:'active'}));return;
+ }
+ response.writeHead(404).end('{}');
+}

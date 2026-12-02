@@ -9,11 +9,14 @@ import { RunInputSchema,type Actor } from './contracts.js';
 import { ServiceError,publicError } from './errors.js';
 import type { Runs } from './jobs.js';
 import type { Documents } from './documents.js';
+import type {Conversations} from './conversations.js';
+import { executionSettings } from './settings.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
   authenticate(header:unknown):Promise<Actor>;
   runs:Runs;
+  conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'>;
   documents:Pick<Documents,'upload'|'assertAvailable'>;
   ready():Promise<void>;
   documentUploaded(actor:Actor,id:string):Promise<void>;
@@ -21,13 +24,13 @@ export interface AppServices {
 export async function createApp(services:AppServices,origins:readonly string[]=[]) {
   const app=Fastify({
     logger:{level:'info',redact:['req.headers.authorization','req.headers.apikey','res.headers["set-cookie"]']},
-    logController:new LogController({disableRequestLogging:true}),genReqId:()=>randomUUID(),bodyLimit:256*1024,
-    requestTimeout:30000,connectionTimeout:30000,
+    logController:new LogController({disableRequestLogging:true}),genReqId:()=>randomUUID(),bodyLimit:executionSettings.server.bodyLimitBytes,
+    requestTimeout:executionSettings.server.requestTimeoutMs,connectionTimeout:executionSettings.server.connectionTimeoutMs,
   });
   app.decorateRequest('actor',null);
   await app.register(cors,{origin:[...origins],methods:['GET','POST'],allowedHeaders:['Authorization','Content-Type']});
-  await app.register(multipart,{limits:{files:1,fields:0,fileSize:10*1024*1024,parts:1}});
-  await app.register(rateLimit,{global:true,max:240,timeWindow:'1 minute',hook:'preHandler',keyGenerator:request=>request.actor?.id??request.ip});
+  await app.register(multipart,{limits:{files:1,fields:0,fileSize:executionSettings.documents.maxFileBytes,parts:1}});
+  await app.register(rateLimit,{global:true,max:executionSettings.server.requestsPerMinute,timeWindow:'1 minute',hook:'preHandler',keyGenerator:request=>request.actor?.id??request.ip});
   app.setErrorHandler((error,request,reply)=>{
     const known=publicError(error);
     const status=(error as {statusCode?:number}).statusCode;
@@ -45,24 +48,60 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   app.get('/health/live',async()=>({status:'ok'}));
   app.get('/health/ready',async()=>{await services.ready();return {status:'ok'};});
-  app.post('/v1/documents',{config:{rateLimit:{max:10,timeWindow:'1 minute'}}},async(request,reply)=>{
+  app.post('/v1/documents',{config:{rateLimit:{max:executionSettings.server.uploadsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     const part=await request.file();
     if(!part)throw new ServiceError('pdf_required',400);
     const result=await services.documents.upload(request.actor!.id,part);
     await services.documentUploaded(request.actor!,result.id);
     return reply.code(201).send(result);
   });
-  app.post('/v1/nav/runs',{config:{rateLimit:{max:20,timeWindow:'1 minute'}}},async(request,reply)=>{
+  app.post('/v1/nav/runs',{config:{rateLimit:{max:executionSettings.server.runsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     const parsed=RunInputSchema.safeParse(request.body);
     if(!parsed.success)throw new ServiceError('invalid_request',400);
-    await services.documents.assertAvailable(request.actor!.id,parsed.data.documents);
-    const run=await services.runs.submit(request.actor!,parsed.data);
-    return reply.code(202).send(run);
+    const actor=request.actor!,input=parsed.data;
+    const created=await services.conversations.register(actor,input);
+    const stored=await services.conversations.storedResult(actor,input.conversationId,input.requestId);
+    if(stored.result)return reply.code(202).send({requestId:input.requestId,status:stored.result.reply?.kind==='error'?'failed':'completed',result:stored.result});
+    if(!created&&stored.activeUntil&&stored.activeUntil>Date.now())
+      return reply.code(202).send({requestId:input.requestId,status:'active'});
+    try{return reply.code(202).send(await services.runs.submit(actor,input));}
+    catch(error){if(created)await services.conversations.fail(actor,input);throw error;}
   });
   app.get('/v1/nav/runs/:id',async request=>{
-    const parsed=z.uuid().safeParse((request.params as {id:string}).id);
+    const idParsed=z.object({id:z.uuid()}).strict().safeParse(request.params);
+    const queryParsed=z.object({conversationId:z.uuid()}).strict().safeParse(request.query);
+    const parsed=idParsed.success&&queryParsed.success?{success:true as const,data:{...idParsed.data,...queryParsed.data}}:{success:false as const};
     if(!parsed.success)throw new ServiceError('invalid_request',400);
-    return services.runs.get(request.actor!,parsed.data);
+    const actor=request.actor!,{id,conversationId}=parsed.data;
+    const stored=await services.conversations.storedResult(actor,conversationId,id);
+    if(stored.result)return {requestId:id,status:stored.result.reply?.kind==='error'?'failed':'completed',result:stored.result};
+    if(stored.activeUntil&&stored.activeUntil<=Date.now()) {
+      await services.conversations.fail(actor,{requestId:id,conversationId,message:''});
+      return {requestId:id,status:'failed',result:(await services.conversations.storedResult(actor,conversationId,id)).result,error:'run_timeout'};
+    }
+    try{
+      const run=await services.runs.get(actor,id,conversationId);
+      if(run.status!=='failed')return run;
+    }catch(error){if(!(error instanceof ServiceError)||error.code!=='run_not_found')throw error;
+      if(stored.activeUntil&&stored.activeUntil>Date.now())return {requestId:id,status:'active'};
+    }
+    await services.conversations.fail(actor,{requestId:id,conversationId,message:''});
+    return {requestId:id,status:'failed',result:(await services.conversations.storedResult(actor,conversationId,id)).result,error:'run_failed'};
+  });
+  app.get('/v1/nav/conversations',async request=>{
+    const parsed=z.object({after:z.string().max(300).optional()}).strict().safeParse(request.query);
+    if(!parsed.success)throw new ServiceError('invalid_request',400);
+    return services.conversations.list(request.actor!,parsed.data.after);
+  });
+  app.get('/v1/nav/conversations/:id',async request=>{
+    const parsed=z.object({id:z.uuid(),beforeTurn:z.coerce.number().int().positive().optional()}).strict().safeParse({...(request.params as object),...(request.query as object)});
+    if(!parsed.success)throw new ServiceError('invalid_request',400);
+    return services.conversations.get(request.actor!,parsed.data.id,parsed.data.beforeTurn);
+  });
+  app.post('/v1/nav/conversations/:id/inactivate',async(request,reply)=>{
+    const id=z.uuid().safeParse((request.params as {id:string}).id);
+    if(!id.success)throw new ServiceError('invalid_request',400);
+    await services.conversations.inactivate(request.actor!,id.data);return reply.code(204).send();
   });
   app.setNotFoundHandler((_request,reply)=>reply.code(404).send({error:'not_found'}));
   return app;

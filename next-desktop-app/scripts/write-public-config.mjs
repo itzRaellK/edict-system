@@ -28,6 +28,10 @@ const directory = new URL('../.generated/', import.meta.url);
 await mkdir(directory, { recursive: true });
 const schemaCategories = ['tables', 'views', 'functions', 'triggers', 'rls', 'grants', 'reference_data'];
 const schemaParts = await Promise.all(schemaCategories.map((category, index) => readFile(new URL(`../../docs/database/sqlite/main/${String(index + 1).padStart(2, '0')}_main_${category}.sql`, import.meta.url), 'utf8')));
-await writeFile(new URL('sqlite-schema.sql', directory), 'PRAGMA foreign_keys = ON;\nBEGIN TRANSACTION;\n' + schemaParts.join('\n') + '\nCOMMIT;\n');
-await writeFile(new URL('public-config.json', directory), JSON.stringify({ supabaseUrl, supabasePublishableKey }, null, 2));
-console.log('Configuração pública preparada; credenciais privadas permanecem fora do aplicativo.');
+await writeIfChanged(new URL('sqlite-schema.sql', directory), 'PRAGMA foreign_keys = ON;\nBEGIN TRANSACTION;\n' + schemaParts.join('\n') + '\nCOMMIT;\n');
+await writeIfChanged(new URL('public-config.json', directory), JSON.stringify({ supabaseUrl, supabasePublishableKey }, null, 2));
+
+async function writeIfChanged(path,content) {
+  try {if(await readFile(path,'utf8')===content)return;}catch(error){if(error.code!=='ENOENT')throw error;}
+  await writeFile(path,content);
+}

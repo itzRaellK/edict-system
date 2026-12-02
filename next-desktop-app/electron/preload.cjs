@@ -1,6 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('next', {
+  nav: {
+    list: input => ipcRenderer.invoke('nav:list',input),
+    get: input => ipcRenderer.invoke('nav:get',input),
+    submit: input => ipcRenderer.invoke('nav:submit',input),
+    status: input => ipcRenderer.invoke('nav:status',input),
+    inactivate: input => ipcRenderer.invoke('nav:inactivate',input),
+  },
   integrations: {
     createBatch: input => ipcRenderer.invoke('integrations:create-batch',input),
     list: input => ipcRenderer.invoke('integrations:list', input),

@@ -6,10 +6,10 @@ import {RunQueue,queueNames,redisConnection} from '../dist/jobs.js';
 
 const url=process.env.TEST_REDIS_URL;
 const actor=()=>({id:randomUUID(),authId:randomUUID(),name:'Fixture',isAdmin:true,role:'admin',permissions:[]});
-const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),messages:[{role:'user',text:'Teste de fila'}],documents:[]});
+const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),message:'Queue fixture'});
 test('Redis: isolated ownership, duplicate IDs, capacity, worker concurrency and schedules',{skip:!url},async()=>{
  const name='next-test-'+randomUUID();
- const runs=new RunQueue({REDIS_URL:url,MAX_PENDING_RUNS:500,WORKER_CONCURRENCY:3},name);
+ const runs=new RunQueue({redisUrl:url,maxPendingRuns:500,concurrency:3},name);
  let worker,operations;
  try{
   await runs.ready();
@@ -19,7 +19,7 @@ test('Redis: isolated ownership, duplicate IDs, capacity, worker concurrency and
   assert.equal(counts.wait,1);
   assert.equal((await runs.get(a,request.requestId)).status,'waiting');
   await assert.rejects(runs.get(b,request.requestId),/run_not_found/);
-  await assert.rejects(runs.submit(a,{...request,messages:[{role:'user',text:'Different content'}]}),/request_conflict/);
+  await assert.rejects(runs.submit(a,{...request,message:'Different content'}),/request_conflict/);
 
   // 200 fictional users/jobs; not a benchmark of the model or the VPS.
   const batch=Array.from({length:200},()=>({actor:actor(),input:input()}));

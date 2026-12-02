@@ -1,125 +1,83 @@
-# Backend de execução do Next
+# Backend do Next
 
-Base inicial para web, desktop e mobile, aprovada em 01/12/2026. Escopo: chamadas de integrações, documentos para APIs externas, Nav/subfluxos, workers e agendamentos. Cadastros comuns continuam nos componentes atuais; este serviço não substitui a aplicação nem o Supabase.
-
-## Implementado
-
-- Node.js 24, TypeScript e Fastify: API HTTP autenticada pelo Supabase Auth.
-- Perfil/papel/permissões ativos consultados no banco a cada solicitação e novamente no worker.
-- Supabase Vault lido somente pelo backend, por conexão PostgreSQL com TLS e CA verificada.
-- BullMQ + Redis: trabalhos persistidos, identificadores por usuário, consulta de andamento, limite inicial global de quatro execuções simultâneas.
-- LangGraph: Nav central, contrato AgentFlow e subfluxo documental, que retorna evidências à Nav. Não há personas ou procedimentos jurídicos inventados.
-- OpenAI Responses API com store:false, orçamento de saída e prazo por execução. Modelo inicial configurável por OPENAI_MODEL; não estabelece uma escolha definitiva do produto.
-- Upload temporário de PDF, até 10 MB/arquivo e dois por solicitação, associado ao usuário que enviou. O processamento documental acontece na API da OpenAI, sem OCR local.
-- Cron técnico horário para remover uploads temporários com mais de 24 horas. Nenhuma rotina de negócio é agendada automaticamente.
-- Eventos automáticos de início/conclusão/falha da Nav e upload em audit.events; números de tokens no término. Mensagens, documentos e credenciais não entram nesses eventos.
-- Docker Compose: API e worker usam a mesma imagem, em containers separados; Redis tem volume persistente. Não há navegador na VPS.
-
-Não foram criadas ou alteradas tabelas, funções, grants ou registros de negócio no Supabase. O acesso de teste ao Vault apenas leu a configuração existente, sem exibir o valor e sem chamada paga ao modelo.
+Processamento para desktop, web e mobile: Nav, integrações, documentos para APIs externas, workers e crons. Cadastros comuns continuam nos componentes atuais e no Supabase. O projeto Docker chama-se **next-backend**.
 
 ## Execução local
 
-Na pasta next-backend:
+Na pasta next-backend, com Docker iniciado:
 
 ```powershell
-npm ci
-npm run build
-npm test
-npm run check:vault
+docker compose up -d --build
+docker compose ps
 ```
 
-No desenvolvimento, a configuração pode utilizar ../.env.local já existente. Variáveis do processo têm precedência; um arquivo .env local é opcional. Não copie valores privados para nenhum projeto cliente.
+API: 127.0.0.1:3100. Worker separado na mesma imagem. Redis privado, sem porta publicada. next-backend/.env.local contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. Valores fora do Git, imagem e clientes.
 
-O arquivo .env.example documenta os parâmetros. SUPABASE_URL é o endereço HTTPS do projeto; também é aceito o alias existente SUPABASE_DATABASE_URL, incluindo /rest/v1/. A conexão PostgreSQL é SUPABASE_DATABASE_CONNECTION_STRING. DATABASE_CA_FILE aponta para a CA pública em certs/supabase-ca.crt; esse certificado não é uma credencial.
+Em Node local, o carregador lê o .env.local da raiz e depois o do backend; credenciais do processo prevalecem. SUPABASE_URL normaliza /rest/v1/. SUPABASE_DATABASE_URL é apenas alias legado de leitura. Modelos, host/porta, concorrência e limites ficam em src/settings.ts; alterar exige rebuild/reinício. NODE_ENV=production é definido pela imagem.
 
-Redis precisa estar acessível. Com ele iniciado, execute em terminais separados:
+Para Node fora do Docker, fornecer Redis no endereço local de settings e executar npm run build, npm start e npm run worker. dev/dev:worker observam dist; fontes TypeScript precisam ser recompiladas.
 
-```powershell
-npm start
-npm run worker
-```
+O desktop usa shared/backend.ts, reexportado por electron/backend-config.cts: 127.0.0.1:13100 é o túnel local para 127.0.0.1:3100 da VPS. As ferramentas npm run dev/npm start do desktop gerenciam esse SSH apenas nesta estação de desenvolvimento, em paralelo à abertura da janela. Chamadas da Nav aguardam a disponibilidade do túnel no processo principal. Tokens ficam no processo principal, e o perfil/chave SSH ficam fora do aplicativo. Reinicie a instância após mudanças em main/preload.
 
-Para desenvolvimento com watch, recompilar os fontes antes de reiniciar o código em dist; os comandos dev/dev:worker observam o JavaScript compilado.
+## Nav e conversas
 
-check:vault mostra somente vaultAccessible true/false. Não imprime a chave e não valida seu funcionamento na OpenAI.
+Nav tem tom caloroso, próximo, energético, natural e objetivo, com humor adequado. Responde diretamente a conversas cotidianas; dados e ações dependem de especialistas autorizados.
 
-## Autenticação e permissões
+LangGraph: memória → coordenação → especialistas → coordenação. Hoje existem somente my_profile e conversation_history. AgentFlow/Specialist são os contratos de expansão. Não há análise documental automática nem procedimento jurídico inventado.
 
-Os aplicativos enviam o access token de sua sessão Supabase em Authorization: Bearer. O backend verifica o token no Auth; não confia apenas em decodificar o JWT nem em IDs/papéis recebidos no JSON.
+Responses API usa store:false e Structured Outputs/Zod, com validação adicional de regras/referências. Catálogo GPT-5.6 Luna/Sol/Terra; Terra coordena e Luna compacta memória, sem fallback automático. A chave é localizada por OPENAI_KEY em integrations.secrets e lida no Vault por PostgreSQL com TLS/CA verificados. Deve haver exatamente uma secret ativa, com conjunto ativo quando associado. Não há UUID OpenAI no ambiente, cache de credenciais ou endpoint que devolva valores.
 
-Admin ativo pode testar. Para outros papéis, o contrato utiliza a permissão nav.run, que ainda precisa ser aprovada/cadastrada/atribuída no esquema users. Esta implementação não concede permissões automaticamente, nem infere acesso pelo setor TI.
+O schema nav possui conversations e messages, implantados no Supabase. O backend carrega o histórico canônico do dono. Cada chat começa sem contexto dos demais. Não há ACL configurável por registro nem histórico escolhido pelo cliente.
 
-A conexão PostgreSQL é exclusiva do servidor e requer leitura dos cadastros de autorização, metadados das integrações e vault.decrypted_secrets, além de INSERT em audit.events. service_role não ganha esses grants automaticamente. O teste local utiliza a conexão administrativa existente; antes da implantação, configurar uma credencial de banco dedicada com esses privilégios mínimos. Ela permanece no ambiente da VPS, fora da imagem.
+Originais permanecem no banco. O modelo recebe resumo incremental e até oito turnos recentes dentro de 24 mil caracteres, conforme settings. Resumo pode perder detalhes; o especialista de histórico consulta os originais da própria conversa. Não há memória global implícita.
 
-OPENAI_SECRET_ID pode indicar o UUID da secret; alternativamente OPENAI_SECRET_NAME procura OPENAI_KEY. Nenhuma correspondência, duplicidade ou integração/secret inativa bloqueia a execução. Não há cache de valor entre chamadas: a próxima utilização consulta a configuração vigente. Não existe endpoint de leitura de credenciais.
+Um chat admite uma resposta pendente. requestId é idempotente: repetição recupera resultado; conteúdo diferente gera conflito. O resultado permanece no PostgreSQL depois da expiração do job. Há lease de execução e tratamento de job perdido/falho; não há retomada de chamada paga interrompida ou checkpointer durável LangGraph.
 
-## Contrato HTTP v1
+Conversas/mensagens persistem entre sessões. Pastas, organização em pastas e rascunhos digitados continuam locais à sessão. Excluir conversa faz inativação. Encaminhamentos são **rascunhos não enviados**; entrega e notificação ainda não existem.
+
+[Persona e contexto](../docs/application/13-nav-persona-e-contexto.md), [estrutura SQL](../docs/database/supabase/nav/readme.md).
+
+## HTTP v1
+
+Todas as rotas, exceto health/live, exigem sessão validada no Auth e acesso atual. Admin pode usar; outros papéis precisam de nav.run, ainda não cadastrada/atribuída automaticamente.
 
 | Método/rota | Uso |
 | --- | --- |
-| GET /health/live | Saúde do processo, sem informações privadas |
-| GET /health/ready | Confere banco e fila, exige usuário autorizado |
-| POST /v1/documents | multipart/form-data com um campo de arquivo PDF; retorna id |
-| POST /v1/nav/runs | Enfileira uma solicitação; retorna 202 e requestId/status |
-| GET /v1/nav/runs/:requestId | Retorna somente o trabalho do usuário autenticado |
+| GET /health/live | Saúde pública |
+| GET /health/ready | Banco/fila autenticados |
+| POST /v1/nav/runs | Registra mensagem, enfileira e retorna 202 |
+| GET /v1/nav/runs/:requestId?conversationId=UUID | Resultado da própria conversa |
+| GET /v1/nav/conversations?after=cursor | Até 100 conversas, nextCursor |
+| GET /v1/nav/conversations/:id?beforeTurn=N | Até 100 mensagens sem cortar pares, beforeTurn |
+| POST /v1/nav/conversations/:id/inactivate | Inativação; bloqueia chat ocupado |
+| POST /v1/documents | Um PDF temporário até 10 MB |
 
-Exemplo de corpo de POST /v1/nav/runs:
+Entrada: {requestId: UUID, conversationId: UUID, message: texto até 12 mil caracteres}. Campos extras são recusados.
 
-```json
-{
-  "requestId": "91f3171f-c136-4495-a442-5f3339235c24",
-  "conversationId": "d6e65253-f040-4cb9-ad40-142b724b0a55",
-  "messages": [
-    { "role": "user", "text": "Resuma o documento e indique as pendências." }
-  ],
-  "documents": ["737933bf-d33c-4489-9301-eb299cb8f404"]
-}
-```
+Saída: requestId, status waiting/active/completed/failed e result quando disponível. result.reply contém version, conversationId, requestId, kind, text, sources e handoff. kind é reply/clarify/unavailable/handoff_draft/error; delegate é interno ao grafo.
 
-UUIDs acima são exemplos fictícios. Para uma mensagem sem anexo, usar documents: []. O histórico é enviado pelo cliente, limitado a 40 mensagens e 48 mil caracteres no total; a última mensagem precisa ser do usuário. Não se aceitam system, configuração de modelo, identidade, senha ou chave no corpo.
+Desktop consulta andamento a cada 1,8 segundo, inclusive ao alternar chats. Sem streaming. Retry de rede mantém o ID, recuperando uma resposta já gravada. Após falha concluída, uma nova geração precisa de nova mensagem.
 
-Poll pode ser feito a cada 1–2 segundos enquanto waiting/active, parando em completed/failed ou ao sair da tela. Não há streaming nesta primeira versão. A mesma requestId/conteúdo reapresenta o trabalho retido; mesma requestId com outro conteúdo gera conflito. Identificadores/resultados expiram com a retenção da fila e não são histórico permanente de chats.
+Uploads são infraestrutura temporária independente, removida pelo cron após 24h. Não há anexo no contrato da Nav, OCR local, drive ou navegador no backend.
 
 ## Docker e VPS
 
-Na VPS, criar .env com a configuração privada preenchida. Em seguida:
+Compose publica somente loopback. O deploy privado na VPS foi concluído em 01/12/2026, sem domínio/DNS/proxy. A API continua em loopback e pode ser acessada por túnel SSH. HTTPS e acesso publico pelos demais clientes ficam separados. A VPS utiliza next_backend, papel técnico criado com autorização explícita e privilégios limitados de autorização/Vault/nav e INSERT de audit. A conexão administrativa local não foi transferida. [Ambiente e evidências](../docs/application/14-ambiente-backend-vps.md).
 
-```sh
-docker compose up -d --build
-```
+Redis usa AOF everysec, snapshot horário quando há alterações, volume redis-data, noeviction e 256 MB para dados; falha abrupta pode perder o último segundo. Backups/monitoramento são necessários à operação.
 
-A API publica somente 127.0.0.1:3100. Para acesso remoto, conectar ao proxy HTTPS existente da VPS ou configurar um domínio/proxy antes de abrir aos aplicativos. WEB_ORIGINS deve conter os domínios web autorizados, separados por vírgula. Desktop/mobile utilizam a mesma API autenticada, sem receber credenciais de integração.
+Limites iniciais: quatro execuções globais, até 500 pendentes como controle aproximado. API 1 GB/1 CPU, worker 2 GB/2 CPUs e Redis 1 GB/0,5 CPU são limites, não consumo medido ou capacidade comprovada para 200 pessoas. Rate limiting é por usuário nesta API; múltiplas réplicas exigem controle distribuído.
 
-Redis não publica porta no host. Limite de dados 256 MB, container até 1 GB, noeviction, AOF everysec, snapshot horário quando há alterações e volume redis-data. Arquivos ficam no volume documents; API/worker compartilham esse volume. Limites iniciais: API 1 GB/1 CPU; worker 2 GB/2 CPUs. Esses números são limites, não consumo previsto nem capacidade comprovada para 200 usuários.
+attempts=1, maxStalledCount=0 e retries OpenAI desativados. Falha não prova ausência de cobrança. Não há reconciliação de efeitos externos.
 
-AOF everysec tem uma janela aproximada de até um segundo de perda em falha abrupta. Backups/monitoramento, espaço de uploads, expiração dos resultados e reconciliação após falhas fazem parte da operação da VPS. A persistência local não garante alta disponibilidade.
+Movimentações em nav geram audit na transação, sem texto de mensagens. Eventos de execução registram início/conclusão/falha; conclusão registra tokens totais e por chamada/modelo. Não há preços monetários calculados ou garantia de uso contabilizado após falha externa.
 
-Há um máximo inicial de 500 trabalhos pendentes como controle de entrada; conferir contagens não é uma reserva atômica exata sob submissões simultâneas. Limites HTTP são por usuário nesta instância da API. A concorrência da Nav é global na fila; múltiplas réplicas de API exigirão rate limiting distribuído antes de ampliar a implantação.
+## Validação
 
-Chamadas pagas não são repetidas cegamente: attempts=1, maxStalledCount=0 e retries automáticos da OpenAI desativados. Uma interrupção pode deixar resultado externo desconhecido; o estado falho não prova que o provedor deixou de cobrar. Para expandir retries, implementar checkpoints/reconciliação das operações.
+npm test verifica contratos, autorização, Vault, isolamento, fontes, especialistas, encaminhamento e memória. O teste Redis exige TEST_REDIS_URL apenas no ambiente de testes; usa filas únicas e as limpa. Sem Redis é marcado skip.
 
-## Próximos incrementos separados
+npm run check:vault verifica somente leitura. npm run check:nav **faz três chamadas reais**, verifica isolamento/histórico/autoria/auditoria e reverte todas as escritas diagnósticas. Requer admin ativo e schema nav. Não imprime chaves ou IDs pessoais.
 
-- Conectar a interface desktop a este contrato, preservando o token no processo principal. Web/mobile ainda são projetos reservados.
-- Configurar credencial restrita do banco, HTTPS, domínio, monitoramento e implantação na VPS.
-- Persistir chats/execuções no domínio apropriado, com o padrão universal de colunas e revisão da modelagem. Redis não é o banco de negócio nem substitui audit.
-- Adicionar skills revisadas, ferramentas com autorização e fluxos jurídicos específicos; sem presumir que a Nav já conhece esses procedimentos.
-- Implementar adaptadores Backblaze/ElevenLabs e referências documentais permanentes. Upload atual é apenas trânsito temporário para a API, não um drive.
-- Medir carga, limites de tokens e tempo por etapa, incluindo 200 sessões e picos reais. Não foi realizado benchmark para 200 usuários.
+Em 01/12/2026, o diagnóstico confirmou respostas reais Terra via Vault, contexto lembrado apenas no chat original, persistência, idempotência, dono, metadados, soft delete e audit. A compactação também foi validada com uma chamada real Luna, preservando os turnos recentes. O mesmo diagnóstico também passou dentro do worker da VPS com a credencial restrita e eventos de execução reais, mantendo todas as escritas em rollback. Isso não comprova acesso ao Sol ou capacidade para 200 usuários. Testes Electron usam transporte simulado e são distintos dessa checagem real.
 
-Fontes: [LangGraph](https://docs.langchain.com/oss/javascript/langgraph/graph-api), [arquivos na OpenAI](https://developers.openai.com/api/docs/guides/file-inputs), [BullMQ em produção](https://docs.bullmq.io/guide/going-to-production), [Supabase Vault](https://supabase.com/docs/guides/database/vault).
-
-## Validação desta base
-
-Conferido em 01/12/2026:
-
-- Build TypeScript e imagem Docker concluídos.
-- Quinze testes passaram, incluindo Redis real isolado: repetição de IDs, separação por usuário, 200 trabalhos fictícios, limite global de concorrência e cadastro de agendamento sem duplicação.
-- API e worker iniciados em containers locais; saúde da API e rejeição de chamada sem sessão verificadas.
-- Um trabalho pendente permaneceu após reiniciar o Redis com AOF/volume.
-- Leitura do Vault confirmada também dentro da imagem, sem imprimir o segredo ou realizar chamadas pagas ao modelo.
-- Nenhum deploy, alteração de schema ou conexão da interface desktop realizada.
-
-Os testes do modelo usam um provedor fictício; os 200 trabalhos não representam 200 análises reais nem um benchmark da VPS.
-
-Para incluir o ensaio Redis no npm test, configure TEST_REDIS_URL apontando para uma instância isolada de testes. Sem essa variável, os 14 testes independentes rodam e o ensaio Redis é marcado como skip. O ensaio usa filas de nomes únicos, com dados fictícios, e limpa essas filas ao terminar.
+Fontes: [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [LangGraph](https://docs.langchain.com/oss/javascript/langgraph/graph-api), [BullMQ](https://docs.bullmq.io/guide/going-to-production), [Vault](https://supabase.com/docs/guides/database/vault).

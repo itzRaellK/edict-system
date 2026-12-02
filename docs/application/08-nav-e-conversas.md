@@ -1,8 +1,16 @@
 # Nav e conversas no Início
 
-Base visual aprovada pelo usuário em 30/11/2026, com autorização para implementar e reduzir o tamanho das fontes. A primeira interface está implementada; integração com IA e persistência de chats continuam pendentes.
+## Revisão atual: conexão e persistência
 
-## Base inicial aprovada e recorte implementado
+Em 01/12/2026, Nav passou a consumir o next-backend pelo processo principal Electron. Ela usa persona próxima/calorosa e resposta estruturada; dados específicos dependem dos especialistas disponíveis. O histórico persiste em nav.conversations/nav.messages, com dono e contexto separados. Resumos limitam a entrada do modelo sem apagar originais.
+
+A interface acompanha resposta pendente, recupera histórico por demanda e atualiza a conversa de origem após alternar chats. Excluir inativa no banco. Pastas, organização em pastas e rascunhos de escrita continuam locais à sessão. Encaminhamentos são rascunhos explícitos, ainda sem entrega/notificação.
+
+A densidade vigente é global: 15/12/10 em telas compactas, com os tokens atuais. Os parágrafos sobre agente desconectado, ausência de persistência e medidas iniciais abaixo registram a etapa visual anterior, superada por esta revisão. [Contrato atual](13-nav-persona-e-contexto.md).
+
+Base visual aprovada pelo usuário em 30/11/2026, com autorização para implementar e reduzir o tamanho das fontes. A primeira interface evoluiu para conexão real com a Nav e persistência de chats no Supabase, conforme a revisão abaixo. Os estudos seguintes preservam a evolução visual.
+
+## Base visual inicial e histórico de decisões
 
 A [imagem de referência aprovada](../design/nav/base-inicial.png) fixa a composição contínua, sem caixas aparentes, com cubo desfocado e camada preta atrás dos textos. Os textos da imagem foram considerados grandes; a implementação usa corpo de 13–14 px, controles de 11–13 px e saudação de 16–18 px. Em dispositivos com ponteiro impreciso, a escrita usa 16 px para evitar zoom de entrada e mantém ações com área de toque adequada.
 

@@ -10,3 +10,7 @@ ALTER TABLE integrations.secrets ENABLE ROW LEVEL SECURITY;
 -- As futuras operacoes passarao por RPCs delimitadas, sem ACL individual por registro.
 
 ALTER TABLE integrations.integrations ENABLE ROW LEVEL SECURITY;
+
+-- Papel tecnico do executor; pre-requisito: next_backend provisionado.
+CREATE POLICY next_backend_read ON integrations.secrets FOR SELECT TO next_backend USING (true);
+CREATE POLICY next_backend_read ON integrations.integrations FOR SELECT TO next_backend USING (true);

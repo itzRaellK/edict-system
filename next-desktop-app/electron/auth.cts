@@ -1,3 +1,5 @@
+import { backendAddress } from './backend-config.cjs';
+import { navRequest, type NavOperation, type NavResult } from '../shared/nav.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -14,7 +16,7 @@ export class DesktopAuth {
   private pending = false;
   private sessionVersion = 0;
 
-  constructor(private readonly appDirectory: string, private readonly changed: (account: Account | null) => void, private readonly loginMemory: LoginMemory) {}
+  constructor(private readonly appDirectory: string, private readonly changed: (account: Account | null) => void, private readonly loginMemory: LoginMemory,private readonly waitForBackend:()=>Promise<void>=async()=>{}) {}
 
   getAccount() { return this.account; }
 
@@ -131,6 +133,30 @@ export class DesktopAuth {
       const row = secretSummary(data);
       return row ? { ok: true, data: row } : { ok: false, code: 'failed' };
     } catch { return { ok: false, code: 'unavailable' }; }
+  }
+
+  async nav(operation:NavOperation,input?:unknown):Promise<NavResult<any>> {
+    const request=navRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const client=this.client,account=this.account,version=this.sessionVersion;
+    if(!client||!account)return {ok:false,code:'unauthorized'};
+    try {
+      await this.waitForBackend();
+      if(this.client!==client||this.sessionVersion!==version)return {ok:false,code:'unauthorized'};
+      const {data,error}=await client.auth.getSession();
+      if(error||!data.session||data.session.user.id!==account.id)return {ok:false,code:'unauthorized'};
+      if(this.client!==client||this.sessionVersion!==version)return {ok:false,code:'unauthorized'};
+      const response=await fetch(backendAddress+request.path,{
+        method:request.method,redirect:'error',
+        headers:{authorization:'Bearer '+data.session.access_token,...(request.body?{'content-type':'application/json'}:{})},
+        body:request.body,signal:AbortSignal.timeout(15000),
+      });
+      if(this.client!==client||this.sessionVersion!==version||this.account?.id!==account.id)return {ok:false,code:'unauthorized'};
+      if(response.status===204)return {ok:true,data:null};
+      const body=await response.json() as Record<string,unknown>;
+      if(!response.ok)return {ok:false,code:typeof body.error==='string'&&/^[a-z_]{1,80}$/.test(body.error)?body.error:'unavailable'};
+      return {ok:true,data:body};
+    } catch {return {ok:false,code:'unavailable'};}
   }
 
   async signOut() {

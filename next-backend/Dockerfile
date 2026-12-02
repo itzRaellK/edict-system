@@ -7,7 +7,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev --ignore-scripts
 
 FROM node:24.11.0-bookworm-slim
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=3100
+ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /app/package*.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules

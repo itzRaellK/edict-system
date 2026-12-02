@@ -1,5 +1,6 @@
-/** UI state scoped to the authenticated session; not a database or agent transport. */
-export interface NavMessage { id: string; role: 'user' | 'assistant'; text: string }
+import type { ConversationDetail, ConversationPage, NavReply } from './nav.js';
+/** UI drafts and folders are session-local; messages are loaded through the backend. */
+export interface NavMessage { id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: NavReply | null }
 export interface NavConversation {
   id: string;
   title: string;
@@ -7,10 +8,17 @@ export interface NavConversation {
   status: 'active' | 'inactive';
   draft: string;
   messages: NavMessage[];
+  remote?: boolean; loaded?: boolean; beforeTurn?:number|null; pending?:string|null; error?:string|null;
 }
 export interface NavFolder { id: string; name: string; collapsed: boolean }
 export interface NavSession { conversations: NavConversation[]; folders: NavFolder[]; activeId: string }
 export type NavAction =
+  | { type:'hydrate'; page:ConversationPage }
+  | { type:'loaded'; detail:ConversationDetail; older?:boolean }
+  | { type:'pending'; id:string; requestId:string|null; error?:string|null }
+  | { type:'received'; id:string; requestId:string; text:string; reply?:NavReply }
+  | { type:'error'; id:string; error:string|null }
+
   | { type: 'create-conversation'; id: string }
   | { type: 'activate'; id: string }
   | { type: 'draft'; text: string }
@@ -26,6 +34,27 @@ export const createNavSession = (id: string): NavSession => ({ conversations: [e
 export function navReducer(state: NavSession, action: NavAction): NavSession {
   const active = state.conversations.find(chat => chat.id === state.activeId && chat.status === 'active');
   switch (action.type) {
+    case 'hydrate': {
+      const conversations=[...state.conversations];
+      for(const item of action.page.items) {
+        const index=conversations.findIndex(chat=>chat.id===item.id);
+        if(index>=0)conversations[index]={...conversations[index],remote:true,title:item.title};
+        else conversations.push({...emptyConversation(item.id),title:item.title,remote:true});
+      }
+      return {...state,conversations};
+    }
+    case 'loaded': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.detail.id?chat:{
+      ...chat,remote:true,loaded:true,title:action.detail.title,beforeTurn:action.detail.beforeTurn,
+      pending:action.older?chat.pending:action.detail.activeRequestId,
+      messages:action.older?[...action.detail.messages,...chat.messages.filter(message=>!action.detail.messages.some(old=>old.id===message.id))]:action.detail.messages,
+    })};
+    case 'pending': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,pending:action.requestId,error:action.error??null})};
+    case 'error': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,error:action.error})};
+    case 'received': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{
+      ...chat,remote:true,loaded:true,pending:chat.pending===action.requestId?null:chat.pending,error:chat.pending&&chat.pending!==action.requestId?chat.error:null,
+      messages:chat.messages.some(message=>message.role==='assistant'&&message.requestId===action.requestId)?chat.messages:[...chat.messages,{id:action.requestId+'-assistant',requestId:action.requestId,role:'assistant',text:action.text,reply:action.reply}],
+    })};
+
     case 'create-conversation': {
       if (state.conversations.some(chat => chat.id === action.id)) return state;
       // Repeated clicks must not fill the list with unused blank conversations.
@@ -41,7 +70,7 @@ export function navReducer(state: NavSession, action: NavAction): NavSession {
       if (!active || !text || active.messages.some(message => message.id === action.messageId)) return state;
       return { ...state, conversations: state.conversations.map(chat => chat.id !== active.id ? chat : {
         ...chat, draft: '', title: chat.messages.length ? chat.title : text.replace(/\s+/g, ' ').slice(0, 64),
-        messages: [...chat.messages, { id: action.messageId, role: 'user', text }],
+        messages: [...chat.messages, { id: action.messageId, requestId: action.messageId, role: 'user', text }],
       }) };
     }
     case 'inactivate': {

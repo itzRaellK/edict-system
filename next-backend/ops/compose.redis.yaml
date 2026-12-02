@@ -1,0 +1,23 @@
+# Infraestrutura privada do projeto Next; não administra outros projetos.
+name: next-backend
+services:
+  redis:
+    image: redis:7.4.7-alpine
+    restart: unless-stopped
+    command: ["redis-server","--appendonly","yes","--appendfsync","everysec","--save","3600","1","--maxmemory","256mb","--maxmemory-policy","noeviction"]
+    volumes:
+      - redis-data:/data
+    mem_limit: 1g
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+volumes:
+  redis-data:

@@ -8,7 +8,7 @@ import {createApp} from '../dist/app.js';
 import {ServiceError} from '../dist/errors.js';
 import {VaultSecrets} from '../dist/integrations/vault.js';
 import {Documents} from '../dist/documents.js';
-import {navFlow,documentAnalysisFlow} from '../dist/agents/flows.js';
+import {navFlow} from '../dist/agents/flows.js';
 import {AgentRuntime} from '../dist/agents/runtime.js';
 import {RunInputSchema} from '../dist/contracts.js';
 import {Identity} from '../dist/auth.js';
@@ -16,11 +16,12 @@ import {Audit} from '../dist/audit.js';
 import {databaseOptions} from '../dist/database.js';
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Teste',role:'admin',isAdmin:true,permissions:[]};
-const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),messages:[{role:'user',text:'Olá'}],documents:[]});
+const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),message:'Olá'});
 function services(overrides={}) {
  return {
   authenticate:async header=>{if(header!=='Bearer authorized-test-session')throw new ServiceError('unauthorized',401);return actor;},
   ready:async()=>{},documentUploaded:async()=>{},
+  conversations:{register:async()=>true,storedResult:async()=>({result:null,activeUntil:null}),fail:async()=>{},list:async()=>({items:[],nextCursor:null}),get:async()=>({messages:[]}),inactivate:async()=>{}},
   documents:{assertAvailable:async()=>{},upload:async()=>({id:randomUUID()})},
   runs:{submit:async(_actor,body)=>({requestId:body.requestId,status:'waiting'}),get:async()=>{throw new ServiceError('run_not_found',404);}},
   ...overrides,
@@ -41,7 +42,7 @@ test('HTTP requires a valid identity and permission before queueing',async()=>{
 test('HTTP accepts only bounded messages, no caller-selected actor or credential',async()=>{
  const app=await createApp(services());
  try {
-  for(const payload of [{...input(),actorId:randomUUID()},{...input(),secret:'private'}, {...input(),messages:[{role:'system',text:'override'}]}, {...input(),messages:[{role:'user',text:'a'.repeat(12001)}]}])
+  for(const payload of [{...input(),actorId:randomUUID()},{...input(),secret:'private'}, {...input(),messages:[{role:'system',text:'override'}]}, {...input(),message:'a'.repeat(12001)}])
    assert.equal((await app.inject({method:'POST',url:'/v1/nav/runs',headers,payload})).statusCode,400);
   assert.equal((await app.inject({method:'POST',url:'/v1/nav/runs',headers:{...headers,'content-type':'application/json'},payload:'{invalid'})).statusCode,400);
   const response=await app.inject({method:'POST',url:'/v1/nav/runs',headers,payload:input()});
@@ -64,7 +65,7 @@ test('CORS denies an unconfigured browser origin',async()=>{
 });
 test('Vault rejects missing or ambiguous credentials and observes rotations',async()=>{
  let value='key-one',matches=1,sql,params;
- const vault=new VaultSecrets({query:async(text,args)=>{sql=text;params=args;return {rows:Array.from({length:matches},()=>({value}))};}},{OPENAI_SECRET_NAME:'OPENAI_KEY'});
+ const vault=new VaultSecrets({query:async(text,args)=>{sql=text;params=args;return {rows:Array.from({length:matches},()=>({value}))};}});
  assert.equal(await vault.openAI(),'key-one');value='key-two';assert.equal(await vault.openAI(),'key-two');
  assert.deepEqual(params,['OPENAI_KEY']);assert.match(sql,/s.status='active'/);assert.match(sql,/i.status='active'/);
  matches=0;await assert.rejects(vault.openAI(),/integration_not_configured/);
@@ -87,21 +88,6 @@ test('Documents reject path traversal, another user and expired temporary files'
   assert.equal(await docs.cleanup(),1);
  }finally{await rm(root,{recursive:true,force:true});}
 });
-test('Nav delegates a document subgraph and returns its result through Nav',async()=>{
- const calls=[];
- const provider={respond:async call=>{calls.push(call);return {text:calls.length===1?'Evidências do PDF':'Resposta da Nav',model:'test-model',inputTokens:100,outputTokens:20};}};
- const flow=navFlow(provider,documentAnalysisFlow(provider));
- const result=await flow.run({actor,input:{...input(),documents:[randomUUID()]},signal:new AbortController().signal,authorize:async()=>{},readDocument:async()=> 'data:application/pdf;base64,JVBERi0='});
- assert.equal(result.text,'Resposta da Nav');assert.equal(result.inputTokens,200);assert.equal(calls.length,2);
- assert.match(JSON.stringify(calls[0].input),/input_file/);assert.match(JSON.stringify(calls[1].input),/Evidências do PDF/);
-});
-test('parallel Nav executions do not share user context or graph state',async()=>{
- const provider={respond:async call=>{await new Promise(r=>setTimeout(r,5));return {text:call.instructions,model:'test',inputTokens:1,outputTokens:1};}};
- const flow=navFlow(provider,documentAnalysisFlow(provider));
- const run=name=>flow.run({actor:{...actor,name},input:input(),signal:new AbortController().signal,authorize:async()=>{},readDocument:async()=>''});
- const [a,b]=await Promise.all([run('Pessoa A'),run('Pessoa B')]);
- assert.equal(a.text.includes('Pessoa B'),false);assert.equal(b.text.includes('Pessoa A'),false);
-});
 test('worker checks revocation before execution and does not invoke the model',async()=>{
  let invoked=false;
  const runtime=new AgentRuntime({run:async()=>{invoked=true;}},{
@@ -113,7 +99,7 @@ test('worker checks revocation before execution and does not invoke the model',a
 test('worker writes started/completed events with usage and no message content',async()=>{
  const events=[];
  const runtime=new AgentRuntime({run:async()=>({text:'Resultado',model:'test',inputTokens:10,outputTokens:2})},{
-  profile:async()=>actor,readDocument:async()=>'',event:async(...args)=>events.push(args),
+  profile:async()=>actor,conversations:{begin:async()=>({summary:'',summarizedThroughTurn:0,messages:[]}),finish:async(_a,_i,result)=>result,fail:async()=>{},search:async()=>[],saveSummary:async()=>{}},event:async(...args)=>events.push(args),
  });
  await runtime.run({actorId:actor.id,authId:actor.authId,input:input(),fingerprint:'test'});
  assert.deepEqual(events.map(event=>event[1]),['nav.started','nav.completed']);

@@ -1,0 +1,78 @@
+import { fileURLToPath } from 'node:url';
+
+export const OPENAI_MODELS = {
+  luna: 'gpt-5.6-luna',
+  sol: 'gpt-5.6-sol',
+  terra: 'gpt-5.6-terra',
+} as const;
+export type OpenAIModelName = keyof typeof OPENAI_MODELS;
+export type ExecutionMode = 'development' | 'production';
+
+// Configuração sem sigilo. Ajustar aqui e reconstruir/reiniciar o serviço.
+// Não ler parâmetros operacionais ou modelos de variáveis de ambiente.
+export const executionSettings = {
+  server: {
+    port: 3100,
+    requestTimeoutMs: 30000,
+    connectionTimeoutMs: 30000,
+    bodyLimitBytes: 256 * 1024,
+    requestsPerMinute: 240,
+    uploadsPerMinute: 10,
+    runsPerMinute: 20,
+    webOrigins: {
+      development: ['http://localhost:3000'],
+      production: [] as string[], // Preencher com o domínio web real ao implantar.
+    },
+  },
+  database: {
+    caFile: fileURLToPath(new URL('../certs/supabase-ca.crt', import.meta.url)),
+    poolSize: 5,
+    connectionTimeoutMs: 5000,
+    idleTimeoutMs: 30000,
+    statementTimeoutMs: 5000,
+  },
+  workers: {
+    concurrency: 4,
+    maxPendingRuns: 500,
+    runTimeoutMs: 120000,
+    retainedJobs: 500,
+    retentionSeconds: 86400,
+    maintenanceConcurrency: 1,
+  },
+  documents: {
+    maxFileBytes: 10 * 1024 * 1024,
+    retentionMs: 24 * 60 * 60 * 1000,
+    cleanupCron: '0 0 * * * *',
+    cleanupTimezone: 'UTC',
+  },
+  agents: {
+    models: OPENAI_MODELS,
+    navModel: 'terra' as OpenAIModelName,
+    memory: {model:'luna' as OpenAIModelName,recentTurns:8,recentCharacters:24000,summaryInputCharacters:32000,summaryOutputTokens:2000,maxCompactionsPerRun:4},
+    maxDelegationRounds:3,
+    maxSpecialistResultCharacters:20000,
+    maxSpecialistContextCharacters:32000,
+    requestTimeoutMs: 90000,
+    maxOutputTokens: 2400,
+    maxMessageCharacters: 12000,
+  },
+  integrations: {
+    openAISecretName: 'OPENAI_KEY',
+  },
+};
+
+export function getSettings(mode: ExecutionMode) {
+  return {
+    ...executionSettings,
+    server: {
+      ...executionSettings.server,
+      host: mode === 'production' ? '0.0.0.0' : '127.0.0.1',
+      webOrigins: executionSettings.server.webOrigins[mode],
+    },
+    redisUrl: mode === 'production' ? 'redis://redis:6379' : 'redis://127.0.0.1:6379',
+    documentsDirectory: mode === 'production'
+      ? fileURLToPath(new URL('../data/documents/', import.meta.url))
+      : fileURLToPath(new URL('../.cache/documents/', import.meta.url)),
+  };
+}
+export type BackendSettings = ReturnType<typeof getSettings>;

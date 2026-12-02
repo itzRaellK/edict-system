@@ -81,6 +81,13 @@ Ensaio posterior revertido confirmou filtro por UUID, combinação com nome, ass
 
 ## Executor backend — 01/12/2026
 
-O novo [backend de execução](../../../../next-backend/readme.md) consulta o Vault por conexão PostgreSQL privada, com TLS e CA verificada. A secret é escolhida por UUID configurado no servidor ou por nome ativo sem ambiguidade; conjunto inativo também bloqueia o uso. Não há RPC ou endpoint de retorno do valor aos clientes. A gestão administrativa existente permanece sem leitura de valores.
+O novo [backend de execução](../../../../next-backend/readme.md) consulta o Vault por conexão PostgreSQL privada, com TLS e CA verificada. A secret OpenAI é escolhida pelo nome OPENAI_KEY, definido em src/settings.ts, com correspondência ativa e sem ambiguidade; conjunto inativo também bloqueia o uso. O backend resolve o UUID internamente, sem exigir OPENAI_SECRET_ID ou qualquer valor OpenAI nos arquivos de ambiente. Não há RPC ou endpoint de retorno do valor aos clientes. A gestão administrativa existente permanece sem leitura de valores.
 
 O ensaio do executor confirmou acesso à configuração OpenAI existente sem imprimir seu valor nem chamar a API paga. Nenhum objeto, grant ou registro deste schema foi alterado. A conexão do executor precisa dos privilégios de leitura correspondentes; service_role não ganha acesso automaticamente. Na VPS, usar uma credencial de banco dedicada com os acessos mínimos documentados no backend.
+
+
+## Executor do backend na VPS
+
+Em 01/12/2026, apos autorizacao explicita, o papel tecnico next_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
+
+Pre-requisito de instalacao nova: provisionar next_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-vps.md).

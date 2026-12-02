@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Queue, type ConnectionOptions } from 'bullmq';
-import type { Config } from './config.js';
+import { executionSettings } from './settings.js';
 import type { Actor,RunInput,RunResult,RunTask,RunView } from './contracts.js';
 import { ServiceError } from './errors.js';
 
@@ -17,25 +17,25 @@ export function redisConnection(urlText:string,worker=false):ConnectionOptions {
 }
 export interface Runs {
   submit(actor:Actor,input:RunInput):Promise<RunView>;
-  get(actor:Actor,id:string):Promise<RunView>;
+  get(actor:Actor,id:string,conversationId?:string):Promise<RunView>;
 }
 export const queueNames={nav:'next-nav',operations:'next-operations'};
 export class RunQueue implements Runs {
   readonly queue:Queue<RunTask,RunResult,'nav'>;
-  constructor(private readonly config:Pick<Config,'REDIS_URL'|'MAX_PENDING_RUNS'|'WORKER_CONCURRENCY'>,name=queueNames.nav) {
+  constructor(private readonly config:{redisUrl:string;maxPendingRuns:number;concurrency:number},name=queueNames.nav) {
     this.queue=new Queue<RunTask,RunResult,'nav'>(name,{
-      connection:redisConnection(config.REDIS_URL),
+      connection:redisConnection(config.redisUrl),
       defaultJobOptions:{
         attempts:1,
-        removeOnComplete:{age:86400,count:500},
-        removeOnFail:{age:86400,count:500},
+        removeOnComplete:{age:executionSettings.workers.retentionSeconds,count:executionSettings.workers.retainedJobs},
+        removeOnFail:{age:executionSettings.workers.retentionSeconds,count:executionSettings.workers.retainedJobs},
       },
     });
     this.queue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   }
   async ready() {
     await this.queue.waitUntilReady();
-    await this.queue.setGlobalConcurrency(this.config.WORKER_CONCURRENCY);
+    await this.queue.setGlobalConcurrency(this.config.concurrency);
   }
   private id(actor:Actor,id:string) {return actor.id+'-'+id;}
   async submit(actor:Actor,input:RunInput):Promise<RunView> {
@@ -44,20 +44,20 @@ export class RunQueue implements Runs {
     const previous=await this.queue.getJob(id);
     if(previous) {
       if(previous.data.fingerprint!==fingerprint)throw new ServiceError('request_conflict',409);
-      return this.get(actor,input.requestId);
+      return this.get(actor,input.requestId,input.conversationId);
     }
     const counts=await this.queue.getJobCounts('wait','active','delayed');
-    if(Object.values(counts).reduce((a,b)=>a+b,0)>=this.config.MAX_PENDING_RUNS)
+    if(Object.values(counts).reduce((a,b)=>a+b,0)>=this.config.maxPendingRuns)
       throw new ServiceError('queue_busy',429);
     await this.queue.add('nav',{actorId:actor.id,authId:actor.authId,input,fingerprint},{jobId:id});
     // Another submission may have won a race with this ID. Reject different content.
     const stored=await this.queue.getJob(id);
     if(stored?.data.fingerprint!==fingerprint)throw new ServiceError('request_conflict',409);
-    return this.get(actor,input.requestId);
+    return this.get(actor,input.requestId,input.conversationId);
   }
-  async get(actor:Actor,id:string):Promise<RunView> {
+  async get(actor:Actor,id:string,conversationId?:string):Promise<RunView> {
     const job=await this.queue.getJob(this.id(actor,id));
-    if(!job||job.data.actorId!==actor.id)throw new ServiceError('run_not_found',404);
+    if(!job||job.data.actorId!==actor.id||(conversationId&&job.data.input.conversationId!==conversationId))throw new ServiceError('run_not_found',404);
     const state=await job.getState();
     if(state==='completed')return {requestId:id,status:'completed',result:job.returnvalue};
     if(state==='failed')return {requestId:id,status:'failed',error:'run_failed'};

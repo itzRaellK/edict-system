@@ -13,7 +13,8 @@
     "start": "node dist/api.js",
     "worker": "node dist/worker.js",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "check:vault": "node scripts/check-vault.mjs"
+    "check:vault": "node scripts/check-vault.mjs",
+    "check:nav": "node scripts/check-nav.mjs"
   },
   "dependencies": {
     "@fastify/cors": "11.4.3",

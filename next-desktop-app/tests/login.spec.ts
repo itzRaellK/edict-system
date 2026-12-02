@@ -1,3 +1,4 @@
+import {resetNavFixture,serveNavFixture,navCalls,delayNavFixture} from './nav-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +37,7 @@ let releaseLists:(()=>void)[]=[];
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json');
+    if(request.url?.startsWith('/v1/nav/')) {await serveNavFixture(request,response);return;}
     if (request.url?.startsWith('/auth/v1/token')) {
       let body = '';
       for await (const chunk of request) body += chunk;
@@ -105,6 +107,7 @@ test.beforeAll(async () => {
 
 test.beforeEach(async ({}, testInfo) => {
   closed = false;
+  resetNavFixture();
   requests = [];
   responseMode = 'success';
   responseDelay = 0;
@@ -116,6 +119,13 @@ test.beforeEach(async ({}, testInfo) => {
     NEXT_USER_DATA_DIR:join(appDirectory,'.cache/test-profiles',`test-${process.pid}-${testInfo.testId.replace(/[^a-zA-Z0-9]/g,'').slice(-30)}`),
   };
   electronApp=await _electron.launch({args:[appDirectory],env:launchEnvironment});
+  await electronApp.evaluate(({},address)=>{
+    const nativeFetch=globalThis.fetch;
+    globalThis.fetch=(input,init)=>{
+      const url=typeof input==='string'?input:input instanceof URL?input.toString():input.url;
+      return nativeFetch(url.startsWith('http://127.0.0.1:13100/')?url.replace('http://127.0.0.1:13100',address):input,init);
+    };
+  },endpoint);
   page = await electronApp.firstWindow();
   // Exercise real audio synthesis without playing test sounds in the office.
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));
@@ -539,8 +549,8 @@ test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair'
   await expect(page.getByRole('button', { name: 'Rotina', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
   await expect(page.locator('.nav-message-user')).toContainText('Preparar pauta da equipe');
-  await expect(page.locator('.nav-message-assistant')).toHaveCount(0);
-  await expect(page.getByRole('status')).toContainText('apenas nesta sessão');
+  await expect(page.locator('.nav-message-assistant')).toContainText('Resposta de integra');
+  expect(Object.keys(navCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
   await page.getByRole('button', { name: 'Opções de Preparar pauta da equipe' }).click();
   await page.getByLabel('Pasta de Preparar pauta da equipe').selectOption({ label: 'Rotina' });
   await expect(page.locator('.nav-folder')).toContainText('Preparar pauta da equipe');
@@ -574,7 +584,7 @@ test('limita a escrita longa, mantém leitura e envio acessíveis e respeita os 
   expect(await composer.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   await expect(page.getByRole('button', { name: 'Enviar mensagem', exact: true })).toBeInViewport();
   await page.getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
-  await expect(page.locator('.nav-message-text')).toHaveText(longText);
+  await expect(page.locator('.nav-message-user .nav-message-text')).toHaveText(longText);
   expect(await page.getByRole('region', { name: 'Histórico da conversa' }).evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   await expect(composer).toBeInViewport();
   expect((await composer.boundingBox())!.height).toBeLessThanOrEqual(40);
@@ -1286,4 +1296,34 @@ test('login usa Tailwind com frase em uma linha e texto Entrar centralizado nos 
     expect(Math.abs(label!.x+label!.width/2-box!.x-box!.width/2)).toBeLessThan(1);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
+});
+
+test('Nav recebe respostas na conversa correta e recupera o histórico pelo backend',async()=>{
+ test.setTimeout(45000);
+ delayNavFixture(1400);
+ await enterNav();
+ const composer=page.getByLabel('Mensagem para o Nav');
+ await composer.fill('Assunto reservado A');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.locator('.nav-workspace .neural-field')).toHaveAttribute('data-state','thinking');
+ await expect(page.getByRole('button',{name:'Enviar mensagem',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Mostrar conversas'}).click();
+ await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
+ await composer.fill('Rascunho reservado B');
+ await expect.poll(()=>navCalls.length).toBe(1);
+ await expect(page.locator('.nav-message-assistant')).toHaveCount(0);
+ await page.getByRole('button',{name:'Assunto reservado A',exact:true}).click();
+ await expect(page.locator('.nav-message-assistant')).toContainText('Resposta de integração da interface.');
+ expect(navCalls[0].authorized).toBe(true);
+ expect(Object.keys(navCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
+ const exposed=await page.evaluate(()=>({account:window.next!.auth.getAccount(),navKeys:Object.keys(window.next!.nav),storage:JSON.stringify(localStorage)}));
+ expect(exposed.navKeys).toEqual(['list','get','submit','status','inactivate']);
+ expect(exposed.storage).not.toContain('access_token');
+ await page.evaluate(()=>window.next!.auth.signOut());
+ await enterNav();
+ await page.getByRole('button',{name:'Mostrar conversas'}).click();
+ await page.getByRole('button',{name:'Assunto reservado A',exact:true}).click();
+ await expect(page.locator('.nav-message-user')).toContainText('Assunto reservado A');
+ await expect(page.locator('.nav-message-assistant')).toContainText('Resposta de integração da interface.');
+ await expect(composer).toHaveValue('');
 });

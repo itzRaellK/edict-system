@@ -20,3 +20,12 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA users
 GRANT USAGE ON SCHEMA users TO authenticated;
 REVOKE ALL ON FUNCTION users.get_my_profile() FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION users.get_my_profile() TO authenticated;
+
+-- Executor dedicado: somente identificacao/autorizacao; sem dados financeiros/pessoais adicionais.
+-- Pre-requisito global: papel tecnico next_backend, sem privilegios administrativos.
+GRANT USAGE ON SCHEMA users TO next_backend;
+GRANT SELECT (id,auth_user_id,name,role_id,status) ON users.users TO next_backend;
+GRANT SELECT (id,code,status) ON users.roles TO next_backend;
+GRANT SELECT (id,code,status) ON users.permissions TO next_backend;
+GRANT SELECT (role_id,permission_id,status) ON users.role_permissions TO next_backend;
+GRANT EXECUTE ON FUNCTION users.current_actor_id(),users.set_record_metadata() TO next_backend;

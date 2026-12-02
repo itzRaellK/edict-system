@@ -1,14 +1,20 @@
 # Harness de execução do agente
 
+## Integração atual do desktop
+
+A interface desktop já consome o backend pelo processo principal Electron; a chave OpenAI é lida no Vault somente pelo servidor. Conversas/mensagens persistem no schema nav, com resumo por conversa. A base anterior descrita abaixo é histórica e não representa o fluxo de produção atual.
+
+A Nav usa resposta estruturada e coordena somente capacidades implementadas. Encaminhamentos entre pessoas são rascunhos não enviados. [Contrato atual](../application/13-nav-persona-e-contexto.md).
+
 ## Execução atual no backend
 
-Decisão de 01/12/2026: [next-backend](../../next-backend/readme.md) executa Nav com LangGraph e um subfluxo documental, com contrato AgentFlow para especializações futuras. Credenciais são consultadas no Vault somente pelo executor servidor. Fila Redis, worker e agendamento técnico têm base em Docker Compose; a interface desktop ainda não foi conectada. Não há análise jurídica específica ou ferramentas de alteração de negócio implementadas. [Escopo aprovado](../application/12-backend-de-execucao.md).
+Decisão de 01/12/2026: [next-backend](../../next-backend/readme.md) executa Nav com LangGraph, persona e resposta estruturadas, memória por conversa e contrato AgentFlow para especializações futuras. Os especialistas disponíveis consultam o próprio perfil e o histórico da própria conversa. O subfluxo documental automático anterior foi retirado; novos fluxos precisam de escopo próprio. Credenciais são consultadas no Vault somente pelo executor servidor. Fila Redis, worker e agendamento técnico têm base em Docker Compose; a interface desktop já está conectada pelo processo principal Electron. Não há análise jurídica específica ou ferramentas de alteração de negócio implementadas. [Escopo aprovado](../application/12-backend-de-execucao.md).
 
 ## Base anterior do desktop
 
 O usuário decidiu manter um harness comum para OpenAI e Claude, escolhendo o provedor conforme a API utilizada. A primeira implementação está em `next-desktop-app/electron/agent/harness.cts`, com contratos em `shared/agent.ts`: provedor normalizado, contexto autenticado, permissões, ferramentas e resultados.
 
-O ciclo oferece apenas ferramentas permitidas, revalida o acesso antes de cada execução, limita etapas e quantidade de chamadas, verifica cancelamento e controla identificadores de chamadas para evitar repetição indevida. Os adaptadores HTTP e o serviço que carrega as permissões ainda não foram conectados. A interface salva um rascunho local em SQLite e informa que não há provedor ativo; não produz respostas simuladas para usuários.
+O ciclo oferece apenas ferramentas permitidas, revalida o acesso antes de cada execução, limita etapas e quantidade de chamadas, verifica cancelamento e controla identificadores de chamadas para evitar repetição indevida. Naquela base, os adaptadores HTTP e o serviço que carrega as permissões ainda não foram conectados. A interface salva um rascunho local em SQLite e informa que não há provedor ativo; não produz respostas simuladas para usuários.
 
 Os testes do harness usam implementações fictícias de provedores para verificar o contrato. Isso não é uma validação de integração com as APIs reais. A integração futura deverá passar por um serviço autorizado e manter chaves privadas fora do aplicativo distribuído.
 

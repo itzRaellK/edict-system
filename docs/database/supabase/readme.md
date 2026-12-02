@@ -1,5 +1,9 @@
 # Supabase central
 
+## Conversas da Nav
+
+Em 01/12/2026, o schema [nav](nav/readme.md) foi aplicado em transação: duas tabelas de conversas/mensagens, duas funções e seis triggers. Tabelas seguem status e metadados universais; movimentações geram audit. RLS habilitada, sem grants de leitura direta aos clientes. O backend consulta o dono autenticado. Nenhuma estrutura de schema gerenciado foi alterada; os grants do executor no Vault estao descritos abaixo. Os SQLs não contêm dados de usuários.
+
 ## Revisão atual: começar por `users`
 
 Em 30/11/2026, o schema [users](users/readme.md) foi recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário e validação local dos SQLs. A pasta contém os sete scripts de criação e o descritivo da estrutura conferida: onze tabelas, cinco funções e 22 triggers. A conta Auth foi preservada e o perfil administrador solicitado foi configurado. A RPC do próprio perfil já atende o pós-login; as tabelas continuam privadas. Não foram migrados os dados antigos de `users` nem mantidas cópias de seus registros. Geo também foi implantado com 27 UFs, 5.571 cidades e a FK no cadastro, conforme [seu descritivo](geo/readme.md). Permissões operacionais de usuários e audit seguem pendentes; a função legada `public.count_records` foi preservada, mas depende das views antigas removidas e precisa de revisão própria.
@@ -53,3 +57,8 @@ Antes de alterar banco ou scripts, seguir a [skill do repositório](../../skills
 Em `2026-12-01T13:49:06.073467Z`, a revisão de integrações foi conferida com uma view privada de quatro metadados, nove funções e três triggers. A listagem antiga sem limite foi substituída por consulta com cursor de até 100 registros; filtros consultam até 50 opções por chamada. As seis RPCs validam admin ativo; não há acesso direto à view ou aos valores salvos.
 
 Revisão de cadastro em conjunto conferida em `2026-12-01T15:38:01.156883Z`: integrations possui duas tabelas (cadastro de integrações e secrets vinculadas), dez funções, seis triggers, uma view de seis metadados e sete RPCs administrativas. A criação do conjunto é atômica e não armazena referências em JSON. Credenciais anteriores foram preservadas.
+
+
+## Papel tecnico do backend
+
+O executor privado na VPS usa next_backend, criado apos autorizacao explicita em 01/12/2026. Treze politicas RLS e grants por colunas/operacoes foram conferidos em users, integrations, nav e audit, com leitura delimitada da view Vault. Sem privilegios administrativos, hard delete ou leitura/alteracao/exclusao de audit; sem novos acessos diretos para clientes. A estrutura das tabelas e os dados foram preservados. Provisionar esse papel global antes das categorias 05/06 em uma base nova. [Escopo aplicado](../../application/14-ambiente-backend-vps.md).

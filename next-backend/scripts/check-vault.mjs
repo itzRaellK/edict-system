@@ -5,7 +5,7 @@ import { VaultSecrets } from '../dist/integrations/vault.js';
 let database;
 try {
   const config=readConfig();database=createDatabase(config);
-  const key=await new VaultSecrets(database,config).openAI();
+  const key=await new VaultSecrets(database).openAI();
   console.log(JSON.stringify({vaultAccessible:typeof key==='string'&&key.length>0}));
 } catch {console.error(JSON.stringify({vaultAccessible:false}));process.exitCode=1;}
 finally {if(database)await database.end();}

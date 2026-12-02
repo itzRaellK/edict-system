@@ -1,3 +1,4 @@
+import {BackendConnection} from './backend-connection.cjs';
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen, session, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -19,6 +20,9 @@ if (process.platform === 'win32') app.setAppUserModelId(applicationId);
 let window: BrowserWindow | null = null;
 let auth: DesktopAuth;
 let workspace: WorkspaceStore;
+const backendSession=process.argv.find(value=>value.startsWith('--next-backend-session='))?.slice('--next-backend-session='.length);
+if(backendSession&&!/^[0-9a-f-]{36}$/.test(backendSession))throw new Error('Invalid backend session.');
+const backendConnection=new BackendConnection(backendSession?join(appDirectory,'.cache/backend-connections',backendSession+'.json'):undefined);
 const entryFile = join(appDirectory, 'dist/index.html');
 const developmentUrl = !app.isPackaged && process.env.NEXT_DEV_SERVER_URL === 'http://127.0.0.1:1420'
   ? process.env.NEXT_DEV_SERVER_URL : null;
@@ -51,7 +55,9 @@ function createWindow() {
   });
   window.setMenu(null);
   if (process.platform === 'win32') window.setAppDetails({ appId: applicationId, appIconPath: applicationIcon, appIconIndex: 0 });
-  window.once('ready-to-show', () => { if (process.env.NEXT_START_HIDDEN !== '1') window?.show(); });
+  window.once('ready-to-show', () => {
+    if (process.env.NEXT_START_HIDDEN !== '1') window?.show();
+  });
   const publishState = () => {
     if (window && !window.isDestroyed()) window.webContents.send('window:state-changed', { maximized: window.isMaximized() });
   };
@@ -73,12 +79,15 @@ void app.whenReady().then(() => {
   auth = new DesktopAuth(appDirectory, (account) => {
     if (!account) void workspace.close();
     if (window && !window.isDestroyed()) window.webContents.send('auth:account-changed', account);
-  },loginMemory);
+  },loginMemory,()=>backendConnection.wait());
   ipcMain.handle('auth:remembered', event=>{assertTrusted(event);return loginMemory.summary();});
   ipcMain.handle('auth:forget', async event=>{assertTrusted(event);await loginMemory.clear();});
   ipcMain.handle('auth:get-account', (event) => { assertTrusted(event); return auth.refreshAccount(); });
   ipcMain.handle('auth:sign-in', (event, input: unknown) => { assertTrusted(event); return auth.signIn(input); });
   ipcMain.handle('auth:sign-out', (event) => { assertTrusted(event); return auth.signOut(); });
+  for(const operation of ['list','get','submit','status','inactivate'] as const) {
+    ipcMain.handle('nav:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.nav(operation,input);});
+  }
   ipcMain.handle('integrations:list', (event,input: unknown) => { assertTrusted(event); return auth.integration('list',input); });
   ipcMain.handle('integrations:options', (event,input: unknown) => { assertTrusted(event); return auth.integration('options',input); });
   ipcMain.handle('integrations:create-batch', (event,input: unknown)=>{assertTrusted(event);return auth.integration('createBatch',input);});
@@ -115,4 +124,4 @@ void app.whenReady().then(() => {
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', () => { void workspace?.close(); });
+app.on('before-quit', () => { backendConnection.close();void workspace?.close(); });

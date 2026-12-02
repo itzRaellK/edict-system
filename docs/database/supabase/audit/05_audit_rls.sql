@@ -4,3 +4,7 @@
 
 ALTER TABLE audit.events ENABLE ROW LEVEL SECURITY;
 -- Sem politicas de acesso direto; eventos sao produzidos pelos triggers autorizados.
+
+-- Apenas eventos automaticos do executor, nunca CRUD manual de clientes.
+CREATE POLICY next_backend_insert ON audit.events FOR INSERT TO next_backend
+  WITH CHECK (source_schema='backend' AND source_table IN ('nav_runs','document_uploads'));

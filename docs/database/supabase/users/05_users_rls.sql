@@ -18,3 +18,9 @@ ALTER TABLE users.role_permissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users.salaries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users.bank_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users.pix ENABLE ROW LEVEL SECURITY;
+
+-- Papel tecnico do executor; pre-requisito: next_backend provisionado.
+CREATE POLICY next_backend_read ON users.users FOR SELECT TO next_backend USING (true);
+CREATE POLICY next_backend_read ON users.roles FOR SELECT TO next_backend USING (true);
+CREATE POLICY next_backend_read ON users.permissions FOR SELECT TO next_backend USING (true);
+CREATE POLICY next_backend_read ON users.role_permissions FOR SELECT TO next_backend USING (true);

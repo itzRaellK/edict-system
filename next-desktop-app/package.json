@@ -12,8 +12,9 @@
     "build": "npm run config && npm run typecheck && vite build && tsc -p tsconfig.electron.json && node scripts/check-build.mjs",
     "dev": "node scripts/dev.mjs",
     "start": "node scripts/start.mjs",
-    "test:core": "node --test tests/core/database.test.mjs tests/core/harness.test.mjs tests/core/snapshot.test.mjs tests/core/geo-source.test.mjs tests/core/dev-startup.test.mjs tests/core/nav-workspace.test.mjs tests/core/integrations.test.mjs",
-    "test": "npm run build && npm run test:core && playwright test"
+    "test:core": "node --test tests/core/database.test.mjs tests/core/harness.test.mjs tests/core/snapshot.test.mjs tests/core/geo-source.test.mjs tests/core/dev-startup.test.mjs tests/core/nav-workspace.test.mjs tests/core/integrations.test.mjs tests/core/nav-transport.test.mjs tests/core/backend-tunnel.test.mjs tests/core/backend-connection.test.mjs",
+    "test": "npm run build && npm run test:core && playwright test",
+    "backend:tunnel": "node scripts/backend-tunnel.mjs"
   },
   "engines": {
     "node": ">=24.0.0"

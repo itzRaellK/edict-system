@@ -1,0 +1,38 @@
+import { z } from 'zod';
+
+export const HandoffDraftSchema = z.object({
+  recipientName: z.string().max(120),
+  summary: z.string().max(6000),
+  sourceMessageIds: z.array(z.string()).max(20),
+}).strict();
+export const NavDecisionSchema = z.object({
+  kind: z.enum(['reply','clarify','delegate','unavailable','handoff_draft']),
+  text: z.string().max(12000),
+  delegations: z.array(z.object({
+    specialistId: z.string().max(80), request: z.string().max(2000),
+  }).strict()).max(3),
+  sourceIds: z.array(z.string()).max(20),
+  handoff: HandoffDraftSchema.nullable(),
+}).strict();
+export type NavDecision = z.infer<typeof NavDecisionSchema>;
+export interface SourceReference { id: string; label: string }
+export interface NavReply {
+  version: 1; conversationId: string; requestId: string;
+  kind: 'reply'|'clarify'|'unavailable'|'handoff_draft'|'error';
+  text: string; sources: SourceReference[];
+  handoff: (z.infer<typeof HandoffDraftSchema> & {status:'draft'}) | null;
+}
+export interface StoredMessage {
+  id:string; requestId:string; turn:number; role:'user'|'assistant'; text:string;
+  createdAt:string; reply:NavReply|null;
+}
+export interface ConversationContext {
+  summary:string; summarizedThroughTurn:number; messages:StoredMessage[];
+}
+export interface SpecialistResult {
+  specialistId:string; text:string; sources:SourceReference[]; sourceMessageIds?:string[];
+}
+export interface Specialist {
+  id:string; description:string;
+  run(request:string):Promise<SpecialistResult>;
+}
