@@ -55,3 +55,5 @@ REVOKE ALL ON FUNCTION users.list_catalog(text,uuid,jsonb),users.catalog_options
  users.save_catalog(text,uuid,jsonb,jsonb),users.set_catalog_status(text,uuid,text),users.delete_catalog(text,uuid) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION users.list_catalog(text,uuid,jsonb),users.catalog_options(text,text,text,integer),users.role_permission_options(uuid,text,text,integer),
  users.save_catalog(text,uuid,jsonb,jsonb),users.set_catalog_status(text,uuid,text),users.delete_catalog(text,uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION users.can_manage_settings() FROM PUBLIC,anon,authenticated,service_role;

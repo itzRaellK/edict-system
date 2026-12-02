@@ -110,10 +110,18 @@ $$;
 
 -- BEGIN USER MANAGEMENT
 -- Gestao de usuarios. Tabelas privadas; somente RPCs administrativas delimitadas.
+CREATE FUNCTION users.can_manage_settings()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+ SELECT EXISTS(SELECT 1 FROM users.users u JOIN users.roles r ON r.id=u.role_id AND r.status='active'
+ WHERE u.auth_user_id=auth.uid() AND u.status='active' AND (r.code='admin' OR EXISTS(
+ SELECT 1 FROM users.role_permissions rp JOIN users.permissions p ON p.id=rp.permission_id
+ WHERE rp.role_id=r.id AND rp.status='active' AND p.status='active' AND p.code='settings.manage')));
+$$;
+
 CREATE FUNCTION users.require_user_admin()
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
+  IF NOT users.can_manage_settings() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
 END;
 $$;
 
@@ -179,7 +187,7 @@ BEGIN
     SELECT catalog.id::text,catalog.name::text FROM (
       SELECT u.id,u.name FROM users.units u WHERE p_field='unit' AND u.status='active'
       UNION ALL SELECT s.id,s.name FROM users.sectors s WHERE p_field='sector' AND s.status='active'
-      UNION ALL SELECT r.id,r.name FROM users.roles r WHERE p_field='role' AND r.status='active'
+      UNION ALL SELECT r.id,r.name FROM users.roles r WHERE p_field='role' AND r.status='active' AND (r.code<>'admin' OR users.is_admin())
       UNION ALL SELECT c.id,c.name FROM users.contract_types c WHERE p_field='contract_type' AND c.status='active'
       UNION ALL SELECT j.id,j.name FROM users.job_positions j WHERE p_field='job_position' AND j.status='active'
       UNION ALL SELECT c.id,c.name||' - '||s.abbreviation FROM geo.cities c JOIN geo.states s ON s.id=c.state_id
@@ -299,6 +307,7 @@ BEGIN
       RAISE EXCEPTION 'email_mismatch' USING ERRCODE='P0001';
     END IF;
   END IF;
+  IF NOT users.is_admin() AND (EXISTS(SELECT 1 FROM users.roles r WHERE r.id=data.role_id AND r.code='admin') OR EXISTS(SELECT 1 FROM users.roles r WHERE r.id=previous.role_id AND r.code='admin')) THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   IF (p_id IS NULL OR previous.status='active') AND (data.unit_id IS NULL OR data.sector_id IS NULL OR data.role_id IS NULL) THEN
     RAISE EXCEPTION 'required_references' USING ERRCODE='22023';
   END IF;
@@ -330,6 +339,7 @@ BEGIN
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   SELECT * INTO previous FROM users.users u WHERE u.id=p_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
+  IF NOT users.is_admin() AND EXISTS(SELECT 1 FROM users.roles r WHERE r.id=previous.role_id AND r.code='admin') THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   IF previous.status=p_status THEN RETURN users.managed_user_row(p_id); END IF;
   IF p_status='active' AND NOT EXISTS (
     SELECT 1 FROM users.units un JOIN users.sectors s ON s.id=previous.sector_id JOIN users.roles r ON r.id=previous.role_id
@@ -344,6 +354,7 @@ $$;
 CREATE FUNCTION users.delete_user(p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
+  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   PERFORM users.require_user_admin();
   PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
   PERFORM users.require_user_admin(); -- Revalidar apos esperar por outra alteracao administrativa.
@@ -424,9 +435,10 @@ $$;
 
 CREATE FUNCTION users.catalog_row(p_catalog text,p_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE result jsonb;
+DECLARE result jsonb; target name; identity_column text;
 BEGIN
-  EXECUTE format('SELECT to_jsonb(r) FROM (SELECT id,name,code,description,status,updated_at FROM users.%I WHERE id=$1) r',users.catalog_table(p_catalog)) INTO result USING p_id;
+  target:=users.catalog_table(p_catalog);identity_column:=CASE WHEN p_catalog='roles' THEN 'code' ELSE 'NULL::text' END;
+  EXECUTE format('SELECT to_jsonb(r) FROM (SELECT id,name,%s AS code,description,status,updated_at FROM users.%I WHERE id=$1) r',identity_column,target) INTO result USING p_id;
   RETURN result;
 END;
 $$;
@@ -439,15 +451,14 @@ BEGIN
   PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
   IF p_filters IS NULL OR jsonb_typeof(p_filters)<>'object' THEN RAISE EXCEPTION 'invalid_filters' USING ERRCODE='22023'; END IF;
   FOR item IN SELECT key,value FROM jsonb_each(p_filters) LOOP
-    IF item.key NOT IN ('name','code','status') OR jsonb_typeof(item.value) NOT IN ('string','null') OR char_length(item.value#>>'{}')>120 THEN RAISE EXCEPTION 'invalid_filters' USING ERRCODE='22023'; END IF;
+    IF item.key NOT IN ('name','status') OR jsonb_typeof(item.value) NOT IN ('string','null') OR char_length(item.value#>>'{}')>120 THEN RAISE EXCEPTION 'invalid_filters' USING ERRCODE='22023'; END IF;
   END LOOP;
   IF p_filters ? 'status' AND p_filters->>'status' NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
-  RETURN QUERY EXECUTE format('SELECT t.id,t.name,t.code,t.description,t.status,t.updated_at FROM users.%I t
+  RETURN QUERY EXECUTE format('SELECT t.id,t.name,%s AS code,t.description,t.status,t.updated_at FROM users.%I t
     WHERE ($1 IS NULL OR t.id>$1)
       AND (NOT $2 ? ''name'' OR t.name IS NOT DISTINCT FROM $2->>''name'')
-      AND (NOT $2 ? ''code'' OR t.code IS NOT DISTINCT FROM $2->>''code'')
       AND (NOT $2 ? ''status'' OR t.status IS NOT DISTINCT FROM $2->>''status'')
-    ORDER BY t.id LIMIT 100',target) USING p_after,p_filters;
+    ORDER BY t.id LIMIT 100',CASE WHEN p_catalog='roles' THEN 't.code' ELSE 'NULL::text' END,target) USING p_after,p_filters;
 END;
 $$;
 
@@ -457,7 +468,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE target name;
 BEGIN
   PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
-  IF p_field IS NULL OR p_field NOT IN ('name','code','status') OR p_search IS NULL OR char_length(p_search)>120 OR p_offset IS NULL OR p_offset<0 OR p_offset>2147483627 THEN RAISE EXCEPTION 'invalid_options' USING ERRCODE='22023'; END IF;
+  IF p_field IS NULL OR p_field NOT IN ('name','status') OR p_search IS NULL OR char_length(p_search)>120 OR p_offset IS NULL OR p_offset<0 OR p_offset>2147483627 THEN RAISE EXCEPTION 'invalid_options' USING ERRCODE='22023'; END IF;
   RETURN QUERY EXECUTE format('SELECT DISTINCT t.%1$I::text COLLATE "C",(CASE WHEN $1=''status'' THEN CASE t.status WHEN ''active'' THEN ''Ativo'' ELSE ''Inativo'' END ELSE t.%1$I END)::text COLLATE "C"
     FROM users.%2$I t WHERE strpos(lower(t.%1$I),lower($2))>0 OR ($1=''status'' AND strpos(lower(CASE t.status WHEN ''active'' THEN ''Ativo'' ELSE ''Inativo'' END),lower($2))>0)
     ORDER BY 2,1 LIMIT 20 OFFSET $3',p_field,target) USING p_field,p_search,p_offset;
@@ -471,7 +482,7 @@ BEGIN
   PERFORM users.require_user_admin();
   IF p_mode IS NULL OR p_mode NOT IN ('available','assigned') OR p_search IS NULL OR char_length(p_search)>120 OR p_offset IS NULL OR p_offset<0 OR p_offset>2147483627 THEN RAISE EXCEPTION 'invalid_options' USING ERRCODE='22023'; END IF;
   RETURN QUERY SELECT p.id::text,p.name::text FROM users.permissions p
-  WHERE (p_mode='available' AND p.status='active' OR p_mode='assigned' AND EXISTS(SELECT 1 FROM users.role_permissions rp WHERE rp.role_id=p_role_id AND rp.permission_id=p.id AND rp.status='active'))
+  WHERE (p_mode='available' AND p.status='active' OR p_mode='assigned' AND ((p.status='active' AND EXISTS(SELECT 1 FROM users.roles r WHERE r.id=p_role_id AND r.code='admin' AND r.status='active')) OR EXISTS(SELECT 1 FROM users.role_permissions rp WHERE rp.role_id=p_role_id AND rp.permission_id=p.id AND rp.status='active')))
     AND (strpos(lower(p.name),lower(p_search))>0 OR strpos(lower(p.code),lower(p_search))>0)
   ORDER BY p.name COLLATE "C",p.code COLLATE "C",p.id LIMIT 20 OFFSET p_offset;
 END;
@@ -484,7 +495,7 @@ BEGIN
   PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
   PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
   PERFORM users.require_user_admin();
-  allowed:=CASE WHEN p_catalog='roles' THEN ARRAY['name','description'] ELSE ARRAY['name','code','description'] END;
+  allowed:=ARRAY['name','description'];
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
     OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_data) k WHERE NOT k=ANY(allowed)) THEN RAISE EXCEPTION 'invalid_fields' USING ERRCODE='22023'; END IF;
   FOR entry IN SELECT key,value FROM jsonb_each(p_data) LOOP
@@ -498,16 +509,11 @@ BEGIN
     PERFORM (v#>>'{}')::uuid FROM jsonb_array_elements(entry.value) v;
   END LOOP;
   IF EXISTS(SELECT 1 FROM jsonb_array_elements_text(coalesce(p_permissions->'add','[]')) a JOIN jsonb_array_elements_text(coalesce(p_permissions->'remove','[]')) r ON a.value::uuid=r.value::uuid) THEN RAISE EXCEPTION 'invalid_permissions' USING ERRCODE='22023'; END IF;
-  IF p_catalog='roles' THEN
-    IF p_id IS NULL THEN
-      INSERT INTO users.roles(name,description) VALUES(btrim(p_data->>'name'),nullif(btrim(p_data->>'description'),'')) RETURNING id INTO saved_id;
-    ELSE
-      UPDATE users.roles SET name=btrim(p_data->>'name'),description=nullif(btrim(p_data->>'description'),'') WHERE id=p_id RETURNING id INTO saved_id;
-    END IF;
-  ELSIF p_id IS NULL THEN
-    EXECUTE format('INSERT INTO users.%I(name,code,description) VALUES($1,$2,$3) RETURNING id',target) INTO saved_id USING btrim(p_data->>'name'),btrim(p_data->>'code'),nullif(btrim(p_data->>'description'),'');
+  IF p_catalog='roles' AND p_id IS NOT NULL AND NOT users.is_admin() AND EXISTS(SELECT 1 FROM users.roles r WHERE r.id=p_id AND r.code='admin') THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
+  IF p_id IS NULL THEN
+    EXECUTE format('INSERT INTO users.%I(name,description) VALUES($1,$2) RETURNING id',target) INTO saved_id USING btrim(p_data->>'name'),nullif(btrim(p_data->>'description'),'');
   ELSE
-    EXECUTE format('UPDATE users.%I SET name=$1,code=$2,description=$3 WHERE id=$4 RETURNING id',target) INTO saved_id USING btrim(p_data->>'name'),btrim(p_data->>'code'),nullif(btrim(p_data->>'description'),''),p_id;
+    EXECUTE format('UPDATE users.%I SET name=$1,description=$2 WHERE id=$3 RETURNING id',target) INTO saved_id USING btrim(p_data->>'name'),nullif(btrim(p_data->>'description'),''),p_id;
   END IF;
   IF saved_id IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
   IF p_catalog='roles' THEN
@@ -544,6 +550,7 @@ CREATE FUNCTION users.delete_catalog(p_catalog text,p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE target name; changed integer;
 BEGIN
+  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
   PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
   PERFORM users.require_user_admin();

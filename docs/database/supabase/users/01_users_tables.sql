@@ -8,7 +8,6 @@ CREATE SCHEMA users;
 
 CREATE TABLE users.units (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL CHECK (btrim(code) <> ''),
   name text NOT NULL CHECK (btrim(name) <> ''),
   description text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -26,7 +25,6 @@ CREATE TABLE users.units (
 
 CREATE TABLE users.sectors (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL CHECK (btrim(code) <> ''),
   name text NOT NULL CHECK (btrim(name) <> ''),
   description text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -82,7 +80,6 @@ CREATE TABLE users.permissions (
 
 CREATE TABLE users.contract_types (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL CHECK (btrim(code) <> ''),
   name text NOT NULL CHECK (btrim(name) <> ''),
   description text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -100,7 +97,6 @@ CREATE TABLE users.contract_types (
 
 CREATE TABLE users.job_positions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL CHECK (btrim(code) <> ''),
   name text NOT NULL CHECK (btrim(name) <> ''),
   description text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -290,10 +286,6 @@ ALTER TABLE users.pix
   ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
 
-CREATE UNIQUE INDEX units_active_code_uidx ON users.units (lower(code)) WHERE status = 'active';
-CREATE UNIQUE INDEX sectors_active_code_uidx ON users.sectors (lower(code)) WHERE status = 'active';
-CREATE UNIQUE INDEX contract_types_active_code_uidx ON users.contract_types (lower(code)) WHERE status = 'active';
-CREATE UNIQUE INDEX job_positions_active_code_uidx ON users.job_positions (lower(code)) WHERE status = 'active';
 CREATE UNIQUE INDEX roles_code_uidx ON users.roles (lower(code));
 CREATE UNIQUE INDEX permissions_code_uidx ON users.permissions (lower(code));
 CREATE UNIQUE INDEX users_active_corporate_email_uidx ON users.users (lower(corporate_email)) WHERE status = 'active' AND corporate_email IS NOT NULL;

@@ -5,7 +5,7 @@ import {createServer,type Server} from 'node:http';
 import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join,resolve,dirname,basename} from 'node:path';
-import {resetUsers,denyUsers,serveUsers,userCalls,userRows,uid,userFields,delayUserReads,completedUserReads,delayUserOperation,integrationRows,catalogRows,seedCatalogs,roleAssignments,permissionRows,role} from './users-fixture';
+import {resetUsers,denyUsers,serveUsers,userCalls,userRows,uid,userFields,delayUserReads,completedUserReads,delayUserOperation,integrationRows,catalogRows,seedCatalogs,roleAssignments,permissionRows,role,allowSettingsManagement} from './users-fixture';
 
 test.describe.configure({timeout:60000});
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
@@ -498,28 +498,27 @@ test('catalog tabs follow the agreed order and reuse fixed forms with local CRUD
  for(const [label,catalog,add,singular]of tabs){
   await page.getByRole('link',{name:label,exact:true}).click();
   const table=page.getByRole('table',{name:label,exact:true});await expect(table).toHaveAttribute('aria-busy','false');
-  await expect(table.locator('th')).toHaveText(['Nome',catalog==='roles'?'Descrição':'Código','Status','Atualizado em','Ações']);
+  await expect(table.locator('th')).toHaveText(['Nome','Descrição','Status','Atualizado em','Ações']);
   const original=await page.locator('.data-row').first().getAttribute('data-row-key');await page.locator('.data-row').first().evaluate(element=>element.setAttribute('data-preserved','yes'));
   const lists=()=>userCalls.filter(call=>call.operation==='list_catalog'&&call.args.p_catalog===catalog).length;const count=lists();
   await page.getByRole('button',{name:add,exact:true}).click();
   const modal=page.getByRole('dialog',{name:singular,exact:true}),before=await modal.boundingBox();
   await modal.getByRole('textbox',{name:'Nome',exact:true}).fill('Novo cadastro '+catalog);
-  if(catalog==='roles')await expect(modal.getByRole('textbox',{name:'Código',exact:true})).toHaveCount(0);
-  else await modal.getByRole('textbox',{name:'Código',exact:true}).fill('new-'+catalog);
-  await modal.getByRole('textbox',{name:catalog==='roles'?'Descrição':'Descrição (opcional)',exact:true}).fill('Descricao do cadastro');
+  await expect(modal.getByRole('textbox',{name:'Código',exact:true})).toHaveCount(0);
+  await modal.getByRole('textbox',{name:'Descrição',exact:true}).fill('Descricao do cadastro');
   expect(await modal.boundingBox()).toEqual(before);
   await modal.getByRole('button',{name:'Salvar',exact:true}).click();await expect(modal).not.toBeVisible();
   await expect(page.locator(`[data-row-key="${original}"]`)).toHaveAttribute('data-preserved','yes');expect(lists()).toBe(count);
   const row=page.locator('.data-row').filter({hasText:'Novo cadastro '+catalog});await expect(row).toBeVisible();
   await row.getByRole('button',{name:'Editar Novo cadastro '+catalog,exact:true}).click();
-  await expect(modal.getByRole('textbox',{name:catalog==='roles'?'Descrição':'Descrição (opcional)',exact:true})).toHaveValue('Descricao do cadastro');
+  await expect(modal.getByRole('textbox',{name:'Descrição',exact:true})).toHaveValue('Descricao do cadastro');
   await modal.getByRole('textbox',{name:'Nome',exact:true}).fill('Editado '+catalog);await modal.getByRole('button',{name:'Salvar',exact:true}).click();await expect(modal).not.toBeVisible();
   const edited=page.locator('.data-row').filter({hasText:'Editado '+catalog});await edited.getByRole('button',{name:'Inativar Editado '+catalog,exact:true}).click();await expect(edited.getByText('Inativo',{exact:true})).toBeVisible();
   await edited.getByRole('button',{name:'Ativar Editado '+catalog,exact:true}).click();await expect(edited.getByText('Ativo',{exact:true})).toBeVisible();
   await edited.getByRole('button',{name:'Excluir Editado '+catalog,exact:true}).click();await page.getByRole('button',{name:'Excluir definitivamente',exact:true}).click();await expect(edited).toHaveCount(0);expect(lists()).toBe(count);
  }
  await page.getByRole('button',{name:'Editar Administrador',exact:true}).click();
- const modal=page.getByRole('dialog',{name:'Papel',exact:true});await expect(modal.getByRole('textbox',{name:'Código',exact:true})).toHaveCount(0);await expect(modal.getByText('Todas as permissões',{exact:true})).toBeVisible();
+ const modal=page.getByRole('dialog',{name:'Papel',exact:true});await expect(modal.getByRole('textbox',{name:'Código',exact:true})).toHaveCount(0);await expect(modal.getByRole('combobox',{name:'Adicionar permissão',exact:true})).toBeDisabled();await expect(modal.locator('.role-permission')).toHaveCount(20);
  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(page.getByRole('button',{name:'Inativar Administrador',exact:true})).toBeDisabled();
 });
 
@@ -563,4 +562,27 @@ test('catalog tabs deny nonadministrators and keep the route navigation usable o
   await page.getByRole('link',{name:label,exact:true}).click();await expect(page.getByText('Seu papel não permite administrar estes cadastros.',{exact:true})).toBeVisible();await expect(page.locator('.data-table')).toHaveCount(0);
  }
  expect(userCalls.some(call=>call.operation==='list_catalog')).toBe(false);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+
+test('settings.manage grants actual page access without admin deletion or admin edits',async()=>{
+ await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});allowSettingsManagement();await openUsers();
+ await expect(page.locator('.data-row')).toHaveCount(3);await expect(page.getByRole('button',{name:/^Excluir /})).toHaveCount(0);
+ await page.getByRole('link',{name:'Cargos',exact:true}).click();await expect(page.getByRole('table',{name:'Cargos'})).toBeVisible();
+ await page.getByRole('button',{name:'Novo cargo',exact:true}).click();const cargo=page.getByRole('dialog',{name:'Cargo',exact:true});await expect(cargo.getByRole('textbox')).toHaveCount(2);await cargo.getByRole('textbox',{name:'Nome',exact:true}).fill('Cargo gerenciado');await cargo.getByRole('button',{name:'Salvar',exact:true}).click();await expect(cargo).not.toBeVisible();
+ await expect(page.getByText('Cargo gerenciado',{exact:true})).toBeVisible();await expect(page.getByRole('button',{name:/^Excluir /})).toHaveCount(0);
+ await page.getByRole('link',{name:'Papéis',exact:true}).click();await expect(page.getByRole('button',{name:'Editar Administrador',exact:true})).toBeDisabled();
+ await page.getByRole('link',{name:'Integrações',exact:true}).click();await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toBeVisible();
+});
+
+test('admin editing shares the creation layout and lists every effective permission',async()=>{
+ await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});await openUsers();await page.getByRole('link',{name:'Papéis',exact:true}).click();
+ await page.getByRole('button',{name:'Novo papel',exact:true}).click();const modal=page.getByRole('dialog',{name:'Papel',exact:true});
+ const rect=await modal.boundingBox();const fields=await modal.locator('.form-input,.searchable-select').evaluateAll(elements=>elements.map(element=>{const r=element.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}));
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await page.getByRole('button',{name:'Editar Administrador',exact:true}).click();
+ expect(await modal.boundingBox()).toEqual(rect);expect(await modal.locator('.form-input,.searchable-select').evaluateAll(elements=>elements.map(element=>{const r=element.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}))).toEqual(fields);
+ await expect(modal.getByText('Gerenciar configurações',{exact:true})).toBeVisible();await expect(modal.locator('.role-permission')).toHaveCount(20);
+ await modal.locator('.role-permissions-list').evaluate(element=>element.scrollTop=element.scrollHeight);await expect(modal.locator('.role-permission')).toHaveCount(40);
+ await expect(modal.locator('.role-permission button:enabled')).toHaveCount(0);
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
 });

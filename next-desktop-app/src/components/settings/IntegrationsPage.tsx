@@ -1,6 +1,6 @@
 import {integrationsTableColumns} from './table-layouts';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import type { UserProfile } from '../../../shared/profile';
+import {canManageSettings,type UserProfile} from '../../../shared/profile';
 import type { IntegrationFailure, SecretFilters, SecretSummary } from '../../../shared/integrations';
 import { Button, IconButton, FormInput } from '../../design-system/primitives';
 import { useExperience } from '../../feedback/ExperienceProvider';
@@ -19,6 +19,7 @@ const errors: Record<IntegrationFailure,string> = {
   not_found:'Essa secret não foi encontrada. Atualize a lista.',unavailable:'Não foi possível acessar as integrações. Tente novamente.',failed:'Não foi possível concluir a operação.',
 };
 export default function IntegrationsPage({profile}:{profile:UserProfile}) {
+ const allowed=canManageSettings(profile);
   const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
   const [busy,setBusy]=useState(false), [error,setError]=useState(''), [notice,setNotice]=useState('');
   const [editor,setEditor]=useState<SecretEditor|null>(null);
@@ -36,7 +37,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     if(!result?.ok) throw new Error(errors[result?.code ?? 'unavailable']);
     return result.data;
   },[filters]);
-  const data=useInfiniteData(loader,profile.isAdmin,row=>
+  const data=useInfiniteData(loader,allowed,row=>
     (filters.integration===undefined||(row.integration?.id??null)===filters.integration.value)&&(filters.name===undefined||row.name===filters.name.value)&&(filters.status===undefined||row.status===filters.status.value));
   const loadIntegrations=useCallback(async(search:string,offset:number)=>{
     const result=await window.next?.integrations.options({field:'integration',search,offset});
@@ -58,7 +59,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     {key:'name',label:'Nome',selected:filters.name,loadOptions:loadNames},
     {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses},
   ];
-  useEffect(()=>{if(!profile.isAdmin) {setEditor(null);setDeleting(null);setError('');setNotice('');}},[profile.isAdmin]);
+  useEffect(()=>{if(!allowed) {setEditor(null);setDeleting(null);setError('');setNotice('');}},[allowed]);
   const editing=editor?.mode==='edit';
   function fail(code:IntegrationFailure) {setError(errors[code]);play('error');}
   async function save(event:FormEvent) {
@@ -105,12 +106,12 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
   actions:row=><TableRowActions>
       <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({mode:'edit',id:row.id,name:row.name,value:'',integrationName:row.integration?.name});setError('');setNotice('');}} />
       <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void changeStatus(row)} />
-      <IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(row)} />
+      {profile.isAdmin&&<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(row)} />}
     </TableRowActions>
  };
  const columns=integrationsTableColumns.map(column=>({...column,render:renderers[column.key]}));
   return <>
-    {!profile.isAdmin?<p className="settings-access" role="status">Seu papel não permite administrar integrações.</p>:<>
+    {!allowed?<p className="settings-access" role="status">Seu papel não permite administrar integrações.</p>:<>
       {error && !editor && <p className="settings-error settings-feedback" role="alert">{error}</p>}
       {notice && <p className="settings-notice settings-feedback" role="status">{notice}</p>}
       <Modal open={!!editor} size={editing?'short':'default'} className={editing?'':'secret-batch-modal'} title="Secrets" busy={busy} onClose={()=>setEditor(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>

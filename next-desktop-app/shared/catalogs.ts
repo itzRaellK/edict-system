@@ -2,9 +2,9 @@ import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 export const catalogKeys=['sectors','units','job_positions','contract_types','roles'] as const;
 export type CatalogKey=typeof catalogKeys[number];
 export type CatalogStatus='active'|'inactive';
-export interface CatalogFields {name:string;code:string;description:string|null}
-export interface CatalogRow extends CatalogFields {id:string;status:CatalogStatus;updated_at:string}
-export type CatalogFilters=Partial<Record<'name'|'code'|'status',string|null>>;
+export interface CatalogFields {name:string;description:string|null}
+export interface CatalogRow extends CatalogFields {code:string|null;id:string;status:CatalogStatus;updated_at:string}
+export type CatalogFilters=Partial<Record<'name'|'status',string|null>>;
 export interface PermissionChanges {add:string[];remove:string[]}
 export type CatalogFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'protected_admin_role'|'unavailable'|'failed';
 export type CatalogResult<T>={ok:true;data:T}|{ok:false;code:CatalogFailure};
@@ -13,9 +13,9 @@ export interface CatalogOptions {options:{value:string;label:string}[];nextOffse
 export type CatalogOperation='list'|'options'|'permissions'|'save'|'setStatus'|'remove';
 export interface CatalogBridge {
  list(input:{catalog:CatalogKey;after?:string|null;filters?:CatalogFilters}):Promise<CatalogResult<CatalogPage>>;
- options(input:{catalog:CatalogKey;field:'name'|'code'|'status';search?:string;offset?:number}):Promise<CatalogResult<CatalogOptions>>;
+ options(input:{catalog:CatalogKey;field:'name'|'status';search?:string;offset?:number}):Promise<CatalogResult<CatalogOptions>>;
  permissions(input:{roleId:string|null;mode:'available'|'assigned';search?:string;offset?:number}):Promise<CatalogResult<CatalogOptions>>;
- save(input:{catalog:CatalogKey;id:string|null;fields:Omit<CatalogFields,'code'>&{code?:string};permissions?:PermissionChanges}):Promise<CatalogResult<CatalogRow>>;
+ save(input:{catalog:CatalogKey;id:string|null;fields:CatalogFields;permissions?:PermissionChanges}):Promise<CatalogResult<CatalogRow>>;
  setStatus(input:{catalog:CatalogKey;id:string;status:CatalogStatus}):Promise<CatalogResult<CatalogRow>>;
  remove(input:{catalog:CatalogKey;id:string}):Promise<CatalogResult<null>>;
 }
@@ -23,7 +23,7 @@ const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&
 const text=(v:unknown,max:number):v is string=>typeof v==='string'&&v.length<=max;
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const statuses=['active','inactive'];
-const filterFields=['name','code','status'];
+const filterFields=['name','status'];
 const offset=(v:unknown)=>v===undefined||Number.isSafeInteger(v)&&(v as number)>=0&&(v as number)<=2147483627;
 export function catalogRequest(operation:CatalogOperation,input:unknown){
  if(!object(input))return null;
@@ -46,14 +46,14 @@ export function catalogRequest(operation:CatalogOperation,input:unknown){
  if(operation==='save'){
   if(input.id!==null&&!uuid(input.id)||!object(input.fields))return null;
   const fields=input.fields;
-  const allowed=p_catalog==='roles'?['name','description']:['name','code','description'];
-  if(Object.keys(fields).length!==allowed.length||Object.keys(fields).some(key=>!allowed.includes(key))||!text(fields.name,120)||!fields.name.trim()||p_catalog!=='roles'&&(!text(fields.code,120)||!fields.code.trim())||fields.description!==null&&!text(fields.description,4096))return null;
+  const allowed=['name','description'];
+  if(Object.keys(fields).length!==allowed.length||Object.keys(fields).some(key=>!allowed.includes(key))||!text(fields.name,120)||!fields.name.trim()||fields.description!==null&&!text(fields.description,4096))return null;
   const permissions=input.permissions??{};
   if(!object(permissions)||Object.keys(permissions).some(key=>!['add','remove'].includes(key))||p_catalog!=='roles'&&Object.keys(permissions).length)return null;
   for(const value of Object.values(permissions))if(!Array.isArray(value)||value.length>1000||!value.every(uuid)||new Set(value.map(id=>id.toLowerCase())).size!==value.length)return null;
   const additions=permissions.add,removals=permissions.remove;
   if(Array.isArray(additions)&&Array.isArray(removals)&&additions.some(id=>removals.map((id:string)=>id.toLowerCase()).includes(id.toLowerCase())))return null;
-  return {rpc:'save_catalog',args:{p_catalog,p_id:input.id,p_data:{name:fields.name.trim(),...(p_catalog==='roles'?{}:{code:(fields.code as string).trim()}),description:fields.description?.trim()||null},p_permissions:permissions}};
+  return {rpc:'save_catalog',args:{p_catalog,p_id:input.id,p_data:{name:fields.name.trim(),description:fields.description?.trim()||null},p_permissions:permissions}};
  }
  if(!uuid(input.id))return null;
  if(operation==='remove')return {rpc:'delete_catalog',args:{p_catalog,p_id:input.id}};
@@ -61,8 +61,8 @@ export function catalogRequest(operation:CatalogOperation,input:unknown){
  return null;
 }
 export function catalogRow(value:unknown):CatalogRow|null{
- if(!object(value)||!uuid(value.id)||!text(value.name,120)||!value.name.trim()||!text(value.code,120)||!value.code.trim()||value.description!==null&&!text(value.description,4096)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at)))return null;
- return {id:value.id,name:value.name,code:value.code,description:value.description as string|null,status:value.status as CatalogStatus,updated_at:value.updated_at};
+ if(!object(value)||!uuid(value.id)||!text(value.name,120)||!value.name.trim()||value.code!==null&&(!text(value.code,120)||!value.code.trim())||value.description!==null&&!text(value.description,4096)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at)))return null;
+ return {id:value.id,name:value.name,code:value.code as string|null,description:value.description as string|null,status:value.status as CatalogStatus,updated_at:value.updated_at};
 }
 export function catalogPage(operation:'list'|'options'|'permissions',value:unknown,input:unknown):CatalogPage|CatalogOptions|null{
  if(!Array.isArray(value)||value.length>(operation==='list'?TABLE_BATCH_SIZE:FILTER_BATCH_SIZE))return null;

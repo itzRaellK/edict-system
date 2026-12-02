@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Account, SignInResult } from '../shared/auth.js';
 import { LoginMemory } from './login-memory.cjs';
-import { isUserProfile } from '../shared/profile.js';
+import { isUserProfile,canManageSettings } from '../shared/profile.js';
 import { integrationRequest, integrationPage, secretSummary, secretBatchSummary, type IntegrationAction, type IntegrationResult, type SecretSummary, type SecretPage, type FilterOptionsPage, type SecretBatchSummary } from '../shared/integrations.js';
 
 interface PublicConfiguration { supabaseUrl: string; supabasePublishableKey: string }
@@ -124,7 +124,8 @@ export class DesktopAuth {
     const version = this.sessionVersion, client = this.client;
     try {
       const account = await this.refreshAccount();
-      if (!account?.profile.isAdmin || !client || client !== this.client || version !== this.sessionVersion) return { ok: false, code: 'denied' };
+      if ((!account||!canManageSettings(account.profile)) || !client || client !== this.client || version !== this.sessionVersion) return { ok: false, code: 'denied' };
+      if(action==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
       const { data, error } = await client.schema('integrations').rpc(request.rpc, request.args);
       if (version !== this.sessionVersion || client !== this.client || this.account?.id !== account.id) return { ok: false, code: 'denied' };
       if (error) return { ok: false, code: error.code === '42501' ? 'denied' : ['22023','23505'].includes(error.code) ? 'validation' : error.code === 'P0002' ? 'not_found' : 'unavailable' };
@@ -146,7 +147,8 @@ export class DesktopAuth {
     try {
       // Every users RPC validates the current identity and admin role in PostgreSQL.
       const account=this.account;
-      if(!account?.profile.isAdmin||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      if((!account||!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
       const {data,error}=await client.schema('users').rpc(request.rpc,request.args);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error) {
@@ -173,8 +175,9 @@ export class DesktopAuth {
   async manageCatalogs(operation:CatalogOperation,input:unknown):Promise<CatalogResult<CatalogRow|CatalogPage|CatalogOptions|null>> {
     const request=catalogRequest(operation,input);if(!request)return {ok:false,code:'validation'};
     const client=this.client,account=this.account,version=this.sessionVersion;
-    if(!client||!account?.profile.isAdmin)return {ok:false,code:'denied'};
+    if(!client||(!account||!canManageSettings(account.profile)))return {ok:false,code:'denied'};
     try {
+      if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
       const {data,error}=await client.schema('users').rpc(request.rpc,request.args);
       if(client!==this.client||version!==this.sessionVersion||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){
@@ -196,7 +199,7 @@ export class DesktopAuth {
     const client=this.client,version=this.sessionVersion;
     try {
       const account=await this.refreshAccount();
-      if(!account?.profile.isAdmin||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      if((!account||!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
       const result=await lookupPostalAddress(client,(input as {postalCode:string}).postalCode);
       if(client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
       return result;

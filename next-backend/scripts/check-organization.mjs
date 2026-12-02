@@ -20,7 +20,7 @@ try{
  step='actor';
  const actor=(await client.query("SELECT u.id,u.auth_user_id,u.unit_id,u.sector_id,u.role_id FROM users.users u JOIN users.roles r ON r.id=u.role_id WHERE u.status='active' AND r.status='active' AND r.code='admin' AND u.auth_user_id IS NOT NULL LIMIT 1")).rows[0];assert.ok(actor);
  await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[actor.auth_user_id]);
- const suffix=randomUUID(),create=async(table)=> (await client.query(`INSERT INTO users.${table}(code,name) VALUES($1,$2) RETURNING id`,['diagnostic-'+suffix,'Diagnostic '+table])).rows[0].id;
+ const create=async(table)=> (await client.query(`INSERT INTO users.${table}(name) VALUES($1) RETURNING id`,['Diagnostic '+table])).rows[0].id;
  const otherUnit=await create('units'),otherSector=await create('sectors');
  const person=async(name,unit,sector,leader,manager,status='active')=>(await client.query('INSERT INTO users.users(name,unit_id,sector_id,role_id,is_sector_leader,is_unit_manager,status) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',[name,unit,sector,actor.role_id,leader,manager,status])).rows[0].id;
  const leader1=await person('Diagnostic leader A',actor.unit_id,actor.sector_id,true,false);
@@ -55,9 +55,9 @@ try{
  const result={text:'Diagnostic reply',model:'fixture',inputTokens:2,outputTokens:1,usage:[{model:'fixture',inputTokens:2,outputTokens:1}],reply:{version:1,conversationId,requestId,kind:'reply',text:'Diagnostic reply',sources:[],handoff:null}};
  step='atomic rollback';await denied('SELECT nav.finish_run($1,$2,$3,$4,$5)',[...args,{...result,usage:{invalid:true}}],'22023');
  equal((await client.query('SELECT nav.get_run_result($1,$2,$3,$4) AS data',args)).rows[0].data.result,null);
- step='revocation';await client.query('SET LOCAL ROLE postgres');await client.query('SAVEPOINT revocation');
- await client.query("UPDATE users.roles SET status='inactive' WHERE id=$1",[actor.role_id]);await client.query('SET LOCAL ROLE next_backend');
- await denied('SELECT nav.finish_run($1,$2,$3,$4,$5)',[...args,result],'42501');
+ step='protected admin and identity refusal';await client.query('SET LOCAL ROLE postgres');await client.query('SAVEPOINT revocation');
+ await denied("UPDATE users.roles SET status='inactive' WHERE id=$1",[actor.role_id],'P0001');await client.query('SET LOCAL ROLE next_backend');
+ await denied('SELECT nav.finish_run($1,$2,$3,$4,$5)',[randomUUID(),...args.slice(1),result],'42501');
  await client.query('SELECT nav.fail_run($1,$2,$3,$4)',args);
  equal((await client.query('SELECT active_request_id FROM nav.conversations WHERE id=$1',[conversationId])).rows[0].active_request_id,null);
  await client.query('ROLLBACK TO revocation');await client.query('RELEASE revocation');await client.query('SET LOCAL ROLE next_backend');

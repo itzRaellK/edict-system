@@ -10,13 +10,14 @@ test('catalog RPC contract whitelists tables, fields and permission deltas',()=>
  assert.deepEqual(catalogRequest('list',{catalog:'units',filters:{name:null}}).args.p_filters,{name:null});
  assert.equal(catalogRequest('list',{catalog:'units',filters:{salary:'all'}}),null);
  assert.equal(catalogRequest('options',{catalog:'units',field:'description'}),null);
- assert.equal(catalogRequest('options',{catalog:'units',field:'code',offset:-1}),null);
+ assert.equal(catalogRequest('options',{catalog:'units',field:'name',offset:-1}),null);
  const payload={catalog:'roles',id:null,fields:{name:' Papel ',description:null},permissions:{add:[id(1)],remove:[id(2)]}};
  assert.equal(catalogRequest('save',payload).args.p_data.name,'Papel');
  assert.equal('code' in catalogRequest('save',payload).args.p_data,false);
  assert.equal(catalogRequest('save',{...payload,fields:{...payload.fields,code:'forged'}}),null);
  assert.equal(catalogRequest('save',{...payload,permissions:{add:[id(1)],remove:[id(1)]}}),null);
  assert.equal(catalogRequest('save',{...payload,catalog:'units'}),null);
+ assert.equal(catalogRequest('save',{...payload,catalog:'units',permissions:{}}).args.p_data.name,'Papel');
  assert.equal(catalogRequest('save',{...payload,fields:{...payload.fields,status:'inactive'}}),null);
  assert.equal(catalogRequest('save',{...payload,permissions:{add:['bad'],remove:[]}}),null);
  assert.equal(catalogRequest('permissions',{roleId:null,mode:'available',offset:20}).args.p_offset,20);
@@ -40,4 +41,11 @@ test('catalog bridge rejects late replies and revalidates refused access',async(
  refused=true;assert.equal((await auth.manageCatalogs('list',{catalog:'roles'})).code,'denied');assert.equal(refreshes,1);
  client.schema=()=>({rpc:()=>new Promise(resolve=>{release=resolve;})});
  const pending=auth.manageCatalogs('list',{catalog:'roles'});auth.sessionVersion++;release({data:[row(1)],error:null});assert.equal((await pending).code,'denied');
+});
+
+test('settings.manage permits management without conferring admin status',()=>{
+ const {canManageSettings}=require('../../dist-electron/shared/profile.js');
+ assert.equal(canManageSettings({isAdmin:false,permissions:['settings.manage']}),true);
+ assert.equal(canManageSettings({isAdmin:false,permissions:[]}),false);
+ assert.equal(canManageSettings({isAdmin:true,permissions:[]}),true);
 });

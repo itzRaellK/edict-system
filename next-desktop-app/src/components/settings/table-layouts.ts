@@ -20,16 +20,10 @@ export const integrationsTableColumns=[
 
 export const catalogTableColumns=[
  {key:'name',title:'Nome',grow:1.5},
- {key:'code',title:'Código',grow:1.5},
- {key:'status',title:'Status',kind:'status',className:'data-status-column'},
- {key:'updated_at',title:'Atualizado em',kind:'date',className:'data-date-column'},
- {key:'actions',title:'Ações',kind:'actions',className:'data-actions-column'},
-] as const satisfies readonly TableColumnLayout[];
-
-export const rolesTableColumns=[
- {key:'name',title:'Nome',grow:1.5},
  {key:'description',title:'Descrição',grow:1.5},
  {key:'status',title:'Status',kind:'status',className:'data-status-column'},
  {key:'updated_at',title:'Atualizado em',kind:'date',className:'data-date-column'},
  {key:'actions',title:'Ações',kind:'actions',className:'data-actions-column'},
 ] as const satisfies readonly TableColumnLayout[];
+
+export const rolesTableColumns=catalogTableColumns;

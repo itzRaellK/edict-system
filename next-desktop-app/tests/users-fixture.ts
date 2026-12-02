@@ -10,14 +10,17 @@ export const profile={id:uid(999),name:'Administração',unit,sector,role:{id:ui
 export const catalogRows={} as Record<CatalogKey,CatalogRow[]>;
 export const roleAssignments=new Map<string,Set<string>>();
 export const permissionRows=Array.from({length:45},(_,index)=>({id:uid(2000+index),name:'Permissão '+String(index+1).padStart(3,'0'),code:'fixture.permission.'+(index+1)}));
-export function seedCatalogs(catalog:CatalogKey,count:number){catalogRows[catalog]=Array.from({length:count},(_,index)=>({id:uid(3000+index),name:'Registro '+String(index+1).padStart(3,'0'),code:'record-'+String(index+1).padStart(3,'0'),description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'}));}
+permissionRows[0]={id:permissionRows[0].id,name:'Gerenciar configurações',code:'settings.manage'};
+export function seedCatalogs(catalog:CatalogKey,count:number){catalogRows[catalog]=Array.from({length:count},(_,index)=>({id:uid(3000+index),name:'Registro '+String(index+1).padStart(3,'0'),code:null,description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'}));}
 function resetCatalogs(){
- for(const [index,key]of catalogKeys.entries())catalogRows[key]=[{id:uid(1500+index),name:'Cadastro '+key,code:'fixture-'+key,description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'}];
+ for(const [index,key]of catalogKeys.entries())catalogRows[key]=[{id:uid(1500+index),name:'Cadastro '+key,code:key==='roles'?'fixture-'+key:null,description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'}];
  catalogRows.roles=[{...catalogRows.roles[0],id:role.id,name:role.name,code:role.code},{...catalogRows.roles[0],id:profile.role.id,name:profile.role.name,code:'admin'}];
  roleAssignments.clear();roleAssignments.set(role.id,new Set(permissionRows.slice(0,25).map(row=>row.id)));
 }
 
 export let allowed=true;
+let settingsAccess=false;
+export function allowSettingsManagement(){allowed=false;settingsAccess=true;}
 export let completedUserReads=0;
 const operationDelays=new Map<string,number>();
 export function delayUserOperation(operation:string,ms:number){operationDelays.set(operation,ms);}
@@ -28,7 +31,7 @@ export let userRows:ManagedUser[]=[];
 export const userFields=new Map<string,UserFields&{personal_email?:string;phone?:string;birth_date?:string;address?:string;clothing_size?:string}>();
 export let userCalls:{operation:string;args:Record<string,unknown>}[]=[];
 export function resetUsers(count=3){
- resetCatalogs();allowed=true;userCalls=[];integrationRows.length=0;operationDelays.clear();userReadDelay=0;completedUserReads=0;
+ resetCatalogs();settingsAccess=false;allowed=true;userCalls=[];integrationRows.length=0;operationDelays.clear();userReadDelay=0;completedUserReads=0;
  userRows=Array.from({length:count},(_,n)=>({
   id:uid(n+1),name:'Colaborador '+String(n+1).padStart(3,'0'),corporate_email:'pessoa'+(n+1)+'@example.com',
   status:'active',updated_at:'2026-12-02T12:00:00Z',has_access:false,unit,sector,role,contract_type:null,job_position:null,
@@ -47,7 +50,7 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
  if(request.url?.startsWith('/v1/nav/conversations')){response.end(JSON.stringify({items:[],nextCursor:null}));return;}
  const operation=request.url?.split('/').at(-1);
  if(operation==='get_my_profile'){
-  response.end(JSON.stringify(allowed?profile:{...profile,isAdmin:false,role}));return;
+  response.end(JSON.stringify(allowed?profile:{...profile,isAdmin:false,role,permissions:settingsAccess?['settings.manage']:[]}));return;
  }
  if(!request.url?.startsWith('/rest/v1/rpc/')){response.writeHead(404).end('{}');return;}
  let body='';for await(const chunk of request)body+=chunk;
@@ -55,26 +58,26 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
  userCalls.push({operation:operation!,args});
  const delay=operationDelays.get(operation!);if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
  const fail=(message:string,code='P0002')=>response.writeHead(code==='42501'?403:400).end(JSON.stringify({message,code}));
- if(!allowed){fail('permission_denied','42501');return;}
+ if(!allowed&&!settingsAccess){fail('permission_denied','42501');return;}
 
  if(operation==='list_catalog'){
   const filters=args.p_filters??{};
   response.end(JSON.stringify(catalogRows[args.p_catalog as CatalogKey].filter(row=>(!args.p_after||row.id>args.p_after)&&Object.entries(filters).every(([key,value])=>row[key as 'name'|'code'|'status']===value)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,100)));return;
  }
  if(operation==='catalog_options'){
-  const field=args.p_field as 'name'|'code'|'status',search=String(args.p_search??'').toLowerCase();
+  const field=args.p_field as 'name'|'status',search=String(args.p_search??'').toLowerCase();
   const options=[...new Set(catalogRows[args.p_catalog as CatalogKey].map(row=>row[field]))].sort().map(value=>({value,label:field==='status'?(value==='active'?'Ativo':'Inativo'):value}));
   response.end(JSON.stringify(options.filter(option=>option.label.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+20)));return;
  }
  if(operation==='role_permission_options'){
   const assigned=roleAssignments.get(args.p_role_id)??new Set(),search=String(args.p_search??'').toLowerCase();
-  response.end(JSON.stringify(permissionRows.filter(row=>(args.p_mode==='available'||assigned.has(row.id))&&(row.name.toLowerCase().includes(search)||row.code.includes(search))).slice(args.p_offset,args.p_offset+20).map(row=>({value:row.id,label:row.name}))));return;
+  response.end(JSON.stringify(permissionRows.filter(row=>(args.p_mode==='available'||args.p_role_id===profile.role.id||assigned.has(row.id))&&(row.name.toLowerCase().includes(search)||row.code.includes(search))).slice(args.p_offset,args.p_offset+20).map(row=>({value:row.id,label:row.name}))));return;
  }
  if(operation==='save_catalog'){
   const catalog=args.p_catalog as CatalogKey,existing=catalogRows[catalog].find(row=>row.id===args.p_id);
   if(existing?.code==='admin'&&args.p_data.code!==undefined&&args.p_data.code!=='admin'){fail('protected_admin_role','P0001');return;}
   if(args.p_data.code&&catalogRows[catalog].some(row=>row.id!==args.p_id&&row.code.toLowerCase()===args.p_data.code.toLowerCase()&&(catalog==='roles'||row.status==='active'))){fail('conflict','23505');return;}
-  const row:CatalogRow={...args.p_data,code:args.p_data.code??existing?.code??randomUUID(),id:args.p_id??randomUUID(),status:existing?.status??'active',updated_at:new Date().toISOString()};
+  const row:CatalogRow={...args.p_data,code:catalog==='roles'?(existing?.code??randomUUID()):null,id:args.p_id??randomUUID(),status:existing?.status??'active',updated_at:new Date().toISOString()};
   catalogRows[catalog]=existing?catalogRows[catalog].map(item=>item.id===row.id?row:item):[row,...catalogRows[catalog]];
   if(catalog==='roles'){
    const assigned=roleAssignments.get(row.id)??new Set<string>();for(const id of args.p_permissions?.add??[])assigned.add(id);for(const id of args.p_permissions?.remove??[])assigned.delete(id);roleAssignments.set(row.id,assigned);
@@ -82,6 +85,7 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
   response.end(JSON.stringify(row));return;
  }
  if(operation==='set_catalog_status'||operation==='delete_catalog'){
+  if(operation==='delete_catalog'&&!allowed){fail('permission_denied','42501');return;}
   const catalog=args.p_catalog as CatalogKey,row=catalogRows[catalog].find(row=>row.id===args.p_id);if(!row){fail('not_found');return;}
   if(catalog==='roles'&&row.code==='admin'){fail('protected_admin_role','P0001');return;}
   if(operation==='delete_catalog'){catalogRows[catalog]=catalogRows[catalog].filter(item=>item.id!==row.id);response.end('null');}

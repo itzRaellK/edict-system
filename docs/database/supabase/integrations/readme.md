@@ -95,3 +95,6 @@ Pre-requisito de instalacao nova: provisionar next_backend antes das categorias 
 ## Revisao de seletores - 02/12/2026
 
 O padrao atual substitui lotes anteriores de 50 por 20 opcoes por chamada, no componente e nas RPCs de usuarios/integracoes. Seis linhas completas ficam visiveis em popover nativo com scroll interno e paginacao infinita de 20. Vazio permanece a primeira opcao. Input interno de combobox nao herda borda/foco do formulario, evitando contorno duplicado; o foco envolve o controle inteiro. Configuracoes abre Usuarios como primeira aba; Integracoes permanece acessivel na sua rota.
+
+
+Revisao de 02/12/2026: settings.manage autoriza leitura de metadados, cadastro, atualizacao e inativacao/reativacao. Excluir fisicamente permanece exclusivo de admin, inclusive pelo guard_secret_delete. Mutacoes revalidam autorizacao depois do lock users.management. A ponte aplica o mesmo controle com sessao atual; nao ha leitura de valores do Vault pela interface nem grants adicionais para clientes ou next_backend.

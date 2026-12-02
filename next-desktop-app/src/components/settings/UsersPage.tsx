@@ -1,6 +1,6 @@
 import {usersTableColumns} from './table-layouts';
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
-import type {UserProfile} from '../../../shared/profile';
+import {canManageSettings,type UserProfile} from '../../../shared/profile';
 import {emptyUserFields,type ManagedUser,type UserFailure,type UserFilters,type UserOptionField} from '../../../shared/users';
 import {Button,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
@@ -34,6 +34,7 @@ function useOptions(field:UserOptionField){
  },[field]);
 }
 export default function UsersPage({profile}:{profile:UserProfile}){
+ const allowed=canManageSettings(profile);
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
  const [editorLoading,setEditorLoading]=useState<ManagedUser|null>(null);
  const editorRequest=useRef(0);
@@ -46,7 +47,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  },[filters]);
- const data=useInfiniteData(loader,profile.isAdmin,row=>matches(row,filters));
+ const data=useInfiniteData(loader,allowed,row=>matches(row,filters));
  const loadNames=useOptions('name'),loadUnits=useOptions('unit'),loadSectors=useOptions('sector'),loadRoles=useOptions('role'),loadStatuses=useOptions('status');
  const definitions:FilterDefinition[]=[
   {key:'name',label:'Nome',selected:filters.name,loadOptions:loadNames},
@@ -55,7 +56,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   {key:'role',label:'Papel',selected:filters.role,loadOptions:loadRoles},
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses},
  ];
- useEffect(()=>{if(!profile.isAdmin){editorRequest.current++;setEditorLoading(null);setEditor(null);setDeleting(null);setError('');setNotice('');}},[profile.isAdmin]);
+ useEffect(()=>{if(!allowed){editorRequest.current++;setEditorLoading(null);setEditor(null);setDeleting(null);setError('');setNotice('');}},[allowed]);
  function fail(code:UserFailure){setError(messages[code]);play('error');}
  function closeEditor(){editorRequest.current++;setEditor(null);setEditorLoading(null);setError('');}
  async function edit(row:ManagedUser){
@@ -104,14 +105,14 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  const renderers:Record<typeof usersTableColumns[number]['key'],TableColumn<ManagedUser>['render']>={
   name:row=>row.name,email:row=>row.corporate_email??'\u2014',sector:row=>row.sector?.name??'\u2014',unit:row=>row.unit?.name??'\u2014',role:row=>row.role?.name??'\u2014',status:row=><StatusChip status={row.status}/>,
   actions:row=><TableRowActions>
-   <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
-   <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
-   <IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>
+   <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading||row.role?.code==='admin'&&!profile.isAdmin} onClick={()=>void edit(row)}/>
+   <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading||row.role?.code==='admin'&&!profile.isAdmin} onClick={()=>void setStatus(row)}/>
+   {profile.isAdmin&&<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
   </TableRowActions>
  };
  const columns=usersTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  {!profile.isAdmin?<p className="settings-access" role="status">{messages.denied}</p>:<>
+  {!allowed?<p className="settings-access" role="status">{messages.denied}</p>:<>
    {error&&!editor&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}
    {notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
    <DataTable label="Usuários" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum usuário encontrado para estes filtros.':'Nenhum usuário cadastrado.'}

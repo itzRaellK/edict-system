@@ -175,10 +175,10 @@ Cada tabela abaixo utiliza o bloco comum de identificação, estado e autoria.
 
 | Tabela                 | Colunas específicas propostas                                            | Significado                                                                        |
 | ---------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `users.units`          | `code text`, `name text`, `description text` opcional                    | Código e nome da unidade; endereço da unidade fica fora até necessidade confirmada |
-| `users.sectors`        | `code text`, `name text`, `description text` opcional                    | Código e nome do setor; sem `unit_id`                                              |
-| `users.contract_types` | `code text`, `name text`, `description text` opcional                    | Tipos configuráveis, sem valores semeados nesta etapa                              |
-| `users.job_positions`  | `code text`, `name text`, `description text` opcional                    | Cargos configuráveis; sem associação obrigatória a setor ou unidade                |
+| `users.units`          | `name text`, `description text` opcional                    | Nome da unidade; endereço da unidade fica fora até necessidade confirmada |
+| `users.sectors`        | `name text`, `description text` opcional                    | Nome do setor; sem `unit_id`                                              |
+| `users.contract_types` | `name text`, `description text` opcional                    | Tipos configuráveis, sem valores semeados nesta etapa                              |
+| `users.job_positions`  | `name text`, `description text` opcional                    | Cargos configuráveis; sem associação obrigatória a setor ou unidade                |
 | `users.roles`          | `code text`, `name text`, `description text` opcional                    | Papéis; `code = admin` é reservado e protegido contra edição comum                 |
 | `users.permissions`    | `code text`, `resource text`, `action text`, `description text` opcional | Código reconhecido pelo serviço, recurso e operação                                |
 
@@ -420,7 +420,7 @@ Contexto conferido pelo papel restrito next_backend: clientes authenticated/anon
 
 Abas: Usuarios, Setores, Unidades, Cargos, Tipos de contratos e Papeis, seguidas de Integracoes. Conferido no banco: users.sectors, users.units, users.job_positions, users.contract_types e users.roles ja sao tabelas proprias. users.users referencia cada uma por FK; nao ha restricao entre catalogos de unidades e setores.
 
-Setores, unidades, cargos e tipos de contratos administram name, code e description existentes. Papeis administram somente name, description e atribuicoes de permissoes; code e interno e automatico. Todos preservam status e metadados universais. Listagem por cursor UUID limita 100; filtros nome/codigo/status e seletores pesquisaveis limitam 20. Operacoes exigem admin atual, revalidado depois do lock administrativo. Nao conceder acesso direto a tabelas/views nem criar novas tabelas ou views para estas telas.
+Setores, unidades, cargos e tipos de contratos administram somente name e description. Papeis administram somente name, description e atribuicoes de permissoes; code e interno e automatico. Todos preservam status e metadados universais. Listagem por cursor UUID limita 100; filtros nome/codigo/status e seletores pesquisaveis limitam 20. Operacoes exigem admin atual, revalidado depois do lock administrativo. Nao conceder acesso direto a tabelas/views nem criar novas tabelas ou views para estas telas.
 
 Papeis atribuem permissoes existentes por users.role_permissions. O editor consulta permissoes em lotes de 20 e salva apenas adicoes/remocoes, preservando atribuicoes ainda nao carregadas. Alteracoes do papel e das atribuicoes sao atomicas; remover permissao inativa o vinculo, reatribuir reativa. O papel admin mantem todas as permissoes e nao pode perder seu codigo, ser inativado ou excluido pelo catalogo. Este recorte nao cadastra novas permissoes.
 
@@ -431,3 +431,18 @@ Revisao de Papeis: formulario possui somente nome, descricao e permissoes existe
 
 
 Validacao dos catalogos e Papeis simplificado: 84 verificacoes transacionais com rollback de fixtures/eventos, incluindo ACLs, limites 100/20, auditoria, permissoes fora da primeira pagina, codigo de papel gerado/preservado e payload de codigo recusado, protecao do admin, FKs RESTRICT e reuso de codigos ativos nos demais catalogos. Corpos das 28 funcoes comparados aos SQLs e grants/triggers conferidos. RPCs novas: list_catalog, catalog_options, role_permission_options, save_catalog, set_catalog_status e delete_catalog. Auxiliares catalog_table/catalog_row e triggers protect_admin_role/log_catalog_change permanecem privados. Nao foram criadas tabelas/views, alterados dados pessoais ou ampliados privilegios do executor next_backend.
+
+
+## Correcao de campos e permissao settings.manage - 02/12/2026
+
+Cadastro de setores, unidades, cargos e tipos de contratos tem somente nome/descricao. code foi um campo nao solicitado; a remocao fisica da coluna foi expressamente autorizada e aplicada nesses quatro catalogos, sem CASCADE e com FKs preservadas. Nao ha campo de codigo no cadastro nem na listagem. Apenas roles preserva code tecnico automatico, necessario a identidade admin. Contratos/RPCs/tabelas da interface usam nome/descricao e o papel inclui permissoes existentes.
+
+Permissao aprovada: settings.manage (Gerenciar configuracoes), resource settings, action manage. Libera Configuracoes e as operacoes de leitura/cadastro/edicao/inativacao/reativacao nas abas. Hard delete continua exclusivo de admin; settings.manage nao permite promover usuarios ao papel admin, alterar usuarios administrativos ou editar o papel admin. Novas permissoes serao definidas por funcionalidade. Administrador tem acesso total automatico e a mesma estrutura de formulario de criacao/edicao, exibindo o catalogo de permissoes como acesso completo.
+
+
+Conferido apos a autorizacao de exclusao: code nao existe em sectors/units/job_positions/contract_types; roles conserva seu identificador tecnico usado na autorizacao. Catalogos aceitam somente nome/descricao; role_permissions continua separada. A permissao settings.manage foi cadastrada por autorizacao expressa e e aplicada pelas RPCs de users/integrations, pela ponte e pelas paginas; apenas atribuir essa permissao nao torna o usuario admin. Guardas de hard delete permanecem administrativas e o payload nao permite promocao ao papel admin por um gerente de configuracoes.
+
+can_manage_settings e auxiliar privado, sem EXECUTE para clientes. require_user_admin/require_secret_admin mantem os nomes historicos por compatibilidade e agora verificam settings.manage ou admin. Mutacoes de integrações usam o mesmo lock administrativo e revalidam a autorizacao apos espera. O catalogo de permissoes efetivas do papel admin retorna todas as permissoes ativas em lotes de 20, independentemente de vinculos individuais.
+
+
+Estado final da revisao: 29 funcoes em users, uma view privada e onze tabelas; 31 triggers preservados. Os quatro catalogos nao possuem code, e suas dependencias locais de check/indice foram removidas junto da coluna apos autorizacao. O papel conserva code interno. 39 corpos de funcao users/integrations correspondem aos scripts, com can_manage_settings privado e sem privilegios adicionais do executor. Catalogos: 88 verificacoes revertidas; politica: 12 verificacoes, incluindo nove cenarios SQL somente de leitura e acesso total implicito do admin. Nao foram criadas contas Auth nem persistidas fixtures.

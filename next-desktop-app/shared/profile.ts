@@ -19,3 +19,5 @@ export function isUserProfile(value: unknown): value is UserProfile {
     && typeof value.isAdmin === 'boolean' && value.isAdmin === (value.role.code === 'admin')
     && Array.isArray(value.permissions) && value.permissions.every(text);
 }
+
+export function canManageSettings(profile:UserProfile):boolean { return profile.isAdmin||profile.permissions?.includes('settings.manage')===true; }

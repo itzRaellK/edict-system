@@ -345,9 +345,21 @@ Validacao: build e nove cenarios direcionados de interface aprovados nas execuco
 
 Abas na ordem Usuarios, Setores, Unidades, Cargos, Tipos de contratos, Papeis e Integracoes. Cargos e contratos ja eram tabelas proprias com FKs; a interface agora administra os cinco catalogos por CatalogPage, componentes globais e consultas por demanda. Tabela 100 por chamada, filtros/opcoes 20, CRUD local, status/chips, hard delete confirmado, toolbar/cabecalho fixos e 20 linhas de skeleton no inicio/paginacao/fallback.
 
-Papeis tem somente nome, descricao e permissoes existentes. O codigo interno e gerado no PostgreSQL e recusado no payload de edicao. RolePermissions pagina atribuicoes e opcoes em 20, exibe nomes sem codigos tecnicos e envia somente deltas, preservando atribuicoes nao carregadas. Cadastro/edicao e alteracoes de vinculos sao atomicos; admin permanece com todas as permissoes. A aba de Papeis mostra descricao em vez de codigo. Outras tabelas mantem seu formulario de nome/codigo/descricao.
+Papeis tem somente nome, descricao e permissoes existentes. O codigo interno e gerado no PostgreSQL e recusado no payload de edicao. RolePermissions pagina atribuicoes e opcoes em 20, exibe nomes sem codigos tecnicos e envia somente deltas, preservando atribuicoes nao carregadas. Cadastro/edicao e alteracoes de vinculos sao atomicos; admin permanece com todas as permissoes. A aba de Papeis mostra descricao em vez de codigo. Os demais catalogos tambem usam somente nome/descricao.
 
 RPCs e auditoria aplicadas no Supabase, com 84 verificacoes transacionais revertidas, 28 corpos de funcao comparados aos scripts e grants restritos conferidos. Build e 44 testes de nucleo passaram. Alteracao da ponte Electron exige reiniciar npm run dev para carregar os novos contratos; dados reais foram preservados. Documentacao: docs/database/supabase/users/readme.md e docs/application/09-tabelas-e-filtros.md.
 
 
 Conferencia de interface: ordem das sete abas, CRUD dos cinco catalogos sem refazer a listagem, formulários com dimensoes fixas, Papeis somente com nome/descricao/permissoes, atribuicoes paginadas em 20 preservando as nao carregadas, filtros Aplicar/Limpar, lotes 100/20, bloqueio sem admin, navegacao estreita e 20 skeletons globais aprovados nos cenarios direcionados. Preview local com dados ficticios: .cache/screenshots/roles-permissions-light.png.
+
+
+## Checkpoint e correcao de configuracoes - 02/12/2026
+
+Checkpoint local c2b4c47 preserva o estado anterior a estas correcoes. Todos os catalogos agora usam Nome/Descricao, sem Codigo na tabela, filtro ou formulario. Code foi apagado de setores/unidades/cargos/tipos de contratos no Supabase apos autorizacao explicita; o identificador tecnico do papel permanece interno para preservar a autorizacao existente.
+
+Criacao/edicao de Papeis compartilham a mesma estrutura, incluindo permissoes. Admin lista as permissoes efetivas como acesso completo. A primeira permissao aprovada e cadastrada e settings.manage, que habilita Configuracoes e operacoes logicas nas tres camadas. Hard delete permanece exclusivo de admin; gerentes de configuracoes nao podem atribuir o papel admin ou modificar seus cadastros. Campos de Auth e RH continuam fora do formulario inicial. Reiniciar o desktop carrega o contrato atualizado da ponte.
+
+
+Validacao da correcao: build, 45 testes de nucleo e cinco cenarios Electron aprovados. Conferidos os cinco cadastros sem input Codigo, mesma geometria de criacao/edicao de Papeis, lista de permissoes efetivas do admin, acesso por settings.manage e ausencia de hard delete para nao admin. No Supabase, 88 verificacoes de catalogos com rollback, 12 verificacoes da politica (nove cenarios SQL de leitura), remocao das quatro colunas e comparacao dos 39 corpos de funcao de users/integrations. A validacao organizacional da Nav foi adaptada para a protecao atual do admin sem desativa-la.
+
+A verificacao organizacional final da Nav passou por 56 assercoes com rollback, preservando a protecao do administrador e a recusa de identidade invalida.
