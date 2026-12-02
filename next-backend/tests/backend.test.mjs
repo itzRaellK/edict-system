@@ -21,7 +21,7 @@ function services(overrides={}) {
  return {
   authenticate:async header=>{if(header!=='Bearer authorized-test-session')throw new ServiceError('unauthorized',401);return actor;},
   ready:async()=>{},documentUploaded:async()=>{},
-  conversations:{register:async()=>true,storedResult:async()=>({result:null,activeUntil:null}),fail:async()=>{},list:async()=>({items:[],nextCursor:null}),get:async()=>({messages:[]}),inactivate:async()=>{}},
+  conversations:{register:async()=>({created:true,result:null,activeUntil:null}),storedResult:async()=>({result:null,activeUntil:null}),fail:async()=>{},list:async()=>({items:[],nextCursor:null}),get:async()=>({messages:[]}),inactivate:async()=>{}},
   documents:{assertAvailable:async()=>{},upload:async()=>({id:randomUUID()})},
   runs:{submit:async(_actor,body)=>({requestId:body.requestId,status:'waiting'}),get:async()=>{throw new ServiceError('run_not_found',404);}},
   ...overrides,
@@ -91,15 +91,16 @@ test('Documents reject path traversal, another user and expired temporary files'
 test('worker checks revocation before execution and does not invoke the model',async()=>{
  let invoked=false;
  const runtime=new AgentRuntime({run:async()=>{invoked=true;}},{
-  profile:async()=>({...actor,isAdmin:false,permissions:[]}),readDocument:async()=>'',event:async()=>{},
+  profile:async()=>({...actor,isAdmin:false,permissions:[]}),conversations:{prepare:async()=>{throw new ServiceError('access_denied',403);}},
  });
  await assert.rejects(runtime.run({actorId:actor.id,authId:actor.authId,input:input(),fingerprint:'test'}),/access_denied/);
  assert.equal(invoked,false);
 });
 test('worker writes started/completed events with usage and no message content',async()=>{
  const events=[];
+ const organization={userId:actor.id,name:actor.name,role:{id:randomUUID(),name:'Admin',code:'admin'},unit:null,sector:null,isSectorLeader:false,isUnitManager:false,sectorLeaders:[],unitManagers:[]};
  const runtime=new AgentRuntime({run:async()=>({text:'Resultado',model:'test',inputTokens:10,outputTokens:2})},{
-  profile:async()=>actor,conversations:{begin:async()=>({summary:'',summarizedThroughTurn:0,messages:[]}),finish:async(_a,_i,result)=>result,fail:async()=>{},search:async()=>[],saveSummary:async()=>{}},event:async(...args)=>events.push(args),
+  profile:async()=>actor,conversations:{prepare:async()=>{events.push([actor,'nav.started']);return {actor,organization,context:{summary:'',summarizedThroughTurn:0,messages:[]}};},finish:async(_a,_i,result)=>{events.push([actor,'nav.completed']);return result;},fail:async()=>{},search:async()=>[],saveSummary:async()=>{}},
  });
  await runtime.run({actorId:actor.id,authId:actor.authId,input:input(),fingerprint:'test'});
  assert.deepEqual(events.map(event=>event[1]),['nav.started','nav.completed']);

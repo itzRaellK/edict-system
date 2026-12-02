@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type FormEvent } from 'react';
 import type { NavAction, NavConversation, NavSession } from '../../../shared/nav-workspace';
 import { Icon } from '../Icon';
+import {Tooltip} from '../Tooltip';
 import { IconButton } from '../../design-system/primitives';
 
 export function NavConversationList({ session, dispatch, onNewConversation, onClose, modal, onSelectConversation, active }: {
@@ -27,7 +28,7 @@ export function NavConversationList({ session, dispatch, onNewConversation, onCl
   function conversation(chat: NavConversation) {
     return <li key={chat.id} className={`nav-conversation-item ${chat.id === session.activeId ? 'is-selected' : ''}`}>
       <div className="nav-conversation-row">
-        <button className="nav-conversation-link" type="button" aria-current={chat.id === session.activeId ? 'true' : undefined} title={chat.title} onClick={() => { dispatch({ type: 'activate', id: chat.id }); setMenu(null); onSelectConversation(); }}><span>{chat.title}</span></button>
+        <Tooltip content={chat.title}><button className="nav-conversation-link" type="button" aria-current={chat.id === session.activeId ? 'true' : undefined} onClick={() => { dispatch({ type: 'activate', id: chat.id }); setMenu(null); onSelectConversation(); }}><span>{chat.title}</span></button></Tooltip>
         <IconButton size="xs" className="nav-row-menu" label={`Opções de ${chat.title}`} icon="more" aria-expanded={menu === chat.id} aria-controls={`chat-options-${chat.id}`} onClick={() => setMenu(current => current === chat.id ? null : chat.id)} />
       </div>
       {menu === chat.id && <div id={`chat-options-${chat.id}`} className="nav-chat-options" onKeyDown={event => { if (event.key === 'Escape') { setMenu(null); (event.currentTarget.previousElementSibling?.querySelector('.nav-row-menu') as HTMLButtonElement)?.focus(); } }}>

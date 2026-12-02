@@ -1,0 +1,117 @@
+import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
+import type {PostalResult} from './postal-code.js';
+import type {ProfileReference} from './profile.js';
+
+export const userTextFields=['name','cpf','corporate_email'] as const;
+export const userReferenceFields=['unit_id','sector_id','role_id'] as const;
+export type UserFields={name:string;is_unit_manager:boolean;is_sector_leader:boolean}&Record<Exclude<typeof userTextFields[number],'name'>,string|null>&Record<typeof userReferenceFields[number],string|null>;
+export type UserStatus='active'|'inactive';
+export interface ManagedUser {
+ id:string;name:string;corporate_email:string|null;status:UserStatus;updated_at:string;has_access:boolean;
+ unit:ProfileReference|null;sector:ProfileReference|null;role:(ProfileReference&{code:string})|null;
+ contract_type:ProfileReference|null;job_position:ProfileReference|null;
+}
+export interface UserDetail {row:ManagedUser;fields:UserFields}
+export type UserFilterKey='name'|'status'|'unit'|'sector'|'role';
+export type UserFilters=Partial<Record<UserFilterKey,string|null>>;
+export type UserOptionField=UserFilterKey|'contract_type'|'job_position'|'city';
+export type UserOperation='list'|'get'|'options'|'save'|'setStatus'|'remove';
+export type UserFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'last_admin'|'email_mismatch'|'unavailable'|'failed';
+export type UserResult<T>={ok:true;data:T}|{ok:false;code:UserFailure};
+export interface UserPage {rows:ManagedUser[];nextCursor:string|null}
+export interface UserOptionPage {options:{value:string;label:string}[];nextOffset:number|null}
+export interface UserOptionsInput {field:UserOptionField;search?:string;offset?:number;purpose?:'filter'|'form'}
+export interface UsersBridge {
+ lookupPostalCode(input:{postalCode:string}):Promise<PostalResult>;
+ list(input?:{after?:string|null;filters?:UserFilters}):Promise<UserResult<UserPage>>;
+ get(input:{id:string}):Promise<UserResult<UserDetail>>;
+ options(input:UserOptionsInput):Promise<UserResult<UserOptionPage>>;
+ save(input:{id:string|null;fields:UserFields}):Promise<UserResult<ManagedUser>>;
+ setStatus(input:{id:string;status:UserStatus}):Promise<UserResult<ManagedUser>>;
+ remove(input:{id:string}):Promise<UserResult<null>>;
+}
+const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
+const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const text=(value:unknown,max=4096):value is string=>typeof value==='string'&&value.length<=max;
+const optionFields=['name','status','unit','sector','role','contract_type','job_position','city'];
+const filterFields=['name','status','unit','sector','role'];
+export function emptyUserFields():UserFields {
+ return Object.fromEntries([...userTextFields.map(key=>[key,key==='name'?'':null]),...userReferenceFields.map(key=>[key,null]),['is_unit_manager',false],['is_sector_leader',false]]) as UserFields;
+}
+function fields(value:unknown):UserFields|null {
+ if(!object(value)||Object.keys(value).some(key=>![...userTextFields,...userReferenceFields,'is_unit_manager','is_sector_leader'].includes(key)))return null;
+ const result=emptyUserFields();
+ for(const key of userTextFields){
+  const current=value[key];
+  if(key==='name'){if(!text(current,120)||!current.trim())return null;result.name=current.trim();}
+  else {
+   if(current!==null&&!text(current,key.includes('email')?320:4096))return null;
+   result[key]=typeof current==='string'?current.trim()||null:null;
+  }
+ }
+ for(const key of userReferenceFields){if(value[key]!==null&&!uuid(value[key]))return null;result[key]=value[key] as string|null;}
+ if(typeof value.is_unit_manager!=='boolean'||typeof value.is_sector_leader!=='boolean')return null;
+ result.is_unit_manager=value.is_unit_manager;result.is_sector_leader=value.is_sector_leader;
+ for(const key of ['corporate_email'] as const)if(result[key]&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(result[key]!))return null;
+ if(result.is_unit_manager&&!result.unit_id||result.is_sector_leader&&(!result.unit_id||!result.sector_id))return null;
+ return result;
+}
+export function userRequest(operation:UserOperation,input:unknown={}) {
+ if(!object(input))return null;
+ if(operation==='list') {
+  if(input.after!==undefined&&input.after!==null&&!uuid(input.after))return null;
+  const selected=input.filters??{};if(!object(selected))return null;
+  const filters:UserFilters={};
+  for(const [key,value] of Object.entries(selected)){
+   if(!filterFields.includes(key)||value!==null&&(!text(value,120)||key==='status'&&!['active','inactive'].includes(value)||!['name','status'].includes(key)&&!uuid(value)))return null;
+   filters[key as UserFilterKey]=value as string|null;
+  }
+  return {rpc:'list_users',args:{p_after:input.after??null,p_filters:filters}};
+ }
+ if(operation==='options') {
+  if(!optionFields.includes(input.field as string)||input.search!==undefined&&!text(input.search,120)||input.offset!==undefined&&(!Number.isSafeInteger(input.offset)||(input.offset as number)<0||(input.offset as number)>2147483627)||input.purpose!==undefined&&!['filter','form'].includes(input.purpose as string))return null;
+  if((input.purpose??'filter')==='filter'&&!filterFields.includes(input.field as string)||input.purpose==='form'&&['name','status'].includes(input.field as string))return null;
+  return {rpc:'user_options',args:{p_field:input.field,p_search:input.search??'',p_offset:input.offset??0,p_purpose:input.purpose??'filter'}};
+ }
+ if(operation==='save'){
+  if(input.id!==null&&!uuid(input.id))return null;
+  const data=fields(input.fields);return data?{rpc:'save_user',args:{p_id:input.id,p_data:data}}:null;
+ }
+ if(!uuid(input.id))return null;
+ if(operation==='get')return {rpc:'get_user',args:{p_id:input.id}};
+ if(operation==='remove')return {rpc:'delete_user',args:{p_id:input.id}};
+ if(operation==='setStatus'&&['active','inactive'].includes(input.status as string))return {rpc:'set_user_status',args:{p_id:input.id,p_status:input.status}};
+ return null;
+}
+function reference(value:unknown):ProfileReference|null|undefined {
+ if(value===null)return null;
+ return object(value)&&uuid(value.id)&&text(value.name)&&!!value.name.trim()?{id:value.id,name:value.name}:undefined;
+}
+export function managedUser(value:unknown):ManagedUser|null {
+ if(!object(value)||!uuid(value.id)||!text(value.name,120)||!value.name.trim()||value.corporate_email!==null&&!text(value.corporate_email,320)||!['active','inactive'].includes(value.status as string)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at))||typeof value.has_access!=='boolean')return null;
+ const unit=reference(value.unit),sector=reference(value.sector),role=reference(value.role),contract_type=reference(value.contract_type),job_position=reference(value.job_position);
+ if([unit,sector,role,contract_type,job_position].includes(undefined)||role&&!text((value.role as Record<string,unknown>).code,120))return null;
+ return {id:value.id,name:value.name,corporate_email:value.corporate_email as string|null,status:value.status as UserStatus,updated_at:value.updated_at,has_access:value.has_access,unit:unit!,sector:sector!,role:role?{...role,code:(value.role as {code:string}).code}:null,contract_type:contract_type!,job_position:job_position!};
+}
+export function userDetail(value:unknown):UserDetail|null {
+ if(!object(value))return null;
+ const row=managedUser(value.row),data=fields(value.fields);
+ return row&&data&&row.name===data.name&&(row.unit?.id??null)===data.unit_id&&(row.sector?.id??null)===data.sector_id&&(row.role?.id??null)===data.role_id&&row.corporate_email===data.corporate_email?{row,fields:data}:null;
+}
+export function userPage(operation:'list'|'options',value:unknown,input:unknown):UserPage|UserOptionPage|null {
+ if(!Array.isArray(value)||value.length>(operation==='list'?TABLE_BATCH_SIZE:FILTER_BATCH_SIZE))return null;
+ if(operation==='list'){
+  const rows=value.map(managedUser);
+  if(!rows.every((row):row is ManagedUser=>!!row)||new Set(rows.map(row=>row.id)).size!==rows.length)return null;
+  return {rows,nextCursor:rows.length===TABLE_BATCH_SIZE?rows.at(-1)!.id:null};
+ }
+ const field=(input as UserOptionsInput).field;
+ const options:{value:string;label:string}[]=[];
+ for(const item of value){
+  if(!object(item)||!text(item.value,120)||!text(item.label)||!['name','status'].includes(field)&&!uuid(item.value)||field==='status'&&!['active','inactive'].includes(item.value as string))return null;
+  options.push({value:item.value,label:item.label});
+ }
+ if(new Set(options.map(option=>option.value)).size!==options.length)return null;
+ const offset=(input as UserOptionsInput).offset??0;
+ return {options,nextOffset:options.length===FILTER_BATCH_SIZE?offset+FILTER_BATCH_SIZE:null};
+}

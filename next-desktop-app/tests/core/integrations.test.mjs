@@ -22,19 +22,19 @@ test('consulta diferencia sem filtro e NULL e valida cursor e opções antes do 
  assert.equal(integrationRequest('list',{filters:{integration:id}}).args.p_integration,id);
  assert.equal(integrationRequest('options',{field:'integration'}).args.p_field,'integration');
  assert.deepEqual(integrationRequest('options',{field:'name',search:'abc',offset:50}),{rpc:'secret_filter_options',args:{p_field:'name',p_search:'abc',p_offset:50}});
- for(const value of [{field:'value'},{field:'name',offset:-1},{field:'name',offset:0.5},{field:'name',offset:2147483598},{field:'name',search:'x'.repeat(121)}]) assert.equal(integrationRequest('options',value),null);
+ for(const value of [{field:'value'},{field:'name',offset:-1},{field:'name',offset:0.5},{field:'name',offset:2147483628},{field:'name',search:'x'.repeat(121)}]) assert.equal(integrationRequest('options',value),null);
 });
-test('respostas limitadas a 100/50 e cursores só avançam em lote cheio',()=>{
+test('respostas limitadas a 100/20 e cursores só avançam em lote cheio',()=>{
  const row={id,name:'Rótulo',status:'active',updated_at:'2026-12-01',value:'DO-NOT-FORWARD'};
  assert.deepEqual(integrationPage('list',[]),{rows:[],nextCursor:null});
  assert.equal(integrationPage('list',[row]).nextCursor,null);
  assert.equal(integrationPage('list',Array(100).fill(row)).nextCursor,id);
  assert.equal(integrationPage('list',Array(101).fill(row)),null);
  assert.equal(integrationPage('list',[{...row,id:'broken'}]),null);
- const page=integrationPage('options',Array(50).fill({value:'A',label:'A',secret:'DO-NOT-FORWARD'}),{offset:50});
- assert.equal(page.nextOffset,100);
+ const page=integrationPage('options',Array(20).fill({value:'A',label:'A',secret:'DO-NOT-FORWARD'}),{offset:50});
+ assert.equal(page.nextOffset,70);
  assert(!JSON.stringify(page).includes('DO-NOT-FORWARD'));
- assert.equal(integrationPage('options',Array(51).fill({value:'A',label:'A'}),{}),null);
+ assert.equal(integrationPage('options',Array(21).fill({value:'A',label:'A'}),{}),null);
  assert.deepEqual(integrationPage('options',[],{}),{options:[],nextOffset:null});
 });
 

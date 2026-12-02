@@ -61,6 +61,7 @@ test.beforeAll(async () => {
       profileRequests.push({ authorized: Boolean(request.headers.authorization?.startsWith('Bearer eyJ')), schema: request.headers['content-profile'] as string | undefined, body: body ? JSON.parse(body) : {} });
       if (profileMode === 'unavailable') response.writeHead(503).end(JSON.stringify({ message: 'Profile unavailable' }));
       else response.end(JSON.stringify(profileMode === 'denied' ? null : profileMode === 'readonly' ? { ...testProfile,isAdmin:false,role:{id:'readonly-role',code:'member',name:'Colaborador'} } : testProfile));
+    } else if(request.url?.startsWith('/rest/v1/rpc/list_users')) {response.end('[]');
     } else if (request.url?.startsWith('/rest/v1/rpc/')) {
       let body=''; for await (const chunk of request) body+=chunk;
       const args=JSON.parse(body||'{}');
@@ -76,7 +77,7 @@ test.beforeAll(async () => {
       if (operation==='secret_filter_options') {
         if(failOptions) { failOptions=false;response.writeHead(503).end(JSON.stringify({code:'503'}));return; }
         const search=String(args.p_search).toLowerCase();
-        const options=args.p_field==='integration'?[...new Map(secrets.filter(row=>row.integration_id).map(row=>[row.integration_id!,{value:row.integration_id!,label:row.integration_name!}])).values()].sort((a,b)=>a.label.localeCompare(b.label)||a.value.localeCompare(b.value)).filter(option=>option.label.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+50):[...new Set(secrets.map(row=>args.p_field==='name'?row.name:row.status))].sort().map(value=>({value,label:args.p_field==='status'?(value==='active'?'Ativa':'Inativa'):value})).filter(option=>option.label.toLowerCase().includes(search)||option.value.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+50);
+        const options=args.p_field==='integration'?[...new Map(secrets.filter(row=>row.integration_id).map(row=>[row.integration_id!,{value:row.integration_id!,label:row.integration_name!}])).values()].sort((a,b)=>a.label.localeCompare(b.label)||a.value.localeCompare(b.value)).filter(option=>option.label.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+20):[...new Set(secrets.map(row=>args.p_field==='name'?row.name:row.status))].sort().map(value=>({value,label:args.p_field==='status'?(value==='active'?'Ativa':'Inativa'):value})).filter(option=>option.label.toLowerCase().includes(search)||option.value.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+20);
         if(search==='serviço 0') await new Promise(resolve=>setTimeout(resolve,600));
         response.end(JSON.stringify(options));return;
       }
@@ -670,6 +671,7 @@ test('configura integrações na rota própria sem devolver valores salvos', asy
   await enterNav();
   await page.getByLabel('Mensagem para o Nav').fill('Rascunho que deve permanecer');
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await expect(page).toHaveURL(/#\/configuracoes\/integracoes$/);
   await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toBeVisible();
   await expect(page.getByText('Você ainda não cadastrou secrets.')).toBeVisible();
@@ -711,6 +713,7 @@ test('configura integrações na rota própria sem devolver valores salvos', asy
   await page.getByRole('button',{name:'Início',exact:true}).click();
   await expect(page.getByLabel('Mensagem para o Nav')).toHaveValue('Rascunho que deve permanecer');
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await page.reload();
   await expect(page.getByRole('button',{name:'Editar Serviço renomeado',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Excluir Serviço renomeado',exact:true}).click();
@@ -725,6 +728,7 @@ test('protege configurações de integrações para papéis sem administração'
   profileMode='readonly';
   await enterNav();
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await expect(page.getByRole('status')).toContainText('Seu papel não permite');
   await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>window.next!.integrations.create({name:'Teste',value:'SYNTHETIC-DENIED'}))).toEqual({ok:false,code:'denied'});
@@ -737,10 +741,11 @@ function seedIntegrationRows(count:number) {
   secrets=Array.from({length:count},(_,index)=>({id:`00000000-0000-4000-8000-${String(index+1).padStart(12,'0')}`,name:`Serviço ${String(index+1).padStart(3,'0')}`,status:index%2?'inactive':'active',updated_at:'2026-12-01T12:00:00Z'}));
   secretCounter=count;
 }
-test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 50',async()=>{
+test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',async()=>{
   test.setTimeout(60_000);seedIntegrationRows(235);await enterNav();
   expect(integrationRequests).toHaveLength(0);
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   const table=page.getByRole('table',{name:'Integrações',exact:true});
   await expect(table.locator('tbody tr')).toHaveCount(100);
   expect(integrationRequests.filter(r=>r.operation==='list_secrets')).toHaveLength(1);
@@ -760,7 +765,7 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 50',asy
   const panelBefore=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
   const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
   let options=page.getByRole('listbox',{name:'Opções de Nome',exact:true});
-  await expect(options.getByRole('option')).toHaveCount(51);
+  await expect(options.getByRole('option')).toHaveCount(21);
   const panelAfter=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
   expect(panelAfter!.height).toBe(panelBefore!.height);
   const popup=await options.locator('..').boundingBox();
@@ -769,10 +774,10 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 50',asy
   await expect(page.getByRole('button',{name:'Limpar filtros',exact:true})).toHaveCSS('cursor','default');
   await expect(options.getByRole('option').first()).toHaveText('Vazio');
   await options.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
-  await expect(options.getByRole('option')).toHaveCount(101);
+  await expect(options.getByRole('option')).toHaveCount(41);
   await options.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
-  await expect(options.getByRole('option')).toHaveCount(151);
-  expect(integrationRequests.filter(r=>r.operation==='secret_filter_options').map(r=>r.body.p_offset)).toEqual([0,50,100]);
+  await expect(options.getByRole('option')).toHaveCount(61);
+  expect(integrationRequests.filter(r=>r.operation==='secret_filter_options').map(r=>r.body.p_offset)).toEqual([0,20,40]);
   await name.fill('Serviço 23');
   await expect(options.getByRole('option')).toHaveCount(7);
   const beforeApply=integrationRequests.filter(r=>r.operation==='list_secrets').length;
@@ -807,6 +812,7 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 50',asy
 test('recupera falhas de consulta e ignora opções de buscas anteriores',async()=>{
   test.setTimeout(60_000);seedIntegrationRows(235);failList=true;await enterNav();
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');
   await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(100);
@@ -815,7 +821,7 @@ test('recupera falhas de consulta e ignora opções de buscas anteriores',async(
   const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
   await expect(page.getByRole('alert')).toContainText('Não foi possível carregar as opções.');
   await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
-  await expect(page.getByRole('option')).toHaveCount(51);
+  await expect(page.getByRole('option')).toHaveCount(21);
   await name.fill('Serviço 0');
   await expect.poll(()=>integrationRequests.some(r=>r.body.p_search==='Serviço 0')).toBe(true);
   await name.fill('Serviço 235');
@@ -840,6 +846,7 @@ test('recupera falhas de consulta e ignora opções de buscas anteriores',async(
 test('mantém tabela e filtros legíveis nos três temas e em telas compactas',async()=>{
   test.setTimeout(90_000);seedIntegrationRows(12);await enterNav();
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(12);
   await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
   for(const theme of ['dark-gray','dark-blue','light']) {
@@ -935,6 +942,7 @@ test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',a
     expect(pixels).toBeGreaterThan(8);
     await page.screenshot({path:join(appDirectory,`.cache/screenshots/nav-corrected-${theme}.png`)});
     await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
     expect(await page.locator('main[aria-label="Configurações"]').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(styles.background);
     await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCSS('border-radius','9999px');
     if(theme==='light') {
@@ -965,6 +973,7 @@ test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',a
 
 test('cria duas secrets do Backblaze a partir da lista de rascunhos',async()=>{
   test.setTimeout(90_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await page.evaluate(()=>localStorage.setItem('next.theme','light'));await page.reload();
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();
   const modal=page.getByRole('dialog',{name:'Secrets',exact:true});
@@ -1004,7 +1013,8 @@ test('cria duas secrets do Backblaze a partir da lista de rascunhos',async()=>{
 });
 
 test('edita e remove rascunhos, recusa repetição e cancela sem gravar',async()=>{
-  test.setTimeout(45_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  test.setTimeout(45_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
   await page.getByLabel('Nome da integração').fill('Backblaze');await page.getByLabel('Nome da secret').fill('key_id');await page.getByLabel('Valor da secret').fill('SYNTHETIC-ONE');
   await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
   await page.getByLabel('Nome da secret').fill(' key_id ');await page.getByLabel('Valor da secret').fill('SYNTHETIC-TWO');
@@ -1022,6 +1032,7 @@ test('edita e remove rascunhos, recusa repetição e cancela sem gravar',async()
 
 test('mantém posição e tamanho do modal com doze rascunhos e rolagem interna',async()=>{
   test.setTimeout(90_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();
   const modal=page.getByRole('dialog',{name:'Secrets',exact:true});
@@ -1054,6 +1065,7 @@ test('mantém posição e tamanho do modal com doze rascunhos e rolagem interna'
 test('atualiza apenas linhas afetadas, preserva a paginação e usa ações e chips compartilhados',async()=>{
   test.setTimeout(90_000);seedIntegrationRows(120);await enterNav();
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   const table=page.getByRole('table',{name:'Integrações',exact:true});
   await expect(table.locator('tbody tr')).toHaveCount(100);
   await page.evaluate(()=>{localStorage.setItem('next.theme','light');});await page.reload();
@@ -1120,6 +1132,7 @@ test('atualiza apenas linhas afetadas, preserva a paginação e usa ações e ch
 
 test('reconcilia alterações com filtros aplicados sem repetir a consulta',async()=>{
   test.setTimeout(60_000);seedIntegrationRows(4);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await page.getByRole('button',{name:'Filtros',exact:true}).click();
   const name=page.getByRole('combobox',{name:'Nome',exact:true});await expect(name).toHaveAttribute('placeholder','Nome');
   await name.click();await page.getByRole('option',{name:'Serviço 001',exact:true}).click();
@@ -1148,7 +1161,8 @@ test('reconcilia alterações com filtros aplicados sem repetir a consulta',asyn
 
 test('preserva criação durante consulta em andamento e não duplica ao paginar',async()=>{
   test.setTimeout(60_000);seedIntegrationRows(120);await enterNav();holdList=true;
-  await page.getByRole('button',{name:'Configurações',exact:true}).click();await expect.poll(()=>releaseLists.length).toBe(1);
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();await expect.poll(()=>releaseLists.length).toBe(1);
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();await page.getByLabel('Nome da integração').fill('Durante consulta');
   await page.getByLabel('Nome da secret').fill('concorrente');await page.getByLabel('Valor da secret').fill('SYNTHETIC-IN-FLIGHT');
   await page.getByRole('button',{name:'Salvar',exact:true}).click();await expect(page.locator('.app-modal')).toHaveCount(0);
@@ -1162,6 +1176,7 @@ test('preserva criação durante consulta em andamento e não duplica ao paginar
 
 test('anima entrada e saída de modais e filtros, mantendo geometria e foco',async()=>{
   test.setTimeout(60_000);await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   const add=page.getByRole('button',{name:'Nova secret',exact:true});await add.click();
   const modal=page.locator('.app-modal');await expect(modal).toHaveAttribute('data-state','open');
   const baseline=await modal.boundingBox();
@@ -1194,6 +1209,7 @@ test('filtra por integração com opções distintas e encontra secrets sem vín
   for(const index of [0,1])Object.assign(secrets[index],{integration_id:'10000000-0000-4000-8000-000000000001',integration_name:'Backblaze'});
   Object.assign(secrets[2],{integration_id:'10000000-0000-4000-8000-000000000002',integration_name:'OpenAI'});
   await enterNav();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(4);
   await page.getByRole('button',{name:'Filtros',exact:true}).click();
   const integration=page.getByRole('combobox',{name:'Integração',exact:true});await integration.click();
@@ -1242,9 +1258,10 @@ test('compacta fontes e controles por largura ou altura, preservando estado ao r
     await page.screenshot({path:join(appDirectory,`.cache/screenshots/nav-density-${theme}-1360x760.png`)});
   }
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
   const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(18);
   await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toHaveCSS('font-size','15px');
-  await expect(page.getByRole('heading',{name:'Integrações',exact:true})).toHaveCSS('font-size','12px');
+  await expect(page.getByRole('heading',{name:'Integrações',exact:true})).toHaveCount(0);
   await expect(table.locator('td').first()).toHaveCSS('font-size','10px');await expect(table.locator('th').first()).toHaveCSS('font-size','10px');await expect(table.locator('.status-chip').first()).toHaveCSS('font-size','10px');
   const compactRow=await table.locator('tbody tr').first().evaluate(el=>el.getBoundingClientRect().height);
   await page.getByRole('button',{name:'Filtros',exact:true}).click();const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();

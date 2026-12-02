@@ -81,3 +81,14 @@ npm run check:vault verifica somente leitura. npm run check:nav **faz três cham
 Em 01/12/2026, o diagnóstico confirmou respostas reais Terra via Vault, contexto lembrado apenas no chat original, persistência, idempotência, dono, metadados, soft delete e audit. A compactação também foi validada com uma chamada real Luna, preservando os turnos recentes. O mesmo diagnóstico também passou dentro do worker da VPS com a credencial restrita e eventos de execução reais, mantendo todas as escritas em rollback. Isso não comprova acesso ao Sol ou capacidade para 200 usuários. Testes Electron usam transporte simulado e são distintos dessa checagem real.
 
 Fontes: [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [LangGraph](https://docs.langchain.com/oss/javascript/langgraph/graph-api), [BullMQ](https://docs.bullmq.io/guide/going-to-production), [Vault](https://supabase.com/docs/guides/database/vault).
+
+
+## Banco agrupado e contexto organizacional - 02/12/2026
+
+users.resolve_nav_actor/get_organizational_context sao funcoes exclusivas do executor. O contexto inclui somente identidade profissional, setor, unidade, papel, flags, lideres do mesmo setor/unidade e gestores da mesma unidade. Ausencias e multiplas liderancas sao explicitas. Informacoes de RH e credenciais nao entram no contexto do modelo. Nao ha tabelas de conhecimento duplicadas ou embeddings.
+
+nav.register_run/prepare_run/finish_run/fail_run/get_run_result/save_run_summary agrupam as operacoes antes distribuidas em varios comandos de rede. Autorizacao atual, dono, bloqueios, lease e auditoria permanecem no banco. prepare devolve perfil, contexto da conversa e contexto organizacional em uma chamada; finish revalida e grava resposta/audit atomicamente. Falha tecnica pode encerrar um pedido revogado, apenas mediante correspondencia Auth/perfil e dono; nunca devolve conteudo. Chamadas ao modelo acontecem fora de transacoes.
+
+O subagente nao e uma RPC nem uma persona de atendimento: recebe um objetivo, seleciona ferramentas, consulta evidencias e conclui para a Nav. Planejamento permite ferramentas; conclusao nao pode solicitar a mesma consulta novamente. Fontes sao obrigatorias apos uma consulta, inclusive para ausencia de liderancas. Tokens das chamadas do subagente integram uso/auditoria da execucao.
+
+Validacao final em 02/12/2026: funcoes aplicadas, backend e3851cc25a33 implantado na VPS, respostas organizacionais Terra e execucao real Sol confirmadas. Diagnosticos foram revertidos. Fluxo interno curto passou de 31 para cinco viagens ao banco e de 7,74 s para 2,19 s medios (tres amostras novas, sem incluir autenticacao HTTP/transporte/pintura; tamanhos de saida variaram). Conferencias detalhadas em docs/application/14-ambiente-backend-vps.md.

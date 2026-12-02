@@ -67,25 +67,25 @@ RETURNS TABLE(value text,label text)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
 BEGIN
   PERFORM integrations.require_secret_admin();
-  IF p_field IS NULL OR p_field NOT IN ('integration','name','status') OR p_search IS NULL OR char_length(p_search) > 120 OR p_offset IS NULL OR p_offset < 0 OR p_offset > 2147483597 THEN
+  IF p_field IS NULL OR p_field NOT IN ('integration','name','status') OR p_search IS NULL OR char_length(p_search) > 120 OR p_offset IS NULL OR p_offset < 0 OR p_offset > 2147483627 THEN
     RAISE EXCEPTION 'Filtro invalido.' USING ERRCODE = '22023';
   END IF;
   IF p_field = 'integration' THEN
     RETURN QUERY SELECT DISTINCT s.integration_id::text COLLATE "C",s.integration_name COLLATE "C"
     FROM integrations.secrets_overview AS s
     WHERE s.integration_id IS NOT NULL AND strpos(lower(s.integration_name),lower(p_search)) > 0
-    ORDER BY 2,1 LIMIT 50 OFFSET p_offset;
+    ORDER BY 2,1 LIMIT 20 OFFSET p_offset;
   ELSIF p_field = 'name' THEN
     RETURN QUERY SELECT DISTINCT s.name COLLATE "C",s.name COLLATE "C"
     FROM integrations.secrets_overview AS s
     WHERE s.name IS NOT NULL AND strpos(lower(s.name),lower(p_search)) > 0
-    ORDER BY 1 LIMIT 50 OFFSET p_offset;
+    ORDER BY 1 LIMIT 20 OFFSET p_offset;
   ELSE
     RETURN QUERY
     SELECT DISTINCT s.status COLLATE "C",(CASE s.status WHEN 'active' THEN 'Ativa' WHEN 'inactive' THEN 'Inativa' END) COLLATE "C"
     FROM integrations.secrets_overview AS s
     WHERE s.status IS NOT NULL AND (strpos(lower(CASE s.status WHEN 'active' THEN 'Ativa' WHEN 'inactive' THEN 'Inativa' END),lower(p_search)) > 0 OR strpos(lower(s.status),lower(p_search)) > 0)
-    ORDER BY 1 LIMIT 50 OFFSET p_offset;
+    ORDER BY 1 LIMIT 20 OFFSET p_offset;
   END IF;
 END;
 $$;

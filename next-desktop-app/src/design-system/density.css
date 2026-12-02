@@ -20,6 +20,7 @@
   --field-gap: clamp(16px, 2.8vh, 24px);
   --form-input-height: 38px;
   --modal-short-height: 320px;
+  --modal-form-height: 560px;
   --button-small-height: 34px;
   --button-text-height: 36px;
   --button-padding-y: 10px;
@@ -30,11 +31,15 @@
   --modal-padding-x: 16px;
   --modal-body-padding-y: 18px;
   --modal-bar-padding-y: 10px;
+  --table-column-unit-width:100px;
+  --table-email-min-width:320px;
+  --table-status-width:90px;
+  --table-date-width:180px;
+  --table-actions-width:calc(var(--action-size-sm) * 3 + 6px + var(--table-cell-padding-x) * 2);
   --table-margin-top: 18px;
   --table-toolbar-gap: 12px;
   --table-cell-padding-y: 12px;
   --table-cell-padding-x: 14px;
-  --table-chrome-height: 270px;
   --filter-padding: 16px;
   --filter-width: 300px;
   --filter-option-height: 32px;
@@ -69,6 +74,7 @@
     --card-width: 340px;
     --form-input-height: 32px;
     --modal-short-height: 256px;
+    --modal-form-height: 460px;
     --button-small-height: 28px;
     --button-text-height: 28px;
     --button-padding-y: 7px;
@@ -79,11 +85,12 @@
     --modal-padding-x: 12px;
     --modal-body-padding-y: 14px;
     --modal-bar-padding-y: 8px;
+    --table-column-unit-width:96px;
+    --table-email-min-width:280px;
     --table-margin-top: 12px;
     --table-toolbar-gap: 8px;
     --table-cell-padding-y: 8px;
     --table-cell-padding-x: 10px;
-    --table-chrome-height: 230px;
     --filter-padding: 12px;
     --filter-width: 280px;
     --filter-option-height: 28px;

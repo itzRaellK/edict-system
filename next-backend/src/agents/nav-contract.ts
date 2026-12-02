@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type {Usage} from '../contracts.js';
 
 export const HandoffDraftSchema = z.object({
   recipientName: z.string().max(120),
@@ -29,10 +30,12 @@ export interface StoredMessage {
 export interface ConversationContext {
   summary:string; summarizedThroughTurn:number; messages:StoredMessage[];
 }
-export interface SpecialistResult {
-  specialistId:string; text:string; sources:SourceReference[]; sourceMessageIds?:string[];
+export interface ContextEvidence {text:string;sources:SourceReference[]}
+export interface SpecialistResult extends ContextEvidence {
+  specialistId:string; text:string; sources:SourceReference[]; sourceMessageIds?:string[];usage?:Usage[];
 }
 export interface Specialist {
+  kind?:'agent'|'tool';
   id:string; description:string;
   run(request:string):Promise<SpecialistResult>;
 }

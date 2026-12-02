@@ -59,8 +59,8 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const parsed=RunInputSchema.safeParse(request.body);
     if(!parsed.success)throw new ServiceError('invalid_request',400);
     const actor=request.actor!,input=parsed.data;
-    const created=await services.conversations.register(actor,input);
-    const stored=await services.conversations.storedResult(actor,input.conversationId,input.requestId);
+    const stored=await services.conversations.register(actor,input);
+    const created=stored.created;
     if(stored.result)return reply.code(202).send({requestId:input.requestId,status:stored.result.reply?.kind==='error'?'failed':'completed',result:stored.result});
     if(!created&&stored.activeUntil&&stored.activeUntil>Date.now())
       return reply.code(202).send({requestId:input.requestId,status:'active'});
@@ -69,7 +69,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   app.get('/v1/nav/runs/:id',async request=>{
     const idParsed=z.object({id:z.uuid()}).strict().safeParse(request.params);
-    const queryParsed=z.object({conversationId:z.uuid()}).strict().safeParse(request.query);
+    const queryParsed=z.object({conversationId:z.uuid(),wait:z.literal('true').optional()}).strict().safeParse(request.query);
     const parsed=idParsed.success&&queryParsed.success?{success:true as const,data:{...idParsed.data,...queryParsed.data}}:{success:false as const};
     if(!parsed.success)throw new ServiceError('invalid_request',400);
     const actor=request.actor!,{id,conversationId}=parsed.data;
@@ -80,7 +80,13 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
       return {requestId:id,status:'failed',result:(await services.conversations.storedResult(actor,conversationId,id)).result,error:'run_timeout'};
     }
     try{
-      const run=await services.runs.get(actor,id,conversationId);
+      const run=parsed.data.wait&&services.runs.wait?await services.runs.wait(actor,id,conversationId):await services.runs.get(actor,id,conversationId);
+      if(run.status==='completed'){
+        // An event wakes the HTTP request; the database revalidates current access before returning content.
+        const latest=await services.conversations.storedResult(actor,conversationId,id);
+        if(latest.result)return {requestId:id,status:latest.result.reply?.kind==='error'?'failed':'completed',result:latest.result};
+        throw new ServiceError('run_not_found',404);
+      }
       if(run.status!=='failed')return run;
     }catch(error){if(!(error instanceof ServiceError)||error.code!=='run_not_found')throw error;
       if(stored.activeUntil&&stored.activeUntil>Date.now())return {requestId:id,status:'active'};

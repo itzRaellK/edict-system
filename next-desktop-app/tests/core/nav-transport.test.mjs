@@ -6,6 +6,7 @@ import {createNavSession,navReducer} from '../../dist-electron/shared/nav-worksp
 test('Nav IPC allows bounded operations and never caller-selected destinations, roles or credentials',()=>{
  const ids={conversationId:randomUUID(),requestId:randomUUID()};
  assert.ok(navRequest('submit',{...ids,message:'Olá'}));
+ assert.match(navRequest('status',ids).path,/&wait=true$/);
  for(const input of [{...ids,message:'Olá',token:'secret'},{...ids,message:'Olá',actor:'another-user'},{...ids,message:'a'.repeat(12001)}, {...ids,message:'Olá',url:'https://example.org'}, {...ids,messages:[],message:'Olá'}])assert.equal(navRequest('submit',input),null);
  assert.equal(navRequest('get',{conversationId:'../private'}),null);
  assert.equal(navRequest('get',{conversationId:ids.conversationId,beforeTurn:0}),null);

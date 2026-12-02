@@ -49,3 +49,12 @@ Entrega futura precisa resolver o destinatário real, preservar autoria/escopo, 
 Chave OpenAI permanece no Vault e é lida somente no backend. Electron guarda a sessão no processo principal e expõe operações específicas pelo preload. Destino do desktop: 127.0.0.1:13100, via túnel SSH local gerenciado pelos inicializadores. A API da VPS continua em 127.0.0.1:3100, sem domínio ou acesso público. O perfil e a chave SSH são ferramentas desta estação e ficam fora do pacote do aplicativo.
 
 Compose operacional next-backend: API, worker e Redis. Deploy privado concluído: [ambiente da VPS](14-ambiente-backend-vps.md). [Operação e validação](../../next-backend/readme.md), [estrutura SQL](../database/supabase/nav/readme.md).
+
+
+## Contexto organizacional e primeiro subagente - 02/12/2026
+
+A preparacao no banco entrega perfil autorizado, historico do chat e contexto organizacional atual, sem gravar uma copia dos cadastros. Nav recebe nomes de setor/unidade/papel, flags e listas de lideres/gestores como fatos deste turno, com fonte organization:current_user; identificadores internos e dados de RH nao sao enviados nesse bloco. A fonte e atualizada a cada turno e nao amplia permissoes. Lider e da mesma unidade e setor; gestor e da mesma unidade. Admin nao equivale a essas flags. Listas vazias/multiplas liderancas sao preservadas.
+
+RPC e ferramenta de leitura. O subagente organization e um fluxo LangGraph separado: seleciona ferramentas conforme o objetivo, consulta os resultados e conclui com fontes. get_my_organization e sua primeira ferramenta, apoiada no contexto resolvido por users.get_organizational_context. Reutiliza o snapshot autorizado preparado no mesmo turno. Resposta simples de identidade pode ser dada pela Nav em uma chamada Terra; analise delegada usa Sol e retorna a Nav. conversation_history continua ferramenta, sem ser confundida com um agente. Fontes apos consultas sao obrigatorias inclusive em limitacoes; consulta bem-sucedida com lista vazia nao e falha de acesso.
+
+API registra/prepara/conclui por funcoes transacionais curtas de nav. Finalizacao e audit sao atomicos. A interface recebe conclusao por uma requisicao de status com wait=true, acordada por QueueEvents, limitada a oito segundos e com nova validacao de acesso antes do conteudo. Nao ha streaming parcial do JSON/texto do modelo nesta etapa. Retry/reconexao continuam recuperando a resposta persistida sem gerar novamente.

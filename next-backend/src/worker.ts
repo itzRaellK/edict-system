@@ -2,7 +2,6 @@ import { Queue,Worker } from 'bullmq';
 import { readConfig } from './config.js';
 import { createDatabase } from './database.js';
 import { Identity } from './auth.js';
-import { Audit } from './audit.js';
 import { Documents } from './documents.js';
 import { VaultSecrets } from './integrations/vault.js';
 import { OpenAIProvider } from './agents/provider.js';
@@ -16,14 +15,13 @@ import { publicError } from './errors.js';
 async function main() {
   const config=readConfig(),database=createDatabase(config);
   const documents=new Documents(config.settings.documentsDirectory);
-  const identity=new Identity(config,database),audit=new Audit(database);
+  const identity=new Identity(config,database);
   const provider=new OpenAIProvider(new VaultSecrets(database));
   const conversations=new Conversations(database);
   const flow=navFlow(provider);
   const runtime=new AgentRuntime(flow,{
     profile:id=>identity.profile(id),conversations,
-    event:(...args)=>audit.event(...args),
-  },config.settings.workers.runTimeoutMs);
+  },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'nav'>(queueNames.nav,async job=>{
     try{return await runtime.run(job.data);}
@@ -38,7 +36,7 @@ async function main() {
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);
   worker.on('failed',job=>{
     console.warn(JSON.stringify({event:'nav.failed',requestId:job?.data.input.requestId}));
-    if(job)void identity.profile(job.data.authId).then(actor=>conversations.fail(actor,job.data.input)).catch(()=>{});
+    if(job)void conversations.fail({id:job.data.actorId,authId:job.data.authId},job.data.input).catch(()=>{});
   });
   await operations.upsertJobScheduler('documents.cleanup',{pattern:config.settings.documents.cleanupCron,tz:config.settings.documents.cleanupTimezone},{
     name:'documents.cleanup',data:{},

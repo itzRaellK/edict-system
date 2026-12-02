@@ -104,3 +104,40 @@ Validação do Tailwind: build, 26 testes de núcleo e sete cenários direcionad
 
 
 Revisão do modal de edição de secrets: usa a variante global `short`, largura 440 px e altura fixa de 320 px na escala normal ou 256 px na compacta, limitada à viewport. A medida está em `density.css`. Mantém nome da integração, dois campos e a orientação direta Vazio mantém a chave atual. O corpo conserva rolagem interna para erros ou conteúdo longo. Cadastro continua em 440×600 px e demais compactos em 440×360 px.
+
+## Revisao de seletores - 02/12/2026
+
+O padrao atual substitui lotes anteriores de 50 por 20 opcoes por chamada, no componente e nas RPCs de usuarios/integracoes. Seis linhas completas ficam visiveis em popover nativo com scroll interno e paginacao infinita de 20. Vazio permanece a primeira opcao. Input interno de combobox nao herda borda/foco do formulario, evitando contorno duplicado; o foco envolve o controle inteiro. Configuracoes abre Usuarios como primeira aba; Integracoes permanece acessivel na sua rota.
+
+## Abertura imediata - 02/12/2026
+
+Modal abre/foca no layout antes da pintura. Edicao de usuarios mostra o dialog imediatamente e carrega detalhes em uma RPC autorizada, sem consulta previa duplicada do proprio perfil. Carregamento bloqueia Salvar, permite cancelar e invalida respostas anteriores. Criacao continua local ate Salvar; animacao de entrada/saida e tamanho fixo permanecem. A autorizacao atual e revalidada pelas RPCs no banco, e erros de permissao revalidam o contexto do desktop.
+
+
+## Cadastro administrativo de usuarios - 02/12/2026
+
+O modal global continua fixo, com um input por linha e os grupos Dados do usuario/Vinculo profissional. Criacao e edicao exibem apenas nome, CPF, e-mail profissional, setor, unidade, papel e flags, com lider a esquerda e gestor a direita. Demais dados sao responsabilidade das futuras telas de RH e sao preservados no banco sem carregamento/reenvio por esse formulario. Funcoes de data e consulta de CEP continuam disponiveis para os formularios que precisarem deles.
+
+
+## Skeletons compartilhados e modal de formulario - 02/12/2026
+
+Skeleton/SkeletonGroup sao a base global de formas neutras, sem texto de carregamento visivel. Usam os tokens de tema, densidade e movimento reduzido; formas decorativas ficam fora da arvore acessivel, com um unico status acessivel por regiao. Composicoes adaptam campos, seletores, checkboxes, linhas, chips e acoes ao conteudo real. Nao adicionar atrasos artificiais para mostrar skeleton.
+
+UserFormSkeleton reproduz os dois grupos, seis campos e duas flags lado a lado durante get_user. Novo usuario abre diretamente porque o rascunho e local; os seletores mostram seus skeletons ao consultar opcoes. Modal usa a variante global form: largura 440 px, altura fixa 560 px normal e 460 px compacta, limitada a viewport com scroll interno. Carregar dados marca aria-busy sem impedir Cancelar/Escape. Resposta atrasada de uma abertura cancelada continua descartada. Aberturas usam o cue tap existente, respeitando a preferencia de som.
+
+DataTable aceita skeleton por coluna; TableSkeletonRows usa os cabecalhos e classes reais. Carregamento inicial e paginacao mostram 20 linhas de skeleton, preservando registros/DOM existentes; fallback lazy usa o mesmo componente. Status e acoes possuem formas especificas. SearchableSelect mostra Vazio e cinco linhas skeleton ao iniciar, e tres ao carregar mais, preservando opcoes e a altura fixa de seis linhas. Filtros permanecem locais; apenas sua consulta de opcoes e assincrona.
+
+PageSkeleton e o fallback de paginas importadas por demanda em Configuracoes, configurado pelo numero de colunas. A aba Usuarios nao repete titulo/descricao: mostra diretamente controles e tabela. O fallback dessa aba tambem nao reserva um titulo redundante.
+
+Validacao desta revisao: build sem avisos de CSS e oito cenarios Electron aprovados. Conferidos modal de 460/560 px sem scroll nas resolucoes verificadas, alinhamento entre skeleton e campos carregados, cancelamento de leitura com resposta atrasada, fallback lazy real, skeletons na paginacao de tabela/opcoes sem desmontar registros, movimento reduzido, CRUD sem reload, recuperacao de falhas e animacoes/foco globais.
+
+Ajuste global das paginas de Configuracoes: SettingsPage aplica settings-section-content a todas as abas. O espaco abaixo da linha de abas usa section-margin-bottom + component-gap (28 px compacto / 38 px normal), sem margens colapsadas no primeiro filho. Usuarios e Integracoes mostram diretamente toolbar/tabela, sem repetir titulo e descricao; seus fallbacks tambem nao reservam cabecalhos redundantes. Teste Electron confirmou distancias iguais nas duas abas.
+
+
+## Tooltip global - 02/12/2026
+
+`src/components/Tooltip.tsx` substitui as dicas nativas: `IconButton` usa o componente automaticamente, mantendo label acessivel e tratando a prop title apenas como conteudo da dica. Conversas e nomes de secrets em rascunho tambem usam Tooltip. E-mail na tabela e exibido inteiro e nao depende de tooltip.
+
+Tooltip clona um unico elemento que aceite ref/eventos, sem wrapper que altere flex/grid ou geometria. Aceita conteudo textual/contextual, preserva eventos e refs do gatilho e liga a descricao por aria-describedby enquanto aberto. Hover do mouse abre apos 400 ms; foco de teclado abre imediatamente. Escape fecha apenas a dica, preservando foco e modal; clique, blur e rolagem a dispensam. O mouse pode entrar na propria dica sem fecha-la. Nao substituir labels por tooltips nem esconder informacao essencial apenas neles.
+
+A dica usa popover manual na camada superior, dentro do dialog quando necessario, com posicao limitada a viewport e abertura acima se nao houver espaco abaixo. Usa cores e tipografia existentes, contorno sutil, cantos arredondados e transicoes de 180 ms com movimento reduzido. Nao usar title nativo em elementos da interface.

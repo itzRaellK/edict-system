@@ -6,18 +6,12 @@ export function canUseNav(actor: Actor) { return actor.isAdmin || actor.permissi
 export class Identity {
   constructor(private readonly config: Pick<Config,'SUPABASE_URL'|'SUPABASE_PUBLISHABLE_KEY'>, private readonly database: Pick<pg.Pool,'query'>) {}
   async profile(authId: string): Promise<Actor> {
-    const result = await this.database.query(
-      `SELECT u.id, u.auth_user_id AS "authId", u.name, r.code AS role,
-        COALESCE((SELECT array_agg(p.code) FROM users.role_permissions rp
-          JOIN users.permissions p ON p.id=rp.permission_id AND p.status='active'
-          WHERE rp.role_id=r.id AND rp.status='active'), ARRAY[]::text[]) AS permissions
-       FROM users.users u JOIN users.roles r ON r.id=u.role_id AND r.status='active'
-       WHERE u.auth_user_id=$1::uuid AND u.status='active' LIMIT 1`, [authId]);
-    const row = result.rows[0];
-    if (!row) throw new ServiceError('access_denied',403);
-    return {id:row.id,authId:row.authId,name:row.name,role:row.role,
-      isAdmin:row.role==='admin',permissions:row.permissions};
+    const result=await this.database.query('SELECT users.resolve_nav_actor($1) AS actor',[authId]);
+    const actor=result.rows[0]?.actor;
+    if(!actor)throw new ServiceError('access_denied',403);
+    return actor as Actor;
   }
+
   async authenticate(header: unknown): Promise<Actor> {
     if (typeof header !== 'string' || !/^Bearer [^\s]{20,8192}$/.test(header))
       throw new ServiceError('unauthorized',401);

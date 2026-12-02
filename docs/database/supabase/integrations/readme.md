@@ -91,3 +91,7 @@ O ensaio do executor confirmou acesso à configuração OpenAI existente sem imp
 Em 01/12/2026, apos autorizacao explicita, o papel tecnico next_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
 
 Pre-requisito de instalacao nova: provisionar next_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-vps.md).
+
+## Revisao de seletores - 02/12/2026
+
+O padrao atual substitui lotes anteriores de 50 por 20 opcoes por chamada, no componente e nas RPCs de usuarios/integracoes. Seis linhas completas ficam visiveis em popover nativo com scroll interno e paginacao infinita de 20. Vazio permanece a primeira opcao. Input interno de combobox nao herda borda/foco do formulario, evitando contorno duplicado; o foco envolve o controle inteiro. Configuracoes abre Usuarios como primeira aba; Integracoes permanece acessivel na sua rota.

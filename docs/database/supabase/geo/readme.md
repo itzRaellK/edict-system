@@ -121,3 +121,7 @@ A FK `users_city_id_fkey` fica em `01_geo_tables.sql` porque só pode ser criada
 - Foram verificadas leitura de catálogo, ocultação de cidades de UF inativa e rejeição de escrita por `authenticated`.
 - Aplicação definitiva em uma transação, seguida de consulta ao catálogo: duas tabelas, quatorze campos universais, quatro triggers, 27 UFs, 5.571 códigos municipais distintos e FK de usuários validada.
 - Nenhum dado pessoal ou cópia de recuperação foi exportado. Não foram alterados registros de usuários ou contas Auth. Somente os dados públicos de referência autorizados foram inseridos.
+
+## Integracao com o formulario de usuario - 02/12/2026
+
+A lupa no CEP consulta ViaCEP pelo main do Electron e resolve geo.cities por IBGE e UF atraves de users.resolve_postal_city, sem exposicao direta de geo ou gravacao de catalogo de CEPs. Rotulos Cidade - UF. A consulta publica 01001000 foi conferida com a cidade oficial correspondente; consulta de UF divergente retorna null.

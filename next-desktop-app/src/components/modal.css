@@ -2,6 +2,7 @@
 @layer components {
 .app-modal { width: min(440px,calc(100vw - 32px)); height: min(600px,calc(100dvh - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-control); box-shadow: 0 16px 64px var(--color-overlay); }
 .app-modal[data-size="short"] { height: min(var(--modal-short-height),calc(100dvh - 32px)); }
+.app-modal[data-size="form"] { height:min(var(--modal-form-height),calc(100dvh - 32px)); }
 .app-modal[data-size="compact"] { height: min(360px,calc(100dvh - 32px)); }
 .app-modal::backdrop { background: var(--color-overlay); }
 .modal-header, .modal-footer { padding: var(--modal-bar-padding-y) var(--modal-padding-x); }
@@ -13,8 +14,8 @@
 .modal-footer .button { width: auto; min-height: var(--button-small-height); padding: 7px 12px; font-size: var(--font-small); }
 .modal-form { @apply grid grid-cols-1; gap: var(--component-gap); }
 .modal-form label { display: grid; gap: 6px; font-size: var(--font-small); color: var(--color-text-secondary); }
-.modal-form input { min-width: 0; width: 100%; height: var(--form-input-height); border: 1px solid var(--color-border); border-radius: var(--radius-action); background: var(--color-input); color: var(--color-text); padding: 8px 11px; font-size: var(--font-body); }
-.modal-form input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.modal-form input:not([role="combobox"]):not([type="checkbox"]) { min-width: 0; width: 100%; height: var(--form-input-height); border: 1px solid var(--color-border); border-radius: var(--radius-action); background: var(--color-input); color: var(--color-text); padding: 8px 11px; font-size: var(--font-body); }
+.modal-form input:not([role="combobox"]):not([type="checkbox"]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .modal-form p { font-size: var(--font-small); color: var(--color-text-secondary); margin: 0; }
 
 .app-modal[data-state="open"] { animation: modal-enter 180ms var(--ease-out) both; }

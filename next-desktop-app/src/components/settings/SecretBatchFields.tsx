@@ -1,3 +1,4 @@
+import {Tooltip} from '../Tooltip';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_SECRET_BATCH } from '../../../shared/integrations';
 import { Button, IconButton, FormInput } from '../../design-system/primitives';
@@ -68,7 +69,7 @@ export function SecretBatchFields({draft,onChange,busy}:{draft:DraftSecretBatch;
     <section className="secret-draft-list" aria-label="Secrets em rascunho">
       <div className="secret-list-heading"><span>Rascunhos</span><span>{list.length}</span></div>
       <ul tabIndex={0} aria-label="Lista de secrets em rascunho">
-        {list.map(item=><li key={item.key}><span title={item.name}>{item.name}</span><div>
+        {list.map(item=><li key={item.key}><Tooltip content={item.name}><span tabIndex={0}>{item.name}</span></Tooltip><div>
           <IconButton size="xs" label={`Editar rascunho ${item.name}`} icon="edit" disabled={busy} onClick={()=>edit(item)} />
           <IconButton size="xs" variant="danger-hover" label={`Remover rascunho ${item.name}`} icon="trash" disabled={busy} onClick={()=>onChange({...draft,secrets:draft.secrets.filter(entry=>entry.key!==item.key)})} />
         </div></li>)}

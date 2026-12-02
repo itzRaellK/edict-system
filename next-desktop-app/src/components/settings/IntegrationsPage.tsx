@@ -1,3 +1,4 @@
+import {integrationsTableColumns} from './table-layouts';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { UserProfile } from '../../../shared/profile';
 import type { IntegrationFailure, SecretFilters, SecretSummary } from '../../../shared/integrations';
@@ -99,19 +100,16 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     } catch {if(alive.current) {setDeleting(null);fail('unavailable');}}
     finally {if(alive.current) setBusy(false);}
   }
-  const columns:TableColumn<SecretSummary>[]=[
-    {key:'integration',title:'Integração',className:'data-name-column',render:row=>row.integration?.name ?? '—'},
-    {key:'name',title:'Nome',className:'data-name-column',render:row=>row.name},
-    {key:'status',title:'Status',className:'data-status-column',render:row=><StatusChip status={row.status} activeLabel="Ativa" inactiveLabel="Inativa" />},
-    {key:'updated_at',title:'Atualizada em',className:'data-date-column',render:row=>new Date(row.updated_at).toLocaleString('pt-BR')},
-    {key:'actions',title:'Ações',className:'data-actions-column',render:row=><TableRowActions>
+ const renderers:Record<typeof integrationsTableColumns[number]['key'],TableColumn<SecretSummary>['render']>={
+  integration:row=>row.integration?.name??'\u2014',name:row=>row.name,status:row=><StatusChip status={row.status} activeLabel="Ativa" inactiveLabel="Inativa"/>,updated_at:row=>new Date(row.updated_at).toLocaleString('pt-BR'),
+  actions:row=><TableRowActions>
       <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({mode:'edit',id:row.id,name:row.name,value:'',integrationName:row.integration?.name});setError('');setNotice('');}} />
       <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void changeStatus(row)} />
       <IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(row)} />
-    </TableRowActions>},
-  ];
+    </TableRowActions>
+ };
+ const columns=integrationsTableColumns.map(column=>({...column,render:renderers[column.key]}));
   return <>
-    <div className="settings-heading"><div><h2>Integrações</h2><p>Organize as chaves e os tokens dos seus serviços.</p></div></div>
     {!profile.isAdmin?<p className="settings-access" role="status">Seu papel não permite administrar integrações.</p>:<>
       {error && !editor && <p className="settings-error settings-feedback" role="alert">{error}</p>}
       {notice && <p className="settings-notice settings-feedback" role="status">{notice}</p>}

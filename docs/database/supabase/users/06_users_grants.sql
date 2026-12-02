@@ -1,3 +1,4 @@
+-- Gestao administrativa users.users aplicada e conferida em 02/12/2026.
 -- Next | schema users | grants
 -- Scripts de criacao para schema novo; nao sao migrations.
 -- Aplicado e conferido no Supabase PostgreSQL 17.12 em 2026-11-30T15:16:14.206078Z.
@@ -29,3 +30,28 @@ GRANT SELECT (id,code,status) ON users.roles TO next_backend;
 GRANT SELECT (id,code,status) ON users.permissions TO next_backend;
 GRANT SELECT (role_id,permission_id,status) ON users.role_permissions TO next_backend;
 GRANT EXECUTE ON FUNCTION users.current_actor_id(),users.set_record_metadata() TO next_backend;
+
+-- BEGIN USER MANAGEMENT
+-- Gestao de usuarios: sem SELECT direto, sem RPC administrativa para anon/service_role.
+REVOKE ALL ON users.user_overview FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION users.require_user_admin(),users.managed_user_row(uuid),
+  users.log_user_change(),users.protect_last_admin() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION users.list_users(uuid,jsonb),users.user_options(text,text,integer,text),users.get_user(uuid),
+  users.save_user(uuid,jsonb),users.set_user_status(uuid,text),users.delete_user(uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION users.list_users(uuid,jsonb),users.user_options(text,text,integer,text),users.get_user(uuid),
+  users.save_user(uuid,jsonb),users.set_user_status(uuid,text),users.delete_user(uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION users.resolve_postal_city(text,text) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION users.resolve_postal_city(text,text) TO authenticated;
+
+
+-- Contexto organizacional e autorizacao da Nav: uso exclusivo do backend.
+REVOKE ALL ON FUNCTION users.resolve_nav_actor(uuid,uuid),users.get_organizational_context(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION users.resolve_nav_actor(uuid,uuid),users.get_organizational_context(uuid) TO next_backend;
+
+-- BEGIN CATALOG MANAGEMENT
+REVOKE ALL ON FUNCTION users.catalog_table(text),users.catalog_row(text,uuid),users.protect_admin_role(),users.log_catalog_change() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION users.list_catalog(text,uuid,jsonb),users.catalog_options(text,text,text,integer),users.role_permission_options(uuid,text,text,integer),
+ users.save_catalog(text,uuid,jsonb,jsonb),users.set_catalog_status(text,uuid,text),users.delete_catalog(text,uuid) FROM PUBLIC,anon,service_role;
+GRANT EXECUTE ON FUNCTION users.list_catalog(text,uuid,jsonb),users.catalog_options(text,text,text,integer),users.role_permission_options(uuid,text,text,integer),
+ users.save_catalog(text,uuid,jsonb,jsonb),users.set_catalog_status(text,uuid,text),users.delete_catalog(text,uuid) TO authenticated;

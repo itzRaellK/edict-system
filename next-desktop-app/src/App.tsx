@@ -51,7 +51,7 @@ export function App() {
 
   function navigate(next: 'home'|'settings') {
     setPage(next);
-    const hash=next==='settings'?'#/configuracoes/integracoes':'#/inicio';
+    const hash=next==='settings'?'#/configuracoes/usuarios':'#/inicio';
     if (location.hash!==hash) location.hash=hash;
   }
   useEffect(() => {

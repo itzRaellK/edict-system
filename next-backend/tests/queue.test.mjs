@@ -30,6 +30,9 @@ test('Redis: isolated ownership, duplicate IDs, capacity, worker concurrency and
    try {await new Promise(r=>setTimeout(r,10));return {text:job.data.actorId,model:'fixture',inputTokens:0,outputTokens:0};}
    finally{active--;}
   },{connection:redisConnection(url,true),concurrency:10,maxStalledCount:0});
+  const delivered=await runs.wait(a,request.requestId,request.conversationId);
+  assert.equal(delivered.status,'completed');
+  await assert.rejects(runs.wait(b,request.requestId,request.conversationId),/run_not_found/);
   const deadline=Date.now()+15000;
   while(Date.now()<deadline) {
    const count=await runs.queue.getJobCounts('completed');

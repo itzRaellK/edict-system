@@ -1,3 +1,7 @@
+import {catalogRequest,catalogRow,catalogPage,type CatalogOperation,type CatalogFailure,type CatalogResult,type CatalogRow,type CatalogPage,type CatalogOptions} from '../shared/catalogs.js';
+import {lookupPostalAddress} from './postal-code.cjs';
+import {postalDigits,type PostalResult} from '../shared/postal-code.js';
+import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
 import { backendAddress } from './backend-config.cjs';
 import { navRequest, type NavOperation, type NavResult } from '../shared/nav.js';
 import { readFileSync } from 'node:fs';
@@ -133,6 +137,70 @@ export class DesktopAuth {
       const row = secretSummary(data);
       return row ? { ok: true, data: row } : { ok: false, code: 'failed' };
     } catch { return { ok: false, code: 'unavailable' }; }
+  }
+
+  async manageUsers(operation:UserOperation,input?:unknown):Promise<UserResult<ManagedUser|UserDetail|UserPage|UserOptionPage|null>> {
+    const request=userRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client;
+    try {
+      // Every users RPC validates the current identity and admin role in PostgreSQL.
+      const account=this.account;
+      if(!account?.profile.isAdmin||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      const {data,error}=await client.schema('users').rpc(request.rpc,request.args);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error) {
+        if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* The RPC already denied access. */ }}
+        const code:UserFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':
+          error.code==='23505'?'conflict':error.code==='23503'?'in_use':
+          error.message==='last_admin'?'last_admin':error.message==='email_mismatch'?'email_mismatch':
+          ['22023','22P02','22007','22008','22001','23514','23502'].includes(error.code)?'validation':'unavailable';
+        return {ok:false,code};
+      }
+      let result:ManagedUser|UserDetail|UserPage|UserOptionPage|null;
+      if(operation==='remove')result=null;
+      else if(operation==='list'||operation==='options')result=userPage(operation,data,input);
+      else if(operation==='get')result=userDetail(data);
+      else result=managedUser(data);
+      if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
+      if(['save','setStatus','remove'].includes(operation)&&(input as {id?:string})?.id===account.profile.id) {
+        await this.refreshAccount();
+      }
+      return {ok:true,data:result};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  async manageCatalogs(operation:CatalogOperation,input:unknown):Promise<CatalogResult<CatalogRow|CatalogPage|CatalogOptions|null>> {
+    const request=catalogRequest(operation,input);if(!request)return {ok:false,code:'validation'};
+    const client=this.client,account=this.account,version=this.sessionVersion;
+    if(!client||!account?.profile.isAdmin)return {ok:false,code:'denied'};
+    try {
+      const {data,error}=await client.schema('users').rpc(request.rpc,request.args);
+      if(client!==this.client||version!==this.sessionVersion||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error){
+        if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}
+        const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':error.message==='protected_admin_role'?'protected_admin_role':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
+        return {ok:false,code};
+      }
+      const result=operation==='remove'?null:operation==='list'||operation==='options'||operation==='permissions'?catalogPage(operation,data,input):catalogRow(data);
+      if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
+      const mutation=input as {catalog?:string;id?:string};
+      const ownId=mutation.catalog==='roles'?account.profile.role.id:mutation.catalog==='units'?account.profile.unit.id:mutation.catalog==='sectors'?account.profile.sector.id:null;
+      if(['save','setStatus','remove'].includes(operation)&&mutation.id===ownId)await this.refreshAccount();
+      return {ok:true,data:result};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+
+  async lookupPostalCode(input:unknown):Promise<PostalResult> {
+    if(!input||typeof input!=='object'||!postalDigits((input as {postalCode?:unknown}).postalCode))return {ok:false,code:'validation'};
+    const client=this.client,version=this.sessionVersion;
+    try {
+      const account=await this.refreshAccount();
+      if(!account?.profile.isAdmin||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      const result=await lookupPostalAddress(client,(input as {postalCode:string}).postalCode);
+      if(client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      return result;
+    }catch{return {ok:false,code:'unavailable'};}
   }
 
   async nav(operation:NavOperation,input?:unknown):Promise<NavResult<any>> {

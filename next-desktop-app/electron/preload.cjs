@@ -1,6 +1,23 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('next', {
+  catalogs: {
+    list: input => ipcRenderer.invoke('catalogs:list',input),
+    options: input => ipcRenderer.invoke('catalogs:options',input),
+    permissions: input => ipcRenderer.invoke('catalogs:permissions',input),
+    save: input => ipcRenderer.invoke('catalogs:save',input),
+    setStatus: input => ipcRenderer.invoke('catalogs:setStatus',input),
+    remove: input => ipcRenderer.invoke('catalogs:remove',input),
+  },
+  users: {
+    lookupPostalCode: input => ipcRenderer.invoke('users:lookup-postal-code',input),
+    list: input => ipcRenderer.invoke('users:list',input),
+    get: input => ipcRenderer.invoke('users:get',input),
+    options: input => ipcRenderer.invoke('users:options',input),
+    save: input => ipcRenderer.invoke('users:save',input),
+    setStatus: input => ipcRenderer.invoke('users:setStatus',input),
+    remove: input => ipcRenderer.invoke('users:remove',input),
+  },
   nav: {
     list: input => ipcRenderer.invoke('nav:list',input),
     get: input => ipcRenderer.invoke('nav:get',input),

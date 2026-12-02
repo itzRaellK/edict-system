@@ -88,6 +88,13 @@ void app.whenReady().then(() => {
   for(const operation of ['list','get','submit','status','inactivate'] as const) {
     ipcMain.handle('nav:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.nav(operation,input);});
   }
+  for(const operation of ['list','options','permissions','save','setStatus','remove'] as const) {
+    ipcMain.handle('catalogs:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCatalogs(operation,input);});
+  }
+  ipcMain.handle('users:lookup-postal-code',(event,input:unknown)=>{assertTrusted(event);return auth.lookupPostalCode(input);});
+  for(const operation of ['list','get','options','save','setStatus','remove'] as const) {
+    ipcMain.handle('users:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageUsers(operation,input);});
+  }
   ipcMain.handle('integrations:list', (event,input: unknown) => { assertTrusted(event); return auth.integration('list',input); });
   ipcMain.handle('integrations:options', (event,input: unknown) => { assertTrusted(event); return auth.integration('options',input); });
   ipcMain.handle('integrations:create-batch', (event,input: unknown)=>{assertTrusted(event);return auth.integration('createBatch',input);});

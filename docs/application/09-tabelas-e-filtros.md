@@ -30,3 +30,25 @@ Revisão de 01/12/2026: `DataTable` define primeira coluna à esquerda e demais 
 As linhas preservam a identidade no DOM; novas entradas aparecem com opacidade e deslocamento discreto, enquanto as anteriores se deslocam suavemente. Mensagens de sucesso/erro ficam fora do fluxo e não empurram a tabela. `usePresence` mantém modais e popovers durante a saída (180 ms), bloqueia sua interação e restaura o foco. `Modal` retém conteúdo e dimensões até a saída terminar; apenas opacidade anima o diálogo para manter o tamanho fixo. As linhas usam 260 ms e respeitam movimento reduzido, assim como os overlays.
 
 Validação desta revisão: build e 26 testes de núcleo passaram; oito cenários direcionados de interface confirmaram paginação 100/50, três temas/telas compactas, Backblaze, identidade das linhas, ausência de reload no CRUD, filtros ativos, criação concorrente, deduplicação, entrada/saída e foco dos overlays, movimento reduzido e filtro de integração/NULL. SQLs correspondem às funções aplicadas; permissões administrativas, duas tabelas, uma view, dez funções e RLS preservados. Prévias reais com dados fictícios: `.cache/screenshots/table-local-chips-light.png` e `filters-integration-minimal.png`.
+
+## Revisao de seletores - 02/12/2026
+
+O padrao atual substitui lotes anteriores de 50 por 20 opcoes por chamada, no componente e nas RPCs de usuarios/integracoes. Seis linhas completas ficam visiveis em popover nativo com scroll interno e paginacao infinita de 20. Vazio permanece a primeira opcao. Input interno de combobox nao herda borda/foco do formulario, evitando contorno duplicado; o foco envolve o controle inteiro. Configuracoes abre Usuarios como primeira aba; Integracoes permanece acessivel na sua rota.
+
+
+## Estrutura estavel e rolagem das linhas - 02/12/2026
+
+`DataTable` e o componente global: a barra de filtro/adicionar fica fora da area rolavel; o cabecalho usa sticky dentro da mesma tabela nativa das celulas. Somente a area das linhas rola verticalmente. A largura minima preserva as colunas em telas estreitas, com rolagem horizontal interna e alinhamento entre cabecalho e celulas; a pagina nao cresce para os lados.
+
+A pagina consumidora deve oferecer altura delimitada e um container flex com `min-height: 0`; `SettingsPage` centraliza esse contrato para todas as suas abas. A tabela ocupa o espaco restante, sem subtrair alturas estimadas da janela. Toolbar e cabecalho continuam disponiveis ao consultar os proximos lotes de 100.
+
+`TableStructure` compartilha colgroup, larguras e linhas de skeleton. Cada pagina declara suas colunas em `settings/table-layouts.ts`, reutilizadas no fallback de importacao e na tabela real. Colunas comuns dependem do peso declarado, da densidade e do espaco disponivel. Trilhas flexiveis sao resolvidas em pixels antes da pintura, mantendo a mesma geometria no skeleton e nos dados; somente colunas marcadas fitContent podem crescer para preservar o valor inteiro. E-mail, status, data e acoes reservam espaco proprio; o gutter da barra de rolagem existe desde o skeleton. E-mail permanece em coluna propria e em uma linha, sem reticencias ou corte. A coluna reserva uma largura desde o skeleton e pode crescer para acomodar enderecos extensos; o excedente usa o scroll horizontal interno, sem sobrepor outras celulas.
+
+
+## Catalogos e skeletons - 02/12/2026
+
+Ordem atual das abas: Usuarios, Setores, Unidades, Cargos, Tipos de contratos, Papeis, Integracoes. CatalogPage compartilha componentes globais e recebe um dos cinco catalogos permitidos; consultas e estado sao independentes por rota e carregados somente ao abrir a aba. Os formularios de catalogo usam Modal short; Papeis usa form para acomodar atribuicoes. Nome/descricao/permissoes sao os unicos campos de Papeis; codigo e tecnico, automatico e nao editavel.
+
+Permissoes existentes aparecem pelo nome, pesquisaveis em lotes de 20 com seis linhas visiveis. Lista de atribuicoes tambem pagina em 20; salvar envia somente adicoes/remocoes, preservando tudo que nao foi carregado. Remocao inativa o vinculo; reatribuicao reativa. Admin mostra Todas as permissoes e permanece protegido no banco. As abas usam a sessao Supabase pelo main, sem deslocar cadastros para a VPS.
+
+TableSkeletonRows usa 20 linhas no carregamento inicial, na paginacao e no fallback lazy, para todas as tabelas atuais/futuras. Registros ja carregados permanecem montados. Nao altera os lotes reais de 100 registros ou 20 opcoes, a altura de seis linhas dos seletores, os skeletons de formulario nem a geometria das colunas.

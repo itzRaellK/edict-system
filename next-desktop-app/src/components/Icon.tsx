@@ -1,8 +1,9 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter';
+export type IconName = 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search';
 
 const paths: Record<IconName, React.ReactNode> = {
+  search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
   filter: <path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z" />,
   settings: <><path d="m10 3-.6 2.1-2 .9-2-.6-2 3.4L5 10.4v2.2L3.4 14l2 3.4 2-.6 2 .9L10 20h4l.6-2.3 2-.9 2 .6 2-3.4-1.6-1.4v-2.2L20.6 9l-2-3.4-2 .6-2-.9L14 3Z" /><circle cx="12" cy="11.5" r="3" /></>,
   refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1" /></>,

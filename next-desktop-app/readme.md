@@ -149,7 +149,7 @@ Validação da revisão de 01/12/2026: build, 20 testes de núcleo e 25 cenário
 
 ## Configurações e integrações
 
-A engrenagem da sidebar fica abaixo do perfil e abre `#/configuracoes/integracoes`. A página lista metadados e permite criar, editar, inativar/reativar e excluir secrets. O valor salvo não é recuperado: editar começa vazio e mantém a credencial quando nenhum valor novo é enviado. Cancelar descarta a edição sem chamar o serviço. Sair da página desmonta o formulário; a conversa do Início permanece montada e preservada.
+A engrenagem da sidebar fica abaixo do perfil e abre `#/configuracoes/usuarios`. A página lista metadados e permite criar, editar, inativar/reativar e excluir secrets. O valor salvo não é recuperado: editar começa vazio e mantém a credencial quando nenhum valor novo é enviado. Cancelar descarta a edição sem chamar o serviço. Sair da página desmonta o formulário; a conversa do Início permanece montada e preservada.
 
 As operações passam por canais específicos do preload, revalidação do perfil no processo principal e RPCs de `integrations`, com admin ativo conferido também no banco. A ponte filtra as respostas para ID, nome, estado e última alteração; mensagens brutas do banco não são enviadas ao renderer. A página não guarda credenciais em localStorage ou SQLite. Os novos valores transitam somente para o Vault.
 
@@ -273,3 +273,81 @@ A frase do login não contém quebra forçada: ocupa uma linha em 1360×760 e ad
 Validação do Tailwind: build, 26 testes de núcleo e sete cenários direcionados de interface passaram. Conferidos temas, frase em uma linha em 1360×760, centro geométrico do rótulo Entrar, largura compacta de 340 px, resoluções de 1920×1080 a 320×640, zoom de 200%, modais/filtros animados, rascunhos Backblaze e atualização local das linhas. As três verificações de login/densidade passaram novamente após centralizar a largura do formulário. Prévias reais em `.cache/screenshots/login-tailwind-*-1360x760.png`.
 
 Edição de secrets usa a variante global Modal short: altura fixa 320 px na escala normal e 256 px na compacta, largura 440 px limitada à viewport. Apenas a edição usa essa variante; cadastro preserva a lista e suas dimensões. O campo vazio continua preservando a chave no Vault.
+
+## Usuarios em Configuracoes - 02/12/2026
+
+A rota #/configuracoes/usuarios e importada sob demanda, ao lado de Integracoes, reutilizando ApplicationShell, DataTable/TableRowActions, TableFilters/SearchableSelect, Modal, FormInput/IconButton, StatusChip e useInfiniteData. Lista ate 100 por chamada, opcoes ate 20, Vazio corresponde a NULL e Aplicar/Limpar seguem o contrato global. Cadastro/edicao usam a variante form: 440 px de largura e altura fixa 560 px normal/460 px compacta, limitada a viewport, com uma coluna e scroll interno. Seletores no modal criam o portal dentro do dialog, preservando a camada superior e o foco.
+
+O desktop chama as RPCs users diretamente pela sessao Supabase no processo principal. Nao depende da VPS para CRUD de perfis e nao envia conexao privilegiada/tokens ao renderer. Cada operacao revalida perfil administrativo; banco confere admin ativo e restringe argumentos/retornos. Alteracoes reconciliam somente as linhas afetadas e preservam cursores/filtros.
+
+Este recorte cadastra perfis, preservando o vinculo Auth existente; nao cria contas/senhas ou vinculos Auth automaticamente. Novos perfis nao ganham login por terem sido cadastrados. E-mail de perfil ja vinculado deve corresponder ao Auth. Salarios/contas/Pix, gestao de catalogos e acessos de RH/gestores continuam em seus recortes proprios.
+
+Inativacao/reativacao segue metadados universais. Hard delete exige admin e confirmacao, preserva FKs RESTRICT e gera audit na mesma transacao. O ultimo admin ativo com Auth nao pode ser inativado/excluido/rebaixado. RPCs e SQLs conferidos estao em docs/database/supabase/users.
+
+Validacao: build, 38 testes de nucleo e quatro cenarios Electron (CRUD sem reload/identidade das linhas, limites 100/50 e filtros aplicados, recusa sem admin, temas/densidade/modal fixo). O banco passou por 41 conferencias com rollback de perfis/eventos sinteticos; nenhum cadastro ficticio foi persistido. Comando manual autorizado: node tests/database/check-users.mjs, requer next-backend compilado e a conexao administrativa existente na raiz. Imagens de interface com fixtures locais em .cache/screenshots/users-*.png.
+
+A base de informacoes para os agentes e seu nome permanecem para discussao posterior; nao houve criacao de schema de conhecimento, indice vetorial ou nova integracao da Nav neste recorte. Reinicie npm run dev para carregar a ponte Electron atualizada.
+
+## Refinamento de Usuarios - 02/12/2026
+
+Usuarios e a primeira aba de Configuracoes e a rota padrao da engrenagem. Tabela: Nome, E-mail corporativo (coluna propria por correcao do usuario), Setor, Unidade, Papel, Status e Acoes. Modal conserva tamanho fixo, agrupando Dados do usuario e Vinculo profissional. Criacao/edicao administrativas mostram nome, CPF, e-mail profissional, setor, unidade, papel e flags. Flags ficam na mesma linha, lider a esquerda e gestor a direita.
+
+Seletores globais usam lotes de 20, seis linhas completas e popover nativo para escapar de recortes do dialog/scroll. Foco unico no contorno externo do combobox, sem borda/outline adicional no input interno. Regras e SQLs foram atualizados no Supabase.
+
+CEP tem IconButton de pesquisa; main consulta somente o endpoint ViaCEP permitido e resolve a cidade oficial por IBGE e UF na RPC administrativa users.resolve_postal_city. Preenchimento manual e consultas antigas sao preservados/descartados conforme a identidade atual do formulario; numero/complemento nao sao substituidos pela consulta. Nenhum catalogo de CEPs e criado. Alteracao da ponte requer reiniciar npm run dev.
+
+Os demais dados pessoais, endereco, contrato, cargo, salarios, contas bancarias e Pix pertencem a futura gestao de RH, conforme o recorte administrativo confirmado. O modal nao consulta nem reenvia esses campos; save_user atualiza somente as oito colunas iniciais, preservando os demais dados no banco.
+
+Validacao do refinamento: build e 40 testes de nucleo passaram; cinco cenarios de Usuarios confirmaram CRUD, filtros 100/20, permissao, temas/densidade, agrupamento, borda unica, seis linhas completas, flags lado a lado, data brasileira convertida para ISO e CEP sem sobrescrever edicao manual. Consulta publica ViaCEP e resolucao real IBGE/UF foram conferidas sem criar registros de CEP.
+
+## Abertura de modais - 02/12/2026
+
+Diagnostico em janela Electron visivel: a abertura de criacao de usuario nao faz consultas, e nao foi reproduzida espera prolongada. Medicoes locais com fontes de teste: no build, dialog aberto em 5-12 ms; no dev, 16-37 ms. Essas medicoes separam clique/abertura de conclusao da animacao de 180 ms e nao representam latencia real do Supabase.
+
+Modal global usa useLayoutEffect para abrir/focar antes da pintura, preservando tamanho fixo e animacoes de saida. Edicao de usuario abre o mesmo modal imediatamente com UserFormSkeleton; Salvar fica bloqueado ate receber o detalhe. Cancelar/Escape continuam disponiveis durante leitura. Respostas de uma abertura cancelada/antiga nao reabrem o modal nem sobrescrevem um novo rascunho.
+
+A ponte users deixou de consultar get_my_profile antes de cada RPC de gestao. Os contratos users revalidam identidade e admin ativos no PostgreSQL em cada chamada; nao houve relaxamento de grants ou cache de dados pessoais. A ponte preserva verificacao de sessao, argumentos e retornos; uma recusa 42501 atualiza o perfil, e alteracoes do proprio usuario continuam atualizando o contexto.
+
+Verificacao: build, 41 testes de nucleo e cenarios de janela visivel, leitura lenta (1,6 s), cancelamento e rascunho novo. Medicao de performance fica em anexo do teste, sem logs adicionais na inicializacao/aplicacao. Mudanca de ponte exige reiniciar npm run dev.
+
+
+## Cadastro inicial administrativo - 02/12/2026
+
+Criacao e edicao em Configuracoes usam somente nome, CPF, e-mail profissional, setor, unidade, papel, lider de setor e gestor de unidade. O conjunto e validado na ponte e em get_user/save_user; campos adicionais sao recusados. Outros dados continuam nas tabelas existentes para o RH, sem serem apagados ou sobrescritos ao salvar aqui. A base de datas/CEP permanece disponivel para essas futuras telas, fora deste modal.
+
+Validacao desta revisao: build, cinco testes de contrato/datas/CEP, tres cenarios Electron (CRUD sem reload, temas/densidade e formulario minimo com preservacao de RH) e 48 conferencias de banco com rollback. RPCs aplicadas preservando grants e registros existentes. Reinicie o desktop para carregar o contrato atualizado da ponte.
+
+
+## Skeletons globais e modal de usuarios menor - 02/12/2026
+
+Skeleton/SkeletonGroup centralizam formas, animacao sutil por tema, movimento reduzido e anuncio acessivel sem texto avulso visivel. DataSkeleton compoe linhas de tabela, status, acoes, opcoes e paginas lazy. DataTable usa 20 linhas de skeleton inicialmente e ao paginar; os registros existentes permanecem montados. SearchableSelect preserva Vazio, a altura de seis linhas e as opcoes ja recebidas enquanto carrega mais.
+
+UserFormSkeleton reproduz exatamente o formulario inicial na edicao: seis campos e duas flags, sem controles interativos ficticios. A nova variante global Modal form tem 560 px normal/460 px compacta e largura 440 px; carregamento e formulario mantem a mesma geometria, com cancelamento disponivel. Criacao continua imediata/local, com skeleton nas consultas dos seletores. Aberturas usam o feedback tap existente. Usuarios nao repete o titulo e a descricao abaixo da aba.
+
+Validacao desta revisao: build sem avisos de CSS e oito cenarios Electron aprovados. Conferidos modal de 460/560 px sem scroll nas resolucoes verificadas, alinhamento entre skeleton e campos carregados, cancelamento de leitura com resposta atrasada, fallback lazy real, skeletons na paginacao de tabela/opcoes sem desmontar registros, movimento reduzido, CRUD sem reload, recuperacao de falhas e animacoes/foco globais.
+
+CPF no formulario administrativo: mascara visual 000.000.000-00, teclado numerico e tratamento de colagem. Estado/enviados usam ate onze digitos; placeholder continua CPF. Build e cenario Electron de cadastro/edicao e preservacao de RH conferidos.
+
+Revisao de Configuracoes e Nav: todas as abas usam o afastamento comum definido em SettingsPage, sem titulo/descricao repetidos. Usuarios/Integracoes foram conferidos com 28 px na escala compacta. Nav solicita status com wait=true; a ponte conserva token no main e recebe conclusao por espera HTTP limitada/evento, sem timer fixo de 1,8 s. Teste Electron de envio/alternancia/historico passou com o novo consumo. Reiniciar a instancia carrega a ponte atualizada.
+
+
+## Tabela estavel e tooltip global - 02/12/2026
+
+DataTable mantem filtro/adicionar fora da area rolavel e cabecalho sticky dentro da mesma tabela das celulas. SettingsPage oferece altura delimitada com flex/min-height:0 para todas as abas, deixando apenas as linhas rolarem. O excesso horizontal fica na tabela. TableStructure e os metadados unicos em settings/table-layouts.ts alinham skeleton lazy, skeleton de consulta, dados e paginacao; gutter existe desde o inicio. E-mails ficam inteiros em uma linha, sem reticencias ou sobreposicao, com largura reservada e expansao para enderecos extensos.
+
+Tooltip e global e nao cria wrapper de layout. IconButton, conversas e nomes de rascunhos passam a usar a dica personalizada no lugar do title nativo. Preserva refs/eventos, nomes acessiveis, mouse, foco por teclado e Escape; fica sobreposta inclusive em dialog, limitada a viewport e usando os tres temas/densidade/movimento reduzido.
+
+
+Validacao: build e nove cenarios direcionados de interface aprovados nas execucoes finais (seis combinacoes de aba/resolucao, endereco extenso, tooltip e CRUD). Conferidos 1360x760, 640x760 e 1920x1080; geometria entre skeleton lazy/consulta/dados, cabecalho/toolbar fixos, rolagem e paginacao de 100, alinhamento horizontal, e-mail completo sem sobreposicao e tooltip nos tres temas com mouse/teclado/Escape dentro do dialog. As verificacoes anteriores de filtros, recuperacao de falha e atualizacao local tambem passaram. Capturas com dados sinteticos: .cache/screenshots/table-fixed-header-users.png e tooltip-global-light.png.
+
+
+## Catalogos de users em Configuracoes - 02/12/2026
+
+Abas na ordem Usuarios, Setores, Unidades, Cargos, Tipos de contratos, Papeis e Integracoes. Cargos e contratos ja eram tabelas proprias com FKs; a interface agora administra os cinco catalogos por CatalogPage, componentes globais e consultas por demanda. Tabela 100 por chamada, filtros/opcoes 20, CRUD local, status/chips, hard delete confirmado, toolbar/cabecalho fixos e 20 linhas de skeleton no inicio/paginacao/fallback.
+
+Papeis tem somente nome, descricao e permissoes existentes. O codigo interno e gerado no PostgreSQL e recusado no payload de edicao. RolePermissions pagina atribuicoes e opcoes em 20, exibe nomes sem codigos tecnicos e envia somente deltas, preservando atribuicoes nao carregadas. Cadastro/edicao e alteracoes de vinculos sao atomicos; admin permanece com todas as permissoes. A aba de Papeis mostra descricao em vez de codigo. Outras tabelas mantem seu formulario de nome/codigo/descricao.
+
+RPCs e auditoria aplicadas no Supabase, com 84 verificacoes transacionais revertidas, 28 corpos de funcao comparados aos scripts e grants restritos conferidos. Build e 44 testes de nucleo passaram. Alteracao da ponte Electron exige reiniciar npm run dev para carregar os novos contratos; dados reais foram preservados. Documentacao: docs/database/supabase/users/readme.md e docs/application/09-tabelas-e-filtros.md.
+
+
+Conferencia de interface: ordem das sete abas, CRUD dos cinco catalogos sem refazer a listagem, formulários com dimensoes fixas, Papeis somente com nome/descricao/permissoes, atribuicoes paginadas em 20 preservando as nao carregadas, filtros Aplicar/Limpar, lotes 100/20, bloqueio sem admin, navegacao estreita e 20 skeletons globais aprovados nos cenarios direcionados. Preview local com dados ficticios: .cache/screenshots/roles-permissions-light.png.

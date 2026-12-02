@@ -60,7 +60,7 @@ export function integrationRequest(action: IntegrationAction, value: unknown): {
     return {rpc:'create_secret_batch',args:{p_name:input.name.trim(),p_secrets:secrets}};
   }
   if (action === 'options') {
-    if (!['integration','name','status'].includes(String(input.field)) || (input.search !== undefined && (typeof input.search !== 'string' || input.search.length > 120)) || (input.offset !== undefined && (!Number.isSafeInteger(input.offset) || Number(input.offset)<0 || Number(input.offset)>2147483597))) return null;
+    if (!['integration','name','status'].includes(String(input.field)) || (input.search !== undefined && (typeof input.search !== 'string' || input.search.length > 120)) || (input.offset !== undefined && (!Number.isSafeInteger(input.offset) || Number(input.offset)<0 || Number(input.offset)>2147483627))) return null;
     return {rpc:'secret_filter_options',args:{p_field:input.field,p_search:input.search ?? '',p_offset:input.offset ?? 0}};
   }
   if (action !== 'create' && !uuid(input.id)) return null;

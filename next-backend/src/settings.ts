@@ -13,6 +13,7 @@ export type ExecutionMode = 'development' | 'production';
 export const executionSettings = {
   server: {
     port: 3100,
+    runWaitMs:8000,
     requestTimeoutMs: 30000,
     connectionTimeoutMs: 30000,
     bodyLimitBytes: 256 * 1024,
@@ -48,6 +49,7 @@ export const executionSettings = {
   agents: {
     models: OPENAI_MODELS,
     navModel: 'terra' as OpenAIModelName,
+    organizationModel:'sol' as OpenAIModelName,
     memory: {model:'luna' as OpenAIModelName,recentTurns:8,recentCharacters:24000,summaryInputCharacters:32000,summaryOutputTokens:2000,maxCompactionsPerRun:4},
     maxDelegationRounds:3,
     maxSpecialistResultCharacters:20000,

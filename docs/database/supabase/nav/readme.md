@@ -50,3 +50,16 @@ Encaminhamentos entre colaboradores são rascunhos estruturados neste incremento
 Em 01/12/2026, apos autorizacao explicita, o papel tecnico next_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
 
 Pre-requisito de instalacao nova: provisionar next_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-vps.md).
+
+
+## Execucao agrupada e contexto organizacional - 02/12/2026
+
+Aplicado e conferido no Supabase em 02/12/2026. O schema mantem duas tabelas e seis triggers e agora tem oito funcoes. Funcoes exclusivas do executor next_backend agrupam register_run, prepare_run, finish_run, fail_run, get_run_result e save_run_summary. Identidade Auth e actorId sao derivados da sessao validada/da tarefa do servidor, nunca escolhidos pelo modelo ou renderer. Cada funcao revalida o usuario/papel/permissao atual e o dono da conversa. Idempotencia, bloqueio por conversa, lease, fontes, transacoes curtas e metadados permanecem. Chamadas de modelo ficam fora das transacoes.
+
+prepare_run devolve perfil autorizado, historico e contexto organizacional atual em uma chamada e registra nav.started. finish_run grava resposta e nav.completed atomicamente; fail_run grava falha somente para o pedido pendente. Clientes anon/authenticated/service_role nao recebem EXECUTE. Sem tabelas de conhecimento duplicadas ou alteracoes no ciclo de vida de audit.
+
+Base do primeiro subagente: consultas organizacionais em users retornam nome, papel, setor, unidade, flags e liderancas ativas. Lider de setor corresponde ao mesmo setor e unidade; gestor corresponde a mesma unidade. Ausencia e multiplicidade sao explicitas. Dados adicionais de RH nao fazem parte do retorno. Contexto basico e resolvido na preparacao do turno, enquanto o subagente e um fluxo separado capaz de escolher ferramentas e analisar seus resultados.
+
+Falha tecnica: fail_run confere a correspondencia Auth/perfil e o dono do pedido, mas permite encerrar um pedido cuja permissao tenha sido revogada. Apenas grava erro e libera o lease; nao devolve conteudo. Isso evita conversas presas quando o worker recusa acesso. A funcao e exclusiva do executor, e a API exige permissao atual antes de qualquer rota.
+
+Validacao: 55 conferencias em transacao revertida, incluindo escopo/multiplas liderancas, idempotencia, isolamento, revogacao, recuperacao de falha, autoria e auditoria atomica. As oito funcoes novas (duas em users e seis em nav) foram aplicadas sem alteracao de registros. A API/worker da VPS foram atualizados, e respostas Terra, uso real do subagente Sol e isolamento de chats passaram com rollback integral dos diagnosticos.

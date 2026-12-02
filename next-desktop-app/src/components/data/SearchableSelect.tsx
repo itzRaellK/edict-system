@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import {OptionsSkeleton} from './DataSkeleton';
 import { IconButton } from '../../design-system/primitives';
 import { FILTER_BATCH_SIZE } from '../../../shared/pagination';
 import { usePresence } from '../usePresence';
@@ -18,7 +19,7 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
   const [next,setNext]=useState<number|null>(null), [loading,setLoading]=useState(false), [error,setError]=useState('');
   const [active,setActive]=useState(0);
   const root=useRef<HTMLDivElement>(null), input=useRef<HTMLInputElement>(null), list=useRef<HTMLDivElement>(null);
-  const [position,setPosition]=useState({top:0,left:0,width:200,maxHeight:200});
+  const [position,setPosition]=useState({top:0,left:0,width:200,height:176,maxHeight:176});
   useLayoutEffect(()=>{
     if(!open)return;
     const place=(event?:Event)=>{
@@ -27,14 +28,20 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
       const minTop=(document.querySelector('.window-bar')?.getBoundingClientRect().bottom ?? 0)+8;
       const below=innerHeight-rect.bottom-12, above=rect.top-minTop-6;
       const optionHeight=parseFloat(getComputedStyle(root.current!).getPropertyValue('--filter-option-height'))||32;
-      const wanted=Math.min(optionHeight*6+8,(options.length+1)*optionHeight+8+(loading||error||!options.length?optionHeight:0));
+      const wanted=optionHeight*6+10;
       const upward=below<wanted && above>below;
       const height=Math.max(40,Math.min(wanted,upward?above:below));
-      setPosition({top:upward?rect.top-height-6:rect.bottom+6,left:Math.max(8,Math.min(rect.left,innerWidth-rect.width-8)),width:rect.width,maxHeight:height});
+      setPosition({top:upward?rect.top-height-6:rect.bottom+6,left:Math.max(8,Math.min(rect.left,innerWidth-rect.width-8)),width:rect.width,height,maxHeight:height});
     };
     place();window.addEventListener('resize',place);window.addEventListener('scroll',place,true);
     return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);};
-  },[open,options.length,loading,error]);
+  },[open]);
+  useLayoutEffect(()=>{
+    const element=list.current;
+    if(!present||!element)return;
+    element.showPopover?.();
+    return()=>{if(element.matches(':popover-open'))element.hidePopover();};
+  },[present]);
   const request=useRef({generation:0,pending:false,search:'',offset:null as number|null});
   const choices:SelectedOption[]=[{value:null,label:'Vazio'},...options];
   const load=useCallback(async (query:string,offset:number,reset:boolean)=>{
@@ -87,11 +94,11 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
       {selected!==undefined && <IconButton size="xs" label={`Limpar ${label}`} icon="close" onClick={()=>{onChange(undefined);setSearch('');}} />}
       <IconButton size="xs" label={`Opções de ${label}`} icon="chevron-down" aria-expanded={expanded} onClick={()=>{if(open)setOpen(false);else {show();input.current?.focus();}}} />
     </div>
-    {present && createPortal(<div data-state={expanded?'open':'closed'} inert={!expanded} className="searchable-options" data-search-options="" style={position} onPointerDown={event=>event.stopPropagation()} ref={list} onScroll={event=>{const el=event.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<48 && next!==null && !loading && !error) void load(search,next,false);}}>
+    {present && createPortal(<div data-state={expanded?'open':'closed'} inert={!expanded} className="searchable-options" popover="manual" data-search-options="" style={position} onPointerDown={event=>event.stopPropagation()} ref={list} onScroll={event=>{const el=event.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<48 && next!==null && !loading && !error) void load(search,next,false);}}>
       <div role="listbox" id={listId} aria-label={`Opções de ${label}`} aria-busy={loading}>{choices.map((option,index)=><div key={option.value ?? '__null'} id={listId+'-'+index} role="option" aria-selected={selected?.value===option.value} className={active===index?'option-active':''} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(option)}>{option.label}</div>)}</div>
-      {loading && <p aria-live="polite">Carregando…</p>}
+      {loading && <OptionsSkeleton label={`Carregando opções de ${label}`} rows={options.length?3:5}/>}
       {!loading && !error && !options.length && <p>Nenhuma opção encontrada.</p>}
       {error && <div role="alert"><p>{error}</p><button type="button" onClick={()=>void load(search,request.current.offset ?? 0,request.current.offset===null)}>Tentar novamente</button></div>}
-    </div>,document.body)}
+    </div>,root.current?.closest('dialog')??document.body)}
   </div>;
 }

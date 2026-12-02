@@ -35,7 +35,7 @@ export function navRequest(operation:NavOperation,input:unknown):{path:string;me
   }
   if(operation==='inactivate')return {path:'/v1/nav/conversations/'+value.conversationId+'/inactivate',method:'POST'};
   if(!uuid(value.requestId))return null;
-  if(operation==='status')return {path:'/v1/nav/runs/'+value.requestId+'?conversationId='+value.conversationId,method:'GET'};
+  if(operation==='status')return {path:'/v1/nav/runs/'+value.requestId+'?conversationId='+value.conversationId+'&wait=true',method:'GET'};
   if(typeof value.message!=='string' || !value.message.trim() || value.message.trim().length>12000)return null;
   return {path:'/v1/nav/runs',method:'POST',body:JSON.stringify({...value,message:value.message.trim()})};
 }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Queue, type ConnectionOptions } from 'bullmq';
+import { Queue,QueueEvents, type ConnectionOptions } from 'bullmq';
 import { executionSettings } from './settings.js';
 import type { Actor,RunInput,RunResult,RunTask,RunView } from './contracts.js';
 import { ServiceError } from './errors.js';
@@ -18,10 +18,12 @@ export function redisConnection(urlText:string,worker=false):ConnectionOptions {
 export interface Runs {
   submit(actor:Actor,input:RunInput):Promise<RunView>;
   get(actor:Actor,id:string,conversationId?:string):Promise<RunView>;
+  wait?(actor:Actor,id:string,conversationId:string):Promise<RunView>;
 }
 export const queueNames={nav:'next-nav',operations:'next-operations'};
 export class RunQueue implements Runs {
   readonly queue:Queue<RunTask,RunResult,'nav'>;
+  private readonly events:QueueEvents;
   constructor(private readonly config:{redisUrl:string;maxPendingRuns:number;concurrency:number},name=queueNames.nav) {
     this.queue=new Queue<RunTask,RunResult,'nav'>(name,{
       connection:redisConnection(config.redisUrl),
@@ -31,10 +33,13 @@ export class RunQueue implements Runs {
         removeOnFail:{age:executionSettings.workers.retentionSeconds,count:executionSettings.workers.retainedJobs},
       },
     });
+    this.events=new QueueEvents(name,{connection:redisConnection(config.redisUrl,true)});
+    this.events.setMaxListeners(executionSettings.workers.maxPendingRuns+64);
+    this.events.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
     this.queue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   }
   async ready() {
-    await this.queue.waitUntilReady();
+    await Promise.all([this.queue.waitUntilReady(),this.events.waitUntilReady()]);
     await this.queue.setGlobalConcurrency(this.config.concurrency);
   }
   private id(actor:Actor,id:string) {return actor.id+'-'+id;}
@@ -63,5 +68,14 @@ export class RunQueue implements Runs {
     if(state==='failed')return {requestId:id,status:'failed',error:'run_failed'};
     return {requestId:id,status:state==='active'?'active':'waiting'};
   }
-  async close(){await this.queue.close();}
+  async wait(actor:Actor,id:string,conversationId:string):Promise<RunView>{
+    const current=await this.get(actor,id,conversationId);
+    if(current.status==='completed'||current.status==='failed')return current;
+    const job=await this.queue.getJob(this.id(actor,id));
+    if(!job||job.data.actorId!==actor.id||job.data.input.conversationId!==conversationId)throw new ServiceError('run_not_found',404);
+    try{await job.waitUntilFinished(this.events,executionSettings.server.runWaitMs);}
+    catch{ /* A bounded wait returns the current state; terminal failures remain explicit. */ }
+    return this.get(actor,id,conversationId);
+  }
+  async close(){await Promise.all([this.queue.close(),this.events.close()]);}
 }

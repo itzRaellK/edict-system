@@ -1,3 +1,4 @@
+import {ServiceError} from '../dist/errors.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -7,13 +8,13 @@ const input=()=>({conversationId:randomUUID(),requestId:randomUUID(),message:'Me
 const headers={authorization:'Bearer fixture-session'};
 function services() {
  return {authenticate:async()=>actor,ready:async()=>{},documents:{upload:async()=>{},assertAvailable:async()=>{}},documentUploaded:async()=>{},
- conversations:{register:async()=>true,storedResult:async()=>({result:null,activeUntil:null}),fail:async()=>{},list:async()=>({items:[],nextCursor:null}),get:async()=>({messages:[]}),inactivate:async()=>{}},
+ conversations:{register:async()=>({created:true,result:null,activeUntil:null}),storedResult:async()=>({result:null,activeUntil:null}),fail:async()=>{},list:async()=>({items:[],nextCursor:null}),get:async()=>({messages:[]}),inactivate:async()=>{}},
  runs:{submit:async(_actor,body)=>({requestId:body.requestId,status:'waiting'}),get:async()=>({status:'active'})}};
 }
 test('HTTP replays a persisted reply without queueing or invoking the provider again',async()=>{
  const service=services(),request=input();let submitted=0;
  service.runs.submit=async()=>{submitted++;};
- service.conversations.register=async()=>false;
+ service.conversations.register=async()=>({created:false,result:{text:'Already completed',reply:{kind:'reply'}},activeUntil:null});
  service.conversations.storedResult=async()=>({result:{text:'Already completed',reply:{kind:'reply'}},activeUntil:null});
  const app=await createApp(service);
  try {
@@ -41,4 +42,21 @@ test('HTTP does not allow query parameters to replace the requested operation id
   assert.equal(response.statusCode,400);
   assert.equal((await app.inject({method:'GET',url:'/v1/nav/conversations?ownerId='+randomUUID(),headers})).statusCode,400);
  } finally {await app.close();}
+});
+
+
+test('HTTP waits on the completion event and rechecks the database before returning content',async()=>{
+ const service=services(),request=input();let completed=false,waits=0,reads=0;
+ service.conversations.storedResult=async()=>{reads++;return {result:completed?{text:'Persisted',reply:{kind:'reply'}}:null,activeUntil:Date.now()+30000};};
+ service.runs.wait=async()=>{waits++;completed=true;return {requestId:request.requestId,status:'completed',result:{text:'Untrusted Redis payload'}};};
+ const app=await createApp(service);
+ try{const response=await app.inject({method:'GET',url:'/v1/nav/runs/'+request.requestId+'?conversationId='+request.conversationId+'&wait=true',headers});assert.equal(response.statusCode,200);assert.equal(response.json().result.text,'Persisted');assert.equal(waits,1);assert.equal(reads,2);}finally{await app.close();}
+});
+
+test('access revoked during an event wait never releases the completed reply',async()=>{
+ const service=services(),request=input();let revoked=false;
+ service.conversations.storedResult=async()=>{if(revoked)throw new ServiceError('access_denied',403);return {result:null,activeUntil:Date.now()+30000};};
+ service.runs.wait=async()=>{revoked=true;return {requestId:request.requestId,status:'completed',result:{text:'PRIVATE'}};};
+ const app=await createApp(service);
+ try{const response=await app.inject({method:'GET',url:'/v1/nav/runs/'+request.requestId+'?conversationId='+request.conversationId+'&wait=true',headers});assert.equal(response.statusCode,403);assert.equal(response.body.includes('PRIVATE'),false);}finally{await app.close();}
 });

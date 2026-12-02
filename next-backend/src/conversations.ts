@@ -1,7 +1,8 @@
 import type pg from 'pg';
-import type { Actor, RunInput, RunResult } from './contracts.js';
+import type { Actor, RunInput, RunResult, RunTask } from './contracts.js';
 import type { ConversationContext, StoredMessage, SourceReference } from './agents/nav-contract.js';
-import { ServiceError } from './errors.js';
+import {parseOrganization,type OrganizationContext} from './organization.js';
+import { ServiceError,publicError } from './errors.js';
 import { executionSettings } from './settings.js';
 
 export interface ConversationSummary {id:string;title:string;updatedAt:string}
@@ -52,85 +53,34 @@ export class Conversations {
       activeRequestId:conversation.active_request_id as string|null,
       messages:rows.map(message),beforeTurn:result.rows.length>rows.length?rows[0].turn_index:null};
   }
-  async register(actor:Actor,input:RunInput) {
-    return this.transaction(actor,async client=>{
-      await client.query(`INSERT INTO nav.conversations(id,owner_id,title) VALUES($1,$2,$3) ON CONFLICT(id) DO NOTHING`,
-        [input.conversationId,actor.id,input.message.replace(/\s+/g,' ').slice(0,120)]);
-      const conversation=await this.owned(client,actor,input.conversationId,true);
-      const previous=await client.query(`SELECT content FROM nav.messages WHERE conversation_id=$1 AND request_id=$2 AND role='user'`,[input.conversationId,input.requestId]);
-      if(previous.rows.length){
-        if(previous.rows[0].content!==input.message)throw new ServiceError('request_conflict',409);
-        return false;
-      }
-      if(conversation.active_request_id){
-        if(conversation.active_request_until&&new Date(conversation.active_request_until).getTime()<Date.now())
-          await this.failInTransaction(client,actor,input.conversationId,conversation.active_request_id);
-        else throw new ServiceError('conversation_busy',409);
-      }
-      const position=await client.query('SELECT coalesce(max(turn_index),0)+1 AS next FROM nav.messages WHERE conversation_id=$1',[input.conversationId]);
-      await client.query(`INSERT INTO nav.messages(conversation_id,request_id,turn_index,role,content) VALUES($1,$2,$3,'user',$4)`,
-        [input.conversationId,input.requestId,position.rows[0].next,input.message]);
-      await client.query('UPDATE nav.conversations SET active_request_id=$2,active_request_until=NULL WHERE id=$1',[input.conversationId,input.requestId]);
-      return true;
-    });
+  private async rpc<T>(name:string,args:unknown[]):Promise<T>{
+    const calls:Record<string,string>={register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
+      finish_run:'$1,$2,$3,$4,$5',fail_run:'$1,$2,$3,$4',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
+    if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
+    try{return (await this.database.query(`SELECT nav.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;}
+    catch(error){throw publicError(error);}
   }
-  async begin(actor:Actor,input:RunInput):Promise<ConversationContext> {
-    return this.transaction(actor,async client=>{
-      const row=await this.owned(client,actor,input.conversationId,true);
-      if(row.active_request_id!==input.requestId)throw new ServiceError('run_not_pending',409);
-      if(row.active_request_until)throw new ServiceError('run_already_started',409);
-      await client.query("UPDATE nav.conversations SET active_request_until=clock_timestamp()+($2::integer*interval '1 millisecond') WHERE id=$1",
-        [input.conversationId,executionSettings.workers.runTimeoutMs+30000]);
-      const turn=await client.query("SELECT turn_index FROM nav.messages WHERE conversation_id=$1 AND request_id=$2 AND role='user'",[input.conversationId,input.requestId]);
-      if(!turn.rows[0])throw new ServiceError('run_not_found',404);
-      const records=await client.query(`SELECT * FROM nav.messages WHERE conversation_id=$1 AND status='active'
-        AND turn_index>$2 AND turn_index<=$3 ORDER BY turn_index,(role='assistant') LIMIT 201`,
-        [input.conversationId,row.summarized_through_turn,turn.rows[0].turn_index]);
-      if(records.rows.length>200)throw new ServiceError('context_too_large',413);
-      return {summary:row.summary,summarizedThroughTurn:row.summarized_through_turn,messages:records.rows.map(message)};
-    });
+  async register(actor:Actor,input:RunInput){
+    return this.rpc<{created:boolean;result:RunResult|null;activeUntil:number|null}>('register_run',
+      [actor.authId,actor.id,input.conversationId,input.requestId,input.message]);
   }
-  async saveSummary(actor:Actor,id:string,text:string,through:number,previous:number) {
-    await this.transaction(actor,async client=>{
-      await this.owned(client,actor,id,true);
-      const changed=await client.query('UPDATE nav.conversations SET summary=$3,summarized_through_turn=$4 WHERE id=$1 AND owner_id=$2 AND summarized_through_turn=$5',
-        [id,actor.id,text,through,previous]);
-      if(changed.rowCount!==1)throw new ServiceError('context_conflict',409);
-    });
+  async prepare(task:RunTask){
+    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext}>('prepare_run',
+      [task.authId,task.actorId,task.input.conversationId,task.input.requestId,executionSettings.workers.runTimeoutMs]);
+    if(data.actor.id!==task.actorId||data.actor.authId!==task.authId)throw new ServiceError('access_denied',403);
+    return {...data,organization:parseOrganization(data.organization,data.actor.id)};
   }
-  async finish(actor:Actor,input:RunInput,result:RunResult) {
-    return this.transaction(actor,async client=>{
-      const row=await this.owned(client,actor,input.conversationId,true);
-      if(row.active_request_id!==input.requestId)throw new ServiceError('run_not_pending',409);
-      await client.query(`INSERT INTO nav.messages(conversation_id,request_id,turn_index,role,content,response)
-        SELECT conversation_id,request_id,turn_index,'assistant',$3,$4::jsonb FROM nav.messages
-        WHERE conversation_id=$1 AND request_id=$2 AND role='user'
-        ON CONFLICT(conversation_id,request_id,role) DO NOTHING`,[input.conversationId,input.requestId,result.text,JSON.stringify(result)]);
-      await client.query('UPDATE nav.conversations SET active_request_id=NULL,active_request_until=NULL WHERE id=$1',[input.conversationId]);
-      return result;
-    });
+  async saveSummary(actor:Actor,id:string,text:string,through:number,previous:number){
+    await this.rpc('save_run_summary',[actor.authId,actor.id,id,text,through,previous]);
   }
-  private async failInTransaction(client:pg.PoolClient,actor:Actor,id:string,requestId:string) {
-    const text='Não consegui concluir esta resposta. Você pode tentar novamente.';
-    const result:RunResult={text,model:'',inputTokens:0,outputTokens:0,
-      reply:{version:1,conversationId:id,requestId,kind:'error',text,sources:[],handoff:null}};
-    await client.query(`INSERT INTO nav.messages(conversation_id,request_id,turn_index,role,content,response)
-      SELECT conversation_id,request_id,turn_index,'assistant',$3,$4::jsonb FROM nav.messages
-      WHERE conversation_id=$1 AND request_id=$2 AND role='user'
-      ON CONFLICT(conversation_id,request_id,role) DO NOTHING`,[id,requestId,text,JSON.stringify(result)]);
-    await client.query('UPDATE nav.conversations SET active_request_id=NULL,active_request_until=NULL WHERE id=$1 AND owner_id=$2 AND active_request_id=$3',[id,actor.id,requestId]);
+  async finish(actor:Actor,input:RunInput,result:RunResult){
+    await this.rpc('finish_run',[actor.authId,actor.id,input.conversationId,input.requestId,result]);return result;
   }
-  async fail(actor:Actor,input:RunInput) {
-    await this.transaction(actor,async client=>{
-      const row=await this.owned(client,actor,input.conversationId,true);
-      if(row.active_request_id===input.requestId)await this.failInTransaction(client,actor,input.conversationId,input.requestId);
-    });
+  async fail(actor:Pick<Actor,'id'|'authId'>,input:RunInput){
+    await this.rpc('fail_run',[actor.authId,actor.id,input.conversationId,input.requestId]);
   }
-  async storedResult(actor:Actor,id:string,requestId:string) {
-    const row=await this.owned(this.database,actor,id);
-    const result=await this.database.query(`SELECT response FROM nav.messages WHERE conversation_id=$1 AND request_id=$2 AND role='assistant' AND status='active'`,[id,requestId]);
-    return {result:(result.rows[0]?.response??null) as RunResult|null,
-      activeUntil:row.active_request_until?new Date(row.active_request_until).getTime():null};
+  async storedResult(actor:Actor,id:string,requestId:string){
+    return this.rpc<{result:RunResult|null;activeUntil:number|null}>('get_run_result',[actor.authId,actor.id,id,requestId]);
   }
   async inactivate(actor:Actor,id:string) {
     await this.transaction(actor,async client=>{

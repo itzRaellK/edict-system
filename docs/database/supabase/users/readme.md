@@ -8,7 +8,7 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 
 ## Estrutura aplicada e limites
 
-- Onze tabelas, cinco funções, dois triggers por tabela, RLS habilitada e sete arquivos organizados por categoria. Nenhuma view foi acrescentada. O primeiro perfil administrador solicitado foi configurado no banco; seus registros não são versionados.
+- Onze tabelas, dezesseis funções, 24 triggers, uma view privada, RLS habilitada e sete arquivos organizados por categoria. Gestão administrativa acrescentada em 02/12/2026. O primeiro perfil administrador solicitado foi configurado no banco; seus registros não são versionados.
 - Todas as tabelas mantêm estado, criação, atualização e inativação com data e autoria. O banco define os metadados; valores de autoria enviados livremente na gravação não são aceitos como identidade do executor.
 - Nome limitado a 120 caracteres, dois e-mails e um celular. Campos pessoais sem obrigatoriedade confirmada permanecem opcionais; não foram impostos catálogos de gênero, vestuário, bancos ou tipos de Pix.
 - Unidades/setores/cargos/contratos têm código único somente entre ativos. Códigos técnicos de papéis e permissões são únicos em todos os estados. CPF e chave Pix ainda não recebem unicidade, pois sua regra não foi fechada. E-mail corporativo é único entre usuários ativos; `auth_user_id` permanece globalmente único.
@@ -16,9 +16,9 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 - Pix exige usuário e conta pertencente ao mesmo usuário, por FK composta. Não há array nem indicador de conta/chave principal.
 - `city_id` é `uuid` opcional com FK para `geo.cities.id`, criada na implantação de geo em 30/11/2026. O catálogo possui 27 UFs e 5.571 cidades da base municipal oficial do IBGE; a relação é completada por `01_geo_tables.sql`, depois de instalar a base de `users`.
 - O primeiro perfil foi vinculado à conta Auth existente, com unidade, setor e papel `admin` ativos, conforme solicitado. Não foi inventado um catálogo de permissões: admin mantém acesso integral pelas regras do papel. Dados pessoais e IDs dessa configuração não entram nos scripts de criação.
-- RLS permanece habilitada sem políticas permissivas e sem acesso direto às tabelas para clientes. `authenticated` recebe somente USAGE no schema e EXECUTE na RPC `users.get_my_profile()`. Essa função SECURITY DEFINER usa `search_path` fixo, resolve `auth.uid()` sem parâmetros e retorna apenas o contexto de um usuário e papel ativos. Chamadas anônimas são recusadas. O desktop já usa essa RPC antes de abrir Início; telas de RH, gestores e TI continuam pendentes.
-- `guard_hard_delete` exige admin ativo e bloqueia a exclusão enquanto a integração com audit não existir. Não há caminho liberado para apagar registros sem produzir o evento obrigatório. A criação do schema `audit` não integra esta entrega.
-- Triggers de metadados não são a integração de auditoria de movimentações. Essa integração permanece pendente; os scripts não a apresentam como pronta.
+- RLS permanece habilitada sem políticas permissivas e sem acesso direto às tabelas para clientes. `authenticated` recebe USAGE no schema e EXECUTE na RPC `users.get_my_profile()` e nas sete RPCs de gestão descritas abaixo, que exigem admin ativo. Essa função SECURITY DEFINER usa `search_path` fixo, resolve `auth.uid()` sem parâmetros e retorna apenas o contexto de um usuário e papel ativos. Chamadas anônimas são recusadas. O desktop já usa essa RPC antes de abrir Início; telas de RH, gestores e TI continuam pendentes.
+- `guard_hard_delete` exige admin ativo. Em 02/12, users.users recebeu cobertura transacional de audit e hard delete administrativo; as demais tabelas de users continuam bloqueadas para hard delete enquanto não tiverem sua cobertura. FKs RESTRICT são preservadas.
+- Triggers de metadados e auditoria são distintos. users.users registra criação/edição/inativação/reativação/exclusão em audit.events sem copiar dados pessoais; a cobertura das outras tabelas continua pendente.
 
 ### Funções aplicadas
 
@@ -30,7 +30,7 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 | `users.get_my_profile()` | Retornar somente o contexto do próprio perfil ativo, com unidade, setor, papel e permissões ativas; sem dados financeiros |
 | `users.guard_hard_delete()` | Bloquear exclusão não administrativa e exclusão sem integração audit; usada por trigger |
 
-As funções têm `search_path` fixo. Apenas `users.get_my_profile()` é executável por clientes autenticados; as auxiliares permanecem internas. Em operações de instalação sem identidade de sessão, a autoria humana pode ficar nula, conforme a regra já documentada para bootstrap e sistema.
+As funções têm `search_path` fixo. `users.get_my_profile()` e as sete RPCs administrativas descritas no recorte de gestão são executáveis por clientes autenticados; as auxiliares permanecem internas. Em operações de instalação sem identidade de sessão, a autoria humana pode ficar nula, conforme a regra já documentada para bootstrap e sistema.
 
 ### Recriação e conferência no Supabase
 
@@ -38,7 +38,7 @@ O schema `users` foi substituído pela estrutura nova e vazia na transação aut
 
 Antes do commit, foi executado um ensaio com rollback. A operação definitiva verificou a preservação das definições, privilégios e identidade dos objetos externos; os triggers internos de integridade pertencentes às FKs do próprio `users` foram reconstruídos conforme necessário. A conta existente em `auth.users` foi preservada.
 
-Após o commit, foram conferidos: onze tabelas vazias; quatro funções com `search_path` fixo; 22 triggers; 77 campos universais; RLS em todas as tabelas; ausência de privilégios de tabela/schema/função para `anon`, `authenticated` e `service_role`; tipos e limites dos campos críticos; índices de salário ativo/e-mail; FKs de Pix. Nenhuma view foi criada. Depois dessa entrega, geo foi implantado com a base oficial e a FK de cidade foi validada; audit continua ausente.
+Após o commit, foram conferidos: onze tabelas vazias; quatro funções com `search_path` fixo; 22 triggers; 77 campos universais; RLS em todas as tabelas; ausência de privilégios de tabela/schema/função para `anon`, `authenticated` e `service_role`; tipos e limites dos campos críticos; índices de salário ativo/e-mail; FKs de Pix. Nenhuma view foi criada. Depois dessa entrega, geo foi implantado com a base oficial e a FK de cidade foi validada; essa conferência antecedeu a implantação de audit. A cobertura atual de users.users está descrita no recorte de 02/12 abaixo.
 
 Dependência legada identificada: `public.count_records(text,jsonb)` foi preservada sem alteração, mas seu corpo referencia views antigas removidas de `users`, como `profile_details` e `unit_list`. Essa função não é compatível com a estrutura nova e deve ser adaptada ou removida em tarefa própria autorizada para `public`. Não foram criadas views de compatibilidade nem modificados outros schemas para mantê-la funcionando.
 
@@ -365,3 +365,69 @@ A recriação autorizada já foi aplicada por SQL transitório em uma transaçã
 Em 01/12/2026, apos autorizacao explicita, o papel tecnico next_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
 
 Pre-requisito de instalacao nova: provisionar next_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-vps.md).
+
+## Gestao de usuarios em Configuracoes - 02/12/2026
+
+Escopo autorizado: aba Usuarios com componentes globais existentes, listagem em lotes de 100, filtros por nome/unidade/setor/papel/status e opcoes em lotes de 20. Formularios mantem tamanho fixo, um campo por linha e rolagem interna; criacao e edicao incluem somente nome, CPF, e-mail profissional, setor, unidade, papel e flags de lider/gestor. Demais dados pessoais, endereco, cargo, contrato e financas ficam para as telas de RH; a gestao dos catalogos permanece separada.
+
+A implementacao deste recorte administra perfis em users.users. Preserva auth_user_id dos perfis existentes e nao cria contas, senhas ou vinculos Auth automaticamente; novos perfis ficam sem conta Auth vinculada. O e-mail corporativo de um perfil vinculado precisa continuar correspondente ao Auth. Isso nao implica implementacao da administracao de login/senha.
+
+Acesso inicial somente pelo papel admin ativo, como na pagina de Integracoes; nao concede permissoes automaticas a RH, gestores ou TI. RPCs revalidam a sessao no banco. Uma view privada contem apenas resumo; os oito campos editaveis sao consultados somente ao abrir edicao. Nao ha acesso direto de clientes a tabelas/views nem credencial privilegiada distribuida.
+
+Inativar/reativar preserva datas/autoria universais. Hard delete e administrativo, confirmado e transacional com audit, somente users.users neste recorte. Relacoes RESTRICT existentes bloqueiam exclusao de usuario com salarios/contas/conversas ou outros vinculos; nao ha cascatas novas. Protecao serializada impede excluir/inativar/rebaixar o ultimo admin ativo com identidade Auth. Nao altera o ciclo de vida dos eventos imutaveis de audit nem remove contas Auth.
+
+Estado: RPCs aplicadas e conferidas no Supabase em 02/12/2026. Onze tabelas preservadas, uma view privada, dezoito funcoes e 24 triggers. Nenhuma conta Auth criada/modificada, sem grants de administracao para next_backend ou novos papeis.
+
+| RPC | Contrato |
+| --- | --- |
+| list_users | Cursor UUID, filtros validados por nome/status/unidade/setor/papel e limite fixo 100 |
+| user_options | Opcoes pesquisaveis 20 por pagina; filtros usam registros existentes, formularios usam catalogos ativos |
+| get_user | Resumo e oito campos do cadastro inicial: nome, CPF, e-mail profissional, setor, unidade, papel e flags de lider/gestor |
+| save_user | Cria/edita somente os oito campos iniciais; demais colunas sao preservadas no banco. Rejeita campos de RH, identidade Auth, estado e metadados no payload |
+| set_user_status | Inativa/reativa com metadados universais; nao regrava estado identico |
+| delete_user | Hard delete confirmado, administrativo, auditado; vinculos existentes bloqueiam exclusao |
+
+require_user_admin, managed_user_row, log_user_change e protect_last_admin sao auxiliares internos, sem EXECUTE para clientes. user_overview nao tem SELECT para clientes. A auditoria ocorre antes da movimentacao na mesma transacao; falhas desfazem o evento e a mutacao. Ator de bootstrap sem sessao e system; movimentacoes autenticadas usam a identidade atual, preservada durante as alteracoes de FKs de autoria. A protecao do ultimo admin serializa alteracoes com lock transacional.
+
+Reconstrucao: criar users.01 e geo.01, users.02 antes de users.03 (managed_user_row depende da view). audit.01 deve existir antes de ativar/escrever com os triggers de users.04. Aplicar users.05/06/07 conforme os pre-requisitos globais, incluindo o papel tecnico next_backend. Nenhuma ordem linear de schemas deve ser presumida.
+
+Verificacao remota atual: 48 conferencias em transacao revertida, incluindo ACLs/anon, metadados, CRUD, auditoria, ultimo admin, vinculos bloqueantes, catalogos/geo e limites 100/20 e preservacao de dados de RH ao editar. O unico perfil real foi preservado; registros de teste e eventos foram revertidos. Probe manual reutilizavel: next-desktop-app/tests/database/check-users.mjs, usando a conexao administrativa existente e next-backend compilado. Requer autorizacao para o ambiente; nao faz chamadas a providers nem cria contas Auth.
+
+## Refinamento de formulario - 02/12/2026
+
+Seletores de usuarios e integracoes passaram para 20 por lote no SQL e no contrato global, com seis linhas visiveis e Vazio como primeira opcao. Cidade e exibida como Cidade - UF nas opcoes, detalhe e CEP. Nova RPC resolve_postal_city(text,text), somente para admin autenticado, resolve a identidade existente por codigo IBGE e UF; retorna null quando nao ha correspondencia ativa e nao grava registros. Catalogo de CEPs nao e importado.
+
+A consulta ViaCEP foi preparada no Electron main com endpoint fixo, validacao de CEP de oito digitos, timeout e resposta validada. A base de consulta e resolucao de cidade continua disponivel para o futuro formulario de RH. O modal administrativo atual nao inclui endereco, nascimento ou dados financeiros, conforme o recorte confirmado abaixo.
+
+
+## Cadastro inicial em Configurações (02/12/2026)
+
+Contrato aprovado: criação e edição administrativas usam apenas nome, CPF, e-mail profissional, setor, unidade, papel, líder de setor e gestor de unidade. Os demais dados continuam nas tabelas existentes, destinados à futura gestão de RH.
+
+Aplicado e conferido no Supabase em 02/12/2026: get_user retorna somente esses oito campos editáveis; save_user aceita somente esse conjunto e altera apenas essas colunas. Dados pessoais adicionais, endereço, cargo, contrato e dados financeiros não são reenviados nem zerados pelo modal. Permissões, Auth, status e auditoria mantêm suas regras atuais.
+
+Validação: 48 conferências transacionais revertidas, incluindo rejeição de campos extras e comparação de todas as colunas fora do cadastro inicial antes/depois da edição. Somente as funções get_user e save_user foram substituídas; identidades, proprietários, grants e registros existentes foram preservados.
+
+
+## Contexto organizacional para Nav - 02/12/2026
+
+Aplicado e conferido no Supabase em 02/12/2026. resolve_nav_actor(auth_id, actor_id opcional) resolve identidade/permissoes vigentes; get_organizational_context(auth_id) retorna somente identidade profissional, referencias de setor/unidade/papel, flags e listas de lideres/gestores ativos. Ambas sao ferramentas exclusivas do backend; IDs vem da sessao validada, sem grants de leitura direta adicionais para dados de RH. Identidade e contexto nao sao copiados para schema de IA, indices vetoriais ou tabelas novas. Contexto e atual por turno, sem cache global de autorizacao.
+
+Contexto conferido pelo papel restrito next_backend: clientes authenticated/anon/service_role nao executam as novas funcoes; nenhum grant adicional direto a CPF, financas, setor ou unidade foi concedido. Contagem atual: onze tabelas, uma view, dezoito funcoes e 24 triggers. As fixtures e a habilitacao temporaria de SET ROLE do diagnostico foram revertidas.
+
+
+## Catalogos em Configuracoes - contrato aprovado em 02/12/2026
+
+Abas: Usuarios, Setores, Unidades, Cargos, Tipos de contratos e Papeis, seguidas de Integracoes. Conferido no banco: users.sectors, users.units, users.job_positions, users.contract_types e users.roles ja sao tabelas proprias. users.users referencia cada uma por FK; nao ha restricao entre catalogos de unidades e setores.
+
+Setores, unidades, cargos e tipos de contratos administram name, code e description existentes. Papeis administram somente name, description e atribuicoes de permissoes; code e interno e automatico. Todos preservam status e metadados universais. Listagem por cursor UUID limita 100; filtros nome/codigo/status e seletores pesquisaveis limitam 20. Operacoes exigem admin atual, revalidado depois do lock administrativo. Nao conceder acesso direto a tabelas/views nem criar novas tabelas ou views para estas telas.
+
+Papeis atribuem permissoes existentes por users.role_permissions. O editor consulta permissoes em lotes de 20 e salva apenas adicoes/remocoes, preservando atribuicoes ainda nao carregadas. Alteracoes do papel e das atribuicoes sao atomicas; remover permissao inativa o vinculo, reatribuir reativa. O papel admin mantem todas as permissoes e nao pode perder seu codigo, ser inativado ou excluido pelo catalogo. Este recorte nao cadastra novas permissoes.
+
+Exclusao fisica exige admin e preserva FKs RESTRICT; registros em uso devem ser inativados. Os cinco catalogos e role_permissions passam a registrar movimentacoes automaticas em audit.events na mesma transacao. Demais tabelas sem cobertura continuam bloqueadas para hard delete. Aplicado e conferido no Supabase em 02/12/2026: onze tabelas e uma view preservadas, 28 funcoes e 31 triggers. Nenhum cadastro existente alterado pela instalacao.
+
+
+Revisao de Papeis: formulario possui somente nome, descricao e permissoes existentes. O identificador code e interno, gerado no PostgreSQL para novos papeis e preservado na edicao; nao e campo editavel ou filtro desta tela. O codigo admin existente continua sendo a identidade tecnica de autorizacao. Permissoes aparecem somente pelo nome, sem resource/action/code como campos de preenchimento. Os vinculos continuam em role_permissions, sem array ou duplicacao em roles.
+
+
+Validacao dos catalogos e Papeis simplificado: 84 verificacoes transacionais com rollback de fixtures/eventos, incluindo ACLs, limites 100/20, auditoria, permissoes fora da primeira pagina, codigo de papel gerado/preservado e payload de codigo recusado, protecao do admin, FKs RESTRICT e reuso de codigos ativos nos demais catalogos. Corpos das 28 funcoes comparados aos SQLs e grants/triggers conferidos. RPCs novas: list_catalog, catalog_options, role_permission_options, save_catalog, set_catalog_status e delete_catalog. Auxiliares catalog_table/catalog_row e triggers protect_admin_role/log_catalog_change permanecem privados. Nao foram criadas tabelas/views, alterados dados pessoais ou ampliados privilegios do executor next_backend.

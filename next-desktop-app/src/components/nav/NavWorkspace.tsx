@@ -40,7 +40,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   const latest = useRef(session); latest.current=session;
   const live = useRef(true);
   const submitting = useRef(new Set<string>());
-  const polling = useRef(false);
+  const watching = useRef(new Set<string>());
   const active = session.conversations.find(chat => chat.id === session.activeId)!;
   const loadList = async (after?:string) => {
     const response=await nav.list(after?{after}:undefined);
@@ -75,22 +75,27 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     else dispatch({type:'pending',id,requestId:null,error:'Não consegui concluir esta resposta. Você pode enviar uma nova mensagem.'});
     setConnection('Conectado');play(run.status==='failed'?'error':'success');
   };
+  const pendingKey=session.conversations.filter(chat=>chat.pending&&chat.status==='active').map(chat=>chat.id+':'+chat.pending).join('|');
   useEffect(()=>{
-    const timer=setInterval(async()=>{
-      if(polling.current)return;
-      polling.current=true;
-      try {
-        for(const chat of latest.current.conversations.filter(item=>item.pending&&item.status==='active')) {
-          if(submitting.current.has(chat.id))continue;
-          const response=await nav.status({conversationId:chat.id,requestId:chat.pending!});
-          if(!live.current)return;
-          if(response.ok){receive(chat.id,response.data);dispatch({type:'error',id:chat.id,error:null});}
-          else {dispatch({type:'error',id:chat.id,error:failure(response.code)});setConnection('Indisponível');}
+    for(const chat of latest.current.conversations.filter(item=>item.pending&&item.status==='active')){
+      const id=chat.id,requestId=chat.pending!,key=id+':'+requestId;
+      if(watching.current.has(key))continue;
+      watching.current.add(key);
+      void (async()=>{
+        while(live.current&&latest.current.conversations.some(item=>item.id===id&&item.pending===requestId&&item.status==='active')){
+          if(submitting.current.has(id)){await new Promise(resolve=>setTimeout(resolve,100));continue;}
+          const response=await nav.status({conversationId:id,requestId});
+          if(!live.current||latest.current.conversations.find(item=>item.id===id)?.pending!==requestId)return;
+          if(response.ok){
+            receive(id,response.data);dispatch({type:'error',id,error:null});
+            if(response.data.status==='completed'||response.data.status==='failed')return;
+          }else{dispatch({type:'error',id,error:failure(response.code)});setConnection('Indisponível');}
+          await new Promise(resolve=>setTimeout(resolve,response.ok?150:1200));
         }
-      } finally {polling.current=false;}
-    },1800);
-    return ()=>clearInterval(timer);
-  },[]);
+      })().finally(()=>watching.current.delete(key));
+    }
+  },[pendingKey]);
+
   useEffect(() => {
     if (visible) history.current?.scrollTo({ top: history.current.scrollHeight,behavior:'smooth' });
   }, [active.id, active.messages.length]);

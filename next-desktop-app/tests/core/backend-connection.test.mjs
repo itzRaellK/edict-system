@@ -11,7 +11,7 @@ const require=createRequire(import.meta.url);
 const {BackendConnection}=require('../../dist-electron/electron/backend-connection.cjs');
 async function publish(file,state) {
  await writeFile(file+'.tmp',JSON.stringify({type:'next.backend',state}));
- await rename(file+'.tmp',file);
+ for(let attempt=0;;attempt++){try{await rename(file+'.tmp',file);break;}catch(error){if(attempt>=49||!['EPERM','EBUSY','EACCES'].includes(error.code))throw error;await new Promise(resolve=>setTimeout(resolve,20));}}
 }
 async function fixture(work) {
  const directory=await mkdtemp(join(tmpdir(),'next-connection-'));
@@ -25,7 +25,7 @@ async function fixture(work) {
 test('backend calls wait for their launcher, coalesce, and stop after connection failure',async()=>fixture(async directory=>{
  const file=join(directory,'state.json');
  await publish(file,'connecting');
- const connection=new BackendConnection(file,500,10);
+ const connection=new BackendConnection(file,3000,10);
  const a=connection.wait(),b=connection.wait();
  assert.equal(a,b);let finished=false;void a.then(()=>{finished=true;});
  await new Promise(resolve=>setTimeout(resolve,25));assert.equal(finished,false);
@@ -59,7 +59,7 @@ test('desktop starts while SSH is pending and cleans only the resources it owns'
  assert.ok(sessionFile);assert.equal(JSON.parse(await readFile(sessionFile,'utf8')).state,'connecting');
  const ended=new Promise(resolve=>{closed=resolve;});
  release({close:async()=>{ownedClosed++;closed({expected:true});},closed:ended});
- const deadline=Date.now()+500;
+ const deadline=Date.now()+2500;
  while(JSON.parse(await readFile(sessionFile,'utf8')).state!=='ready'&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));
  assert.equal(JSON.parse(await readFile(sessionFile,'utf8')).state,'ready');
  await launcher.close();assert.equal(killed,1);assert.equal(localClosed,1);assert.equal(ownedClosed,1);

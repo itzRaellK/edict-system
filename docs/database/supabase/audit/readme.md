@@ -56,3 +56,12 @@ Em 01/12/2026, o cadastro em conjunto passou a registrar também a criação/exc
 Em 01/12/2026, apos autorizacao explicita, o papel tecnico next_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
 
 Pre-requisito de instalacao nova: provisionar next_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-vps.md).
+
+## Cadastro de usuarios - 02/12/2026
+
+users.users registra created/updated/inactivated/reactivated/deleted na mesma transacao de sua movimentacao, por trigger proprio. Evento nao inclui valores pessoais, financeiros ou credenciais. Exclusao bloqueada por vinculos ou protecao do ultimo admin desfaz tambem o evento. Nao amplia grants de leitura/escrita de eventos para clientes. A cobertura nao inclui automaticamente as demais tabelas de users.
+
+
+## Catalogos de users - 02/12/2026
+
+users.log_catalog_change registra automaticamente movimentacoes de sectors, units, job_positions, contract_types, roles e role_permissions. Os seis triggers sao AFTER, na mesma transacao da origem: ON CONFLICT sem alteracao nao produz falso evento de criacao do vinculo. record_id usa UUID do catalogo ou role_id:permission_id da associacao, sem valores pessoais ou credenciais. Erro, FK bloqueante ou protecao do admin reverte movimentacao e evento. Permissoes removidas inativam a associacao. Nao altera campos, imutabilidade, RLS ou grants de audit.events.

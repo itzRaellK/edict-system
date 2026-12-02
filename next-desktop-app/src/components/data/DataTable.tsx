@@ -1,16 +1,26 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import {SkeletonGroup} from '../Skeleton';
+import {TableSkeletonRows,TableColumnGroup,tableMinimumWidth,sizeTableColumns,type TableColumnLayout} from './TableStructure';
 import { Button } from '../../design-system/primitives';
 import { reducedMotion } from '../usePresence';
 import './data.css';
 
-export interface TableColumn<T> { key:string; title:string; render(row:T):ReactNode; className?:string }
+export interface TableColumn<T> extends TableColumnLayout {render(row:T):ReactNode}
 interface Props<T> {
-  label:string; columns:TableColumn<T>[]; rows:T[]; rowKey(row:T):string;
+  label:string; columns:readonly TableColumn<T>[]; rows:T[]; rowKey(row:T):string;
   loading:boolean; hasMore:boolean; error:string; onLoadMore():void;
   emptyMessage:string; actions?:ReactNode;
 }
 export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,onLoadMore,emptyMessage,actions}:Props<T>) {
+  const table=useRef<HTMLTableElement>(null);
   const viewport=useRef<HTMLDivElement>(null),sentinel=useRef<HTMLDivElement>(null),body=useRef<HTMLTableSectionElement>(null);
+  useLayoutEffect(()=>{
+    const element=table.current,container=viewport.current;if(!element||!container)return;
+    const size=()=>sizeTableColumns(element,columns);
+    size();const observer=new ResizeObserver(size);observer.observe(container);
+    window.addEventListener('resize',size);
+    return()=>{observer.disconnect();window.removeEventListener('resize',size);};
+  },[columns,rows]);
   const positions=useRef(new Map<string,number>());
   const animations=useRef<Animation[]>([]);
   useLayoutEffect(()=>{
@@ -52,12 +62,13 @@ export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,on
   return <div className="data-table min-w-0">
     <div className="data-toolbar relative z-4 flex items-center justify-end gap-1.5">{actions}</div>
     <div className="data-viewport overflow-auto" ref={viewport} tabIndex={0} role="region" aria-label={label}>
-      <table className="w-full border-collapse text-center text-detail" aria-label={label} aria-busy={loading}><thead><tr>{columns.map(column=><th key={column.key} scope="col" className={column.className}>{column.title}</th>)}</tr></thead>
+      <table ref={table} style={{minWidth:tableMinimumWidth(columns)}} className="w-full border-collapse text-center text-detail" aria-label={label} aria-busy={loading}><TableColumnGroup columns={columns}/><thead><tr>{columns.map(column=><th key={column.key} scope="col" className={column.className}>{column.title}</th>)}</tr></thead>
         <tbody ref={body}>{rows.map(row=><tr key={rowKey(row)} data-row-key={rowKey(row)} className="data-row">{columns.map(column=><td key={column.key} className={column.className}>{column.render(row)}</td>)}</tr>)}</tbody>
+        {loading&&<tbody className="data-skeleton-body" aria-hidden="true"><TableSkeletonRows columns={columns}/></tbody>}
       </table>
       {!loading&&!error&&!rows.length&&<p className="data-empty">{emptyMessage}</p>}
       {error&&<div className="data-load-error" role="alert"><span>{error}</span><Button variant="text" onClick={onLoadMore}>Tentar novamente</Button></div>}
-      {loading&&<p className="data-loading" aria-live="polite">Carregando…</p>}
+      {loading&&<SkeletonGroup label={`Carregando ${label}`}/>}
       <div ref={sentinel} className="data-sentinel" />
       {hasMore&&!loading&&!error&&<Button className="data-load-more" variant="text" onClick={onLoadMore}>Carregar mais</Button>}
     </div>

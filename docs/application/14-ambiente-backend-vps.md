@@ -74,3 +74,39 @@ Build e 36 testes de nucleo passaram; tres cenarios Electron confirmaram login, 
 Revisao de desempenho de 01/12/2026: Vite bundledDev habilitado apenas em desenvolvimento. A medicao de aproximadamente 1,4 segundo correspondia a renderizacao (ready-to-show), sem confirmar visibilidade nativa; o backend conectou em cerca de 2 segundos em paralelo. O teste de desenvolvimento confirmou estilos e Fast Refresh preservando o texto digitado. Nenhuma configuracao da VPS foi alterada nessa otimizacao.
 
 Correcao de 02/12/2026: Electron interativo usa windowsHide: false; a opcao true estava ocultando a janela ja renderizada no Windows. Teste do inicializador real confirma IsWindowVisible com perfil temporario, sem acessar o banco. Logs de rotina da inicializacao foram removidos; permanecem erros. Helpers SSH continuam ocultos e o acesso privado da VPS permanece igual.
+
+
+## Diagnostico de latencia - 02/12/2026
+
+Medicoes por trecho, sem instrumentacao permanente, sem alterar servicos/DNS/containers e sem logs novos no aplicativo. Oito chamadas health/live pela conexao existente: 73-128 ms, mediana 80 ms. Dentro da VPS, health/live estabilizou em 1,51-6,03 ms (primeira 59,39 ms). O valor do tunel inclui rede e HTTP; nao isola o custo criptografico do SSH.
+
+PostgreSQL da VPS: primeira conexao 1296,67 ms; SELECT 1 em conexao aquecida 188,90-195,92 ms; consulta de perfil 189,64-194,57 ms. Health do Supabase Auth ficou em 597-651 ms aquecido (primeiro 1166,50 ms); isso nao mede validacao de uma sessao real.
+
+Tres respostas reais curtas gpt-5.6-terra, uma chamada por execucao, aproximadamente 781-787 tokens de entrada e 62-64 de saida. Diagnostico executado no ambiente do worker com os servicos reais e conexao aquecida, dentro de transacao externa com savepoints; todas as escritas, inclusive audit, foram revertidas. Conferido que nenhum chat diagnostico permaneceu. A chave do Vault foi usada somente na VPS; nenhum segredo/texto de usuario/identificador foi impresso.
+
+| Trecho | Execucao 1 (ms) | Execucao 2 (ms) | Execucao 3 (ms) |
+| --- | ---: | ---: | ---: |
+| Registrar mensagem | 1754,86 | 1717,26 | 1715,75 |
+| Chamada HTTP completa ao modelo (incluida no runtime) | 1764,17 | 1638,14 | 1795,17 |
+| Runtime completo (inclui modelo, perfil, contexto, Vault, escrita e audit) | 5703,62 | 5491,95 | 5685,58 |
+| Ler resultado salvo | 380,49 | 381,85 | 383,75 |
+| Total registrar + runtime + leitura | 7839,15 | 7592,26 | 7785,14 |
+
+No total interno, 31 operacoes sequenciais de banco consumiram em media 5949,88 ms (~77%); o HTTP do modelo, 1732,49 ms. As operacoes incluem comandos de transacao, identidade, contexto e persistencia; nao sao 31 consultas redundantes. Os savepoints substituem BEGIN/COMMIT no diagnostico para permitir rollback. O total medio foi 7738,85 ms. Medidas de runtime e modelo se sobrepoem e nao devem ser somadas.
+
+Fila estava com zero aguardando/ativo. Um unico job concluido retido mostrou 37 ms de espera e 7391 ms no worker; um unico evento real de audit mostrou 3932 ms entre nav.started/completed (essa janela exclui preparacao anterior e nao equivale ao tempo do worker). Snapshots de CPU dos tres containers estavam abaixo de 1%; isso nao e teste de carga.
+
+O desktop consulta status a cada 1800 ms e espera o retorno completo do provedor; nao existe streaming. Cada requisicao HTTP valida Auth e perfil e consulta o resultado. O total interno acima nao inclui autenticacao HTTP, espera de fila, espera de polling, IPC/renderizacao nem abertura de conexao fria; nao foi cronometrado um clique da sessao real ate a pintura. Diagnostico aponta reducao de round-trips de banco e entrega por eventos como prioridades para uma futura otimizacao, preservando autorizacao, transacoes e audit.
+
+
+## Otimizacao aplicada e validada - 02/12/2026
+
+Supabase recebeu oito funcoes (duas users/seis nav), sem novas tabelas ou alteracao de registros. Registro, preparacao, conclusao, falha, resumo e leitura de resultado usam chamadas agrupadas. Autorizacao/ownership/lease continuam no banco; preparacao inclui contexto organizacional e conclusao/audit sao atomicos. API usa QueueEvents e espera HTTP limitada a 8 s para acordar ao concluir; desktop renova espera sem intervalo fixo de 1,8 s. Streaming parcial do modelo permanece fora desta etapa.
+
+Release e3851cc25a33 compilada na VPS e implantada somente em api/worker do projeto next-backend; Redis/volumes preservados. Os 19 containers dos demais projetos mantiveram IDs, imagens, inicio, reinicios e portas em comparacao antes/depois. DNS/dominio/proxy nao foram alterados. Credenciais continuam apenas nos arquivos privados do servidor, sem valores nos artefatos enviados.
+
+Validacoes: 55 conferencias de banco com rollback e privilegios temporarios revertidos; testes de fonte/isolamento/revogacao/subagente e espera HTTP; cenario Redis real em namespace aleatorio isolado, incluindo entrega por evento, propriedade, 200 jobs ficticios, limite de concorrencia e limpeza apenas da propria fila. Esses jobs nao chamam modelos nem representam benchmark de 200 usuarios.
+
+Diagnostico real da Nav passou: memoria e isolamento por conversa, idempotencia, resposta sobre setor/unidade/liderancas e subagente Sol selecionando ferramenta e concluindo com fonte. Ausencia de liderancas e resultado valido. Planejamento/conclusao do subagente sao fases distintas para evitar repeticao de ferramentas. Todas as conversas/eventos diagnosticos foram revertidos; nenhum chat sintetico permaneceu.
+
+Comparacao do fluxo interno, com conexao aquecida: antes media 7738,85 ms e 31 viagens de banco; depois tres respostas curtas em 2329/2066/2180 ms, media 2191,67 ms, cinco viagens por resposta. Aproximadamente 72% menos tempo nesta amostra. O numero inclui registro, runtime, Vault, persistencia e leitura do resultado; exclui login/autenticacao HTTP, fila, transporte do desktop e pintura. A amostra e pequena e as saidas novas tinham 38-39 tokens, ante 62-64 anteriores; nao e garantia de tempo do clique ate a tela. Comando repetivel: check-nav.mjs --latency no ambiente privado do worker.

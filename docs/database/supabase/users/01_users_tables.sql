@@ -44,7 +44,7 @@ CREATE TABLE users.sectors (
 
 CREATE TABLE users.roles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL CHECK (btrim(code) <> ''),
+  code text NOT NULL DEFAULT gen_random_uuid()::text CHECK (btrim(code) <> ''),
   name text NOT NULL CHECK (btrim(name) <> ''),
   description text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
