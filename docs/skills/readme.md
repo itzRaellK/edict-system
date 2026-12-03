@@ -43,3 +43,7 @@ Começar com poucas skills ligadas ao piloto. A divisão por setor deve refletir
 O usuário descreveu possibilidades de auxílio e treinamento dos colaboradores em atendimento, conferência documental, análise, requerimentos, reanálise, controladoria e financeiro. Esses procedimentos podem ser organizados por etapa e tipo de demanda, reutilizando o conhecimento comum e as diferenças de cada ramo.
 
 A [base jurídica](../knowledge/readme.md) preserva as fontes externas e suas versões. Uma skill pode orientar como consultar e usar esse material em uma tarefa, sem copiar uma orientação desatualizada para vários setores. Ver [esteira completa](../flows/readme.md) para os escopos operacionais já informados.
+
+## Catálogo no runtime — direção de 03/12/2026
+
+A coordenação deverá conhecer descrições curtas e carregar procedimentos/contratos sob demanda para cada especialista ou etapa. Ferramentas comuns serão reutilizáveis também em execuções fora do chat; o runtime continua responsável por autorização e efeitos. Ver [runtime, catálogo e feedback](../application/16-runtime-catalogo-e-feedback.md). Os arquivos deste diretório ainda não são carregados automaticamente pelo runtime atual.

@@ -400,3 +400,14 @@ Pastas usam Modal/FormInput/Button globais, com criação local e erro de nome d
 O formulário de Usuário inclui exatamente nome, CPF com máscara, e-mail corporativo, setor, unidade, cargo, tipo de contrato, papel e flags de líder/gestor. Cargo/contrato usam tabelas/FKs existentes, sem dados novos de endereço ou finanças. Modal user mantém altura fixa 548 px compacta/668 px normal (limitada à viewport), mesma geometria na criação/edição e skeleton com oito controles e duas flags. Seletores seguem as views e os limites globais, sem buscar perfil novamente.
 
 Validação: build desktop, 46 testes de núcleo e sete cenários de interface afetados aprovados nas execuções finais; build backend e 33 testes aprovados, com um teste de Redis externo não executado. Conferidos layout/foco em desktop/mobile, opções globais e modais de pastas, confirmação de conversa, tooltip, tamanhos e alinhamento do skeleton, round-trip de cargo/contrato e preservação dos dados fora do formulário. Prévias com fixtures locais: .cache/screenshots/nav-conversations-shared-light.png e users-operational-modal-light.png.
+
+
+## Feedback da Nav — 03/12/2026
+
+Saudações do Início/Nav e Visão geral usam somente o primeiro nome. NavFeedbackTracker reconhece conclusão/falha uma vez por conversa/pedido, ignora histórico e preserva isolamento entre conversas. O som reply distingue chegada de resposta do sucesso genérico de operações. Há sinal de envio e erro; som permanece sujeito à preferência global e disponibilidade de áudio.
+
+CubeMotion integra os ângulos e mistura estados sem reconstruir a malha: atenção ao compositor/envio/fila, respiração/oscilação discreta no processamento confirmado, pulso breve no acento principal na conclusão e vermelho semântico no erro. A chegada anima somente a nova mensagem. Movimento reduzido mantém o objeto estático e desativa entrada animada. Não há etapas fictícias de ferramentas ou voz simulada; acting aguarda eventos reais do backend.
+
+Contrato de runtime independente, catálogo progressivo, resultados reutilizáveis e entregas por regras estão documentados em [runtime, catálogo e feedback](../docs/application/16-runtime-catalogo-e-feedback.md). Essa parte continua como desenho; nesta revisão não houve DDL, publicação ou alteração do worker.
+
+Validação: build desktop, 12 testes de núcleo de conversa/feedback e cinco cenários Electron aprovados (isolamento/histórico, alinhamento nos três temas/mobile, estados e avisos de áudio deduplicados, silêncio e movimento reduzido). A síntese real de áudio é exercitada com a janela de teste silenciada. Prévia local: .cache/screenshots/nav-feedback-dark-gray.png.

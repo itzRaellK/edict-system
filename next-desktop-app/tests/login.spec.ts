@@ -1,5 +1,5 @@
 import {viewRead} from './view-fixture';
-import {resetNavFixture,serveNavFixture,navCalls,delayNavFixture,navFixtures,failNavBatchOnce} from './nav-fixture';
+import {resetNavFixture,serveNavFixture,navCalls,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce} from './nav-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -158,7 +158,7 @@ test('autentica pelo processo principal e encerra a sessão sem expor tokens à 
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha apenas para o teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText('Conta conectada')).toHaveCount(0);
   await expect(page.getByLabel('Rascunho para o assistente')).toHaveCount(0);
@@ -354,7 +354,7 @@ test('mostra processamento e sintetiza feedback de sucesso sem atrasar o login',
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'thinking');
   await expect(page.getByRole('button', { name: 'Entrando…' })).toBeDisabled();
-  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
   expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.some(context => context.state === 'running'))).toBe(true);
 });
@@ -363,7 +363,7 @@ test('mantém o armazenamento local protegido por sessão, sem painel de rascunh
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
   await expect(page.getByLabel('Rascunho para o assistente')).toHaveCount(0);
   await page.evaluate(() => window.next!.workspace.saveDraft('Texto do teste de IPC.'));
   expect(await page.evaluate(async () => (await window.next!.workspace.getDraft()).content)).toBe('Texto do teste de IPC.');
@@ -385,7 +385,7 @@ test('respeita o silêncio nos feedbacks sem oferecer controles de som na topbar
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.length)).toBe(0);
   await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
   await expect(page.locator('.window-bar').getByRole('button', { name: 'Sair da conta' })).toHaveCount(0);
@@ -458,7 +458,7 @@ test('revalida o perfil e encerra o acesso quando ele deixa de estar ativo', asy
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
   profileMode = 'denied';
   expect(await page.evaluate(() => window.next!.auth.getAccount())).toBeNull();
   await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
@@ -499,7 +499,7 @@ test('Início usa uma sidebar curta e uma única barra superior, com conversas r
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setMinimumSize(280, 300));
   for (const [width, height] of [[1360, 760], [1024, 600], [800, 500], [560, 420], [390, 844], [320, 640]]) {
     await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
-    await expect(page.getByRole('heading', { name: 'Olá, Pessoa de Teste.' })).toBeInViewport();
+    await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeInViewport();
     await expect(page.getByLabel('Mensagem para o Nav')).toBeInViewport();
     await expect(sidebar.getByRole('button', { name: 'Sair da conta' })).toBeInViewport();
     await expect(page.locator('.window-bar').getByRole('button', { name: 'Alternar tema' })).toBeInViewport();
@@ -541,7 +541,7 @@ test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair'
   await enterNav();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
   const composer=page.getByLabel('Mensagem para o Nav');await composer.fill('Preparar pauta da equipe');
   await page.getByRole('button',{name:'Visão geral',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Olá, Pessoa de Teste.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Olá, Pessoa.'})).toBeVisible();
   await page.getByRole('button',{name:'Nav',exact:true}).click();await expect(composer).toHaveValue('Preparar pauta da equipe');
   await page.getByRole('button',{name:'Mostrar conversas'}).click();
   await page.getByRole('button',{name:'Criar pasta',exact:true}).click();
@@ -1438,4 +1438,51 @@ test('apresenta mensagens em lados distintos, fontes internas ocultas e espera a
  const pending=await page.locator('.nav-message-pending').boundingBox(),list=await page.locator('.nav-message-list').boundingBox();
  expect(Math.abs(pending!.x-list!.x)).toBeLessThanOrEqual(4);
  await expect(page.locator('.nav-message-pending')).toHaveCount(0);
+});
+
+
+test('sinaliza estados reais da Nav e chegada única da resposta sem repetir no histórico',async()=>{
+ test.setTimeout(60000);await enterNav();
+ await expect(page.getByRole('heading',{name:'Olá, Pessoa.',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Visão geral',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Olá, Pessoa.',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Nav',exact:true}).click();
+ await page.evaluate(()=>{
+  const win=window as any;win.__replySounds=0;win.__errorSounds=0;
+  const original=AudioContext.prototype.createOscillator;
+  AudioContext.prototype.createOscillator=function(){
+   const source=original.call(this),start=source.start.bind(source);
+   source.start=(when?:number)=>{
+    if(Math.abs(source.frequency.value-587.33)<.01)win.__replySounds++;
+    if(Math.abs(source.frequency.value-293.66)<.01)win.__errorSounds++;
+    start(when);
+   };return source;
+  };
+ });
+ const cube=page.locator('.nav-workspace .neural-field'),composer=page.getByLabel('Mensagem para o Nav');
+ await composer.focus();await expect(cube).toHaveAttribute('data-state','attentive');
+ delayNavFixture(2200);await composer.fill('Conversa de feedback');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.locator('.nav-typing')).toHaveAttribute('data-phase','active');
+ await expect(cube).toHaveAttribute('data-state','thinking');
+ await expect(page.locator('.nav-message-assistant.is-new-reply')).toBeVisible();
+ await expect(cube).toHaveAttribute('data-state','success');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__replySounds)).toBe(1);
+ await expect(page.locator('.nav-message-pending')).toHaveCount(0);
+ await expect(cube).toHaveAttribute('data-state','idle');
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
+ await page.getByRole('button',{name:'Conversa de feedback',exact:true}).click();
+ await expect(page.locator('.nav-message-assistant')).toContainText('Resposta de integração da interface.');
+ await expect(page.locator('.nav-message-assistant.is-new-reply')).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as any).__replySounds)).toBe(1);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ delayNavFixture(0);failNavReplyOnce();await composer.fill('Conferir erro');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(cube).toHaveAttribute('data-state','error');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__errorSounds)).toBe(1);
+ await expect(page.locator('.nav-message-assistant.is-new-reply')).toHaveCSS('animation-name','none');
+ await expect(cube).toHaveAttribute('data-state','idle');
+ expect(await page.evaluate(()=>(window as any).__replySounds)).toBe(1);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-feedback-dark-gray.png')});
 });

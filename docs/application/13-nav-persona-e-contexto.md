@@ -85,3 +85,12 @@ Persona revisada para acompanhar o conteúdo em vez de abrir todas as respostas 
 Diagnósticos com histórico e identidade fictícios observaram respostas sem repetição de nome ou comentários sobre o próprio desempenho; um pedido simples de recado recebeu somente a frase pedida. Isso valida exemplos de forma, não garante qualidade de humor. Não há reescrita de mensagens antigas ou pós-processamento para simular texto do modelo.
 
 Estado: imagem `20261202-nav-updates-5eb8b703999e` publicada com aprovação explícita após o checkpoint 1f15073 e envio da main. Mesma atualização inclui o endpoint transacional de exclusão das conversas de um grupo. Banco/fila, persona, rota e autenticação conferidos; sem DDL ou alteração do histórico de mensagens.
+
+
+## Continuidade e tom das saudações — 03/12/2026
+
+A primeira saudação pode usar o primeiro nome confirmado. Cumprimentos seguintes na mesma conversa não reiniciam o atendimento nem repetem o vocativo ou ofertas equivalentes de ajuda. A persona orienta acompanhar a interação contínua: resposta curta e próxima, observação leve ou pergunta social pertinente, com energia no conteúdo. Não se limita a espelhar letras de oi/oiii ou alternar sinônimos mantendo o roteiro. Brincadeira e emoji ocasional são permitidos quando combinam com o momento, sem obrigação ou cobrança por um pedido.
+
+O ajuste altera as instruções de geração, sem pós-processamento de falas ou reescrita do histórico. Textos visíveis de andamento do chat continuam pendentes: o componente atual mostra pontos e mantém o rótulo em sr-only. Não confundir esse ponto com a persona ou publicar uma correção de texto de progresso que ainda não foi implementada.
+
+Validação: build e 40 testes backend aprovados; teste de Redis externo não executado nesta rodada. Sequência real com identidade/histórico inteiramente fictícios confirmou uso do nome apenas na abertura, continuidade e ausência de ofertas de ajuda repetidas. Isso verifica o exemplo observado, não garante a qualidade de toda brincadeira. Nenhuma conversa diagnóstica foi persistida. Publicada com autorização explícita na imagem 20261203-nav-persona-36ef89845dd9; somente API/worker do Next recriados. Saúde, autenticação, banco/fila e persona conferidos. Redis, 19 containers alheios, redes/volumes/imagens alheias preservados. Sem DDL ou alteração do histórico.

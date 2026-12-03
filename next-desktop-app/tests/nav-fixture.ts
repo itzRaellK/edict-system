@@ -2,9 +2,11 @@ import type {IncomingMessage,ServerResponse} from 'node:http';
 import {randomUUID} from 'node:crypto';
 export const navFixtures=new Map<string,any>();
 export const navCalls:{body:any;authorized:boolean}[]=[];
-export let navDelay=0;let failBatch=false;
+export let navDelay=0;let failBatch=false;let failReply=false;
+const timers=new Set<ReturnType<typeof setTimeout>>();
+export function failNavReplyOnce(){failReply=true;}
 export function failNavBatchOnce(){failBatch=true;}
-export function resetNavFixture(){navFixtures.clear();navCalls.length=0;navDelay=0;failBatch=false;}
+export function resetNavFixture(){for(const timer of timers)clearTimeout(timer);timers.clear();navFixtures.clear();navCalls.length=0;navDelay=0;failBatch=false;failReply=false;}
 export function delayNavFixture(ms:number){navDelay=ms;}
 export async function serveNavFixture(request:IncomingMessage,response:ServerResponse) {
  if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
@@ -29,11 +31,18 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
   const turn=chat.messages.filter((item:any)=>item.role==='user').length+1;
   chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'user',text:input.message,createdAt:new Date().toISOString(),reply:null});
   chat.activeRequestId=input.requestId;
-  if(navDelay)await new Promise(resolve=>setTimeout(resolve,navDelay));
-  const text='Resposta de integração da interface.';
-  const reply={version:1,conversationId:chat.id,requestId:input.requestId,kind:'reply',text,sources:[],handoff:null};
-  chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'assistant',text,createdAt:new Date().toISOString(),reply});
-  chat.activeRequestId=null;response.end(JSON.stringify({requestId:input.requestId,status:'completed',result:{text,reply}}));return;
+  const complete=()=>{
+   const text='Resposta de integração da interface.';
+   const reply={version:1,conversationId:chat.id,requestId:input.requestId,kind:failReply?'error':'reply',text,sources:[],handoff:null};
+   failReply=false;
+   chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'assistant',text,createdAt:new Date().toISOString(),reply});
+   chat.activeRequestId=null;return {requestId:input.requestId,status:'completed',result:{text,reply}};
+  };
+  if(navDelay){
+   const timer=setTimeout(()=>{timers.delete(timer);complete();},navDelay);timers.add(timer);
+   response.writeHead(202).end(JSON.stringify({requestId:input.requestId,status:'waiting'}));return;
+  }
+  response.end(JSON.stringify(complete()));return;
  }
  if(parts[3]==='conversations'){
   const chat=navFixtures.get(parts[4]);

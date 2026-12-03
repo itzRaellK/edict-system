@@ -1,9 +1,10 @@
-export type Cue = 'submit' | 'success' | 'error' | 'tap' | 'exit';
+export type Cue = 'submit' | 'success' | 'reply' | 'error' | 'tap' | 'exit';
 type Note = [frequency: number, delay: number, duration: number];
 const notes: Record<Cue, Note[]> = {
   tap: [[620, 0, .09]],
   submit: [[392, 0, .12], [523.25, .07, .14]],
   success: [[523.25, 0, .18], [659.25, .09, .2], [783.99, .18, .25]],
+  reply: [[587.33, 0, .11], [783.99, .085, .17]],
   error: [[293.66, 0, .15], [246.94, .1, .2]],
   exit: [[523.25, 0, .12], [392, .09, .17]],
 };

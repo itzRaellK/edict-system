@@ -8,7 +8,7 @@ A Nav usa resposta estruturada e coordena somente capacidades implementadas. Enc
 
 ## Execução atual no backend
 
-Decisão de 01/12/2026: [next-backend](../../next-backend/readme.md) executa Nav com LangGraph, persona e resposta estruturadas, memória por conversa e contrato AgentFlow para especializações futuras. Os especialistas disponíveis consultam o próprio perfil e o histórico da própria conversa. O subfluxo documental automático anterior foi retirado; novos fluxos precisam de escopo próprio. Credenciais são consultadas no Vault somente pelo executor servidor. Fila Redis, worker e agendamento técnico têm base em Docker Compose; a interface desktop já está conectada pelo processo principal Electron. Não há análise jurídica específica ou ferramentas de alteração de negócio implementadas. [Escopo aprovado](../application/12-backend-de-execucao.md).
+Decisão de 01/12/2026: [next-backend](../../next-backend/readme.md) executa Nav com LangGraph, persona e resposta estruturadas, memória por conversa e contrato AgentFlow para especializações futuras. O especialista organizacional consulta perfis, equipes e lideranças entre setores/unidades; o histórico da própria conversa é uma ferramenta de consulta. O subfluxo documental automático anterior foi retirado; novos fluxos precisam de escopo próprio. Credenciais são consultadas no Vault somente pelo executor servidor. Fila Redis, worker e agendamento técnico têm base em Docker Compose; a interface desktop já está conectada pelo processo principal Electron. Não há análise jurídica específica ou ferramentas de alteração de negócio implementadas. [Escopo aprovado](../application/12-backend-de-execucao.md).
 
 ## Base anterior do desktop
 
@@ -74,3 +74,7 @@ O usuário deseja agentes responsáveis por partes do ecossistema, integrados ao
 Proposta: cada agente atua sobre registros e tarefas compartilhados, dentro das permissões de quem solicita. Um encaminhamento identifica o registro de origem, o trabalho realizado, pendências e o próximo responsável. O estado do trabalho e seus documentos devem permanecer no sistema, permitindo continuidade por outro agente ou colaborador.
 
 O primeiro fluxo em descoberta é o [comercial externo](../application/03-comercial-externo-e-captacao.md). Seu desenho orientará a primeira especialização, sem fixar desde já um agente para cada setor.
+
+## Próxima base reutilizável — direção de 03/12/2026
+
+Um fluxo de código comum deverá aceitar pedidos da Nav, tarefas, crons ou eventos, selecionar capacidades progressivamente e persistir resultados independentes da conversa. A proposta consolidada está em [runtime, catálogo e feedback](../application/16-runtime-catalogo-e-feedback.md); ainda não foi implementado esse ciclo de vida autônomo.

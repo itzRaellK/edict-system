@@ -143,3 +143,12 @@ Verificados health/live, banco/fila, presença da persona revisada e método ina
 Comparação de inventário antes/depois: Redis preservado; os 19 containers de outros projetos mantiveram IDs/imagens/estado/início/reinícios/portas. Redes, volumes e imagens alheias idênticos. Primeira tentativa falhou na codificação do script antes de executar alterações; serviços anteriores foram conferidos saudáveis e o envio foi repetido com UTF-8 explícito. Publicação final concluída sem necessidade de restauração.
 
 Desktop precisa ser reaberto para carregar a atualização do validador IPC que permite inactivate com lista de IDs. Pastas/vínculos continuam locais; excluir grupo também inativa suas conversas, em transação única. Conversas externas não são afetadas. Documentação funcional: [Nav e conversas](08-nav-e-conversas.md).
+
+
+## Continuidade das saudações — publicada em 03/12/2026
+
+Release ativa: 20261203-nav-persona-36ef89845dd9, imagem next-backend:20261203-nav-persona-36ef89845dd9, também marcada como next-backend:local. Publicação e checkpoint autorizados explicitamente pelo usuário. Artefato gerado somente com fontes/build/certificado público, conferido por manifest de 31 arquivos; nenhum .env local foi enviado. Configuração privada existente copiada no próprio servidor com modo 600.
+
+Somente API/worker recriados com --no-deps e imagem já compilada; current atualizado após verificações. Health/live 200, API sem sessão 401, worker pronto, conectividade do banco/fila e nova persona conferidos. Redis e 19 containers de outros projetos mantiveram IDs/imagens/estado/início/reinícios/portas; redes, volumes e imagens dos demais projetos idênticos. Sem alteração de DNS/domínio/proxy ou DDL. Restauração automática preparada e não necessária.
+
+40 testes backend passaram, com Redis externo skip. Diagnóstico de geração na imagem candidata usou apenas identidade e mensagens fictícias, sem gravar conversas/eventos. A persona passou a reconhecer cumprimentos repetidos como continuidade, com primeiro nome na abertura e sem reiniciar ofertas de atendimento. Não há publicação dos textos visíveis de progresso: essa implementação continua pendente no desktop.

@@ -1,6 +1,7 @@
 import { useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
-import type { UserProfile } from '../../../shared/profile';
+import { firstName, type UserProfile } from '../../../shared/profile';
 import type { NavBridge, NavRun } from '../../../shared/nav';
+import { NavFeedbackTracker } from '../../../shared/nav-feedback';
 import { createNavSession, navReducer, type NavAction, type NavMessage } from '../../../shared/nav-workspace';
 import { NeuralField } from '../NeuralField';
 import { IconButton } from '../../design-system/primitives';
@@ -14,11 +15,14 @@ const failure = (code:string) => code==='conversation_busy'?'Esta conversa já t
   code==='provider_limit'||code==='rate_limited'?'Limite de chamadas atingido. Tente novamente em instantes.':
   'Não foi possível conectar à Nav. Verifique se o next-backend está em execução.';
 
-export function NavMessages({ messages, pending = false }: { messages: readonly NavMessage[]; pending?: boolean }) {
-  return <div className="nav-message-list">{messages.map(message => <article key={message.id} className={`nav-message nav-message-${message.role}`}>
+type RunPhase='sending'|'waiting'|'active';
+const phaseLabel=(phase?:RunPhase)=>phase==='sending'?'Enviando mensagem…':phase==='waiting'?'Na fila…':phase==='active'?'Preparando resposta…':'Aguardando resposta…';
+
+export function NavMessages({ messages, pending = false, phase, freshRequestId }: { messages: readonly NavMessage[]; pending?: boolean; phase?:RunPhase; freshRequestId?:string }) {
+  return <div className="nav-message-list">{messages.map(message => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`nav-message nav-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
     <h3>{message.role === 'user' ? 'Você' : 'Nav'}</h3><div className="nav-message-text">{message.text}</div>
     {message.reply?.handoff && <details className="nav-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><div className="nav-message-text">{message.reply.handoff.summary}</div></details>}
-  </article>)}{pending && <article className="nav-message nav-message-assistant nav-message-pending"><h3>Nav</h3><span className="nav-typing" role="status"><span className="sr-only">Nav está pensando…</span><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /></span></article>}</div>;
+  </article>)}{pending && <article className="nav-message nav-message-assistant nav-message-pending"><h3>Nav</h3><span className="nav-typing" data-phase={phase} role="status"><span className="sr-only">{phaseLabel(phase)}</span><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /></span></article>}</div>;
 }
 
 export function NavWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
@@ -34,6 +38,12 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyRequest, setHistoryRequest] = useState(0);
   const { play } = useExperience();
+  const [phases,setPhases]=useState<Record<string,{requestId:string;phase:RunPhase}>>({});
+  const [pulse,setPulse]=useState<{id:string;requestId:string;state:'success'|'error'}|null>(null);
+  const [composerFocused,setComposerFocused]=useState(false);
+  const feedback=useRef(new NavFeedbackTracker());
+  const pulseTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const visibleNow=useRef(visible);visibleNow.current=visible;
   const history = useRef<HTMLDivElement>(null);
   const panelTrigger = useRef<HTMLButtonElement>(null);
   const latest = useRef(session); latest.current=session;
@@ -49,7 +59,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   };
   useEffect(()=>{
     live.current=true;void loadList();
-    return ()=>{live.current=false;};
+    return ()=>{live.current=false;if(pulseTimer.current)clearTimeout(pulseTimer.current);};
   },[]);
   useEffect(() => {
     const query = matchMedia('(min-width: 900px)');
@@ -68,11 +78,29 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     }).finally(()=>{if(!cancelled&&live.current)setLoadingHistory(false);});
     return ()=>{cancelled=true;};
   },[active.id,active.remote,historyRequest]);
+  const signal=(id:string,requestId:string,cue:'reply'|'error')=>{
+    play(cue);
+    if(id!==latest.current.activeId||!visibleNow.current)return;
+    if(pulseTimer.current)clearTimeout(pulseTimer.current);
+    setPulse({id,requestId,state:cue==='reply'?'success':'error'});
+    pulseTimer.current=setTimeout(()=>{if(live.current)setPulse(null);},1400);
+  };
+  useEffect(()=>{setPulse(null);if(pulseTimer.current)clearTimeout(pulseTimer.current);},[active.id,visible]);
   const receive = (id:string,run:NavRun) => {
-    if(run.status!=='completed'&&run.status!=='failed')return;
+    const chat=latest.current.conversations.find(item=>item.id===id);
+    if(!chat||chat.status!=='active'||chat.pending!==run.requestId)return;
+    if(run.status!=='completed'&&run.status!=='failed'){
+      if(run.status==='waiting'||run.status==='active')setPhases(previous=>{
+        const phase=run.status as RunPhase;
+        return previous[id]?.requestId===run.requestId&&previous[id]?.phase===phase?previous:{...previous,[id]:{requestId:run.requestId,phase}};
+      });
+      dispatch({type:'error',id,error:null});return;
+    }
+    const cue=feedback.current.completion(chat,run);
+    setPhases(previous=>{const next={...previous};delete next[id];return next;});
     if(run.result)dispatch({type:'received',id,requestId:run.requestId,text:run.result.text,reply:run.result.reply});
     else dispatch({type:'pending',id,requestId:null,error:'Não consegui concluir esta resposta. Você pode enviar uma nova mensagem.'});
-    setConnection('Conectado');play(run.status==='failed'?'error':'success');
+    setConnection('Conectado');if(cue)signal(id,run.requestId,cue);
   };
   const pendingKey=session.conversations.filter(chat=>chat.pending&&chat.status==='active').map(chat=>chat.id+':'+chat.pending).join('|');
   useEffect(()=>{
@@ -86,9 +114,9 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
           const response=await nav.status({conversationId:id,requestId});
           if(!live.current||latest.current.conversations.find(item=>item.id===id)?.pending!==requestId)return;
           if(response.ok){
-            receive(id,response.data);dispatch({type:'error',id,error:null});
+            receive(id,response.data);
             if(response.data.status==='completed'||response.data.status==='failed')return;
-          }else{dispatch({type:'error',id,error:failure(response.code)});setConnection('Indisponível');}
+          }else{dispatch({type:'error',id,error:failure(response.code)});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}
           await new Promise(resolve=>setTimeout(resolve,response.ok?150:1200));
         }
       })().finally(()=>watching.current.delete(key));
@@ -103,12 +131,15 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   const submit = async(id:string,requestId:string,message:string)=>{
     if(submitting.current.has(id))return;
     submitting.current.add(id);
+    feedback.current.retry(id,requestId);setPulse(null);
+    setPhases(previous=>({...previous,[id]:{requestId,phase:'sending'}}));
+    dispatch({type:'error',id,error:null});
     const response=await nav.submit({conversationId:id,requestId,message});
     submitting.current.delete(id);
     if(!live.current)return;
     if(response.ok){setConnection('Conectado');setNotice(null);receive(id,response.data);}
     else {
-      dispatch({type:'error',id,error:failure(response.code)});setConnection('Indisponível');play('error');
+      dispatch({type:'error',id,error:failure(response.code)});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');
       // The request keeps its ID: retries recover a committed response instead of generating twice.
     }
   };
@@ -148,16 +179,19 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     }
     dispatch({type:'delete-folder',id,fallbackId:crypto.randomUUID()});play('success');return null;
   };
+  const phase=phases[active.id]?.requestId===active.pending?phases[active.id]?.phase:undefined;
+  const currentPulse=pulse?.id===active.id?pulse:null;
+  const cubeState=currentPulse?.state??(active.pending&&!active.error?(phase==='active'?'thinking':'attentive'):composerFocused?'attentive':'idle');
   const panelToggle=<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="nav-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
   return <section className={`nav-workspace ${panelOpen ? 'has-conversations' : ''}`} hidden={!visible} aria-label="Nav">
-    <div className="nav-atmosphere" aria-hidden="true"><div className="nav-background-cube"><NeuralField state={active.error||active.messages.at(-1)?.reply?.kind==='error'?'error':active.pending?'thinking':'idle'} /><div className="nav-black-veil" /></div></div>
+    <div className="nav-atmosphere" aria-hidden="true"><div className="nav-background-cube"><NeuralField state={cubeState} /><div className="nav-black-veil" /></div></div>
     <div className="nav-main" inert={narrow && panelOpen}>
       <header className="nav-heading"><div className="nav-identity"><h1>Nav</h1><span className="nav-connection">{connection}</span></div><div className="nav-view-actions">{children}{!(narrow&&panelOpen)&&panelToggle}</div></header>
       <div className="nav-conversation-body" ref={history} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory}>
         {active.beforeTurn && <button type="button" className="nav-text-action" disabled={loadingHistory} onClick={()=>void older()}>Mensagens anteriores</button>}
-        {active.messages.length ? <NavMessages messages={active.messages} pending={!!active.pending&&!active.error} /> : <div className="nav-empty"><h2>Olá, {profile.name}.</h2><p>Por onde começamos?</p></div>}
+        {active.messages.length ? <NavMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} freshRequestId={currentPulse?.requestId} /> : <div className="nav-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
       </div>
-      <div className="nav-writing-area"><NavComposer value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory} />
+      <div className="nav-writing-area"><NavComposer value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
         {(active.error||notice) && <p className="nav-session-notice" role="alert">{active.error||notice} {active.error&&active.pending&&<button type="button" className="nav-text-action" onClick={()=>{const message=active.messages.find(item=>item.requestId===active.pending&&item.role==='user');if(message)void submit(active.id,active.pending!,message.text);}}>Tentar novamente</button>}{!active.pending&&<button type="button" className="nav-text-action" onClick={()=>{void loadList();setHistoryRequest(current=>current+1);}}>Reconectar</button>}</p>}
       </div>
     </div>

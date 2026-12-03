@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { UserProfile } from '../../shared/profile';
+import { firstName, type UserProfile } from '../../shared/profile';
 import { NavWorkspace } from './nav/NavWorkspace';
 import { useExperience } from '../feedback/ExperienceProvider';
 
@@ -17,6 +17,6 @@ export function HomePage({ profile, error, homeRequest, visible }: { profile: Us
   return <main hidden={!visible} ref={main} tabIndex={-1} className="workspace-stage home-workspace" id="page-home" aria-label="Início">
     {error && <div className="home-error form-message" role="alert">{error}</div>}
     <NavWorkspace profile={profile} visible={visible && view === 'nav'}>{switcher}</NavWorkspace>
-    <section className="home-overview" hidden={view !== 'overview'} aria-label="Visão geral"><div className="home-content">{switcher}<h1>Olá, <span>{profile.name}</span>.</h1></div></section>
+    <section className="home-overview" hidden={view !== 'overview'} aria-label="Visão geral"><div className="home-content">{switcher}<h1>Olá, <span>{firstName(profile.name)}</span>.</h1></div></section>
   </main>;
 }

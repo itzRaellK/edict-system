@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { IconButton } from '../../design-system/primitives';
 
-export function NavComposer({ value, onChange, onSend, focusRequest, busy = false }: {
-  value: string; onChange(value: string): void; onSend(): void; focusRequest: number; busy?:boolean;
+export function NavComposer({ value, onChange, onSend, focusRequest, busy = false, onFocus, onBlur }: {
+  value: string; onChange(value: string): void; onSend(): void; focusRequest: number; busy?:boolean; onFocus?():void; onBlur?():void;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -30,7 +30,7 @@ export function NavComposer({ value, onChange, onSend, focusRequest, busy = fals
     }
   };
   return <form className="nav-composer" aria-label="Escrever para o Nav" onSubmit={submit}>
-    <textarea maxLength={12000} ref={field} rows={1} value={value} aria-label="Mensagem para o Nav" placeholder="Converse com o Nav…" onChange={event => onChange(event.target.value)} onKeyDown={keyDown} />
+    <textarea maxLength={12000} ref={field} rows={1} value={value} aria-label="Mensagem para o Nav" placeholder="Converse com o Nav…" onChange={event => onChange(event.target.value)} onKeyDown={keyDown} onFocus={onFocus} onBlur={onBlur} />
     <IconButton size="sm" className="nav-send" label="Enviar mensagem" icon="send" disabled={busy || !value.trim()} onClick={() => { if (!busy && value.trim()) onSend(); }} />
   </form>;
 }

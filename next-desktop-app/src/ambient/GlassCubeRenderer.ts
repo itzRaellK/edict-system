@@ -1,4 +1,5 @@
 import type { NeuralState } from './ReferenceOrbRenderer';
+import {CubeMotion} from './CubeMotion';
 
 // Caixa arredondada real: projeção, normais e reflexos são calculados na GPU.
 // A malha pequena é construída uma vez; não há partículas, conexões ou blur.
@@ -7,11 +8,12 @@ in vec3 aPosition;
 in vec3 aNormal;
 uniform mat3 uRotation;
 uniform vec2 uViewport;
+uniform float uScale;
 out vec3 vPosition;
 out vec3 vNormal;
 out vec3 vLocalNormal;
 void main() {
-  vec3 p = uRotation * aPosition;
+  vec3 p = uRotation * (aPosition * uScale);
   float w = 6.0 - p.z;
   float scale = .51 * min(uViewport.x, uViewport.y) / uViewport.y;
   gl_Position = vec4(p.x * 6.0 * scale * uViewport.y / uViewport.x,
@@ -29,6 +31,7 @@ in vec3 vLocalNormal;
 uniform vec3 uAccent;
 uniform float uLightTheme;
 uniform float uBack;
+uniform float uActivity;
 out vec4 outColor;
 void main() {
   vec3 n = normalize(vNormal);
@@ -42,10 +45,11 @@ void main() {
   float fresnel = pow(1.0 - abs(dot(n, view)), 4.0);
   float diffuse = max(dot(n, key), 0.0);
   vec3 glass = vec3(.012, .015, .019) + diffuse * vec3(.008, .009, .011);
-  vec3 warm = mix(vec3(.9, .91, .93), uAccent, .25);
+  vec3 warm = mix(vec3(.9, .91, .93), uAccent, .25 + uActivity * .7);
   float edgeLight = pow(diffuse, 12.0) * .07 + pow(max(dot(n, fill), 0.0), 12.0) * .05;
   vec3 reflection = bevel * (warm * (pearl * .72 + edgeLight) + vec3(.65, .73, .84) * cool * .45
     + vec3(.19, .21, .24) * fresnel);
+  reflection += bevel * uAccent * uActivity * .24;
   if (uBack > .5) {
     outColor = vec4(glass + reflection * .10, mix(.12, .22, uLightTheme));
   } else {
@@ -87,10 +91,11 @@ export class GlassCubeRenderer {
   private uniforms: Record<string, WebGLUniformLocation | null> = {};
   private mesh = cachedMesh ??= roundedBox();
   private rotation = new Float32Array(9);
-  private state: NeuralState = 'idle';
+  private motion=new CubeMotion();
+  private pose=this.motion.sample(0,true);
   private accent = [213 / 255, 195 / 255, 165 / 255];
   private light = false;
-  private time = 0;
+  private danger=[.8,.25,.32];
   private last = 0;
   private width = 0;
   private height = 0;
@@ -138,14 +143,14 @@ export class GlassCubeRenderer {
     }
     this.indexBuffer = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.mesh.indices, gl.STATIC_DRAW);
-    for (const name of ['uRotation', 'uViewport', 'uAccent', 'uLightTheme', 'uBack']) this.uniforms[name] = gl.getUniformLocation(program, name);
+    for (const name of ['uRotation', 'uViewport', 'uAccent', 'uLightTheme', 'uBack', 'uScale', 'uActivity']) this.uniforms[name] = gl.getUniformLocation(program, name);
     gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(0, 0, 0, 0);
   }
 
-  setState(state: NeuralState) { this.state = state; this.readColors(); }
-  setAnimated(animated: boolean) { this.animated = animated; this.restart(); }
+  setState(state: NeuralState) { this.motion.setState(state);this.pose=this.motion.sample(0,this.animated);this.draw(); }
+  setAnimated(animated: boolean) { this.animated = animated;this.pose=this.motion.sample(0,animated); this.restart(); }
   destroy() {
     this.stopped = true; cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect(); this.themeObserver.disconnect();
@@ -158,9 +163,8 @@ export class GlassCubeRenderer {
   private contextRestored = () => { if (!this.stopped) { this.initialize(); this.resize(); } };
   private readColors = () => {
     const css = getComputedStyle(this.canvas);
-    const property = this.state === 'error' ? '--color-danger' : this.state === 'success' ? '--color-success' : '--color-accent';
-    const value = css.getPropertyValue(property).trim().replace('#', '');
-    this.accent = [0, 2, 4].map(i => parseInt(value.slice(i, i + 2), 16) / 255);
+    const color=(property:string)=>{const value=css.getPropertyValue(property).trim().replace('#','');return [0,2,4].map(i=>parseInt(value.slice(i,i+2),16)/255);};
+    this.accent=color('--color-accent');this.danger=color('--color-danger');
     this.light = document.documentElement.dataset.theme === 'light'; this.draw();
   };
   private resize = () => {
@@ -179,12 +183,12 @@ export class GlassCubeRenderer {
   private frame = (now: number) => {
     if (this.stopped || !this.animated || document.hidden || this.gl.isContextLost()) return;
     const dt = this.last ? Math.min((now - this.last) / 1000, .05) : 1 / 60;
-    this.last = now; this.time += dt;
+    this.last = now; this.pose=this.motion.sample(dt,true);
     this.draw(); this.raf = requestAnimationFrame(this.frame);
   };
   private draw() {
     if (!this.width || !this.height || this.stopped || this.gl.isContextLost()) return;
-    const t = this.time, yaw = -.56 + t * .035, tilt = .29 + t * .035 / Math.sqrt(2), roll = t * .035 / Math.sqrt(3);
+    const {yaw,tilt,roll}=this.pose;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(tilt), st = Math.sin(tilt), cr = Math.cos(roll), sr = Math.sin(roll);
     this.rotation.set([cr * cy - sr * st * sy, sr * cy + cr * st * sy, -ct * sy,
       -sr * ct, cr * ct, st,
@@ -193,7 +197,10 @@ export class GlassCubeRenderer {
     gl.useProgram(this.program); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix3fv(u.uRotation, false, this.rotation);
     gl.uniform2f(u.uViewport, this.width, this.height);
-    gl.uniform3fv(u.uAccent, this.accent); gl.uniform1f(u.uLightTheme, this.light ? 1 : 0);
+    const blend=this.pose.error;
+    gl.uniform3f(u.uAccent,this.accent[0]+(this.danger[0]-this.accent[0])*blend,
+      this.accent[1]+(this.danger[1]-this.accent[1])*blend,this.accent[2]+(this.danger[2]-this.accent[2])*blend);
+    gl.uniform1f(u.uLightTheme,this.light?1:0);gl.uniform1f(u.uScale,this.pose.scale);gl.uniform1f(u.uActivity,this.pose.activity);
     gl.depthMask(false); gl.cullFace(gl.FRONT); gl.uniform1f(u.uBack, 1);
     gl.drawElements(gl.TRIANGLES, this.mesh.indices.length, gl.UNSIGNED_SHORT, 0);
     gl.depthMask(true); gl.cullFace(gl.BACK); gl.uniform1f(u.uBack, 0);
