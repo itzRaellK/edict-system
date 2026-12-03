@@ -1,5 +1,5 @@
 import type { ConversationDetail, ConversationPage, NavReply } from './nav.js';
-/** UI drafts and folders are session-local; messages are loaded through the backend. */
+/** Durable workspace is hydrated through the backend; UI edits remain local until acknowledged. */
 export interface NavMessage { id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: NavReply | null }
 export interface NavConversation {
   id: string;
@@ -19,6 +19,8 @@ export type NavAction =
   | { type:'received'; id:string; requestId:string; text:string; reply?:NavReply }
   | { type:'error'; id:string; error:string|null }
 
+  | {type:'folders-loaded';items:{id:string;name:string}[]}
+  | {type:'workspace-saved';id:string;folderId:string|null}
   | { type: 'create-conversation'; id: string }
   | { type: 'activate'; id: string }
   | { type: 'draft'; text: string }
@@ -29,23 +31,27 @@ export type NavAction =
   | { type: 'delete-folder'; id: string; fallbackId:string }
   | { type: 'move'; id: string; folderId: string | null };
 
-const emptyConversation = (id: string): NavConversation => ({ id, title: 'Nova conversa', folderId: null, status: 'active', draft: '', messages: [] });
+const emptyConversation = (id: string): NavConversation => ({ id, title: 'Nova conversa', folderId: null, status: 'active', draft: '', messages: [], loaded:true });
 export const createNavSession = (id: string): NavSession => ({ conversations: [emptyConversation(id)], folders: [], activeId: id });
 
 export function navReducer(state: NavSession, action: NavAction): NavSession {
   const active = state.conversations.find(chat => chat.id === state.activeId && chat.status === 'active');
   switch (action.type) {
+    case 'folders-loaded': return {...state,folders:[...state.folders.filter(folder=>!action.items.some(item=>item.id===folder.id)),...action.items.map(item=>({...item,collapsed:state.folders.find(folder=>folder.id===item.id)?.collapsed??false}))]};
+    case 'workspace-saved': return {...state,conversations:state.conversations.map(chat=>chat.id===action.id?{...chat,remote:true,folderId:action.folderId}:chat)};
     case 'hydrate': {
       const conversations=[...state.conversations];
       for(const item of action.page.items) {
         const index=conversations.findIndex(chat=>chat.id===item.id);
-        if(index>=0)conversations[index]={...conversations[index],remote:true,title:item.title};
-        else conversations.push({...emptyConversation(item.id),title:item.title,remote:true});
+        if(index>=0)conversations[index]={...conversations[index],remote:true,title:item.title,folderId:item.folderId??null};
+        else conversations.push({...emptyConversation(item.id),title:item.title,folderId:item.folderId??null,remote:true,loaded:false});
       }
+      const placeholder=conversations.find(chat=>chat.id===state.activeId&&!chat.remote&&!chat.draft&&!chat.messages.length&&!chat.pending);
+      if(placeholder&&action.page.items.length)return {...state,activeId:action.page.items[0].id,conversations:conversations.filter(chat=>chat.id!==placeholder.id)};
       return {...state,conversations};
     }
     case 'loaded': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.detail.id?chat:{
-      ...chat,remote:true,loaded:true,title:action.detail.title,beforeTurn:action.detail.beforeTurn,
+      ...chat,remote:true,loaded:true,title:action.detail.title,folderId:action.detail.folderId??chat.folderId,draft:chat.loaded||chat.draft?chat.draft:action.detail.draft??'',beforeTurn:action.detail.beforeTurn,
       pending:action.older?chat.pending:action.detail.activeRequestId,
       messages:action.older?[...action.detail.messages,...chat.messages.filter(message=>!action.detail.messages.some(old=>old.id===message.id))]:action.detail.messages,
     })};
@@ -77,7 +83,7 @@ export function navReducer(state: NavSession, action: NavAction): NavSession {
     case 'inactivate': {
       const target = state.conversations.find(chat => chat.id === action.id && chat.status === 'active');
       if (!target) return state;
-      const conversations = state.conversations.map(chat => chat.id === action.id ? { ...chat, status: 'inactive' as const } : chat);
+      const conversations = state.conversations.filter(chat => chat.id !== action.id);
       if (action.id !== state.activeId) return { ...state, conversations };
       const neighbor = conversations.find(chat => chat.status === 'active');
       if (neighbor) return { ...state, conversations, activeId: neighbor.id };
@@ -91,7 +97,7 @@ export function navReducer(state: NavSession, action: NavAction): NavSession {
     }
     case 'delete-folder': {
       if(!state.folders.some(folder=>folder.id===action.id))return state;
-      const conversations=state.conversations.map(chat=>chat.folderId===action.id?{...chat,status:'inactive' as const}:chat);
+      const conversations=state.conversations.filter(chat=>chat.folderId!==action.id);
       const folders=state.folders.filter(folder=>folder.id!==action.id);
       const active=conversations.find(chat=>chat.id===state.activeId&&chat.status==='active')??conversations.find(chat=>chat.status==='active');
       if(active)return {...state,folders,conversations,activeId:active.id};

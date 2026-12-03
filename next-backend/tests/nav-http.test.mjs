@@ -71,5 +71,23 @@ test('batch conversation deletion is authenticated, bounded and never accepts an
   assert.equal(calls.length,0);
   assert.equal((await app.inject({method:'POST',url:'/v1/nav/conversations/inactivate',headers,payload:{conversationIds}})).statusCode,204);
   assert.equal(calls.length,1);assert.equal(calls[0].current,actor);assert.deepEqual(calls[0].ids,conversationIds);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/conversations/delete',headers,payload:{conversationIds}})).statusCode,204);assert.equal(calls.length,2);
+ }finally{await app.close();}
+});
+
+
+test('workspace routes use the authenticated owner and reject caller approval, owner and unbounded data',async()=>{
+ const service=services(),seen=[];
+ service.workspace={saveFolder:async(...args)=>{seen.push(args);return {id:args[1],name:args[2]};},saveConversation:async(...args)=>{seen.push(args);return {id:args[1]};},saveMemory:async(...args)=>{seen.push(args);return {id:args[1].id,confirmed:args[2]};},setMemory:async(...args)=>{seen.push(args);return {id:args[1]};}};
+ const app=await createApp(service),id=randomUUID();
+ try{
+  for(const payload of [{id,name:'Folder',ownerId:randomUUID()},{id,name:'x'.repeat(61)}])assert.equal((await app.inject({method:'POST',url:'/v1/nav/folders',headers,payload})).statusCode,400);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/folders',headers,payload:{id,name:'Folder'}})).statusCode,200);
+  assert.equal(seen.at(-1)[0].id,actor.id);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/conversations/'+id+'/workspace',headers,payload:{draft:'unsafe without previous'}})).statusCode,400);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/memories',headers,payload:{id,content:'Preference',confirmed:false}})).statusCode,400);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/memories',headers,payload:{id,content:'Preference'}})).statusCode,200);
+  assert.equal(seen.at(-1)[0].id,actor.id);assert.equal(seen.at(-1)[2],true);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/memories/'+id+'/state',headers,payload:{action:'confirm',ownerId:randomUUID()}})).statusCode,400);
  }finally{await app.close();}
 });

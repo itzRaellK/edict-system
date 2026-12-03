@@ -1,20 +1,33 @@
 /** Public transport contract. Credentials remain in Electron's main process. */
 export interface NavReply {
+  memorySuggestions?:{id:string;content:string;scope?:MemoryScope}[];
   version: 1; conversationId: string; requestId: string;
   kind: 'reply' | 'clarify' | 'unavailable' | 'handoff_draft' | 'error';
   text: string; sources: {id:string;label:string}[];
   handoff: {status:'draft';recipientName:string;summary:string;sourceMessageIds:string[]}|null;
 }
 export interface StoredNavMessage {id:string;requestId:string;turn:number;role:'user'|'assistant';text:string;createdAt:string;reply:NavReply|null}
-export interface ConversationPage {items:{id:string;title:string;updatedAt:string}[];nextCursor:string|null}
-export interface ConversationDetail {id:string;title:string;updatedAt:string;activeRequestId:string|null;messages:StoredNavMessage[];beforeTurn:number|null}
+export interface ConversationPage {items:{id:string;title:string;folderId?:string|null;updatedAt:string}[];nextCursor:string|null}
+export type MemoryScope='personal'|'organization';
+export interface MemoryRecord {id:string;ownerId?:string;scope?:MemoryScope;truncated?:boolean;content:string;sourceConversationId:string|null;confirmed:boolean;status:string;updatedAt:string}
+export interface NavFolderRecord {id:string;name:string;updatedAt:string}
+export interface ConversationDetail {folderId?:string|null;draft?:string;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;messages:StoredNavMessage[];beforeTurn:number|null}
 export interface NavRun {requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:NavReply};error?:string}
 export type NavResult<T> = {ok:true;data:T}|{ok:false;code:string};
 export interface NavBridge {
+  folders(input?:{after?:string;search?:string;offset?:number}):Promise<NavResult<{items:NavFolderRecord[];nextCursor:string|null;nextOffset?:number|null}>>;
+  saveFolder(input:{id:string;name:string}):Promise<NavResult<NavFolderRecord>>;
+  deleteFolder(input:{id:string}):Promise<NavResult<null>>;
+  saveWorkspace(input:{conversationId:string;folderId?:string|null;draft?:string;previousDraft?:string}):Promise<NavResult<{id:string;title:string;folderId:string|null;draft:string;updatedAt:string}>>;
+  getMemory(input:{id:string}):Promise<NavResult<MemoryRecord>>;
+  memories(input?:{after?:string;search?:string;scope?:MemoryScope;state?:'confirmed'|'pending'}):Promise<NavResult<{items:MemoryRecord[];nextCursor:string|null}>>;
+  saveMemory(input:{id:string;scope?:MemoryScope;content:string;sourceConversationId?:string|null;previousContent?:string}):Promise<NavResult<MemoryRecord>>;
+  setMemory(input:{id:string;action:'confirm'|'forget'}):Promise<NavResult<MemoryRecord>>;
   list(input?:{after?:string}):Promise<NavResult<ConversationPage>>;
   get(input:{conversationId:string;beforeTurn?:number}):Promise<NavResult<ConversationDetail>>;
   submit(input:{conversationId:string;requestId:string;message:string}):Promise<NavResult<NavRun>>;
-  status(input:{conversationId:string;requestId:string}):Promise<NavResult<NavRun>>;
+  status(input:{conversationId:string;requestId:string;wait?:boolean}):Promise<NavResult<NavRun>>;
+  /** Historical bridge name; permanently deletes the owner’s chats. */
   inactivate(input:{conversationId:string}|{conversationIds:string[]}):Promise<NavResult<null>>;
 }
 export type NavOperation = keyof NavBridge;
@@ -22,8 +35,30 @@ const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-
 export function navRequest(operation:NavOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
-  const allowed:Record<NavOperation,string[]>={list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message'],status:['conversationId','requestId'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId','draft','previousDraft'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message'],status:['conversationId','requestId','wait'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
+  const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
+  if(operation==='folders'||operation==='memories'){
+    if(value.after!==undefined&&(typeof value.after!=='string'||value.after.length>300))return null;
+    if(value.search!==undefined&&(typeof value.search!=='string'||value.search.length>200))return null;
+    if(value.offset!==undefined&&(!Number.isSafeInteger(value.offset)||(value.offset as number)<0||(value.offset as number)>100000))return null;
+    if(operation==='folders'&&value.after&&value.search!==undefined)return null;
+    if(value.scope!==undefined&&!['personal','organization'].includes(value.scope as string))return null;
+    if(value.state!==undefined&&!['confirmed','pending'].includes(value.state as string))return null;
+    const query=new URLSearchParams();if(value.offset!==undefined)query.set('offset',String(value.offset));if(value.after)query.set('after',value.after as string);if(value.search!==undefined)query.set('search',value.search as string);
+    if(value.scope!==undefined)query.set('scope',value.scope as string);if(value.state!==undefined)query.set('state',value.state as string);
+    return {path:'/v1/nav/'+operation+(query.size?'?'+query:''),method:'GET'};
+  }
+  if(operation==='getMemory')return uuid(value.id)?{path:'/v1/nav/memories/'+value.id,method:'GET'}:null;
+  if(operation==='saveFolder')return uuid(value.id)&&typeof value.name==='string'&&!!value.name.trim()&&value.name.length<=60?post('/v1/nav/folders',value):null;
+  if(operation==='deleteFolder')return uuid(value.id)?post('/v1/nav/folders/'+value.id+'/delete',{}):null;
+  if(operation==='saveMemory')return (value.scope===undefined||['personal','organization'].includes(value.scope as string))&&uuid(value.id)&&typeof value.content==='string'&&!!value.content.trim()&&value.content.length<=32000&&(value.previousContent===undefined||typeof value.previousContent==='string'&&value.previousContent.length<=32000)&&(value.sourceConversationId==null||uuid(value.sourceConversationId))?post('/v1/nav/memories',value):null;
+  if(operation==='setMemory')return uuid(value.id)&&['confirm','forget'].includes(value.action as string)?post('/v1/nav/memories/'+value.id+'/state',{action:value.action}):null;
+  if(operation==='saveWorkspace'){
+    if(!uuid(value.conversationId)||value.folderId!==undefined&&value.folderId!==null&&!uuid(value.folderId))return null;
+    if(value.draft!==undefined&&(typeof value.draft!=='string'||value.draft.length>12000||typeof value.previousDraft!=='string'||value.previousDraft.length>12000))return null;
+    const {conversationId,...body}=value;return post('/v1/nav/conversations/'+conversationId+'/workspace',body);
+  }
   if(operation==='list') {
     if(value.after!==undefined && (typeof value.after!=='string' || value.after.length>300))return null;
     return {path:'/v1/nav/conversations'+(value.after?'?after='+encodeURIComponent(value.after as string):''),method:'GET'};
@@ -31,16 +66,19 @@ export function navRequest(operation:NavOperation,input:unknown):{path:string;me
   if(operation==='inactivate'&&value.conversationIds!==undefined){
     const ids=value.conversationIds;
     if(value.conversationId!==undefined||!Array.isArray(ids)||!ids.length||ids.length>1000||ids.some(id=>!uuid(id))||new Set(ids).size!==ids.length)return null;
-    return {path:'/v1/nav/conversations/inactivate',method:'POST',body:JSON.stringify({conversationIds:ids})};
+    return {path:'/v1/nav/conversations/delete',method:'POST',body:JSON.stringify({conversationIds:ids})};
   }
   if(!uuid(value.conversationId))return null;
   if(operation==='get') {
     if(value.beforeTurn!==undefined && (!Number.isSafeInteger(value.beforeTurn) || (value.beforeTurn as number)<1))return null;
     return {path:'/v1/nav/conversations/'+value.conversationId+(value.beforeTurn?'?beforeTurn='+value.beforeTurn:''),method:'GET'};
   }
-  if(operation==='inactivate')return {path:'/v1/nav/conversations/'+value.conversationId+'/inactivate',method:'POST'};
+  if(operation==='inactivate')return {path:'/v1/nav/conversations/'+value.conversationId+'/delete',method:'POST'};
   if(!uuid(value.requestId))return null;
-  if(operation==='status')return {path:'/v1/nav/runs/'+value.requestId+'?conversationId='+value.conversationId+'&wait=true',method:'GET'};
+  if(operation==='status'){
+    if(value.wait!==undefined&&typeof value.wait!=='boolean')return null;
+    return {path:'/v1/nav/runs/'+value.requestId+'?conversationId='+value.conversationId+(value.wait===false?'':'&wait=true'),method:'GET'};
+  }
   if(typeof value.message!=='string' || !value.message.trim() || value.message.trim().length>12000)return null;
   return {path:'/v1/nav/runs',method:'POST',body:JSON.stringify({...value,message:value.message.trim()})};
 }

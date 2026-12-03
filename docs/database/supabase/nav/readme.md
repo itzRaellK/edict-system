@@ -1,65 +1,48 @@
-# Conversas da Nav
+# Conversas, pastas e memória da Nav
 
-Estrutura para implementação aprovada pelo escopo de conversas separadas em 01/12/2026. Aplicado em transação e conferido no Supabase em 01/12/2026: duas tabelas, seis triggers, RLS habilitada e acesso direto revogado aos clientes. O diagnóstico com modelo real verificou autoria, isolamento, inativação e audit; todas as escritas diagnósticas foram revertidas. Pré-requisitos: users, audit e o backend privado. Sem dados de usuários nos SQLs.
+Estado de 03/12/2026: quatro tabelas, duas views privadas, quatorze funções, quatorze triggers e dez políticas conferidos no Supabase. Escopos de memória pessoal/escritório e publicação por treinador aplicados preservando os registros. Backend ativo: 20261203-nav-office-memory-78d298a88a2c. Scripts canônicos criam base vazia; não são migrations. Pré-requisitos: users, audit e papel técnico next_backend.
 
-## conversations
+## Colunas de negócio
 
-| Coluna | Tipo | Uso |
-| --- | --- | --- |
-| id | uuid | Identificação da conversa |
-| owner_id | uuid | Usuário dono; FK users.users |
-| title | varchar(120) | Título inicial derivado da primeira mensagem |
-| summary | text | Resumo incremental do histórico anterior |
-| summarized_through_turn | integer | Último turno coberto pelo resumo; não apaga mensagens |
-| active_request_id | uuid, opcional | Pedido pendente; impede respostas simultâneas na mesma conversa |
-| active_request_until | timestamptz, opcional | Prazo da execução iniciada; NULL enquanto aguarda o worker |
-| status | text | active/inactive |
-| created_at / created_by | timestamptz / uuid | Criação e autoria |
-| updated_at / updated_by | timestamptz / uuid | Alteração e autoria |
-| inactivated_at / inactivated_by | timestamptz / uuid, opcionais | Inativação e autoria |
+Todas as tabelas têm id UUID, status active/inactive e created_at/by, updated_at/by, inactivated_at/by. Metadados seguem users.set_record_metadata; eventos imutáveis em audit.events não recebem conteúdo das mensagens ou memórias. Exceção autorizada em 03/12: o dono com acesso à Nav exclui fisicamente seus chats/pastas e mensagens, com auditoria. Memórias continuam independentes e sua exclusão física permanece administrativa.
 
-## messages
+| Tabela | Colunas específicas |
+| --- | --- |
+| folders | owner_id FK users.users; name varchar(60). Nome único entre pastas ativas do dono, normalizado por lower/btrim. |
+| conversations | owner_id; title varchar(120); folder_id opcional; draft text até 12000; summary text; summarized_through_turn integer; active_request_id e active_request_until opcionais. |
+| messages | conversation_id; request_id; turn_index; role user/assistant; content text até 12000; response jsonb na mensagem assistant. Únicos por conversa/pedido/papel e conversa/turno/papel. |
+| memories | owner_id; scope personal/organization; content text até 32000; source_conversation_id opcional; confirmed_at/by opcionais. Pessoal confirma pelo dono; escritório publica por admin/nav.train. |
 
-| Coluna | Tipo | Uso |
-| --- | --- | --- |
-| id | uuid | Identificação da mensagem |
-| conversation_id | uuid | FK da conversa |
-| request_id | uuid | Identificação idempotente do pedido |
-| turn_index | integer | Ordem do turno; mensagem user precede assistant no mesmo turno |
-| role | text | user/assistant |
-| content | text | Texto visível, até 12 mil caracteres |
-| response | jsonb, opcional | Resultado estruturado do backend na mensagem assistant; sem raciocínio interno ou credenciais |
-| status | text | active/inactive |
-| created_at / created_by | timestamptz / uuid | Criação e autoria |
-| updated_at / updated_by | timestamptz / uuid | Alteração e autoria |
-| inactivated_at / inactivated_by | timestamptz / uuid, opcionais | Inativação e autoria |
+Pasta/conversa e memória/conversa de origem precisam do mesmo dono. Guardas verificam o vínculo quando muda, sem uma consulta adicional por mensagem comum. source_conversation_id é proveniência com ON DELETE SET NULL: excluir a conversa preserva a memória, removendo só essa referência.
 
-Uma linha por papel em cada turno e por papel em cada requestId. Histórico original é mantido; somente a entrada do modelo é compactada. Resumos ficam restritos à conversa e não viram memória global do usuário. Um novo chat começa sem fatos dos demais.
+## Memória e contexto
 
-A identidade vem da sessão Supabase validada. O backend filtra pelo dono e verifica o acesso antes de cada leitura/alteração. Não há ACL configurável por registro, acesso pelo modelo a outros chats ou grants diretos aos aplicativos.
+Histórico original persiste por conversa. Resumo incremental não apaga mensagens nem é memória global. A entrada do modelo conserva orçamento de oito turnos e 24 mil caracteres, mais fatos necessários e seleção de memórias confirmadas. Preparação carrega prévias de 280 caracteres de até dez pessoais e dez do escritório publicadas; runtime limita a 6000 caracteres. Há busca de confirmadas autorizadas e leitura de conteúdo extenso por partes. Não há embeddings nem cópias de cadastros de users/clientes.
 
-Metadados universais usam users.set_record_metadata com identidade transacional do solicitante. Movimentações geram audit automaticamente, sem conteúdo de mensagens. Hard delete exige admin e registra o evento na mesma transação; os endpoints de conversa oferecem apenas inativação. Audit continua imutável.
+Uma sugestão é uma memória ativa com confirmed_at/by nulos e NÃO entra no contexto. Pessoais são liberadas pelo dono; do escritório exigem admin/nav.train para publicação. Esquecer inativa; futuras recuperações a excluem. Mensagens antigas continuam preservadas. Editar compara o conteúdo conhecido para recusar sobrescrita concorrente.
 
-Instalação: sete SQLs na ordem numérica, em transação e somente quando nav ainda não existir. Não reaplicar sobre schema existente. Não há RPC, view, nova permissão concedida automaticamente ou alteração nos schemas gerenciados.
+## Leituras e escritas
 
-Encaminhamentos entre colaboradores são rascunhos estruturados neste incremento. Não existe entrega nem notificação implementada, e não é concedido acesso à conversa original do remetente. Uma evolução precisa de destino confirmado, snapshot selecionado, proveniência e recibo real de entrega.
+folders_overview e memories_overview são views security_invoker, privadas ao backend. Listas retornam até 100; opções de pastas retornam 20 com busca. Mensagens carregam por demanda, até 20, preservando pares de turnos. API valida sessão e dono; não expõe nav diretamente a anon/authenticated/service_role, nem permite escolher owner pela requisição.
+
+register_run, prepare_run, finish_run, fail_run, get_run_result e save_run_summary agrupam o ciclo de resposta. save_workspace sincroniza pasta/rascunho em uma única chamada transacional, com comparação do rascunho conhecido, idempotência e nenhuma atualização/audit quando nada mudou. Autoriza e registra autoria dentro da chamada, sem transação aberta enquanto a pessoa digita.
+
+Excluir pasta bloqueia a pasta e suas conversas em ordem, recusa execução pendente e apaga fisicamente pasta, conversas e mensagens, inclusive as não carregadas e as já inativas vinculadas. Não mover para recentes. Pessoais são gerenciadas pelo dono; do escritório, por treinadores. Todos podem enviar sugestões compartilhadas. Ainda não há entrega de mensagens entre usuários; encaminhamentos continuam rascunhos não enviados.
+
+Documentação de decisões, limites offline, testes e medições: [persistência e memória](../../../application/17-persistencia-e-memoria-nav.md). A estrutura inicial foi implantada em 01/12 e as funções agrupadas em 02/12; este documento descreve o estado atual, substituindo a limitação anterior de pastas apenas na sessão.
 
 
-## Executor do backend na VPS
+## Exclusão definitiva dos chats
 
-Em 01/12/2026, apos autorizacao explicita, o papel tecnico next_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
-
-Pre-requisito de instalacao nova: provisionar next_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-vps.md).
+nav.delete_conversations e nav.delete_folder são SECURITY DEFINER com search_path fixo, EXECUTE somente para next_backend e sem DELETE direto nas tabelas para o serviço. Recebem identidade validada, conferem dono/acesso e locks, bloqueiam pedidos pendentes e mantêm audit por mensagem/conversa/pasta excluída. A guarda de DELETE aceita o dono apenas em nav.folders/conversations/messages; memórias e outros schemas mantêm as regras administrativas. Repetir exclusão já concluída não recria registros. Rotas /delete são canônicas; /inactivate permanece alias para pontes instaladas e também faz exclusão física. Nenhuma purga retroativa é executada por essa mudança.
 
 
-## Execucao agrupada e contexto organizacional - 02/12/2026
+## Memórias pessoais e do escritório — desenho aprovado em 03/12/2026
 
-Aplicado e conferido no Supabase em 02/12/2026. O schema mantem duas tabelas e seis triggers e agora tem oito funcoes. Funcoes exclusivas do executor next_backend agrupam register_run, prepare_run, finish_run, fail_run, get_run_result e save_run_summary. Identidade Auth e actorId sao derivados da sessao validada/da tarefa do servidor, nunca escolhidos pelo modelo ou renderer. Cada funcao revalida o usuario/papel/permissao atual e o dono da conversa. Idempotencia, bloqueio por conversa, lease, fontes, transacoes curtas e metadados permanecem. Chamadas de modelo ficam fora das transacoes.
+Aplicado: uma única nav.memories, com scope personal/organization (default personal). Memórias existentes permanecem pessoais. owner_id identifica o autor/dono original; fonte da conversa é privada e nunca concede acesso ao chat. Conteúdo até 32000 caracteres; listagens trazem prévia, leitura completa sob demanda. Metadados/status/audit universais preservados.
 
-prepare_run devolve perfil autorizado, historico e contexto organizacional atual em uma chamada e registra nav.started. finish_run grava resposta e nav.completed atomicamente; fail_run grava falha somente para o pedido pendente. Clientes anon/authenticated/service_role nao recebem EXECUTE. Sem tabelas de conhecimento duplicadas ou alteracoes no ciclo de vida de audit.
+Qualquer usuário com acesso à Nav cria/edita/confirma/esquece suas pessoais e sugere memórias do escritório. Somente admin ou nav.train (Treinar a Nav) publica/edita/esquece memórias do escritório publicadas e revisa sugestões de outros. Autor pode editar/retirar a própria sugestão ainda pendente. A permissão não abre memórias pessoais de outros. Publicação é confirmed_at/by; o confirmador de uma memória compartilhada pode ser diferente do autor. Propostas do modelo sempre ficam pendentes, inclusive se o solicitante for admin. Papel admin mantém acesso completo. nav.run é a permissão já validada para conversar com a Nav e passa a constar no catálogo para atribuição aos demais papéis.
 
-Base do primeiro subagente: consultas organizacionais em users retornam nome, papel, setor, unidade, flags e liderancas ativas. Lider de setor corresponde ao mesmo setor e unidade; gestor corresponde a mesma unidade. Ausencia e multiplicidade sao explicitas. Dados adicionais de RH nao fazem parte do retorno. Contexto basico e resolvido na preparacao do turno, enquanto o subagente e um fluxo separado capaz de escolher ferramentas e analisar seus resultados.
+Todos podem consultar conteúdo publicado do escritório, sem visualizar conversas de origem. Sugestões globais pendentes são visíveis ao autor e aos treinadores. Escritas de memória usam funções privadas do backend com autorização atual, locks e comparação de conteúdo; sem INSERT/UPDATE direto para next_backend após a publicação coordenada. Não há fine-tuning: são informações consultadas no contexto. Identificação de preferências recorrentes limita-se ao contexto disponível e pode gerar sugestões; não há mineração autônoma entre usuários nem publicação automática.
 
-Falha tecnica: fail_run confere a correspondencia Auth/perfil e o dono do pedido, mas permite encerrar um pedido cuja permissao tenha sido revogada. Apenas grava erro e libera o lease; nao devolve conteudo. Isso evita conversas presas quando o worker recusa acesso. A funcao e exclusiva do executor, e a API exige permissao atual antes de qualquer rota.
-
-Validacao: 55 conferencias em transacao revertida, incluindo escopo/multiplas liderancas, idempotencia, isolamento, revogacao, recuperacao de falha, autoria e auditoria atomica. As oito funcoes novas (duas em users e seis em nav) foram aplicadas sem alteracao de registros. A API/worker da VPS foram atualizados, e respostas Terra, uso real do subagente Sol e isolamento de chats passaram com rollback integral dos diagnosticos.
+Detalhamento da revisão aplicada e da interface: [memórias pessoais e do escritório](../../../application/18-memorias-pessoais-e-do-escritorio.md).

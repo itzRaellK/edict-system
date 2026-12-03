@@ -1,9 +1,16 @@
 -- Next | nav | Funcoes de metadados sao as universais de users.
 CREATE FUNCTION nav.guard_hard_delete()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE record_owner uuid;
 BEGIN
+  -- Exceção explícita: dono da Nav exclui fisicamente somente seus chats/pastas.
+  IF TG_TABLE_SCHEMA='nav' AND TG_TABLE_NAME IN ('folders','conversations') THEN record_owner:=OLD.owner_id;
+  ELSIF TG_TABLE_SCHEMA='nav' AND TG_TABLE_NAME='messages' THEN
+    SELECT owner_id INTO record_owner FROM nav.conversations WHERE id=OLD.conversation_id;
+  END IF;
+  IF record_owner IS NOT NULL AND record_owner=users.current_actor_id() THEN RETURN OLD; END IF;
   IF NOT users.is_admin() THEN
-    RAISE EXCEPTION 'Hard delete exige admin ativo.' USING ERRCODE='42501';
+    RAISE EXCEPTION 'Hard delete exige admin ou dono do chat.' USING ERRCODE='42501';
   END IF;
   RETURN OLD;
 END;
@@ -83,7 +90,9 @@ BEGIN
   END IF;
   SELECT coalesce(max(turn_index),0)+1 INTO position FROM nav.messages WHERE conversation_id=p_conversation_id;
   INSERT INTO nav.messages(conversation_id,request_id,turn_index,role,content) VALUES(p_conversation_id,p_request_id,position,'user',p_message);
-  UPDATE nav.conversations SET active_request_id=p_request_id,active_request_until=NULL WHERE id=p_conversation_id;
+  UPDATE nav.conversations SET active_request_id=p_request_id,active_request_until=NULL,
+    title=CASE WHEN position=1 THEN left(regexp_replace(p_message,'\s+',' ','g'),120) ELSE title END,
+    draft=CASE WHEN btrim(draft)=p_message THEN '' ELSE draft END WHERE id=p_conversation_id;
   RETURN jsonb_build_object('created',true,'result',NULL,'activeUntil',NULL);
 END;
 $$;
@@ -111,6 +120,18 @@ BEGIN
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
     VALUES('nav.started',p_actor_id::text,'backend','nav_runs',p_request_id::text,'');
   RETURN jsonb_build_object('actor',actor,'organization',users.get_organizational_context(p_auth_id),
+    'memories',(SELECT coalesce(jsonb_agg(to_jsonb(selected)),'[]'::jsonb) FROM (
+      SELECT id,scope,left(content,280) AS content,length(content)>280 AS truncated FROM (
+        SELECT m.*,row_number() OVER(PARTITION BY scope ORDER BY updated_at DESC,id DESC) AS position
+        FROM (
+          (SELECT id,scope,content,updated_at FROM nav.memories WHERE status='active' AND confirmed_at IS NOT NULL
+            AND scope='personal' AND owner_id=p_actor_id ORDER BY updated_at DESC,id DESC LIMIT 10)
+          UNION ALL
+          (SELECT id,scope,content,updated_at FROM nav.memories WHERE status='active' AND confirmed_at IS NOT NULL
+            AND scope='organization' ORDER BY updated_at DESC,id DESC LIMIT 10)
+        ) m
+      ) ranked ORDER BY position,scope LIMIT 20
+    ) selected),
     'context',jsonb_build_object('summary',conversation.summary,'summarizedThroughTurn',conversation.summarized_through_turn,'messages',records));
 END;
 $$;
@@ -151,5 +172,181 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
   IF conversation.summarized_through_turn<>p_previous THEN RAISE EXCEPTION 'context_conflict' USING ERRCODE='P0001'; END IF;
   UPDATE nav.conversations SET summary=p_summary,summarized_through_turn=p_through WHERE id=p_conversation_id;
+END;
+$$;
+
+-- Guarda vínculos apenas quando mudam; não acrescenta leituras a cada mensagem.
+CREATE FUNCTION nav.guard_workspace_link()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+  IF TG_TABLE_NAME='conversations' THEN
+    IF NEW.folder_id IS NOT NULL AND (TG_OP='INSERT' OR NEW.folder_id IS DISTINCT FROM OLD.folder_id OR (NEW.status='active' AND OLD.status='inactive')) THEN
+      IF NOT EXISTS(SELECT 1 FROM nav.folders WHERE id=NEW.folder_id AND owner_id=NEW.owner_id AND status='active') THEN
+        RAISE EXCEPTION 'folder_not_found' USING ERRCODE='P0001';
+      END IF;
+    END IF;
+  ELSE
+    IF NEW.source_conversation_id IS NOT NULL AND (TG_OP='INSERT' OR NEW.source_conversation_id IS DISTINCT FROM OLD.source_conversation_id) THEN
+      IF NOT EXISTS(SELECT 1 FROM nav.conversations WHERE id=NEW.source_conversation_id AND owner_id=NEW.owner_id) THEN
+        RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Rascunho/vínculo em uma única ida ao banco, sem transação aberta entre teclas.
+CREATE FUNCTION nav.save_workspace(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_values jsonb)
+RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE chat nav.conversations; target_folder uuid; text_value text; changed boolean;
+BEGIN
+  PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+  PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
+  IF p_conversation_id IS NULL OR p_values IS NULL OR jsonb_typeof(p_values)<>'object' OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_values) AS field WHERE field NOT IN ('folderId','draft','previousDraft')) THEN
+    RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
+  END IF;
+  IF p_values ? 'draft' THEN
+    IF jsonb_typeof(p_values->'draft') IS DISTINCT FROM 'string' OR jsonb_typeof(p_values->'previousDraft') IS DISTINCT FROM 'string' OR length(p_values->>'draft')>12000 OR length(p_values->>'previousDraft')>12000 THEN
+      RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
+    END IF;
+    text_value:=p_values->>'draft';
+  END IF;
+  IF p_values ? 'folderId' THEN
+    target_folder:=(p_values->>'folderId')::uuid;
+    IF target_folder IS NOT NULL THEN
+      PERFORM 1 FROM nav.folders WHERE id=target_folder AND owner_id=p_actor_id AND status='active' FOR UPDATE;
+      IF NOT FOUND THEN RAISE EXCEPTION 'folder_not_found' USING ERRCODE='P0001'; END IF;
+    END IF;
+  END IF;
+  INSERT INTO nav.conversations(id,owner_id,title) VALUES(p_conversation_id,p_actor_id,'Nova conversa') ON CONFLICT(id) DO NOTHING;
+  SELECT * INTO chat FROM nav.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
+  IF p_values ? 'draft' AND chat.draft IS DISTINCT FROM p_values->>'previousDraft' AND chat.draft IS DISTINCT FROM text_value THEN
+    RAISE EXCEPTION 'draft_conflict' USING ERRCODE='P0001';
+  END IF;
+  changed:=((p_values ? 'folderId') AND chat.folder_id IS DISTINCT FROM target_folder) OR ((p_values ? 'draft') AND chat.draft IS DISTINCT FROM text_value);
+  IF changed THEN
+    UPDATE nav.conversations SET folder_id=CASE WHEN p_values ? 'folderId' THEN target_folder ELSE folder_id END,
+      draft=CASE WHEN p_values ? 'draft' THEN text_value ELSE draft END WHERE id=p_conversation_id RETURNING * INTO chat;
+  END IF;
+  RETURN jsonb_build_object('id',chat.id,'title',chat.title,'folderId',chat.folder_id,'draft',chat.draft,'updatedAt',chat.updated_at);
+END;
+$$;
+
+
+-- Exclusão física de chats do dono, sem DELETE direto para o serviço/cliente.
+CREATE FUNCTION nav.delete_conversations(p_auth_id uuid,p_actor_id uuid,p_ids uuid[])
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE chat record;
+BEGIN
+  PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+  PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
+  IF p_ids IS NULL OR cardinality(p_ids) NOT BETWEEN 1 AND 1000 OR array_position(p_ids,NULL) IS NOT NULL
+    OR cardinality(p_ids)<>(SELECT count(DISTINCT id) FROM unnest(p_ids) AS id) THEN
+    RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
+  END IF;
+  FOR chat IN SELECT id,owner_id,active_request_id FROM nav.conversations WHERE id=ANY(p_ids) ORDER BY id FOR UPDATE LOOP
+    IF chat.owner_id<>p_actor_id THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
+    IF chat.active_request_id IS NOT NULL THEN RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
+  END LOOP;
+  -- Aguardar locks não concede acesso permanente: revalidar antes de excluir.
+  PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+  DELETE FROM nav.messages WHERE conversation_id=ANY(p_ids);
+  DELETE FROM nav.conversations WHERE id=ANY(p_ids) AND owner_id=p_actor_id;
+END;
+$$;
+
+CREATE FUNCTION nav.delete_folder(p_auth_id uuid,p_actor_id uuid,p_folder_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE folder nav.folders; conversation_ids uuid[];
+BEGIN
+  PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+  PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
+  IF p_folder_id IS NULL THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  SELECT * INTO folder FROM nav.folders WHERE id=p_folder_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN; END IF;
+  IF folder.owner_id<>p_actor_id THEN RAISE EXCEPTION 'folder_not_found' USING ERRCODE='P0001'; END IF;
+  -- Inclui também conversas inativas ainda vinculadas à pasta.
+  SELECT array_agg(id ORDER BY id) INTO conversation_ids FROM (SELECT id FROM nav.conversations WHERE folder_id=p_folder_id ORDER BY id FOR UPDATE) locked;
+  -- A exclusão da pasta não se limita ao lote carregado no navegador.
+  IF conversation_ids IS NOT NULL THEN
+    IF EXISTS(SELECT 1 FROM nav.conversations WHERE id=ANY(conversation_ids) AND (owner_id<>p_actor_id OR active_request_id IS NOT NULL)) THEN
+      RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001';
+    END IF;
+    PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+    DELETE FROM nav.messages WHERE conversation_id=ANY(conversation_ids);
+    DELETE FROM nav.conversations WHERE id=ANY(conversation_ids) AND owner_id=p_actor_id;
+  END IF;
+  PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+  DELETE FROM nav.folders WHERE id=p_folder_id AND owner_id=p_actor_id;
+END;
+$$;
+
+
+-- Escritas de memoria: clientes nao decidem autoria nem publicacao compartilhada.
+CREATE FUNCTION nav.save_memory(p_auth_id uuid,p_actor_id uuid,p_id uuid,p_content text,p_scope text,p_source_id uuid,p_previous text,p_publish boolean)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE actor jsonb; item nav.memories; result nav.memories; trainer boolean; cleaned text;
+BEGIN
+  actor:=users.resolve_nav_actor(p_auth_id,p_actor_id);
+  PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
+  IF p_id IS NULL OR p_content IS NULL OR p_scope IS NULL OR p_scope NOT IN ('personal','organization') OR p_publish IS NULL
+    OR btrim(p_content)='' OR length(p_content)>32000 OR length(p_previous)>32000 THEN
+    RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
+  END IF;
+  cleaned:=btrim(p_content);
+  SELECT * INTO item FROM nav.memories WHERE id=p_id FOR UPDATE;
+  actor:=users.resolve_nav_actor(p_auth_id,p_actor_id);
+  trainer:=(actor->>'isAdmin')::boolean OR actor->'permissions' ? 'nav.train';
+  IF p_scope='organization' AND p_publish AND NOT trainer THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
+  IF item.id IS NOT NULL THEN
+    IF item.status<>'active' OR (item.owner_id<>p_actor_id AND NOT(item.scope='organization' AND trainer)) THEN
+      RAISE EXCEPTION 'memory_not_found' USING ERRCODE='P0001';
+    END IF;
+    IF item.scope<>p_scope THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+    IF item.scope='organization' AND item.confirmed_at IS NOT NULL AND NOT trainer THEN
+      RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
+    END IF;
+    IF NOT p_publish AND item.confirmed_at IS NOT NULL THEN RAISE EXCEPTION 'memory_conflict' USING ERRCODE='P0001'; END IF;
+    IF item.content<>cleaned AND item.content IS DISTINCT FROM p_previous THEN RAISE EXCEPTION 'memory_conflict' USING ERRCODE='P0001'; END IF;
+    IF item.content=cleaned AND (item.confirmed_at IS NOT NULL)=p_publish THEN RETURN to_jsonb(item); END IF;
+    UPDATE nav.memories SET content=cleaned,
+      confirmed_at=CASE WHEN p_publish THEN clock_timestamp() END,
+      confirmed_by=CASE WHEN p_publish THEN p_actor_id END
+    WHERE id=p_id RETURNING * INTO result;
+  ELSE
+    INSERT INTO nav.memories(id,owner_id,scope,content,source_conversation_id,confirmed_at,confirmed_by)
+    VALUES(p_id,p_actor_id,p_scope,cleaned,p_source_id,CASE WHEN p_publish THEN clock_timestamp() END,CASE WHEN p_publish THEN p_actor_id END)
+    RETURNING * INTO result;
+  END IF;
+  RETURN to_jsonb(result);
+END;
+$$;
+
+CREATE FUNCTION nav.set_memory_state(p_auth_id uuid,p_actor_id uuid,p_id uuid,p_action text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE actor jsonb; item nav.memories; result nav.memories; trainer boolean;
+BEGIN
+  actor:=users.resolve_nav_actor(p_auth_id,p_actor_id);
+  PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
+  IF p_id IS NULL OR p_action IS NULL OR p_action NOT IN ('confirm','forget') THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  SELECT * INTO item FROM nav.memories WHERE id=p_id FOR UPDATE;
+  actor:=users.resolve_nav_actor(p_auth_id,p_actor_id);
+  trainer:=(actor->>'isAdmin')::boolean OR actor->'permissions' ? 'nav.train';
+  IF item.id IS NULL OR (item.owner_id<>p_actor_id AND NOT(item.scope='organization' AND trainer)) THEN
+    RAISE EXCEPTION 'memory_not_found' USING ERRCODE='P0001';
+  END IF;
+  IF item.scope='organization' AND NOT trainer AND (p_action='confirm' OR item.confirmed_at IS NOT NULL) THEN
+    RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
+  END IF;
+  IF p_action='confirm' AND item.status<>'active' THEN RAISE EXCEPTION 'memory_not_found' USING ERRCODE='P0001'; END IF;
+  IF (p_action='confirm' AND item.confirmed_at IS NOT NULL) OR (p_action='forget' AND item.status='inactive') THEN RETURN to_jsonb(item); END IF;
+  IF p_action='confirm' THEN
+    UPDATE nav.memories SET confirmed_at=clock_timestamp(),confirmed_by=p_actor_id WHERE id=p_id RETURNING * INTO result;
+  ELSE
+    UPDATE nav.memories SET status='inactive' WHERE id=p_id RETURNING * INTO result;
+  END IF;
+  RETURN to_jsonb(result);
 END;
 $$;

@@ -56,3 +56,11 @@ test('movimento reduzido mantém o cubo estático, com indicação de estado e s
  const error={...motion.sample(0,false)};assert.equal(error.yaw,pose.yaw);assert.equal(error.error,1);
  assert.ok(Number.isFinite(motion.sample(Number.NaN,true).yaw));
 });
+
+
+test('processamento tem rotação perceptivelmente mais rápida e retorna à velocidade de repouso',()=>{
+ const measure=state=>{const motion=new CubeMotion();motion.setState(state);for(let i=0;i<240;i++)motion.sample(1/60,true);const start=motion.sample(0,true).yaw;for(let i=0;i<120;i++)motion.sample(1/60,true);return (motion.sample(0,true).yaw-start)/2;};
+ const idle=measure('idle'),thinking=measure('thinking'),acting=measure('acting');
+ assert.ok(thinking/idle>3.5&&thinking/idle<4.5);assert.ok(acting/idle>2.5&&acting/idle<3.5);
+ const motion=new CubeMotion();motion.setState('thinking');for(let i=0;i<240;i++)motion.sample(1/60,true);motion.setState('idle');for(let i=0;i<240;i++)motion.sample(1/60,true);const start=motion.sample(0,true).yaw;for(let i=0;i<120;i++)motion.sample(1/60,true);assert.ok(Math.abs((motion.sample(0,true).yaw-start)/2-idle)<.001);
+});

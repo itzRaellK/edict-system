@@ -5,6 +5,7 @@ import { Audit } from './audit.js';
 import { Documents } from './documents.js';
 import { RunQueue } from './jobs.js';
 import { createApp } from './app.js';
+import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
 
 async function main(){
@@ -15,7 +16,7 @@ async function main(){
   try {
     await runs.ready();
     const app=await createApp({
-      authenticate:header=>identity.authenticate(header),runs,documents,conversations:new Conversations(database),
+      workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,conversations:new Conversations(database),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
     },config.settings.server.webOrigins);

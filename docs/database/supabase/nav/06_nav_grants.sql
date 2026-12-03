@@ -15,3 +15,18 @@ REVOKE ALL ON FUNCTION nav.register_run(uuid,uuid,uuid,uuid,text),nav.prepare_ru
 GRANT EXECUTE ON FUNCTION nav.register_run(uuid,uuid,uuid,uuid,text),nav.prepare_run(uuid,uuid,uuid,uuid,integer),
   nav.finish_run(uuid,uuid,uuid,uuid,jsonb),nav.fail_run(uuid,uuid,uuid,uuid),nav.get_run_result(uuid,uuid,uuid,uuid),
   nav.save_run_summary(uuid,uuid,uuid,text,integer,integer) TO next_backend;
+
+GRANT SELECT,INSERT,UPDATE ON nav.folders TO next_backend;
+GRANT SELECT ON nav.memories TO next_backend;
+REVOKE INSERT,UPDATE ON nav.memories FROM next_backend;
+GRANT SELECT ON nav.folders_overview,nav.memories_overview TO next_backend;
+REVOKE ALL ON FUNCTION nav.guard_workspace_link() FROM PUBLIC,anon,authenticated,service_role;
+
+REVOKE ALL ON FUNCTION nav.save_workspace(uuid,uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.save_workspace(uuid,uuid,uuid,jsonb) TO next_backend;
+
+REVOKE ALL ON FUNCTION nav.delete_conversations(uuid,uuid,uuid[]),nav.delete_folder(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.delete_conversations(uuid,uuid,uuid[]),nav.delete_folder(uuid,uuid,uuid) TO next_backend;
+
+REVOKE ALL ON FUNCTION nav.save_memory(uuid,uuid,uuid,text,text,uuid,text,boolean),nav.set_memory_state(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.save_memory(uuid,uuid,uuid,text,text,uuid,text,boolean),nav.set_memory_state(uuid,uuid,uuid,text) TO next_backend;

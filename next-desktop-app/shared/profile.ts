@@ -23,3 +23,5 @@ export function isUserProfile(value: unknown): value is UserProfile {
 export function canManageSettings(profile:UserProfile):boolean { return profile.isAdmin||profile.permissions?.includes('settings.manage')===true; }
 
 export function firstName(name:string):string { return name.trim().split(/\s+/)[0]??''; }
+
+export function canTrainNav(profile:UserProfile):boolean { return profile.isAdmin||profile.permissions.includes('nav.train'); }

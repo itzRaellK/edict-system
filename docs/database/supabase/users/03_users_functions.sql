@@ -95,9 +95,10 @@ AS $$
     'isAdmin', r.code = 'admin',
     'permissions', COALESCE((
       SELECT jsonb_agg(p.code ORDER BY p.code)
-      FROM users.role_permissions AS rp
-      JOIN users.permissions AS p ON p.id = rp.permission_id
-      WHERE rp.role_id = r.id AND rp.status = 'active' AND p.status = 'active'
+      FROM users.permissions AS p
+      WHERE p.status='active' AND (r.code='admin' OR EXISTS(
+        SELECT 1 FROM users.role_permissions rp WHERE rp.permission_id=p.id AND rp.role_id=r.id AND rp.status='active'
+      ))
     ), '[]'::jsonb)
   )
   FROM users.users AS u
@@ -302,8 +303,9 @@ DECLARE actor jsonb;
 BEGIN
   SELECT jsonb_build_object('id',u.id,'authId',u.auth_user_id,'name',u.name,'role',r.code,
     'isAdmin',r.code='admin','permissions',coalesce((SELECT jsonb_agg(p.code ORDER BY p.code)
-      FROM users.role_permissions rp JOIN users.permissions p ON p.id=rp.permission_id
-      WHERE rp.role_id=r.id AND rp.status='active' AND p.status='active'),'[]'::jsonb))
+      FROM users.permissions p WHERE p.status='active' AND (r.code='admin' OR EXISTS(
+        SELECT 1 FROM users.role_permissions rp WHERE rp.permission_id=p.id AND rp.role_id=r.id AND rp.status='active'
+      ))),'[]'::jsonb))
   INTO actor FROM users.users u JOIN users.roles r ON r.id=u.role_id AND r.status='active'
   WHERE u.auth_user_id=p_auth_id AND u.status='active' AND (p_actor_id IS NULL OR u.id=p_actor_id);
   IF actor IS NULL OR NOT ((actor->>'isAdmin')::boolean OR actor->'permissions' ? 'nav.run') THEN

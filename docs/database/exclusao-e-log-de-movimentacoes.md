@@ -125,3 +125,8 @@ Consultas, login, downloads, ações externas e falhas de autorização não sã
 ## Próximo passo
 
 Validar primeiro o [schema `users`](supabase/users/readme.md), incluindo duplicidades, campos e papéis. Depois detalhar SQLs e dependências de `audit`, sem executar estruturas novas antes da autorização correspondente.
+
+
+## Exceção explícita: chats da Nav — 03/12/2026
+
+O usuário determinou hard delete para exclusão de pastas, conversas e mensagens do modelo. O dono autenticado com acesso à Nav pode excluir seus próprios chats; não depende de papel admin nesse fluxo privado. Manter as colunas universais nas tabelas e gerar eventos imutáveis de exclusão. Não aplicar essa exceção a users, geo, integrações, registros de negócio ou memórias. Memórias ficam em nav.memories e sobrevivem por FK de origem ON DELETE SET NULL; Esquecer memória continua inativando. Guardas, funções privilegiadas fechadas e testes em docs/database/supabase/nav/readme.md.

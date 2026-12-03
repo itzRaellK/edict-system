@@ -85,7 +85,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('auth:get-account', (event) => { assertTrusted(event); return auth.refreshAccount(); });
   ipcMain.handle('auth:sign-in', (event, input: unknown) => { assertTrusted(event); return auth.signIn(input); });
   ipcMain.handle('auth:sign-out', (event) => { assertTrusted(event); return auth.signOut(); });
-  for(const operation of ['list','get','submit','status','inactivate'] as const) {
+  for(const operation of ['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory'] as const) {
     ipcMain.handle('nav:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.nav(operation,input);});
   }
   for(const operation of ['list','options','permissions','save','setStatus','remove'] as const) {

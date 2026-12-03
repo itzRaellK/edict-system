@@ -48,6 +48,7 @@ export const executionSettings = {
   },
   agents: {
     models: OPENAI_MODELS,
+    historyPageSize:20,
     navModel: 'terra' as OpenAIModelName,
     organizationModel:'sol' as OpenAIModelName,
     memory: {model:'luna' as OpenAIModelName,recentTurns:8,recentCharacters:24000,summaryInputCharacters:32000,summaryOutputTokens:2000,maxCompactionsPerRun:4},

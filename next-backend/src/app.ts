@@ -9,11 +9,13 @@ import { RunInputSchema,type Actor } from './contracts.js';
 import { ServiceError,publicError } from './errors.js';
 import type { Runs } from './jobs.js';
 import type { Documents } from './documents.js';
+import type {Workspace} from './workspace.js';
 import type {Conversations} from './conversations.js';
 import { executionSettings } from './settings.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
+  workspace?:Workspace;
   authenticate(header:unknown):Promise<Actor>;
   runs:Runs;
   conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'|'inactivateMany'>;
@@ -104,16 +106,32 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     if(!parsed.success)throw new ServiceError('invalid_request',400);
     return services.conversations.get(request.actor!,parsed.data.id,parsed.data.beforeTurn);
   });
-  app.post('/v1/nav/conversations/inactivate',async(request,reply)=>{
+  // Legacy /inactivate paths remain aliases for installed desktop bridges.
+  for(const path of ['/v1/nav/conversations/delete','/v1/nav/conversations/inactivate'])app.post(path,async(request,reply)=>{
     const parsed=z.object({conversationIds:z.array(z.uuid()).min(1).max(1000)}).strict().safeParse(request.body);
     if(!parsed.success||new Set(parsed.data.conversationIds).size!==parsed.data.conversationIds.length)throw new ServiceError('invalid_request',400);
     await services.conversations.inactivateMany(request.actor!,parsed.data.conversationIds);return reply.code(204).send();
   });
-  app.post('/v1/nav/conversations/:id/inactivate',async(request,reply)=>{
+  for(const path of ['/v1/nav/conversations/:id/delete','/v1/nav/conversations/:id/inactivate'])app.post(path,async(request,reply)=>{
     const id=z.uuid().safeParse((request.params as {id:string}).id);
     if(!id.success)throw new ServiceError('invalid_request',400);
     await services.conversations.inactivate(request.actor!,id.data);return reply.code(204).send();
   });
+  const workspace=()=>{if(!services.workspace)throw new ServiceError('unavailable');return services.workspace;};
+  const pageQuery=z.object({after:z.string().max(300).optional()}).strict();
+  const folderInput=z.object({id:z.uuid(),name:z.string().trim().min(1).max(60)}).strict();
+  const workspaceInput=z.object({folderId:z.uuid().nullable().optional(),draft:z.string().max(12000).optional(),previousDraft:z.string().max(12000).optional()}).strict().refine(value=>value.draft===undefined||value.previousDraft!==undefined);
+  const memoryInput=z.object({id:z.uuid(),content:z.string().trim().min(1).max(32000),scope:z.enum(['personal','organization']).optional(),sourceConversationId:z.uuid().nullable().optional(),previousContent:z.string().max(32000).optional()}).strict();
+  const parse=<T>(schema:z.ZodType<T>,value:unknown):T=>{const result=schema.safeParse(value);if(!result.success)throw new ServiceError('invalid_request',400);return result.data;};
+  const recordId=(params:unknown)=>parse(z.object({id:z.uuid()}).strict(),params).id;
+  app.get('/v1/nav/folders',async request=>{const input=parse(pageQuery.extend({search:z.string().max(200).optional(),offset:z.coerce.number().int().min(0).max(100000).optional()}).refine(value=>!value.after||value.search===undefined),request.query);return workspace().folders(request.actor!,input.after,input.search,input.offset);});
+  app.post('/v1/nav/folders',async request=>{const input=parse(folderInput,request.body);return workspace().saveFolder(request.actor!,input.id,input.name);});
+  for(const path of ['/v1/nav/folders/:id/delete','/v1/nav/folders/:id/inactivate'])app.post(path,async(request,reply)=>{await workspace().deleteFolder(request.actor!,recordId(request.params));return reply.code(204).send();});
+  app.post('/v1/nav/conversations/:id/workspace',async request=>workspace().saveConversation(request.actor!,recordId(request.params),parse(workspaceInput,request.body)));
+  app.get('/v1/nav/memories',async request=>{const input=parse(pageQuery.extend({search:z.string().max(200).optional(),scope:z.enum(['personal','organization']).optional(),state:z.enum(['confirmed','pending']).optional()}),request.query);return workspace().memories(request.actor!,input.after,input.search,false,input.scope,input.state);});
+  app.get('/v1/nav/memories/:id',async request=>workspace().getMemory(request.actor!,recordId(request.params)));
+  app.post('/v1/nav/memories',async request=>workspace().saveMemory(request.actor!,parse(memoryInput,request.body),true));
+  app.post('/v1/nav/memories/:id/state',async request=>{const input=parse(z.object({action:z.enum(['confirm','forget'])}).strict(),request.body);return workspace().setMemory(request.actor!,recordId(request.params),input.action);});
   app.setNotFoundHandler((_request,reply)=>reply.code(404).send({error:'not_found'}));
   return app;
 }

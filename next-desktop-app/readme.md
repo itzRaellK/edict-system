@@ -19,7 +19,7 @@ Revisão de 01/12/2026: o desktop usa o backend privado da VPS pelo túnel SSH e
 
 A ponte nav expõe list/get/submit/status/inactivate, com argumentos limitados e destino fixo. O token Supabase permanece no processo principal; somente message, conversationId e requestId são enviados para gerar resposta. O backend valida sessão/permissão e carrega o histórico canônico do dono.
 
-Conversas/mensagens persistem no Supabase. Pastas, vínculos de pasta e rascunhos digitados continuam locais à sessão. O painel carrega até 100 conversas; a leitura busca até 100 mensagens por vez, com acesso às anteriores. Uma resposta pendente não se mistura ao chat que o usuário selecionar depois.
+Conversas/mensagens persistem no Supabase. Pastas, vínculos de pasta e rascunhos persistem no Supabase; o estado visual permanece local. O painel carrega até 100 conversas; a leitura busca até 20 mensagens por vez, carregando as anteriores automaticamente ao rolar para cima e preservando a posição de leitura. Uma resposta pendente não se mistura ao chat que o usuário selecionar depois.
 
 Persona, contrato, resumos e especialistas estão em [Nav: persona e contexto](../docs/application/13-nav-persona-e-contexto.md). Encaminhamento a outro colaborador ainda é um rascunho marcado como não enviado. A implantação privada na VPS está descrita em [Ambiente do backend](../docs/application/14-ambiente-backend-vps.md); a entrega de notificações permanece pendente.
 
@@ -411,3 +411,21 @@ CubeMotion integra os ângulos e mistura estados sem reconstruir a malha: atenç
 Contrato de runtime independente, catálogo progressivo, resultados reutilizáveis e entregas por regras estão documentados em [runtime, catálogo e feedback](../docs/application/16-runtime-catalogo-e-feedback.md). Essa parte continua como desenho; nesta revisão não houve DDL, publicação ou alteração do worker.
 
 Validação: build desktop, 12 testes de núcleo de conversa/feedback e cinco cenários Electron aprovados (isolamento/histórico, alinhamento nos três temas/mobile, estados e avisos de áudio deduplicados, silêncio e movimento reduzido). A síntese real de áudio é exercitada com a janela de teste silenciada. Prévia local: .cache/screenshots/nav-feedback-dark-gray.png.
+
+
+## Persistência e memória da Nav — 03/12/2026
+
+Ponte inclui folders/saveFolder/deleteFolder/saveWorkspace/memories/saveMemory/setMemory, com sessão no main e contratos limitados. Reabrir npm run dev/start carrega o preload atualizado. Supabase conserva pastas, vínculos, mensagens, rascunhos e memórias; cache React e expansão/recolhimento são estado visual temporário. Rascunho sincroniza após 800 ms ou blur, compara o texto anterior e preserva edição local em erro. Sem fila offline durável.
+
+NavMemories reutiliza Modal/FormTextarea/Button/IconButton/Skeleton para gravação manual, revisão/edição e esquecimento. Sugestões na resposta exigem Guardar na memória/Descartar. Confirmação é recuperada junto do histórico e não é inferida do texto do modelo. Pastas persistem antes de fechar o modal, opções pesquisam no servidor em 20 e exclusão resolve todos os chats da pasta no servidor.
+
+Validação final: build, 17 testes de núcleo/transporte e cenários Electron de persistência, organização/exclusão, histórico, feedback e edição/cancelamento aprovados nas execuções finais. FormTextarea global tem rótulo acessível estável por aria-labelledby, sem incorporar o conteúdo editado. Prévia sintética: .cache/screenshots/nav-memories-light.png. Backend/banco ativos e limites em docs/application/17-persistencia-e-memoria-nav.md.
+
+
+Exclusão de chats/pastas em 03/12 foi corrigida para hard delete, conforme decisão explícita do usuário. Confirmação compacta informa exclusão definitiva e preservação de memórias; cache remove os textos após sucesso. Gravações de rascunho já em andamento são aguardadas antes de excluir. Caminhos /delete são canônicos; a API mantém os aliases anteriores para pontes instaladas. Builds, 17 testes de núcleo/transporte e cenário Electron de exclusão/preservação passaram.
+
+
+Correção de chat novo em 03/12/2026: estado local de conversa já nasce com conteúdo conhecido; registros descobertos por listagem remota precisam da leitura inicial. Confirmação de persistência e chegada de resposta não disparam novo GET/hidratação ou skeleton. Cache carregado é reutilizado na sessão, com releitura explícita por Reconectar; scroll superior continua buscando 20 mensagens por lote. Cenários Electron verificam ausência de GET/skeleton em dois chats novos, recuperação após novo login, paginação sem salto e rejeição de busca atrasada ao trocar de conversa.
+
+
+Memórias em 03/12: página #/inicio/memorias, com Pessoais/Escritório, tabela de 100 com scroll infinito, pesquisa/filtro e editor até 32000 caracteres, sem modal de listagem/edição. WorkspacePage também atende Configurações; componentes globais são reutilizados. Treinadores publicam/gerenciam as do escritório; demais sugerem, mantendo suas pessoais. getMemory exige reabrir a instância para atualizar main/preload. Exclusão de chat/pasta tem máscara no histórico, título Excluindo…, rotação com movimento reduzido e sons; falha preserva os dados. Compilação, 19 testes de núcleo e cenários Electron pertinentes passaram.

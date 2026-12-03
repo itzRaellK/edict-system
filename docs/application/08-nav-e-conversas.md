@@ -4,7 +4,7 @@
 
 Em 01/12/2026, Nav passou a consumir o next-backend pelo processo principal Electron. Ela usa persona próxima/calorosa e resposta estruturada; dados específicos dependem dos especialistas disponíveis. O histórico persiste em nav.conversations/nav.messages, com dono e contexto separados. Resumos limitam a entrada do modelo sem apagar originais.
 
-A interface acompanha resposta pendente, recupera histórico por demanda e atualiza a conversa de origem após alternar chats. Excluir inativa no banco. Pastas, organização em pastas e rascunhos de escrita continuam locais à sessão. Encaminhamentos são rascunhos explícitos, ainda sem entrega/notificação.
+A interface acompanha resposta pendente, recupera histórico por demanda e atualiza a conversa de origem após alternar chats. Excluir inativa no banco. Pastas, vínculos e rascunhos passam a persistir no Supabase na revisão de 03/12; o cache da interface é transitório. Encaminhamentos são rascunhos explícitos, ainda sem entrega/notificação.
 
 A densidade vigente é global: 15/12/10 em telas compactas, com os tokens atuais. Os parágrafos sobre agente desconectado, ausência de persistência e medidas iniciais abaixo registram a etapa visual anterior, superada por esta revisão. [Contrato atual](13-nav-persona-e-contexto.md).
 
@@ -160,3 +160,21 @@ Validações: build; dez testes de transporte/sessão; 40 testes backend (Redis 
 ## Direção de feedback — 03/12/2026
 
 Estados/movimento/cor do cubo foram refinados com a lógica do Friday, preservando identidade e legibilidade. Envio/fila confirmada usam atenção; execução confirmada usa processamento; resposta nova tem entrada suave, pulso curto e som próprio, deduplicados por pedido. Erros usam sinal breve e a preferência de som/movimento reduzido continua válida. Histórico não repete avisos; resposta em outra conversa não altera o cubo da conversa atual. As duas saudações usam só o primeiro nome. A cobertura e a evolução proposta do runtime estão em [runtime, catálogo e feedback](16-runtime-catalogo-e-feedback.md); ferramentas/subagentes ainda dependem de eventos reais para exibir etapas específicas.
+
+
+## Persistência e memória — 03/12/2026
+
+A limitação anterior de pastas/vínculos apenas na sessão foi substituída. Pastas, conversas, mensagens, rascunhos e memórias ficam no Supabase, por dono; backend comum e cache temporário na interface. O modal Memórias abre pelo botão de ação no cabeçalho do painel de conversas e permite salvar manualmente, revisar/editar e esquecer. Sugestões da Nav mostram Guardar na memória/Descartar; só após confirmação ficam disponíveis em outros chats. Não gravar automaticamente tudo que a pessoa disse.
+
+Seletores de pasta pesquisam no servidor em 20, listas em 100. Exclusão da pasta resolve todas as conversas no servidor, inclusive as não carregadas. Rascunhos têm debounce de 800 ms, comparação do texto anterior e uma ida ao banco por sincronização; sem suporte offline durável. Detalhes, estado e medições: [persistência e memória](17-persistencia-e-memoria-nav.md). Reabrir o desktop carrega os novos canais da ponte.
+
+
+## Exclusão física — correção de 03/12/2026
+
+O usuário corrigiu o comportamento: Excluir conversa/pasta apaga definitivamente mensagens, resumo, conversa e pasta pertinente. Memórias independentes permanecem; só o vínculo à origem fica nulo. Confirmações avisam a exclusão definitiva e preservação de memórias, em modal compacto. Interface aguarda rascunhos em curso e remove os textos do cache após sucesso. Respostas pendentes bloqueiam a operação. Atualização substitui a exclusão lógica descrita nas etapas anteriores; não purga retroativamente registros antigos.
+
+
+Revisão de histórico de 03/12/2026: até 20 mensagens por chamada, preservando pares (um lote pode ter 19 quando existe pergunta pendente). A interface carrega páginas anteriores ao rolar para cima, sem botão; mantém a posição de leitura, bloqueia chamadas simultâneas e ignora respostas de outra conversa. Cursor por turno, sem buscar todo o histórico. Listas de conversas continuam com limite 100; contexto do modelo e memórias não mudam. Os benchmarks anteriores com 100 mensagens descrevem a configuração da medição original.
+
+
+Revisão de 03/12: Memórias da Nav abre página com abas Pessoais/Escritório, pesquisa, filtro, tabela paginada e editor extenso, sem modal de gerenciamento. Exclusão de chat/pasta atenua o histórico, mostra Excluindo… e ícone girando na linha, usa sons de início/conclusão/erro e não mantém confirmação bloqueando a tela durante o pedido. Falha restaura título/conteúdo e permite retentar. Movimento reduzido mantém indicação estática. Ver documento 18.

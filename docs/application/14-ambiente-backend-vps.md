@@ -152,3 +152,42 @@ Release ativa: 20261203-nav-persona-36ef89845dd9, imagem next-backend:20261203-n
 Somente API/worker recriados com --no-deps e imagem já compilada; current atualizado após verificações. Health/live 200, API sem sessão 401, worker pronto, conectividade do banco/fila e nova persona conferidos. Redis e 19 containers de outros projetos mantiveram IDs/imagens/estado/início/reinícios/portas; redes, volumes e imagens dos demais projetos idênticos. Sem alteração de DNS/domínio/proxy ou DDL. Restauração automática preparada e não necessária.
 
 40 testes backend passaram, com Redis externo skip. Diagnóstico de geração na imagem candidata usou apenas identidade e mensagens fictícias, sem gravar conversas/eventos. A persona passou a reconhecer cumprimentos repetidos como continuidade, com primeiro nome na abertura e sem reiniciar ofertas de atendimento. Não há publicação dos textos visíveis de progresso: essa implementação continua pendente no desktop.
+
+
+## Persistência e memória — publicada em 03/12/2026
+
+Release ativa: 20261203-nav-memory-eeb7c6165296, imagem next-backend:20261203-nav-memory-eeb7c6165296, também marcada local. Banco recebeu extensão compatível de nav (folders, memories, folder_id/draft e save_workspace), preservando dados anteriores. Quatro tabelas, duas views, dez funções, quatorze triggers e doze políticas; corpos de funções conferidos contra SQLs canônicos e grants diretos aos clientes revogados. Papéis técnicos existentes e schemas gerenciados preservados.
+
+Candidato compilado com manifest de 32 arquivos; canary com cinco chamadas reais e identidades/contexto/memórias fictícios, sem gravar chats/memórias no banco. API/worker atualizados com --no-deps, Redis e os 19 containers de outros projetos preservados; imagens, redes e volumes alheios idênticos no inventário. Saúde, fila, leitura das duas views e EXECUTE restrito de save_workspace conferidos; endpoint folders sem sessão retornou 401. Configuração privada 600, sem envio de .env ou alteração de DNS/domínio/proxy. Rollback automático preparado e não necessário.
+
+SQLs/desenho/testes/limites: [persistência e memória](17-persistencia-e-memoria-nav.md). Prévia sintética do modal: next-desktop-app/.cache/screenshots/nav-memories-light.png. Reabrir o desktop carrega o preload atualizado; nenhum processo interativo preexistente foi encerrado.
+
+
+## Exclusão física de chats — publicada em 03/12/2026
+
+Release ativa: 20261203-nav-delete-47a7ecd571b6, imagem next-backend:20261203-nav-delete-47a7ecd571b6, também marcada local. Somente API/worker recriados. Funções nav.delete_conversations/delete_folder exclusivas do backend (SECURITY DEFINER com search_path fixo) e guarda de dono somente para folders/conversations/messages. Sem DELETE direto para next_backend. Memórias independentes preservadas por ON DELETE SET NULL da origem; auditoria permanece imutável. Estado atual: quatro tabelas, duas views, doze funções e quatorze triggers.
+
+Saúde, fila, privilégios restritos e DELETE HTTP sem sessão (401) conferidos. Redis e 19 containers alheios mantiveram inventário; redes/volumes/imagens alheias preservados. Sem DNS/domínio/proxy ou mudança de credenciais. Arquivo de envio removido. Dezenove verificações de banco com rollback, 42 testes backend (Redis externo skip), 17 testes de núcleo e cenário de interface passaram.
+
+Após confirmação explícita adicional, limpeza real somente das conversas já inativas da conta solicitante: oito conversas e 36 mensagens excluídas, zero memórias vinculadas, nenhuma conversa restante nessa conta. Commit e preservação de conteúdo/status/confirmação de eventuais memórias verificados antes do commit. Nenhum backup/exportação de mensagens criado.
+
+
+## Histórico em lotes de 20 — publicado em 03/12/2026
+
+Release ativa: 20261203-nav-history-89737e495235, imagem next-backend:20261203-nav-history-89737e495235. Comparação com a release anterior mostrou alteração somente em src/conversations.ts e src/settings.ts. Nenhuma alteração de schema, credenciais ou contexto do modelo. API/worker atualizados; limite compilado 20, saúde e inicialização do worker conferidos; histórico sem sessão retorna 401. Redis e os 19 containers alheios preservados, assim como suas imagens/redes/volumes. Sem alterações de DNS/domínio/proxy.
+
+Validação local: builds de backend/desktop, 45 testes backend aprovados (um teste externo Redis ignorado); cenários Electron de paginação automática sem salto/duplicação, troca durante busca e recuperação de histórico passaram. Cursor preserva pares; inserção anterior mantém posição antes da pintura e não força o final enquanto a pessoa lê.
+
+
+## Tom conversacional do Nextadv adaptado à Nav — 03/12/2026
+
+Release ativa: 20261203-nav-voice-9a117c120ee2. Artefato difere do anterior apenas em src/agents/nav-persona.ts; sem DDL ou alteração de modelos, memória, contexto e transporte. API/worker saudáveis, instruções compiladas verificadas e limite de histórico 20 preservado. Requisição sem sessão retorna 401. Redis, 19 containers alheios e suas imagens/redes/volumes preservados; nenhuma alteração de DNS/domínio/proxy ou credenciais.
+
+Validação: builds de backend/desktop, 45 testes backend aprovados (um teste externo Redis ignorado), 18 testes de núcleo/transporte e quatro cenários Electron pertinentes aprovados. Novo cenário reproduziu a leitura redundante antes da correção e passou após distinguir conteúdo local conhecido de metadados remotos sem histórico. Busca atrasada controlada por liberação explícita, evitando depender de um atraso temporal na execução do teste. Nesta rodada não houve chamada paga ao modelo nem gravação de chats reais para avaliar o estilo.
+
+
+## Memórias pessoais e do escritório — 03/12/2026
+
+Release ativa 20261203-nav-office-memory-78d298a88a2c. Schema nav estendido preservando memórias como pessoais; duas funções de escrita privadas novas e seleção limitada por alcance. Quatro tabelas, duas views, quatorze funções/triggers e dez políticas. next_backend não tem INSERT/UPDATE direto em memories. Permissões nav.run/nav.train cadastradas; admin recebe todas as ativas em get_my_profile/resolve_nav_actor. Fonte canônica das cinco funções alteradas conferida.
+
+API/worker saudáveis, funções verificadas na VPS, leituras sem sessão retornam 401. Redis, 19 containers e imagens/redes/volumes alheios preservados. Sem DNS/domínio/proxy ou credenciais alterados. 28 verificações transacionais de memória e 19 de exclusão passaram após aplicação; não alteram Auth. Duas situações sintéticas com modelo real, quatro chamadas, confirmaram os escopos sem salvar chats/memórias. Revisão funcional, limites e nota de compatibilidade para rollback estão no documento 18.

@@ -1,25 +1,86 @@
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {randomUUID} from 'node:crypto';
+export const folderFixtures=new Map<string,any>(),memoryFixtures=new Map<string,any>();
+export const memoryListCalls:{scope:string;after:string|null;search:string}[]=[];
+let trainerFixture=true;
+export function setTrainerFixture(value:boolean){trainerFixture=value;}
+let nextDeletionGate:Promise<void>|null=null;
+const deletionReleases=new Set<()=>void>();
+export function holdNextDeletionFixture(){let release!:()=>void;nextDeletionGate=new Promise<void>(resolve=>{release=()=>{deletionReleases.delete(release);resolve();};});deletionReleases.add(release);return release;}
+async function deletionGate(){const gate=nextDeletionGate;nextDeletionGate=null;if(gate)await gate;}
+let suggestMemory=false;
+export function suggestMemoryOnce(){suggestMemory=true;}
 export const navFixtures=new Map<string,any>();
+export const navHistoryDelivered:{id:string;beforeTurn:number|null}[]=[];
+export const navHistoryCalls:{id:string;beforeTurn:number|null}[]=[];
+let nextHistoryGate:Promise<void>|null=null;
+const historyReleases=new Set<()=>void>();
+export function holdNextHistoryFixture(){
+ let release!:()=>void;
+ nextHistoryGate=new Promise<void>(resolve=>{release=()=>{historyReleases.delete(release);resolve();};});
+ historyReleases.add(release);return release;
+}
+export const navStatusCalls:{requestId:string;wait:boolean}[]=[];
 export const navCalls:{body:any;authorized:boolean}[]=[];
 export let navDelay=0;let failBatch=false;let failReply=false;
 const timers=new Set<ReturnType<typeof setTimeout>>();
 export function failNavReplyOnce(){failReply=true;}
 export function failNavBatchOnce(){failBatch=true;}
-export function resetNavFixture(){for(const timer of timers)clearTimeout(timer);timers.clear();navFixtures.clear();navCalls.length=0;navDelay=0;failBatch=false;failReply=false;}
+export function resetNavFixture(){for(const release of deletionReleases)release();nextDeletionGate=null;trainerFixture=true;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();navFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;navCalls.length=0;navStatusCalls.length=0;navHistoryCalls.length=0;navHistoryDelivered.length=0;navDelay=0;failBatch=false;failReply=false;}
 export function delayNavFixture(ms:number){navDelay=ms;}
 export async function serveNavFixture(request:IncomingMessage,response:ServerResponse) {
  if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
  const url=new URL(request.url!,'http://fixture');
  const parts=url.pathname.split('/');
- if(url.pathname==='/v1/nav/conversations/inactivate'&&request.method==='POST'){
+ const body=async()=>{let raw='';for await(const chunk of request)raw+=chunk;return JSON.parse(raw||'{}');};
+ if(url.pathname==='/v1/nav/folders'){
+  if(request.method==='GET'){const search=url.searchParams.get('search'),offset=Number(url.searchParams.get('offset')??0),items=[...folderFixtures.values()].filter(item=>search===null||item.name.toLowerCase().includes(search.toLowerCase()));response.end(JSON.stringify({items:search===null?items:items.slice(offset,offset+20),nextCursor:null,nextOffset:search!==null&&items.length>offset+20?offset+20:null}));return;}
+  const input=await body();const item={...input,updatedAt:new Date().toISOString()};folderFixtures.set(item.id,item);response.end(JSON.stringify(item));return;
+ }
+ if(parts[3]==='folders'&&['inactivate','delete'].includes(parts[5])){
+  await deletionGate();
+  if(failBatch){failBatch=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}
+  if([...navFixtures.values()].some(chat=>chat.folderId===parts[4]&&chat.activeRequestId)){response.writeHead(409).end(JSON.stringify({error:'conversation_busy'}));return;}
+  for(const [id,chat] of navFixtures)if(chat.folderId===parts[4]){navFixtures.delete(id);for(const item of memoryFixtures.values())if(item.sourceConversationId===id)item.sourceConversationId=null;}
+  folderFixtures.delete(parts[4]);response.writeHead(204).end();return;
+ }
+ if(parts[3]==='conversations'&&parts[5]==='workspace'){
+  const input=await body();let chat=navFixtures.get(parts[4]);if(!chat){chat={id:parts[4],title:'Nova conversa',messages:[],activeRequestId:null,beforeTurn:null,folderId:null,draft:'',updatedAt:new Date().toISOString()};navFixtures.set(chat.id,chat);}
+  if(input.draft!==undefined&&chat.draft!==input.previousDraft&&chat.draft!==input.draft){response.writeHead(409).end(JSON.stringify({error:'draft_conflict'}));return;}
+  if('folderId' in input)chat.folderId=input.folderId;if('draft' in input)chat.draft=input.draft;chat.updatedAt=new Date().toISOString();response.end(JSON.stringify(chat));return;
+ }
+ const canSee=(item:any)=>((item.scope??'personal')==='personal'?(!item.ownerId||item.ownerId==='test-profile'):(item.confirmed||!item.ownerId||item.ownerId==='test-profile'||trainerFixture));
+ const memoryValue=(item:any)=>({...item,scope:item.scope??'personal',ownerId:item.ownerId??'test-profile'});
+ if(url.pathname==='/v1/nav/memories'){
+  if(request.method==='GET'){
+   const scope=url.searchParams.get('scope')??'personal',search=url.searchParams.get('search')??'',after=url.searchParams.get('after'),state=url.searchParams.get('state');
+   memoryListCalls.push({scope,search,after});
+   const available=[...memoryFixtures.values()].map(memoryValue).filter(item=>item.status==='active'&&canSee(item)&&item.scope===scope&&item.content.toLowerCase().includes(search.toLowerCase())&&(!state||(state==='confirmed')===item.confirmed)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)||b.id.localeCompare(a.id));
+   const offset=after?available.findIndex(item=>item.id===after)+1:0,rows=available.slice(offset,offset+100);
+   response.end(JSON.stringify({items:rows.map(item=>({...item,content:item.content.slice(0,240),truncated:item.content.length>240})),nextCursor:available.length>offset+100?rows.at(-1).id:null}));return;
+  }
+  const input=await body(),previous=memoryFixtures.get(input.id),scope=input.scope??'personal';
+  if(previous?.scope==='organization'&&previous.confirmed&&!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
+  if(previous&&previous.content!==input.previousContent&&previous.content!==input.content){response.writeHead(409).end(JSON.stringify({error:'memory_conflict'}));return;}
+  const item={...previous,...input,ownerId:previous?.ownerId??'test-profile',scope,status:'active',confirmed:scope==='personal'||trainerFixture,sourceConversationId:previous?.sourceConversationId??input.sourceConversationId??null,updatedAt:new Date().toISOString()};memoryFixtures.set(item.id,item);response.end(JSON.stringify(item));return;
+ }
+ if(parts[3]==='memories'&&request.method==='GET'){
+  const item=memoryFixtures.get(parts[4]);if(!item||!canSee(item)||item.status!=='active'){response.writeHead(404).end(JSON.stringify({error:'memory_not_found'}));return;}
+  response.end(JSON.stringify(memoryValue(item)));return;
+ }
+ if(parts[3]==='memories'&&parts[5]==='state'){
+  const input=await body(),item=memoryFixtures.get(parts[4]);if(!item||!canSee(item)){response.writeHead(404).end(JSON.stringify({error:'memory_not_found'}));return;}
+  if(item.scope==='organization'&&!trainerFixture&&(input.action==='confirm'||item.confirmed)){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
+  if(input.action==='confirm')item.confirmed=true;else item.status='inactive';response.end(JSON.stringify(memoryValue(item)));return;
+ }
+ if(['/v1/nav/conversations/inactivate','/v1/nav/conversations/delete'].includes(url.pathname)&&request.method==='POST'){
   let raw='';for await(const chunk of request)raw+=chunk;const {conversationIds}=JSON.parse(raw);
   if(failBatch){failBatch=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}
   if(!Array.isArray(conversationIds)||conversationIds.some(id=>!navFixtures.has(id)||navFixtures.get(id).activeRequestId)){response.writeHead(409).end(JSON.stringify({error:'conversation_busy'}));return;}
-  for(const id of conversationIds)navFixtures.delete(id);response.writeHead(204).end();return;
+  for(const id of conversationIds){navFixtures.delete(id);for(const item of memoryFixtures.values())if(item.sourceConversationId===id)item.sourceConversationId=null;}response.writeHead(204).end();return;
  }
  if(url.pathname==='/v1/nav/conversations'){
-  response.end(JSON.stringify({items:[...navFixtures.values()].map(({id,title,updatedAt})=>({id,title,updatedAt})),nextCursor:null}));return;
+  response.end(JSON.stringify({items:[...navFixtures.values()].map(({id,title,updatedAt,folderId})=>({id,title,updatedAt,folderId:folderId??null})),nextCursor:null}));return;
  }
  if(url.pathname==='/v1/nav/runs'&&request.method==='POST'){
   let raw='';for await(const chunk of request)raw+=chunk;
@@ -28,12 +89,14 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
   if(!chat){chat={id:input.conversationId,title:input.message.replace(/\s+/g,' ').slice(0,120),updatedAt:new Date().toISOString(),messages:[],activeRequestId:null,beforeTurn:null};navFixtures.set(chat.id,chat);}
   const old=chat.messages.find((message:any)=>message.requestId===input.requestId&&message.role==='assistant');
   if(old){response.end(JSON.stringify({requestId:input.requestId,status:'completed',result:{text:old.text,reply:old.reply}}));return;}
+  if(!chat.messages.length)chat.title=input.message.replace(/\s+/g,' ').slice(0,120);chat.draft='';
   const turn=chat.messages.filter((item:any)=>item.role==='user').length+1;
   chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'user',text:input.message,createdAt:new Date().toISOString(),reply:null});
   chat.activeRequestId=input.requestId;
   const complete=()=>{
    const text='Resposta de integração da interface.';
    const reply={version:1,conversationId:chat.id,requestId:input.requestId,kind:failReply?'error':'reply',text,sources:[],handoff:null};
+   if(suggestMemory){suggestMemory=false;const item={id:randomUUID(),content:'Prefiro respostas diretas.',sourceConversationId:chat.id,status:'active',confirmed:false,updatedAt:new Date().toISOString()};memoryFixtures.set(item.id,item);(reply as any).memorySuggestions=[{id:item.id,content:item.content}];}
    failReply=false;
    chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'assistant',text,createdAt:new Date().toISOString(),reply});
    chat.activeRequestId=null;return {requestId:input.requestId,status:'completed',result:{text,reply}};
@@ -47,11 +110,24 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
  if(parts[3]==='conversations'){
   const chat=navFixtures.get(parts[4]);
   if(!chat){response.writeHead(404).end('{}');return;}
-  if(parts[5]==='inactivate'){navFixtures.delete(chat.id);response.writeHead(204).end();return;}
-  response.end(JSON.stringify(chat));return;
+  if(['inactivate','delete'].includes(parts[5])){await deletionGate();if(failBatch){failBatch=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}navFixtures.delete(chat.id);for(const item of memoryFixtures.values())if(item.sourceConversationId===chat.id)item.sourceConversationId=null;response.writeHead(204).end();return;}
+  const before=url.searchParams.has('beforeTurn')?Number(url.searchParams.get('beforeTurn')):null;
+  navHistoryCalls.push({id:chat.id,beforeTurn:before});
+  const available=chat.messages.filter((item:any)=>before===null||item.turn<before);
+  const messages=available.slice(-20);
+  if(available.length>messages.length&&messages[0]?.role==='assistant')messages.shift();
+  const beforeTurn=available.length>messages.length?messages[0].turn:null;
+  const gate=nextHistoryGate;nextHistoryGate=null;
+  if(gate)await gate;
+  navHistoryDelivered.push({id:chat.id,beforeTurn:before});
+  response.end(JSON.stringify({...chat,messages,beforeTurn,memoryStates:[...memoryFixtures.values()].filter(item=>item.sourceConversationId===chat.id).map(({id,status,confirmed})=>({id,status,confirmed}))}));return;
  }
  if(parts[3]==='runs'){
   const chat=navFixtures.get(url.searchParams.get('conversationId')!);
+  const wait=url.searchParams.get('wait')==='true';navStatusCalls.push({requestId:parts[4],wait});
+  const deadline=Date.now()+8000;
+  while(wait&&chat?.activeRequestId===parts[4]&&!response.destroyed&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+  if(response.destroyed)return;
   const answer=chat?.messages.find((item:any)=>item.requestId===parts[4]&&item.role==='assistant');
   response.end(JSON.stringify(answer?{requestId:parts[4],status:'completed',result:{text:answer.text,reply:answer.reply}}:{requestId:parts[4],status:'active'}));return;
  }

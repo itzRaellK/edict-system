@@ -15,7 +15,7 @@ export class CubeMotion {
   const w=this.weights;
   if(animated){
    this.time+=dt;
-   const speed=.035*(1+w.attentive*.15+w.thinking*.8+w.acting*.45);
+   const speed=.035*(1+w.attentive*.2+w.thinking*3+w.acting*2);
    this.yaw+=dt*speed;this.tilt+=dt*speed/Math.sqrt(2);this.roll+=dt*speed/Math.sqrt(3);
   }
   const oscillation=animated?(w.thinking*.004+w.acting*.007):0,t=this.time;

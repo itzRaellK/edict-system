@@ -18,6 +18,7 @@ export const NavDecisionSchema = z.object({
 export type NavDecision = z.infer<typeof NavDecisionSchema>;
 export interface SourceReference { id: string; label: string }
 export interface NavReply {
+  memorySuggestions?:{id:string;content:string;scope?:'personal'|'organization'}[];
   version: 1; conversationId: string; requestId: string;
   kind: 'reply'|'clarify'|'unavailable'|'handoff_draft'|'error';
   text: string; sources: SourceReference[];
@@ -32,6 +33,7 @@ export interface ConversationContext {
 }
 export interface ContextEvidence {text:string;sources:SourceReference[]}
 export interface SpecialistResult extends ContextEvidence {
+  memorySuggestion?:{id:string;content:string;scope?:'personal'|'organization'};
   specialistId:string; text:string; sources:SourceReference[]; sourceMessageIds?:string[];usage?:Usage[];
 }
 export interface Specialist {

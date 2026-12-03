@@ -7,6 +7,8 @@ test('Nav IPC allows bounded operations and never caller-selected destinations, 
  const ids={conversationId:randomUUID(),requestId:randomUUID()};
  assert.ok(navRequest('submit',{...ids,message:'Olá'}));
  assert.match(navRequest('status',ids).path,/&wait=true$/);
+ assert.equal(navRequest('status',{...ids,wait:false}).path.includes('wait='),false);
+ assert.equal(navRequest('status',{...ids,wait:'false'}),null);
  for(const input of [{...ids,message:'Olá',token:'secret'},{...ids,message:'Olá',actor:'another-user'},{...ids,message:'a'.repeat(12001)}, {...ids,message:'Olá',url:'https://example.org'}, {...ids,messages:[],message:'Olá'}])assert.equal(navRequest('submit',input),null);
  assert.equal(navRequest('get',{conversationId:'../private'}),null);
  assert.equal(navRequest('get',{conversationId:ids.conversationId,beforeTurn:0}),null);
@@ -35,6 +37,29 @@ test('loading persisted history keeps local drafts and associates an unfinished 
 
 test('Nav batch inactivation accepts bounded unique conversation IDs only',()=>{
  const conversationIds=[randomUUID(),randomUUID()];const request=navRequest('inactivate',{conversationIds});
- assert.equal(request.path,'/v1/nav/conversations/inactivate');assert.deepEqual(JSON.parse(request.body),{conversationIds});
+ assert.equal(request.path,'/v1/nav/conversations/delete');assert.deepEqual(JSON.parse(request.body),{conversationIds});
  for(const payload of [{conversationIds:[]},{conversationIds:['bad']},{conversationIds:[conversationIds[0],conversationIds[0]]},{conversationIds,conversationId:conversationIds[0]},{conversationIds,ownerId:randomUUID()}])assert.equal(navRequest('inactivate',payload),null);
+});
+
+
+test('workspace transport forbids owner/approval injection and requires a draft comparison',()=>{
+ const id=randomUUID();assert.ok(navRequest('saveFolder',{id,name:'Folder'}));
+ assert.equal(navRequest('saveFolder',{id,name:'Folder',ownerId:id}),null);
+ assert.equal(navRequest('saveWorkspace',{conversationId:id,draft:'Draft'}),null);
+ assert.ok(navRequest('saveWorkspace',{conversationId:id,draft:'Draft',previousDraft:''}));
+ assert.equal(navRequest('saveMemory',{id,content:'Preference',confirmed:false}),null);
+ assert.equal(navRequest('setMemory',{id,action:'delete'}),null);
+ assert.equal(navRequest('memories',{ownerId:id}),null);
+});
+
+
+test('memory transport supports scoped pagination and long content without caller publication flags',()=>{
+ const id='00000000-0000-4000-8000-000000000123';
+ assert.equal(navRequest('getMemory',{id}).method,'GET');
+ const page=navRequest('memories',{scope:'organization',state:'pending',search:'rule',after:'cursor'});
+ assert.ok(page.path.includes('scope=organization'));assert.ok(page.path.includes('search=rule'));assert.ok(page.path.includes('after=cursor'));
+ assert.ok(navRequest('saveMemory',{id,scope:'organization',content:'x'.repeat(32000)}));
+ assert.equal(navRequest('saveMemory',{id,scope:'organization',content:'x'.repeat(32001)}),null);
+ assert.equal(navRequest('saveMemory',{id,content:'Rule',confirmed:true}),null);
+ assert.equal(navRequest('memories',{scope:'all',ownerId:id}),null);
 });

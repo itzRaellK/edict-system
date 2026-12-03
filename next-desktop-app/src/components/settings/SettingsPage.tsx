@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {usersTableColumns,integrationsTableColumns,catalogTableColumns,rolesTableColumns} from './table-layouts';
 import {PageSkeleton} from '../data/DataSkeleton';
 import type {CatalogKey} from '../../../shared/catalogs';
 import type { UserProfile } from '../../../shared/profile';
+import {WorkspacePage} from '../WorkspacePage';
 import './settings.css';
 
 // Each settings page owns its queries and is imported only when selected.
@@ -17,20 +18,15 @@ const pages=[
  {id:'integrations',path:'#/configuracoes/integracoes',label:'Integrações',Page:lazy(()=>import('./IntegrationsPage')),columns:integrationsTableColumns},
 ];
 export function SettingsPage({profile}:{profile:UserProfile}) {
-  const heading=useRef<HTMLHeadingElement>(null);
   const [path,setPath]=useState(()=>location.hash);
   useEffect(()=>{
-    heading.current?.focus({preventScroll:true});
     const change=()=>setPath(location.hash);
     window.addEventListener('hashchange',change);
     return()=>window.removeEventListener('hashchange',change);
   },[]);
   const selected=pages.find(page=>page.path===path) ?? pages[0];
   const Page=selected.Page;
-  return <main className="workspace-stage settings-page" aria-label="Configurações">
-    <div className="settings-content"><h1 ref={heading} tabIndex={-1}>Configurações</h1>
-      <nav className="settings-sections" aria-label="Abas de configurações">{pages.map(page=><a key={page.id} href={page.path} aria-current={page===selected?'page':undefined} id={`settings-${page.id}-tab`}>{page.label}</a>)}</nav>
-      <section className="settings-section-content" key={selected.id} aria-labelledby={`settings-${selected.id}-tab`}><Suspense fallback={<PageSkeleton label={`Carregando ${selected.label}`} columns={selected.columns}/>}><Page profile={profile} /></Suspense></section>
-    </div>
-  </main>;
+  return <WorkspacePage title="Configurações" navigation={<nav className="settings-sections" aria-label="Abas de configurações">{pages.map(page=><a key={page.id} href={page.path} aria-current={page===selected?'page':undefined} id={`settings-${page.id}-tab`}>{page.label}</a>)}</nav>}>
+    <section className="settings-section-content" key={selected.id} aria-labelledby={`settings-${selected.id}-tab`}><Suspense fallback={<PageSkeleton label={`Carregando ${selected.label}`} columns={selected.columns}/>}><Page profile={profile} /></Suspense></section>
+  </WorkspacePage>;
 }

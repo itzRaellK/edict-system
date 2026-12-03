@@ -69,3 +69,5 @@
 .role-permissions-list > .skeleton-options, .role-permissions-list > .permissions-empty { flex-basis:100%; width:100%; }
 .role-permissions-list > .button { min-height:var(--button-small-height); font-size:var(--font-body); }
 }
+
+@layer components { .workspace-page-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; } }

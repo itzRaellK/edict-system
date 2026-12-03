@@ -1,0 +1,55 @@
+# Memórias pessoais e do escritório
+
+Estado em 03/12/2026: aplicado no Supabase e publicado em 20261203-nav-office-memory-78d298a88a2c. Substitui o gerenciamento pessoal em modal descrito na etapa inicial do documento 17.
+
+## Alcance e autorização
+
+Uma tabela nav.memories recebe scope personal/organization. Memórias existentes foram preservadas como pessoais; nenhuma conversa ou conteúdo foi exportado. owner_id permanece o autor/dono original. confirmed_at/by representam publicação, não status. Status active/inactive e metadados universais continuam em todas as linhas.
+
+| Operação | Pessoal | Escritório |
+| --- | --- | --- |
+| Consultar publicada | Somente dono | Todos com acesso à Nav |
+| Criar manualmente | Dono, sem permissão adicional | Publica se admin/nav.train; demais enviam sugestão |
+| Consultar sugestão pendente | Somente dono | Autor e treinadores |
+| Editar/retirar sugestão | Dono | Autor ou treinador |
+| Confirmar/publicar | Dono | Somente admin/nav.train |
+| Editar/esquecer publicada | Dono | Somente admin/nav.train |
+
+nav.train tem nome Treinar a Nav. nav.run, já validada pelo serviço, passa a existir no catálogo como Conversar com a Nav, para atribuição aos papéis. Não houve concessão automática aos demais papéis. Admin recebe todas as permissões ativas no perfil e no resolver do backend, sem depender de vínculos manuais por nova permissão. Ter treinamento não concede acesso às memórias pessoais de outros.
+
+Esquecer é exclusão lógica da memória e impede novas recuperações. A exceção de hard delete de chats/pastas não se estende às memórias. Origem é referência a uma conversa privada, não autorização para abri-la; exclusão da conversa apenas solta a FK.
+
+## Navegação e conteúdo extenso
+
+O botão Memórias da Nav abre uma página, sem modal de listagem/edição. Rotas #/inicio/memorias, /pessoais e /escritorio. WorkspacePage compartilha geometria com Configurações; DataTable, TableFilters, FormInput, FormTextarea, IconButton, StatusChip e skeletons globais são reutilizados.
+
+Tabela busca até 100 por chamada com cursor estável (updated_at,id) e scroll infinito, prévia de até 240 caracteres, pesquisa no servidor e filtro de confirmadas/sugestões aplicado explicitamente. Conteúdo completo é lido por id ao abrir; editor permite até 32000 caracteres. Somente Esquecer usa confirmação compacta. Mudanças reconciliam o registro afetado e preservam paginação.
+
+A publicação manual não acrescenta outra confirmação: Salvar para pessoal, Publicar para treinador, Enviar sugestão para demais colaboradores. Edição compara o conteúdo conhecido; conflitos preservam o texto para revisão. Escopo não muda na edição de um registro existente, evitando tornar uma memória pessoal pública implicitamente.
+
+## Uso pela Nav
+
+prepare_run seleciona até dez pessoais e dez do escritório publicadas, limitando cada seleção antes de unir. Entrega prévias de 280 caracteres, id, scope e indicação de corte. Runtime mantém orçamento de 6000 caracteres. Não envia todas as memórias a cada resposta.
+
+personal_memory pesquisa as pessoais confirmadas do dono e as publicadas do escritório. memory_read lê referências recebidas no turno em partes de até 6000 caracteres e informa próximo offset/tamanho; respeita orçamento de execução e não trata prévia como documento integral. Não existe busca vetorial, embeddings ou cópia dos cadastros.
+
+memory_suggestion recebe conteúdo e escopo estruturados. Sempre grava proposta pendente, inclusive para solicitante admin; publicação pertence ao executor humano autorizado. Padrões/preferências podem ser percebidos somente no contexto recebido e sugeridos como memória. Não há monitor que percorra todas as conversas/colaboradores nem publicação autônoma. Treinamento aqui alimenta conhecimento consultado, não altera os pesos do modelo.
+
+## Banco e serviço
+
+save_memory e set_memory_state são funções privadas SECURITY DEFINER, search_path fixo, sem EXECUTE público. Revalidam identidade, dono, permissão e locks; preservam autor e comparam conteúdo na edição. next_backend mantém SELECT e perde INSERT/UPDATE direto em memories; somente leitura tem política de RLS. nav não é exposto pela Data API aos clientes. Auditoria registra movimentações sem conteúdo das memórias.
+
+Estado estrutural: quatro tabelas, duas views, quatorze funções, quatorze triggers e dez políticas no schema nav. Índice recente compartilhado acrescentado; SQLs canônicos mantidos nas sete categorias. SQL transitório executado em memória/arquivo temporário fora da árvore e removido. auth/storage/vault não receberam alterações de estrutura ou contas.
+
+## Validação
+
+- 46 testes backend aprovados, um teste de Redis externo ignorado; 19 testes de núcleo/transporte desktop aprovados.
+- 28 verificações transacionais de memórias: privacidade, publicação por treinador, admin, sugestões, conflitos, conteúdo extenso e funções privadas. Tudo revertido; nenhuma conta Auth criada/alterada. Identidades de treino são dublês transacionais exclusivos; autenticação HTTP é validada separadamente.
+- 19 verificações transacionais de exclusão confirmaram preservação e desvinculação das memórias, autoria, bloqueio de execução e audit.
+- Cenários Electron cobrem persistência entre sessões, editor acessível, usuário comum, listas de 100 + 25, pesquisa, conteúdo extenso, exclusão/progresso/falha/sons e histórico em 20.
+- Quatro chamadas reais ao provedor com dois pedidos sintéticos confirmaram seleção personal/organization e proposta estruturada, sem salvar chats/memórias. Não mede qualidade geral de inferência de padrões.
+- Funções canônicas prepare_run/save_memory/set_memory_state/get_my_profile/resolve_nav_actor comparadas com o banco aplicado.
+
+VPS: somente API/worker Next atualizados. Saúde, funções e respostas 401 sem sessão verificadas; Redis, 19 containers alheios e imagens/redes/volumes preservados. Nenhuma alteração de DNS/domínio/proxy. Após revogar escrita direta, voltar a uma imagem antiga que ainda fazia INSERT/UPDATE de memórias exige coordenar compatibilidade/grants, não apenas trocar o container.
+
+Reabrir desktop carrega o novo IPC getMemory e as regras de transporte. Não foi encerrada a instância interativa existente. Não há cache offline durável, sincronização em tempo real ou análise automática de padrões entre usuários.

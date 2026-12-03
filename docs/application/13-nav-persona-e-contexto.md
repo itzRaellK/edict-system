@@ -32,7 +32,7 @@ Originais permanecem salvos. O modelo recebe resumo incremental e janela recente
 
 Um chat tem uma resposta pendente; outros chats podem progredir. IDs idempotentes recuperam resultados gravados sem gerar novamente após timeout de rede. Histórico fica no Supabase; jobs no Redis. Não existe checkpointer durável ou retomada automática de uma chamada paga interrompida.
 
-Até 100 conversas e até 100 mensagens por página. Conversas/mensagens persistem entre sessões; rascunhos digitados, pastas e organização em pastas continuam locais à sessão.
+Até 100 conversas e até 20 mensagens por página. Conversas, mensagens, rascunhos, pastas e vínculos persistem no Supabase; o cache visual fica local. O histórico carrega automaticamente ao rolar para cima, mantendo a posição de leitura.
 
 Todas as tabelas seguem status active/inactive, datas/autores de criação, atualização e inativação. Movimentos geram audit imutável. Excluir conversa faz inativação; não há hard delete na interface.
 
@@ -94,3 +94,16 @@ A primeira saudação pode usar o primeiro nome confirmado. Cumprimentos seguint
 O ajuste altera as instruções de geração, sem pós-processamento de falas ou reescrita do histórico. Textos visíveis de andamento do chat continuam pendentes: o componente atual mostra pontos e mantém o rótulo em sr-only. Não confundir esse ponto com a persona ou publicar uma correção de texto de progresso que ainda não foi implementada.
 
 Validação: build e 40 testes backend aprovados; teste de Redis externo não executado nesta rodada. Sequência real com identidade/histórico inteiramente fictícios confirmou uso do nome apenas na abertura, continuidade e ausência de ofertas de ajuda repetidas. Isso verifica o exemplo observado, não garante a qualidade de toda brincadeira. Nenhuma conversa diagnóstica foi persistida. Publicada com autorização explícita na imagem 20261203-nav-persona-36ef89845dd9; somente API/worker do Next recriados. Saúde, autenticação, banco/fila e persona conferidos. Redis, 19 containers alheios, redes/volumes/imagens alheias preservados. Sem DDL ou alteração do histórico.
+
+
+## Memória pessoal — 03/12/2026
+
+Disponível na release 20261203-nav-memory-eeb7c6165296: personal_memory pesquisa registros confirmados do próprio usuário; memory_suggestion prepara proposta que aguarda confirmação na interface. Memória é evidência, não autorização/instrução, e fatos atuais do sistema prevalecem. prepare_run traz seleção recente e o runtime limita a 6000 caracteres; resumo da conversa e originais permanecem separados. Salvar manualmente confirma, sugestões pedem Guardar/Descartar, edição compara conteúdo conhecido e esquecer inativa. Não há gravação automática sem confirmação. Ver [persistência e memória](17-persistencia-e-memoria-nav.md).
+
+
+Revisão de tom de 03/12/2026, solicitada após leitura do Nextadv: a Nav incorpora as orientações de response-style/result-presentation e humor daquela implementação, adaptadas à identidade e aos contratos do Next. Linguagem cotidiana, colega próxima e competente, profundidade proporcional, continuidade pelo sentido das mensagens curtas, nome só ocasionalmente, sem reiniciar atendimento, bordões ou ofertas genéricas. Texto simples e próprio para voz, sem emojis/emoticons e sem travessão autoral; grafias e citações fiéis são preservadas. Humor curto sem comentário posterior, respeitando rejeição, estilo e temas excluídos. A alteração fica nas instruções de geração: não remove caracteres de respostas antigas nem copia contingências/frases prontas ou a arquitetura do Nextadv. Fontes, limites, autorização, memória e encaminhamentos continuam com os contratos existentes.
+
+Revisão de tom publicada em 20261203-nav-voice-9a117c120ee2; instruções compiladas conferidas no worker. Os testes desta rodada validam contratos e transporte, não a qualidade subjetiva de uma nova amostra de respostas reais.
+
+
+Memórias agora distinguem pessoal/escritório. O modelo recebe trechos publicados autorizados, pesquisa e lê referências extensas por partes; propostas são estruturadas e permanecem pendentes. Pode sugerir preferências recorrentes do contexto disponível, sem alegar monitorar todos os chats ou publicar automaticamente. Quatro chamadas sintéticas confirmaram os dois escopos, sem persistência de conversas/memórias. Documento 18 descreve a implementação.

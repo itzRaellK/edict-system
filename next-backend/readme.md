@@ -23,17 +23,17 @@ O desktop usa shared/backend.ts, reexportado por electron/backend-config.cts: 12
 
 Nav tem tom caloroso, próximo, energético, natural e objetivo, com humor adequado. Responde diretamente a conversas cotidianas; dados e ações dependem de especialistas autorizados.
 
-LangGraph: memória → coordenação → especialistas → coordenação. Hoje existem somente my_profile e conversation_history. AgentFlow/Specialist são os contratos de expansão. Não há análise documental automática nem procedimento jurídico inventado.
+LangGraph: memória → coordenação → especialistas → coordenação. Hoje há o subagente organization e ferramentas conversation_history, personal_memory e memory_suggestion. AgentFlow/Specialist são os contratos de expansão. Não há análise documental automática nem procedimento jurídico inventado.
 
 Responses API usa store:false e Structured Outputs/Zod, com validação adicional de regras/referências. Catálogo GPT-5.6 Luna/Sol/Terra; Terra coordena e Luna compacta memória, sem fallback automático. A chave é localizada por OPENAI_KEY em integrations.secrets e lida no Vault por PostgreSQL com TLS/CA verificados. Deve haver exatamente uma secret ativa, com conjunto ativo quando associado. Não há UUID OpenAI no ambiente, cache de credenciais ou endpoint que devolva valores.
 
 O schema nav possui conversations e messages, implantados no Supabase. O backend carrega o histórico canônico do dono. Cada chat começa sem contexto dos demais. Não há ACL configurável por registro nem histórico escolhido pelo cliente.
 
-Originais permanecem no banco. O modelo recebe resumo incremental e até oito turnos recentes dentro de 24 mil caracteres, conforme settings. Resumo pode perder detalhes; o especialista de histórico consulta os originais da própria conversa. Não há memória global implícita.
+Originais permanecem no banco. O modelo recebe resumo incremental e até oito turnos recentes dentro de 24 mil caracteres, conforme settings. Resumo pode perder detalhes; o especialista de histórico consulta os originais da própria conversa. Há memória pessoal confirmada entre conversas, separada do resumo; sugestões não entram no contexto antes da confirmação.
 
 Um chat admite uma resposta pendente. requestId é idempotente: repetição recupera resultado; conteúdo diferente gera conflito. O resultado permanece no PostgreSQL depois da expiração do job. Há lease de execução e tratamento de job perdido/falho; não há retomada de chamada paga interrompida ou checkpointer durável LangGraph.
 
-Conversas/mensagens persistem entre sessões. Pastas, organização em pastas e rascunhos digitados continuam locais à sessão. Excluir conversa faz inativação. Encaminhamentos são **rascunhos não enviados**; entrega e notificação ainda não existem.
+Conversas/mensagens persistem entre sessões. Pastas, vínculos e rascunhos persistem no Supabase; cache da interface é transitório. Excluir conversa faz inativação. Encaminhamentos são **rascunhos não enviados**; entrega e notificação ainda não existem.
 
 [Persona e contexto](../docs/application/13-nav-persona-e-contexto.md), [estrutura SQL](../docs/database/supabase/nav/readme.md).
 
@@ -48,7 +48,7 @@ Todas as rotas, exceto health/live, exigem sessão validada no Auth e acesso atu
 | POST /v1/nav/runs | Registra mensagem, enfileira e retorna 202 |
 | GET /v1/nav/runs/:requestId?conversationId=UUID | Resultado da própria conversa |
 | GET /v1/nav/conversations?after=cursor | Até 100 conversas, nextCursor |
-| GET /v1/nav/conversations/:id?beforeTurn=N | Até 100 mensagens sem cortar pares, beforeTurn |
+| GET /v1/nav/conversations/:id?beforeTurn=N | Até 20 mensagens sem cortar pares, beforeTurn |
 | POST /v1/nav/conversations/:id/inactivate | Inativação; bloqueia chat ocupado |
 | POST /v1/documents | Um PDF temporário até 10 MB |
 
@@ -56,7 +56,7 @@ Entrada: {requestId: UUID, conversationId: UUID, message: texto até 12 mil cara
 
 Saída: requestId, status waiting/active/completed/failed e result quando disponível. result.reply contém version, conversationId, requestId, kind, text, sources e handoff. kind é reply/clarify/unavailable/handoff_draft/error; delegate é interno ao grafo.
 
-Desktop consulta andamento a cada 1,8 segundo, inclusive ao alternar chats. Sem streaming. Retry de rede mantém o ID, recuperando uma resposta já gravada. Após falha concluída, uma nova geração precisa de nova mensagem.
+Desktop usa espera HTTP por evento de conclusão de até oito segundos e renova a consulta enquanto pendente, inclusive ao alternar chats. Sem streaming. Retry de rede mantém o ID, recuperando uma resposta já gravada. Após falha concluída, uma nova geração precisa de nova mensagem.
 
 Uploads são infraestrutura temporária independente, removida pelo cron após 24h. Não há anexo no contrato da Nav, OCR local, drive ou navegador no backend.
 
@@ -111,3 +111,21 @@ As pastas são locais à sessão: a API não recebe um folderId nem autoriza por
 ## Tom da Nav — revisão publicada em 03/12/2026
 
 Persona acompanha cumprimentos como uma conversa contínua: primeiro nome na abertura, sem repetir vocativo/oferta de ajuda a cada oi. Calor, energia e humor aparecem pelo contexto, sem roteiro fixo ou emoji obrigatório. Não altera autorização, dados profissionais, resposta estruturada ou histórico. Imagem ativa: 20261203-nav-persona-36ef89845dd9, autorizada e publicada somente em API/worker. Banco/fila/saúde/autenticação e preservação dos recursos alheios conferidos. Build e 40 testes aprovados (Redis externo skip), além de checagem real com identidade fictícia sem persistir chats.
+
+
+## Persistência e memória — 03/12/2026
+
+workspace.ts concentra pastas, opções de pasta em 20, listas em 100, movimentos de conversa, rascunhos e memórias do dono autenticado. Leituras de pastas/memórias usam views privadas; escritas revalidam acesso/autoria e usam os triggers universais. save_workspace concentra sincronização com comparação do rascunho em uma única chamada. Exclusão de pasta inativa todos os chats do dono na pasta em transação, com locks e recusa de pedidos pendentes.
+
+GET/POST /v1/nav/folders; POST /folders/:id/inactivate; POST /conversations/:id/workspace; GET/POST /memories; POST /memories/:id/state (confirm/forget), sob /v1/nav. Contratos fechados recusam owner/approval escolhidos pelo cliente. Save manual confirma; proposta do modelo fica pendente. prepare_run entrega memórias recentes confirmadas; runtime limita a 6000 caracteres e disponibiliza busca adicional. Nenhuma memória de outro dono nem sugestão pendente entra no contexto.
+
+[Modelagem/medições](../docs/application/17-persistencia-e-memoria-nav.md), [SQLs atuais](../docs/database/supabase/nav/readme.md). Publicada na release 20261203-nav-memory-eeb7c6165296; saúde, fila, banco e preservação dos recursos alheios conferidos.
+
+
+Exclusão física corrigida e publicada em 20261203-nav-delete-47a7ecd571b6: rotas /delete são canônicas; /inactivate permanece alias de compatibilidade e também apaga fisicamente. Dono/acesso/locks/pedido pendente são verificados nas funções fechadas, sem DELETE direto do serviço. Mensagens são removidas antes da conversa; pastas incluem chats inativos vinculados. Memórias permanecem com origem nula. Diagnóstico check-nav-deletion.mjs (opção --proposed para validar SQL canônico em rollback) cobre exclusão, dono, preservação e audit. Limpeza retroativa do solicitante foi autorizada separadamente e concluída.
+
+
+Tom da Nav revisado em 03/12/2026, publicado em 20261203-nav-voice-9a117c120ee2: diretrizes de conversa do Nextadv adaptadas em nav-persona.ts. Continuidade contextual, linguagem cotidiana, primeiro nome ocasional, humor sem autocommentário, sem encerramentos genéricos, emojis/emoticons ou travessão autoral. Não há pós-processamento de histórico nem mudança dos contratos de conhecimento, memória ou autorização.
+
+
+Memórias por alcance publicadas em 20261203-nav-office-memory-78d298a88a2c: pessoais do dono e do escritório, com sugestões abertas e publicação por admin/nav.train. Workspace lê prévias pela view, detalhe sob demanda e escreve apenas por nav.save_memory/set_memory_state. Sem INSERT/UPDATE direto em memories para next_backend. Modelo usa memórias publicadas autorizadas e memory_read por partes; propostas continuam pendentes. Validado por 46 testes backend, 28 verificações transacionais de memória e duas situações reais sintéticas (quatro chamadas, nada persistido). Ver docs/application/18-memorias-pessoais-e-do-escritorio.md.

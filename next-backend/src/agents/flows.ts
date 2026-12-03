@@ -88,7 +88,9 @@ export function navFlow(provider:ModelProvider):AgentFlow {
     if(decision.handoff?.sourceMessageIds.some(id=>!knownMessages.has(id)))throw new ServiceError('invalid_model_reference',502);
     const text=decision.kind==='handoff_draft'?'Rascunho de encaminhamento — ainda não enviado.\n\n'+decision.text:decision.text;
     if(text.length>12000)throw new ServiceError('invalid_model_response',502);
+    const suggestions=[...new Map(state.results.filter(result=>result.memorySuggestion).map(result=>[result.memorySuggestion!.id,result.memorySuggestion!])).values()];
     const reply:NavReply={
+      ...(suggestions.length?{memorySuggestions:suggestions}:{}),
       version:1,conversationId:context.input.conversationId,requestId:context.input.requestId,
       kind:decision.kind,text,sources:decision.sourceIds.map(id=>knownSources.get(id)!),
       handoff:decision.handoff?{...decision.handoff,status:'draft'}:null,

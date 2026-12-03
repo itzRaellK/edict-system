@@ -40,5 +40,5 @@ interface FormTextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> 
 /** Shared multiline field: its native rows determine a stable height at each density. */
 export const FormTextarea=forwardRef<HTMLTextAreaElement,FormTextareaProps>(function FormTextarea({label,containerClassName='',className='',id,placeholder,rows=4,...props},ref){
  const generated=useId(),fieldId=id??generated;
- return <label className={`form-input form-textarea block min-w-0 ${containerClassName}`} htmlFor={fieldId}><span className="sr-only">{label}</span><textarea ref={ref} id={fieldId} className={`form-textarea-control w-full min-w-0 text-body ${className}`} rows={rows} placeholder={placeholder??label} {...props}/></label>;
+ return <label className={`form-input form-textarea block min-w-0 ${containerClassName}`} htmlFor={fieldId}><span id={`${fieldId}-label`} className="sr-only">{label}</span><textarea aria-labelledby={`${fieldId}-label`} ref={ref} id={fieldId} className={`form-textarea-control w-full min-w-0 text-body ${className}`} rows={rows} placeholder={placeholder??label} {...props}/></label>;
 });

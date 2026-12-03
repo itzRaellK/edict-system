@@ -1,1 +1,5 @@
--- Next | nav | Sem views nesta base.
+-- Leituras privadas do backend, com filtro do dono no serviço autenticado.
+CREATE VIEW nav.folders_overview WITH(security_invoker=true) AS
+  SELECT id,owner_id,name,updated_at FROM nav.folders WHERE status='active';
+CREATE VIEW nav.memories_overview WITH(security_invoker=true) AS
+  SELECT id,owner_id,content,source_conversation_id,confirmed_at,updated_at,scope FROM nav.memories WHERE status='active';

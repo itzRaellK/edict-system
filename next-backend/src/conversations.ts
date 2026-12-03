@@ -12,15 +12,6 @@ const message = (row:Record<string,any>):StoredMessage => ({
 });
 export class Conversations {
   constructor(private readonly database:pg.Pool) {}
-  private async transaction<T>(actor:Actor,work:(client:pg.PoolClient)=>Promise<T>) {
-    const client=await this.database.connect();
-    try{
-      await client.query('BEGIN');
-      await client.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[actor.authId]);
-      const value=await work(client);await client.query('COMMIT');return value;
-    }catch(error){await client.query('ROLLBACK');throw error;}
-    finally{client.release();}
-  }
   private async owned(client:Pick<pg.Pool,'query'>,actor:Actor,id:string,lock=false) {
     const result=await client.query(`SELECT * FROM nav.conversations WHERE id=$1 AND owner_id=$2 AND status='active'${lock?' FOR UPDATE':''}`,[id,actor.id]);
     if(!result.rows[0])throw new ServiceError('conversation_not_found',404);
@@ -34,22 +25,24 @@ export class Conversations {
       if(!cursor||! /^[0-9a-f-]{36}$/i.test(cursor.id)||!Number.isFinite(Date.parse(cursor.updatedAt)))throw new ServiceError('invalid_cursor',400);
     }
     const result=await this.database.query(
-      `SELECT id,title,updated_at,updated_at::text AS cursor_time FROM nav.conversations WHERE owner_id=$1 AND status='active'
+      `SELECT id,title,folder_id,updated_at,updated_at::text AS cursor_time FROM nav.conversations WHERE owner_id=$1 AND status='active'
        AND ($2::timestamptz IS NULL OR (updated_at,id)<($2::timestamptz,$3::uuid))
        ORDER BY updated_at DESC,id DESC LIMIT 101`,[actor.id,cursor?.updatedAt??null,cursor?.id??null]);
     const rows=result.rows.slice(0,100),last=rows.at(-1);
-    return {items:rows.map(row=>({id:row.id,title:row.title,updatedAt:new Date(row.updated_at).toISOString()})),
+    return {items:rows.map(row=>({id:row.id,title:row.title,folderId:row.folder_id,updatedAt:new Date(row.updated_at).toISOString()})),
       nextCursor:result.rows.length>100&&last?Buffer.from(JSON.stringify({updatedAt:last.cursor_time,id:last.id})).toString('base64url'):null};
   }
   async get(actor:Actor,id:string,before?:number) {
     const conversation=await this.owned(this.database,actor,id);
     const result=await this.database.query(
       `SELECT * FROM nav.messages WHERE conversation_id=$1 AND status='active'
-       AND ($2::integer IS NULL OR turn_index<$2) ORDER BY turn_index DESC,(role='assistant') DESC LIMIT 101`,[id,before??null]);
-    const rows=result.rows.slice(0,100);
-    if(result.rows.length>100&&rows.at(-1)?.role==='assistant')rows.pop();
+       AND ($2::integer IS NULL OR turn_index<$2) ORDER BY turn_index DESC,(role='assistant') DESC LIMIT $3`,[id,before??null,executionSettings.agents.historyPageSize+1]);
+    const rows=result.rows.slice(0,executionSettings.agents.historyPageSize);
+    if(result.rows.length>rows.length&&rows.at(-1)?.role==='assistant')rows.pop();
     rows.reverse();
-    return {id,title:conversation.title,updatedAt:new Date(conversation.updated_at).toISOString(),
+    const suggestionIds=rows.flatMap(row=>row.response?.reply?.memorySuggestions?.map((item:{id:string})=>item.id)??[]);
+    const states=suggestionIds.length?(await this.database.query(`SELECT id,status,confirmed_at FROM nav.memories WHERE id=ANY($2::uuid[]) AND (owner_id=$1 OR (scope='organization' AND (confirmed_at IS NOT NULL OR $3::boolean)))`,[actor.id,suggestionIds,actor.isAdmin||actor.permissions.includes('nav.train')])).rows:[];
+    return {id,title:conversation.title,folderId:conversation.folder_id,draft:conversation.draft,memoryStates:states.map(row=>({id:row.id,status:row.status,confirmed:!!row.confirmed_at})),updatedAt:new Date(conversation.updated_at).toISOString(),
       activeRequestId:conversation.active_request_id as string|null,
       messages:rows.map(message),beforeTurn:result.rows.length>rows.length?rows[0].turn_index:null};
   }
@@ -65,7 +58,7 @@ export class Conversations {
       [actor.authId,actor.id,input.conversationId,input.requestId,input.message]);
   }
   async prepare(task:RunTask){
-    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext}>('prepare_run',
+    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
       [task.authId,task.actorId,task.input.conversationId,task.input.requestId,executionSettings.workers.runTimeoutMs]);
     if(data.actor.id!==task.actorId||data.actor.authId!==task.authId)throw new ServiceError('access_denied',403);
     return {...data,organization:parseOrganization(data.organization,data.actor.id)};
@@ -82,18 +75,13 @@ export class Conversations {
   async storedResult(actor:Actor,id:string,requestId:string){
     return this.rpc<{result:RunResult|null;activeUntil:number|null}>('get_run_result',[actor.authId,actor.id,id,requestId]);
   }
+  // Kept for installed bridge compatibility; these operations now delete physically.
   async inactivate(actor:Actor,id:string) {return this.inactivateMany(actor,[id]);}
   async inactivateMany(actor:Actor,ids:readonly string[]) {
     if(!ids.length||ids.length>1000||new Set(ids).size!==ids.length)throw new ServiceError('invalid_request',400);
-    await this.transaction(actor,async client=>{
-      const result=await client.query('SELECT id,status,active_request_id FROM nav.conversations WHERE id=ANY($1::uuid[]) AND owner_id=$2 ORDER BY id FOR UPDATE',[ids,actor.id]);
-      if(result.rows.length!==ids.length)throw new ServiceError('conversation_not_found',404);
-      if(result.rows.some(row=>row.status==='active'&&row.active_request_id))throw new ServiceError('conversation_busy',409);
-      // Revalidate once after waiting on all locks, never once per record.
-      await client.query('SELECT users.resolve_nav_actor($1,$2)',[actor.authId,actor.id]);
-      await client.query("UPDATE nav.conversations SET status='inactive' WHERE id=ANY($1::uuid[]) AND owner_id=$2 AND status='active'",[ids,actor.id]);
-    });
+    await this.database.query('SELECT nav.delete_conversations($1,$2,$3::uuid[])',[actor.authId,actor.id,ids]);
   }
+
   async search(actor:Actor,id:string,query:string) {
     await this.owned(this.database,actor,id);
     const escaped=query.trim().slice(0,200).replace(/[\\%_]/g,'\\$&');

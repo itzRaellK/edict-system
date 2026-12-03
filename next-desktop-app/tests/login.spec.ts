@@ -1,5 +1,5 @@
 import {viewRead} from './view-fixture';
-import {resetNavFixture,serveNavFixture,navCalls,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce} from './nav-fixture';
+import {resetNavFixture,serveNavFixture,navCalls,navStatusCalls,holdNextDeletionFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,folderFixtures,memoryFixtures} from './nav-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -536,7 +536,7 @@ async function enterNav() {
   await expect(page.getByLabel('Mensagem para o Nav')).toBeVisible();
 }
 
-test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair', async () => {
+test('organiza conversas por pasta, preserva rascunhos e restaura os dados ao entrar', async () => {
   test.setTimeout(90000);await page.emulateMedia({reducedMotion:'reduce'});
   await enterNav();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
   const composer=page.getByLabel('Mensagem para o Nav');await composer.fill('Preparar pauta da equipe');
@@ -581,7 +581,7 @@ test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair'
   await expect(page.locator('.nav-folder')).toContainText('Preparar pauta da equipe');
   await page.locator('.nav-folder-row').hover();await page.getByRole('button',{name:'Excluir pasta Rotina',exact:true}).click();
   expect(await deleteFolder.locator('.modal-body').evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
-  await expect(deleteFolder).toContainText('Todas as conversas desta pasta também serão excluídas.');
+  await expect(deleteFolder).toContainText('Exclui os chats definitivamente. Memórias preservadas.');
   await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-delete-folder-compact-light.png')});
   failNavBatchOnce();await deleteFolder.getByRole('button',{name:'Excluir pasta',exact:true}).click();
   await expect(deleteFolder.getByRole('alert')).toBeVisible();await expect(page.locator('.nav-folder')).toHaveCount(1);
@@ -603,8 +603,8 @@ test('organiza conversas por pasta, preserva rascunhos e limpa os dados ao sair'
   await expect(page.locator('.nav-message-user')).toContainText('Conversa fora da pasta');
   await expect(page.getByRole('button',{name:'Outro assunto',exact:true})).toHaveCount(0);
   await page.evaluate(()=>window.next!.auth.signOut());await expect(page.getByRole('heading',{name:'Entrar',exact:true})).toBeVisible();
-  await enterNav();await expect(page.locator('.nav-message')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Rotina',exact:true})).toHaveCount(0);await expect(composer).toHaveValue('');
+  await enterNav();await expect(page.locator('.nav-message-user')).toContainText('Conversa fora da pasta');
+  await expect(page.getByRole('button',{name:'Rotina',exact:true})).toHaveCount(0);await expect(composer).toHaveValue('Rascunho fora do grupo');
 });
 
 
@@ -1384,7 +1384,7 @@ test('Nav recebe respostas na conversa correta e recupera o histórico pelo back
  expect(navCalls[0].authorized).toBe(true);
  expect(Object.keys(navCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
  const exposed=await page.evaluate(()=>({account:window.next!.auth.getAccount(),navKeys:Object.keys(window.next!.nav),storage:JSON.stringify(localStorage)}));
- expect(exposed.navKeys).toEqual(['list','get','submit','status','inactivate']);
+ expect(exposed.navKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory'].sort());
  expect(exposed.storage).not.toContain('access_token');
  await page.evaluate(()=>window.next!.auth.signOut());
  await enterNav();
@@ -1465,6 +1465,7 @@ test('sinaliza estados reais da Nav e chegada única da resposta sem repetir no 
  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
  await expect(page.locator('.nav-typing')).toHaveAttribute('data-phase','active');
  await expect(cube).toHaveAttribute('data-state','thinking');
+ expect(navStatusCalls[0].wait).toBe(false);await expect.poll(()=>navStatusCalls.some(call=>call.wait)).toBe(true);
  await expect(page.locator('.nav-message-assistant.is-new-reply')).toBeVisible();
  await expect(cube).toHaveAttribute('data-state','success');
  await expect.poll(()=>page.evaluate(()=>(window as any).__replySounds)).toBe(1);
@@ -1485,4 +1486,239 @@ test('sinaliza estados reais da Nav e chegada única da resposta sem repetir no 
  await expect(cube).toHaveAttribute('data-state','idle');
  expect(await page.evaluate(()=>(window as any).__replySounds)).toBe(1);
  await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-feedback-dark-gray.png')});
+});
+
+
+test('persiste pasta, vínculo, rascunho e memória confirmada entre sessões',async()=>{
+ test.setTimeout(120000);await enterNav();await page.evaluate(()=>document.documentElement.dataset.theme='light');
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Criar pasta',exact:true}).click();
+ await page.getByLabel('Nome da pasta',{exact:true}).fill('Organização persistente');
+ await page.getByRole('button',{name:'Salvar pasta',exact:true}).click();
+ await expect.poll(()=>folderFixtures.size).toBe(1);
+ await expect(page.getByRole('dialog',{name:'Pasta',exact:true})).toHaveCount(0);
+ const composer=page.getByLabel('Mensagem para o Nav');await composer.fill('Rascunho persistente');
+ await expect(composer).toHaveValue('Rascunho persistente');
+ await expect.poll(async()=>({drafts:[...navFixtures.values()].map(chat=>chat.draft),notice:await page.locator('.nav-session-notice').allTextContents()})).toMatchObject({drafts:expect.arrayContaining(['Rascunho persistente'])});
+ const id=[...navFixtures.keys()][0];
+ await page.locator('.nav-conversation-row').filter({has:page.getByRole('button',{name:'Nova conversa',exact:true})}).hover();
+ await page.getByRole('button',{name:'Opções de Nova conversa',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Conversa',exact:true});
+ await dialog.getByRole('combobox',{name:'Pasta',exact:true}).click();
+ await page.getByRole('option',{name:'Organização persistente',exact:true}).click();
+ await dialog.getByRole('button',{name:'Mover',exact:true}).click();
+ await expect.poll(()=>navFixtures.get(id).folderId).toBe([...folderFixtures.keys()][0]);
+ await page.evaluate(()=>window.next!.auth.signOut());await enterNav();
+ await expect(composer).toHaveValue('Rascunho persistente');
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Organização persistente',exact:true})).toBeVisible();
+ suggestMemoryOnce();await composer.fill('Lembre que prefiro respostas diretas.');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Guardar na memória',exact:true})).toBeVisible();
+ expect([...memoryFixtures.values()][0].confirmed).toBe(false);
+ await page.getByRole('button',{name:'Guardar na memória',exact:true}).click();
+ await expect.poll(()=>[...memoryFixtures.values()][0].confirmed).toBe(true);
+ await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
+ const memories=page.getByRole('region',{name:'Memórias',exact:true});
+ await expect(memories.getByText('Prefiro respostas diretas.',{exact:true})).toBeVisible();
+ await memories.getByRole('button',{name:'Adicionar memória',exact:true}).click();
+ await memories.getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Prefiro listas curtas.');
+ await memories.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect.poll(()=>memoryFixtures.size).toBe(2);
+ await memories.getByRole('button',{name:'Voltar para a conversa',exact:true}).click();
+ await page.evaluate(()=>window.next!.auth.signOut());await enterNav();
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
+ await expect(memories.getByText('Prefiro listas curtas.',{exact:true})).toBeVisible();
+ await memories.getByRole('button',{name:'Editar memória: Prefiro listas curtas.',exact:true}).click();
+ await memories.getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Prefiro listas objetivas.');await memories.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toBeVisible();await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memories-light.png')});
+ await memories.getByRole('button',{name:'Esquecer memória: Prefiro listas objetivas.',exact:true}).click();
+ await page.getByRole('dialog',{name:'Esquecer memória?',exact:true}).getByRole('button',{name:'Esquecer',exact:true}).click();
+ await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toHaveCount(0);
+});
+
+
+test('edita uma memória confirmada no editor da página sem perder o campo acessível',async()=>{
+ const id=crypto.randomUUID();memoryFixtures.set(id,{id,content:'Preferência sintética',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
+ await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
+ const modal=page.getByRole('region',{name:'Memórias',exact:true});await modal.getByRole('button',{name:'Editar memória: Preferência sintética',exact:true}).click();
+ await expect(modal).toBeVisible();await expect(modal.locator('textarea')).toHaveValue('Preferência sintética');
+ const label=await modal.locator('label').first().textContent();expect(label).toContain('O que você quer que a Nav lembre?');
+ await expect(modal.getByLabel('O que você quer que a Nav lembre?',{exact:true}),label??'').toHaveCount(1);
+ await modal.getByRole('button',{name:'Voltar',exact:true}).click();await expect(modal.locator('textarea')).toHaveCount(0);expect(memoryFixtures.get(id).content).toBe('Preferência sintética');
+});
+
+
+test('exclui a pasta e seus chats definitivamente preservando a memória independente',async()=>{
+ test.setTimeout(60000);const folderId=crypto.randomUUID(),chatId=crypto.randomUUID(),memoryId=crypto.randomUUID(),createdAt=new Date().toISOString();
+ folderFixtures.set(folderId,{id:folderId,name:'Grupo de origem',updatedAt:createdAt});
+ navFixtures.set(chatId,{id:chatId,title:'Conversa de origem',folderId,draft:'',messages:[],activeRequestId:null,beforeTurn:null,updatedAt:createdAt});
+ memoryFixtures.set(memoryId,{id:memoryId,content:'Preferência independente do chat.',sourceConversationId:chatId,status:'active',confirmed:true,updatedAt:createdAt});
+ await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.locator('.nav-folder-row').hover();await page.getByRole('button',{name:'Excluir pasta Grupo de origem',exact:true}).click();
+ const confirm=page.getByRole('dialog',{name:'Excluir pasta?',exact:true});await expect(confirm).toContainText('Memórias preservadas.');expect(await confirm.locator('.modal-body').evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
+ await confirm.getByRole('button',{name:'Excluir pasta',exact:true}).click();await expect(confirm).toHaveCount(0);
+ expect(folderFixtures.has(folderId)).toBe(false);expect(navFixtures.has(chatId)).toBe(false);expect(memoryFixtures.get(memoryId).sourceConversationId).toBeNull();
+ await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();await expect(page.getByRole('region',{name:'Memórias',exact:true}).getByText('Preferência independente do chat.',{exact:true})).toBeVisible();
+});
+
+
+test('pagina o histórico de vinte em vinte ao subir sem botão, duplicação ou salto de leitura',async()=>{
+ test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),createdAt=new Date().toISOString(),messages=[];
+ for(let turn=1;turn<=35;turn++){
+  const requestId=crypto.randomUUID();
+  for(const role of ['user','assistant'])messages.push({id:crypto.randomUUID(),requestId,turn,role,text:`${role==='user'?'Pergunta':'Resposta'} ${turn}\nDetalhes para leitura da conversa.`,createdAt,reply:null});
+ }
+ navFixtures.set(id,{id,title:'Histórico paginado',updatedAt:createdAt,activeRequestId:null,folderId:null,draft:'Rascunho preservado',messages});
+ await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Histórico paginado',exact:true}).click();
+ const history=page.getByRole('region',{name:'Histórico da conversa'}),articles=history.locator('article');
+ await expect(articles).toHaveCount(20);await expect(history).toHaveAttribute('aria-busy','false');
+ await expect(page.getByRole('button',{name:'Mensagens anteriores',exact:true})).toHaveCount(0);
+ expect(navHistoryCalls.filter(item=>item.id===id)).toEqual([{id,beforeTurn:null}]);
+ await expect(page.getByLabel('Mensagem para o Nav')).toHaveValue('Rascunho preservado');
+ const release=holdNextHistoryFixture();
+ const anchor=history.locator('.nav-message-text').filter({hasText:'Pergunta 26\nDetalhes para leitura da conversa.'});
+ await history.evaluate(el=>{el.scrollTop=40;});
+ await expect(history).toHaveAttribute('aria-busy','true');
+ const oldPosition=await anchor.evaluate(el=>el.getBoundingClientRect().top);
+ await history.evaluate(el=>{el.scrollTop=30;el.scrollTop=40;});
+ release();
+ await expect(articles).toHaveCount(40);await expect(history).toHaveAttribute('aria-busy','false');
+ expect(Math.abs(await anchor.evaluate(el=>el.getBoundingClientRect().top)-oldPosition)).toBeLessThanOrEqual(2);
+ expect(navHistoryCalls.filter(item=>item.id===id).map(item=>item.beforeTurn)).toEqual([null,26]);
+ expect(await history.evaluate(el=>el.scrollTop)).toBeGreaterThan(100);
+ // The existing message remains in the DOM after prepending, with no automatic jump to the end.
+ await expect(history.locator('.nav-message-text').first()).toHaveText('Pergunta 16\nDetalhes para leitura da conversa.');
+ for(const count of [60,70]){
+  await history.evaluate(el=>{el.scrollTop=0;});await expect(articles).toHaveCount(count);
+  await expect(history).toHaveAttribute('aria-busy','false');
+ }
+ expect(navHistoryCalls.filter(item=>item.id===id).map(item=>item.beforeTurn)).toEqual([null,26,16,6]);
+ await history.evaluate(el=>{el.scrollTop=0;});
+ expect(await history.locator('.nav-message-text').allTextContents()).toEqual(messages.map(item=>item.text));
+ await expect(page.getByLabel('Mensagem para o Nav')).toHaveValue('Rascunho preservado');
+ expect(navHistoryCalls.filter(item=>item.id===id)).toHaveLength(4);
+});
+
+
+test('ignora a página antiga se trocar de conversa durante o carregamento pelo scroll',async()=>{
+ test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),otherId=crypto.randomUUID(),createdAt=new Date().toISOString(),messages=[];
+ for(let turn=1;turn<=25;turn++)for(const role of ['user','assistant'])messages.push({id:crypto.randomUUID(),requestId:`00000000-0000-4000-8000-${String(turn).padStart(12,'0')}`,turn,role,text:`Conversa A ${turn}`,createdAt,reply:null});
+ navFixtures.set(id,{id,title:'Histórico A',updatedAt:createdAt,activeRequestId:null,folderId:null,draft:'',messages});
+ navFixtures.set(otherId,{id:otherId,title:'Histórico B',updatedAt:createdAt,activeRequestId:null,folderId:null,draft:'Rascunho B',messages:[]});
+ await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Histórico A',exact:true}).click();
+ const history=page.getByRole('region',{name:'Histórico da conversa'});
+ await expect(history.locator('article')).toHaveCount(20);await expect(history).toHaveAttribute('aria-busy','false');
+ const release=holdNextHistoryFixture();
+ await history.evaluate(el=>{el.scrollTop=0;});
+ await expect.poll(()=>navHistoryCalls.filter(item=>item.id===id).length).toBe(2);
+ await page.getByRole('button',{name:'Histórico B',exact:true}).click();
+ await expect(page.getByLabel('Mensagem para o Nav')).toHaveValue('Rascunho B');
+ await expect(history).toHaveAttribute('aria-busy','false');
+ await expect.poll(()=>history.locator('article').count()).toBe(0);
+ release();
+ await expect.poll(()=>navHistoryDelivered.some(item=>item.id===id&&item.beforeTurn!==null)).toBe(true);
+ // Reopening A reuses its known page; the old request must not replace either conversation or its scroll.
+ await page.getByRole('button',{name:'Histórico A',exact:true}).click();
+ await expect(history.locator('article')).toHaveCount(20);
+ await expect(history.locator('.nav-message-text').first()).toHaveText('Conversa A 16');
+ await page.getByRole('button',{name:'Histórico B',exact:true}).click();
+ await expect(page.getByLabel('Mensagem para o Nav')).toHaveValue('Rascunho B');
+ await expect(history.locator('article')).toHaveCount(0);
+ await expect(history).toHaveAttribute('aria-busy','false');
+});
+
+
+test('mantém o novo chat sem recarregar histórico ao enviar e receber mensagens',async()=>{
+ test.setTimeout(45000);await enterNav();
+ const history=page.getByRole('region',{name:'Histórico da conversa'}),composer=page.getByLabel('Mensagem para o Nav');
+ const release=holdNextHistoryFixture();
+ await page.evaluate(()=>{
+  const region=document.querySelector('.nav-conversation-body')!;
+  (window as any).__historyReloads=[];
+  new MutationObserver(records=>{for(const record of records)if(record.type==='attributes'&&region.getAttribute('aria-busy')==='true')(window as any).__historyReloads.push('busy');}).observe(region,{attributes:true,attributeFilter:['aria-busy']});
+ });
+ try{
+  await composer.fill('Olá, esta é minha primeira mensagem.');
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(history.locator('.nav-message-assistant')).toContainText('Resposta de integração da interface.');
+  await expect(history).toHaveAttribute('aria-busy','false');
+  await expect(history.locator('.nav-history-loading')).toHaveCount(0);
+  expect(navHistoryCalls).toHaveLength(0);
+  expect(await page.evaluate(()=>(window as any).__historyReloads)).toEqual([]);
+  await composer.fill('Outra mensagem na mesma conversa.');
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(history.locator('.nav-message-assistant')).toHaveCount(2);
+  await expect(history).toHaveAttribute('aria-busy','false');
+  expect(navHistoryCalls).toHaveLength(0);
+  await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+  await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
+  await expect.poll(()=>navFixtures.size).toBe(2);
+  await expect(history).toHaveAttribute('aria-busy','false');
+  expect(navHistoryCalls).toHaveLength(0);
+  await expect(history.locator('article')).toHaveCount(0);
+  await composer.fill('Primeira mensagem do segundo chat.');
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(history.locator('.nav-message-assistant')).toHaveCount(1);
+  await expect(history).toHaveAttribute('aria-busy','false');
+  expect(navHistoryCalls).toHaveLength(0);
+  expect(await page.evaluate(()=>(window as any).__historyReloads)).toEqual([]);
+ }finally{release();}
+});
+
+
+test('memórias navegam por página com 100 registros, pesquisa e editor extenso fora de modal',async()=>{
+ test.setTimeout(60000);await page.evaluate(()=>document.documentElement.dataset.theme='light');const now=new Date().toISOString();
+ for(let i=0;i<125;i++){const id=`90000000-0000-4000-8000-${String(i).padStart(12,'0')}`;memoryFixtures.set(id,{id,scope:'personal',ownerId:'test-profile',content:`Preferência ${i}`,confirmed:true,status:'active',sourceConversationId:null,updatedAt:now});}
+ const longId=crypto.randomUUID(),long='Orientação detalhada. '.repeat(1100)+'Fim da memória.';
+ memoryFixtures.set(longId,{id:longId,scope:'organization',ownerId:'another-author',content:long,confirmed:false,status:'active',sourceConversationId:null,updatedAt:now});
+ await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
+ const region=page.getByRole('region',{name:'Memórias',exact:true}),table=region.getByRole('table',{name:'Memórias cadastradas',exact:true});
+ await expect(page.getByRole('dialog',{name:'Memórias',exact:true})).toHaveCount(0);
+ await expect(table.locator('tbody .data-row')).toHaveCount(100);
+ const viewport=region.getByRole('region',{name:'Memórias cadastradas',exact:true});await viewport.evaluate(el=>el.scrollTop=el.scrollHeight);
+ await expect(table.locator('tbody .data-row')).toHaveCount(125);
+ expect(memoryListCalls.filter(call=>call.scope==='personal').length).toBe(2);
+ await region.getByLabel('Pesquisar memórias').fill('Preferência 124');await expect(table.locator('tbody .data-row')).toHaveCount(1);
+ await region.getByLabel('Pesquisar memórias').fill('');
+ await region.getByRole('link',{name:'Escritório',exact:true}).click();await expect(table.locator('tbody .data-row')).toHaveCount(1);
+ await table.locator('.memory-preview').click();
+ const field=region.getByLabel('O que você quer que a Nav lembre?',{exact:true});await expect(field).toHaveValue(long);
+ await expect(region.getByRole('button',{name:'Publicar',exact:true})).toBeEnabled();
+ await region.getByRole('button',{name:'Publicar',exact:true}).click();await expect.poll(()=>memoryFixtures.get(longId).confirmed).toBe(true);
+ await expect(table.locator('.status-chip')).toHaveText('Publicada');
+ await table.evaluate(async el=>{await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{})));});
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memories-office-light.png')});
+ expect(await region.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
+});
+
+test('usuário comum mantém memórias pessoais e apenas sugere conteúdo para o escritório',async()=>{
+ test.setTimeout(45000);profileMode='readonly';setTrainerFixture(false);
+ const id=crypto.randomUUID();memoryFixtures.set(id,{id,scope:'organization',ownerId:'other-user',content:'Regra publicada do escritório.',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
+ await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
+ const region=page.getByRole('region',{name:'Memórias',exact:true});
+ await region.getByRole('button',{name:'Adicionar memória',exact:true}).click();await region.getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Minha preferência pessoal.');
+ await region.getByRole('button',{name:'Salvar',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Minha preferência pessoal.'&&item.confirmed)).toBe(true);
+ await region.getByRole('link',{name:'Escritório',exact:true}).click();await expect(region.getByText('Regra publicada do escritório.',{exact:true})).toBeVisible();
+ await expect(region.getByRole('button',{name:'Editar memória: Regra publicada do escritório.',exact:true})).toHaveCount(0);
+ await region.getByRole('button',{name:'Sugerir memória',exact:true}).click();await region.getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Sugestão compartilhada.');
+ await region.getByRole('button',{name:'Enviar sugestão',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Sugestão compartilhada.'&&!item.confirmed&&item.scope==='organization')).toBe(true);
+ await expect(region.getByRole('button',{name:'Publicar memória',exact:true})).toHaveCount(0);
+});
+
+test('exclusão sinaliza progresso no chat e na pasta, toca feedback e restaura em falha',async()=>{
+ test.setTimeout(60000);await enterNav();await page.evaluate(()=>{const win=window as any;win.__deleteSounds=[];const original=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){const oscillator=original.call(this),start=oscillator.start.bind(oscillator);oscillator.start=(when?:number)=>{win.__deleteSounds.push(oscillator.frequency.value);start(when);};return oscillator;};});
+ const composer=page.getByLabel('Mensagem para o Nav');await composer.fill('Conversa que será excluída');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.nav-message-assistant')).toBeVisible();
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.locator('.nav-conversation-row').hover();await page.getByRole('button',{name:'Excluir Conversa que será excluída',exact:true}).click();
+ const release=holdNextDeletionFixture();failNavBatchOnce();await page.getByRole('dialog',{name:'Excluir conversa?',exact:true}).getByRole('button',{name:'Excluir conversa',exact:true}).click();
+ await expect(page.locator('.nav-deleting-overlay')).toBeVisible();await expect(page.locator('.nav-conversation-link')).toContainText('Excluindo');await expect(page.locator('.nav-history-content')).toHaveCSS('opacity','0.24');
+ await expect(page.locator('.nav-conversation-row .nav-deleting-spinner')).toBeVisible();
+ release();await expect(page.locator('.nav-deleting-overlay')).toHaveCount(0);await expect(page.locator('.nav-conversation-link')).toContainText('Conversa que será excluída');await expect(page.locator('.nav-message-user')).toBeVisible();
+ await page.getByRole('button',{name:'Criar pasta',exact:true}).click();await page.getByLabel('Nome da pasta',{exact:true}).fill('Pasta em exclusão');await page.getByRole('button',{name:'Salvar pasta',exact:true}).click();await expect(page.getByRole('dialog',{name:'Pasta',exact:true})).toHaveCount(0);
+ await page.locator('.nav-folder-row').hover();await page.getByRole('button',{name:'Excluir pasta Pasta em exclusão',exact:true}).click();
+ const releaseFolder=holdNextDeletionFixture();await page.getByRole('dialog',{name:'Excluir pasta?',exact:true}).getByRole('button',{name:'Excluir pasta',exact:true}).click();await expect(page.getByRole('dialog',{name:'Excluir pasta?',exact:true})).toHaveCount(0);
+ await expect(page.locator('.nav-folder-toggle')).toContainText('Excluindo');await expect(page.locator('.nav-folder-toggle .nav-deleting-spinner')).toBeVisible();releaseFolder();await expect(page.locator('.nav-folder-row')).toHaveCount(0);
+ const tones=await page.evaluate(()=>(window as any).__deleteSounds);expect(tones).toContain(392);expect(tones.some((value:number)=>Math.abs(value-293.66)<.02)).toBe(true);expect(tones.some((value:number)=>Math.abs(value-783.99)<.02)).toBe(true);
 });

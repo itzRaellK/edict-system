@@ -6,6 +6,7 @@ import { Documents } from './documents.js';
 import { VaultSecrets } from './integrations/vault.js';
 import { OpenAIProvider } from './agents/provider.js';
 import { navFlow } from './agents/flows.js';
+import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
 import {OrganizationDirectory} from './organization-directory.js';
 import { AgentRuntime } from './agents/runtime.js';
@@ -21,7 +22,7 @@ async function main() {
   const conversations=new Conversations(database);
   const flow=navFlow(provider);
   const runtime=new AgentRuntime(flow,{
-    profile:id=>identity.profile(id),conversations,organization:new OrganizationDirectory(database),
+    profile:id=>identity.profile(id),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'nav'>(queueNames.nav,async job=>{
