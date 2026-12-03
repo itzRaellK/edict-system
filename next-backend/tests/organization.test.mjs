@@ -33,7 +33,7 @@ test('organizational subagent chooses its RPC-backed tool, reasons over its resu
  const agent=organizationalAgent(provider,source,new AbortController().signal,async()=>{authorizations++;});
  const result=await agent.run('Analise com quem devo conversar sobre uma duvida da equipe.');
  assert.equal(agent.kind,'agent');assert.equal(calls.length,2);assert.equal(calls[0].model,'sol');
- assert.match(JSON.stringify(calls[1].input),/Lider B/);assert.equal(authorizations,1);assert.equal(result.usage.length,2);
+ assert.match(JSON.stringify(calls[1].input),/Lider B/);assert.equal(authorizations,3);assert.equal(result.usage.length,2);
  const ctx=context(source);ctx.specialists=[{...agent,run:async()=>result}];let navCalls=0;
  const output=await navFlow({respond:async()=>response(++navCalls===1?decision('',{kind:'delegate',delegations:[{specialistId:'organization',request:'Analisar'}]}):decision('Resultado confirmado',{sourceIds:['organization:current_user']}))}).run(ctx);
  assert.equal(output.usage.length,4);assert.equal(output.inputTokens,8);

@@ -1,0 +1,3 @@
+CREATE VIEW documents.version_overview WITH(security_invoker=true) AS
+ SELECT v.id,v.document_id,v.original_key,v.original_file_id,v.mime_type,v.byte_size,v.sha256,v.extracted_key,v.processing_state,v.unit_count,v.processed_units,v.coverage,v.analysis,v.processing_request_id,v.processing_until,v.error_code,v.status,v.created_at,v.created_by,v.updated_at,v.updated_by,v.inactivated_at,v.inactivated_by,d.owner_id,d.area,d.scope,d.name,v.extraction,d.retention,d.conversation_id
+ FROM documents.versions v JOIN documents.documents d ON d.id=v.document_id WHERE d.status='active' AND v.status='active';

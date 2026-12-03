@@ -1,3 +1,4 @@
+import type {Attachment} from '../document-processing/archive.js';
 import { z } from 'zod';
 import type {Usage} from '../contracts.js';
 
@@ -18,6 +19,8 @@ export const NavDecisionSchema = z.object({
 export type NavDecision = z.infer<typeof NavDecisionSchema>;
 export interface SourceReference { id: string; label: string }
 export interface NavReply {
+  documents?:Attachment[];
+  training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:'personal'|'organization'}[];
   version: 1; conversationId: string; requestId: string;
   kind: 'reply'|'clarify'|'unavailable'|'handoff_draft'|'error';
@@ -33,11 +36,14 @@ export interface ConversationContext {
 }
 export interface ContextEvidence {text:string;sources:SourceReference[]}
 export interface SpecialistResult extends ContextEvidence {
+  documents?:Attachment[];
+  contractVersion?:1;status?:'completed'|'clarification'|'unavailable';
   memorySuggestion?:{id:string;content:string;scope?:'personal'|'organization'};
   specialistId:string; text:string; sources:SourceReference[]; sourceMessageIds?:string[];usage?:Usage[];
 }
 export interface Specialist {
   kind?:'agent'|'tool';
+  requestSchema?:z.ZodType<string>;
   id:string; description:string;
   run(request:string):Promise<SpecialistResult>;
 }

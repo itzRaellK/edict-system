@@ -21,9 +21,9 @@ Esquecer é exclusão lógica da memória e impede novas recuperações. A exce�
 
 ## Navegação e conteúdo extenso
 
-O botão Memórias da Nav abre uma página, sem modal de listagem/edição. Rotas #/inicio/memorias, /pessoais e /escritorio. WorkspacePage compartilha geometria com Configurações; DataTable, TableFilters, FormInput, FormTextarea, IconButton, StatusChip e skeletons globais são reutilizados.
+O botão Memórias da Nav abre uma página de listagem. Após esclarecimento do usuário, criação/edição/leitura de texto abrem o Modal global com variante text; a tabela permanece montada por trás, preservando resultados, cursor e scroll. Rotas #/inicio/memorias, /pessoais e /escritorio. WorkspacePage compartilha geometria com Configurações; DataTable, TableFilters, FormInput, FormTextarea, IconButton, StatusChip e skeletons globais são reutilizados.
 
-Tabela busca até 100 por chamada com cursor estável (updated_at,id) e scroll infinito, prévia de até 240 caracteres, pesquisa no servidor e filtro de confirmadas/sugestões aplicado explicitamente. Conteúdo completo é lido por id ao abrir; editor permite até 32000 caracteres. Somente Esquecer usa confirmação compacta. Mudanças reconciliam o registro afetado e preservam paginação.
+Tabela busca até 100 por chamada com cursor estável (updated_at,id) e scroll infinito, prévia de até 240 caracteres, pesquisa no servidor e filtro de confirmadas/sugestões aplicado explicitamente. Conteúdo completo é lido por id ao abrir; editor permite até 32000 caracteres. O modal text tem 760×520 px normal e 640×440 px compacto, limitado à viewport, header/footer curtos e rolagem no campo de texto. Skeleton e conteúdo preservam a mesma dimensão. Sem a linha redundante de Memória pessoal nem navegação duplicada no corpo. Esquecer usa confirmação compacta. Mudanças reconciliam o registro afetado e preservam paginação.
 
 A publicação manual não acrescenta outra confirmação: Salvar para pessoal, Publicar para treinador, Enviar sugestão para demais colaboradores. Edição compara o conteúdo conhecido; conflitos preservam o texto para revisão. Escopo não muda na edição de um registro existente, evitando tornar uma memória pessoal pública implicitamente.
 
@@ -53,3 +53,5 @@ Estado estrutural: quatro tabelas, duas views, quatorze funções, quatorze trig
 VPS: somente API/worker Next atualizados. Saúde, funções e respostas 401 sem sessão verificadas; Redis, 19 containers alheios e imagens/redes/volumes preservados. Nenhuma alteração de DNS/domínio/proxy. Após revogar escrita direta, voltar a uma imagem antiga que ainda fazia INSERT/UPDATE de memórias exige coordenar compatibilidade/grants, não apenas trocar o container.
 
 Reabrir desktop carrega o novo IPC getMemory e as regras de transporte. Não foi encerrada a instância interativa existente. Não há cache offline durável, sincronização em tempo real ou análise automática de padrões entre usuários.
+
+Validação do ajuste de modal após 8e47d2b: build desktop e quatro cenários Electron aprovados, incluindo criação/edição, conteúdo extenso, usuário comum, tabela preservada, skeleton sem mudança de dimensões e tela 360×640. O limite permanece 32000 caracteres por memória, sem limite separado de palavras. Esse campo não limitará nem substituirá o armazenamento integral dos documentos do fluxo futuro. Nenhuma alteração adicional no banco ou backend foi necessária para o modal.

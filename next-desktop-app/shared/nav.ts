@@ -1,12 +1,15 @@
 /** Public transport contract. Credentials remain in Electron's main process. */
 export interface NavReply {
+  documents?:NavDocument[];
+  training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:MemoryScope}[];
   version: 1; conversationId: string; requestId: string;
   kind: 'reply' | 'clarify' | 'unavailable' | 'handoff_draft' | 'error';
   text: string; sources: {id:string;label:string}[];
   handoff: {status:'draft';recipientName:string;summary:string;sourceMessageIds:string[]}|null;
 }
-export interface StoredNavMessage {id:string;requestId:string;turn:number;role:'user'|'assistant';text:string;createdAt:string;reply:NavReply|null}
+export interface NavDocument {id:string;documentId:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive'}
+export interface StoredNavMessage {documents?:NavDocument[];id:string;requestId:string;turn:number;role:'user'|'assistant';text:string;createdAt:string;reply:NavReply|null}
 export interface ConversationPage {items:{id:string;title:string;folderId?:string|null;updatedAt:string}[];nextCursor:string|null}
 export type MemoryScope='personal'|'organization';
 export interface MemoryRecord {id:string;ownerId?:string;scope?:MemoryScope;truncated?:boolean;content:string;sourceConversationId:string|null;confirmed:boolean;status:string;updatedAt:string}
@@ -15,6 +18,8 @@ export interface ConversationDetail {folderId?:string|null;draft?:string;memoryS
 export interface NavRun {requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:NavReply};error?:string}
 export type NavResult<T> = {ok:true;data:T}|{ok:false;code:string};
 export interface NavBridge {
+  uploadDocument(input:{documentId:string;versionId:string;name:string;bytes:Uint8Array;mode:'chat'|'archive';conversationId:string}):Promise<NavResult<NavDocument>>;
+  downloadDocument(input:{id:string}):Promise<NavResult<{name:string;mimeType:string;bytes:Uint8Array}>>;
   folders(input?:{after?:string;search?:string;offset?:number}):Promise<NavResult<{items:NavFolderRecord[];nextCursor:string|null;nextOffset?:number|null}>>;
   saveFolder(input:{id:string;name:string}):Promise<NavResult<NavFolderRecord>>;
   deleteFolder(input:{id:string}):Promise<NavResult<null>>;
@@ -25,17 +30,17 @@ export interface NavBridge {
   setMemory(input:{id:string;action:'confirm'|'forget'}):Promise<NavResult<MemoryRecord>>;
   list(input?:{after?:string}):Promise<NavResult<ConversationPage>>;
   get(input:{conversationId:string;beforeTurn?:number}):Promise<NavResult<ConversationDetail>>;
-  submit(input:{conversationId:string;requestId:string;message:string}):Promise<NavResult<NavRun>>;
+  submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'}):Promise<NavResult<NavRun>>;
   status(input:{conversationId:string;requestId:string;wait?:boolean}):Promise<NavResult<NavRun>>;
   /** Historical bridge name; permanently deletes the owner’s chats. */
   inactivate(input:{conversationId:string}|{conversationIds:string[]}):Promise<NavResult<null>>;
 }
-export type NavOperation = keyof NavBridge;
+export type NavOperation = Exclude<keyof NavBridge,'uploadDocument'|'downloadDocument'>;
 const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export function navRequest(operation:NavOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
-  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId','draft','previousDraft'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message'],status:['conversationId','requestId','wait'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId','draft','previousDraft'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose'],status:['conversationId','requestId','wait'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
   if(operation==='folders'||operation==='memories'){
@@ -79,6 +84,8 @@ export function navRequest(operation:NavOperation,input:unknown):{path:string;me
     if(value.wait!==undefined&&typeof value.wait!=='boolean')return null;
     return {path:'/v1/nav/runs/'+value.requestId+'?conversationId='+value.conversationId+(value.wait===false?'':'&wait=true'),method:'GET'};
   }
-  if(typeof value.message!=='string' || !value.message.trim() || value.message.trim().length>12000)return null;
+  if(value.purpose!==undefined&&value.purpose!=='training')return null;
+  if(value.documentIds!==undefined&&(!Array.isArray(value.documentIds)||!value.documentIds.length||value.documentIds.length>5||value.documentIds.some(id=>!uuid(id))||new Set(value.documentIds).size!==value.documentIds.length))return null;
+  if(typeof value.message!=='string' || !value.message.trim()&&!value.documentIds || value.message.trim().length>12000)return null;
   return {path:'/v1/nav/runs',method:'POST',body:JSON.stringify({...value,message:value.message.trim()})};
 }

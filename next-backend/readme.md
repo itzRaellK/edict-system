@@ -23,7 +23,7 @@ O desktop usa shared/backend.ts, reexportado por electron/backend-config.cts: 12
 
 Nav tem tom caloroso, próximo, energético, natural e objetivo, com humor adequado. Responde diretamente a conversas cotidianas; dados e ações dependem de especialistas autorizados.
 
-LangGraph: memória → coordenação → especialistas → coordenação. Hoje há o subagente organization e ferramentas conversation_history, personal_memory e memory_suggestion. AgentFlow/Specialist são os contratos de expansão. Não há análise documental automática nem procedimento jurídico inventado.
+LangGraph: memória → coordenação → especialistas → coordenação. Hoje há o subagente organization e ferramentas conversation_history, personal_memory e memory_suggestion. AgentFlow/Specialist são os contratos de expansão. O fluxo documental lê anexos e prepara entendimento antes da coordenação; document_search/document_read consultam fontes autorizadas. Não há executor jurídico automático.
 
 Responses API usa store:false e Structured Outputs/Zod, com validação adicional de regras/referências. Catálogo GPT-5.6 Luna/Sol/Terra; Terra coordena e Luna compacta memória, sem fallback automático. A chave é localizada por OPENAI_KEY em integrations.secrets e lida no Vault por PostgreSQL com TLS/CA verificados. Deve haver exatamente uma secret ativa, com conjunto ativo quando associado. Não há UUID OpenAI no ambiente, cache de credenciais ou endpoint que devolva valores.
 
@@ -50,7 +50,8 @@ Todas as rotas, exceto health/live, exigem sessão validada no Auth e acesso atu
 | GET /v1/nav/conversations?after=cursor | Até 100 conversas, nextCursor |
 | GET /v1/nav/conversations/:id?beforeTurn=N | Até 20 mensagens sem cortar pares, beforeTurn |
 | POST /v1/nav/conversations/:id/inactivate | Inativação; bloqueia chat ocupado |
-| POST /v1/documents | Um PDF temporário até 10 MB |
+| POST /v1/documents?documentId=UUID&versionId=UUID | Original privado até 10 MB no Backblaze |
+| GET /v1/documents/:id/original | Download autenticado do original da versão |
 
 Entrada: {requestId: UUID, conversationId: UUID, message: texto até 12 mil caracteres}. Campos extras são recusados.
 
@@ -129,3 +130,11 @@ Tom da Nav revisado em 03/12/2026, publicado em 20261203-nav-voice-9a117c120ee2:
 
 
 Memórias por alcance publicadas em 20261203-nav-office-memory-78d298a88a2c: pessoais do dono e do escritório, com sugestões abertas e publicação por admin/nav.train. Workspace lê prévias pela view, detalhe sob demanda e escreve apenas por nav.save_memory/set_memory_state. Sem INSERT/UPDATE direto em memories para next_backend. Modelo usa memórias publicadas autorizadas e memory_read por partes; propostas continuam pendentes. Validado por 46 testes backend, 28 verificações transacionais de memória e duas situações reais sintéticas (quatro chamadas, nada persistido). Ver docs/application/18-memorias-pessoais-e-do-escritorio.md.
+
+## Documentos, ensinamentos e contrato comum — 03/12/2026
+
+Release atual `20261203-nav-contract-5b94018a147c`. Anexos comuns são transitórios: extração integral/conclusão no Supabase vinculadas ao chat, original temporário descartado ao concluir o turno, sem Backblaze/embeddings. Guardar no acervo é pedido pelo chat: original e extração integrais no Backblaze, metadados/índice no Supabase, mantendo IDs. Excluir chat remove seu material transitório exclusivo e preserva acervo/conhecimento independente.
+
+Ensinar/corrigir ocorre pelo chat em nav.trainings/nav.skills; publicação exige aprovação expressa e nav.train/admin. Nav, organização e trained_task compartilham ferramentas de leitura com escopo autorizado. execution-contract.ts permite execução por código sem depender da interface; isso não cria agendamentos ou entregas autônomas.
+
+Validações: 61 testes backend aprovados e um Redis externo não executado, 36 verificações transacionais, 28 funções canônicas comparadas. No worker publicado, análise/arquivamento e correção de ensinamento com provedores reais passaram com fontes sintéticas, rollback e limpeza exclusiva dos objetos criados. API/worker saudáveis; Redis e recursos dos 19 containers alheios preservados. [Ambiente](../docs/application/14-ambiente-backend-vps.md), [contrato](../docs/application/21-contrato-de-subagentes.md), [diagnóstico](../docs/application/22-diagnostico-de-organizacao.md).

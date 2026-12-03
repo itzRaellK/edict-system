@@ -1,3 +1,4 @@
+import type {CommonCapabilities} from './capabilities.js';
 import type {OrganizationContext} from '../organization.js';
 import {organizationFacts} from '../organization.js';
 import {OrganizationResearch,OrganizationRequestSchema,type OrganizationReader} from '../organization-directory.js';
@@ -7,7 +8,7 @@ import type {ModelProvider} from './provider.js';
 import {createSubagent} from './subagent.js';
 
 export function organizationalAgent(provider:ModelProvider,context:OrganizationContext,signal:AbortSignal,authorize:()=>Promise<void>,
- research?:{reader:OrganizationReader;authId:string;history:ConversationContext}){
+ research?:{reader:OrganizationReader;authId:string;history:ConversationContext},shared?:CommonCapabilities){
  const directory=research?new OrganizationResearch(research.reader,research.authId,context,research.history):null;
  return createSubagent({id:'organization',description:'Consultar e combinar perfis profissionais, colegas de qualquer setor/unidade, equipes, lideres, gestores, unidades e setores. Resolve nomes e referencias da conversa. Sem dados de acesso ou RH.',
   instructions:`Você é o subagente organizacional do Next, coordenado pela Nav. Use os fatos atuais e as ferramentas disponíveis, sem inventar dados.
@@ -20,7 +21,7 @@ Homônimos exigem esclarecimento; não escolha o primeiro. Use unidade/setor par
 units lista unidades ativas; sectors lista setores ativos. sectors com unit lista setores com colaboradores ativos nessa unidade; não há associação cadastral unidade/setor.
 projection count usa totalCount real, nunca tamanho de rows. Listas são limitadas; anuncie parcial quando complete false, sem afirmar que listou todos. after usa só next devolvido nesta execução, preservando os mesmos filtros; não invente tokens.
 Selecione até três consultas por rodada e continue somente se necessário. Um pedido objetivo não exige listar toda a equipe. Um resumo amplo reúne somente fatos disponíveis em users; tarefas, dígitos, processos, cobertura de cidades e mensagens ainda não são ferramentas deste especialista. Não afirme ações externas concluídas.`,
-  model:executionSettings.agents.organizationModel,provider,signal,authorize,maxToolRounds:directory?3:1,
+  model:executionSettings.agents.organizationModel,provider,signal,common:shared,authorize,maxToolRounds:directory?3:1,
   toolContext:()=>directory?.references()??[],
   tools:[{id:'get_my_organization',description:'Perfil profissional e lideranças do usuário autenticado, preparados neste turno, sem nova consulta.',run:async()=>organizationFacts(context)},
    ...(directory?[{id:'query_organization',description:'Pesquisa estruturada de perfil, integrantes, lideranças, unidades e setores, por nome ou referência confirmada. Até vinte resultados por página.',requestSchema:OrganizationRequestSchema,run:(request:unknown)=>directory.query(request)}]:[])],

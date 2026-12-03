@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { IconButton } from '../../design-system/primitives';
 
-export function NavComposer({ value, onChange, onSend, focusRequest, busy = false, onFocus, onBlur }: {
+export function NavComposer({ value, onChange, onSend, focusRequest, busy = false, onFocus, onBlur, attachments = [], onAttach, onRemove }: {
+  attachments?:{id:string;name:string;uploading?:boolean}[];onAttach?(files:File[]):void;onRemove?(id:string):void;
   value: string; onChange(value: string): void; onSend(): void; focusRequest: number; busy?:boolean; onFocus?():void; onBlur?():void;
 }) {
+  const files=useRef<HTMLInputElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const element = field.current;
@@ -23,14 +25,16 @@ export function NavComposer({ value, onChange, onSend, focusRequest, busy = fals
     return () => { observer.disconnect(); window.removeEventListener('resize', resize); };
   }, [value]);
   useLayoutEffect(() => { if (focusRequest) field.current?.focus(); }, [focusRequest]);
-  const submit = (event: FormEvent) => { event.preventDefault(); if (!busy && value.trim()) onSend(); };
+  const submit = (event: FormEvent) => { event.preventDefault(); if (!busy && (value.trim()||attachments.length)) onSend(); };
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault(); if (!busy && value.trim()) onSend();
+      event.preventDefault(); if (!busy && (value.trim()||attachments.length)) onSend();
     }
   };
-  return <form className="nav-composer" aria-label="Escrever para o Nav" onSubmit={submit}>
+  return <div className="nav-composer-group">{attachments.length>0&&<div className="nav-attachments" aria-label="Arquivos selecionados">{attachments.map(item=><div className="nav-attachment" key={item.id}><span>{item.name}</span><IconButton size="xs" icon={item.uploading?'refresh':'close'} label={item.uploading?'Enviando '+item.name:'Remover '+item.name} className={item.uploading?'is-uploading':''} disabled={busy} onClick={()=>onRemove?.(item.id)}/></div>)}</div>}<form className="nav-composer" aria-label="Escrever para o Nav" onSubmit={submit}>
+    <input ref={files} className="sr-only" tabIndex={-1} type="file" multiple accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp" aria-label="Selecionar documentos" onChange={event=>{onAttach?.(Array.from(event.target.files??[]));event.target.value='';}}/>
+    <IconButton size="sm" icon="paperclip" label="Anexar documentos" disabled={busy} onClick={()=>files.current?.click()}/>
     <textarea maxLength={12000} ref={field} rows={1} value={value} aria-label="Mensagem para o Nav" placeholder="Converse com o Nav…" onChange={event => onChange(event.target.value)} onKeyDown={keyDown} onFocus={onFocus} onBlur={onBlur} />
-    <IconButton size="sm" className="nav-send" label="Enviar mensagem" icon="send" disabled={busy || !value.trim()} onClick={() => { if (!busy && value.trim()) onSend(); }} />
-  </form>;
+    <IconButton size="sm" className="nav-send" label="Enviar mensagem" icon="send" disabled={busy || !value.trim()&&!attachments.length} onClick={() => { if (!busy && (value.trim()||attachments.length)) onSend(); }} />
+  </form></div>;
 }

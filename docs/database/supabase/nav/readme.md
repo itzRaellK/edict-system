@@ -46,3 +46,12 @@ Qualquer usuário com acesso à Nav cria/edita/confirma/esquece suas pessoais e 
 Todos podem consultar conteúdo publicado do escritório, sem visualizar conversas de origem. Sugestões globais pendentes são visíveis ao autor e aos treinadores. Escritas de memória usam funções privadas do backend com autorização atual, locks e comparação de conteúdo; sem INSERT/UPDATE direto para next_backend após a publicação coordenada. Não há fine-tuning: são informações consultadas no contexto. Identificação de preferências recorrentes limita-se ao contexto disponível e pode gerar sugestões; não há mineração autônoma entre usuários nem publicação automática.
 
 Detalhamento da revisão aplicada e da interface: [memórias pessoais e do escritório](../../../application/18-memorias-pessoais-e-do-escritorio.md).
+
+## Anexos documentais — 03/12/2026
+
+nav.register_document_run recebe IDs de versões e registra mensagem/vínculos atomicamente, validando dono e repetição do pedido. Mensagem do usuário pode ter texto vazio quando o registro vem desta função com anexos; sem anexos, register_run mantém texto obrigatório. prepare_run aceita até dez minutos para anexos e qualifica a posição do recorte de memórias, evitando ambiguidade SQL. Histórico traz metadados dos anexos numa consulta paginada. Anexos comuns pertencem ao chat: a exclusão apaga seu material transitório exclusivo. Acervo, memórias e ensinamentos independentes são preservados.
+
+
+## Ensinamentos e skills
+
+nav.trainings conserva fonte integral, entendimento e questões; nav.skills separa base comum e procedimentos. Metadados/status/audit universais; source_conversation_id SET NULL preserva conhecimento consolidado quando o chat é apagado. revise_training atualiza os mesmos registros de forma atômica, com comparação do conteúdo anterior. Apenas conteúdo publicado entra no catálogo global; fonte privada não é exposta. Publicar exige admin/nav.train. Não há fine-tuning ou publicação automática. [Contrato e fluxo](../../../application/20-ensinamentos-e-skills.md).

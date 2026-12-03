@@ -42,6 +42,18 @@ export const executionSettings = {
   },
   documents: {
     maxFileBytes: 10 * 1024 * 1024,
+    maxAttachments:5,
+    processingTimeoutMs:10*60*1000,
+    maxExpandedBytes:64*1024*1024,
+    model:'sol' as OpenAIModelName,
+    extractionModel:'luna' as OpenAIModelName,
+    embeddingModel:'text-embedding-3-small',
+    embeddingDimensions:1536,
+    chunkCharacters:1800,
+    chunkOverlap:180,
+    readCharacters:12000,
+    analysisBatchCharacters:24000,
+    pdfBatchPages:8,
     retentionMs: 24 * 60 * 60 * 1000,
     cleanupCron: '0 0 * * * *',
     cleanupTimezone: 'UTC',
@@ -61,6 +73,7 @@ export const executionSettings = {
   },
   integrations: {
     openAISecretName: 'OPENAI_KEY',
+    backblaze:{bucketName:'next-system-private',keyIdSecretName:'BACKBLAZE_BUCKET_NEXT_BACKEND_KEY_ID',applicationKeySecretName:'BACKBLAZE_BUCKET_NEXT_BACKEND_APPLICATION_KEY'},
   },
 };
 

@@ -43,7 +43,7 @@ CREATE TABLE nav.messages (
   request_id uuid NOT NULL,
   turn_index integer NOT NULL CHECK(turn_index>0),
   role text NOT NULL CHECK(role IN ('user','assistant')),
-  content text NOT NULL CHECK(btrim(content)<>'' AND length(content)<=12000),
+  content text NOT NULL CHECK(length(content)<=12000 AND (role='user' OR btrim(content)<>'')),
   response jsonb,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -84,3 +84,29 @@ CREATE INDEX memories_owner_confirmed ON nav.memories(owner_id,updated_at DESC,i
 CREATE INDEX memories_source ON nav.memories(source_conversation_id) WHERE source_conversation_id IS NOT NULL;
 
 CREATE INDEX memories_organization_recent ON nav.memories(updated_at DESC,id DESC) WHERE status='active' AND scope='organization';
+
+CREATE TABLE nav.trainings (
+ id uuid PRIMARY KEY,owner_id uuid NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT,
+ title varchar(120) NOT NULL,understanding text NOT NULL,questions jsonb NOT NULL DEFAULT '[]',source_content jsonb NOT NULL,
+ source_conversation_id uuid REFERENCES nav.conversations(id) ON DELETE SET NULL,
+ status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+ updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),updated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+ inactivated_at timestamptz,inactivated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+ CHECK((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL))
+);
+CREATE INDEX trainings_owner_recent ON nav.trainings(owner_id,created_at DESC,id) WHERE status='active';
+CREATE TABLE nav.skills (
+ id uuid PRIMARY KEY,training_id uuid NOT NULL REFERENCES nav.trainings(id) ON DELETE RESTRICT,
+ name varchar(120) NOT NULL,kind text NOT NULL CHECK(kind IN ('common','procedure')),content text NOT NULL CHECK(btrim(content)<>''),
+ published_at timestamptz,published_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+ status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
+ created_at timestamptz NOT NULL DEFAULT clock_timestamp(),created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+ updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),updated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+ inactivated_at timestamptz,inactivated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+ CHECK((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL))
+);
+CREATE INDEX skills_training ON nav.skills(training_id) WHERE status='active';
+CREATE INDEX skills_published ON nav.skills(published_at DESC,id) WHERE status='active' AND published_at IS NOT NULL;
+
+CREATE INDEX trainings_conversation ON nav.trainings(source_conversation_id,created_at DESC,id) WHERE status='active';

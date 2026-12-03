@@ -1,3 +1,8 @@
+import {TemporaryDocuments} from './document-processing/temporary.js';
+import {VaultSecrets} from './integrations/vault.js';
+import {Backblaze} from './integrations/backblaze.js';
+import {OpenAIProvider} from './agents/provider.js';
+import {DocumentArchive} from './document-processing/archive.js';
 import { readConfig } from './config.js';
 import { createDatabase } from './database.js';
 import { Identity } from './auth.js';
@@ -11,12 +16,13 @@ import {Conversations} from './conversations.js';
 async function main(){
   const config=readConfig(),database=createDatabase(config);
   const identity=new Identity(config,database),audit=new Audit(database);
-  const documents=new Documents(config.settings.documentsDirectory);
+  const documents=new Documents(config.settings.documentsDirectory),vault=new VaultSecrets(database);
+  const archive=new DocumentArchive(database,new Backblaze(vault),new OpenAIProvider(vault),new TemporaryDocuments(config.settings.documentsDirectory));
   const runs=new RunQueue({redisUrl:config.settings.redisUrl,...config.settings.workers});
   try {
     await runs.ready();
     const app=await createApp({
-      workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,conversations:new Conversations(database),
+      workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,conversations:new Conversations(database),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
     },config.settings.server.webOrigins);

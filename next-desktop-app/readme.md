@@ -429,3 +429,10 @@ Correção de chat novo em 03/12/2026: estado local de conversa já nasce com co
 
 
 Memórias em 03/12: página #/inicio/memorias, com Pessoais/Escritório, tabela de 100 com scroll infinito, pesquisa/filtro e editor até 32000 caracteres, sem modal de listagem/edição. WorkspacePage também atende Configurações; componentes globais são reutilizados. Treinadores publicam/gerenciam as do escritório; demais sugerem, mantendo suas pessoais. getMemory exige reabrir a instância para atualizar main/preload. Exclusão de chat/pasta tem máscara no histórico, título Excluindo…, rotação com movimento reduzido e sons; falha preserva os dados. Compilação, 19 testes de núcleo e cenários Electron pertinentes passaram.
+
+
+Esclarecimento de modal em 03/12/2026, após checkpoint 8e47d2b: a lista de memórias continua na página, e criação/edição/leitura passam ao Modal global size text (760×520 normal, 640×440 compacto, limitado à viewport). A tabela permanece montada por trás; skeleton não altera tamanho, texto rola internamente, header/footer permanecem curtos e não há linha redundante de Memória pessoal. Ajuste somente do desktop, sem alterações de banco/backend.
+
+Anexos da Nav: clipe para PDF/DOCX/XLSX/CSV/TXT/PNG/JPEG/WebP, até cinco de 10 MB, envio sem texto, progresso na mensagem e histórico com metadados. Anexo comum é transitório; download apenas se explicitamente arquivado pelo chat. Ensino/correção também são pelo chat, sem seletor de finalidade/editor de entendimento. Falha de envio mostra “Não consegui enviar sua mensagem.” e uma única ação “Tente novamente” sob a mensagem enviada; arquivo e IDs permanecem para nova tentativa na sessão, sem duplicação.
+
+O main/preload precisa ser reiniciado para carregar uploadDocument/downloadDocument; Fast Refresh não atualiza IPC. Backend publicado em 20261203-nav-contract-5b94018a147c. Build, 59 testes de núcleo e quatro cenários Electron pertinentes aprovados; a correção da repetição do texto foi reconferida separadamente. Ver documentos 19–22 em docs/application.

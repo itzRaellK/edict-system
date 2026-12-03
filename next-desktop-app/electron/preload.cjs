@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('next', {
     remove: input => ipcRenderer.invoke('users:remove',input),
   },
   nav: {
+    uploadDocument: input => ipcRenderer.invoke('nav:upload-document',input),
+    downloadDocument: input => ipcRenderer.invoke('nav:download-document',input),
     folders: input => ipcRenderer.invoke('nav:folders',input),
     saveFolder: input => ipcRenderer.invoke('nav:saveFolder',input),
     deleteFolder: input => ipcRenderer.invoke('nav:deleteFolder',input),

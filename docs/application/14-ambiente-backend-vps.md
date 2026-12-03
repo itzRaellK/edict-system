@@ -191,3 +191,27 @@ Validação: builds de backend/desktop, 45 testes backend aprovados (um teste ex
 Release ativa 20261203-nav-office-memory-78d298a88a2c. Schema nav estendido preservando memórias como pessoais; duas funções de escrita privadas novas e seleção limitada por alcance. Quatro tabelas, duas views, quatorze funções/triggers e dez políticas. next_backend não tem INSERT/UPDATE direto em memories. Permissões nav.run/nav.train cadastradas; admin recebe todas as ativas em get_my_profile/resolve_nav_actor. Fonte canônica das cinco funções alteradas conferida.
 
 API/worker saudáveis, funções verificadas na VPS, leituras sem sessão retornam 401. Redis, 19 containers e imagens/redes/volumes alheios preservados. Sem DNS/domínio/proxy ou credenciais alterados. 28 verificações transacionais de memória e 19 de exclusão passaram após aplicação; não alteram Auth. Duas situações sintéticas com modelo real, quatro chamadas, confirmaram os escopos sem salvar chats/memórias. Revisão funcional, limites e nota de compatibilidade para rollback estão no documento 18.
+
+
+## Acervo documental — 03/12/2026
+
+Release ativa `20261203-nav-documents-6ad0938c5a2e`, construída com 35 arquivos de fonte/configuração/certificado explicitamente selecionados, sem .env no envio. O arquivo privado foi copiado somente dentro da VPS. Leitura de PDF conferida em container isolado, sem rede, antes da ativação.
+
+API/worker atualizados, saúde 200 e rota de original sem sessão 401. Acesso ao banco conferido com next_backend, sem DELETE direto nas versões, e bucket privado acessível por Vault. Redis, 19 containers alheios, suas imagens, redes e volumes preservados. Porta continua apenas 127.0.0.1:3100; sem DNS, domínio, proxy ou firewall alterados.
+
+Dentro do worker publicado, um teste real com PDF/CSV sintéticos percorreu upload, conferência de bytes, OCR externo, entendimento, índice vetorial, RAG, texto completo e histórico com anexos. A Nav identificou números divergentes entre páginas e a página visual sem camada textual. Banco revertido; quatro objetos sintéticos removidos. Inspeção final do prefixo confirmou nenhum objeto de teste remanescente. Nenhuma conta Auth criada ou modificada.
+
+Supabase: quatro tabelas, uma view, cinco funções, quinze índices, quatro políticas e treze triggers em documents; sete fontes de função conferidas contra os SQLs canônicos, incluindo prepare_run/register_document_run. Quinze verificações transacionais documentais e dezenove de exclusão passaram. Suíte backend: 53 aprovados, um teste Redis externo ignorado. Núcleo desktop relacionado: 21 aprovados; cenário Electron de anexo sem texto, reabertura e download íntegro aprovado. [Fluxo e limites](19-documentos-e-acervo.md).
+
+
+## Contrato comum, anexos transitórios e ensinamentos — 03/12/2026
+
+Release atual `20261203-nav-contract-5b94018a147c`, imagem construída com manifesto de 39 arquivos, hashes verificados e leitura de PDF validada em container sem rede. Nenhum .env foi enviado; credenciais foram copiadas somente dentro da VPS. Atualizados apenas api/worker.
+
+Saúde 200, recurso documental sem sessão 401, banco com papel next_backend e escrita restrita às funções autorizadas. Conferidos archive_chat_version, revise_training e ausência de UPDATE direto em skills. Vault/bucket privado e gravação/leitura/remoção de temporário no volume conferidos. Redis e os 19 containers alheios permaneceram com os mesmos IDs/imagens/estados/início/restarts/portas; suas imagens, redes e volumes também foram preservados. Sem DNS/domínio/proxy/firewall; API continua apenas em 127.0.0.1:3100.
+
+Validação local: 61 testes backend aprovados, um teste externo de Redis não executado; 59 testes de núcleo desktop, quatro cenários Electron de anexos/ensino/arquivamento/nova tentativa e nova conferência da correção de texto repetido. Builds do backend e desktop aprovados. Banco: 36 verificações transacionais com rollback e comparação das 28 funções canônicas de nav/documents, desconsiderando apenas CRLF/LF; grants privados conferidos.
+
+No worker publicado, com papel restrito, OpenAI e Backblaze reais: análise avulsa preservou extração completa no chat sem arquivo no B2/índice/treinamento; pedido de acervo preservou original/extração e os mesmos IDs, com metadados de download na resposta. Correção pelo chat atualizou o mesmo ensinamento/skills, preservou critério não alterado e manteve proposta sem publicação. Banco sempre revertido; os dois objetos B2 sintéticos criados foram removidos. A proposta real da imagem fornecida pelo usuário não foi publicada nem alterada por esses testes.
+
+Interface não oferece seletor de finalidade ou formulário de entendimento. Falha de envio fica junto à mensagem em vermelho, com uma única ação Tente novamente, sem diagnóstico técnico abaixo do compositor. Reenvio preserva arquivo e IDs na sessão aberta, sem duplicar a mensagem. Reiniciar o desktop para carregar main/preload atualizados. [Contrato](21-contrato-de-subagentes.md) e [diagnóstico de organização](22-diagnostico-de-organizacao.md).

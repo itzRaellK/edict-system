@@ -3,3 +3,9 @@ CREATE VIEW nav.folders_overview WITH(security_invoker=true) AS
   SELECT id,owner_id,name,updated_at FROM nav.folders WHERE status='active';
 CREATE VIEW nav.memories_overview WITH(security_invoker=true) AS
   SELECT id,owner_id,content,source_conversation_id,confirmed_at,updated_at,scope FROM nav.memories WHERE status='active';
+
+CREATE VIEW nav.trainings_overview WITH(security_invoker=true) AS
+ SELECT t.id,t.owner_id,t.title,t.understanding,t.questions,t.updated_at,
+ (SELECT count(*) FROM nav.skills s WHERE s.training_id=t.id AND s.status='active') AS skill_count,
+ (SELECT count(*) FROM nav.skills s WHERE s.training_id=t.id AND s.status='active' AND s.published_at IS NOT NULL) AS published_count
+ FROM nav.trainings t WHERE t.status='active';

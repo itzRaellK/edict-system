@@ -1,4 +1,4 @@
-import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import type {MemoryRecord,MemoryScope,NavBridge} from '../../../shared/nav';
 import {canTrainNav,type UserProfile} from '../../../shared/profile';
 import {WorkspacePage} from '../WorkspacePage';
@@ -20,7 +20,7 @@ export function NavMemories({open,onClose,nav,onChange,profile}:{open:boolean;on
  const state=selected?(selected.value==='confirmed'?'confirmed':'pending'):undefined;
  const [editor,setEditor]=useState<{record:MemoryRecord;fresh:boolean}|null>(null),[content,setContent]=useState('');
  const [detailLoading,setDetailLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[removing,setRemoving]=useState<MemoryRecord|null>(null);
- const generation=useRef(0);
+ const generation=useRef(0),formId=useId();
  useEffect(()=>{const change=()=>{if(location.hash.startsWith('#/inicio/memorias/'))setScope(location.hash.endsWith('/escritorio')?'organization':'personal');};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
  useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
  useEffect(()=>{generation.current++;setEditor(null);setDetailLoading(false);setError('');return()=>{generation.current++;};},[open,scope]);
@@ -67,15 +67,17 @@ export function NavMemories({open,onClose,nav,onChange,profile}:{open:boolean;on
  const editable=!!editor&&canEdit(editor.record),office=(editor?.record.scope??scope)==='organization';
  return <><WorkspacePage title="Memórias" as="section" className="memory-page" actions={<IconButton label="Voltar para a conversa" icon="close" onClick={onClose}/>}
   navigation={<nav className="settings-sections" aria-label="Abas de memórias">{(['personal','organization'] as const).map(value=><a key={value} href={value==='personal'?'#/inicio/memorias/pessoais':'#/inicio/memorias/escritorio'} aria-current={scope===value?'page':undefined} onClick={event=>{if(busy){event.preventDefault();return;}setScope(value);setSelected(undefined);}}>{value==='personal'?'Pessoais':'Escritório'}</a>)}</nav>}>
-  <section className="settings-section-content memory-content" aria-label={editor?'Conteúdo da memória':'Lista de memórias'}>
-   {error&&<p role="alert" className="nav-inline-error">{error}</p>}
-   {editor?<form className="memory-editor" onSubmit={event=>{event.preventDefault();void save();}}>
-    <div className="memory-editor-heading"><IconButton label="Voltar à lista de memórias" icon="arrow" onClick={back}/><span>{office?'Memória do escritório':'Memória pessoal'}{office&&!trainer?' · sugestão para os treinadores':''}</span></div>
-    {detailLoading?<SkeletonGroup label="Carregando conteúdo da memória" className="memory-editor-skeleton"><Skeleton width="90%"/><Skeleton width="75%"/><Skeleton width="85%"/></SkeletonGroup>:<FormTextarea label="O que você quer que a Nav lembre?" rows={4} maxLength={32000} value={content} readOnly={!editable} onChange={event=>setContent(event.target.value)}/>}
-    <footer><Button type="button" variant="text" onClick={back}>Voltar</Button>{editable&&<Button type="submit" disabled={busy||detailLoading||!content.trim()||(!editor.fresh&&editor.record.confirmed&&content.trim()===editor.record.content)}>{office&&!trainer?'Enviar sugestão':office?'Publicar':'Salvar'}</Button>}</footer>
-   </form>:<DataTable label="Memórias cadastradas" columns={columns} rows={data.rows} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
+  <section className="settings-section-content memory-content" aria-label="Lista de memórias">
+   {error&&!editor&&<p role="alert" className="nav-inline-error">{error}</p>}
+   <DataTable label="Memórias cadastradas" columns={columns} rows={data.rows} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
     actions={<><FormInput type="search" label="Pesquisar memórias" containerClassName="memory-search" value={search} onChange={event=>setSearch(event.target.value)}/><TableFilters filters={[{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>setSelected(values.state)} onClear={()=>setSelected(undefined)}/><IconButton className="settings-add" label={scope==='organization'&&!trainer?'Sugerir memória':'Adicionar memória'} icon="plus" onClick={create}/></>}/>
-   }
   </section>
- </WorkspacePage><Modal open={!!removing} title="Esquecer memória?" size="confirm" width="narrow" busy={busy} onClose={()=>setRemoving(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setRemoving(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>{if(removing)void change(removing,'forget');}}>Esquecer</Button></>}><p>A Nav deixará de usar esta memória nas próximas respostas.</p></Modal></>;
+ </WorkspacePage>
+ <Modal open={!!editor} title="Memória" size="text" busy={busy} loading={detailLoading} onClose={back}
+  footer={<><Button type="button" variant="text" disabled={busy} onClick={back}>{editable?'Cancelar':'Fechar'}</Button>{editable&&<Button type="submit" form={formId} disabled={busy||detailLoading||!content.trim()||(!editor?.fresh&&editor?.record.confirmed&&content.trim()===editor.record.content)}>{office&&!trainer?'Enviar sugestão':office?'Publicar':'Salvar'}</Button>}</>}>
+  <form id={formId} className="modal-form text-editor" onSubmit={event=>{event.preventDefault();void save();}}>
+   {detailLoading?<SkeletonGroup label="Carregando conteúdo da memória" className="text-editor-skeleton"><Skeleton width="90%"/><Skeleton width="75%"/><Skeleton width="85%"/></SkeletonGroup>:<FormTextarea label="O que você quer que a Nav lembre?" data-modal-autofocus="" rows={4} maxLength={32000} value={content} readOnly={!editable} onChange={event=>setContent(event.target.value)}/>}
+   {error&&<p role="alert" className="nav-inline-error">{error}</p>}
+  </form>
+ </Modal><Modal open={!!removing} title="Esquecer memória?" size="confirm" width="narrow" busy={busy} onClose={()=>setRemoving(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setRemoving(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>{if(removing)void change(removing,'forget');}}>Esquecer</Button></>}><p>A Nav deixará de usar esta memória nas próximas respostas.</p></Modal></>;
 }

@@ -67,3 +67,12 @@ test('excluir pasta remove suas conversas do cache e preserva conversas externas
  const empty=navReducer(reduce(createNavSession('only'),{type:'create-folder',id:'folder',name:'Grupo'},{type:'move',id:'only',folderId:'folder'}),{type:'delete-folder',id:'folder',fallbackId:'blank'});
  assert.equal(empty.activeId,'blank');assert.equal(empty.conversations.filter(c=>c.status==='active').length,1);
 });
+
+
+test('conclui upload na conversa de origem sem consumir um novo rascunho ou mudar a conversa selecionada',()=>{
+ let state=reduce(createNavSession('first'),{type:'draft',text:'Texto enviado'},{type:'create-conversation',id:'second'},{type:'draft',text:'Rascunho da segunda'},{type:'activate',id:'first'},{type:'draft',text:'Próxima mensagem'},{type:'activate',id:'second'});
+ const file={id:'version',documentId:'document',name:'source.pdf',bytes:20,mimeType:'application/pdf',state:'stored',coverage:'pending'};
+ state=navReducer(state,{type:'send',conversationId:'first',text:'Texto enviado',messageId:'request',documents:[file]});
+ assert.equal(state.activeId,'second');assert.equal(state.conversations[0].draft,'Próxima mensagem');assert.equal(state.conversations[1].draft,'Rascunho da segunda');assert.equal(state.conversations[0].messages[0].text,'Texto enviado');assert.deepEqual(state.conversations[0].messages[0].documents,[file]);
+ const attached=navReducer(createNavSession('new'),{type:'send',messageId:'file-only',text:'',documents:[file]});assert.equal(attached.conversations[0].title,'source.pdf');assert.equal(attached.conversations[0].messages[0].text,'');
+});

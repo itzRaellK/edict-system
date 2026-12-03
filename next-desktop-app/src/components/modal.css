@@ -7,6 +7,13 @@
 .app-modal[data-size="confirm"] { height:min(var(--modal-confirm-height),calc(100dvh - 32px)); }
 .app-modal[data-size="user"] { height:min(calc(var(--modal-form-height) + 2 * (var(--form-input-height) + 2px + var(--component-gap))),calc(100dvh - 32px)); }
 .app-modal[data-size="form"] { height:min(var(--modal-form-height),calc(100dvh - 32px)); }
+.app-modal[data-size="text"][data-width="default"] { width:min(var(--modal-text-width),calc(100vw - 32px)); }
+.app-modal[data-size="text"] { height:min(var(--modal-text-height),calc(100dvh - 32px)); }
+.app-modal[data-size="text"] .modal-body { display:flex; overflow:hidden; }
+.modal-form.text-editor { display:flex; flex-direction:column; flex:1; min-height:0; }
+.text-editor .form-textarea { display:flex; flex:1; min-height:0; }
+.text-editor .form-textarea-control { height:100%; min-height:0; resize:none; }
+.text-editor-skeleton { display:grid; align-content:start; gap:14px; padding:12px; flex:1; }
 .app-modal[data-size="compact"] { height: min(360px,calc(100dvh - 32px)); }
 .app-modal[data-size="confirm"] .modal-body { padding-block:var(--modal-bar-padding-y); }
 .app-modal::backdrop { background: var(--color-overlay); }

@@ -1,6 +1,6 @@
-import type { ConversationDetail, ConversationPage, NavReply } from './nav.js';
+import type { ConversationDetail, ConversationPage, NavReply, NavDocument } from './nav.js';
 /** Durable workspace is hydrated through the backend; UI edits remain local until acknowledged. */
-export interface NavMessage { id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: NavReply | null }
+export interface NavMessage { documents?:NavDocument[]; id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: NavReply | null }
 export interface NavConversation {
   id: string;
   title: string;
@@ -16,6 +16,7 @@ export type NavAction =
   | { type:'hydrate'; page:ConversationPage }
   | { type:'loaded'; detail:ConversationDetail; older?:boolean }
   | { type:'pending'; id:string; requestId:string|null; error?:string|null }
+  | {type:'documents-stored';id:string;requestId:string;documents:NavDocument[]}
   | { type:'received'; id:string; requestId:string; text:string; reply?:NavReply }
   | { type:'error'; id:string; error:string|null }
 
@@ -24,7 +25,7 @@ export type NavAction =
   | { type: 'create-conversation'; id: string }
   | { type: 'activate'; id: string }
   | { type: 'draft'; text: string }
-  | { type: 'send'; messageId: string }
+  | { type: 'send'; conversationId?:string; text?:string; messageId: string; documents?:NavDocument[] }
   | { type: 'inactivate'; id: string; fallbackId: string }
   | { type: 'create-folder'; id: string; name: string }
   | { type: 'toggle-folder'; id: string }
@@ -55,11 +56,12 @@ export function navReducer(state: NavSession, action: NavAction): NavSession {
       pending:action.older?chat.pending:action.detail.activeRequestId,
       messages:action.older?[...action.detail.messages,...chat.messages.filter(message=>!action.detail.messages.some(old=>old.id===message.id))]:action.detail.messages,
     })};
+    case 'documents-stored': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,messages:chat.messages.map(message=>message.role==='user'&&message.requestId===action.requestId?{...message,documents:action.documents}:message)})};
     case 'pending': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,pending:action.requestId,error:action.error??null})};
     case 'error': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,error:action.error})};
     case 'received': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{
       ...chat,remote:true,loaded:true,pending:chat.pending===action.requestId?null:chat.pending,error:chat.pending&&chat.pending!==action.requestId?chat.error:null,
-      messages:chat.messages.some(message=>message.role==='assistant'&&message.requestId===action.requestId)?chat.messages:[...chat.messages,{id:action.requestId+'-assistant',requestId:action.requestId,role:'assistant',text:action.text,reply:action.reply}],
+      messages:(chat.messages.some(message=>message.role==='assistant'&&message.requestId===action.requestId)?chat.messages:[...chat.messages,{id:action.requestId+'-assistant',requestId:action.requestId,role:'assistant' as const,text:action.text,reply:action.reply}]).map(message=>message.documents&&action.reply?.documents?{...message,documents:message.documents.map(document=>action.reply!.documents!.find(item=>item.id===document.id)??document)}:message),
     })};
 
     case 'create-conversation': {
@@ -73,11 +75,12 @@ export function navReducer(state: NavSession, action: NavAction): NavSession {
     case 'draft':
       return { ...state, conversations: state.conversations.map(chat => chat.id === state.activeId && chat.status === 'active' ? { ...chat, draft: action.text } : chat) };
     case 'send': {
-      const text = active?.draft.trim();
-      if (!active || !text || active.messages.some(message => message.id === action.messageId)) return state;
-      return { ...state, conversations: state.conversations.map(chat => chat.id !== active.id ? chat : {
-        ...chat, draft: '', title: chat.messages.length ? chat.title : text.replace(/\s+/g, ' ').slice(0, 64),
-        messages: [...chat.messages, { id: action.messageId, requestId: action.messageId, role: 'user', text }],
+      const target=action.conversationId?state.conversations.find(chat=>chat.id===action.conversationId&&chat.status==='active'):active;
+      const text = action.text??target?.draft.trim();
+      if (!target || !text&&!action.documents?.length || target.messages.some(message => message.id === action.messageId)) return state;
+      return { ...state, conversations: state.conversations.map(chat => chat.id !== target.id ? chat : {
+        ...chat, draft:target?.draft.trim()===text?'':chat.draft, title: chat.messages.length ? chat.title : (text||action.documents?.[0]?.name||'Documento').replace(/\s+/g, ' ').slice(0, 64),
+        messages: [...chat.messages, { id: action.messageId, requestId: action.messageId, role: 'user', text:text??'', ...(action.documents?.length?{documents:action.documents}:{}) }],
       }) };
     }
     case 'inactivate': {

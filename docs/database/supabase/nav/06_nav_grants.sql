@@ -30,3 +30,14 @@ GRANT EXECUTE ON FUNCTION nav.delete_conversations(uuid,uuid,uuid[]),nav.delete_
 
 REVOKE ALL ON FUNCTION nav.save_memory(uuid,uuid,uuid,text,text,uuid,text,boolean),nav.set_memory_state(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION nav.save_memory(uuid,uuid,uuid,text,text,uuid,text,boolean),nav.set_memory_state(uuid,uuid,uuid,text) TO next_backend;
+
+REVOKE ALL ON FUNCTION nav.register_document_run(uuid,uuid,uuid,uuid,text,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.register_document_run(uuid,uuid,uuid,uuid,text,uuid[]) TO next_backend;
+
+REVOKE ALL ON nav.trainings,nav.skills,nav.trainings_overview FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON nav.trainings,nav.skills,nav.trainings_overview TO next_backend;
+REVOKE ALL ON FUNCTION nav.save_training(uuid,uuid,uuid,uuid,jsonb,jsonb,jsonb),nav.edit_skill(uuid,uuid,uuid,text,text,text),nav.publish_training(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.save_training(uuid,uuid,uuid,uuid,jsonb,jsonb,jsonb),nav.edit_skill(uuid,uuid,uuid,text,text,text),nav.publish_training(uuid,uuid,uuid) TO next_backend;
+
+REVOKE ALL ON FUNCTION nav.revise_training(uuid,uuid,uuid,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.revise_training(uuid,uuid,uuid,jsonb,jsonb) TO next_backend;

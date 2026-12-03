@@ -63,3 +63,10 @@ test('memory transport supports scoped pagination and long content without calle
  assert.equal(navRequest('saveMemory',{id,content:'Rule',confirmed:true}),null);
  assert.equal(navRequest('memories',{scope:'all',ownerId:id}),null);
 });
+
+
+test('transporte aceita anexo sem texto, limita IDs e preserva o contrato de texto sem anexos',()=>{
+ const input={requestId:randomUUID(),conversationId:randomUUID(),message:'',documentIds:[randomUUID()]};assert.equal(JSON.parse(navRequest('submit',input).body).message,'');
+ for(const documentIds of [[],[input.documentIds[0],input.documentIds[0]],['https://example.org/private'],Array.from({length:6},randomUUID)])assert.equal(navRequest('submit',{...input,documentIds}),null);
+ assert.equal(navRequest('submit',{...input,documentIds:undefined}),null);const old=JSON.parse(navRequest('submit',{requestId:input.requestId,conversationId:input.conversationId,message:'Olá'}).body);assert.equal(Object.hasOwn(old,'documentIds'),false);
+});

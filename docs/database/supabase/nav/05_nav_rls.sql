@@ -18,3 +18,9 @@ CREATE POLICY next_backend_update ON nav.folders FOR UPDATE TO next_backend USIN
 ALTER TABLE nav.memories ENABLE ROW LEVEL SECURITY;
 CREATE POLICY next_backend_read ON nav.memories FOR SELECT TO next_backend USING(true);
 -- Escritas somente pelas funcoes privadas; sem INSERT/UPDATE direto para next_backend.
+
+ALTER TABLE nav.trainings ENABLE ROW LEVEL SECURITY;
+CREATE POLICY backend_read ON nav.trainings FOR SELECT TO next_backend USING(true);
+
+ALTER TABLE nav.skills ENABLE ROW LEVEL SECURITY;
+CREATE POLICY backend_read ON nav.skills FOR SELECT TO next_backend USING(true);

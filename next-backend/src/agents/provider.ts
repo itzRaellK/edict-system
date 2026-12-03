@@ -12,7 +12,7 @@ export interface ModelCall {
   model: OpenAIModelName; instructions: string; input: ResponseInputItem[]; signal: AbortSignal;
 }
 export interface ModelProvider { respond(call: ModelCall): Promise<RunResult> }
-type ClientFactory = (apiKey: string) => Pick<OpenAI, 'responses'>;
+type ClientFactory = (apiKey: string) => Pick<OpenAI, 'responses'> & Partial<Pick<OpenAI,'embeddings'>>;
 export class OpenAIProvider implements ModelProvider {
   constructor(
     private readonly vault: Pick<VaultSecrets, 'openAI'>,
@@ -20,6 +20,16 @@ export class OpenAIProvider implements ModelProvider {
       apiKey, maxRetries: 0, timeout: executionSettings.agents.requestTimeoutMs,
     }),
   ) {}
+  async embed(input:string[],signal:AbortSignal):Promise<{vectors:number[][];model:string;inputTokens:number}> {
+    const client=this.createClient(await this.vault.openAI());
+    if(!client.embeddings)throw new ServiceError('integration_unavailable');
+    try {
+      const response=await client.embeddings.create({model:executionSettings.documents.embeddingModel,input,dimensions:executionSettings.documents.embeddingDimensions},{signal});
+      const vectors=[...response.data].sort((a,b)=>a.index-b.index).map(item=>item.embedding);
+      if(vectors.length!==input.length||vectors.some(vector=>vector.length!==executionSettings.documents.embeddingDimensions||vector.some(value=>!Number.isFinite(value))))throw new ServiceError('invalid_model_response',502);
+      return {vectors,model:response.model,inputTokens:response.usage.total_tokens};
+    }catch(error){if(error instanceof ServiceError)throw error;throw new ServiceError('provider_unavailable',502);}
+  }
   async respond(call: ModelCall): Promise<RunResult> {
     const models = executionSettings.agents.models;
     if (!Object.hasOwn(models, call.model)) throw new ServiceError('model_not_configured');

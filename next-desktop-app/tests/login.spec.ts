@@ -1,5 +1,5 @@
 import {viewRead} from './view-fixture';
-import {resetNavFixture,serveNavFixture,navCalls,navStatusCalls,holdNextDeletionFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,folderFixtures,memoryFixtures} from './nav-fixture';
+import {resetNavFixture,serveNavFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,navCalls,navStatusCalls,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,folderFixtures,memoryFixtures} from './nav-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +38,7 @@ let releaseLists:(()=>void)[]=[];
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json');
-    if(request.url?.startsWith('/v1/nav/')) {await serveNavFixture(request,response);return;}
+    if(request.url?.startsWith('/v1/nav/')||request.url?.startsWith('/v1/documents')) {await serveNavFixture(request,response);return;}
     if (request.url?.startsWith('/auth/v1/token')) {
       let body = '';
       for await (const chunk of request) body += chunk;
@@ -1521,30 +1521,32 @@ test('persiste pasta, vínculo, rascunho e memória confirmada entre sessões',a
  const memories=page.getByRole('region',{name:'Memórias',exact:true});
  await expect(memories.getByText('Prefiro respostas diretas.',{exact:true})).toBeVisible();
  await memories.getByRole('button',{name:'Adicionar memória',exact:true}).click();
- await memories.getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Prefiro listas curtas.');
- await memories.getByRole('button',{name:'Salvar',exact:true}).click();
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Prefiro listas curtas.');
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();
  await expect.poll(()=>memoryFixtures.size).toBe(2);
+ await expect(page.getByRole('dialog',{name:'Memória',exact:true})).toHaveCount(0);
  await memories.getByRole('button',{name:'Voltar para a conversa',exact:true}).click();
  await page.evaluate(()=>window.next!.auth.signOut());await enterNav();
  await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
  await expect(memories.getByText('Prefiro listas curtas.',{exact:true})).toBeVisible();
  await memories.getByRole('button',{name:'Editar memória: Prefiro listas curtas.',exact:true}).click();
- await memories.getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Prefiro listas objetivas.');await memories.getByRole('button',{name:'Salvar',exact:true}).click();
- await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toBeVisible();await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memories-light.png')});
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Prefiro listas objetivas.');await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toBeVisible();await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memories-after-modal-light.png')});
  await memories.getByRole('button',{name:'Esquecer memória: Prefiro listas objetivas.',exact:true}).click();
  await page.getByRole('dialog',{name:'Esquecer memória?',exact:true}).getByRole('button',{name:'Esquecer',exact:true}).click();
  await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toHaveCount(0);
 });
 
 
-test('edita uma memória confirmada no editor da página sem perder o campo acessível',async()=>{
+test('edita uma memória confirmada no modal de texto sem perder o campo acessível',async()=>{
  const id=crypto.randomUUID();memoryFixtures.set(id,{id,content:'Preferência sintética',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
  await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
- const modal=page.getByRole('region',{name:'Memórias',exact:true});await modal.getByRole('button',{name:'Editar memória: Preferência sintética',exact:true}).click();
+ await page.getByRole('region',{name:'Memórias',exact:true}).getByRole('button',{name:'Editar memória: Preferência sintética',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Memória',exact:true});
  await expect(modal).toBeVisible();await expect(modal.locator('textarea')).toHaveValue('Preferência sintética');
  const label=await modal.locator('label').first().textContent();expect(label).toContain('O que você quer que a Nav lembre?');
  await expect(modal.getByLabel('O que você quer que a Nav lembre?',{exact:true}),label??'').toHaveCount(1);
- await modal.getByRole('button',{name:'Voltar',exact:true}).click();await expect(modal.locator('textarea')).toHaveCount(0);expect(memoryFixtures.get(id).content).toBe('Preferência sintética');
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);expect(memoryFixtures.get(id).content).toBe('Preferência sintética');
 });
 
 
@@ -1669,7 +1671,7 @@ test('mantém o novo chat sem recarregar histórico ao enviar e receber mensagen
 });
 
 
-test('memórias navegam por página com 100 registros, pesquisa e editor extenso fora de modal',async()=>{
+test('memórias navegam por página com 100 registros, pesquisa e editor extenso no modal',async()=>{
  test.setTimeout(60000);await page.evaluate(()=>document.documentElement.dataset.theme='light');const now=new Date().toISOString();
  for(let i=0;i<125;i++){const id=`90000000-0000-4000-8000-${String(i).padStart(12,'0')}`;memoryFixtures.set(id,{id,scope:'personal',ownerId:'test-profile',content:`Preferência ${i}`,confirmed:true,status:'active',sourceConversationId:null,updatedAt:now});}
  const longId=crypto.randomUUID(),long='Orientação detalhada. '.repeat(1100)+'Fim da memória.';
@@ -1685,12 +1687,13 @@ test('memórias navegam por página com 100 registros, pesquisa e editor extenso
  await region.getByLabel('Pesquisar memórias').fill('');
  await region.getByRole('link',{name:'Escritório',exact:true}).click();await expect(table.locator('tbody .data-row')).toHaveCount(1);
  await table.locator('.memory-preview').click();
- const field=region.getByLabel('O que você quer que a Nav lembre?',{exact:true});await expect(field).toHaveValue(long);
- await expect(region.getByRole('button',{name:'Publicar',exact:true})).toBeEnabled();
- await region.getByRole('button',{name:'Publicar',exact:true}).click();await expect.poll(()=>memoryFixtures.get(longId).confirmed).toBe(true);
+ const field=page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true});await expect(field).toHaveValue(long);
+ await expect(page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Publicar',exact:true})).toBeEnabled();
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Publicar',exact:true}).click();await expect.poll(()=>memoryFixtures.get(longId).confirmed).toBe(true);
+ await expect(page.getByRole('dialog',{name:'Memória',exact:true})).toHaveCount(0);
  await expect(table.locator('.status-chip')).toHaveText('Publicada');
  await table.evaluate(async el=>{await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{})));});
- await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memories-office-light.png')});
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memories-list-with-modal-light.png')});
  expect(await region.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
 });
 
@@ -1699,12 +1702,12 @@ test('usuário comum mantém memórias pessoais e apenas sugere conteúdo para o
  const id=crypto.randomUUID();memoryFixtures.set(id,{id,scope:'organization',ownerId:'other-user',content:'Regra publicada do escritório.',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
  await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
  const region=page.getByRole('region',{name:'Memórias',exact:true});
- await region.getByRole('button',{name:'Adicionar memória',exact:true}).click();await region.getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Minha preferência pessoal.');
- await region.getByRole('button',{name:'Salvar',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Minha preferência pessoal.'&&item.confirmed)).toBe(true);
+ await region.getByRole('button',{name:'Adicionar memória',exact:true}).click();await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Minha preferência pessoal.');
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Minha preferência pessoal.'&&item.confirmed)).toBe(true);
  await region.getByRole('link',{name:'Escritório',exact:true}).click();await expect(region.getByText('Regra publicada do escritório.',{exact:true})).toBeVisible();
  await expect(region.getByRole('button',{name:'Editar memória: Regra publicada do escritório.',exact:true})).toHaveCount(0);
- await region.getByRole('button',{name:'Sugerir memória',exact:true}).click();await region.getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Sugestão compartilhada.');
- await region.getByRole('button',{name:'Enviar sugestão',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Sugestão compartilhada.'&&!item.confirmed&&item.scope==='organization')).toBe(true);
+ await region.getByRole('button',{name:'Sugerir memória',exact:true}).click();await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Sugestão compartilhada.');
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Enviar sugestão',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Sugestão compartilhada.'&&!item.confirmed&&item.scope==='organization')).toBe(true);
  await expect(region.getByRole('button',{name:'Publicar memória',exact:true})).toHaveCount(0);
 });
 
@@ -1721,4 +1724,95 @@ test('exclusão sinaliza progresso no chat e na pasta, toca feedback e restaura 
  const releaseFolder=holdNextDeletionFixture();await page.getByRole('dialog',{name:'Excluir pasta?',exact:true}).getByRole('button',{name:'Excluir pasta',exact:true}).click();await expect(page.getByRole('dialog',{name:'Excluir pasta?',exact:true})).toHaveCount(0);
  await expect(page.locator('.nav-folder-toggle')).toContainText('Excluindo');await expect(page.locator('.nav-folder-toggle .nav-deleting-spinner')).toBeVisible();releaseFolder();await expect(page.locator('.nav-folder-row')).toHaveCount(0);
  const tones=await page.evaluate(()=>(window as any).__deleteSounds);expect(tones).toContain(392);expect(tones.some((value:number)=>Math.abs(value-293.66)<.02)).toBe(true);expect(tones.some((value:number)=>Math.abs(value-783.99)<.02)).toBe(true);
+});
+
+
+test('modal de memória mantém dimensões no skeleton e no texto sem desmontar a tabela',async()=>{
+ test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),long='Conteúdo integral da memória. '.repeat(700);
+ memoryFixtures.set(id,{id,content:long,scope:'personal',ownerId:'test-profile',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
+ await enterNav();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
+ const table=page.getByRole('table',{name:'Memórias cadastradas',exact:true});await expect(table.locator('tbody .data-row')).toHaveCount(1);
+ await table.evaluate(el=>el.setAttribute('data-retained','yes'));
+ const release=holdNextMemoryReadFixture();
+ await table.locator('.memory-preview').click();
+ const modal=page.getByRole('dialog',{name:'Memória',exact:true});
+ await expect(modal.getByRole('status',{name:'Carregando conteúdo da memória',exact:true})).toBeVisible();
+ const before=await modal.boundingBox();expect(before!.width).toBe(640);expect(before!.height).toBe(440);
+ release();await expect(modal.getByLabel('O que você quer que a Nav lembre?',{exact:true})).toHaveValue(long);
+ const after=await modal.boundingBox();expect(after!.width).toBe(before!.width);expect(after!.height).toBe(before!.height);
+ await expect(modal.getByText('Memória pessoal',{exact:true})).toHaveCount(0);
+ expect(await modal.locator('.modal-body').evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memory-text-modal.png')});
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);
+ await expect(table).toHaveAttribute('data-retained','yes');
+ await page.getByRole('button',{name:'Adicionar memória',exact:true}).click();
+ await expect(modal.getByLabel('O que você quer que a Nav lembre?',{exact:true})).toHaveValue('');
+ const created=await modal.boundingBox();expect(created!.width).toBe(before!.width);expect(created!.height).toBe(before!.height);
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(360,640));
+ await expect.poll(async()=>Math.round((await modal.boundingBox())!.width)).toBeLessThanOrEqual(328);
+ await expect(modal.getByRole('button',{name:'Cancelar',exact:true})).toBeInViewport();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memory-text-modal-mobile.png')});
+});
+
+
+test('anexa sem mensagem e mantém o anexo no contexto da conversa',async()=>{
+ await enterNav();
+ const payload=Buffer.from('Documento sintético completo. Final verificável.');
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'relatorio.txt',mimeType:'text/plain',buffer:payload});
+ const releaseUpload=holdNextDocumentUploadFixture();
+ try{
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Enviando relatorio.txt',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Enviar mensagem',exact:true})).toBeDisabled();
+ }finally{releaseUpload();}
+ await expect(page.locator('.nav-message-assistant:not(.nav-message-pending)')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Anexo: relatorio.txt',exact:true})).toBeDisabled();
+ expect(navCalls.at(-1)!.body.message).toBe('');expect(navCalls.at(-1)!.body.documentIds).toHaveLength(1);
+ expect(navHistoryCalls).toHaveLength(0);
+ await page.reload();await expect(page.getByRole('button',{name:'Anexo: relatorio.txt',exact:true})).toBeDisabled();
+});
+
+test('arquiva por pedido no chat e atualiza o mesmo anexo para download',async()=>{
+ await enterNav();const payload=Buffer.from('Fonte sintética para arquivamento explícito.');
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'acervo.txt',mimeType:'text/plain',buffer:payload});
+ await page.getByLabel('Mensagem para o Nav').fill('Guarde este documento no meu acervo.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Baixar acervo.txt',exact:true})).toBeVisible();
+ const id=navCalls.at(-1)!.body.documentIds[0];await page.reload();
+ await expect(page.getByRole('button',{name:'Baixar acervo.txt',exact:true})).toBeVisible();
+ const downloaded=await page.evaluate(async id=>{const result=await window.next!.nav!.downloadDocument({id});return result.ok?{ok:true,name:result.data.name,bytes:Array.from(result.data.bytes)}:result;},id);
+ expect(downloaded).toEqual({ok:true,name:'acervo.txt',bytes:Array.from(payload)});
+});
+
+test('imagem ensina pela conversa sem formulário de edição',async()=>{
+ await enterNav();
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
+ await page.getByLabel('Mensagem para o Nav').fill('Aprenda este procedimento com esta imagem.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.nav-message-assistant:not(.nav-message-pending)')).toBeVisible();
+ await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:'Revisar treinamento',exact:true})).toHaveCount(0);
+ expect(navCalls.at(-1)!.body.purpose).toBeUndefined();expect(navCalls.at(-1)!.body.message).toBe('Aprenda este procedimento com esta imagem.');
+ await expect(page.getByRole('combobox',{name:'Finalidade do envio'})).toHaveCount(0);
+ await page.getByLabel('Mensagem para o Nav').fill('O comprovante só é necessário quando houver.');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.nav-message-assistant:not(.nav-message-pending)')).toHaveCount(2);
+ expect(navCalls.at(-1)!.body.purpose).toBeUndefined();await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o anexo',async()=>{
+ await enterNav();failDocumentUploadOnce();
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'conferencia.txt',mimeType:'text/plain',buffer:Buffer.from('Fonte sintética de conferência.')});
+ await page.getByLabel('Mensagem para o Nav').fill('O que é isso?');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ const sent=page.locator('.nav-message-user');await expect(sent).toHaveCount(1);
+ await expect(sent.getByRole('alert')).toHaveText('Não consegui enviar sua mensagem.Tente novamente');
+ await expect(page.locator('.nav-composer').getByRole('alert')).toHaveCount(0);
+ await expect(page.getByText('Verifique se o next-backend está em execução.',{exact:false})).toHaveCount(0);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-message-retry.png')});
+ await sent.getByRole('button',{name:'Tente novamente',exact:true}).click();
+ await expect(page.locator('.nav-message-assistant:not(.nav-message-pending)')).toHaveCount(1);
+ await expect(sent).toHaveCount(1);await expect(sent.getByRole('alert')).toHaveCount(0);
+ expect(documentUploadCalls).toHaveLength(2);expect(documentUploadCalls[0]).toBe(documentUploadCalls[1]);expect(navCalls).toHaveLength(1);
+ await expect(sent.getByRole('button',{name:'Anexo: conferencia.txt',exact:true})).toBeDisabled();
 });

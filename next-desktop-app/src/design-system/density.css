@@ -23,6 +23,8 @@
   --modal-fields-height: 296px;
   --modal-confirm-height: 192px;
   --modal-form-height: 560px;
+  --modal-text-width: 760px;
+  --modal-text-height: 520px;
   --button-small-height: 34px;
   --button-text-height: 36px;
   --button-padding-y: 10px;
@@ -79,6 +81,8 @@
     --modal-fields-height: 244px;
     --modal-confirm-height: 160px;
     --modal-form-height: 460px;
+    --modal-text-width: 640px;
+    --modal-text-height: 440px;
     --button-small-height: 28px;
     --button-text-height: 28px;
     --button-padding-y: 7px;

@@ -104,7 +104,7 @@ DECLARE actor jsonb; conversation nav.conversations; position integer; records j
 BEGIN
   actor:=users.resolve_nav_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
-  IF p_timeout_ms IS NULL OR p_timeout_ms NOT BETWEEN 1 AND 300000 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  IF p_timeout_ms IS NULL OR p_timeout_ms NOT BETWEEN 1 AND 600000 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   SELECT * INTO conversation FROM nav.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
   IF conversation.active_request_id IS DISTINCT FROM p_request_id THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
@@ -130,7 +130,7 @@ BEGIN
           (SELECT id,scope,content,updated_at FROM nav.memories WHERE status='active' AND confirmed_at IS NOT NULL
             AND scope='organization' ORDER BY updated_at DESC,id DESC LIMIT 10)
         ) m
-      ) ranked ORDER BY position,scope LIMIT 20
+      ) ranked ORDER BY ranked.position,ranked.scope LIMIT 20
     ) selected),
     'context',jsonb_build_object('summary',conversation.summary,'summarizedThroughTurn',conversation.summarized_through_turn,'messages',records));
 END;
@@ -252,6 +252,7 @@ BEGIN
   END LOOP;
   -- Aguardar locks não concede acesso permanente: revalidar antes de excluir.
   PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+  PERFORM documents.delete_chat_materials(p_auth_id,p_actor_id,p_ids);
   DELETE FROM nav.messages WHERE conversation_id=ANY(p_ids);
   DELETE FROM nav.conversations WHERE id=ANY(p_ids) AND owner_id=p_actor_id;
 END;
@@ -275,6 +276,7 @@ BEGIN
       RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001';
     END IF;
     PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+    PERFORM documents.delete_chat_materials(p_auth_id,p_actor_id,conversation_ids);
     DELETE FROM nav.messages WHERE conversation_id=ANY(conversation_ids);
     DELETE FROM nav.conversations WHERE id=ANY(conversation_ids) AND owner_id=p_actor_id;
   END IF;
@@ -348,5 +350,114 @@ BEGIN
     UPDATE nav.memories SET status='inactive' WHERE id=p_id RETURNING * INTO result;
   END IF;
   RETURN to_jsonb(result);
+END;
+$$;
+
+-- Requer documents antes da instalacao desta funcao.
+CREATE FUNCTION nav.register_document_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_message text,p_versions uuid[])
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE conversation nav.conversations; previous text; position integer; previous_versions uuid[]; item_id uuid; display_message text;
+BEGIN
+  PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+  PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
+  IF p_conversation_id IS NULL OR p_request_id IS NULL OR p_message IS NULL OR length(p_message)>12000 OR p_versions IS NULL OR array_position(p_versions,NULL) IS NOT NULL OR cardinality(p_versions) NOT BETWEEN 1 AND 5 THEN
+    RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
+  END IF;
+  IF cardinality(p_versions)<>(SELECT count(DISTINCT id) FROM unnest(p_versions) AS id) OR
+    cardinality(p_versions)<>(SELECT count(*) FROM documents.versions v JOIN documents.documents d ON d.id=v.document_id
+      WHERE v.id=ANY(p_versions) AND v.original_file_id IS NOT NULL AND v.status='active' AND d.status='active' AND d.owner_id=p_actor_id AND (d.retention='archive' OR d.conversation_id=p_conversation_id))
+    THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
+  SELECT coalesce(nullif(btrim(p_message),''),d.name) INTO display_message FROM documents.versions v JOIN documents.documents d ON d.id=v.document_id WHERE v.id=p_versions[1];
+  INSERT INTO nav.conversations(id,owner_id,title) VALUES(p_conversation_id,p_actor_id,left(regexp_replace(display_message,'\s+',' ','g'),120)) ON CONFLICT(id) DO NOTHING;
+  SELECT * INTO conversation FROM nav.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
+  PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
+  SELECT content INTO previous FROM nav.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user';
+  IF FOUND THEN
+    SELECT array_agg(md.version_id ORDER BY md.position) INTO previous_versions FROM documents.message_documents md JOIN nav.messages m ON m.id=md.message_id WHERE m.conversation_id=p_conversation_id AND m.request_id=p_request_id AND m.role='user' AND md.status='active';
+    IF previous<>p_message OR previous_versions IS DISTINCT FROM p_versions THEN RAISE EXCEPTION 'request_conflict' USING ERRCODE='P0001'; END IF;
+    RETURN nav.get_run_result(p_auth_id,p_actor_id,p_conversation_id,p_request_id)||jsonb_build_object('created',false);
+  END IF;
+  IF conversation.active_request_id IS NOT NULL THEN
+    IF conversation.active_request_until<clock_timestamp() THEN
+      PERFORM nav.fail_run(p_auth_id,p_actor_id,p_conversation_id,conversation.active_request_id);
+    ELSE RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
+  END IF;
+  SELECT coalesce(max(turn_index),0)+1 INTO position FROM nav.messages WHERE conversation_id=p_conversation_id;
+  INSERT INTO nav.messages(conversation_id,request_id,turn_index,role,content) VALUES(p_conversation_id,p_request_id,position,'user',p_message) RETURNING id INTO item_id;
+  INSERT INTO documents.message_documents(message_id,version_id,position) SELECT item_id,id,ordinality-1 FROM unnest(p_versions) WITH ORDINALITY AS source(id,ordinality);
+  UPDATE nav.conversations SET active_request_id=p_request_id,active_request_until=NULL,
+    title=CASE WHEN position=1 THEN left(regexp_replace(display_message,'\s+',' ','g'),120) ELSE title END,
+    draft=CASE WHEN btrim(draft)=p_message THEN '' ELSE draft END WHERE id=p_conversation_id;
+  RETURN jsonb_build_object('created',true,'result',NULL,'activeUntil',NULL);
+END;
+$$;
+
+
+CREATE FUNCTION nav.save_training(p_auth uuid,p_actor uuid,p_id uuid,p_conversation uuid,p_data jsonb,p_source jsonb,p_skills jsonb)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE entry jsonb;
+BEGIN
+ PERFORM users.resolve_nav_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+ PERFORM 1 FROM nav.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
+ PERFORM users.resolve_nav_actor(p_auth,p_actor);
+ IF EXISTS(SELECT 1 FROM nav.trainings WHERE id=p_id) THEN
+  IF NOT EXISTS(SELECT 1 FROM nav.trainings WHERE id=p_id AND owner_id=p_actor AND source_conversation_id=p_conversation) THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;RETURN;
+ END IF;
+ IF jsonb_typeof(p_source) IS DISTINCT FROM 'array' OR jsonb_typeof(p_skills) IS DISTINCT FROM 'array' OR jsonb_array_length(p_skills) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+ INSERT INTO nav.trainings(id,owner_id,title,understanding,questions,source_content,source_conversation_id) VALUES(p_id,p_actor,p_data->>'title',p_data->>'understanding',p_data->'questions',p_source,p_conversation);
+ FOR entry IN SELECT value FROM jsonb_array_elements(p_skills) LOOP
+  INSERT INTO nav.skills(id,training_id,name,kind,content) VALUES((entry->>'id')::uuid,p_id,entry->>'name',entry->>'kind',entry->>'content');
+ END LOOP;
+END;
+$$;
+
+CREATE FUNCTION nav.edit_skill(p_auth uuid,p_actor uuid,p_id uuid,p_name text,p_content text,p_previous text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE actor jsonb; item nav.skills; training nav.trainings;
+BEGIN
+ actor:=users.resolve_nav_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+ SELECT * INTO item FROM nav.skills WHERE id=p_id AND status='active' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'skill_not_found' USING ERRCODE='P0001'; END IF;
+ SELECT * INTO training FROM nav.trainings WHERE id=item.training_id;
+ actor:=users.resolve_nav_actor(p_auth,p_actor);
+ IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'nav.train') AND (training.owner_id<>p_actor OR item.published_at IS NOT NULL) THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
+ IF item.content IS DISTINCT FROM p_previous THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
+ IF nullif(btrim(p_name),'') IS NULL OR length(p_name)>120 OR nullif(btrim(p_content),'') IS NULL THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+ UPDATE nav.skills SET name=btrim(p_name),content=p_content WHERE id=p_id;
+END;
+$$;
+
+CREATE FUNCTION nav.publish_training(p_auth uuid,p_actor uuid,p_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE actor jsonb;
+BEGIN
+ actor:=users.resolve_nav_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+ PERFORM 1 FROM nav.trainings WHERE id=p_id AND status='active' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
+ actor:=users.resolve_nav_actor(p_auth,p_actor);
+ IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'nav.train') THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
+ UPDATE nav.skills SET published_at=clock_timestamp(),published_by=p_actor WHERE training_id=p_id AND status='active' AND published_at IS NULL;
+END;
+$$;
+
+CREATE FUNCTION nav.revise_training(p_auth uuid,p_actor uuid,p_id uuid,p_data jsonb,p_updates jsonb)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE actor jsonb; training nav.trainings; entry jsonb; item nav.skills;
+BEGIN
+ actor:=users.resolve_nav_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+ SELECT * INTO training FROM nav.trainings WHERE id=p_id AND status='active' FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
+ actor:=users.resolve_nav_actor(p_auth,p_actor);
+ IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'nav.train') AND (training.owner_id<>p_actor OR EXISTS(SELECT 1 FROM nav.skills WHERE training_id=p_id AND published_at IS NOT NULL)) THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
+ IF training.understanding IS DISTINCT FROM p_data->>'previousUnderstanding' THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
+ FOR entry IN SELECT value FROM jsonb_array_elements(p_updates) LOOP
+  SELECT * INTO item FROM nav.skills WHERE id=(entry->>'id')::uuid AND training_id=p_id AND status='active' FOR UPDATE;
+  IF NOT FOUND OR item.content IS DISTINCT FROM entry->>'previousContent' THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
+  IF nullif(btrim(entry->>'content'),'') IS NULL THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  UPDATE nav.skills SET content=entry->>'content' WHERE id=item.id;
+ END LOOP;
+ UPDATE nav.trainings SET understanding=p_data->>'understanding',questions=p_data->'questions' WHERE id=p_id;
 END;
 $$;

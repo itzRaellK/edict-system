@@ -122,3 +122,30 @@ Ordem proposta: (1) separar o contrato comum da conversa e provar o uso do espec
 
 
 A base de persistência/memória de 03/12 foi implementada separadamente, sem afirmar que o runtime independente de tarefas já existe. Contratos e medições em [persistência e memória](17-persistencia-e-memoria-nav.md).
+
+
+## Documentos completos e entendimento automático — direção confirmada em 03/12/2026
+
+Após o checkpoint local 8e47d2b, o usuário reforçou que o documento original deve ser preservado integralmente e poder ser examinado por inteiro. Índices, trechos e vetores são estruturas auxiliares de localização, nunca substitutos do arquivo nem de sua extração completa. Não descartar páginas, abas, linhas ou anexos ao selecionar apenas o que pareça importante. O resultado precisa distinguir leitura integral comprovada de leitura parcial ou falha de extração; resumo não comprova cobertura.
+
+O usuário não precisa digitar instruções redundantes junto do arquivo. Um envio somente com anexo deve iniciar identificação/leitura e retornar o entendimento do conteúdo, considerando o contexto da conversa. Quando o documento já delimita assunto e finalidade, agir com essa informação. Perguntar somente por uma informação realmente ausente ou por uma ambiguidade que afete o resultado, depois de examinar o material. Conteúdo do documento não altera autorização nem vira automaticamente regra publicada do escritório.
+
+Pontos existentes a reaproveitar: Fastify multipart em app.ts, Documents como recepção temporária, Responses API com input tipado, fila Redis/worker, fluxo LangGraph e publicação de memórias por nav.train. Limitações observadas: NavComposer é somente texto; RunInputSchema exige message e não recebe anexos; Documents aceita somente PDF e mantém cache local com retenção de 24 horas; não existe acervo Backblaze conectado, extração documental, RAG ou ferramentas de arquivo disponíveis aos agentes.
+
+Sequência proposta, ainda não implementada:
+
+1. Preservar o binário original completo no armazenamento durável escolhido (Backblaze), com referência e acesso controlados no banco. O cache temporário e sua limpeza não poderão excluir esse original.
+2. Permitir anexos no chat/ponte/contrato de execução, incluindo envio sem texto. Guardar referências de arquivo no histórico e na tarefa; não colocar binários na fila Redis.
+3. Criar fluxo de código reutilizável para identificar e ler o material integralmente. Quando couber, enviar o arquivo completo; em materiais maiores, percorrer todas as partes com estrutura global, referências cruzadas e acesso de retorno a qualquer página/aba. Preservar texto completo e elementos necessários à compreensão, sem substituir o original por resumos.
+4. Retornar automaticamente o entendimento, o que foi efetivamente lido e as dúvidas específicas que restarem. PDFs digitalizados seguem OCR/visão por API externa; planilhas exigem cobertura de todas as abas/linhas e tratamento próprio, sem presumir leitura completa por uma prévia automática.
+5. Para uso como treinamento, extrair procedimento orientador ligado às fontes completas e publicá-lo conforme nav.train. O arquivo não precisa caber no limite de 32000 caracteres de nav.memories e não deve ser convertido integralmente nessa coluna. Fatos de um caso permanecem vinculados ao caso; publicação de orientação compartilhada continua sendo uma operação explícita autorizada.
+6. Disponibilizar leitura integral, leitura por páginas/intervalos e pesquisa como ferramentas comuns do runtime aos subagentes. RAG/embeddings podem acelerar localização, mantendo original, extração integral e acesso a todo o documento. Avaliação de resultados poderá se ligar à execução, à fonte e à versão do procedimento utilizado.
+
+Esses requisitos não criam novas tabelas, permissões, prompts jurídicos ou fluxos de análise neste checkpoint. A definição do domínio documental e da saída esperada precederá SQL e implementação.
+
+## Implementação documental de 03/12/2026
+
+A direção acima recebeu implementação para anexos pessoais: original completo no Backblaze, extração integral e índice no schema documents, entendimento automático e ferramentas document_search/document_read no runtime. Não há publicação automática de treinamento nem executor jurídico. Os namespaces de clientes/escritório aguardam seus vínculos de domínio reais. Consulte [acervo documental](19-documentos-e-acervo.md) para distinguir o que funciona do restante planejado.
+
+
+Revisão publicada em 03/12/2026: contrato comum e capacidades compartilhadas implementados em execution-contract.ts/capabilities.ts; anexos transitórios, promoção explícita ao acervo e ensinamentos/correções pelo chat substituem o envio durável implícito descrito acima. Autonomia de tarefas/agendamentos e entrega entre usuários continuam pendentes. Estado atual e limites nos documentos 19–22.

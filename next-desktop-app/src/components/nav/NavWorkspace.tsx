@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { canTrainNav, firstName, type UserProfile } from '../../../shared/profile';
-import type { NavBridge, NavRun, MemoryRecord } from '../../../shared/nav';
+import type { NavBridge, NavRun, MemoryRecord, NavDocument } from '../../../shared/nav';
 import { NavFeedbackTracker } from '../../../shared/nav-feedback';
 import { createNavSession, navReducer, type NavAction, type NavMessage } from '../../../shared/nav-workspace';
 import { NeuralField } from '../NeuralField';
@@ -14,18 +14,16 @@ import { NavConversationList } from './NavConversationList';
 import { useExperience } from '../../feedback/ExperienceProvider';
 import './nav.css';
 
-const failure = (code:string) => code==='update_required'?'Reabra o Next para carregar a atualização de conversas e memórias.':code==='conversation_busy'?'Esta conversa já tem uma resposta em andamento.':
-  code==='access_denied'||code==='unauthorized'?'Seu acesso à Nav precisa ser verificado.':
-  code==='provider_limit'||code==='rate_limited'?'Limite de chamadas atingido. Tente novamente em instantes.':
-  code==='draft_conflict'?'O rascunho foi alterado em outra sessão. Seu texto foi preservado aqui.':code==='duplicate_record'?'Já existe um registro com esse nome.':
-  'Não foi possível conectar à Nav. Verifique se o next-backend está em execução.';
+const MESSAGE_FAILURE='Não consegui enviar sua mensagem.';
+const failure = (_code:string) => MESSAGE_FAILURE;
 
 type RunPhase='sending'|'waiting'|'active';
 const phaseLabel=(phase?:RunPhase)=>phase==='sending'?'Enviando mensagem…':phase==='waiting'?'Na fila…':phase==='active'?'Preparando resposta…':'Aguardando resposta…';
 
-export function NavMessages({ messages, pending = false, phase, freshRequestId, memoryStates={}, canPublishOffice=false, onMemory }: { messages: readonly NavMessage[]; pending?: boolean; phase?:RunPhase; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;canPublishOffice?:boolean;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
+export function NavMessages({ messages, pending = false, phase, freshRequestId, memoryStates={}, canPublishOffice=false, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:NavMessage):void;onDocument?(document:NavDocument):void; messages: readonly NavMessage[]; pending?: boolean; phase?:RunPhase; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;canPublishOffice?:boolean;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
   return <div className="nav-message-list">{messages.map(message => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`nav-message nav-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
-    <h3>{message.role === 'user' ? 'Você' : 'Nav'}</h3><div className="nav-message-text">{message.text}</div>
+    <h3>{message.role === 'user' ? 'Você' : 'Nav'}</h3><div className="nav-attachments">{message.documents?.map(document=><button type="button" className="nav-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'nav-deleting-spinner':''}/><span>{document.name}</span></button>)}</div><div className="nav-message-text">{message.text}</div>
+    {message.role==='user'&&message.requestId===failedRequestId&&<div className="nav-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="nav-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><div className="nav-message-text">{message.reply.handoff.summary}</div></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} canPublishOffice={canPublishOffice} onAction={onMemory}/>)}
   </article>)}{pending && <article className="nav-message nav-message-assistant nav-message-pending"><h3>Nav</h3><span className="nav-typing" data-phase={phase} role="status"><span className="sr-only">{phaseLabel(phase)}</span><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /></span></article>}</div>;
@@ -37,7 +35,12 @@ function MemorySuggestion({item,state,onAction,canPublishOffice}:{item:{id:strin
 }
 
 export function NavWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
-  const nav=useMemo<NavBridge>(()=>{const unavailable=async()=>({ok:false as const,code:window.next?.nav?'update_required':'unavailable'});return {list:unavailable,get:unavailable,submit:unavailable,status:unavailable,inactivate:unavailable,folders:unavailable,saveFolder:unavailable,deleteFolder:unavailable,saveWorkspace:unavailable,memories:unavailable,saveMemory:unavailable,setMemory:unavailable,getMemory:unavailable,...window.next?.nav};},[]);
+  const nav=useMemo<NavBridge>(()=>{const unavailable=async()=>({ok:false as const,code:window.next?.nav?'update_required':'unavailable'});return {uploadDocument:unavailable,downloadDocument:unavailable,list:unavailable,get:unavailable,submit:unavailable,status:unavailable,inactivate:unavailable,folders:unavailable,saveFolder:unavailable,deleteFolder:unavailable,saveWorkspace:unavailable,memories:unavailable,saveMemory:unavailable,setMemory:unavailable,getMemory:unavailable,...window.next?.nav};},[]);
+  type PendingDocument={id:string;documentId:string;file:File;stored?:NavDocument};
+  const outgoing=useRef(new Map<string,{files:PendingDocument[];submitted:boolean}>());
+  const [selectedFiles,setSelectedFiles]=useState<Record<string,PendingDocument[]>>({});
+  const [uploading,setUploading]=useState<ReadonlySet<string>>(new Set());
+  const uploadingRef=useRef(new Set<string>());
   const [session, dispatch] = useReducer(navReducer, undefined, () => createNavSession(crypto.randomUUID()));
   const [memoriesOpen,setMemoriesOpen]=useState(()=>location.hash.startsWith('#/inicio/memorias')),[memoryStates,setMemoryStates]=useState<Record<string,{status:string;confirmed:boolean}>>({});
   const [foldersCursor,setFoldersCursor]=useState<string|null>(null);
@@ -159,6 +162,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
         let processing=false;
         while(live.current&&latest.current.conversations.some(item=>item.id===id&&item.pending===requestId&&item.status==='active')){
           if(submitting.current.has(id)){await new Promise(resolve=>setTimeout(resolve,100));continue;}
+          if(latest.current.conversations.find(item=>item.id===id)?.error){await new Promise(resolve=>setTimeout(resolve,500));continue;}
           const response=await nav.status({conversationId:id,requestId,wait:processing});
           if(!live.current||latest.current.conversations.find(item=>item.id===id)?.pending!==requestId)return;
           if(response.ok){
@@ -186,33 +190,54 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   },[active.id,active.messages,visible]);
   const closePanel = () => { setPanelOpen(false); requestAnimationFrame(() => panelTrigger.current?.focus()); };
   const newConversation = () => { if(!active.messages.length&&!active.draft.trim())return;const id=crypto.randomUUID();dispatch({ type: 'create-conversation', id });void persistWorkspace(id,{}).then(response=>{if(live.current&&!response.ok)setNotice(failure(response.code));}); if (narrow) setPanelOpen(false); setFocusRequest(current => current + 1); play('tap'); };
-  const submit = async(id:string,requestId:string,message:string)=>{
+  const submit = async(id:string,requestId:string,message:string,documents?:NavDocument[],intent?:'training')=>{
     if(submitting.current.has(id))return;
-    submitting.current.add(id);
-    feedback.current.retry(id,requestId);setPulse(null);
-    setPhases(previous=>({...previous,[id]:{requestId,phase:'sending'}}));
-    dispatch({type:'error',id,error:null});
-    await writes.current.get(id)?.catch(()=>{});
-    const response=await nav.submit({conversationId:id,requestId,message});
-    submitting.current.delete(id);
-    if(!live.current)return;
-    if(response.ok){savedDrafts.current.set(id,'');setConnection('Conectado');setNotice(null);receive(id,response.data);}
-    else {
-      dispatch({type:'error',id,error:failure(response.code)});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');
-      // The request keeps its ID: retries recover a committed response instead of generating twice.
-    }
+    submitting.current.add(id);feedback.current.retry(id,requestId);setPulse(null);
+    setPhases(previous=>({...previous,[id]:{requestId,phase:'sending'}}));dispatch({type:'error',id,error:null});
+    try{
+      const pending=outgoing.current.get(requestId);
+      if(pending?.files.length){
+        uploadingRef.current.add(id);setUploading(new Set(uploadingRef.current));const stored:NavDocument[]=[];
+        for(const file of pending.files){
+          if(!file.stored){const result=await nav.uploadDocument({documentId:file.documentId,versionId:file.id,name:file.file.name,bytes:new Uint8Array(await file.file.arrayBuffer()),conversationId:id,mode:'chat'});if(!live.current)return;if(!result.ok)throw new Error(result.code);file.stored=result.data;}
+          stored.push(file.stored);
+          dispatch({type:'documents-stored',id,requestId,documents:pending.files.map(item=>item.stored??{id:item.id,documentId:item.documentId,name:item.file.name,mimeType:item.file.type,bytes:item.file.size,state:'uploading',coverage:'pending',retention:'chat'})});
+        }
+        documents=stored;
+      }
+      await writes.current.get(id)?.catch(()=>{});if(pending)pending.submitted=true;
+      const response=await nav.submit({conversationId:id,requestId,message,...(intent?{purpose:intent}:{}),...(documents?.length?{documentIds:documents.map(item=>item.id)}:{})});
+      if(!live.current)return;
+      if(response.ok){outgoing.current.delete(requestId);savedDrafts.current.set(id,'');setConnection('Conectado');setNotice(null);receive(id,response.data);}
+      else throw new Error(response.code);
+    }catch{if(live.current){dispatch({type:'error',id,error:MESSAGE_FAILURE});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}}
+    finally{submitting.current.delete(id);uploadingRef.current.delete(id);if(live.current)setUploading(new Set(uploadingRef.current));}
+  };
+  const selectFiles=(files:File[])=>{
+    const existing=selectedFiles[active.id]??[];
+    if(existing.length+files.length>5){setNotice('Você pode anexar até 5 documentos por mensagem.');play('error');return;}
+    if(files.some(file=>!file.size||file.size>10*1024*1024||!/[.](pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)$/i.test(file.name))){setNotice('Use PDF, DOCX, XLSX, CSV, TXT, PNG, JPEG ou WebP, com até 10 MB por arquivo.');play('error');return;}
+    setNotice(null);setSelectedFiles(current=>({...current,[active.id]:[...existing,...files.map(file=>({id:crypto.randomUUID(),documentId:crypto.randomUUID(),file}))]}));play('tap');
+  };
+  const downloadDocument=async(attachment:NavDocument)=>{
+    const response=await nav.downloadDocument({id:attachment.id});if(!live.current)return;
+    if(!response.ok){setNotice(failure(response.code));play('error');return;}
+    const url=URL.createObjectURL(new Blob([Uint8Array.from(response.data.bytes)],{type:response.data.mimeType})),link=document.createElement('a');
+    link.href=url;link.download=response.data.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   const send = () => {
-    if(!active.draft.trim()||active.pending||submitting.current.has(active.id)||loadingHistory||deleting.current.has(active.id))return;
-    const requestId=crypto.randomUUID(),message=active.draft.trim();
-    dispatch({type:'send',messageId:requestId});dispatch({type:'pending',id:active.id,requestId});
-    play('submit');void submit(active.id,requestId,message);
+    const id=active.id,files=selectedFiles[id]??[];
+    if(!active.draft.trim()&&!files.length||active.pending||submitting.current.has(id)||loadingHistory||deleting.current.has(id))return;
+    const requestId=crypto.randomUUID(),message=active.draft.trim(),documents:NavDocument[]=files.map(file=>file.stored??{id:file.id,documentId:file.documentId,name:file.file.name,mimeType:file.file.type,bytes:file.file.size,state:'uploading',coverage:'pending',retention:'chat'});
+    outgoing.current.set(requestId,{files,submitted:false});
+    dispatch({type:'send',conversationId:id,messageId:requestId,documents,text:message});dispatch({type:'pending',id,requestId});
+    setSelectedFiles(current=>{const next={...current};delete next[id];return next;});setNotice(null);play('submit');void submit(id,requestId,message,documents);
   };
   const listDispatch = (action:NavAction)=>{
     if(action.type!=='inactivate'){dispatch(action);return;}
     if(deleting.current.has(action.id))return;
     const target=session.conversations.find(chat=>chat.id===action.id);
-    if(target?.pending){setNotice('Aguarde a resposta antes de excluir esta conversa.');return;}
+    if(target?.pending||uploadingRef.current.has(action.id)){setNotice('Aguarde a resposta antes de excluir esta conversa.');return;}
     if(!target?.remote && !target?.messages.length){dispatch(action);return;}
     deleting.current.add(action.id);setDeletingChats(new Set(deleting.current));play('submit');
     void (async()=>{await writes.current.get(action.id)?.catch(()=>{});return nav.inactivate({conversationId:action.id});})().then(response=>{
@@ -277,13 +302,14 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
       <div className="nav-conversation-body" ref={history} onScroll={historyScroll} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory||deletingChats.has(active.id)} data-deleting={deletingChats.has(active.id)||undefined}>
         <div className="nav-history-content" inert={deletingChats.has(active.id)}>
         {loadingHistory&&active.messages.length>0&&<div className="nav-history-loading"><SkeletonGroup label="Carregando mensagens anteriores"><Skeleton width="28%"/><Skeleton width="42%"/></SkeletonGroup></div>}
-        {active.messages.length ? <NavMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} canPublishOffice={canTrainNav(profile)} onMemory={memoryAction} /> : <div className="nav-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
+        {active.messages.length ? <NavMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} canPublishOffice={canTrainNav(profile)} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="nav-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
         </div>
       </div>
+        {notice&&<div className="nav-history-notice" role="alert"><span>{notice}</span><Button variant="text" onClick={()=>{setNotice(null);void loadList();setHistoryRequest(current=>current+1);}}>Tente novamente</Button></div>}
         {deletingChats.has(active.id)&&<div className="nav-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="nav-deleting-spinner"/></span></div>}
       </div>
-      <div className="nav-writing-area"><NavComposer value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>{setComposerFocused(false);void flushDraft(active.id);}} />
-        {(active.error||notice) && <p className="nav-session-notice" role="alert">{active.error||notice} {active.error&&active.pending&&<button type="button" className="nav-text-action" onClick={()=>{const message=active.messages.find(item=>item.requestId===active.pending&&item.role==='user');if(message)void submit(active.id,active.pending!,message.text);}}>Tentar novamente</button>}{!active.pending&&<button type="button" className="nav-text-action" onClick={()=>{void loadList();setHistoryRequest(current=>current+1);}}>Reconectar</button>}</p>}
+      <div className="nav-writing-area"><NavComposer attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>{setComposerFocused(false);void flushDraft(active.id);}} />
+
       </div>
     </div>
     <div id="nav-conversations-panel" className={`nav-conversations-panel ${panelOpen ? 'is-open' : ''}`} aria-hidden={!panelOpen} inert={!panelOpen}>

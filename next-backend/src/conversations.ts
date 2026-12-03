@@ -8,7 +8,7 @@ import { executionSettings } from './settings.js';
 export interface ConversationSummary {id:string;title:string;updatedAt:string}
 const message = (row:Record<string,any>):StoredMessage => ({
   id:row.id,requestId:row.request_id,turn:row.turn_index,role:row.role,text:row.content,
-  createdAt:new Date(row.created_at).toISOString(),reply:row.response?.reply??null,
+  ...(row.documents?.length?{documents:row.documents}:{}),createdAt:new Date(row.created_at).toISOString(),reply:row.response?.reply??null,
 });
 export class Conversations {
   constructor(private readonly database:pg.Pool) {}
@@ -35,8 +35,12 @@ export class Conversations {
   async get(actor:Actor,id:string,before?:number) {
     const conversation=await this.owned(this.database,actor,id);
     const result=await this.database.query(
-      `SELECT * FROM nav.messages WHERE conversation_id=$1 AND status='active'
-       AND ($2::integer IS NULL OR turn_index<$2) ORDER BY turn_index DESC,(role='assistant') DESC LIMIT $3`,[id,before??null,executionSettings.agents.historyPageSize+1]);
+      `SELECT m.*,coalesce(attached.items,'[]'::jsonb) AS documents FROM nav.messages m
+       LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('id',v.id,'documentId',v.document_id,'name',v.name,'mimeType',v.mime_type,'bytes',v.byte_size,'state',v.processing_state,'coverage',v.coverage,'retention',v.retention) ORDER BY md.position) AS items
+         FROM documents.message_documents md JOIN documents.version_overview v ON v.id=md.version_id
+         WHERE md.message_id=m.id AND md.status='active' AND (v.owner_id=$4 OR v.scope='organization')) attached ON true
+       WHERE m.conversation_id=$1 AND m.status='active' AND ($2::integer IS NULL OR m.turn_index<$2)
+       ORDER BY m.turn_index DESC,(m.role='assistant') DESC LIMIT $3`,[id,before??null,executionSettings.agents.historyPageSize+1,actor.id]);
     const rows=result.rows.slice(0,executionSettings.agents.historyPageSize);
     if(result.rows.length>rows.length&&rows.at(-1)?.role==='assistant')rows.pop();
     rows.reverse();
@@ -47,19 +51,19 @@ export class Conversations {
       messages:rows.map(message),beforeTurn:result.rows.length>rows.length?rows[0].turn_index:null};
   }
   private async rpc<T>(name:string,args:unknown[]):Promise<T>{
-    const calls:Record<string,string>={register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
+    const calls:Record<string,string>={register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
       finish_run:'$1,$2,$3,$4,$5',fail_run:'$1,$2,$3,$4',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
     if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
     try{return (await this.database.query(`SELECT nav.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;}
     catch(error){throw publicError(error);}
   }
   async register(actor:Actor,input:RunInput){
-    return this.rpc<{created:boolean;result:RunResult|null;activeUntil:number|null}>('register_run',
-      [actor.authId,actor.id,input.conversationId,input.requestId,input.message]);
+    return this.rpc<{created:boolean;result:RunResult|null;activeUntil:number|null}>(input.documentIds?.length?'register_document_run':'register_run',
+      [actor.authId,actor.id,input.conversationId,input.requestId,input.message,...(input.documentIds?.length?[input.documentIds]:[])]);
   }
   async prepare(task:RunTask){
     const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
-      [task.authId,task.actorId,task.input.conversationId,task.input.requestId,executionSettings.workers.runTimeoutMs]);
+      [task.authId,task.actorId,task.input.conversationId,task.input.requestId,task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:executionSettings.workers.runTimeoutMs]);
     if(data.actor.id!==task.actorId||data.actor.authId!==task.authId)throw new ServiceError('access_denied',403);
     return {...data,organization:parseOrganization(data.organization,data.actor.id)};
   }

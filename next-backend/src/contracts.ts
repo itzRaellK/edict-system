@@ -3,9 +3,11 @@ import { executionSettings } from './settings.js';
 import type { NavReply } from './agents/nav-contract.js';
 
 export const RunInputSchema = z.object({
+  purpose:z.enum(['training']).optional(),
   requestId:z.uuid(), conversationId:z.uuid(),
-  message:z.string().trim().min(1).max(executionSettings.agents.maxMessageCharacters),
-}).strict();
+  message:z.string().trim().max(executionSettings.agents.maxMessageCharacters),
+  documentIds:z.array(z.uuid()).min(1).max(executionSettings.documents.maxAttachments).optional(),
+}).strict().refine(value=>!!value.message||!!value.documentIds?.length).refine(value=>!value.documentIds||new Set(value.documentIds).size===value.documentIds.length);
 export type RunInput = z.infer<typeof RunInputSchema>;
 export interface Actor {
   id:string; authId:string; name:string; role:string;

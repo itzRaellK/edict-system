@@ -1,3 +1,7 @@
+import {TemporaryDocuments} from './document-processing/temporary.js';
+import {Trainings} from './trainings.js';
+import {DocumentArchive} from './document-processing/archive.js';
+import {Backblaze} from './integrations/backblaze.js';
 import { Queue,Worker } from 'bullmq';
 import { readConfig } from './config.js';
 import { createDatabase } from './database.js';
@@ -18,11 +22,12 @@ async function main() {
   const config=readConfig(),database=createDatabase(config);
   const documents=new Documents(config.settings.documentsDirectory);
   const identity=new Identity(config,database);
-  const provider=new OpenAIProvider(new VaultSecrets(database));
+  const vault=new VaultSecrets(database),provider=new OpenAIProvider(vault);
+  const archive=new DocumentArchive(database,new Backblaze(vault),provider,new TemporaryDocuments(config.settings.documentsDirectory));
   const conversations=new Conversations(database);
   const flow=navFlow(provider);
   const runtime=new AgentRuntime(flow,{
-    profile:id=>identity.profile(id),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
+    profile:id=>identity.profile(id),documents:archive,trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'nav'>(queueNames.nav,async job=>{
@@ -32,7 +37,7 @@ async function main() {
   const operations=new Queue(queueNames.operations,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
-    return {removed:await documents.cleanup()};
+    return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs)};
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);
