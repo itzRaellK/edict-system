@@ -62,25 +62,27 @@ test('a subagent must attribute a limitation to the evidence it actually consult
 
 
 test('personal memory retrieval is bounded and suggestions remain pending for user confirmation',async()=>{
- const source=org(),ctx=context(source),writes=[],reads=[];let finished;
+ const source=org(),ctx=context(source),writes=[],reads=[];let finished,event;
  const runtime=new AgentRuntime({run:async current=>{
   assert.ok(current.facts.slice(1).reduce((sum,fact)=>sum+JSON.parse(fact.text).confirmedMemory.content.length,0)<=6000);
   const search=current.specialists.find(item=>item.id==='personal_memory');assert.equal(search.kind,'tool');
   const facts=await search.run('Synthetic query');assert.match(facts.text,/Confirmed synthetic preference/);assert.doesNotMatch(facts.text,/Pending secret preference/);
   const suggest=current.specialists.find(item=>item.id==='memory_suggestion');
-  const a=await suggest.run('Synthetic preference'),b=await suggest.run('Synthetic preference');
-  assert.equal(a.memorySuggestion.id,b.memorySuggestion.id);assert.match(a.text,/awaiting_user_confirmation/);
-  assert.equal(writes.every(args=>args[2]===false&&args[1].sourceConversationId===ctx.input.conversationId),true);
+  const request=JSON.stringify({scope:'personal',content:'Synthetic preference'});
+  const a=await suggest.run(request),b=await suggest.run(request);
+  assert.deepEqual(a,b);assert.match(a.text,/awaitingConfirmation/);
+  assert.equal(current.specialists.some(item=>item.id==='knowledge_confirm'),false);
   return {text:'Aguardando confirmação.',model:'fixture',inputTokens:0,outputTokens:0};
- }},{profile:async()=>ctx.actor,conversations:{prepare:async()=>({actor:ctx.actor,organization:source,context:ctx.context,memories:Array.from({length:10},()=>({id:randomUUID(),content:'x'.repeat(2000)}))}),finish:async(_actor,_input,result)=>{finished=result;},fail:async()=>{},search:async()=>[],saveSummary:async()=>{}},
+ }},{profile:async()=>ctx.actor,conversations:{prepare:async()=>({actor:ctx.actor,organization:source,context:ctx.context,memories:Array.from({length:10},()=>({id:randomUUID(),content:'x'.repeat(2000)}))}),finish:async(_actor,_input,result,knowledgeEvent)=>{finished=result;event=knowledgeEvent;},fail:async()=>{},search:async()=>[],saveSummary:async()=>{}},
  workspace:{memories:async(...args)=>{reads.push(args);return {items:[{id:randomUUID(),content:'Confirmed synthetic preference',confirmed:true},{id:randomUUID(),content:'Pending secret preference',confirmed:false}],nextCursor:null};},saveMemory:async(...args)=>{writes.push(args);return {id:args[1].id,content:args[1].content,confirmed:false};}}});
  await runtime.run({actorId:ctx.actor.id,authId:ctx.actor.authId,input:ctx.input,fingerprint:'fixture'});
- assert.equal(reads[0][3],true);assert.ok(finished);assert.equal(writes.length,2);
+ assert.equal(reads[0][3],true);assert.ok(finished);assert.equal(writes.length,0);assert.equal(event.proposal.operation,'personal_memory');
 });
 
 
 test('office memory suggestions stay pending even for admin and long reads require a known memory reference',async()=>{
- const source=org(),ctx=context(source),id=randomUUID(),writes=[],reads=[];let finished;
+ const source=org(),ctx=context(source),id=randomUUID(),writes=[],reads=[];let finished,event;
+ ctx.actor.isAdmin=true;
  const long='Synthetic reference material. '.repeat(600);
  const runtime=new AgentRuntime({run:async current=>{
   const read=current.specialists.find(item=>item.id==='memory_read'),suggest=current.specialists.find(item=>item.id==='memory_suggestion');
@@ -89,12 +91,12 @@ test('office memory suggestions stay pending even for admin and long reads requi
   assert.equal(first.content,long.slice(0,6000));assert.equal(first.nextOffset,6000);assert.equal(first.scope,'organization');
   const next=JSON.parse((await read.run(JSON.stringify({id,offset:first.nextOffset}))).text);assert.equal(next.content,long.slice(6000,12000));
   const proposed=await suggest.run(JSON.stringify({content:'Synthetic shared procedure.',scope:'organization'}));
-  assert.equal(proposed.memorySuggestion.scope,'organization');
+  assert.match(proposed.text,/awaitingConfirmation/);
   await assert.rejects(suggest.run(JSON.stringify({content:'Invalid scope',scope:'all'})),/invalid_request/);
   await assert.rejects(suggest.run(JSON.stringify({content:'Forged approval',scope:'organization',confirmed:true})),/invalid_request/);
   return {text:'Sugestão para revisão.',model:'fixture',inputTokens:0,outputTokens:0};
- }},{profile:async()=>ctx.actor,conversations:{prepare:async()=>({actor:ctx.actor,organization:source,context:ctx.context,memories:[{id,scope:'organization',content:long.slice(0,280),truncated:true}]}),finish:async(_actor,_input,result)=>{finished=result;},fail:async()=>{},search:async()=>[],saveSummary:async()=>{}},
+ }},{profile:async()=>ctx.actor,conversations:{prepare:async()=>({actor:ctx.actor,organization:source,context:ctx.context,memories:[{id,scope:'organization',content:long.slice(0,280),truncated:true}]}),finish:async(_actor,_input,result,knowledgeEvent)=>{finished=result;event=knowledgeEvent;},fail:async()=>{},search:async()=>[],saveSummary:async()=>{}},
  workspace:{getMemory:async(...args)=>{reads.push(args);return {id,scope:'organization',content:long,confirmed:true};},saveMemory:async(...args)=>{writes.push(args);return {...args[1],confirmed:false};},memories:async()=>({items:[],nextCursor:null})}});
  await runtime.run({actorId:ctx.actor.id,authId:ctx.actor.authId,input:ctx.input,fingerprint:'fixture'});
- assert.equal(reads.length,2);assert.ok(reads.every(args=>args[2]===true));assert.equal(writes.length,1);assert.equal(writes[0][2],false);assert.equal(writes[0][1].scope,'organization');assert.ok(finished);
+ assert.equal(reads.length,2);assert.ok(reads.every(args=>args[2]===true));assert.equal(writes.length,0);assert.equal(event.proposal.operation,'publish_office_memory');assert.ok(finished);
 });

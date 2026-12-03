@@ -64,7 +64,8 @@ export function navFlow(provider:ModelProvider):AgentFlow {
           await context.authorize();
           const specialist=registry.get(delegation.specialistId);
           if(!specialist)throw new ServiceError('specialist_unavailable',503);
-          const result=specialist.kind==='agent'?await executeAgentTask(specialist,{objective:delegation.request},{signal:context.signal,authorize:context.authorize}):await specialist.run(delegation.request);
+          const request=typeof delegation.request==='string'?delegation.request:JSON.stringify(delegation.request);
+          const result=specialist.kind==='agent'?await executeAgentTask(specialist,{objective:request},{signal:context.signal,authorize:context.authorize}):await specialist.run(request);
           if(result.specialistId!==specialist.id)throw new ServiceError('invalid_specialist_result',502);
           if(JSON.stringify(result).length>executionSettings.agents.maxSpecialistResultCharacters ||
             JSON.stringify([...results,result]).length>executionSettings.agents.maxSpecialistContextCharacters)

@@ -38,6 +38,7 @@ CREATE TABLE documents.versions (
   processing_request_id uuid,
   processing_until timestamptz,
   error_code varchar(64),
+  storage_purged_at timestamptz,
   status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,

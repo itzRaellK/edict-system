@@ -7,5 +7,10 @@ CREATE VIEW nav.memories_overview WITH(security_invoker=true) AS
 CREATE VIEW nav.trainings_overview WITH(security_invoker=true) AS
  SELECT t.id,t.owner_id,t.title,t.understanding,t.questions,t.updated_at,
  (SELECT count(*) FROM nav.skills s WHERE s.training_id=t.id AND s.status='active') AS skill_count,
- (SELECT count(*) FROM nav.skills s WHERE s.training_id=t.id AND s.status='active' AND s.published_at IS NOT NULL) AS published_count
+ (SELECT count(*) FROM nav.skills s WHERE s.training_id=t.id AND s.status='active' AND s.published_at IS NOT NULL) AS published_count,
+ t.published_at IS NOT NULL AS published
  FROM nav.trainings t WHERE t.status='active';
+
+CREATE VIEW nav.skills_overview WITH(security_invoker=true) AS
+ SELECT s.id,s.name,NULL::varchar(120) AS training_title,s.published_at IS NOT NULL AS published,s.updated_at
+ FROM nav.skills s WHERE s.status='active' AND s.training_id IS NULL;

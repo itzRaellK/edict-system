@@ -41,3 +41,14 @@ GRANT EXECUTE ON FUNCTION nav.save_training(uuid,uuid,uuid,uuid,jsonb,jsonb,json
 
 REVOKE ALL ON FUNCTION nav.revise_training(uuid,uuid,uuid,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION nav.revise_training(uuid,uuid,uuid,jsonb,jsonb) TO next_backend;
+
+-- A capacidade do chat efetiva uma proposta anterior e conclui o turno atomicamente.
+REVOKE ALL ON FUNCTION nav.finish_knowledge_run(uuid,uuid,uuid,uuid,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.finish_knowledge_run(uuid,uuid,uuid,uuid,jsonb,jsonb) TO next_backend;
+
+REVOKE ALL ON FUNCTION nav.edit_knowledge(uuid,uuid,text,uuid,text,text,timestamptz) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.edit_knowledge(uuid,uuid,text,uuid,text,text,timestamptz) TO next_backend;
+REVOKE ALL ON nav.skills_overview FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON nav.skills_overview TO next_backend;
+REVOKE ALL ON FUNCTION nav.create_knowledge(uuid,uuid,text,uuid,text,text,jsonb,jsonb,uuid),nav.remove_knowledge(uuid,uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION nav.create_knowledge(uuid,uuid,text,uuid,text,text,jsonb,jsonb,uuid),nav.remove_knowledge(uuid,uuid,text,uuid) TO next_backend;

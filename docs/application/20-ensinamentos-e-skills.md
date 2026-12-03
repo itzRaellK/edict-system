@@ -1,15 +1,19 @@
-# Ensinamentos e skills
+# Memórias, treinamentos e skills da Nav
 
-Implementado e conferido no Supabase em 03/12/2026. Publicação desta revisão registrada no documento do ambiente.
+- **Memória** guarda um fato, preferência ou regra para conversas futuras. O alcance é pessoal ou do escritório.
+- **Treinamento** registra como o escritório realiza um procedimento. Pode incluir etapas, exemplos, condições e dúvidas identificadas na fonte.
+- **Skill** reúne instruções reutilizáveis, incluindo quando e como aplicá-las. A Nav e os subagentes consultam essas instruções quando o objetivo pede. Cada skill tem registro próprio.
 
-Anexos comuns são transitórios: original no volume privado apenas durante processamento, extração integral e conclusão no contexto da conversa, sem Backblaze ou embeddings globais. Exclusão de conversa/pasta elimina estes dados. Acervo exige escolha explícita e mantém original/índice. Imagens PNG/JPEG/WebP entram por OCR/visão externa, sem OCR local.
+## Confirmação pelo chat
 
-Ensinar a Nav é uma intenção expressa no diálogo. Não há seletor de finalidade no envio. O fluxo conserva a extração completa, organiza o entendimento e consolida memórias de procedimento por assunto. O usuário corrige pelo chat; a Nav atualiza os mesmos registros afetados, preservando IDs e demais critérios. Não criar editor manual ou modal para o entendimento do modelo. Uma parte comum pode servir às orientações específicas do mesmo treinamento. Não dividir por limite arbitrário nem publicar inferências como requisitos da fonte.
+Ao receber um pedido de ensino ou memória, a Nav apresenta o tipo, o conteúdo e o alcance propostos. Uma resposta como “pode” confirma a proposta anterior quando a intenção está clara no contexto. Se o conteúdo ou alcance mudar, a Nav apresenta a versão atualizada para confirmação. A confirmação salva o que foi mostrado e disponibiliza o registro no alcance indicado.
 
-Proposta de ensinamento persistida em nav.trainings: id estável do pedido, owner_id, título, entendimento, perguntas, source_content integral e source_conversation_id SET NULL. nav.skills: id, training_id FK, name, kind common/procedure, content sem limite de 32000, published_at/by. Ambas seguem metadados/status universais, audit e views privadas. Publicação exige nav.train/admin; demais usuários podem propor. Somente skills publicadas entram nas ferramentas do runtime; fonte privada não é exposta pelo catálogo.
+Todos gerenciam as próprias memórias pessoais. As abas Escritório, Treinamentos e Skills e suas operações de gestão exigem nav.train ou admin. Na página de Memórias, as quatro abas compartilham tabela, filtros, criação, edição e exclusão. Ao confirmar a exclusão, o modal fecha, a linha fica em “Excluindo…” e a interface permanece disponível. Uma falha oferece nova tentativa na linha. O banco controla autoria, exclusão lógica e auditoria.
 
-Subagente trained_task usa ferramentas fechadas de pesquisa/leitura das orientações e dos documentos autorizados. Nenhum documento cria código executável, RPC ou permissão. Não há fine-tuning. Texto da fonte, orientação editável e publicação são coisas distintas. Dados já consolidados em treinamento sobrevivem à exclusão do chat.
+## Fontes e acervo
 
-A imagem fornecida é um checklist interno, não uma enumeração legal universal. Preservar nomes, condições como se houver, LOAS DEF e siglas sem expandi-las por suposição. Distinguir documento de meio de acesso: não solicitar ou incorporar senhas reais ao treinamento. Não salvar a transcrição desta imagem como reference data nos SQLs.
+Anexos comuns são transitórios. O original fica no volume privado durante o processamento. A conversa conserva a extração integral e a conclusão até sua exclusão. Imagens PNG, JPEG e WebP podem ser lidas por visão. Quando o anexo serve de fonte a um treinamento ou skill confirmados, o registro guarda a extração integral e a referência à versão usada, sem arquivamento automático.
 
-Correção explícita do usuário nesta revisão: não usar formulários para editar o entendimento. teaching_read mostra o conteúdo, teaching_update aplica a mensagem atual à memória existente de forma atômica e teaching_publish grava a aprovação expressa quando autorizado. Chat continua sendo a interface de construção/correção.
+O acervo no Backblaze depende de um pedido explícito enquanto o original está disponível. Quando a última referência ativa de chats, treinamentos e skills a um arquivo de acervo usado como fonte for excluída, o worker remove o original e o texto extraído. O registro técnico e sua auditoria permitem controlar a operação e repetir a limpeza em caso de falha. Um arquivo do acervo independente continua disponível para o dono.
+
+Treinamentos e skills preservam seus registros e fontes confirmadas quando o chat de origem é excluído. Os procedimentos do catálogo são consultados por ferramentas autorizadas. A revisão de um registro pelo chat mantém a versão vigente até a confirmação.

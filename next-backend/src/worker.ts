@@ -23,7 +23,8 @@ async function main() {
   const documents=new Documents(config.settings.documentsDirectory);
   const identity=new Identity(config,database);
   const vault=new VaultSecrets(database),provider=new OpenAIProvider(vault);
-  const archive=new DocumentArchive(database,new Backblaze(vault),provider,new TemporaryDocuments(config.settings.documentsDirectory));
+  const storage=new Backblaze(vault);
+  const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
   const conversations=new Conversations(database);
   const flow=navFlow(provider);
   const runtime=new AgentRuntime(flow,{
@@ -36,6 +37,24 @@ async function main() {
   },{connection,concurrency:config.settings.workers.concurrency,maxStalledCount:0});
   const operations=new Queue(queueNames.operations,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
+    if(job.name==='documents.knowledge-cleanup'){
+      const {rows}=await database.query<{id:string;original_key:string;extracted_key:string|null}>('SELECT * FROM documents.claim_knowledge_cleanup(10)');
+      let removed=0;
+      for(const item of rows){
+        try{
+          const signal=AbortSignal.timeout(60000);
+          await storage.removeKnowledgeObject(item.original_key,signal);
+          if(item.extracted_key)await storage.removeKnowledgeObject(item.extracted_key,signal);
+          await database.query('SELECT documents.finish_knowledge_cleanup($1)',[item.id]);
+          removed++;
+        }catch{
+          // The unmarked version remains eligible for a retry.
+          console.warn(JSON.stringify({event:'documents.knowledge_cleanup.failed',versionId:item.id}));
+        }
+      }
+      if(removed!==rows.length)throw new Error('knowledge_cleanup_incomplete');
+      return {removed};
+    }
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
     return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs)};
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
@@ -48,6 +67,9 @@ async function main() {
   await operations.upsertJobScheduler('documents.cleanup',{pattern:config.settings.documents.cleanupCron,tz:config.settings.documents.cleanupTimezone},{
     name:'documents.cleanup',data:{},
     opts:{attempts:3,backoff:{type:'exponential',delay:5000},removeOnComplete:24,removeOnFail:24},
+  });
+  await operations.upsertJobScheduler('documents.knowledge-cleanup',{every:5*60*1000},{
+    name:'documents.knowledge-cleanup',data:{},opts:{attempts:3,backoff:{type:'exponential',delay:5000},removeOnComplete:12,removeOnFail:12},
   });
   let closing=false;
   const close=async()=>{

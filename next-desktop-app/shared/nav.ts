@@ -1,6 +1,7 @@
 /** Public transport contract. Credentials remain in Electron's main process. */
 export interface NavReply {
   documents?:NavDocument[];
+  knowledgePreview?:string;
   training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:MemoryScope}[];
   version: 1; conversationId: string; requestId: string;
@@ -13,6 +14,15 @@ export interface StoredNavMessage {documents?:NavDocument[];id:string;requestId:
 export interface ConversationPage {items:{id:string;title:string;folderId?:string|null;updatedAt:string}[];nextCursor:string|null}
 export type MemoryScope='personal'|'organization';
 export interface MemoryRecord {id:string;ownerId?:string;scope?:MemoryScope;truncated?:boolean;content:string;sourceConversationId:string|null;confirmed:boolean;status:string;updatedAt:string}
+export interface TrainingRecord {id:string;title:string;skillCount:number;publishedCount:number;published?:boolean;updatedAt:string}
+export interface TrainingDetail {
+ id:string;title:string;understanding:string;questions:string[];revision:string;
+ skills:{id:string;name:string;kind:'common'|'procedure';content:string;published:boolean}[];
+}
+export interface SkillRecord {id:string;name:string;trainingTitle?:string;published:boolean;updatedAt:string}
+export interface SkillDetail {id:string;name:string;content:string;revision:string}
+export type KnowledgeEdit={id:string;revision:string;name?:string;content?:string};
+type KnowledgeQuery={offset?:number;search?:string;state?:'confirmed'|'pending'};
 export interface NavFolderRecord {id:string;name:string;updatedAt:string}
 export interface ConversationDetail {folderId?:string|null;draft?:string;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;messages:StoredNavMessage[];beforeTurn:number|null}
 export interface NavRun {requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:NavReply};error?:string}
@@ -28,6 +38,16 @@ export interface NavBridge {
   memories(input?:{after?:string;search?:string;scope?:MemoryScope;state?:'confirmed'|'pending'}):Promise<NavResult<{items:MemoryRecord[];nextCursor:string|null}>>;
   saveMemory(input:{id:string;scope?:MemoryScope;content:string;sourceConversationId?:string|null;previousContent?:string}):Promise<NavResult<MemoryRecord>>;
   setMemory(input:{id:string;action:'confirm'|'forget'}):Promise<NavResult<MemoryRecord>>;
+  trainings(input?:KnowledgeQuery):Promise<NavResult<{items:TrainingRecord[];nextOffset:number|null}>>;
+  getTraining(input:{id:string}):Promise<NavResult<TrainingDetail>>;
+  saveTraining(input:KnowledgeEdit):Promise<NavResult<{updatedAt:string}>>;
+  skills(input?:KnowledgeQuery):Promise<NavResult<{items:SkillRecord[];nextOffset:number|null}>>;
+  getSkill(input:{id:string}):Promise<NavResult<SkillDetail>>;
+  saveSkill(input:KnowledgeEdit):Promise<NavResult<{updatedAt:string}>>;
+  createTraining(input:{id:string;name:string;content:string}):Promise<NavResult<{id:string;updatedAt:string}>>;
+  createSkill(input:{id:string;name:string;content:string}):Promise<NavResult<{id:string;updatedAt:string}>>;
+  deleteTraining(input:{id:string}):Promise<NavResult<null>>;
+  deleteSkill(input:{id:string}):Promise<NavResult<null>>;
   list(input?:{after?:string}):Promise<NavResult<ConversationPage>>;
   get(input:{conversationId:string;beforeTurn?:number}):Promise<NavResult<ConversationDetail>>;
   submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'}):Promise<NavResult<NavRun>>;
@@ -40,13 +60,14 @@ const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-
 export function navRequest(operation:NavOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
-  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId','draft','previousDraft'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose'],status:['conversationId','requestId','wait'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId','draft','previousDraft'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose'],status:['conversationId','requestId','wait'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
-  if(operation==='folders'||operation==='memories'){
+  const catalog=operation==='trainings'||operation==='skills';
+  if(operation==='folders'||operation==='memories'||catalog){
     if(value.after!==undefined&&(typeof value.after!=='string'||value.after.length>300))return null;
     if(value.search!==undefined&&(typeof value.search!=='string'||value.search.length>200))return null;
-    if(value.offset!==undefined&&(!Number.isSafeInteger(value.offset)||(value.offset as number)<0||(value.offset as number)>100000))return null;
+    if(value.offset!==undefined&&(!Number.isSafeInteger(value.offset)||(value.offset as number)<0||(value.offset as number)>(catalog?2147483647:100000)))return null;
     if(operation==='folders'&&value.after&&value.search!==undefined)return null;
     if(value.scope!==undefined&&!['personal','organization'].includes(value.scope as string))return null;
     if(value.state!==undefined&&!['confirmed','pending'].includes(value.state as string))return null;
@@ -55,6 +76,26 @@ export function navRequest(operation:NavOperation,input:unknown):{path:string;me
     return {path:'/v1/nav/'+operation+(query.size?'?'+query:''),method:'GET'};
   }
   if(operation==='getMemory')return uuid(value.id)?{path:'/v1/nav/memories/'+value.id,method:'GET'}:null;
+  if(operation==='getTraining'||operation==='getSkill'){
+    const resource=operation==='getTraining'?'trainings':'skills';
+    return uuid(value.id)?{path:'/v1/nav/'+resource+'/'+value.id,method:'GET'}:null;
+  }
+  if(operation==='createTraining'||operation==='createSkill'){
+    const {id,name,content}=value;
+    if(!uuid(id)||typeof name!=='string'||!name.trim()||name.trim().length>120||typeof content!=='string'||!content.trim())return null;
+    return post('/v1/nav/'+(operation==='createTraining'?'trainings':'skills'),{id,name,content});
+  }
+  if(operation==='deleteTraining'||operation==='deleteSkill'){
+    return uuid(value.id)?post('/v1/nav/'+(operation==='deleteTraining'?'trainings':'skills')+'/'+value.id+'/delete',{}):null;
+  }
+  if(operation==='saveTraining'||operation==='saveSkill'){
+    const {id,name,content,revision}=value;
+    if(!uuid(id)||typeof revision!=='string'||revision.length>40||!Number.isFinite(Date.parse(revision))
+      ||name===undefined&&content===undefined||name!==undefined&&(typeof name!=='string'||!name.trim()||name.trim().length>120)
+      ||content!==undefined&&(typeof content!=='string'||!content.trim()))return null;
+    const resource=operation==='saveTraining'?'trainings':'skills';
+    return post('/v1/nav/'+resource+'/'+id,{name,content,revision});
+  }
   if(operation==='saveFolder')return uuid(value.id)&&typeof value.name==='string'&&!!value.name.trim()&&value.name.length<=60?post('/v1/nav/folders',value):null;
   if(operation==='deleteFolder')return uuid(value.id)?post('/v1/nav/folders/'+value.id+'/delete',{}):null;
   if(operation==='saveMemory')return (value.scope===undefined||['personal','organization'].includes(value.scope as string))&&uuid(value.id)&&typeof value.content==='string'&&!!value.content.trim()&&value.content.length<=32000&&(value.previousContent===undefined||typeof value.previousContent==='string'&&value.previousContent.length<=32000)&&(value.sourceConversationId==null||uuid(value.sourceConversationId))?post('/v1/nav/memories',value):null;

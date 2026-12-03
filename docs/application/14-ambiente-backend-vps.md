@@ -206,7 +206,7 @@ Supabase: quatro tabelas, uma view, cinco funções, quinze índices, quatro pol
 
 ## Contrato comum, anexos transitórios e ensinamentos — 03/12/2026
 
-Release atual `20261203-nav-contract-5b94018a147c`, imagem construída com manifesto de 39 arquivos, hashes verificados e leitura de PDF validada em container sem rede. Nenhum .env foi enviado; credenciais foram copiadas somente dentro da VPS. Atualizados apenas api/worker.
+Release `20261203-nav-contract-5b94018a147c`, imagem construída com manifesto de 39 arquivos, hashes verificados e leitura de PDF validada em container sem rede. Nenhum .env foi enviado; credenciais foram copiadas somente dentro da VPS. Atualizados apenas api/worker.
 
 Saúde 200, recurso documental sem sessão 401, banco com papel next_backend e escrita restrita às funções autorizadas. Conferidos archive_chat_version, revise_training e ausência de UPDATE direto em skills. Vault/bucket privado e gravação/leitura/remoção de temporário no volume conferidos. Redis e os 19 containers alheios permaneceram com os mesmos IDs/imagens/estados/início/restarts/portas; suas imagens, redes e volumes também foram preservados. Sem DNS/domínio/proxy/firewall; API continua apenas em 127.0.0.1:3100.
 
@@ -215,3 +215,10 @@ Validação local: 61 testes backend aprovados, um teste externo de Redis não e
 No worker publicado, com papel restrito, OpenAI e Backblaze reais: análise avulsa preservou extração completa no chat sem arquivo no B2/índice/treinamento; pedido de acervo preservou original/extração e os mesmos IDs, com metadados de download na resposta. Correção pelo chat atualizou o mesmo ensinamento/skills, preservou critério não alterado e manteve proposta sem publicação. Banco sempre revertido; os dois objetos B2 sintéticos criados foram removidos. A proposta real da imagem fornecida pelo usuário não foi publicada nem alterada por esses testes.
 
 Interface não oferece seletor de finalidade ou formulário de entendimento. Falha de envio fica junto à mensagem em vermelho, com uma única ação Tente novamente, sem diagnóstico técnico abaixo do compositor. Reenvio preserva arquivo e IDs na sessão aberta, sem duplicar a mensagem. Reiniciar o desktop para carregar main/preload atualizados. [Contrato](21-contrato-de-subagentes.md) e [diagnóstico de organização](22-diagnostico-de-organizacao.md).
+
+
+## Base de conhecimento e feedback de exclusão
+
+Release atual `20261203-nav-knowledge-febbb7898b0d`. API e worker atualizados. Saúde 200, acesso documental sem sessão 401 e papel restrito no Supabase. Redis, portas e os outros 19 containers com suas imagens, redes e volumes foram preservados.
+
+Validação: 65 testes de backend aprovados (um cenário externo de Redis ignorado), 59 testes de núcleo do desktop e dois cenários no Electron. O teste do Supabase executou proposta, concorrência, CRUD independente e última referência de arquivo com rollback. Comparadas 34 funções canônicas. No Backblaze, dois objetos sintéticos verificaram exclusão restrita à chave e repetição segura. O worker retenta a remoção de fontes arquivadas que perderam a última referência ativa. [Fluxo](20-ensinamentos-e-skills.md).

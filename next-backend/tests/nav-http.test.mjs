@@ -91,3 +91,44 @@ test('workspace routes use the authenticated owner and reject caller approval, o
   assert.equal((await app.inject({method:'POST',url:'/v1/nav/memories/'+id+'/state',headers,payload:{action:'confirm',ownerId:randomUUID()}})).statusCode,400);
  }finally{await app.close();}
 });
+
+
+test('only trainers can list, open and edit office knowledge through the API',async()=>{
+ const service=services(),id=randomUUID(),revision='2026-12-03T12:34:56.123456Z',calls=[];
+ const staff={...actor,isAdmin:false,permissions:['nav.run']};
+ const trainer={...staff,permissions:['nav.run','nav.train']};
+ let session=staff;
+ service.authenticate=async()=>session;
+ service.trainings={
+  list:async()=>({items:[],nextOffset:null}),listSkills:async()=>({items:[],nextOffset:null}),
+  get:async()=>({id,title:'Training'}),getSkill:async()=>({id,name:'Skill',content:'Content',revision}),
+  edit:async(...args)=>{calls.push(args);return {updatedAt:revision};},
+ };
+ service.workspace={
+  memories:async()=>({items:[],nextCursor:null}),
+  getMemory:async(_actor,_id,_confirmedOnly,personalOnly)=>{
+   if(personalOnly)throw new ServiceError('memory_not_found',404);
+   return {id,scope:'organization'};
+  },
+ };
+ const app=await createApp(service);
+ try{
+  const changes={name:'Edited',revision};
+  for(const resource of ['trainings','skills']){
+   const path='/v1/nav/'+resource;
+   assert.equal((await app.inject({method:'GET',url:path,headers})).statusCode,403);
+   assert.equal((await app.inject({method:'GET',url:path+'/'+id,headers})).statusCode,403);
+   assert.equal((await app.inject({method:'POST',url:path+'/'+id,headers,payload:changes})).statusCode,403);
+  }
+  assert.equal((await app.inject({method:'GET',url:'/v1/nav/memories?scope=organization',headers})).statusCode,403);
+  assert.equal((await app.inject({method:'GET',url:'/v1/nav/memories/'+id,headers})).statusCode,404);
+  assert.equal(calls.length,0);
+  session=trainer;
+  assert.equal((await app.inject({method:'GET',url:'/v1/nav/trainings',headers})).statusCode,200);
+  assert.equal((await app.inject({method:'GET',url:'/v1/nav/skills/'+id,headers})).statusCode,200);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/skills/'+id,headers,payload:{...changes,published:true}})).statusCode,400);
+  const edited=await app.inject({method:'POST',url:'/v1/nav/skills/'+id,headers,payload:changes});
+  assert.equal(edited.statusCode,200);
+  assert.deepEqual(calls,[[trainer,'skill',id,changes]]);
+ }finally{await app.close();}
+});

@@ -1,6 +1,6 @@
 # Memórias pessoais e do escritório
 
-Estado em 03/12/2026: aplicado no Supabase e publicado em 20261203-nav-office-memory-78d298a88a2c. Substitui o gerenciamento pessoal em modal descrito na etapa inicial do documento 17.
+Versão inicial de 03/12/2026: aplicada no Supabase e publicado em 20261203-nav-office-memory-78d298a88a2c. Substitui o gerenciamento pessoal em modal descrito na etapa inicial do documento 17.
 
 ## Alcance e autorização
 
@@ -8,10 +8,10 @@ Uma tabela nav.memories recebe scope personal/organization. Memórias existentes
 
 | Operação | Pessoal | Escritório |
 | --- | --- | --- |
-| Consultar publicada | Somente dono | Todos com acesso à Nav |
-| Criar manualmente | Dono, sem permissão adicional | Publica se admin/nav.train; demais enviam sugestão |
-| Consultar sugestão pendente | Somente dono | Autor e treinadores |
-| Editar/retirar sugestão | Dono | Autor ou treinador |
+| Consultar na área de Memórias | Somente dono | Somente admin/nav.train |
+| Criar manualmente | Dono, sem permissão adicional | Somente admin/nav.train |
+| Consultar proposta antiga | Somente dono | Somente admin/nav.train |
+| Editar/retirar sugestão | Dono | Somente admin/nav.train |
 | Confirmar/publicar | Dono | Somente admin/nav.train |
 | Editar/esquecer publicada | Dono | Somente admin/nav.train |
 
@@ -25,7 +25,7 @@ O botão Memórias da Nav abre uma página de listagem. Após esclarecimento do 
 
 Tabela busca até 100 por chamada com cursor estável (updated_at,id) e scroll infinito, prévia de até 240 caracteres, pesquisa no servidor e filtro de confirmadas/sugestões aplicado explicitamente. Conteúdo completo é lido por id ao abrir; editor permite até 32000 caracteres. O modal text tem 760×520 px normal e 640×440 px compacto, limitado à viewport, header/footer curtos e rolagem no campo de texto. Skeleton e conteúdo preservam a mesma dimensão. Sem a linha redundante de Memória pessoal nem navegação duplicada no corpo. Esquecer usa confirmação compacta. Mudanças reconciliam o registro afetado e preservam paginação.
 
-A publicação manual não acrescenta outra confirmação: Salvar para pessoal, Publicar para treinador, Enviar sugestão para demais colaboradores. Edição compara o conteúdo conhecido; conflitos preservam o texto para revisão. Escopo não muda na edição de um registro existente, evitando tornar uma memória pessoal pública implicitamente.
+O formulário usa Salvar para memória pessoal e para memória do escritório quando o usuário tem nav.train/admin. Colaboradores comuns veem apenas a aba Pessoais. Treinadores veem também Escritório, Treinamentos e Skills. Edição compara o conteúdo conhecido; conflitos preservam o texto para revisão. Escopo não muda na edição de um registro existente, evitando tornar uma memória pessoal pública implicitamente.
 
 ## Uso pela Nav
 
@@ -33,7 +33,7 @@ prepare_run seleciona até dez pessoais e dez do escritório publicadas, limitan
 
 personal_memory pesquisa as pessoais confirmadas do dono e as publicadas do escritório. memory_read lê referências recebidas no turno em partes de até 6000 caracteres e informa próximo offset/tamanho; respeita orçamento de execução e não trata prévia como documento integral. Não existe busca vetorial, embeddings ou cópia dos cadastros.
 
-memory_suggestion recebe conteúdo e escopo estruturados. Sempre grava proposta pendente, inclusive para solicitante admin; publicação pertence ao executor humano autorizado. Padrões/preferências podem ser percebidos somente no contexto recebido e sugeridos como memória. Não há monitor que percorra todas as conversas/colaboradores nem publicação autônoma. Treinamento aqui alimenta conhecimento consultado, não altera os pesos do modelo.
+No chat, memory_suggestion prepara o conteúdo e seu alcance. A Nav mostra a proposta e entende a confirmação pelo diálogo. O banco salva no alcance confirmado e valida nav.train/admin para memória do escritório. Padrões/preferências podem ser percebidos somente no contexto recebido e sugeridos como memória. Não há monitor que percorra todas as conversas/colaboradores nem publicação autônoma. Treinamento aqui alimenta conhecimento consultado, não altera os pesos do modelo.
 
 ## Banco e serviço
 
@@ -55,3 +55,10 @@ VPS: somente API/worker Next atualizados. Saúde, funções e respostas 401 sem 
 Reabrir desktop carrega o novo IPC getMemory e as regras de transporte. Não foi encerrada a instância interativa existente. Não há cache offline durável, sincronização em tempo real ou análise automática de padrões entre usuários.
 
 Validação do ajuste de modal após 8e47d2b: build desktop e quatro cenários Electron aprovados, incluindo criação/edição, conteúdo extenso, usuário comum, tabela preservada, skeleton sem mudança de dimensões e tela 360×640. O limite permanece 32000 caracteres por memória, sem limite separado de palavras. Esse campo não limitará nem substituirá o armazenamento integral dos documentos do fluxo futuro. Nenhuma alteração adicional no banco ou backend foi necessária para o modal.
+
+
+## Treinamentos e Skills na mesma área
+
+As duas abas usam a tabela, pesquisa, filtros, botão Editar e modal de texto das Memórias. Treinamentos editam nome e entendimento. Skills editam nome e orientação e mostram o treinamento ao qual pertencem. O formulário atualiza apenas os campos editados. Fontes, vínculos e disponibilidade são preservados. Quando outra pessoa altera a versão aberta, o servidor retorna conflito e o texto fica no formulário.
+
+A permissão é aplicada também nas rotas administrativas de lista, detalhe e escrita. A aba Pessoais permanece por dono. Os catálogos usados pela Nav durante uma conversa continuam com as regras de leitura de conhecimento confirmado do runtime. Implementação local e validação com rollback registradas no espelho do schema Nav.

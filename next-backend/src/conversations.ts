@@ -1,3 +1,4 @@
+import type {KnowledgeEvent,KnowledgeProposal} from './agents/knowledge.js';
 import type pg from 'pg';
 import type { Actor, RunInput, RunResult, RunTask } from './contracts.js';
 import type { ConversationContext, StoredMessage, SourceReference } from './agents/nav-contract.js';
@@ -52,7 +53,7 @@ export class Conversations {
   }
   private async rpc<T>(name:string,args:unknown[]):Promise<T>{
     const calls:Record<string,string>={register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
-      finish_run:'$1,$2,$3,$4,$5',fail_run:'$1,$2,$3,$4',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
+      finish_run:'$1,$2,$3,$4,$5',finish_knowledge_run:'$1,$2,$3,$4,$5,$6',fail_run:'$1,$2,$3,$4',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
     if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
     try{return (await this.database.query(`SELECT nav.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;}
     catch(error){throw publicError(error);}
@@ -62,7 +63,7 @@ export class Conversations {
       [actor.authId,actor.id,input.conversationId,input.requestId,input.message,...(input.documentIds?.length?[input.documentIds]:[])]);
   }
   async prepare(task:RunTask){
-    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
+    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;pendingKnowledge?:KnowledgeProposal|null;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
       [task.authId,task.actorId,task.input.conversationId,task.input.requestId,task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:executionSettings.workers.runTimeoutMs]);
     if(data.actor.id!==task.actorId||data.actor.authId!==task.authId)throw new ServiceError('access_denied',403);
     return {...data,organization:parseOrganization(data.organization,data.actor.id)};
@@ -70,8 +71,10 @@ export class Conversations {
   async saveSummary(actor:Actor,id:string,text:string,through:number,previous:number){
     await this.rpc('save_run_summary',[actor.authId,actor.id,id,text,through,previous]);
   }
-  async finish(actor:Actor,input:RunInput,result:RunResult){
-    await this.rpc('finish_run',[actor.authId,actor.id,input.conversationId,input.requestId,result]);return result;
+  async finish(actor:Actor,input:RunInput,result:RunResult,knowledgeEvent?:KnowledgeEvent){
+    await this.rpc(knowledgeEvent?'finish_knowledge_run':'finish_run',
+      [actor.authId,actor.id,input.conversationId,input.requestId,result,...(knowledgeEvent?[knowledgeEvent]:[])]);
+    return result;
   }
   async fail(actor:Pick<Actor,'id'|'authId'>,input:RunInput){
     await this.rpc('fail_run',[actor.authId,actor.id,input.conversationId,input.requestId]);
@@ -84,6 +87,16 @@ export class Conversations {
   async inactivateMany(actor:Actor,ids:readonly string[]) {
     if(!ids.length||ids.length>1000||new Set(ids).size!==ids.length)throw new ServiceError('invalid_request',400);
     await this.database.query('SELECT nav.delete_conversations($1,$2,$3::uuid[])',[actor.authId,actor.id,ids]);
+  }
+
+  async sourceMessages(actor:Actor,conversationId:string,ids:readonly string[]) {
+    const unique=[...new Set(ids)];
+    const {rows}=await this.database.query<{id:string;text:string}>(`
+      SELECT m.id,m.content AS text FROM nav.messages m JOIN nav.conversations c ON c.id=m.conversation_id
+      WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active' AND m.status='active' AND m.id=ANY($3::uuid[])
+      ORDER BY m.turn_index,(m.role='assistant')`,[conversationId,actor.id,unique]);
+    if(rows.length!==unique.length)throw new ServiceError('invalid_model_reference',502);
+    return rows;
   }
 
   async search(actor:Actor,id:string,query:string) {

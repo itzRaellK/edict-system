@@ -7,12 +7,14 @@ try{
  client=await db.connect();await client.query('BEGIN');const database={query:(sql,args)=>client.query(sql,args)};
  const blockedStore={put:async()=>{throw new Error('unexpected_backblaze_write');},get:async()=>{throw new Error('unexpected_backblaze_read');}};
  const archive=new DocumentArchive(database,blockedStore,provider,temporary),trainings=new Trainings(database,provider),conversations=new Conversations(database),versionId=randomUUID(),documentId=randomUUID(),conversationId=randomUUID(),requestId=randomUUID();temporaryKey=actor.id+'/'+versionId+'.png';
- stage='upload_chat_image';await archive.upload(actor,{filename:'image.png',file:Readable.from([bytes])},documentId,versionId,{mode:'chat',conversationId});const input={conversationId,requestId,message:'',documentIds:[versionId],purpose:'training'};
+ stage='upload_chat_image';await archive.upload(actor,{filename:'image.png',file:Readable.from([bytes])},documentId,versionId,{mode:'chat',conversationId});const input={conversationId,requestId,message:'Prepare um treinamento com base neste documento.',documentIds:[versionId]};
  await conversations.register(actor,input);stage='ocr_and_training';const runtime=new AgentRuntime(navFlow(provider),{documents:archive,trainings,profile:id=>identity.profile(id),conversations},120000,provider);const response=await runtime.run({actorId:actor.id,authId:actor.authId,input,fingerprint:'user-image-training'});
- const detail=await trainings.get(actor,requestId),source=await archive.sources(actor,[versionId],AbortSignal.timeout(30000));if(detail.skills.some(skill=>skill.published))throw new Error('unexpected_publication');
+ const pending=(await client.query("SELECT response#>'{knowledgeEvent,proposal}' AS proposal FROM nav.messages WHERE conversation_id=$1 AND request_id=$2 AND role='assistant'",[conversationId,requestId])).rows[0]?.proposal;
+ if(pending?.operation!=='create_training')throw new Error('unexpected_proposal');
+ const detail=pending,source=await archive.sources(actor,[versionId],AbortSignal.timeout(30000));
  const originalGone=!(await temporary.keys(actor.id)).includes(temporaryKey);if(!originalGone)throw new Error('temporary_original_not_removed');
  await client.query(process.argv.includes('--keep-proposal')?'COMMIT':'ROLLBACK');
- const result={ok:true,persisted:process.argv.includes('--keep-proposal'),trainingId:requestId,conversationId,title:detail.title,understanding:detail.understanding,questions:detail.questions,skills:detail.skills.map(skill=>({name:skill.name,kind:skill.kind,content:skill.content})),coverage:source[0].coverage,originalDiscarded:originalGone,backblazeUsed:false,published:false};
- await writeFile(new URL('../.cache/image-training-result.json',import.meta.url),JSON.stringify({trainingId:requestId,conversationId,skillCount:detail.skills.length,published:false}));console.log(JSON.stringify(result));
+ const result={ok:true,persisted:process.argv.includes('--keep-proposal'),proposalId:requestId,conversationId,title:detail.name,understanding:detail.content,questions:detail.questions,coverage:source[0].coverage,originalDiscarded:originalGone,backblazeUsed:false,published:false};
+ await writeFile(new URL('../.cache/image-training-result.json',import.meta.url),JSON.stringify({proposalId:requestId,conversationId,published:false}));console.log(JSON.stringify(result));
 }catch(error){await client?.query('ROLLBACK').catch(()=>{});console.error(JSON.stringify({ok:false,stage,code:error.code??error.message}));process.exitCode=1;}
 finally{if(temporaryKey)await temporary.remove(temporaryKey).catch(()=>{});client?.release();await db.end();}

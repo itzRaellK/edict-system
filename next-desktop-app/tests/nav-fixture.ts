@@ -5,7 +5,7 @@ export const documentUploadCalls:string[]=[];
 export function failDocumentUploadOnce(){failUpload=true;}
 let uploadGate:Promise<void>|null=null;const uploadReleases=new Set<()=>void>();
 export function holdNextDocumentUploadFixture(){let release!:()=>void;uploadGate=new Promise<void>(resolve=>{release=()=>{uploadReleases.delete(release);resolve();};});uploadReleases.add(release);return release;}
-export const trainingFixtures=new Map<string,any>();
+export const trainingFixtures=new Map<string,any>(),skillFixtures=new Map<string,any>();
 export const documentFixtures=new Map<string,any>();
 export const folderFixtures=new Map<string,any>(),memoryFixtures=new Map<string,any>();
 export const memoryListCalls:{scope:string;after:string|null;search:string}[]=[];
@@ -36,20 +36,47 @@ export let navDelay=0;let failBatch=false;let failReply=false;
 const timers=new Set<ReturnType<typeof setTimeout>>();
 export function failNavReplyOnce(){failReply=true;}
 export function failNavBatchOnce(){failBatch=true;}
-export function resetNavFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;trainerFixture=true;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();navFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;navCalls.length=0;navStatusCalls.length=0;navHistoryCalls.length=0;navHistoryDelivered.length=0;navDelay=0;failBatch=false;failReply=false;}
+export function resetNavFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();skillFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;trainerFixture=true;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();navFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;navCalls.length=0;navStatusCalls.length=0;navHistoryCalls.length=0;navHistoryDelivered.length=0;navDelay=0;failBatch=false;failReply=false;}
 export function delayNavFixture(ms:number){navDelay=ms;}
 export async function serveNavFixture(request:IncomingMessage,response:ServerResponse) {
  if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
  const url=new URL(request.url!,'http://fixture');
  const parts=url.pathname.split('/');
  const body=async()=>{let raw='';for await(const chunk of request)raw+=chunk;return JSON.parse(raw||'{}');};
- if(parts[3]==='trainings'){
-  if(!parts[4]){response.end(JSON.stringify({items:[...trainingFixtures.values()].map(item=>({id:item.id,title:item.title,understanding:item.understanding,skillCount:item.skills.length,publishedCount:item.skills.filter((skill:any)=>skill.published).length,updatedAt:new Date().toISOString()})),nextOffset:null}));return;}
-  const item=trainingFixtures.get(parts[4]);if(!item){response.writeHead(404).end('{}');return;}
-  if(parts[5]==='publish'){if(!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}item.skills.forEach((skill:any)=>skill.published=true);}
+ if(parts[3]==='trainings'||parts[3]==='skills'){
+  if(!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
+  const trainings=parts[3]==='trainings',records=trainings?trainingFixtures:skillFixtures;
+  if(!parts[4]){
+   if(request.method==='POST'){
+    const input=await body(),updatedAt=new Date().toISOString();
+    const fields=trainings?{title:input.name,understanding:input.content,questions:[],skills:[],skillCount:0,publishedCount:1}:{name:input.name,content:input.content};
+    records.set(input.id,{id:input.id,...fields,published:true,updatedAt,revision:updatedAt});
+    response.writeHead(201).end(JSON.stringify({id:input.id,updatedAt}));return;
+   }
+   const search=(url.searchParams.get('search')??'').toLowerCase();
+   const offset=Number(url.searchParams.get('offset')??0),state=url.searchParams.get('state');
+   const items=[...records.values()].filter(row=>(trainings?row.title:row.name).toLowerCase().includes(search)
+    &&(!state||(state==='confirmed')===row.published));
+   response.end(JSON.stringify({items:items.slice(offset,offset+100),nextOffset:items.length>offset+100?offset+100:null}));return;
+  }
+  if(parts[5]==='delete'&&request.method==='POST'){
+   await deletionGate();
+   if(failBatch){failBatch=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}
+   records.delete(parts[4]);response.writeHead(204).end();return;
+  }
+  const item=records.get(parts[4]);
+  if(!item){response.writeHead(404).end('{}');return;}
+  const revision=item.revision??=new Date().toISOString();
+  if(request.method==='POST'){
+   const input=await body();
+   if(input.revision!==revision){response.writeHead(409).end(JSON.stringify({error:'knowledge_conflict'}));return;}
+   if(input.name!==undefined)item[trainings?'title':'name']=input.name;
+   if(input.content!==undefined)item[trainings?'understanding':'content']=input.content;
+   item.revision=item.updatedAt=new Date().toISOString();
+   response.end(JSON.stringify({updatedAt:item.updatedAt}));return;
+  }
   response.end(JSON.stringify(item));return;
  }
- if(parts[3]==='skills'&&request.method==='POST'){const input=await body();for(const training of trainingFixtures.values()){const skill=training.skills.find((item:any)=>item.id===parts[4]);if(skill){if(skill.content!==input.previousContent){response.writeHead(409).end(JSON.stringify({error:'skill_conflict'}));return;}skill.name=input.name;skill.content=input.content;response.writeHead(204).end();return;}}response.writeHead(404).end('{}');return;}
  if(url.pathname==='/v1/documents'&&request.method==='POST'){
   const gate=uploadGate;uploadGate=null;if(gate)await gate;
   const chunks:Buffer[]=[];for await(const chunk of request)chunks.push(Buffer.from(chunk));const raw=Buffer.concat(chunks),headerEnd=raw.indexOf('\r\n\r\n'),boundary=Buffer.from('\r\n--'+String(request.headers['content-type']).split('boundary=')[1]),end=raw.indexOf(boundary,headerEnd+4);
@@ -82,25 +109,26 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
  if(url.pathname==='/v1/nav/memories'){
   if(request.method==='GET'){
    const scope=url.searchParams.get('scope')??'personal',search=url.searchParams.get('search')??'',after=url.searchParams.get('after'),state=url.searchParams.get('state');
+   if(scope==='organization'&&!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
    memoryListCalls.push({scope,search,after});
    const available=[...memoryFixtures.values()].map(memoryValue).filter(item=>item.status==='active'&&canSee(item)&&item.scope===scope&&item.content.toLowerCase().includes(search.toLowerCase())&&(!state||(state==='confirmed')===item.confirmed)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)||b.id.localeCompare(a.id));
    const offset=after?available.findIndex(item=>item.id===after)+1:0,rows=available.slice(offset,offset+100);
    response.end(JSON.stringify({items:rows.map(item=>({...item,content:item.content.slice(0,240),truncated:item.content.length>240})),nextCursor:available.length>offset+100?rows.at(-1).id:null}));return;
   }
   const input=await body(),previous=memoryFixtures.get(input.id),scope=input.scope??'personal';
-  if(previous?.scope==='organization'&&previous.confirmed&&!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
+  if(scope==='organization'&&!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
   if(previous&&previous.content!==input.previousContent&&previous.content!==input.content){response.writeHead(409).end(JSON.stringify({error:'memory_conflict'}));return;}
   const item={...previous,...input,ownerId:previous?.ownerId??'test-profile',scope,status:'active',confirmed:scope==='personal'||trainerFixture,sourceConversationId:previous?.sourceConversationId??input.sourceConversationId??null,updatedAt:new Date().toISOString()};memoryFixtures.set(item.id,item);response.end(JSON.stringify(item));return;
  }
  if(parts[3]==='memories'&&request.method==='GET'){
   const gate=nextMemoryRead;nextMemoryRead=null;if(gate)await gate;
-  const item=memoryFixtures.get(parts[4]);if(!item||!canSee(item)||item.status!=='active'){response.writeHead(404).end(JSON.stringify({error:'memory_not_found'}));return;}
+  const item=memoryFixtures.get(parts[4]);if(!item||!canSee(item)||item.status!=='active'||item.scope==='organization'&&!trainerFixture){response.writeHead(404).end(JSON.stringify({error:'memory_not_found'}));return;}
   response.end(JSON.stringify(memoryValue(item)));return;
  }
  if(parts[3]==='memories'&&parts[5]==='state'){
   const input=await body(),item=memoryFixtures.get(parts[4]);if(!item||!canSee(item)){response.writeHead(404).end(JSON.stringify({error:'memory_not_found'}));return;}
   if(item.scope==='organization'&&!trainerFixture&&(input.action==='confirm'||item.confirmed)){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
-  if(input.action==='confirm')item.confirmed=true;else item.status='inactive';response.end(JSON.stringify(memoryValue(item)));return;
+  if(input.action==='confirm')item.confirmed=true;else {await deletionGate();item.status='inactive';}response.end(JSON.stringify(memoryValue(item)));return;
  }
  if(['/v1/nav/conversations/inactivate','/v1/nav/conversations/delete'].includes(url.pathname)&&request.method==='POST'){
   let raw='';for await(const chunk of request)raw+=chunk;const {conversationIds}=JSON.parse(raw);
@@ -123,10 +151,23 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
   chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'user',text:input.message,documents:input.documentIds?.map((id:string)=>{const {data,...item}=documentFixtures.get(id);return item;}),createdAt:new Date().toISOString(),reply:null});
   chat.activeRequestId=input.requestId;
   const complete=()=>{
-   const text='Resposta de integração da interface.';
+   let text='Resposta de integração da interface.';
    const reply={version:1,conversationId:chat.id,requestId:input.requestId,kind:failReply?'error':'reply',text,sources:[],handoff:null};
    if(suggestMemory){suggestMemory=false;const item={id:randomUUID(),content:'Prefiro respostas diretas.',sourceConversationId:chat.id,status:'active',confirmed:false,updatedAt:new Date().toISOString()};memoryFixtures.set(item.id,item);(reply as any).memorySuggestions=[{id:item.id,content:item.content}];}
-   if(input.purpose==='training'||/aprenda este procedimento/i.test(input.message)){const training={id:input.requestId,title:'Conferência documental',understanding:'Uma base comum e uma orientação específica para revisão.',questions:['Qual é a condição do item opcional?'],skills:[{id:randomUUID(),name:'Base comum',kind:'common',content:'Conferir identificação.',published:false},{id:randomUUID(),name:'Conferência específica',kind:'procedure',content:'Conferir comprovante, se houver.',published:false}]};trainingFixtures.set(training.id,training);(reply as any).training={id:training.id,title:training.title,skillCount:2};}
+   if(input.purpose==='training'||/aprenda este procedimento/i.test(input.message)){
+    chat.pendingTeaching={id:input.requestId,title:'Conferência documental',understanding:'Conferir identificação e comprovante.',questions:[],skills:[],skillCount:0,publishedCount:1,published:true};
+   }
+   if(chat.pendingTeaching&&/só é necessário quando houver/i.test(input.message)){
+    chat.pendingTeaching.understanding='Conferir identificação. Conferir comprovante, se houver.';
+   }
+   if(chat.pendingTeaching){
+    const training=chat.pendingTeaching;
+    if(input.message==='Pode sim.'){
+     training.updatedAt=new Date().toISOString();trainingFixtures.set(training.id,training);chat.pendingTeaching=null;
+     text='Salvei o treinamento para o escritório.';
+    }else text=['Preparei o treinamento. Ficou assim.',training.title,training.understanding,'Posso salvar para o escritório?'].join('\n\n');
+    reply.text=text;
+   }
    if(/guarde este documento no meu acervo/i.test(input.message)){const docs=input.documentIds.map((id:string)=>{const item=documentFixtures.get(id);item.retention='archive';item.state='ready';item.coverage='full';const {data,...metadata}=item;return metadata;});(reply as any).documents=docs;chat.messages.at(-1).documents=docs;}
    failReply=false;
    chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'assistant',text,createdAt:new Date().toISOString(),reply});

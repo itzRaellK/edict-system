@@ -10,14 +10,16 @@ import { RunInputSchema,type Actor } from './contracts.js';
 import { ServiceError,publicError } from './errors.js';
 import type { Runs } from './jobs.js';
 import type { Documents } from './documents.js';
-import type {Workspace} from './workspace.js';
+import {canTrainNav,type Workspace} from './workspace.js';
 import type {Conversations} from './conversations.js';
+import type {Trainings} from './trainings.js';
 import { executionSettings } from './settings.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
   archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'>>;
   workspace?:Workspace;
+  trainings?:Pick<Trainings,'list'|'get'|'listSkills'|'getSkill'|'edit'|'create'|'remove'>;
   authenticate(header:unknown):Promise<Actor>;
   runs:Runs;
   conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'|'inactivateMany'>;
@@ -137,10 +139,47 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   app.post('/v1/nav/folders',async request=>{const input=parse(folderInput,request.body);return workspace().saveFolder(request.actor!,input.id,input.name);});
   for(const path of ['/v1/nav/folders/:id/delete','/v1/nav/folders/:id/inactivate'])app.post(path,async(request,reply)=>{await workspace().deleteFolder(request.actor!,recordId(request.params));await services.archive?.prune?.(request.actor!);return reply.code(204).send();});
   app.post('/v1/nav/conversations/:id/workspace',async request=>workspace().saveConversation(request.actor!,recordId(request.params),parse(workspaceInput,request.body)));
-  app.get('/v1/nav/memories',async request=>{const input=parse(pageQuery.extend({search:z.string().max(200).optional(),scope:z.enum(['personal','organization']).optional(),state:z.enum(['confirmed','pending']).optional()}),request.query);return workspace().memories(request.actor!,input.after,input.search,false,input.scope,input.state);});
-  app.get('/v1/nav/memories/:id',async request=>workspace().getMemory(request.actor!,recordId(request.params)));
+  const requireTrainer=(actor:Actor)=>{if(!canTrainNav(actor))throw new ServiceError('access_denied',403);return actor;};
+  app.get('/v1/nav/memories',async request=>{
+    const input=parse(pageQuery.extend({search:z.string().max(200).optional(),scope:z.enum(['personal','organization']).optional(),state:z.enum(['confirmed','pending']).optional()}),request.query);
+    if(input.scope==='organization')requireTrainer(request.actor!);
+    return workspace().memories(request.actor!,input.after,input.search,false,input.scope,input.state);
+  });
+  app.get('/v1/nav/memories/:id',async request=>workspace().getMemory(request.actor!,recordId(request.params),false,!canTrainNav(request.actor!)));
   app.post('/v1/nav/memories',async request=>workspace().saveMemory(request.actor!,parse(memoryInput,request.body),true));
   app.post('/v1/nav/memories/:id/state',async request=>{const input=parse(z.object({action:z.enum(['confirm','forget'])}).strict(),request.body);return workspace().setMemory(request.actor!,recordId(request.params),input.action);});
+  const trainings=()=>{if(!services.trainings)throw new ServiceError('unavailable');return services.trainings;};
+  const catalogQuery=z.object({offset:z.coerce.number().int().nonnegative().max(2147483647).optional(),
+    search:z.string().max(200).optional(),state:z.enum(['confirmed','pending']).optional()}).strict();
+  const editKnowledge=z.object({name:z.string().trim().min(1).max(120).optional(),content:z.string().trim().min(1).optional(),
+    revision:z.iso.datetime({offset:true})}).strict().refine(value=>value.name!==undefined||value.content!==undefined);
+  for(const kind of ['training','skill'] as const){
+    const path='/v1/nav/'+(kind==='training'?'trainings':'skills');
+    app.get(path,async(request,reply)=>{
+      const actor=requireTrainer(request.actor!),{offset,search,state}=parse(catalogQuery,request.query);
+      reply.header('Cache-Control','private, no-store');
+      return kind==='training'?trainings().list(actor,offset,search,state):trainings().listSkills(actor,offset,search,state);
+    });
+    app.post(path,async(request,reply)=>{
+      const actor=requireTrainer(request.actor!);
+      const input=parse(z.object({id:z.uuid(),name:z.string().trim().min(1).max(120),content:z.string().trim().min(1)}).strict(),request.body);
+      return reply.code(201).send(await trainings().create(actor,kind,input));
+    });
+    app.post(path+'/:id/delete',async(request,reply)=>{
+      const actor=requireTrainer(request.actor!);
+      await trainings().remove(actor,kind,recordId(request.params));
+      return reply.code(204).send();
+    });
+    app.get(path+'/:id',async(request,reply)=>{
+      const actor=requireTrainer(request.actor!),id=recordId(request.params);
+      reply.header('Cache-Control','private, no-store');
+      return kind==='training'?trainings().get(actor,id,true):trainings().getSkill(actor,id);
+    });
+    app.post(path+'/:id',async request=>{
+      const actor=requireTrainer(request.actor!),id=recordId(request.params),changes=parse(editKnowledge,request.body);
+      return trainings().edit(actor,kind,id,changes);
+    });
+  }
   app.setNotFoundHandler((_request,reply)=>reply.code(404).send({error:'not_found'}));
   return app;
 }

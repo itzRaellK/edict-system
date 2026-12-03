@@ -172,3 +172,36 @@ BEGIN
  UPDATE documents.documents SET retention='archive',conversation_id=NULL WHERE id=parent.id;
 END;
 $$;
+
+
+-- Claim only archives used by knowledge before, with no live knowledge or message references.
+CREATE FUNCTION documents.claim_knowledge_cleanup(p_limit integer)
+RETURNS TABLE(id uuid,original_key text,extracted_key text)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE item documents.versions; reference jsonb;
+BEGIN
+ FOR item IN
+  SELECT v.* FROM documents.versions v JOIN documents.documents d ON d.id=v.document_id
+  WHERE d.area='ai' AND d.retention='archive' AND v.storage_purged_at IS NULL AND v.processing_state='ready'
+    AND (EXISTS(SELECT 1 FROM nav.trainings t WHERE t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
+      OR EXISTS(SELECT 1 FROM nav.skills s WHERE s.source_content @> jsonb_build_array(jsonb_build_object('id',v.id))))
+    AND NOT EXISTS(SELECT 1 FROM nav.trainings t WHERE t.status='active' AND t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
+    AND NOT EXISTS(SELECT 1 FROM nav.skills s WHERE s.status='active' AND s.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
+    AND NOT EXISTS(SELECT 1 FROM documents.message_documents md WHERE md.version_id=v.id AND md.status='active')
+  ORDER BY v.updated_at,v.id LIMIT least(greatest(coalesce(p_limit,1),1),25) FOR UPDATE OF v SKIP LOCKED
+ LOOP
+  reference:=jsonb_build_array(jsonb_build_object('id',item.id));
+  IF EXISTS(SELECT 1 FROM nav.trainings t WHERE t.status='active' AND t.source_content @> reference)
+    OR EXISTS(SELECT 1 FROM nav.skills s WHERE s.status='active' AND s.source_content @> reference)
+    OR EXISTS(SELECT 1 FROM documents.message_documents md WHERE md.version_id=item.id AND md.status='active') THEN CONTINUE; END IF;
+  IF item.status='active' THEN UPDATE documents.versions v SET status='inactive' WHERE v.id=item.id; END IF;
+  RETURN QUERY SELECT item.id,item.original_key,item.extracted_key;
+ END LOOP;
+END;
+$$;
+
+CREATE FUNCTION documents.finish_knowledge_cleanup(p_version uuid)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ UPDATE documents.versions SET storage_purged_at=clock_timestamp()
+ WHERE id=p_version AND status='inactive' AND storage_purged_at IS NULL;
+$$;

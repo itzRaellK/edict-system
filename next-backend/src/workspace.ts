@@ -51,16 +51,17 @@ export class Workspace {
     ORDER BY updated_at DESC,id DESC LIMIT 101`,[actor.id,c?.updatedAt??null,c?.id??null,escaped?'%'+escaped+'%':'',confirmedOnly,canTrainNav(actor),scope??(confirmedOnly?null:'personal'),state??null,search.trim().slice(0,200)]);
   const page=this.page(rows);return {...page,items:page.items.map(memory)};
  }
- async getMemory(actor:Actor,id:string,confirmedOnly=false){
+ async getMemory(actor:Actor,id:string,confirmedOnly=false,personalOnly=false){
   const {rows}=await this.database.query(`SELECT * FROM nav.memories_overview WHERE id=$1
     AND ((scope='personal' AND owner_id=$2) OR (scope='organization' AND (confirmed_at IS NOT NULL OR owner_id=$2 OR $3::boolean)))
-    AND (NOT $4::boolean OR confirmed_at IS NOT NULL)`,[id,actor.id,canTrainNav(actor),confirmedOnly]);
+    AND (NOT $4::boolean OR confirmed_at IS NOT NULL) AND (NOT $5::boolean OR scope='personal')`,[id,actor.id,canTrainNav(actor),confirmedOnly,personalOnly]);
   if(!rows[0])throw new ServiceError('memory_not_found',404);return memory(rows[0]);
  }
  async saveMemory(actor:Actor,input:{id:string;content:string;scope?:MemoryScope;sourceConversationId?:string|null;previousContent?:string},confirmed:boolean){
-  const scope=input.scope??'personal',publish=confirmed&&(scope==='personal'||canTrainNav(actor));
+  const scope=input.scope??'personal';
+  if(scope==='organization'&&!canTrainNav(actor))throw new ServiceError('access_denied',403);
   const {rows}=await this.database.query('SELECT nav.save_memory($1,$2,$3,$4,$5,$6,$7,$8) AS data',
-    [actor.authId,actor.id,input.id,input.content,scope,input.sourceConversationId??null,input.previousContent??null,publish]);
+    [actor.authId,actor.id,input.id,input.content,scope,input.sourceConversationId??null,input.previousContent??null,confirmed]);
   return memory(rows[0].data);
  }
  async setMemory(actor:Actor,id:string,action:'confirm'|'forget'){

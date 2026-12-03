@@ -1,5 +1,5 @@
 import {viewRead} from './view-fixture';
-import {resetNavFixture,serveNavFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,navCalls,navStatusCalls,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,folderFixtures,memoryFixtures} from './nav-fixture';
+import {resetNavFixture,serveNavFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,navCalls,navStatusCalls,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,folderFixtures,memoryFixtures,trainingFixtures} from './nav-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -1384,7 +1384,7 @@ test('Nav recebe respostas na conversa correta e recupera o histórico pelo back
  expect(navCalls[0].authorized).toBe(true);
  expect(Object.keys(navCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
  const exposed=await page.evaluate(()=>({account:window.next!.auth.getAccount(),navKeys:Object.keys(window.next!.nav),storage:JSON.stringify(localStorage)}));
- expect(exposed.navKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory'].sort());
+ expect(exposed.navKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill','uploadDocument','downloadDocument'].sort());
  expect(exposed.storage).not.toContain('access_token');
  await page.evaluate(()=>window.next!.auth.signOut());
  await enterNav();
@@ -1533,7 +1533,12 @@ test('persiste pasta, vínculo, rascunho e memória confirmada entre sessões',a
  await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Prefiro listas objetivas.');await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toBeVisible();await page.screenshot({path:join(appDirectory,'.cache/screenshots/nav-memories-after-modal-light.png')});
  await memories.getByRole('button',{name:'Esquecer memória: Prefiro listas objetivas.',exact:true}).click();
- await page.getByRole('dialog',{name:'Esquecer memória?',exact:true}).getByRole('button',{name:'Esquecer',exact:true}).click();
+ const releaseMemory=holdNextDeletionFixture();
+ try{
+  await page.getByRole('dialog',{name:'Esquecer memória?',exact:true}).getByRole('button',{name:'Esquecer',exact:true}).click();
+  await expect(memories.getByRole('status')).toContainText('Excluindo…');
+ }finally{releaseMemory();}
+
  await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toHaveCount(0);
 });
 
@@ -1688,8 +1693,8 @@ test('memórias navegam por página com 100 registros, pesquisa e editor extenso
  await region.getByRole('link',{name:'Escritório',exact:true}).click();await expect(table.locator('tbody .data-row')).toHaveCount(1);
  await table.locator('.memory-preview').click();
  const field=page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true});await expect(field).toHaveValue(long);
- await expect(page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Publicar',exact:true})).toBeEnabled();
- await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Publicar',exact:true}).click();await expect.poll(()=>memoryFixtures.get(longId).confirmed).toBe(true);
+ await expect(page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true})).toBeEnabled();
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();await expect.poll(()=>memoryFixtures.get(longId).confirmed).toBe(true);
  await expect(page.getByRole('dialog',{name:'Memória',exact:true})).toHaveCount(0);
  await expect(table.locator('.status-chip')).toHaveText('Publicada');
  await table.evaluate(async el=>{await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{})));});
@@ -1697,18 +1702,23 @@ test('memórias navegam por página com 100 registros, pesquisa e editor extenso
  expect(await region.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
 });
 
-test('usuário comum mantém memórias pessoais e apenas sugere conteúdo para o escritório',async()=>{
+test('usuário comum só abre a aba Pessoais e não acessa as três abas restritas',async()=>{
  test.setTimeout(45000);profileMode='readonly';setTrainerFixture(false);
  const id=crypto.randomUUID();memoryFixtures.set(id,{id,scope:'organization',ownerId:'other-user',content:'Regra publicada do escritório.',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
  await enterNav();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
  const region=page.getByRole('region',{name:'Memórias',exact:true});
  await region.getByRole('button',{name:'Adicionar memória',exact:true}).click();await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Minha preferência pessoal.');
  await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Minha preferência pessoal.'&&item.confirmed)).toBe(true);
- await region.getByRole('link',{name:'Escritório',exact:true}).click();await expect(region.getByText('Regra publicada do escritório.',{exact:true})).toBeVisible();
- await expect(region.getByRole('button',{name:'Editar memória: Regra publicada do escritório.',exact:true})).toHaveCount(0);
- await region.getByRole('button',{name:'Sugerir memória',exact:true}).click();await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Nav lembre?',{exact:true}).fill('Sugestão compartilhada.');
- await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Enviar sugestão',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Sugestão compartilhada.'&&!item.confirmed&&item.scope==='organization')).toBe(true);
- await expect(region.getByRole('button',{name:'Publicar memória',exact:true})).toHaveCount(0);
+ for(const name of ['Escritório','Treinamentos','Skills'])await expect(region.getByRole('link',{name,exact:true})).toHaveCount(0);
+ await page.evaluate(()=>{location.hash='#/inicio/memorias/skills';});
+ await expect(region.getByRole('link',{name:'Pessoais',exact:true})).toHaveAttribute('aria-current','page');
+ await expect(region.getByRole('table',{name:'Skills',exact:true})).toHaveCount(0);
+ const denied=await page.evaluate(async()=>{
+  const nav=window.next!.nav!;
+  return Promise.all([nav.memories({scope:'organization'}),nav.trainings(),nav.skills(),
+   nav.saveMemory({id:crypto.randomUUID(),scope:'organization',content:'Memória sem permissão.'})]);
+ });
+ expect(denied).toEqual(Array(4).fill({ok:false,code:'access_denied'}));
 });
 
 test('exclusão sinaliza progresso no chat e na pasta, toca feedback e restaura em falha',async()=>{
@@ -1788,7 +1798,8 @@ test('arquiva por pedido no chat e atualiza o mesmo anexo para download',async()
  expect(downloaded).toEqual({ok:true,name:'acervo.txt',bytes:Array.from(payload)});
 });
 
-test('imagem ensina pela conversa sem formulário de edição',async()=>{
+test('treinamentos e skills são independentes e a exclusão deixa as abas disponíveis',async()=>{
+ test.setTimeout(60_000);
  await enterNav();
  await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
  await page.getByLabel('Mensagem para o Nav').fill('Aprenda este procedimento com esta imagem.');
@@ -1798,6 +1809,58 @@ test('imagem ensina pela conversa sem formulário de edição',async()=>{
  await expect(page.getByRole('combobox',{name:'Finalidade do envio'})).toHaveCount(0);
  await page.getByLabel('Mensagem para o Nav').fill('O comprovante só é necessário quando houver.');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.nav-message-assistant:not(.nav-message-pending)')).toHaveCount(2);
  expect(navCalls.at(-1)!.body.purpose).toBeUndefined();await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.locator('.nav-message-assistant').last()).toContainText('Posso salvar para o escritório?');
+ expect(trainingFixtures.size).toBe(0);
+ await page.getByLabel('Mensagem para o Nav').fill('Pode sim.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.getByText('Salvei o treinamento para o escritório.',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Mostrar conversas'}).click();
+ await page.getByRole('button',{name:'Memórias da Nav',exact:true}).click();
+ await page.getByRole('link',{name:'Escritório',exact:true}).click();
+ await expect(page.getByText('Nenhuma memória salva.',{exact:true})).toBeVisible();
+ await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
+ const trainings=page.getByRole('table',{name:'Treinamentos',exact:true});
+ await expect(trainings.getByRole('row',{name:/Conferência documental.*Em uso/})).toBeVisible();
+ await trainings.getByRole('button',{name:'Editar treinamento: Conferência documental',exact:true}).click();
+ const detail=page.getByRole('dialog',{name:'Treinamento',exact:true});
+ await expect(detail.getByRole('textbox',{name:'Nome',exact:true})).toHaveValue('Conferência documental');
+ await detail.getByRole('textbox',{name:'Nome',exact:true}).fill('Conferência revisada');
+ await detail.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(detail).toHaveCount(0);
+ await expect(trainings.getByRole('row',{name:/Conferência revisada.*Em uso/})).toBeVisible();
+ await page.getByRole('link',{name:'Skills',exact:true}).click();
+ const skills=page.getByRole('table',{name:'Skills',exact:true});
+ await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
+ const skill=page.getByRole('dialog',{name:'Skill',exact:true});
+ await page.getByRole('button',{name:'Adicionar skill',exact:true}).click();
+ await skill.getByRole('textbox',{name:'Nome',exact:true}).fill('Conferência específica');
+ await skill.getByRole('textbox',{name:'Orientação',exact:true}).fill('Conferir comprovante legível, se houver.');
+ await skill.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(skill).toHaveCount(0);
+ await skills.getByRole('button',{name:'Editar skill: Conferência específica',exact:true}).click();
+ await expect(skill.getByRole('textbox',{name:'Orientação',exact:true})).toHaveValue('Conferir comprovante legível, se houver.');
+ await skill.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(skill).toHaveCount(0);
+ await skills.getByRole('button',{name:'Excluir skill: Conferência específica',exact:true}).click();
+ const confirm=page.getByRole('dialog',{name:'Excluir skill?',exact:true}),release=holdNextDeletionFixture();
+ failNavBatchOnce();
+ try{
+  await confirm.getByRole('button',{name:'Excluir',exact:true}).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(skills.getByRole('status')).toContainText('Excluindo…');
+  await expect(skills.getByRole('button',{name:'Editar skill: Conferência específica',exact:true})).toBeDisabled();
+  await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
+  await expect(trainings.getByText('Conferência revisada',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Skills',exact:true}).click();
+  await expect(skills.getByRole('status')).toContainText('Excluindo…');
+ }finally{release();}
+ await expect(skills.getByRole('alert')).toHaveText('Não foi possível excluir.');
+ await skills.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+ await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
+ const search=page.getByRole('searchbox',{name:'Pesquisar skills',exact:true});
+ await search.fill('sem correspondência');
+ await expect(search).toHaveValue('sem correspondência');
+ await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
 });
 
 test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o anexo',async()=>{

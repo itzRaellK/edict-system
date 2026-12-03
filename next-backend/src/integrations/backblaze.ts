@@ -54,6 +54,30 @@ export class Backblaze implements ObjectStore {
   if(!object.created)return;this.key(object.key);const auth=await this.authorized(signal);
   await this.json(auth.apiUrl+'/b2api/v4/b2_delete_file_version',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({fileId:object.id,fileName:object.key}),signal});
  }
+ async removeKnowledgeObject(key:string,signal:AbortSignal){
+  this.key(key);
+  if(!key.startsWith('ai/materials/'))throw new ServiceError('invalid_request',400);
+  const auth=await this.authorized(signal);
+  for(;;){
+   signal.throwIfAborted();
+   const listed=await this.json(auth.apiUrl+'/b2api/v4/b2_list_file_versions',{method:'POST',
+    headers:{Authorization:auth.token,'Content-Type':'application/json'},
+    body:JSON.stringify({bucketId:auth.bucketId,prefix:key,maxFileCount:100}),signal});
+   if(!Array.isArray(listed.files))throw new ServiceError('storage_unavailable');
+   const versions=listed.files.filter((item:any)=>item.fileName===key);
+   if(!versions.length)return;
+   for(const version of versions){
+    if(typeof version.fileId!=='string')throw new ServiceError('storage_unavailable');
+    const response=await this.request(auth.apiUrl+'/b2api/v4/b2_delete_file_version',{method:'POST',redirect:'error',
+      headers:{Authorization:auth.token,'Content-Type':'application/json'},
+      body:JSON.stringify({fileId:version.fileId,fileName:key}),signal});
+    if(response.ok)continue;
+    if(response.status===400&&(await response.json() as {code?:string}).code==='file_not_present')continue;
+    if(response.status===401)this.authorization=null;
+    throw new ServiceError('storage_unavailable');
+   }
+  }
+ }
  async get(key:string,signal?:AbortSignal){return this.retry(()=>this.getOnce(key,signal),signal);}
  private async getOnce(key:string,signal?:AbortSignal){
   this.key(key);const auth=await this.authorized(signal),name=executionSettings.integrations.backblaze.bucketName;

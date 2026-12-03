@@ -87,7 +87,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('auth:sign-out', (event) => { assertTrusted(event); return auth.signOut(); });
   ipcMain.handle('nav:upload-document',(event,input:unknown)=>{assertTrusted(event);return auth.document('upload',input);});
   ipcMain.handle('nav:download-document',(event,input:unknown)=>{assertTrusted(event);return auth.document('download',input);});
-  for(const operation of ['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory'] as const) {
+  for(const operation of ['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill'] as const) {
     ipcMain.handle('nav:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.nav(operation,input);});
   }
   for(const operation of ['list','options','permissions','save','setStatus','remove'] as const) {

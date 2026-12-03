@@ -16,10 +16,11 @@ export const NavDecisionSchema = z.object({
   sourceIds: z.array(z.string()).max(20),
   handoff: HandoffDraftSchema.nullable(),
 }).strict();
-export type NavDecision = z.infer<typeof NavDecisionSchema>;
+export type NavDecision = Omit<z.infer<typeof NavDecisionSchema>,'delegations'> & {delegations:{specialistId:string;request:unknown}[]};
 export interface SourceReference { id: string; label: string }
 export interface NavReply {
   documents?:Attachment[];
+  knowledgePreview?:string;
   training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:'personal'|'organization'}[];
   version: 1; conversationId: string; requestId: string;
@@ -43,7 +44,7 @@ export interface SpecialistResult extends ContextEvidence {
 }
 export interface Specialist {
   kind?:'agent'|'tool';
-  requestSchema?:z.ZodType<string>;
+  requestSchema?:z.ZodType;
   id:string; description:string;
   run(request:string):Promise<SpecialistResult>;
 }

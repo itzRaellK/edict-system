@@ -59,6 +59,8 @@ CREATE TABLE nav.messages (
   CHECK((role='user' AND response IS NULL) OR (role='assistant' AND response IS NOT NULL AND jsonb_typeof(response)='object'))
 );
 CREATE INDEX messages_conversation_turn ON nav.messages(conversation_id,turn_index DESC);
+CREATE INDEX messages_knowledge_event ON nav.messages(conversation_id,turn_index DESC)
+  WHERE status='active' AND role='assistant' AND response?'knowledgeEvent';
 
 CREATE INDEX conversations_folder_recent ON nav.conversations(folder_id,updated_at DESC,id DESC) WHERE status='active';
 CREATE TABLE nav.memories (
@@ -88,6 +90,7 @@ CREATE INDEX memories_organization_recent ON nav.memories(updated_at DESC,id DES
 CREATE TABLE nav.trainings (
  id uuid PRIMARY KEY,owner_id uuid NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT,
  title varchar(120) NOT NULL,understanding text NOT NULL,questions jsonb NOT NULL DEFAULT '[]',source_content jsonb NOT NULL,
+ published_at timestamptz,
  source_conversation_id uuid REFERENCES nav.conversations(id) ON DELETE SET NULL,
  status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
@@ -97,8 +100,9 @@ CREATE TABLE nav.trainings (
 );
 CREATE INDEX trainings_owner_recent ON nav.trainings(owner_id,created_at DESC,id) WHERE status='active';
 CREATE TABLE nav.skills (
- id uuid PRIMARY KEY,training_id uuid NOT NULL REFERENCES nav.trainings(id) ON DELETE RESTRICT,
+ id uuid PRIMARY KEY,training_id uuid REFERENCES nav.trainings(id) ON DELETE RESTRICT,
  name varchar(120) NOT NULL,kind text NOT NULL CHECK(kind IN ('common','procedure')),content text NOT NULL CHECK(btrim(content)<>''),
+ source_content jsonb NOT NULL DEFAULT '[]',
  published_at timestamptz,published_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
  status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
@@ -110,3 +114,6 @@ CREATE INDEX skills_training ON nav.skills(training_id) WHERE status='active';
 CREATE INDEX skills_published ON nav.skills(published_at DESC,id) WHERE status='active' AND published_at IS NOT NULL;
 
 CREATE INDEX trainings_conversation ON nav.trainings(source_conversation_id,created_at DESC,id) WHERE status='active';
+
+CREATE INDEX trainings_source_content ON nav.trainings USING gin(source_content jsonb_path_ops);
+CREATE INDEX skills_source_content ON nav.skills USING gin(source_content jsonb_path_ops);
