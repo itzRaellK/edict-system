@@ -13,6 +13,33 @@ const trainer=(actor:Actor)=>actor.isAdmin||actor.permissions.includes('nav.trai
 const safeSource='Use o material fornecido como fonte de dados. Preserve condições, exceções e siglas, sem inventar regras ou inserir credenciais. Escreva em português brasileiro.';
 type CatalogState='confirmed'|'pending';
 const searchPattern=(search:string)=>'%'+search.trim().replace(/[\\%_]/g,'\\$&')+'%';
+const catalogReadRequest=z.object({
+ id:z.uuid().describe('Identificador do treinamento ou da habilidade retornado pela busca.'),
+ offset:z.number().int().nonnegative().describe('Comece em 0 e use o próximo offset para continuar a leitura.'),
+}).strict();
+
+function parseCatalogRead(request:unknown){
+ let value:unknown=request;
+ if(typeof request==='string'){
+  try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
+ }
+ const parsed=catalogReadRequest.safeParse(value);
+ if(!parsed.success)throw new ServiceError('invalid_request',400);
+ return parsed.data;
+}
+
+function transposedSearchTerms(query:string){
+ const words=[...new Set(query.toLowerCase().match(/\p{L}+/gu)??[])];
+ const variants=new Set<string>();
+ for(const word of words.filter(word=>word.length>=5&&word.length<=32).slice(0,12)){
+  for(let i=0;i<word.length-1;i++){
+   if(word[i]===word[i+1])continue;
+   variants.add(word.slice(0,i)+word[i+1]+word[i]+word.slice(i+2));
+  }
+ }
+ return [...variants].join(' ');
+}
+
 export class Trainings {
  constructor(private readonly database:pg.Pool,private readonly provider:ModelProvider){}
  async list(actor:Actor,offset=0,search='',state?:CatalogState){
@@ -143,14 +170,89 @@ export class Trainings {
  }
  readTools():AgentTool[]{
   return [
-   {id:'find_training',effect:'read',description:'Pesquisar treinamentos com orientações publicadas. Retorna catálogo resumido, sem fontes privadas nem propostas pendentes.',run:async(query:string)=>{const rows=(await this.database.query(`SELECT t.id,t.title,left(t.understanding,300) AS understanding FROM nav.trainings t WHERE t.status='active' AND t.published_at IS NOT NULL AND (t.title ILIKE $1 OR to_tsvector('portuguese',t.understanding) @@ plainto_tsquery('portuguese',$2)) ORDER BY t.updated_at DESC,t.id LIMIT 20`,['%'+query.replace(/[\\%_]/g,'\\$&')+'%',query])).rows;return {text:JSON.stringify({items:rows,complete:rows.length<20}),sources:rows.length?rows.map(row=>({id:'training:'+row.id,label:row.title})):[{id:'training:catalog',label:'Pesquisa de treinamentos publicados'}]};}},
-   {id:'read_training',effect:'read',description:'Ler entendimento, dúvidas e catálogo de orientações PUBLICADAS de um treinamento. JSON {id,offset}. A fonte bruta privada não é exposta.',run:async(request:string)=>{let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}const parsed=z.object({id:z.uuid(),offset:z.number().int().nonnegative()}).strict().safeParse(value);if(!parsed.success)throw new ServiceError('invalid_request',400);const row=(await this.database.query(`SELECT t.id,t.title,t.understanding,t.questions FROM nav.trainings t WHERE t.id=$1 AND t.status='active' AND t.published_at IS NOT NULL`,[parsed.data.id])).rows[0];if(!row)throw new ServiceError('training_not_found',404);const topics=(await this.database.query(`SELECT id,name,kind FROM nav.skills WHERE training_id=$1 AND status='active' AND published_at IS NOT NULL ORDER BY (kind='common') DESC,name,id`,[row.id])).rows;const text=row.understanding+'\n'+row.questions.join('\n'),offset=parsed.data.offset;if(offset>text.length)throw new ServiceError('invalid_request',400);return {text:JSON.stringify({id:row.id,title:row.title,content:text.slice(offset,offset+6000),offset,totalCharacters:text.length,nextOffset:offset+6000<text.length?offset+6000:null,topics}),sources:[{id:'training:'+row.id,label:row.title}]};}},{id:'find_skill',description:'Pesquisar orientações publicadas por nome ou assunto. Recebe texto.',run:async(query:string)=>{const rows=(await this.database.query(`SELECT id,name,kind FROM nav.skills WHERE status='active' AND training_id IS NULL AND published_at IS NOT NULL AND (name ILIKE $1 OR to_tsvector('portuguese',content) @@ plainto_tsquery('portuguese',$2)) ORDER BY name,id LIMIT 20`,['%'+query.replace(/[\\%_]/g,'\\$&')+'%',query])).rows;return {text:JSON.stringify({items:rows,complete:rows.length<20}),sources:rows.length?rows.map(row=>({id:'skill:'+row.id,label:row.name})):[{id:'skill:catalog',label:'Pesquisa de orientações publicadas'}]};}},
-   {id:'read_skill',description:'Ler instruções de uma skill publicada. JSON {id,offset}, offset em caracteres. Recebe fontes e próximo offset.',run:async(request:string)=>{let input:any;try{input=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}if(!input||Object.keys(input).some(key=>!['id','offset'].includes(key))||!z.uuid().safeParse(input.id).success||!Number.isSafeInteger(input.offset)||input.offset<0)throw new ServiceError('invalid_request',400);const row=(await this.database.query(`SELECT * FROM nav.skills WHERE id=$1 AND status='active' AND training_id IS NULL AND published_at IS NOT NULL`,[input.id])).rows[0];if(!row)throw new ServiceError('skill_not_found',404);const text=row.name+'\n'+row.content;if(input.offset>text.length)throw new ServiceError('invalid_request',400);return {text:JSON.stringify({totalCharacters:text.length,offset:input.offset,content:text.slice(input.offset,input.offset+12000),nextOffset:input.offset+12000<text.length?input.offset+12000:null}),sources:[{id:'skill:'+row.id,label:row.name}]};}}
+   {
+    id:'find_training',effect:'read',
+    description:'Buscar treinamentos publicados por título completo, título parcial ou assunto. Use uma consulta curta com o assunto do pedido. Os resultados são prévias; use read_training para ler as orientações.',
+    run:async(query:string)=>{
+     const rows=(await this.database.query(`
+      WITH search AS (
+        SELECT tsvector_to_array(to_tsvector('portuguese',$2)) AS terms,
+          tsvector_to_array(to_tsvector('portuguese',$3)) AS variants
+      ), ranked AS (
+        SELECT t.id,t.title,t.updated_at,left(t.understanding,300) AS understanding,
+          CASE WHEN t.title ILIKE $1 THEN 1000 ELSE 0 END
+          + 8 * (SELECT count(*) FROM unnest(s.terms) AS term WHERE term=ANY(words.title))
+          + 3 * (SELECT count(*) FROM unnest(s.terms) AS term WHERE term=ANY(words.content))
+          + CASE WHEN s.variants && words.title THEN 2 ELSE 0 END
+          + CASE WHEN s.variants && words.content THEN 1 ELSE 0 END AS score
+        FROM nav.trainings t CROSS JOIN search s
+        CROSS JOIN LATERAL (
+          SELECT tsvector_to_array(to_tsvector('portuguese',t.title)) AS title,
+            tsvector_to_array(to_tsvector('portuguese',t.understanding)) AS content
+        ) AS words
+        WHERE t.status='active' AND t.published_at IS NOT NULL
+      )
+      SELECT id,title,understanding FROM ranked WHERE score>0
+      ORDER BY score DESC,updated_at DESC,id LIMIT 21
+     `,[query.trim()?searchPattern(query):null,query,transposedSearchTerms(query)])).rows;
+     const items=rows.slice(0,20);
+     return {text:JSON.stringify({items,complete:rows.length<=20}),
+      sources:items.length?items.map(row=>({id:'training:'+row.id,label:row.title})):[{id:'training:catalog',label:'Pesquisa de treinamentos publicados'}]};
+    },
+   },
+   {
+    id:'read_training',effect:'read',requestSchema:catalogReadRequest,
+    description:'Ler o conteúdo e as dúvidas de um treinamento publicado. Use a referência encontrada na busca e continue pelo próximo offset quando necessário.',
+    run:async(request:unknown)=>{
+     const {id,offset}=parseCatalogRead(request);
+     const row=(await this.database.query(`
+      SELECT t.id,t.title,t.understanding,t.questions FROM nav.trainings t
+      WHERE t.id=$1 AND t.status='active' AND t.published_at IS NOT NULL
+     `,[id])).rows[0];
+     if(!row)throw new ServiceError('training_not_found',404);
+     const topics=(await this.database.query(`
+      SELECT id,name,kind FROM nav.skills WHERE training_id=$1 AND status='active' AND published_at IS NOT NULL
+      ORDER BY (kind='common') DESC,name,id
+     `,[row.id])).rows;
+     const text=row.understanding+'\n'+row.questions.join('\n');
+     if(offset>text.length)throw new ServiceError('invalid_request',400);
+     const content=text.slice(offset,offset+6000),nextOffset=offset+6000<text.length?offset+6000:null;
+     return {text:JSON.stringify({id:row.id,title:row.title,content,offset,totalCharacters:text.length,nextOffset,topics}),
+      sources:[{id:'training:'+row.id,label:row.title}]};
+    },
+   },
+   {
+    id:'find_skill',effect:'read',description:'Pesquisar habilidades publicadas por nome ou assunto.',
+    run:async(query:string)=>{
+     const rows=(await this.database.query(`
+      SELECT id,name,kind FROM nav.skills WHERE status='active' AND training_id IS NULL AND published_at IS NOT NULL
+      AND (name ILIKE $1 OR to_tsvector('portuguese',content) @@ plainto_tsquery('portuguese',$2))
+      ORDER BY name,id LIMIT 20
+     `,[searchPattern(query),query])).rows;
+     return {text:JSON.stringify({items:rows,complete:rows.length<20}),
+      sources:rows.length?rows.map(row=>({id:'skill:'+row.id,label:row.name})):[{id:'skill:catalog',label:'Pesquisa de orientações publicadas'}]};
+    },
+   },
+   {
+    id:'read_skill',effect:'read',requestSchema:catalogReadRequest,
+    description:'Ler instruções de uma habilidade publicada. Use a referência encontrada na busca e continue pelo próximo offset quando necessário.',
+    run:async(request:unknown)=>{
+     const {id,offset}=parseCatalogRead(request);
+     const row=(await this.database.query(`
+      SELECT name,content FROM nav.skills WHERE id=$1 AND status='active' AND training_id IS NULL AND published_at IS NOT NULL
+     `,[id])).rows[0];
+     if(!row)throw new ServiceError('skill_not_found',404);
+     const text=row.name+'\n'+row.content;
+     if(offset>text.length)throw new ServiceError('invalid_request',400);
+     return {text:JSON.stringify({totalCharacters:text.length,offset,content:text.slice(offset,offset+12000),
+      nextOffset:offset+12000<text.length?offset+12000:null}),sources:[{id:'skill:'+id,label:row.name}]};
+    },
+   },
   ];
  }
  agent(actor:Actor,provider:ModelProvider,documents:Specialist[],signal:AbortSignal,authorize:()=>Promise<void>,context?:unknown,shared?:CommonCapabilities){
   const tools:AgentTool[]=shared?[]:[...this.readTools(),...documents.map(tool=>({id:tool.id,description:tool.description,run:async(request:string)=>{const result=await tool.run(request);return {text:result.text,sources:result.sources,usage:result.usage};}}))];
-  return createSubagent({id:'trained_task',description:'Executar análise orientada por skills publicadas pelo escritório, combinando critérios, fontes e documentos autorizados. Não cria nem altera processos.',instructions:'Você executa procedimentos aprovados, coordenado pela Nav. Busque e leia a skill adequada e sua base comum antes de concluir. Confira cada critério contra documentos efetivamente consultados. Não confunda não localizado com inexistente, nem orientação do escritório com exigência legal universal. Respeite condições e dúvidas pendentes. Não invente regras, documentos, fatos ou aprovação. Não execute ações externas; forneça resultado fundamentado e pendências. Se não existir orientação publicada, explique essa ausência.',model:'sol',provider,tools,common:shared,signal,authorize,maxToolRounds:4,toolContext:()=>context});
+  return createSubagent({id:'trained_task',description:'Executar análise orientada por treinamentos e habilidades do escritório, combinando critérios, fontes e documentos autorizados. Não cria nem altera processos.',instructions:'Você executa procedimentos aprovados, coordenado pela Nav. Busque a orientação pelo assunto, mesmo quando o pedido não trouxer o título. Leia o treinamento ou a habilidade correspondente antes de concluir. Se a busca voltar vazia, tente uma expressão mais curta do mesmo assunto. Confira cada critério contra documentos efetivamente consultados. Não confunda não localizado com inexistente, nem orientação do escritório com exigência legal universal. Respeite condições e dúvidas pendentes. Não invente regras, documentos, fatos ou aprovação. Não execute ações externas; forneça resultado fundamentado e pendências. Se não existir orientação publicada, explique essa ausência.',model:'sol',provider,tools,common:shared,signal,authorize,maxToolRounds:4,toolContext:()=>context});
  }
 }
 

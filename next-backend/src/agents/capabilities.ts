@@ -11,7 +11,7 @@ export class CommonCapabilities {
   this.tools=Object.freeze(tools.map(tool=>({...tool,effect:'read' as const})));
  }
  catalog(){return this.tools.map(({id,description})=>({id,description,effect:'read' as const}));}
- forNav():Specialist[]{return this.tools.map(tool=>({id:tool.id,kind:'tool' as const,description:tool.description,run:async(request:string)=>{this.scope.signal.throwIfAborted();await this.scope.authorize();const result=await tool.run(request);return {...result,specialistId:tool.id};}}));}
+ forNav():Specialist[]{return this.tools.map(tool=>({id:tool.id,kind:'tool' as const,description:tool.description,requestSchema:tool.requestSchema,run:async(request:string)=>{this.scope.signal.throwIfAborted();await this.scope.authorize();const result=await tool.run(request);return {...result,specialistId:tool.id};}}));}
 }
 export function documentCapabilities(specialists:readonly Specialist[]):AgentTool[]{return specialists.map(tool=>({id:tool.id,description:tool.description,effect:'read',run:async(request:string)=>{const result=await tool.run(request);return {text:result.text,sources:result.sources,usage:result.usage};}}));}
 export function memoryCapabilities(workspace:Pick<Workspace,'memories'|'getMemory'>,scope:AgentExecutionScope,initialIds:readonly string[]=[]):AgentTool[]{

@@ -277,4 +277,6 @@ Release `20261204-document-language-c788e64bd2dc`. A Nav descreve o resultado em
 
 Release `20261204-nav-terminology-108fea733694`. As respostas da Nav usam os mesmos termos para explicar as ações, esclarecer a intenção e pedir confirmação. A revisão foi validada com cinco pedidos fictícios e com os serviços da VPS em execução.
 
-Release atual `20261204-nav-chat-attachments-b8276793ee99`. Retira as ferramentas e as rotas de gravação de anexos para o colaborador. A Nav interpreta a finalidade pelo contexto. A revisão foi validada no modelo, na API e no Electron, incluindo a consulta a arquivos já guardados e a lista de PDFs preparados.
+Release `20261204-nav-chat-attachments-b8276793ee99`. Retira as ferramentas e as rotas de gravação de anexos para o colaborador. A Nav interpreta a finalidade pelo contexto. A revisão foi validada no modelo, na API e no Electron, incluindo a consulta a arquivos já guardados e a lista de PDFs preparados.
+
+Release atual `20261204-nav-training-search-a9a444b6cdba`. A Nav busca treinamentos ativos e publicados por título parcial e termos do conteúdo, com tolerância a letras vizinhas trocadas. A leitura de treinamentos e habilidades usa parâmetros estruturados. O catálogo real foi consultado em modo somente leitura e o modelo foi validado com material fictício.

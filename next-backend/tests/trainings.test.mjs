@@ -1,5 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join,resolve} from 'node:path';import {Readable} from 'node:stream';import {randomUUID} from 'node:crypto';
 import {DocumentArchive} from '../dist/document-processing/archive.js';import {TemporaryDocuments} from '../dist/document-processing/temporary.js';import {Trainings} from '../dist/trainings.js';
+import {CommonCapabilities} from '../dist/agents/capabilities.js';
 const analysis={kind:'Checklist',summary:'Documento de conferência.',points:[],uncertainties:[]};
 test('chat image uses visual OCR, preserves extraction, discards original and never archives or embeds',async()=>{
  const root=await mkdtemp(join(tmpdir(),'next-training-')),temporary=new TemporaryDocuments(root),actor={id:randomUUID(),authId:randomUUID()},id=randomUUID(),documentId=randomUUID();let row;
@@ -11,6 +12,26 @@ test('chat image uses visual OCR, preserves extraction, discards original and ne
 function requireSeparator(){return process.platform==='win32'?'\\':'/';}
 test('trained specialist reads standalone published instructions before answering',async()=>{
  const skillId=randomUUID(),db={query:async(sql)=>{if(sql.includes('name ILIKE'))return {rows:[{id:skillId,name:'Conferência',kind:'procedure'}]};if(sql.includes('WHERE id=$1'))return {rows:[{id:skillId,name:'Conferência',content:'Comprovante se houver.'}]};throw new Error('unexpected_query');}};let call=0;
- const provider={respond:async input=>{call++;if(call===1)return {text:JSON.stringify({kind:'tools',text:'',toolCalls:[{toolId:'find_skill',request:'Conferência'}],sourceIds:[]}),model:'synthetic',inputTokens:1,outputTokens:1};if(call===2)return {text:JSON.stringify({kind:'tools',text:'',toolCalls:[{toolId:'read_skill',request:JSON.stringify({id:skillId,offset:0})}],sourceIds:['skill:'+skillId]}),model:'synthetic',inputTokens:1,outputTokens:1};assert.match(JSON.stringify(input.input),/se houver/);return {text:JSON.stringify({kind:'result',text:'Não há documentos do caso disponíveis para concluir a conferência.',toolCalls:[],sourceIds:['skill:'+skillId]}),model:'synthetic',inputTokens:1,outputTokens:1};}};
+ const provider={respond:async input=>{call++;if(call===1)return {text:JSON.stringify({kind:'tools',text:'',toolCalls:[{toolId:'find_skill',request:'Conferência'}],sourceIds:[]}),model:'synthetic',inputTokens:1,outputTokens:1};if(call===2)return {text:JSON.stringify({kind:'tools',text:'',toolCalls:[{toolId:'read_skill',request:{id:skillId,offset:0}}],sourceIds:['skill:'+skillId]}),model:'synthetic',inputTokens:1,outputTokens:1};assert.match(JSON.stringify(input.input),/se houver/);return {text:JSON.stringify({kind:'result',text:'Não há documentos do caso disponíveis para concluir a conferência.',toolCalls:[],sourceIds:['skill:'+skillId]}),model:'synthetic',inputTokens:1,outputTokens:1};}};
  const service=new Trainings(db,provider),agent=service.agent({id:randomUUID()},provider,[],AbortSignal.timeout(10000),async()=>{});const result=await agent.run('Conferir documentação');assert.equal(result.specialistId,'trained_task');assert.match(result.text,/Não há documentos/);assert.equal(call,3);assert.equal(result.sources[0].id,'skill:'+skillId);
+});
+
+test('training search passes partial terms and adjacent-letter corrections to the catalog',async()=>{
+ const id=randomUUID(),title='Consumidor — Revisão e distribuição';
+ const database={query:async(sql,args)=>{
+  assert.match(sql,/t.status='active' AND t.published_at IS NOT NULL/);
+  assert.equal(args[1],'treinamento de consumdior');
+  assert.ok(args[2].split(' ').includes('consumidor'));
+  return {rows:[{id,title,understanding:'Prévia do procedimento'}]};
+ }};
+ const service=new Trainings(database,{});
+ const tools=new CommonCapabilities({signal:AbortSignal.timeout(5000),authorize:async()=>{}},service.readTools()).forNav();
+ const search=tools.find(tool=>tool.id==='find_training');
+ const result=await search.run('treinamento de consumdior');
+ assert.equal(JSON.parse(result.text).items[0].title,title);
+ for(const name of ['read_training','read_skill']){
+  const reader=tools.find(tool=>tool.id===name);
+  assert.equal(reader.requestSchema.safeParse({id,offset:0}).success,true);
+  assert.equal(reader.requestSchema.safeParse('Abra o conteúdo').success,false);
+ }
 });

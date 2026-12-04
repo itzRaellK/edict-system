@@ -4,6 +4,8 @@
 - **Treinamento** registra como o escritório realiza um procedimento. Pode incluir etapas, exemplos, condições e dúvidas identificadas na fonte.
 - **Habilidade (skill)** reúne instruções reutilizáveis, incluindo quando e como aplicá-las. A Nav e os subagentes consultam essas instruções quando o objetivo pede. Cada skill tem registro próprio.
 
+A Nav consulta treinamentos ativos pelo título ou pelo assunto, usando termos do título e do conteúdo. A busca considera trocas de letras vizinhas e prioriza correspondências no título. O catálogo retorna prévias. A Nav lê o conteúdo em partes quando a resposta depende do procedimento e pede esclarecimento se houver mais de uma orientação plausível.
+
 ## Confirmação pelo chat
 
 A Nav identifica a intenção pelo contexto e pelo resultado que a pessoa quer. Se houver dúvida, nomeia as ações em linguagem de escritório, por exemplo, “Você quer criar um treinamento ou construir uma habilidade?”.
