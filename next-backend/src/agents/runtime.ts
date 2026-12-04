@@ -4,7 +4,7 @@ import type {DocumentArchive} from '../document-processing/archive.js';
 import {z} from 'zod';
 import {KnowledgeTurn} from './knowledge.js';
 import type {Workspace} from '../workspace.js';
-import type {Actor,RunResult,RunTask} from '../contracts.js';
+import type {Actor,RunResult,RunTask,ReportRunProgress} from '../contracts.js';
 import {canUseNav} from '../auth.js';
 import {ServiceError,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
@@ -27,7 +27,8 @@ export interface RuntimeServices {
 export class AgentRuntime {
  constructor(private readonly flow:AgentFlow,private readonly services:RuntimeServices,
   private readonly timeout=executionSettings.workers.runTimeoutMs,private readonly provider?:ModelProvider){}
- async run(task:RunTask):Promise<RunResult>{
+ async run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
+  await progress?.({stage:'preparing'});
   const signal=AbortSignal.timeout(task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:this.timeout);
   // Identity, authorization, lease, history and organization are resolved atomically in one round-trip.
   const prepared=await this.services.conversations.prepare(task),{actor,context,organization}=prepared;
@@ -40,7 +41,7 @@ export class AgentRuntime {
    if(current.id!==task.actorId||!canUseNav(current))throw new ServiceError('access_denied',403);
   };
   try{
-   const documents=this.services.documents?await this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize):{facts:[],usage:[]};
+   const documents=this.services.documents?await this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress):{facts:[],usage:[]};
    const teaching=this.services.trainings?await this.services.trainings.current(actor,task.input.conversationId):null;
    const knowledge=new KnowledgeTurn({
     actor,input:task.input,pending:prepared.pendingKnowledge??null,signal,authorize,
@@ -49,12 +50,14 @@ export class AgentRuntime {
    });
    if(task.input.purpose==='training'){
     // Compatibility with existing callers. This path also only proposes.
+    await progress?.({stage:'consolidating'});
     const proposed=await knowledge.proposeTeaching({type:'training',documentIds:task.input.documentIds??[],messageIds:[],useCurrentMessage:true});
     const usage=[...documents.usage,...proposed.usage??[]];
     const text=knowledge.event?'Conteúdo preparado.':proposed.text;
     const result=knowledge.complete({text,model:usage.at(-1)?.model??'',inputTokens:usage.reduce((sum,item)=>sum+item.inputTokens,0),
      outputTokens:usage.reduce((sum,item)=>sum+item.outputTokens,0),usage,reply:{version:1,conversationId:task.input.conversationId,
       requestId:task.input.requestId,kind:'reply',text,sources:documents.facts.flatMap(fact=>fact.sources),handoff:null}});
+    await progress?.({stage:'finishing'});
     await this.services.conversations.finish(actor,task.input,result,knowledge.event);return result;
    }
    let memoryCharacters=0;
@@ -68,8 +71,8 @@ export class AgentRuntime {
    const quality=this.provider&&archive?.qualityInput?documentQualityAgent(this.provider,
     {actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},
     documents.facts.flatMap(fact=>fact.sources),
-    id=>archive.qualityInput(actor,task.input.conversationId,id,signal)):null;
-   const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,
+    id=>archive.qualityInput(actor,task.input.conversationId,id,signal),progress):null;
+   const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
     facts:[organizationFacts(organization),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
     specialists:[
@@ -97,6 +100,7 @@ export class AgentRuntime {
    signal.throwIfAborted();
    // finish revalidates access and writes the reply and execution audit in the same transaction.
    try{
+    await progress?.({stage:'finishing'});
     await this.services.conversations.finish(actor,task.input,result,knowledge.event);
     return result;
    }catch(error){

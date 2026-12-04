@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { canTrainNav, firstName, type UserProfile } from '../../../shared/profile';
-import type { NavBridge, NavRun, MemoryRecord, NavDocument } from '../../../shared/nav';
+import type { NavBridge, NavRun, NavProgress, MemoryRecord, NavDocument } from '../../../shared/nav';
 import { NavFeedbackTracker } from '../../../shared/nav-feedback';
 import { createNavSession, navReducer, type NavAction, type NavMessage } from '../../../shared/nav-workspace';
 import { NeuralField } from '../NeuralField';
@@ -18,15 +18,40 @@ const MESSAGE_FAILURE='Não consegui enviar sua mensagem.';
 const failure = (_code:string) => MESSAGE_FAILURE;
 
 type RunPhase='sending'|'waiting'|'active';
-const phaseLabel=(phase?:RunPhase)=>phase==='sending'?'Enviando mensagem…':phase==='waiting'?'Na fila…':phase==='active'?'Preparando resposta…':'Aguardando resposta…';
+const progressLabels:Record<NavProgress['stage'],string>={
+  preparing:'Analisando o pedido…',
+  opening_document:'Abrindo documento…',
+  reading_document:'Lendo documento…',
+  checking_document:'Conferindo a qualidade…',
+  consolidating:'Organizando o que foi encontrado…',
+  consulting:'Consultando informações…',
+  responding:'Preparando a resposta…',
+  finishing:'Finalizando a resposta…',
+};
 
-export function NavMessages({ messages, pending = false, phase, freshRequestId, memoryStates={}, canPublishOffice=false, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:NavMessage):void;onDocument?(document:NavDocument):void; messages: readonly NavMessage[]; pending?: boolean; phase?:RunPhase; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;canPublishOffice?:boolean;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
+function NavPendingStatus({phase,progress}:{phase?:RunPhase;progress?:NavProgress}){
+  const label=(progress&&progressLabels[progress.stage])||
+    (phase==='sending'?'Enviando mensagem…':phase==='waiting'?'Na fila…':phase==='active'?'Preparando a resposta…':'Aguardando resposta…');
+  const pages=progress?.pages,files=progress?.files;
+  const pageStatus=pages&&pages.total>0
+    ?(pages.total===1?(pages.completed?'Página concluída':'Página 1 de 1')
+      :pages.completed+' de '+pages.total+' páginas '+(progress?.stage==='checking_document'?'conferidas':'lidas'))
+    :null;
+  return <div className="nav-run-status" role="status" aria-atomic="true">
+    <Icon name="refresh" className="nav-deleting-spinner" aria-hidden="true"/>
+    <span>{label}</span>
+    {files&&files.total>1&&<small>Arquivo {files.completed+1} de {files.total}</small>}
+    {pageStatus&&<small>{pageStatus}</small>}
+  </div>;
+}
+
+export function NavMessages({ messages, pending = false, phase, progress, freshRequestId, memoryStates={}, canPublishOffice=false, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:NavMessage):void;onDocument?(document:NavDocument):void; messages: readonly NavMessage[]; pending?: boolean; phase?:RunPhase; progress?:NavProgress; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;canPublishOffice?:boolean;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
   return <div className="nav-message-list">{messages.map(message => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`nav-message nav-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
     <h3>{message.role === 'user' ? 'Você' : 'Nav'}</h3><div className="nav-attachments">{message.documents?.map(document=><button type="button" className="nav-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'nav-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="nav-handoff"><summary>Ver proposta completa</summary><div className="nav-message-text">{message.reply.knowledgePreview}</div></details>}<div className="nav-message-text">{message.text}</div>
     {message.role==='user'&&message.requestId===failedRequestId&&<div className="nav-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="nav-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><div className="nav-message-text">{message.reply.handoff.summary}</div></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} canPublishOffice={canPublishOffice} onAction={onMemory}/>)}
-  </article>)}{pending && <article className="nav-message nav-message-assistant nav-message-pending"><h3>Nav</h3><span className="nav-typing" data-phase={phase} role="status"><span className="sr-only">{phaseLabel(phase)}</span><span aria-hidden="true" /><span aria-hidden="true" /><span aria-hidden="true" /></span></article>}</div>;
+  </article>)}{pending && <article className="nav-message nav-message-assistant nav-message-pending"><h3>Nav</h3><NavPendingStatus phase={phase} progress={progress}/></article>}</div>;
 }
 
 function MemorySuggestion({item,state,onAction,canPublishOffice}:{item:{id:string;content:string;scope?:'personal'|'organization'};canPublishOffice:boolean;state?:{status:string;confirmed:boolean};onAction?(id:string,action:'confirm'|'forget'):Promise<void>}){
@@ -60,7 +85,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   const [historyRequest, setHistoryRequest] = useState(0);
   const historyRetry=useRef(0);
   const { play } = useExperience();
-  const [phases,setPhases]=useState<Record<string,{requestId:string;phase:RunPhase}>>({});
+  const [phases,setPhases]=useState<Record<string,{requestId:string;phase:RunPhase;progress?:NavProgress}>>({});
   const [pulse,setPulse]=useState<{id:string;requestId:string;state:'success'|'error'}|null>(null);
   const [composerFocused,setComposerFocused]=useState(false);
   const feedback=useRef(new NavFeedbackTracker());
@@ -140,8 +165,10 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     if(!chat||chat.status!=='active'||chat.pending!==run.requestId)return;
     if(run.status!=='completed'&&run.status!=='failed'){
       if(run.status==='waiting'||run.status==='active')setPhases(previous=>{
-        const phase=run.status as RunPhase;
-        return previous[id]?.requestId===run.requestId&&previous[id]?.phase===phase?previous:{...previous,[id]:{requestId:run.requestId,phase}};
+        const current=previous[id]?.requestId===run.requestId?previous[id]:undefined;
+        const phase=run.status==='active'||current?.phase==='active'?'active':'waiting';
+        const progress=run.progress&&(run.progress.sequence>(current?.progress?.sequence??0))?run.progress:current?.progress;
+        return current?.phase===phase&&current?.progress===progress?previous:{...previous,[id]:{requestId:run.requestId,phase,progress}};
       });
       dispatch({type:'error',id,error:null});return;
     }
@@ -159,14 +186,15 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
       watching.current.add(key);
       void (async()=>{
         // Read a real active snapshot before switching to the completion wait.
-        let processing=false;
+        let processing=false,sequence:number|undefined;
         while(live.current&&latest.current.conversations.some(item=>item.id===id&&item.pending===requestId&&item.status==='active')){
           if(submitting.current.has(id)){await new Promise(resolve=>setTimeout(resolve,100));continue;}
           if(latest.current.conversations.find(item=>item.id===id)?.error){await new Promise(resolve=>setTimeout(resolve,500));continue;}
-          const response=await nav.status({conversationId:id,requestId,wait:processing});
+          const response=await nav.status({conversationId:id,requestId,wait:processing,...(processing&&sequence!==undefined?{after:sequence}:{})});
           if(!live.current||latest.current.conversations.find(item=>item.id===id)?.pending!==requestId)return;
           if(response.ok){
             receive(id,response.data);processing=response.data.status==='active';
+            if(response.data.progress)sequence=Math.max(sequence??0,response.data.progress.sequence);
             if(response.data.status==='completed'||response.data.status==='failed')return;
           }else{dispatch({type:'error',id,error:failure(response.code)});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}
           await new Promise(resolve=>setTimeout(resolve,response.ok?(processing?150:750):1200));
@@ -290,7 +318,8 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     }catch{if(live.current)play('error');return 'Não foi possível excluir a pasta.';}
     finally{for(const chat of members)deleting.current.delete(chat.id);if(live.current){setDeletingChats(new Set(deleting.current));setDeletingFolders(previous=>new Set([...previous].filter(value=>value!==id)));}}
   };
-  const phase=phases[active.id]?.requestId===active.pending?phases[active.id]?.phase:undefined;
+  const run=phases[active.id]?.requestId===active.pending?phases[active.id]:undefined;
+  const phase=run?.phase;
   const currentPulse=pulse?.id===active.id?pulse:null;
   const cubeState=currentPulse?.state??(active.pending&&!active.error?(phase==='active'?'thinking':'attentive'):composerFocused?'attentive':'idle');
   const panelToggle=<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="nav-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
@@ -302,7 +331,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
       <div className="nav-conversation-body" ref={history} onScroll={historyScroll} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory||deletingChats.has(active.id)} data-deleting={deletingChats.has(active.id)||undefined}>
         <div className="nav-history-content" inert={deletingChats.has(active.id)}>
         {loadingHistory&&active.messages.length>0&&<div className="nav-history-loading"><SkeletonGroup label="Carregando mensagens anteriores"><Skeleton width="28%"/><Skeleton width="42%"/></SkeletonGroup></div>}
-        {active.messages.length ? <NavMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} canPublishOffice={canTrainNav(profile)} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="nav-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
+        {active.messages.length ? <NavMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} progress={run?.progress} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} canPublishOffice={canTrainNav(profile)} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="nav-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
         </div>
       </div>
         {notice&&<div className="nav-history-notice" role="alert"><span>{notice}</span><Button variant="text" onClick={()=>{setNotice(null);void loadList();setHistoryRequest(current=>current+1);}}>Tente novamente</Button></div>}

@@ -54,3 +54,44 @@ test('Redis: isolated ownership, duplicate IDs, capacity, worker concurrency and
   await worker?.close();await operations?.obliterate({force:true});await operations?.close();await runs.queue.obliterate({force:true});await runs.close();
  }
 });
+
+
+test('Redis: wait wakes on an authorized progress update before the run finishes',{skip:!url},async()=>{
+ const name='next-progress-test-'+randomUUID();
+ const runs=new RunQueue({redisUrl:url,maxPendingRuns:3,concurrency:1},name);
+ const a=actor(),request=input();
+ let ready,finish,worker;
+ const active=new Promise(resolve=>{ready=resolve;});
+ const hold=new Promise(resolve=>{finish=resolve;});
+ try{
+  await runs.ready();
+  worker=new Worker(name,async job=>{
+   await job.updateProgress({sequence:1,stage:'reading_document',pages:{completed:0,total:6}});
+   ready(job);
+   await hold;
+   return {text:'Resultado',model:'fixture',inputTokens:0,outputTokens:0};
+  },{connection:redisConnection(url,true)});
+  await runs.submit(a,request);
+  const job=await active;
+  assert.equal((await runs.get(a,request.requestId)).progress.sequence,1);
+  await assert.rejects(runs.wait(actor(),request.requestId,request.conversationId,1),/run_not_found/);
+  const wait=runs.wait(a,request.requestId,request.conversationId,1);
+  await new Promise(resolve=>setTimeout(resolve,50));
+  const update={sequence:2,stage:'reading_document',pages:{completed:3,total:6}};
+  const started=performance.now();
+  await job.updateProgress(update);
+  const wake=await wait;
+  assert.ok(performance.now()-started<3000,'progress waited for the long-poll timeout');
+  assert.equal(wake.status,'active');
+  assert.deepEqual(wake.progress,update);
+  finish();
+  const completed=await runs.wait(a,request.requestId,request.conversationId,2);
+  assert.equal(completed.status,'completed');
+  assert.equal(completed.progress,undefined);
+ }finally{
+  finish();
+  await worker?.close();
+  await runs.queue.obliterate({force:true});
+  await runs.close();
+ }
+});

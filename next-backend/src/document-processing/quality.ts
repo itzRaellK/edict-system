@@ -2,7 +2,7 @@ import {PDFDocument, degrees} from 'pdf-lib';
 import {z} from 'zod';
 import type {ResponseInputItem} from 'openai/resources/responses/responses';
 import type {ModelProvider} from '../agents/provider.js';
-import type {Usage} from '../contracts.js';
+import type {Usage,ReportRunProgress} from '../contracts.js';
 import {ServiceError} from '../errors.js';
 import {executionSettings} from '../settings.js';
 import type {Extraction} from './extract.js';
@@ -40,6 +40,7 @@ export interface QualityReport {
 interface QualityScope {
   signal:AbortSignal;
   authorize():Promise<void>;
+  progress?:ReportRunProgress;
 }
 
 const imageTypes=new Set(['image/jpeg','image/png','image/webp']);
@@ -79,6 +80,7 @@ export class DocumentQuality {
     }
 
     const total=pdf?.getPageCount()??1;
+    await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:0,total}}:{})});
     const batchSize=executionSettings.documents.pdfBatchPages;
     for(let start=0;start<total;start+=batchSize){
       const end=Math.min(start+batchSize,total);
@@ -101,6 +103,7 @@ export class DocumentQuality {
         throw new ServiceError('invalid_model_response',502);
       }
       report.pages.push(...expected.map(page=>pages.get(page)!));
+      if(pdf)await scope.progress?.({stage:'checking_document',pages:{completed:end,total}});
     }
     return {report,usage};
   }

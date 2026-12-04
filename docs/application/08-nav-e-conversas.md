@@ -178,3 +178,8 @@ Revisão de histórico de 03/12/2026: até 20 mensagens por chamada, preservando
 
 
 Revisão de 03/12: Memórias da Nav abre página com abas Pessoais/Escritório, pesquisa, filtro, tabela paginada e editor extenso, sem modal de gerenciamento. Exclusão de chat/pasta atenua o histórico, mostra Excluindo… e ícone girando na linha, usa sons de início/conclusão/erro e não mantém confirmação bloqueando a tela durante o pedido. Falha restaura título/conteúdo e permite retentar. Movimento reduzido mantém indicação estática. Ver documento 18.
+
+
+## Progresso visível na conversa
+
+A mensagem em andamento mostra o estado confirmado pelo envio ou pelo worker da Nav. Para PDF, a leitura e a conferência exibem páginas concluídas sobre o total, informado pelo processamento do arquivo. A consulta do desktop acorda a cada mudança real de progresso ou ao concluir a execução. O indicador desaparece com a resposta ou com a falha, respeitando a conversa e o pedido de origem. Os sons continuam ligados ao envio e ao resultado, sem repetição a cada lote.

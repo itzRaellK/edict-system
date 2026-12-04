@@ -1,0 +1,1 @@
+ALTER TABLE workflows.contexts ENABLE ROW LEVEL SECURITY;

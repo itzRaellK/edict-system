@@ -19,7 +19,18 @@ export interface RunResult {
   text:string;model:string;inputTokens:number;outputTokens:number;
   reply?:NavReply;usage?:Usage[];
 }
+const WorkCount=z.object({completed:z.number().int().nonnegative(),total:z.number().int().positive()}).strict()
+  .refine(count=>count.completed<=count.total);
+const ProgressFields={
+  stage:z.enum(['preparing','opening_document','reading_document','checking_document','consolidating','consulting','responding','finishing']),
+  pages:WorkCount.optional(),
+  files:WorkCount.optional(),
+};
+export const RunProgressSchema=z.object({...ProgressFields,sequence:z.number().int().positive()}).strict();
+export type RunProgress=z.infer<typeof RunProgressSchema>;
+export type ReportRunProgress=(progress:Omit<RunProgress,'sequence'>)=>Promise<void>;
+
 export interface RunView {
   requestId:string;status:'waiting'|'active'|'completed'|'failed';
-  result?:RunResult;error?:string;
+  result?:RunResult;error?:string;progress?:RunProgress;
 }

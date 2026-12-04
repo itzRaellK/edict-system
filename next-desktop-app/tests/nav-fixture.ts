@@ -1,5 +1,6 @@
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {randomUUID} from 'node:crypto';
+import type {NavProgress} from '../shared/nav';
 let failUpload=false;
 export const documentUploadCalls:string[]=[];
 export function failDocumentUploadOnce(){failUpload=true;}
@@ -30,13 +31,14 @@ export function holdNextHistoryFixture(){
  nextHistoryGate=new Promise<void>(resolve=>{release=()=>{historyReleases.delete(release);resolve();};});
  historyReleases.add(release);return release;
 }
-export const navStatusCalls:{requestId:string;wait:boolean}[]=[];
+export const navStatusCalls:{requestId:string;wait:boolean;after?:number}[]=[];
+export const navProgressFixtures=new Map<string,NavProgress>();
 export const navCalls:{body:any;authorized:boolean}[]=[];
 export let navDelay=0;let failBatch=false;let failReply=false;
 const timers=new Set<ReturnType<typeof setTimeout>>();
 export function failNavReplyOnce(){failReply=true;}
 export function failNavBatchOnce(){failBatch=true;}
-export function resetNavFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();skillFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;trainerFixture=true;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();navFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;navCalls.length=0;navStatusCalls.length=0;navHistoryCalls.length=0;navHistoryDelivered.length=0;navDelay=0;failBatch=false;failReply=false;}
+export function resetNavFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();skillFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;trainerFixture=true;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();navFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;navCalls.length=0;navStatusCalls.length=0;navProgressFixtures.clear();navHistoryCalls.length=0;navHistoryDelivered.length=0;navDelay=0;failBatch=false;failReply=false;}
 export function delayNavFixture(ms:number){navDelay=ms;}
 export async function serveNavFixture(request:IncomingMessage,response:ServerResponse) {
  if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
@@ -196,12 +198,16 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
  }
  if(parts[3]==='runs'){
   const chat=navFixtures.get(url.searchParams.get('conversationId')!);
-  const wait=url.searchParams.get('wait')==='true';navStatusCalls.push({requestId:parts[4],wait});
+  const wait=url.searchParams.get('wait')==='true',cursor=url.searchParams.get('after'),after=cursor===null?undefined:Number(cursor);
+  navStatusCalls.push({requestId:parts[4],wait,after});
   const deadline=Date.now()+8000;
-  while(wait&&chat?.activeRequestId===parts[4]&&!response.destroyed&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+  const sequence=after??navProgressFixtures.get(parts[4])?.sequence??0;
+  while(wait&&chat?.activeRequestId===parts[4]&&!response.destroyed&&Date.now()<deadline&&(navProgressFixtures.get(parts[4])?.sequence??0)<=sequence){
+   await new Promise(resolve=>setTimeout(resolve,25));
+  }
   if(response.destroyed)return;
   const answer=chat?.messages.find((item:any)=>item.requestId===parts[4]&&item.role==='assistant');
-  response.end(JSON.stringify(answer?{requestId:parts[4],status:'completed',result:{text:answer.text,reply:answer.reply}}:{requestId:parts[4],status:'active'}));return;
+  response.end(JSON.stringify(answer?{requestId:parts[4],status:'completed',result:{text:answer.text,reply:answer.reply}}:{requestId:parts[4],status:'active',progress:navProgressFixtures.get(parts[4])}));return;
  }
  response.writeHead(404).end('{}');
 }

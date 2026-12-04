@@ -25,7 +25,13 @@ export type KnowledgeEdit={id:string;revision:string;name?:string;content?:strin
 type KnowledgeQuery={offset?:number;search?:string;state?:'confirmed'|'pending'};
 export interface NavFolderRecord {id:string;name:string;updatedAt:string}
 export interface ConversationDetail {folderId?:string|null;draft?:string;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;messages:StoredNavMessage[];beforeTurn:number|null}
-export interface NavRun {requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:NavReply};error?:string}
+export interface NavProgress {
+  sequence:number;
+  stage:'preparing'|'opening_document'|'reading_document'|'checking_document'|'consolidating'|'consulting'|'responding'|'finishing';
+  pages?:{completed:number;total:number};
+  files?:{completed:number;total:number};
+}
+export interface NavRun {progress?:NavProgress;requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:NavReply};error?:string}
 export type NavResult<T> = {ok:true;data:T}|{ok:false;code:string};
 export interface NavBridge {
   uploadDocument(input:{documentId:string;name:string;bytes:Uint8Array;mode:'chat'|'archive';conversationId:string}):Promise<NavResult<NavDocument>>;
@@ -51,7 +57,7 @@ export interface NavBridge {
   list(input?:{after?:string}):Promise<NavResult<ConversationPage>>;
   get(input:{conversationId:string;beforeTurn?:number}):Promise<NavResult<ConversationDetail>>;
   submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'}):Promise<NavResult<NavRun>>;
-  status(input:{conversationId:string;requestId:string;wait?:boolean}):Promise<NavResult<NavRun>>;
+  status(input:{conversationId:string;requestId:string;wait?:boolean;after?:number}):Promise<NavResult<NavRun>>;
   /** Historical bridge name; permanently deletes the owner’s chats. */
   inactivate(input:{conversationId:string}|{conversationIds:string[]}):Promise<NavResult<null>>;
 }
@@ -60,7 +66,7 @@ const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-
 export function navRequest(operation:NavOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
-  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId','draft','previousDraft'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose'],status:['conversationId','requestId','wait'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId','draft','previousDraft'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose'],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
   const catalog=operation==='trainings'||operation==='skills';
@@ -123,7 +129,10 @@ export function navRequest(operation:NavOperation,input:unknown):{path:string;me
   if(!uuid(value.requestId))return null;
   if(operation==='status'){
     if(value.wait!==undefined&&typeof value.wait!=='boolean')return null;
-    return {path:'/v1/nav/runs/'+value.requestId+'?conversationId='+value.conversationId+(value.wait===false?'':'&wait=true'),method:'GET'};
+    const after=value.after;
+    if(after!==undefined&&(typeof after!=='number'||!Number.isInteger(after)||after<0||after>9999999999))return null;
+    return {path:'/v1/nav/runs/'+value.requestId+'?conversationId='+value.conversationId
+      +(value.wait===false?'':'&wait=true')+(after===undefined?'':'&after='+after),method:'GET'};
   }
   if(value.purpose!==undefined&&value.purpose!=='training')return null;
   if(value.documentIds!==undefined&&(!Array.isArray(value.documentIds)||!value.documentIds.length||value.documentIds.length>5||value.documentIds.some(id=>!uuid(id))||new Set(value.documentIds).size!==value.documentIds.length))return null;

@@ -22,11 +22,11 @@ O mesmo subagente pode ser chamado no chat ou por uma etapa do fluxo. O chamador
 - **Analisar.** Consulta os arquivos disponíveis, identifica tipo e fatos legíveis e aponta problemas por página. No chat, o resultado aparece na conversa. O modo não grava objetos no Backblaze.
 - **Preparar para salvar.** Identifica quais páginas pertencem ao mesmo documento, agrupa frente e verso, separa PDFs, corrige a rotação quando verificada e define o nome no momento da preparação. Cada PDF terá um registro próprio. Páginas com classificação ou agrupamento incerto ficam pendentes de revisão. O fluxo de envio decide quando persistir o resultado.
 
-O parecer documental registra o que foi identificado, os achados sobre legibilidade e organização e as pendências, com referência às páginas de origem. A próxima etapa recebe o resultado estruturado e a identidade do arquivo analisado. A decisão de mérito pertence ao fluxo responsável.
+O parecer é a apresentação dos achados. Na Nav, ele aparece na resposta e acompanha a vida da conversa. Ao executar uma etapa de um fluxo, a inspeção contribui com fatos, achados de qualidade e pendências curtas, com o ID e o hash do arquivo e a página quando disponível. O Supabase guarda somente essa contribuição no contexto da execução. Cada etapa lê o contexto acumulado e acrescenta seus resultados. A decisão de mérito pertence ao fluxo responsável.
 
 A primeira implementação conecta o subagente aos PDFs e imagens autorizados da conversa. Quando o original transitório expirou, a Nav recebe a extração disponível com a limitação visual. A preparação de PDFs produz os arquivos em memória, com o nome final e suas páginas de origem. O processamento é reutilizável por uma etapa de envio e fica sujeito à revisão para páginas ilegíveis ou de orientação inconclusiva. A separação de PDFs com campos de formulário requer conferência.
 
-O cadastro de clientes e seu armazenamento ainda são etapas futuras. Ao integrar um fluxo persistente, usar o Supabase para o vínculo com a etapa e os achados consultáveis e a chave estável descrita acima para o PDF aprovado.
+O cadastro de clientes e seu armazenamento ainda são etapas futuras. O executor de contexto do backend recebe o ID da execução, carrega as contribuições anteriores, executa o subagente e grava os itens estruturados da etapa. O acervo usa a chave estável descrita acima para o arquivo aprovado.
 
 ## Envio e processamento
 

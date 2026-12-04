@@ -82,7 +82,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   app.get('/v1/nav/runs/:id',async request=>{
     const idParsed=z.object({id:z.uuid()}).strict().safeParse(request.params);
-    const queryParsed=z.object({conversationId:z.uuid(),wait:z.literal('true').optional()}).strict().safeParse(request.query);
+    const queryParsed=z.object({conversationId:z.uuid(),wait:z.literal('true').optional(),after:z.string().regex(/^\d{1,10}$/).transform(Number).optional()}).strict().safeParse(request.query);
     const parsed=idParsed.success&&queryParsed.success?{success:true as const,data:{...idParsed.data,...queryParsed.data}}:{success:false as const};
     if(!parsed.success)throw new ServiceError('invalid_request',400);
     const actor=request.actor!,{id,conversationId}=parsed.data;
@@ -93,12 +93,16 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
       return {requestId:id,status:'failed',result:(await services.conversations.storedResult(actor,conversationId,id)).result,error:'run_timeout'};
     }
     try{
-      const run=parsed.data.wait&&services.runs.wait?await services.runs.wait(actor,id,conversationId):await services.runs.get(actor,id,conversationId);
+      const run=parsed.data.wait&&services.runs.wait?await services.runs.wait(actor,id,conversationId,parsed.data.after):await services.runs.get(actor,id,conversationId);
       if(run.status==='completed'){
         // An event wakes the HTTP request; the database revalidates current access before returning content.
         const latest=await services.conversations.storedResult(actor,conversationId,id);
         if(latest.result)return {requestId:id,status:latest.result.reply?.kind==='error'?'failed':'completed',result:latest.result};
         throw new ServiceError('run_not_found',404);
+      }
+      if(parsed.data.wait&&run.progress){
+        const latest=await services.conversations.storedResult(actor,conversationId,id);
+        if(latest.result)return {requestId:id,status:latest.result.reply?.kind==='error'?'failed':'completed',result:latest.result};
       }
       if(run.status!=='failed')return run;
     }catch(error){if(!(error instanceof ServiceError)||error.code!=='run_not_found')throw error;

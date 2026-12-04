@@ -1,5 +1,5 @@
 import {viewRead} from './view-fixture';
-import {resetNavFixture,serveNavFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,navCalls,navStatusCalls,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,folderFixtures,memoryFixtures,trainingFixtures} from './nav-fixture';
+import {resetNavFixture,serveNavFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,navCalls,navStatusCalls,navProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,folderFixtures,memoryFixtures,trainingFixtures} from './nav-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -1463,7 +1463,7 @@ test('sinaliza estados reais da Nav e chegada única da resposta sem repetir no 
  await composer.focus();await expect(cube).toHaveAttribute('data-state','attentive');
  delayNavFixture(2200);await composer.fill('Conversa de feedback');
  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
- await expect(page.locator('.nav-typing')).toHaveAttribute('data-phase','active');
+ await expect(page.locator('.nav-run-status')).toHaveText('Preparando a resposta…');
  await expect(cube).toHaveAttribute('data-state','thinking');
  expect(navStatusCalls[0].wait).toBe(false);await expect.poll(()=>navStatusCalls.some(call=>call.wait)).toBe(true);
  await expect(page.locator('.nav-message-assistant.is-new-reply')).toBeVisible();
@@ -1784,6 +1784,27 @@ test('anexa sem mensagem e mantém o anexo no contexto da conversa',async()=>{
  expect(navCalls.at(-1)!.body.message).toBe('');expect(navCalls.at(-1)!.body.documentIds).toHaveLength(1);
  expect(navHistoryCalls).toHaveLength(0);
  await page.reload();await expect(page.getByRole('button',{name:'Anexo: relatorio.txt',exact:true})).toBeDisabled();
+});
+
+test('mostra páginas lidas e conferidas antes da resposta da Nav',async()=>{
+ test.setTimeout(30000);
+ await enterNav();
+ delayNavFixture(7500);
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'amostra.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7')});
+ await page.getByLabel('Mensagem para o Nav').fill('Confira a qualidade deste PDF.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect.poll(()=>navCalls.length).toBe(1);
+ const requestId=navCalls[0].body.requestId,status=page.getByRole('status').filter({hasText:/documento|qualidade|páginas/});
+ navProgressFixtures.set(requestId,{sequence:1,stage:'reading_document',pages:{completed:0,total:4}});
+ await expect(status).toContainText('0 de 4 páginas lidas');
+ navProgressFixtures.set(requestId,{sequence:2,stage:'reading_document',pages:{completed:2,total:4}});
+ await expect(status).toContainText('2 de 4 páginas lidas');
+ await expect.poll(()=>navStatusCalls.some(call=>call.after===2)).toBe(true);
+ navProgressFixtures.set(requestId,{sequence:3,stage:'checking_document',pages:{completed:3,total:4}});
+ await expect(status).toContainText('Conferindo a qualidade…');
+ await expect(status).toContainText('3 de 4 páginas conferidas');
+ await expect(page.locator('.nav-message-assistant:not(.nav-message-pending)')).toBeVisible();
+ await expect(page.locator('.nav-message-pending')).toHaveCount(0);
 });
 
 test('arquiva por pedido no chat e atualiza o mesmo anexo para download',async()=>{

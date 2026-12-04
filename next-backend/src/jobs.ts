@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { Queue,QueueEvents, type ConnectionOptions } from 'bullmq';
+import { Queue,QueueEvents, type ConnectionOptions, type QueueEventsListener } from 'bullmq';
 import { executionSettings } from './settings.js';
-import type { Actor,RunInput,RunResult,RunTask,RunView } from './contracts.js';
+import {RunProgressSchema,type Actor,type RunInput,type RunResult,type RunTask,type RunView} from './contracts.js';
 import { ServiceError } from './errors.js';
 
 export function redisConnection(urlText:string,worker=false):ConnectionOptions {
@@ -18,8 +18,11 @@ export function redisConnection(urlText:string,worker=false):ConnectionOptions {
 export interface Runs {
   submit(actor:Actor,input:RunInput):Promise<RunView>;
   get(actor:Actor,id:string,conversationId?:string):Promise<RunView>;
-  wait?(actor:Actor,id:string,conversationId:string):Promise<RunView>;
+  wait?(actor:Actor,id:string,conversationId:string,after?:number):Promise<RunView>;
 }
+type RunWaitEvent='progress'|'completed'|'failed';
+type RunWaitEvents=QueueEventsListener&Record<`${RunWaitEvent}:${string}`,()=>void>;
+
 export const queueNames={nav:'next-nav',operations:'next-operations'};
 export class RunQueue implements Runs {
   readonly queue:Queue<RunTask,RunResult,'nav'>;
@@ -66,16 +69,33 @@ export class RunQueue implements Runs {
     const state=await job.getState();
     if(state==='completed')return {requestId:id,status:'completed',result:job.returnvalue};
     if(state==='failed')return {requestId:id,status:'failed',error:'run_failed'};
-    return {requestId:id,status:state==='active'?'active':'waiting'};
+    const progress=RunProgressSchema.safeParse(job.progress);
+    return {requestId:id,status:state==='active'?'active':'waiting',...(state==='active'&&progress.success?{progress:progress.data}:{})};
   }
-  async wait(actor:Actor,id:string,conversationId:string):Promise<RunView>{
+
+  async wait(actor:Actor,id:string,conversationId:string,after?:number):Promise<RunView>{
     const current=await this.get(actor,id,conversationId);
-    if(current.status==='completed'||current.status==='failed')return current;
-    const job=await this.queue.getJob(this.id(actor,id));
-    if(!job||job.data.actorId!==actor.id||job.data.input.conversationId!==conversationId)throw new ServiceError('run_not_found',404);
-    try{await job.waitUntilFinished(this.events,executionSettings.server.runWaitMs);}
-    catch{ /* A bounded wait returns the current state; terminal failures remain explicit. */ }
-    return this.get(actor,id,conversationId);
+    const sequence=after??current.progress?.sequence??0;
+    const changed=(run:RunView)=>run.status==='completed'||run.status==='failed'||(run.progress?.sequence??0)>sequence;
+    if(changed(current))return current;
+
+    const jobId=this.id(actor,id);
+    const events:RunWaitEvent[]=['progress','completed','failed'];
+    const names=events.map(name=>`${name}:${jobId}` as const);
+    let wake!:()=>void;
+    const update=new Promise<void>(resolve=>{wake=resolve;});
+    const timer=setTimeout(wake,executionSettings.server.runWaitMs);
+    for(const name of names)this.events.on<RunWaitEvents>(name,wake);
+    try{
+      // A change between the first snapshot and the event subscriptions is visible here.
+      const latest=await this.get(actor,id,conversationId);
+      if(changed(latest))return latest;
+      await update;
+      return await this.get(actor,id,conversationId);
+    }finally{
+      clearTimeout(timer);
+      for(const name of names)this.events.off<RunWaitEvents>(name,wake);
+    }
   }
   async close(){await Promise.all([this.queue.close(),this.events.close()]);}
 }

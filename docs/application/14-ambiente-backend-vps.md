@@ -231,6 +231,20 @@ Release `20261204-nav-definitions-7e6691b29d27`. A Nav explica memória pessoal,
 
 ## Arquivo atual por documento
 
-Release atual `20261204-single-document-044ca4645c0b`. O Supabase mantém um UUID por documento. Os vínculos de chat e do índice usam o mesmo ID. Ficaram as três tabelas documents, sections e message_documents. A baixa do único registro inativo já purgado ficou no audit. O acervo usa `ai/materials/{document_id}/original.ext` e o texto integral correspondente em `extracted.json`.
+Release `20261204-single-document-044ca4645c0b`. O Supabase mantém um UUID por documento. Os vínculos de chat e do índice usam o mesmo ID. Ficaram as três tabelas documents, sections e message_documents. A baixa do único registro inativo já purgado ficou no audit. O acervo usa `ai/materials/{document_id}/original.ext` e o texto integral correspondente em `extracted.json`.
 
 A alteração foi validada em rollback com anexos sintéticos, arquivo preservado após arquivar, controle de acesso e limpeza após a última referência. Aplicação conferida com 34 funções do SQL canônico. Passaram 68 testes do backend e três cenários do Electron. API e worker atualizados na VPS, saúde 200 e recurso sem sessão 401. Redis e os 19 containers dos outros projetos foram preservados.
+
+
+## Contexto persistido da execução
+
+Release `20261204-workflow-context-dc86a3d4e6d4`. O schema workflows foi aplicado com uma tabela de contexto e cinco funções. A validação em rollback confirmou duas etapas sucessivas, idempotência, recusa de contexto desatualizado, isolamento por ator e rejeição de um campo de parecer. O worker de operações aceita um job interno de Controle de Qualidade Documental para alimentar uma execução com fatos, achados e pendências curtas. A Nav mantém a resposta no histórico da conversa.
+
+Passaram 69 testes do backend. API e worker foram atualizados, com saúde 200, acesso privado conferido e Redis e os 19 containers alheios preservados. [Contrato de contexto](../database/supabase/workflows/readme.md).
+
+
+## Andamento visível da Nav
+
+Release atual `20261204-nav-progress-a50cbc9f50e8`. O worker informa a etapa e a contagem de páginas concluídas. As consultas de status acordam no evento de progresso ou na conclusão. O Redis guarda o estado transitório de cada pedido. O Supabase conserva o resultado e o histórico.
+
+A compilação do desktop, dois cenários do Electron, a suíte local do backend e o teste isolado no Redis passaram. API e worker atualizados, saúde 200 e acesso restrito conferidos. Redis e os outros 19 containers foram preservados.

@@ -37,13 +37,11 @@
 .nav-message-user { align-self: flex-end; width: fit-content; max-width: 82%; }
 .nav-message-user h3 { text-align: right; }
 .nav-message h3 { margin: 0 0 8px; font-size: var(--font-caption); color: var(--color-text-secondary); font-weight: 500; }
+.nav-run-status { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-height:20px; color:var(--color-text); }
+.nav-run-status svg { width:13px; height:13px; flex:none; color:var(--color-accent); }
+.nav-run-status small { color:var(--color-text-secondary); font-size:inherit; }
+.nav-run-status small::before { content:'·'; margin-right:7px; }
 .nav-message-text { color: var(--color-text); white-space: pre-wrap; font-size: var(--nav-copy-size); line-height: 1.75; }
-.nav-typing { display: inline-flex; align-items: center; gap: 4px; min-height: 18px; }
-.nav-typing > span[aria-hidden] { width: 4px; height: 4px; border-radius: var(--radius-full); background: var(--color-text-secondary); opacity: .45; animation: nav-thinking 1400ms ease-in-out infinite; }
-.nav-typing > span[aria-hidden]:nth-last-child(2) { animation-delay: 160ms; }
-.nav-typing > span[aria-hidden]:last-child { animation-delay: 320ms; }
-@keyframes nav-thinking { 0%, 60%, 100% { opacity: .45; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
-@media (prefers-reduced-motion: reduce) { .nav-typing > span[aria-hidden] { animation: none; opacity: .65; } }
 .nav-writing-area { min-width: 0; }
 .nav-composer { display: flex; align-items: end; gap: 12px; padding: 8px 0 0; }
 .nav-composer textarea { display: block; flex: 1; min-width: 0; min-height: 34px; max-height: min(160px, 24dvh); resize: none; padding: 6px 2px; background: transparent; border: 0; border-radius: 0; color: var(--color-text); font-size: var(--nav-copy-size); line-height: 1.65; outline: none; overflow-y: auto; }
@@ -137,8 +135,6 @@
 /* Arrival effects apply only to a newly completed request, never hydrated history. */
 .nav-message.is-new-reply { animation: nav-reply-arrival 220ms ease-out; }
 @keyframes nav-reply-arrival { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-.nav-typing[data-phase="sending"] > span[aria-hidden], .nav-typing[data-phase="waiting"] > span[aria-hidden] { animation-duration: 2000ms; }
-.nav-typing[data-phase="active"] > span[aria-hidden] { background: var(--color-accent); }
 @media (prefers-reduced-motion: reduce) { .nav-message.is-new-reply { animation: none; } }
 
 .nav-list-heading h2 { flex: 1; }

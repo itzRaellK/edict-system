@@ -21,3 +21,10 @@ O formato de pedido pode ser fechado por capacidade. O arquivamento aceita somen
 A Nav coordena o turno. Ela usa o contexto da conversa e delega pelo catálogo de operações que o backend oferece. A biblioteca de leitura comum dá à Nav e aos fluxos delegados acesso, no escopo autorizado, a memórias confirmadas, documentos e treinamentos/skills publicados. Uma RPC consulta dados de origem. Uma skill contém instruções reutilizáveis, incluindo quando e como aplicá-las. O mesmo registro pode servir ao chat ou a um fluxo delegado. Um treinamento documenta o procedimento de referência e é encontrado no próprio catálogo de treinamentos.
 
 Hoje organização agrupa consultas profissionais e `trained_task` aplica critérios publicados a uma tarefa genérica. Um especialista de controle previdenciário com objetivo, etapas e saída próprios ainda é um caso a implementar. O executor comum pode ser reutilizado por workers, mas as chamadas existentes partem do chat. Propor e confirmar conhecimento fica na Nav. O catálogo comum concentra leituras e disponibiliza só o conteúdo confirmado no alcance correspondente.
+
+
+## Continuidade do contexto entre etapas
+
+Uma execução de fluxo tem um contexto próprio. O backend lê as contribuições existentes e entrega o contexto ao executor da próxima etapa. O resultado pode acrescentar fatos, achados de qualidade e pendências, cada um com sua fonte. O Controle de Qualidade Documental inclui a página e o hash do arquivo quando disponíveis.
+
+O contrato distingue a apresentação em linguagem natural dos itens estruturados. A Nav usa a apresentação na conversa. O executor do fluxo guarda os itens no Supabase, com o ID da etapa e do subagente. A persistência é idempotente por etapa e bloqueia acréscimos calculados sobre um contexto antigo. [Estrutura do contexto](../database/supabase/workflows/readme.md).

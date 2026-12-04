@@ -1,0 +1,13 @@
+# Contexto de execução de fluxos
+
+Estrutura aplicada e conferida no Supabase em 04/12/2026.
+
+Uma linha de workflows.contexts pertence ao usuário e identifica a execução pelo UUID que o código atribui a ela. A coluna contributions é uma lista em ordem de gravação. Cada contribuição tem o ID da etapa executada, o identificador do subagente e itens curtos de fato, achado ou pendência. Cada item referencia uma fonte. Para documentos, registra a página quando conhecida e o hash do arquivo lido.
+
+O executor abre o contexto, lê as contribuições e oferece esse estado ao subagente da próxima etapa. Depois valida as fontes que o subagente consultou e salva apenas os itens estruturados. O parecer apresentado na conversa fica na mensagem e acompanha sua retenção. O contexto do fluxo tem ID e vida próprios.
+
+A gravação bloqueia a linha e compara a quantidade de contribuições lidas. Um resultado calculado sobre contexto desatualizado precisa ser reexecutado com os acréscimos mais recentes. Uma repetição com o mesmo ID e conteúdo é idempotente. O banco rejeita campos extras na contribuição, inclusive cópias de pareceres.
+
+As funções privadas de abertura, leitura e escrita exigem ator autenticado com acesso à Nav e contexto de sua titularidade. A tabela tem RLS e a aplicação usa apenas as funções. As alterações geram eventos no audit sem o conteúdo do contexto. Instalação após users.users, users.resolve_nav_actor, users.set_record_metadata e audit.events, com o papel next_backend disponível.
+
+O worker de operações aceita o job interno workflows.document-quality para analisar um documento de acervo autorizado em uma execução. A fila recebe somente os IDs necessários. O retorno do job contém IDs e situação. Outras etapas usam o mesmo executor para ler e acrescentar contexto. A execução no chat continua guardando somente a mensagem da Nav, segundo a retenção da conversa.

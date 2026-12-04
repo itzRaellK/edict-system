@@ -2,7 +2,7 @@ import {executeAgentTask} from './execution-contract.js';
 import { END,START,StateGraph,StateSchema } from '@langchain/langgraph';
 import { z } from 'zod';
 import type { ResponseInputItem } from 'openai/resources/responses/responses';
-import type { Actor,RunInput,RunResult,Usage } from '../contracts.js';
+import type { Actor,RunInput,RunResult,Usage,ReportRunProgress } from '../contracts.js';
 import type { ModelProvider } from './provider.js';
 import { executionSettings } from '../settings.js';
 import { ServiceError } from '../errors.js';
@@ -13,6 +13,7 @@ import { compactContext } from './memory.js';
 export interface FlowContext {
   actor:Actor;input:RunInput;context:ConversationContext;signal:AbortSignal;
   authorize():Promise<void>;
+  progress?:ReportRunProgress;
   saveSummary(summary:string,through:number,previous:number):Promise<void>;
   specialists:readonly Specialist[];facts?:readonly ContextEvidence[];
 }
@@ -45,6 +46,7 @@ export function navFlow(provider:ModelProvider):AgentFlow {
         const requests=context.specialists.map(s=>z.object({specialistId:z.literal(s.id),request:s.requestSchema??z.string().max(2000)}).strict());
         const delegations=requests.length?z.array(z.discriminatedUnion('specialistId',requests as [typeof requests[number],...typeof requests[number][]])).max(3):NavDecisionSchema.shape.delegations.max(0);
         const schema=NavDecisionSchema.extend({delegations,sourceIds:sourceIds.length?z.array(z.enum(sourceIds as [string,...string[]])).max(20):z.array(z.string()).max(0)});
+        await context.progress?.({stage:'responding'});
         const output=await provider.respond({
           model:executionSettings.agents.navModel,schema,schemaName:'nav_response',
           instructions:NAV_PERSONA+'\nNome do colaborador autenticado: '+JSON.stringify(context.actor.name)+
@@ -61,16 +63,18 @@ export function navFlow(provider:ModelProvider):AgentFlow {
       .addNode('consultSpecialists',async state=>{
         const results=[...state.results],usage=[...state.usage];
         for(const delegation of state.decision!.delegations) {
+          await context.progress?.({stage:'consulting'});
           await context.authorize();
           const specialist=registry.get(delegation.specialistId);
           if(!specialist)throw new ServiceError('specialist_unavailable',503);
           const request=typeof delegation.request==='string'?delegation.request:JSON.stringify(delegation.request);
           const result=specialist.kind==='agent'?await executeAgentTask(specialist,{objective:request},{signal:context.signal,authorize:context.authorize}):await specialist.run(request);
           if(result.specialistId!==specialist.id)throw new ServiceError('invalid_specialist_result',502);
-          if(JSON.stringify(result).length>executionSettings.agents.maxSpecialistResultCharacters ||
-            JSON.stringify([...results,result]).length>executionSettings.agents.maxSpecialistContextCharacters)
+          const {contextItems:_,...conversationResult}=result;
+          if(JSON.stringify(conversationResult).length>executionSettings.agents.maxSpecialistResultCharacters ||
+            JSON.stringify([...results,conversationResult]).length>executionSettings.agents.maxSpecialistContextCharacters)
             throw new ServiceError('specialist_context_too_large',413);
-          results.push(result);usage.push(...result.usage??[]);
+          results.push(conversationResult);usage.push(...conversationResult.usage??[]);
         }
         return {results,usage,rounds:state.rounds+1};
       })

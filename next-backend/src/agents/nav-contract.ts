@@ -1,6 +1,7 @@
 import type {Attachment} from '../document-processing/archive.js';
 import { z } from 'zod';
 import type {Usage} from '../contracts.js';
+import type {ContextItem} from './context-contribution.js';
 
 export const HandoffDraftSchema = z.object({
   recipientName: z.string().max(120),
@@ -37,6 +38,7 @@ export interface ConversationContext {
 }
 export interface ContextEvidence {text:string;sources:SourceReference[]}
 export interface SpecialistResult extends ContextEvidence {
+  contextItems?:ContextItem[];
   documents?:Attachment[];
   contractVersion?:1;status?:'completed'|'clarification'|'unavailable';
   memorySuggestion?:{id:string;content:string;scope?:'personal'|'organization'};

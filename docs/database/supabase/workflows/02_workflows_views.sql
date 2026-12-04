@@ -1,0 +1,1 @@
+-- A leitura do contexto é feita pela função privada workflows.read_context.
