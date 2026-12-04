@@ -1,6 +1,8 @@
 /** Public transport contract. Credentials remain in Electron's main process. */
 export interface NavReply {
   documents?:NavDocument[];
+  retrievedDocuments?:NavDocument[];
+  preparedDocuments?:PreparedNavDocument[];
   knowledgePreview?:string;
   training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:MemoryScope}[];
@@ -10,6 +12,9 @@ export interface NavReply {
   handoff: {status:'draft';recipientName:string;summary:string;sourceMessageIds:string[]}|null;
 }
 export interface NavDocument {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive'}
+export interface PreparedNavDocument {id:string;name:string;sourcePages:number[];saved?:boolean}
+export interface PreparedBatchLocator {conversationId:string;requestId:string}
+export interface PreparedLocator extends PreparedBatchLocator {id:string}
 export interface StoredNavMessage {documents?:NavDocument[];id:string;requestId:string;turn:number;role:'user'|'assistant';text:string;createdAt:string;reply:NavReply|null}
 export interface ConversationPage {items:{id:string;title:string;folderId?:string|null;updatedAt:string}[];nextCursor:string|null}
 export type MemoryScope='personal'|'organization';
@@ -34,8 +39,8 @@ export interface NavProgress {
 export interface NavRun {progress?:NavProgress;requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:NavReply};error?:string}
 export type NavResult<T> = {ok:true;data:T}|{ok:false;code:string};
 export interface NavBridge {
-  uploadDocument(input:{documentId:string;name:string;bytes:Uint8Array;mode:'chat'|'archive';conversationId:string}):Promise<NavResult<NavDocument>>;
-  downloadDocument(input:{id:string}):Promise<NavResult<{name:string;mimeType:string;bytes:Uint8Array}>>;
+  uploadDocument(input:{documentId:string;name:string;bytes:Uint8Array;mode:'chat';conversationId:string}):Promise<NavResult<NavDocument>>;
+  downloadDocument(input:{id:string}|PreparedLocator):Promise<NavResult<{name:string;mimeType:string;bytes:Uint8Array}>>;
   folders(input?:{after?:string;search?:string;offset?:number}):Promise<NavResult<{items:NavFolderRecord[];nextCursor:string|null;nextOffset?:number|null}>>;
   saveFolder(input:{id:string;name:string}):Promise<NavResult<NavFolderRecord>>;
   deleteFolder(input:{id:string}):Promise<NavResult<null>>;

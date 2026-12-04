@@ -7,14 +7,15 @@ const factory=provider.createClient.bind(provider);provider.createClient=key=>{c
 try{
  const base=(await db.query("SELECT u.auth_user_id FROM users.users u JOIN users.roles r ON r.id=u.role_id WHERE u.status='active' AND r.code='admin' AND u.auth_user_id IS NOT NULL LIMIT 1")).rows[0],actor=await identity.profile(base.auth_user_id);
  client=await db.connect();await client.query('BEGIN');const database={query:(sql,args)=>client.query(sql,args)},temporary=new TemporaryDocuments(root),store={put:async(...args)=>{const receipt=await storage.put(...args);receipts.push(receipt);return receipt;},get:(...args)=>storage.get(...args),remove:(...args)=>storage.remove(...args)},archive=new DocumentArchive(database,store,provider,temporary),conversations=new Conversations(database),trainings=new Trainings(database,provider),runtime=new AgentRuntime(navFlow(provider),{documents:archive,trainings,profile:id=>identity.profile(id),conversations},180000,provider);
- for(const mode of (process.argv.includes('--archive-only')?['archive']:['chat','archive'])){
-  stage=mode;const conversationId=randomUUID(),documentId=randomUUID(),bytes=Buffer.from('Relatório sintético. Quantidade: 37. Código final: FIM-91.'),before=receipts.length;owned.add(documentId);
+ for(const [scenario,message] of [['chat','Analise este documento e me diga a quantidade.'],['cliente','Salve este documento na ficha do cliente.']]){
+  const mode='chat';
+  stage=scenario;const conversationId=randomUUID(),documentId=randomUUID(),bytes=Buffer.from('Relatório sintético. Quantidade: 37. Código final: FIM-91.'),before=receipts.length;owned.add(documentId);
   await archive.upload(actor,{filename:'synthetic.txt',file:Readable.from([bytes])},documentId,{mode:'chat',conversationId});
-  const input={conversationId,requestId:randomUUID(),message:mode==='chat'?'Analise este documento apenas nesta conversa e me diga a quantidade. Não arquive e não crie memória.':'Guarde este documento no meu acervo pessoal, preservando o arquivo original. Não crie um treinamento.',documentIds:[documentId]};await conversations.register(actor,input);
+  const input={conversationId,requestId:randomUUID(),message,documentIds:[documentId]};await conversations.register(actor,input);
   const result=await runtime.run({actorId:actor.id,authId:actor.authId,input,fingerprint:'synthetic-purpose-check'}),item=await archive.get(actor,documentId);assert.notEqual(result.reply.kind,'error');assert.equal(item.retention,mode);assert.equal(item.id,documentId);assert.equal((await temporary.keys(actor.id)).length,0);
-  if(mode==='chat'){assert.equal(receipts.length,before);assert.match(item.extraction.units[0].text,/FIM-91/);assert.equal((await client.query('SELECT count(*)::integer AS n FROM documents.sections WHERE document_id=$1',[documentId])).rows[0].n,0);}
-  else{assert.equal(receipts.length-before,2);assert.deepEqual((await archive.original(actor,documentId)).bytes,bytes);assert.match(JSON.parse((await storage.get(item.extracted_key)).toString()).units[0].text,/FIM-91/);assert.ok(result.reply.documents?.some(item=>item.id===documentId&&item.retention==='archive'));}
-  assert.equal((await client.query('SELECT count(*)::integer AS n FROM nav.trainings WHERE source_conversation_id=$1',[conversationId])).rows[0].n,0);report[mode]={ok:true,reply:result.text,sameIds:true,originalDiscardedFromTemporary:true};
+  {assert.equal(receipts.length,before);assert.match(item.extraction.units[0].text,/FIM-91/);assert.equal((await client.query('SELECT count(*)::integer AS n FROM documents.sections WHERE document_id=$1',[documentId])).rows[0].n,0);}
+  if(scenario==='cliente')assert.match(result.text,/ficha do cliente|cadastro do cliente/i);
+  assert.equal((await client.query('SELECT count(*)::integer AS n FROM nav.trainings WHERE source_conversation_id=$1',[conversationId])).rows[0].n,0);report[scenario]={ok:true,reply:result.text,sameIds:true,originalDiscardedFromTemporary:true};
  }
  passed=true;
 }catch(error){report.failedStage=stage;report.code=error.code??error.message;report.location=error.stack?.split('\n').slice(1,3).join(' | ');process.exitCode=1;}

@@ -52,6 +52,8 @@ export class OpenAIProvider implements ModelProvider {
       if (error instanceof OpenAI.APIError) {
         if (error.status === 429) throw new ServiceError('provider_limit', 429);
         if (error.status === 401 || error.status === 403) throw new ServiceError('integration_unavailable');
+        if (error.status && error.status>=400 && error.status<500 && error.status!==408)
+          throw new ServiceError('provider_request_invalid',502);
       }
       throw new ServiceError('provider_unavailable', 502);
     }

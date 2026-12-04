@@ -70,20 +70,22 @@ export class KnowledgeTurn {
   async proposeTeaching(request: z.infer<typeof teachingRequest>){
     const {actor,input,trainings,documents,documentFacts,conversations,signal,authorize}=this.options;
     if(!trainings||!documents)throw new ServiceError('training_unavailable');
-    if(!this.trainer)return {specialistId:'knowledge',text:'É preciso ter a permissão Treinar a Nav para salvar uma skill ou treinamento do escritório.',sources:[]};
+    if(!this.trainer)return {specialistId:'knowledge',text:'É preciso ter a permissão Treinar a Nav para salvar uma habilidade ou um treinamento do escritório.',sources:[]};
     const documentIds=[...new Set(request.documentIds)];
     if(documentIds.some(id=>!documentFacts.some(fact=>fact.sources.some(source=>source.id==='document:'+id))))throw new ServiceError('invalid_model_reference',502);
     const messages=request.messageIds.length?await conversations.sourceMessages(actor,input.conversationId,request.messageIds):[];
     const text=request.useCurrentMessage?input.message:'';
-    if(!documentIds.length&&!messages.length&&!text.trim())return {specialistId:'knowledge',text:'Qual procedimento você quer transformar em skill?',sources:[]};
+    if(!documentIds.length&&!messages.length&&!text.trim())return {specialistId:'knowledge',text:request.type==='skill'?'Que instruções você quer usar para construir essa habilidade?':'Qual procedimento você quer registrar no treinamento?',sources:[]};
     const {usage,...prepared}=await trainings.prepareTeaching(actor,{...input,message:text,documentIds},documents,signal,authorize,messages,request.type);
     return this.presentTeaching({...prepared,operation:request.type==='skill'?'create_skill':'create_training'},usage);
   }
 
   private presentTeaching(change:NewTeaching,usage:Usage[]=[]){
-    const subject=change.operation==='create_skill'?'a skill':'o treinamento';
+    const isSkill=change.operation==='create_skill';
+    const subject=isSkill?'a habilidade':'o treinamento';
     const preview=`Preparei ${subject}. Ficou assim.\n\n`+change.name+'\n\n'+change.content+questions(change.questions);
-    return this.propose(change,preview,'Posso salvar para o escritório?',usage);
+    const question=isSkill?'Posso salvar essa habilidade para o escritório?':'Posso salvar esse treinamento para o escritório?';
+    return this.propose(change,preview,question,usage);
   }
 
   private async refineTeaching(proposal:KnowledgeProposal&NewTeaching){
@@ -171,10 +173,10 @@ export class KnowledgeTurn {
         suggest_office_memory:'Enviei a sugestão para revisão.',
         publish_office_memory:'Salvei a memória para o escritório.',
         create_training:'Salvei o treinamento para o escritório.',
-        create_skill:'Salvei a skill para o escritório.',
+        create_skill:'Salvei a habilidade para o escritório.',
         create_office_training:'Salvei o conteúdo para o escritório.',
         update_training:'Salvei a revisão.',
-        save_training:this.options.pending?.operation==='save_training'&&this.options.pending.publish?'Publiquei as orientações para o escritório.':this.options.pending?.operation==='save_training'&&this.options.pending.type==='skill'?'Salvei a skill para sua revisão.':'Salvei o treinamento para sua revisão.',
+        save_training:this.options.pending?.operation==='save_training'&&this.options.pending.publish?'Publiquei as orientações para o escritório.':this.options.pending?.operation==='save_training'&&this.options.pending.type==='skill'?'Salvei a habilidade para sua revisão.':'Salvei o treinamento para sua revisão.',
         publish_training:'Publiquei o treinamento e suas orientações para o escritório.',
         revise_training:'Salvei a revisão.',
       };

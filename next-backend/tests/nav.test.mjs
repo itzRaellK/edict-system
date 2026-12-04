@@ -17,8 +17,8 @@ test('Nav answers normal conversation directly with structured, server-bound ide
  const result=await navFlow({respond:async value=>{call=value;return output(decision('Oi! Vamos nessa.'));}}).run(ctx);
  assert.equal(call.model,'terra');assert.ok(call.schema);assert.match(call.instructions,/calor humano/);assert.match(call.instructions,/ortografia, acentuação e concordância/);assert.match(call.instructions,/não os consulte, deduza ou apresente/);
  assert.match(call.instructions,/Memória guarda um fato, preferência ou regra/);
- assert.match(call.instructions,/Treinamento é o passo a passo de referência/);
- assert.match(call.instructions,/Skill é um conjunto de instruções reutilizáveis/);
+ assert.match(call.instructions,/Criar um treinamento é registrar o passo a passo/);
+ assert.match(call.instructions,/Construir uma habilidade é definir instruções reutilizáveis/);
  assert.match(call.instructions,/respondida sem consultar registros ou propor gravação/);
  assert.equal(result.reply.conversationId,ctx.input.conversationId);assert.equal(result.reply.requestId,ctx.input.requestId);
  assert.equal(result.reply.kind,'reply');assert.equal(result.text,'Oi! Vamos nessa.');

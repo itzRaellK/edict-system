@@ -245,6 +245,36 @@ Passaram 69 testes do backend. API e worker foram atualizados, com saúde 200, a
 
 ## Andamento visível da Nav
 
-Release atual `20261204-nav-progress-a50cbc9f50e8`. O worker informa a etapa e a contagem de páginas concluídas. As consultas de status acordam no evento de progresso ou na conclusão. O Redis guarda o estado transitório de cada pedido. O Supabase conserva o resultado e o histórico.
+Release `20261204-nav-progress-a50cbc9f50e8`. O worker informa a etapa e a contagem de páginas concluídas. As consultas de status acordam no evento de progresso ou na conclusão. O Redis guarda o estado transitório de cada pedido. O Supabase conserva o resultado e o histórico.
 
 A compilação do desktop, dois cenários do Electron, a suíte local do backend e o teste isolado no Redis passaram. API e worker atualizados, saúde 200 e acesso restrito conferidos. Redis e os outros 19 containers foram preservados.
+
+## Parecer de qualidade documental
+
+Release `20261204-nav-quality-d40777214c10`. A Nav apresenta os achados por página, indica o campo afetado quando reconhecível e aponta a ação necessária. Um PDF sintético confirmou a inspeção e a indicação de rotação na resposta. A verificação da publicação confirmou saúde da API, acesso restrito e preservação do Redis e dos 19 containers de outros projetos.
+
+## Preparação de documentos
+
+Release `20261204-document-preparation-4574d1d882a1`. O parecer prioriza legibilidade e achados visuais. O subagente agrupa, separa, gira e nomeia PDFs para envio. O chat permite baixar ou guardar cada resultado com o serviço comum de envio de documentos. O volume privado guarda os arquivos preparados por tempo limitado.
+
+Um lote fictício confirmou a separação e a rotação na imagem da VPS. Foram conferidas as consultas de autorização usando IDs fictícios, a saúde da API e a preservação do Redis e dos 19 containers alheios. Os testes locais cobriram a confirmação do envio, a repetição com o mesmo ID e a limpeza ao excluir a conversa.
+
+Release `20261204-document-cpf-3a737f63f6c4`. O backend reutiliza a normalização do CPF informado e aplica a máscara ao nome dos novos PDFs. O nome continua armazenado no campo existente. A suíte do backend, o cenário do Electron e a saúde da API na VPS foram verificados.
+
+Release `20261204-prepared-send-bd1079228a9d`. A Nav apresenta o destino do lote preparado e interpreta a confirmação no contexto da oferta. O chat e a ação individual de guardar usam a mesma rotina de envio ao acervo pessoal. O teste do modelo usou metadados fictícios e envio simulado. O Electron confirmou a atualização das ações do lote. Saúde e acesso restrito da API foram conferidos na VPS.
+
+Release `20261204-prepared-batch-1bc031965a80`. Essa revisão introduziu a operação compartilhada de envio em lote. Os testes confirmaram uma chamada para o lote, nova tentativa sem duplicação e preservação do download dos PDFs individuais. A API e o worker passaram na verificação da VPS.
+
+Release `20261204-prepared-conversation-9753a46afea9`. Na interface da Nav, a confirmação por mensagem envia o lote inteiro ao acervo pessoal. A lista exibe os PDFs para download. O teste no Electron confirmou o fluxo, e a API e o worker passaram na verificação da VPS.
+
+Release `20261204-document-recovery-105f11e9ab5f`. Se a leitura automática falhar, o preparo pode continuar com o PDF original autorizado. A leitura faz uma nova tentativa em falha transitória. O PDF fica disponível para continuar após a resposta sobre o CPF. Uma execução com o modelo, PDF fictício e falha de leitura simulada confirmou a pergunta pelo CPF e a preparação no turno seguinte. A API e o worker passaram na verificação da VPS.
+
+Release `20261204-client-documents-55ac335cfc37`. A consulta autenticada do acervo pessoal por CPF atende Clientes e a Nav. A verificação em leitura confirmou os seis PDFs do lote, a correspondência dos metadados no Backblaze e a ausência de resultados para uma conta alheia. O desktop foi validado com um PDF fictício de duas páginas, incluindo prévia, navegação e download. A API e o worker passaram na verificação da VPS.
+
+Release `20261204-document-purpose-705e8c874461`. A Nav distingue o preparo para um cliente, a intenção de guardar documentos pessoais e a proposta de conhecimento. Um lote preparado para cliente fica impedido de seguir para documentos pessoais.
+
+Release `20261204-document-language-c788e64bd2dc`. A Nav descreve o resultado em linguagem de escritório e esclarece de quem são os documentos quando o pedido é ambíguo. Três pedidos fictícios confirmaram as respostas do modelo, incluindo preparo para cliente e confirmação para guardar um documento pessoal. A API e o worker passaram na verificação da VPS.
+
+Release `20261204-nav-terminology-108fea733694`. As respostas da Nav usam os mesmos termos para explicar as ações, esclarecer a intenção e pedir confirmação. A revisão foi validada com cinco pedidos fictícios e com os serviços da VPS em execução.
+
+Release atual `20261204-nav-chat-attachments-b8276793ee99`. Retira as ferramentas e as rotas de gravação de anexos para o colaborador. A Nav interpreta a finalidade pelo contexto. A revisão foi validada no modelo, na API e no Electron, incluindo a consulta a arquivos já guardados e a lista de PDFs preparados.

@@ -232,24 +232,39 @@ export class DesktopAuth {
     } catch {return {ok:false,code:'unavailable'};}
   }
 
-  async document(operation:'upload'|'download',input:unknown):Promise<NavResult<any>> {
+  async document(operation:'upload'|'download'|'listByCpf',input:unknown):Promise<NavResult<any>> {
     if(!input||typeof input!=='object'||Array.isArray(input))return {ok:false,code:'validation'};
     const value=input as Record<string,unknown>,uuid=(id:unknown)=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
     if(operation==='upload'&&(Object.keys(value).some(key=>!['documentId','name','bytes','mode','conversationId'].includes(key))||!uuid(value.documentId)||typeof value.name!=='string'||!value.name||value.name.length>255||/[\\/\x00-\x1f]/.test(value.name)||!value.bytes||!(value.bytes instanceof Uint8Array)||!value.bytes.length||value.bytes.length>10*1024*1024))return {ok:false,code:'validation'};
-    if(operation==='upload'&&(!['chat','archive'].includes(value.mode as string)||!uuid(value.conversationId)))return {ok:false,code:'validation'};
-    if(operation==='download'&&(Object.keys(value).some(key=>key!=='id')||!uuid(value.id)))return {ok:false,code:'validation'};
+    if(operation==='upload'&&(value.mode!=='chat'||!uuid(value.conversationId)))return {ok:false,code:'validation'};
+    const prepared=operation==='download'&&('conversationId' in value||'requestId' in value);
+    if(operation==='listByCpf'){
+      if(Object.keys(value).some(key=>!['cpf','offset'].includes(key))||typeof value.cpf!=='string'||!/^\d{11}$/.test(value.cpf)||
+        (value.offset!==undefined&&(!Number.isInteger(value.offset)||Number(value.offset)<0||Number(value.offset)>100000)))return {ok:false,code:'validation'};
+    }
+    if(operation==='download'){
+      const keys=prepared?['id','conversationId','requestId']:['id'];
+      if(Object.keys(value).some(key=>!keys.includes(key))||keys.some(key=>!uuid(value[key])))return {ok:false,code:'validation'};
+    }
     const client=this.client,account=this.account,version=this.sessionVersion;if(!client||!account)return {ok:false,code:'unauthorized'};
     try {
       await this.waitForBackend();if(this.client!==client||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
       const {data,error}=await client.auth.getSession();if(error||!data.session||data.session.user.id!==account.id)return {ok:false,code:'unauthorized'};
       if(this.client!==client||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
-      let body:FormData|undefined,path:string;
+      let body:FormData|string|undefined,path:string;
+      const headers:Record<string,string>={authorization:'Bearer '+data.session.access_token};
       if(operation==='upload'){body=new FormData();body.append('file',new Blob([Uint8Array.from(value.bytes as Uint8Array)]),value.name as string);path='/v1/documents?documentId='+value.documentId+'&mode='+value.mode+'&conversationId='+value.conversationId;}
+      else if(operation==='listByCpf'){
+        path='/v1/documents/by-cpf';
+        headers['Content-Type']='application/json';
+        body=JSON.stringify(value);
+      }
+      else if(prepared)path='/v1/documents/'+value.id+'/prepared?conversationId='+value.conversationId+'&requestId='+value.requestId;
       else path='/v1/documents/'+value.id+'/original';
-      const response=await fetch(backendAddress+path,{method:operation==='upload'?'POST':'GET',redirect:'error',headers:{authorization:'Bearer '+data.session.access_token},body,signal:AbortSignal.timeout(120000)});
+      const response=await fetch(backendAddress+path,{method:operation==='download'?'GET':'POST',redirect:'error',headers,body,signal:AbortSignal.timeout(120000)});
       if(!response.ok){const result=await response.json() as {error?:string};return {ok:false,code:typeof result.error==='string'&&/^[a-z_]{1,80}$/.test(result.error)?result.error:'unavailable'};}
       let result:unknown;
-      if(operation==='upload')result=await response.json();else{
+      if(operation!=='download')result=await response.json();else{
         const chunks:Uint8Array[]=[];let length=0;if(!response.body)throw new Error();
         for await(const chunk of response.body){length+=chunk.length;if(length>10*1024*1024)throw new Error();chunks.push(chunk);}
         const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}

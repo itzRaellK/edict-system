@@ -1,3 +1,4 @@
+import type {PreparedDocument} from '../document-processing/prepared.js';
 import type {Attachment} from '../document-processing/archive.js';
 import { z } from 'zod';
 import type {Usage} from '../contracts.js';
@@ -19,8 +20,14 @@ export const NavDecisionSchema = z.object({
 }).strict();
 export type NavDecision = Omit<z.infer<typeof NavDecisionSchema>,'delegations'> & {delegations:{specialistId:string;request:unknown}[]};
 export interface SourceReference { id: string; label: string }
+export const PreparedDestinationSchema=z.enum(['client_documents','unspecified']);
+export type PreparedDestination=z.infer<typeof PreparedDestinationSchema>;
+
 export interface NavReply {
   documents?:Attachment[];
+  retrievedDocuments?:Attachment[];
+  preparedDocuments?:PreparedDocument[];
+  preparedDestination?:PreparedDestination;
   knowledgePreview?:string;
   training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:'personal'|'organization'}[];
@@ -40,6 +47,9 @@ export interface ContextEvidence {text:string;sources:SourceReference[]}
 export interface SpecialistResult extends ContextEvidence {
   contextItems?:ContextItem[];
   documents?:Attachment[];
+  retrievedDocuments?:Attachment[];
+  preparedDocuments?:PreparedDocument[];
+  preparedDestination?:PreparedDestination;
   contractVersion?:1;status?:'completed'|'clarification'|'unavailable';
   memorySuggestion?:{id:string;content:string;scope?:'personal'|'organization'};
   specialistId:string; text:string; sources:SourceReference[]; sourceMessageIds?:string[];usage?:Usage[];

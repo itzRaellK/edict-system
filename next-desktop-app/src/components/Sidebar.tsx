@@ -2,11 +2,14 @@ import type { UserProfile } from '../../shared/profile';
 import { IconButton } from '../design-system/primitives';
 import { ProfileAction } from './WorkspaceActions';
 
-export function Sidebar({ profile, signingOut, onHome, onSignOut, onSettings, page }: {
-  page: 'home' | 'settings'; onSettings(): void; profile: UserProfile; signingOut: boolean; onHome(): void; onSignOut(): void;
+export function Sidebar({ profile, signingOut, onHome, onClients, onSignOut, onSettings, page }: {
+  page: 'home' | 'clients' | 'settings'; onClients(): void; onSettings(): void; profile: UserProfile; signingOut: boolean; onHome(): void; onSignOut(): void;
 }) {
   return <nav className="workspace-sidebar" aria-label="Navegação da aplicação">
-    <IconButton className={page==='home'?'sidebar-selected':''} label="Início" icon="home" aria-current={page==='home'?'page':undefined} onClick={onHome} />
+    <div className="sidebar-primary">
+      <IconButton className={page==='home'?'sidebar-selected':''} label="Início" icon="home" aria-current={page==='home'?'page':undefined} onClick={onHome} />
+      <IconButton className={page==='clients'?'sidebar-selected':''} label="Clientes" icon="people" aria-current={page==='clients'?'page':undefined} onClick={onClients} />
+    </div>
     <div className="sidebar-account"><ProfileAction profile={profile} />
       <IconButton className={page==='settings'?'sidebar-selected':''} label="Configurações" icon="settings" aria-current={page==='settings'?'page':undefined} onClick={onSettings} />
       <IconButton className="sidebar-sign-out" variant="danger" label="Sair da conta" icon="logout" disabled={signingOut} aria-busy={signingOut} onClick={onSignOut} />

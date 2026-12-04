@@ -1,5 +1,5 @@
 import {BackendConnection} from './backend-connection.cjs';
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, screen, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeTheme, screen, session, type IpcMainInvokeEvent } from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
@@ -80,12 +80,18 @@ void app.whenReady().then(() => {
     if (!account) void workspace.close();
     if (window && !window.isDestroyed()) window.webContents.send('auth:account-changed', account);
   },loginMemory,()=>backendConnection.wait());
+  ipcMain.handle('clipboard:write-text', (event, value: unknown) => {
+    assertTrusted(event);
+    if (typeof value !== 'string') throw new Error('Texto inválido.');
+    clipboard.writeText(value);
+  });
   ipcMain.handle('auth:remembered', event=>{assertTrusted(event);return loginMemory.summary();});
   ipcMain.handle('auth:forget', async event=>{assertTrusted(event);await loginMemory.clear();});
   ipcMain.handle('auth:get-account', (event) => { assertTrusted(event); return auth.refreshAccount(); });
   ipcMain.handle('auth:sign-in', (event, input: unknown) => { assertTrusted(event); return auth.signIn(input); });
   ipcMain.handle('auth:sign-out', (event) => { assertTrusted(event); return auth.signOut(); });
   ipcMain.handle('nav:upload-document',(event,input:unknown)=>{assertTrusted(event);return auth.document('upload',input);});
+  ipcMain.handle('documents:list-by-cpf',(event,input:unknown)=>{assertTrusted(event);return auth.document('listByCpf',input);});
   ipcMain.handle('nav:download-document',(event,input:unknown)=>{assertTrusted(event);return auth.document('download',input);});
   for(const operation of ['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill'] as const) {
     ipcMain.handle('nav:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.nav(operation,input);});

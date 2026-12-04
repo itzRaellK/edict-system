@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Account, AuthFailure } from '../shared/auth';
 import type { NeuralState } from './ambient/NeuralRenderer';
 import { Icon } from './components/Icon';
@@ -10,6 +10,13 @@ import { useExperience } from './feedback/ExperienceProvider';
 import { HomePage } from './components/HomePage';
 import { Sidebar } from './components/Sidebar';
 import { SettingsPage } from './components/settings/SettingsPage';
+
+const ClientsPage=lazy(()=>import('./components/documents/ClientsPage'));
+function currentPage():'home'|'clients'|'settings'{
+  if(location.hash.startsWith('#/configuracoes'))return 'settings';
+  if(location.hash.startsWith('#/clientes'))return 'clients';
+  return 'home';
+}
 
 const messages: Record<AuthFailure, string> = {
   access_denied: 'Seu usuário não possui um perfil ativo com acesso à aplicação. Procure a administração.',
@@ -42,24 +49,24 @@ export function App() {
   const [fields, setFields] = useState<{ email?: string; password?: string }>({});
   const [helpOpen, setHelpOpen] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [page,setPage] = useState<'home'|'settings'>(() => location.hash.startsWith('#/configuracoes')?'settings':'home');
+  const [page,setPage] = useState(currentPage);
   const [homeRequest, setHomeRequest] = useState(0);
   const [signingOut, setSigningOut] = useState(false);
   const emailField = useRef<HTMLInputElement>(null);
   const passwordField = useRef<HTMLInputElement>(null);
   const card = useRef<HTMLElement>(null);
 
-  function navigate(next: 'home'|'settings') {
+  function navigate(next: ReturnType<typeof currentPage>) {
     setPage(next);
-    const hash=next==='settings'?'#/configuracoes/usuarios':'#/inicio';
+    const hash=next==='settings'?'#/configuracoes/usuarios':next==='clients'?'#/clientes':'#/inicio';
     if (location.hash!==hash) location.hash=hash;
   }
   useEffect(() => {
-    const update=() => setPage(location.hash.startsWith('#/configuracoes')?'settings':'home');
+    const update=() => setPage(currentPage());
     window.addEventListener('hashchange',update);
     return () => window.removeEventListener('hashchange',update);
   },[]);
-  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':'Início'} · Next` : 'Next'; },[account?.id,page]);
+  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='clients'?'Clientes':'Início'} · Next` : 'Next'; },[account?.id,page]);
 
   function signalError() {
     play('error');
@@ -142,8 +149,9 @@ export function App() {
 
   return <ApplicationShell authenticated={!!account}>
     {account ? <div className="workspace-layout">
-      <Sidebar profile={account.profile} page={page} signingOut={signingOut} onSettings={() => { navigate('settings'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
+      <Sidebar profile={account.profile} page={page} signingOut={signingOut} onSettings={() => { navigate('settings'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
       <HomePage key={account.id} profile={account.profile} visible={page==='home'} error={error} homeRequest={homeRequest} />
+      {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id}/></Suspense>}
       {page==='settings' && <SettingsPage key={account.id} profile={account.profile} />}
     </div> : <main className="access-stage">
       <div className="cube-glass-layer" aria-hidden="true" />

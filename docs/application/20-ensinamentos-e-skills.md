@@ -2,9 +2,11 @@
 
 - **Memória** guarda um fato, preferência ou regra para conversas futuras. O alcance é pessoal ou do escritório.
 - **Treinamento** registra como o escritório realiza um procedimento. Pode incluir etapas, exemplos, condições e dúvidas identificadas na fonte.
-- **Skill** reúne instruções reutilizáveis, incluindo quando e como aplicá-las. A Nav e os subagentes consultam essas instruções quando o objetivo pede. Cada skill tem registro próprio.
+- **Habilidade (skill)** reúne instruções reutilizáveis, incluindo quando e como aplicá-las. A Nav e os subagentes consultam essas instruções quando o objetivo pede. Cada skill tem registro próprio.
 
 ## Confirmação pelo chat
+
+A Nav identifica a intenção pelo contexto e pelo resultado que a pessoa quer. Se houver dúvida, nomeia as ações em linguagem de escritório, por exemplo, “Você quer criar um treinamento ou construir uma habilidade?”.
 
 Ao receber um pedido de ensino ou memória, a Nav apresenta o tipo, o conteúdo e o alcance propostos. Uma resposta como “pode” confirma a proposta anterior quando a intenção está clara no contexto. Se o conteúdo ou alcance mudar, a Nav apresenta a versão atualizada para confirmação. A confirmação salva o que foi mostrado e disponibiliza o registro no alcance indicado.
 

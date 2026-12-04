@@ -1,5 +1,6 @@
 import {TemporaryDocuments} from './document-processing/temporary.js';
 import {Trainings} from './trainings.js';
+import {PreparedDocuments} from './document-processing/prepared.js';
 import {DocumentArchive} from './document-processing/archive.js';
 import {Backblaze} from './integrations/backblaze.js';
 import { Queue,Worker } from 'bullmq';
@@ -32,11 +33,13 @@ async function main() {
   const vault=new VaultSecrets(database),provider=new OpenAIProvider(vault);
   const storage=new Backblaze(vault);
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
+  const preparedFiles=new TemporaryDocuments(config.settings.documentsDirectory,'prepared');
+  const preparedDocuments=new PreparedDocuments(database,preparedFiles);
   const conversations=new Conversations(database);
   const contexts=new WorkflowContexts(database);
   const flow=navFlow(provider);
   const runtime=new AgentRuntime(flow,{
-    profile:id=>identity.profile(id),documents:archive,trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
+    profile:id=>identity.profile(id),documents:archive,preparedDocuments,trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'nav'>(queueNames.nav,async job=>{
@@ -93,7 +96,8 @@ async function main() {
       return {removed};
     }
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
-    return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs)};
+    return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs)
+      +await preparedFiles.cleanup(config.settings.documents.retentionMs)};
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);

@@ -1,5 +1,6 @@
 import type {CatalogBridge} from './catalogs.js';
 import type { UsersBridge } from './users.js';
+import type {DocumentsBridge} from './documents.js';
 import type { NavBridge } from './nav.js';
 import type { UserProfile } from './profile.js';
 import type { WindowBridge } from './window.js';
@@ -16,6 +17,8 @@ export type AuthFailure = 'invalid_credentials' | 'email_not_confirmed' | 'rate_
 export type SignInResult = { ok: true; account: Account; remembered?:boolean } | { ok: false; code: AuthFailure };
 
 export interface DesktopBridge {
+  documents: DocumentsBridge;
+  clipboard: { writeText(text: string): Promise<void> };
   users: UsersBridge;
   catalogs: CatalogBridge;
   nav: NavBridge;

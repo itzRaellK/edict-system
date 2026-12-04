@@ -7,7 +7,7 @@ import type { ModelProvider } from './provider.js';
 import { executionSettings } from '../settings.js';
 import { ServiceError } from '../errors.js';
 import { NAV_PERSONA } from './nav-persona.js';
-import { NavDecisionSchema,type NavDecision,type NavReply,type ConversationContext,type Specialist,type SpecialistResult,type ContextEvidence } from './nav-contract.js';
+import { NavDecisionSchema,type NavDecision,type NavReply,type PreparedDestination,type ConversationContext,type Specialist,type SpecialistResult,type ContextEvidence } from './nav-contract.js';
 import { compactContext } from './memory.js';
 
 export interface FlowContext {
@@ -29,6 +29,9 @@ const State=new StateSchema({
 export function navFlow(provider:ModelProvider):AgentFlow {
   return {async run(context) {
     const registry=new Map(context.specialists.map(s=>[s.id,s]));
+    const retrievedDocuments=new Map<string,NonNullable<NavReply['retrievedDocuments']>[number]>();
+    const destinations=new Set<PreparedDestination>();
+    const preparedDocuments:NonNullable<NavReply['preparedDocuments']>=[];
     const graph=new StateGraph(State)
       .addNode('prepareMemory',async state=>{
         const compact=await compactContext(provider,state.context,context.signal,context.saveSummary);
@@ -70,7 +73,13 @@ export function navFlow(provider:ModelProvider):AgentFlow {
           const request=typeof delegation.request==='string'?delegation.request:JSON.stringify(delegation.request);
           const result=specialist.kind==='agent'?await executeAgentTask(specialist,{objective:request},{signal:context.signal,authorize:context.authorize}):await specialist.run(request);
           if(result.specialistId!==specialist.id)throw new ServiceError('invalid_specialist_result',502);
-          const {contextItems:_,...conversationResult}=result;
+          const {contextItems:_,preparedDocuments:files,preparedDestination,retrievedDocuments:retrieved,...evidence}=result;
+          for(const document of retrieved??[])retrievedDocuments.set(document.id,document);
+          if(files?.length){
+            preparedDocuments.push(...files);
+            destinations.add(preparedDestination??'unspecified');
+          }
+          const conversationResult=evidence;
           if(JSON.stringify(conversationResult).length>executionSettings.agents.maxSpecialistResultCharacters ||
             JSON.stringify([...results,conversationResult]).length>executionSettings.agents.maxSpecialistContextCharacters)
             throw new ServiceError('specialist_context_too_large',413);
@@ -98,7 +107,11 @@ export function navFlow(provider:ModelProvider):AgentFlow {
     if(text.length>12000)throw new ServiceError('invalid_model_response',502);
     const suggestions=[...new Map(state.results.filter(result=>result.memorySuggestion).map(result=>[result.memorySuggestion!.id,result.memorySuggestion!])).values()];
     const changedDocuments=[...new Map(state.results.flatMap(result=>result.documents??[]).map(item=>[item.id,item])).values()];
+    const preparedDestination=destinations.has('client_documents')?'client_documents':
+      destinations.size===1?[...destinations][0]:'unspecified';
     const reply:NavReply={
+      ...(preparedDocuments.length?{preparedDocuments:[...new Map(preparedDocuments.map(file=>[file.id,file])).values()],preparedDestination}:{}),
+      ...(retrievedDocuments.size?{retrievedDocuments:[...retrievedDocuments.values()]}:{}),
       ...(changedDocuments.length?{documents:changedDocuments}:{}),
       ...(suggestions.length?{memorySuggestions:suggestions}:{}),
       version:1,conversationId:context.input.conversationId,requestId:context.input.requestId,

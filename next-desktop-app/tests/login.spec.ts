@@ -1,5 +1,5 @@
 import {viewRead} from './view-fixture';
-import {resetNavFixture,serveNavFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,navCalls,navStatusCalls,navProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,folderFixtures,memoryFixtures,trainingFixtures} from './nav-fixture';
+import {resetNavFixture,serveNavFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,navCalls,navStatusCalls,navProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,navHistoryCalls,navHistoryDelivered,holdNextHistoryFixture,delayNavFixture,navFixtures,failNavBatchOnce,failNavReplyOnce,suggestMemoryOnce,documentFixtures,folderFixtures,memoryFixtures,trainingFixtures} from './nav-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -535,6 +535,31 @@ async function enterNav() {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByLabel('Mensagem para o Nav')).toBeVisible();
 }
+
+test('copia o texto das mensagens do usuário e da Nav', async () => {
+  await enterNav();
+  const text = 'Primeira linha.\nSegunda linha com acentuação.';
+  await page.getByLabel('Mensagem para o Nav').fill(text);
+  await page.getByRole('button', {name: 'Enviar mensagem', exact: true}).click();
+  const reply = page.locator('.nav-message-assistant:not(.nav-message-pending)');
+  await expect(reply).toContainText('Resposta de integração da interface.');
+  await electronApp.evaluate(({clipboard}) => {
+    let copiedText = '';
+    clipboard.writeText = text => { copiedText = text; };
+    clipboard.readText = () => copiedText;
+  });
+  for (const message of [page.locator('.nav-message-user'), reply]) {
+    const body = message.locator('.nav-message-text');
+    const expectedText = message === reply ? await body.textContent() : text;
+    const copy = message.getByRole('button', {name: 'Copiar mensagem', exact: true});
+    const bodyBox = await body.boundingBox();
+    const copyBox = await copy.boundingBox();
+    expect(copyBox!.y).toBeGreaterThanOrEqual(bodyBox!.y + bodyBox!.height);
+    await copy.click();
+    await expect(message.getByRole('status')).toHaveText('Mensagem copiada');
+    expect(await electronApp.evaluate(({clipboard}) => clipboard.readText())).toBe(expectedText);
+  }
+});
 
 test('organiza conversas por pasta, preserva rascunhos e restaura os dados ao entrar', async () => {
   test.setTimeout(90000);await page.emulateMedia({reducedMotion:'reduce'});
@@ -1807,16 +1832,88 @@ test('mostra páginas lidas e conferidas antes da resposta da Nav',async()=>{
  await expect(page.locator('.nav-message-pending')).toHaveCount(0);
 });
 
-test('arquiva por pedido no chat e atualiza o mesmo anexo para download',async()=>{
- await enterNav();const payload=Buffer.from('Fonte sintética para arquivamento explícito.');
- await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'acervo.txt',mimeType:'text/plain',buffer:payload});
- await page.getByLabel('Mensagem para o Nav').fill('Guarde este documento no meu acervo.');
+function seedClientPdf(){
+ const objects=[
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 5 0 R /Resources << >> >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 6 0 R /Resources << >> >>',
+ ];
+ for(const stream of ['0 0 0 rg 10 10 80 80 re f','0.4 0 0 rg 20 20 100 100 re f']){
+  objects.push('<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');
+ }
+ let pdf='%PDF-1.4\n';
+ const offsets=objects.map((object,index)=>{const offset=pdf.length;pdf+=(index+1)+' 0 obj\n'+object+'\nendobj\n';return offset;});
+ const xref=pdf.length;
+ pdf+='xref\n0 '+(offsets.length+1)+'\n0000000000 65535 f \n'+offsets.map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')
+  +'trailer\n<< /Size '+(offsets.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ const id='c3753a23-4410-4a76-94e1-60fb54751312',name='000.000.000-00 - CNH.pdf',data=Buffer.from(pdf);
+ documentFixtures.set(id,{id,name,data,cpf:'00000000000',bytes:data.length,mimeType:'application/pdf',retention:'archive',state:'stored',coverage:'pending'});
+ return {id,name};
+}
+
+async function captureDownload(){
+ await page.evaluate(()=>{
+  Object.defineProperty(HTMLAnchorElement.prototype,'click',{configurable:true,value:function(this:HTMLAnchorElement){
+   document.body.dataset.downloadName=this.download;
+  }});
+ });
+}
+
+test('Clientes busca por CPF e exibe as páginas do PDF antes de baixar',async()=>{
+ const file=seedClientPdf();
+ await enterNav();
+ await page.getByRole('button',{name:'Clientes',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Clientes',exact:true})).toBeVisible();
+ await page.getByLabel('CPF do cliente',{exact:true}).fill('00000000000');
+ await page.getByRole('button',{name:'Pesquisar documentos',exact:true}).click();
+ await expect(page.getByRole('table',{name:'Documentos do cliente'})).toContainText(file.name);
+ await page.getByRole('button',{name:'Visualizar '+file.name,exact:true}).click();
+ await expect(page.getByText('Página 1 de 2',{exact:true})).toBeVisible();
+ await expect(page.locator('canvas[aria-label="Prévia da página 1"]')).toBeVisible();
+ await page.getByRole('button',{name:'Próxima página',exact:true}).click();
+ await expect(page.locator('canvas[aria-label="Prévia da página 2"]')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Próxima página',exact:true})).toBeDisabled();
+ await captureDownload();
+ await page.getByRole('button',{name:'Baixar PDF',exact:true}).click();
+ await expect(page.locator('body')).toHaveAttribute('data-download-name',file.name);
+ await page.getByRole('button',{name:'Voltar aos documentos',exact:true}).click();
+ await expect(page.getByRole('table',{name:'Documentos do cliente'})).toContainText(file.name);
+});
+
+test('Nav oferece download abaixo somente quando encontra um PDF guardado',async()=>{
+ const file=seedClientPdf();
+ await enterNav();
+ await page.getByLabel('Mensagem para o Nav').fill('Traga a CNH do CPF 000.000.000-00.');
  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
- await expect(page.getByRole('button',{name:'Baixar acervo.txt',exact:true})).toBeVisible();
- const id=navCalls.at(-1)!.body.documentIds[0];await page.reload();
- await expect(page.getByRole('button',{name:'Baixar acervo.txt',exact:true})).toBeVisible();
- const downloaded=await page.evaluate(async id=>{const result=await window.next!.nav!.downloadDocument({id});return result.ok?{ok:true,name:result.data.name,bytes:Array.from(result.data.bytes)}:result;},id);
- expect(downloaded).toEqual({ok:true,name:'acervo.txt',bytes:Array.from(payload)});
+ const reply=page.locator('.nav-message-assistant:not(.nav-message-pending)');
+ await expect(reply.locator('.nav-message-text')).toHaveText('Encontrei a CNH para esse CPF.');
+ const download=reply.getByRole('button',{name:'Baixar '+file.name,exact:true});
+ await expect(download).toBeVisible();
+ const textBox=await reply.locator('.nav-message-text').boundingBox(),buttonBox=await download.boundingBox();
+ expect(buttonBox!.y).toBeGreaterThanOrEqual(textBox!.y+textBox!.height);
+ await captureDownload();
+ await download.click();
+ await expect(page.locator('body')).toHaveAttribute('data-download-name',file.name);
+});
+
+test('lista PDFs preparados e informa que ainda não pode salvar na ficha do cliente',async()=>{
+ await enterNav();
+ const composer=page.getByLabel('Mensagem para o Nav');
+ const send=page.getByRole('button',{name:'Enviar mensagem',exact:true});
+ await composer.fill('Prepare os documentos do cliente. CPF 000.000.000-00.');
+ await send.click();
+ await expect(page.getByText('Ainda não dá para salvar os arquivos na ficha do cliente por aqui.',{exact:false})).toBeVisible();
+ const files=page.getByRole('list',{name:'PDFs preparados'});
+ await expect(files.getByRole('listitem')).toHaveCount(2);
+ await expect(files.getByRole('button')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/^Guardar nos documentos|^Enviar lote/})).toHaveCount(0);
+ await composer.fill('Pode enviar.');
+ await send.click();
+ await expect(page.getByText('Os PDFs estão prontos. Ainda não dá para salvá-los na ficha do cliente por aqui.',{exact:true})).toBeVisible();
+ await expect(files.getByRole('listitem')).toHaveCount(2);
+ await expect(files.getByRole('button')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/^Guardar nos documentos|^Enviar lote/})).toHaveCount(0);
 });
 
 test('treinamentos e skills são independentes e a exclusão deixa as abas disponíveis',async()=>{

@@ -1,6 +1,13 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('next', {
+  documents: {
+    listByCpf: input => ipcRenderer.invoke('documents:list-by-cpf', input),
+    download: input => ipcRenderer.invoke('nav:download-document', input),
+  },
+  clipboard: {
+    writeText: text => ipcRenderer.invoke('clipboard:write-text', text),
+  },
   catalogs: {
     list: input => ipcRenderer.invoke('catalogs:list',input),
     options: input => ipcRenderer.invoke('catalogs:options',input),

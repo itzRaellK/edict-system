@@ -59,10 +59,22 @@ export function navReducer(state: NavSession, action: NavAction): NavSession {
     case 'documents-stored': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,messages:chat.messages.map(message=>message.role==='user'&&message.requestId===action.requestId?{...message,documents:action.documents}:message)})};
     case 'pending': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,pending:action.requestId,error:action.error??null})};
     case 'error': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,error:action.error})};
-    case 'received': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{
-      ...chat,remote:true,loaded:true,pending:chat.pending===action.requestId?null:chat.pending,error:chat.pending&&chat.pending!==action.requestId?chat.error:null,
-      messages:(chat.messages.some(message=>message.role==='assistant'&&message.requestId===action.requestId)?chat.messages:[...chat.messages,{id:action.requestId+'-assistant',requestId:action.requestId,role:'assistant' as const,text:action.text,reply:action.reply}]).map(message=>message.documents&&action.reply?.documents?{...message,documents:message.documents.map(document=>action.reply!.documents!.find(item=>item.id===document.id)??document)}:message),
-    })};
+    case 'received': {
+      const updatedDocuments=new Map(action.reply?.documents?.map(document=>[document.id,document]));
+      return {...state,conversations:state.conversations.map(chat=>{
+        if(chat.id!==action.id)return chat;
+        const messages=chat.messages.some(message=>message.role==='assistant'&&message.requestId===action.requestId)
+          ?chat.messages:[...chat.messages,{id:action.requestId+'-assistant',requestId:action.requestId,role:'assistant' as const,text:action.text,reply:action.reply}];
+        return {
+          ...chat,remote:true,loaded:true,pending:chat.pending===action.requestId?null:chat.pending,error:chat.pending&&chat.pending!==action.requestId?chat.error:null,
+          messages:messages.map(message=>{
+            if(message.documents?.some(document=>updatedDocuments.has(document.id)))
+              return {...message,documents:message.documents.map(document=>updatedDocuments.get(document.id)??document)};
+            return message;
+          }),
+        };
+      })};
+    }
 
     case 'create-conversation': {
       if (state.conversations.some(chat => chat.id === action.id)) return state;

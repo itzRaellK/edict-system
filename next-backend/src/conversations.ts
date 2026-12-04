@@ -45,6 +45,17 @@ export class Conversations {
     const rows=result.rows.slice(0,executionSettings.agents.historyPageSize);
     if(result.rows.length>rows.length&&rows.at(-1)?.role==='assistant')rows.pop();
     rows.reverse();
+    const preparedIds=rows.flatMap(row=>row.response?.reply?.preparedDocuments?.map((item:{id:string})=>item.id)??[]);
+    if(preparedIds.length){
+      const saved=await this.database.query<{id:string}>(
+        "SELECT id FROM documents.document_overview WHERE owner_id=$1 AND id=ANY($2::uuid[]) AND retention='archive' AND original_file_id IS NOT NULL",
+        [actor.id,preparedIds]);
+      const savedIds=new Set(saved.rows.map(row=>row.id));
+      for(const row of rows){
+        const files=row.response?.reply?.preparedDocuments;
+        if(files)row.response.reply.preparedDocuments=files.map((item:{id:string})=>({...item,saved:savedIds.has(item.id)}));
+      }
+    }
     const suggestionIds=rows.flatMap(row=>row.response?.reply?.memorySuggestions?.map((item:{id:string})=>item.id)??[]);
     const states=suggestionIds.length?(await this.database.query(`SELECT id,status,confirmed_at FROM nav.memories WHERE id=ANY($2::uuid[]) AND (owner_id=$1 OR (scope='organization' AND (confirmed_at IS NOT NULL OR $3::boolean)))`,[actor.id,suggestionIds,actor.isAdmin||actor.permissions.includes('nav.train')])).rows:[];
     return {id,title:conversation.title,folderId:conversation.folder_id,draft:conversation.draft,memoryStates:states.map(row=>({id:row.id,status:row.status,confirmed:!!row.confirmed_at})),updatedAt:new Date(conversation.updated_at).toISOString(),

@@ -1,3 +1,4 @@
+import type {PreparedDocuments} from './document-processing/prepared.js';
 import type {DocumentArchive} from './document-processing/archive.js';
 import Fastify, { LogController } from 'fastify';
 import cors from '@fastify/cors';
@@ -17,7 +18,8 @@ import { executionSettings } from './settings.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
-  archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'>>;
+  archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'|'listByCpf'>>;
+  preparedDocuments?:Pick<PreparedDocuments,'locate'|'read'|'forDeletion'|'remove'>;
   workspace?:Workspace;
   trainings?:Pick<Trainings,'list'|'get'|'listSkills'|'getSkill'|'edit'|'create'|'remove'>;
   authenticate(header:unknown):Promise<Actor>;
@@ -59,11 +61,40 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const {item,bytes}=await services.archive.original(request.actor!,id.data);
     return reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(item.name)).type(item.mime_type).send(bytes);
   });
+  const preparedLocator=z.object({conversationId:z.uuid(),requestId:z.uuid()}).strict();
+  app.route({
+    method:'GET',url:'/v1/documents/:id/prepared',
+    config:{rateLimit:{max:executionSettings.server.uploadsPerMinute,timeWindow:'1 minute'}},
+    handler:async(request,reply)=>{
+      const id=z.uuid().safeParse((request.params as {id:string}).id);
+      const query=preparedLocator.safeParse(request.query);
+      if(!id.success||!query.success)throw new ServiceError('invalid_request',400);
+      if(!services.preparedDocuments||!services.archive)throw new ServiceError('document_not_found',404);
+      const actor=request.actor!;
+      const document=await services.preparedDocuments.locate(actor,{...query.data,id:id.data});
+      const bytes=document.saved?(await services.archive.original(actor,id.data)).bytes:await services.preparedDocuments.read(actor,document);
+      return reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff')
+        .header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(document.name)).type('application/pdf').send(bytes);
+    },
+  });
+  async function deleteWithPreparedFiles(actor:Actor,scope:{conversationIds?:readonly string[];folderId?:string},remove:()=>Promise<void>){
+    const staged=await services.preparedDocuments?.forDeletion(actor,scope);
+    await remove();
+    if(staged?.length)await services.preparedDocuments?.remove(actor,staged).catch(()=>{});
+    await services.archive?.prune?.(actor);
+  }
+  app.post('/v1/documents/by-cpf',async(request,reply)=>{
+    const query=z.object({cpf:z.string().trim().max(14),offset:z.number().int().min(0).max(100000).optional()}).strict().safeParse(request.body);
+    if(!query.success)throw new ServiceError('invalid_request',400);
+    if(!services.archive?.listByCpf)throw new ServiceError('unavailable');
+    const result=await services.archive.listByCpf(request.actor!,query.data.cpf,{offset:query.data.offset});
+    return reply.header('Cache-Control','private, no-store').send(result);
+  });
   app.post('/v1/documents',{config:{rateLimit:{max:executionSettings.server.uploadsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     const part=await request.file();
     if(!part)throw new ServiceError('pdf_required',400);
     let result;
-    if(services.archive){const ids=z.object({documentId:z.uuid(),versionId:z.uuid().optional(),mode:z.enum(['chat','archive']).default('chat'),conversationId:z.uuid().optional()}).strict().refine(value=>value.mode==='archive'||!!value.conversationId).safeParse(request.query);if(!ids.success){part.file.resume();throw new ServiceError('invalid_request',400);}
+    if(services.archive){const ids=z.object({documentId:z.uuid(),versionId:z.uuid().optional(),mode:z.literal('chat').default('chat'),conversationId:z.uuid()}).strict().safeParse(request.query);if(!ids.success){part.file.resume();throw new ServiceError('invalid_request',400);}
       result=await services.archive.upload(request.actor!,part,ids.data.versionId??ids.data.documentId,{mode:ids.data.mode,conversationId:ids.data.conversationId});
     }else{result=await services.documents.upload(request.actor!.id,part);await services.documentUploaded(request.actor!,result.id);}
     return reply.code(201).send(result);
@@ -125,12 +156,16 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   for(const path of ['/v1/nav/conversations/delete','/v1/nav/conversations/inactivate'])app.post(path,async(request,reply)=>{
     const parsed=z.object({conversationIds:z.array(z.uuid()).min(1).max(1000)}).strict().safeParse(request.body);
     if(!parsed.success||new Set(parsed.data.conversationIds).size!==parsed.data.conversationIds.length)throw new ServiceError('invalid_request',400);
-    await services.conversations.inactivateMany(request.actor!,parsed.data.conversationIds);await services.archive?.prune?.(request.actor!);return reply.code(204).send();
+    const actor=request.actor!,conversationIds=parsed.data.conversationIds;
+    await deleteWithPreparedFiles(actor,{conversationIds},()=>services.conversations.inactivateMany(actor,conversationIds));
+    return reply.code(204).send();
   });
   for(const path of ['/v1/nav/conversations/:id/delete','/v1/nav/conversations/:id/inactivate'])app.post(path,async(request,reply)=>{
     const id=z.uuid().safeParse((request.params as {id:string}).id);
     if(!id.success)throw new ServiceError('invalid_request',400);
-    await services.conversations.inactivate(request.actor!,id.data);await services.archive?.prune?.(request.actor!);return reply.code(204).send();
+    const actor=request.actor!;
+    await deleteWithPreparedFiles(actor,{conversationIds:[id.data]},()=>services.conversations.inactivate(actor,id.data));
+    return reply.code(204).send();
   });
   const workspace=()=>{if(!services.workspace)throw new ServiceError('unavailable');return services.workspace;};
   const pageQuery=z.object({after:z.string().max(300).optional()}).strict();
@@ -141,7 +176,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   const recordId=(params:unknown)=>parse(z.object({id:z.uuid()}).strict(),params).id;
   app.get('/v1/nav/folders',async request=>{const input=parse(pageQuery.extend({search:z.string().max(200).optional(),offset:z.coerce.number().int().min(0).max(100000).optional()}).refine(value=>!value.after||value.search===undefined),request.query);return workspace().folders(request.actor!,input.after,input.search,input.offset);});
   app.post('/v1/nav/folders',async request=>{const input=parse(folderInput,request.body);return workspace().saveFolder(request.actor!,input.id,input.name);});
-  for(const path of ['/v1/nav/folders/:id/delete','/v1/nav/folders/:id/inactivate'])app.post(path,async(request,reply)=>{await workspace().deleteFolder(request.actor!,recordId(request.params));await services.archive?.prune?.(request.actor!);return reply.code(204).send();});
+  for(const path of ['/v1/nav/folders/:id/delete','/v1/nav/folders/:id/inactivate'])app.post(path,async(request,reply)=>{const actor=request.actor!,folderId=recordId(request.params);await deleteWithPreparedFiles(actor,{folderId},()=>workspace().deleteFolder(actor,folderId));return reply.code(204).send();});
   app.post('/v1/nav/conversations/:id/workspace',async request=>workspace().saveConversation(request.actor!,recordId(request.params),parse(workspaceInput,request.body)));
   const requireTrainer=(actor:Actor)=>{if(!canTrainNav(actor))throw new ServiceError('access_denied',403);return actor;};
   app.get('/v1/nav/memories',async request=>{

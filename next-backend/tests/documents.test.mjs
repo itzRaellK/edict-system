@@ -41,12 +41,96 @@ test('Backblaze validates bucket privacy, request destination and retry integrit
 
 
 test('document HTTP endpoints authorize upload/download and return only public metadata',async()=>{
- const {createApp}=await import('../dist/app.js'),{ServiceError}=await import('../dist/errors.js');const actor={id:randomUUID(),authId:randomUUID(),isAdmin:true,permissions:[]},id=randomUUID(),bytes=Buffer.from('complete source');let uploaded=0;
- const app=await createApp({authenticate:async header=>{if(header!=='Bearer fixture')throw new ServiceError('unauthorized',401);return actor;},ready:async()=>{},documents:{},conversations:{},runs:{},documentUploaded:async()=>{},archive:{upload:async(who,part,doc)=>{uploaded++;assert.equal(who.id,actor.id);assert.equal(doc,id);const chunks=[];for await(const chunk of part.file)chunks.push(chunk);assert.deepEqual(Buffer.concat(chunks),bytes);return {id,name:'source.txt',bytes:bytes.length,mimeType:'text/plain',state:'stored',coverage:'pending'};},original:async(who,version)=>{assert.equal(who.id,actor.id);assert.equal(version,id);return {item:{name:'source.txt',mime_type:'text/plain'},bytes};}}});
+ const {createApp}=await import('../dist/app.js'),{ServiceError}=await import('../dist/errors.js');const actor={id:randomUUID(),authId:randomUUID(),isAdmin:true,permissions:[]},id=randomUUID(),conversationId=randomUUID(),bytes=Buffer.from('complete source');let uploaded=0;
+ const app=await createApp({authenticate:async header=>{if(header!=='Bearer fixture')throw new ServiceError('unauthorized',401);return actor;},ready:async()=>{},documents:{},conversations:{},runs:{},documentUploaded:async()=>{},archive:{upload:async(who,part,doc,options)=>{uploaded++;assert.deepEqual(options,{mode:'chat',conversationId});assert.equal(who.id,actor.id);assert.equal(doc,id);const chunks=[];for await(const chunk of part.file)chunks.push(chunk);assert.deepEqual(Buffer.concat(chunks),bytes);return {id,name:'source.txt',bytes:bytes.length,mimeType:'text/plain',state:'stored',coverage:'pending'};},original:async(who,version)=>{assert.equal(who.id,actor.id);assert.equal(version,id);return {item:{name:'source.txt',mime_type:'text/plain'},bytes};}}});
  try{
-  const url='/v1/documents?mode=archive&documentId='+id,body=Buffer.concat([Buffer.from('--boundary\r\nContent-Disposition: form-data; name="file"; filename="source.txt"\r\nContent-Type: text/plain\r\n\r\n'),bytes,Buffer.from('\r\n--boundary--\r\n')]);
+  const url='/v1/documents?mode=chat&documentId='+id+'&conversationId='+conversationId,body=Buffer.concat([Buffer.from('--boundary\r\nContent-Disposition: form-data; name="file"; filename="source.txt"\r\nContent-Type: text/plain\r\n\r\n'),bytes,Buffer.from('\r\n--boundary--\r\n')]);
   assert.equal((await app.inject({method:'POST',url,headers:{'content-type':'multipart/form-data; boundary=boundary'},payload:body})).statusCode,401);assert.equal(uploaded,0);
+  const closed=await app.inject({method:'POST',url:url.replace('mode=chat','mode=archive'),headers:{authorization:'Bearer fixture','content-type':'multipart/form-data; boundary=boundary'},payload:body});
+  assert.equal(closed.statusCode,400);assert.equal(uploaded,0);
   const response=await app.inject({method:'POST',url,headers:{authorization:'Bearer fixture','content-type':'multipart/form-data; boundary=boundary'},payload:body});assert.equal(response.statusCode,201);assert.equal(response.json().id,id);assert.equal(JSON.stringify(response.json()).includes('original_key'),false);
   const original=await app.inject({method:'GET',url:'/v1/documents/'+id+'/original',headers:{authorization:'Bearer fixture'}});assert.equal(original.statusCode,200);assert.deepEqual(original.rawPayload,bytes);assert.match(original.headers['cache-control'],/no-store/);assert.match(original.headers['content-disposition'],/attachment/);
+ }finally{await app.close();}
+});
+
+
+test('prepared PDFs are private, have no save route, and expire with the chat',async()=>{
+ const {createApp}=await import('../dist/app.js'),{ServiceError}=await import('../dist/errors.js');
+ const {PreparedDocuments}=await import('../dist/document-processing/prepared.js');
+ const {TemporaryDocuments}=await import('../dist/document-processing/temporary.js');
+ const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
+ const directory=await mkdtemp(join(tmpdir(),'next-prepared-'));
+ const actor={id:randomUUID(),authId:randomUUID(),isAdmin:true,permissions:[]},other={...actor,id:randomUUID()};
+ const conversationId=randomUUID(),requestId=randomUUID();
+ const pdf=await PDFDocument.create();pdf.addPage();
+ const bytes=Buffer.from(await pdf.save()),name='000.000.000-00 - CNH.pdf';
+ let files=[],removed=false;
+ const database={query:async(sql,args)=>{
+  if(sql.includes('SELECT item.document||')){
+   const correct=!removed&&args[0]===conversationId&&args[1]===actor.id&&args[2]===requestId;
+   return {rows:correct?files.filter(file=>!args[3]||args[3]===file.id)
+    .map(file=>({document:{...file,saved:false,clientDocument:true}})):[]};
+  }
+  if(sql.includes("item.document->>'id' AS id"))return {rows:args[0]===actor.id&&args[1].includes(conversationId)?files.map(file=>({id:file.id})):[]};
+  throw new Error('unexpected_query');
+ }};
+ const archive={send:async()=>{assert.fail('unexpected save');}};
+ const prepared=new PreparedDocuments(database,new TemporaryDocuments(directory,'prepared'));
+ files=await prepared.stage(actor,[{name,bytes,sourcePages:[1]},
+  {name:'000.000.000-00 - Certidão.pdf',bytes,sourcePages:[2]}],signal());
+ const [file]=files;
+ const app=await createApp({
+  authenticate:async header=>{if(header==='Bearer owner')return actor;if(header==='Bearer other')return other;
+   throw new ServiceError('unauthorized',401);},
+  archive,preparedDocuments:prepared,conversations:{inactivate:async()=>{removed=true;}},
+ });
+ try{
+  const url='/v1/documents/'+file.id+'/prepared?conversationId='+conversationId+'&requestId='+requestId;
+  const request=(method,authorization,endpoint=url)=>app.inject({method,url:endpoint,headers:{authorization}});
+  assert.equal((await request('GET','Bearer other')).statusCode,404);
+  assert.equal((await request('POST','Bearer other')).statusCode,404);
+  assert.equal((await request('POST','Bearer owner',url.replace(requestId,randomUUID()))).statusCode,404);
+  const downloaded=await request('GET','Bearer owner');
+  assert.equal(downloaded.statusCode,200);assert.deepEqual(downloaded.rawPayload,bytes);
+  assert.match(downloaded.headers['cache-control'],/no-store/);
+  const batch='/v1/documents/prepared/archive?conversationId='+conversationId+'&requestId='+requestId;
+  assert.equal((await request('POST','Bearer owner',batch)).statusCode,404);
+  assert.equal((await request('POST','Bearer owner')).statusCode,404);
+  assert.equal((await request('POST','Bearer owner','/v1/nav/conversations/'+conversationId+'/delete')).statusCode,204);
+  assert.equal((await request('GET','Bearer owner')).statusCode,404);
+  await assert.rejects(prepared.read(actor,file),/document_expired/);
+ }finally{await app.close();await rm(directory,{recursive:true,force:true});}
+});
+
+
+test('the authenticated CPF lookup recognizes both filename formats and returns only file metadata',async()=>{
+ const {createApp}=await import('../dist/app.js'),{ServiceError}=await import('../dist/errors.js');
+ const actor={id:randomUUID(),isAdmin:true,permissions:[]};
+ const rows=['00000000000 - CNH.pdf','000.000.000-00 - Certidão.pdf'].map(name=>({id:randomUUID(),name,mime_type:'application/pdf',
+   byte_size:123,processing_state:'stored',coverage:'pending',retention:'archive',original_key:'private/key'}));
+ let queries=0;
+ const archive=new DocumentArchive({query:async(sql,args)=>{
+  queries++;
+  assert.match(sql,/owner_id=\$1 AND scope='personal' AND retention='archive'/);
+  assert.match(sql,/original_file_id IS NOT NULL/);
+  assert.deepEqual(args.slice(0,3),[actor.id,'000.000.000-00 - %','00000000000 - %']);
+  return {rows:args[3]==='certidao'?[rows[1]]:rows};
+ }},{},{});
+ const app=await createApp({archive,authenticate:async header=>{
+  if(header!=='Bearer fixture')throw new ServiceError('unauthorized',401);
+  return actor;
+ }});
+ try{
+  const path='/v1/documents/by-cpf';
+  assert.equal((await app.inject({method:'POST',url:path,payload:{cpf:'00000000000'}})).statusCode,401);
+  assert.equal((await app.inject({method:'POST',url:path,headers:{authorization:'Bearer fixture'},payload:{cpf:'0000'}})).statusCode,400);
+  assert.equal(queries,0);
+  const result=await app.inject({method:'POST',url:path,headers:{authorization:'Bearer fixture'},payload:{cpf:'000.000.000-00'}});
+  assert.equal(result.statusCode,200);
+  assert.match(result.headers['cache-control'],/no-store/);
+  assert.deepEqual(result.json().items.map(item=>item.name),rows.map(row=>row.name));
+  assert.doesNotMatch(result.body,/private\/key|original_key/);
+  const filtered=await archive.listByCpf(actor,'00000000000',{documentType:'Certidão'});
+  assert.deepEqual(filtered.items.map(item=>item.name),[rows[1].name]);
  }finally{await app.close();}
 });

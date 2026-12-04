@@ -51,7 +51,7 @@ test('this refers to the selected earlier message and proposal retains the full 
   assert.equal(knowledge.event.proposal.content,source.text);
   assert.deepEqual(knowledge.event.proposal.sources,[source]);
   const reply=knowledge.complete({text:'',model:'synthetic',inputTokens:0,outputTokens:0,reply:{}});
-  assert.match(reply.text,/^Preparei a skill\. Ficou assim\./);
-  assert.match(reply.text,/Posso salvar para o escritório\?$/);
+  assert.match(reply.text,/^Preparei a habilidade\. Ficou assim\./);
+  assert.match(reply.text,/Posso salvar essa habilidade para o escritório\?$/);
   assert.doesNotMatch(reply.text,/Salvei|consolidada|rascunho/);
 });

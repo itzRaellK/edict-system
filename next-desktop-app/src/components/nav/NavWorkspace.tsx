@@ -6,9 +6,10 @@ import { createNavSession, navReducer, type NavAction, type NavMessage } from '.
 import { NeuralField } from '../NeuralField';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
 import { Icon } from '../Icon';
-import { IconButton } from '../../design-system/primitives';
+import { Button, IconButton } from '../../design-system/primitives';
 import { NavMemories } from './NavMemories';
-import { Button } from '../../design-system/primitives';
+import { PreparedFiles } from './PreparedFiles';
+import { downloadFile } from '../documents/download';
 import { NavComposer } from './NavComposer';
 import { NavConversationList } from './NavConversationList';
 import { useExperience } from '../../feedback/ExperienceProvider';
@@ -45,9 +46,70 @@ function NavPendingStatus({phase,progress}:{phase?:RunPhase;progress?:NavProgres
   </div>;
 }
 
+function RetrievedFiles({files}:{files:NavDocument[]}) {
+  const {play}=useExperience();
+  const [busy,setBusy]=useState<string|null>(null);
+  const [error,setError]=useState('');
+  async function download(file:NavDocument){
+    const service=window.next?.documents;
+    if(!service||busy)return;
+    setBusy(file.id);
+    setError('');
+    try{
+      const result=await service.download({id:file.id});
+      if(!result.ok)throw new Error(result.code);
+      downloadFile(result.data);
+      play('success');
+    }catch{
+      setError('Não consegui baixar o PDF. Tente novamente.');
+      play('error');
+    }finally{setBusy(null);}
+  }
+  return <>
+    <ul className="nav-prepared-files nav-retrieved-files" aria-label="PDFs guardados">
+      {files.map(file=><li key={file.id}><span>{file.name}</span>
+        <IconButton label={'Baixar '+file.name} icon={busy===file.id?'refresh':'download'} size="xs"
+          className={busy===file.id?'nav-download-pending':''} disabled={busy!==null} onClick={()=>void download(file)}/>
+      </li>)}
+    </ul>
+    {error&&<div className="nav-prepared-error" role="alert">{error}</div>}
+  </>;
+}
+
+function CopyMessage({text}: {text: string}) {
+  const [feedback, setFeedback] = useState('');
+  const reset = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(reset.current), []);
+
+  async function copy() {
+    let message: string;
+    try {
+      if (!window.next?.clipboard) throw new Error();
+      await window.next.clipboard.writeText(text);
+      message = 'Mensagem copiada';
+    } catch {
+      message = 'Não consegui copiar a mensagem';
+    }
+    setFeedback(message);
+    window.clearTimeout(reset.current);
+    reset.current = window.setTimeout(() => setFeedback(''), 1800);
+  }
+
+  const copied = feedback === 'Mensagem copiada';
+  return <div className="nav-message-actions">
+    <IconButton label="Copiar mensagem" title={feedback || 'Copiar mensagem'}
+      icon={copied ? 'check' : 'copy'} size="xs" variant="blue-hover"
+      onClick={() => void copy()} />
+    <span className="sr-only" role="status">{feedback}</span>
+  </div>;
+}
+
 export function NavMessages({ messages, pending = false, phase, progress, freshRequestId, memoryStates={}, canPublishOffice=false, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:NavMessage):void;onDocument?(document:NavDocument):void; messages: readonly NavMessage[]; pending?: boolean; phase?:RunPhase; progress?:NavProgress; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;canPublishOffice?:boolean;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
   return <div className="nav-message-list">{messages.map(message => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`nav-message nav-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
     <h3>{message.role === 'user' ? 'Você' : 'Nav'}</h3><div className="nav-attachments">{message.documents?.map(document=><button type="button" className="nav-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'nav-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="nav-handoff"><summary>Ver proposta completa</summary><div className="nav-message-text">{message.reply.knowledgePreview}</div></details>}<div className="nav-message-text">{message.text}</div>
+    {message.reply?.preparedDocuments?.length ? <PreparedFiles files={message.reply.preparedDocuments} /> : null}
+    {message.reply?.retrievedDocuments?.length ? <RetrievedFiles files={message.reply.retrievedDocuments} /> : null}
+    {message.text.trim() && <CopyMessage text={message.text} />}
     {message.role==='user'&&message.requestId===failedRequestId&&<div className="nav-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="nav-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><div className="nav-message-text">{message.reply.handoff.summary}</div></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} canPublishOffice={canPublishOffice} onAction={onMemory}/>)}
@@ -250,8 +312,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   const downloadDocument=async(attachment:NavDocument)=>{
     const response=await nav.downloadDocument({id:attachment.id});if(!live.current)return;
     if(!response.ok){setNotice(failure(response.code));play('error');return;}
-    const url=URL.createObjectURL(new Blob([Uint8Array.from(response.data.bytes)],{type:response.data.mimeType})),link=document.createElement('a');
-    link.href=url;link.download=response.data.name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadFile(response.data);
   };
   const send = () => {
     const id=active.id,files=selectedFiles[id]??[];

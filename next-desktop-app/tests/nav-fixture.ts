@@ -79,12 +79,29 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
   }
   response.end(JSON.stringify(item));return;
  }
+ if(url.pathname==='/v1/documents/by-cpf'&&request.method==='POST'){
+  const input=await body();
+  const files=[...documentFixtures.values()].filter(file=>file.retention==='archive'&&file.cpf===input.cpf)
+    .map(({data,cpf,...file})=>file);
+  response.end(JSON.stringify({items:files.slice(input.offset??0),nextOffset:null}));return;
+ }
  if(url.pathname==='/v1/documents'&&request.method==='POST'){
+  if((url.searchParams.get('mode')??'chat')!=='chat'||!url.searchParams.has('conversationId')){response.writeHead(400).end(JSON.stringify({error:'invalid_request'}));return;}
   const gate=uploadGate;uploadGate=null;if(gate)await gate;
   const chunks:Buffer[]=[];for await(const chunk of request)chunks.push(Buffer.from(chunk));const raw=Buffer.concat(chunks),headerEnd=raw.indexOf('\r\n\r\n'),boundary=Buffer.from('\r\n--'+String(request.headers['content-type']).split('boundary=')[1]),end=raw.indexOf(boundary,headerEnd+4);
   const name=/filename="([^"]+)"/.exec(raw.subarray(0,headerEnd).toString())?.[1]??'document.txt',bytes=raw.subarray(headerEnd+4,end);
   documentUploadCalls.push(url.searchParams.get('documentId')!);if(failUpload){failUpload=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}
   const item={id:url.searchParams.get('documentId'),name,mimeType:'text/plain',bytes:bytes.length,state:'stored',coverage:'pending',retention:url.searchParams.get('mode')??'chat'};documentFixtures.set(item.id,{...item,data:bytes});response.writeHead(201).end(JSON.stringify(item));return;
+ }
+ if(url.pathname.startsWith('/v1/documents/')&&url.pathname.endsWith('/prepared')){
+  const item=documentFixtures.get(parts[3]);
+  if(!item||item.conversationId!==url.searchParams.get('conversationId')||item.requestId!==url.searchParams.get('requestId')){
+   response.writeHead(404).end(JSON.stringify({error:'document_not_found'}));return;
+  }
+  if(request.method!=='GET'){response.writeHead(404).end(JSON.stringify({error:'not_found'}));return;}
+  response.setHeader('Content-Type',item.mimeType);
+  response.setHeader('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(item.name));
+  response.end(item.data);return;
  }
  if(url.pathname.startsWith('/v1/documents/')&&url.pathname.endsWith('/original')){
   const item=documentFixtures.get(parts[3]);if(!item){response.writeHead(404).end('{}');return;}
@@ -170,7 +187,22 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
     }else text=['Preparei o treinamento. Ficou assim.',training.title,training.understanding,'Posso salvar para o escritório?'].join('\n\n');
     reply.text=text;
    }
-   if(/guarde este documento no meu acervo/i.test(input.message)){const docs=input.documentIds.map((id:string)=>{const item=documentFixtures.get(id);item.retention='archive';item.state='ready';item.coverage='full';const {data,...metadata}=item;return metadata;});(reply as any).documents=docs;chat.messages.at(-1).documents=docs;}
+   if(input.message==='Prepare os documentos do cliente. CPF 000.000.000-00.'){
+    const files=['CNH','Certidão'].map((type,index)=>({id:randomUUID(),name:'000.000.000-00 - '+type+'.pdf',sourcePages:[index+1],saved:false}));
+    for(const prepared of files)documentFixtures.set(prepared.id,{...prepared,prepared,conversationId:chat.id,requestId:input.requestId,
+      mimeType:'application/pdf',data:Buffer.from('%PDF-fixture')});
+    (reply as any).preparedDocuments=files;
+    text='Separei dois PDFs. Ainda não dá para salvar os arquivos na ficha do cliente por aqui.';reply.text=text;
+   }
+   if(input.message==='Traga a CNH do CPF 000.000.000-00.'){
+    const files=[...documentFixtures.values()].filter(file=>file.retention==='archive'&&file.cpf==='00000000000')
+      .map(({data,cpf,...file})=>file);
+    (reply as any).retrievedDocuments=files;
+    text='Encontrei a CNH para esse CPF.';reply.text=text;
+   }
+   if(input.message==='Pode enviar.'){
+    text='Os PDFs estão prontos. Ainda não dá para salvá-los na ficha do cliente por aqui.';reply.text=text;
+   }
    failReply=false;
    chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'assistant',text,createdAt:new Date().toISOString(),reply});
    chat.activeRequestId=null;return {requestId:input.requestId,status:'completed',result:{text,reply}};
