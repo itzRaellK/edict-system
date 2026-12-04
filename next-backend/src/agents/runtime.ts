@@ -12,11 +12,12 @@ import type {Conversations} from '../conversations.js';
 import {executionSettings} from '../settings.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalAgent} from './organization.js';
+import {documentQualityAgent} from './document-quality.js';
 import type {OrganizationReader} from '../organization-directory.js';
 import type {ModelProvider} from './provider.js';
 
 export interface RuntimeServices {
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'archive'|'discardProcessed'>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'archive'|'discardProcessed'|'qualityInput'>;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -63,17 +64,23 @@ export class AgentRuntime {
     ...this.services.trainings?.readTools()??[],
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
    ]);
+   const archive=this.services.documents;
+   const quality=this.provider&&archive?.qualityInput?documentQualityAgent(this.provider,
+    {actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},
+    documents.facts.flatMap(fact=>fact.sources),
+    id=>archive.qualityInput(actor,task.input.conversationId,id,signal)):null;
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,
     facts:[organizationFacts(organization),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
     specialists:[
-     ...(this.services.documents&&documents.facts.length?[{id:'document_archive',kind:'tool' as const,requestSchema:z.enum(documents.facts.flatMap(fact=>fact.sources.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice('document:'.length))) as [string,...string[]]),description:'Guardar o original no acervo pessoal SOMENTE quando o usuário pedir para guardar/arquivar o arquivo. O campo request recebe SOMENTE o UUID da versão, sem JSON ou prosa. Escolha o UUID oferecido no contrato, das fontes document:UUID. Não publica ao escritório. Se o original transitório já foi descartado, informa que é necessário reenviá-lo.',run:async(request:string)=>{
+     ...(this.services.documents&&documents.facts.length?[{id:'document_archive',kind:'tool' as const,requestSchema:z.enum(documents.facts.flatMap(fact=>fact.sources.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice('document:'.length))) as [string,...string[]]),description:'Guardar o original no acervo pessoal SOMENTE quando o usuário pedir para guardar/arquivar o arquivo. O campo request recebe SOMENTE o UUID do documento, sem JSON ou prosa. Escolha o UUID oferecido no contrato, das fontes document:UUID. Não publica ao escritório. Se o original transitório já foi descartado, informa que é necessário reenviá-lo.',run:async(request:string)=>{
       let input:any;if(z.uuid().safeParse(request).success)input={id:request};else try{input=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
       if(!task.input.message.trim()||Object.keys(input).some(key=>key!=='id')||!documents.facts.some(fact=>fact.sources.some(source=>source.id==='document:'+input.id)))throw new ServiceError('invalid_request',400);
       try{const archived=await this.services.documents!.archive(actor,input.id,task.input.conversationId,task.input.requestId,signal,authorize);return {specialistId:'document_archive',text:JSON.stringify({stored:true,scope:'personal',shared:false,document:archived.document}),documents:[archived.document],sources:[{id:'document:'+input.id,label:archived.document.name}],usage:archived.usage};}
       catch(error){if(error instanceof ServiceError&&error.code==='document_expired')return {specialistId:'document_archive',text:JSON.stringify({stored:false,originalAvailable:false,instruction:'O original já foi descartado. A extração e o resultado da conversa continuam disponíveis, mas é necessário reenviar o original para arquivá-lo.'}),sources:documents.facts.filter(fact=>fact.sources.some(source=>source.id==='document:'+input.id)).flatMap(fact=>fact.sources)};throw error;}
      }}]:[]),
      ...knowledge.tools(),
+     ...(quality?[quality]:[]),
      ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,{documents:documents.facts},shared)]:[]),
      ...shared.forNav(),
      ...(this.provider?[organizationalAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,shared)]:[]),

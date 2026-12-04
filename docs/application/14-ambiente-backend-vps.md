@@ -226,4 +226,11 @@ Validação: 65 testes de backend aprovados (um cenário externo de Redis ignora
 
 ## Definições explicadas pela Nav
 
-Release atual `20261204-nav-definitions-7e6691b29d27`. A Nav explica memória pessoal, memória do escritório, treinamento e skill a partir das definições do Next. Resposta validada com o modelo em um turno sintético. API e worker atualizados, com Redis e os 19 containers dos outros projetos preservados.
+Release `20261204-nav-definitions-7e6691b29d27`. A Nav explica memória pessoal, memória do escritório, treinamento e skill a partir das definições do Next. Resposta validada com o modelo em um turno sintético. API e worker atualizados, com Redis e os 19 containers dos outros projetos preservados.
+
+
+## Arquivo atual por documento
+
+Release atual `20261204-single-document-044ca4645c0b`. O Supabase mantém um UUID por documento. Os vínculos de chat e do índice usam o mesmo ID. Ficaram as três tabelas documents, sections e message_documents. A baixa do único registro inativo já purgado ficou no audit. O acervo usa `ai/materials/{document_id}/original.ext` e o texto integral correspondente em `extracted.json`.
+
+A alteração foi validada em rollback com anexos sintéticos, arquivo preservado após arquivar, controle de acesso e limpeza após a última referência. Aplicação conferida com 34 funções do SQL canônico. Passaram 68 testes do backend e três cenários do Electron. API e worker atualizados na VPS, saúde 200 e recurso sem sessão 401. Redis e os 19 containers dos outros projetos foram preservados.

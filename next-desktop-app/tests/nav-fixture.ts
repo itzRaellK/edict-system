@@ -81,8 +81,8 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
   const gate=uploadGate;uploadGate=null;if(gate)await gate;
   const chunks:Buffer[]=[];for await(const chunk of request)chunks.push(Buffer.from(chunk));const raw=Buffer.concat(chunks),headerEnd=raw.indexOf('\r\n\r\n'),boundary=Buffer.from('\r\n--'+String(request.headers['content-type']).split('boundary=')[1]),end=raw.indexOf(boundary,headerEnd+4);
   const name=/filename="([^"]+)"/.exec(raw.subarray(0,headerEnd).toString())?.[1]??'document.txt',bytes=raw.subarray(headerEnd+4,end);
-  documentUploadCalls.push(url.searchParams.get('versionId')!);if(failUpload){failUpload=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}
-  const item={id:url.searchParams.get('versionId'),documentId:url.searchParams.get('documentId'),name,mimeType:'text/plain',bytes:bytes.length,state:'stored',coverage:'pending',retention:url.searchParams.get('mode')??'chat'};documentFixtures.set(item.id,{...item,data:bytes});response.writeHead(201).end(JSON.stringify(item));return;
+  documentUploadCalls.push(url.searchParams.get('documentId')!);if(failUpload){failUpload=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}
+  const item={id:url.searchParams.get('documentId'),name,mimeType:'text/plain',bytes:bytes.length,state:'stored',coverage:'pending',retention:url.searchParams.get('mode')??'chat'};documentFixtures.set(item.id,{...item,data:bytes});response.writeHead(201).end(JSON.stringify(item));return;
  }
  if(url.pathname.startsWith('/v1/documents/')&&url.pathname.endsWith('/original')){
   const item=documentFixtures.get(parts[3]);if(!item){response.writeHead(404).end('{}');return;}

@@ -14,8 +14,8 @@ try{
 
  const attachments=[];
  for(const [name,bytes] of [['validacao-next.pdf',Buffer.from(await pdf.save())],['validacao-next.csv',Buffer.from('nome;quantidade\nPrimeiro;2\nUltimo;13')]]){
-  stage='upload_'+name;const documentId=randomUUID(),versionId=randomUUID();documentIds.add(documentId);attachments.push(await archive.upload(actor,{filename:name,file:Readable.from([bytes])},documentId,versionId));
-  const restored=await archive.original(actor,versionId);assert.deepEqual(restored.bytes,bytes);
+  stage='upload_'+name;const documentId=randomUUID();documentIds.add(documentId);attachments.push(await archive.upload(actor,{filename:name,file:Readable.from([bytes])},documentId));
+  const restored=await archive.original(actor,documentId);assert.deepEqual(restored.bytes,bytes);
  }
  stage='register';const input={conversationId:randomUUID(),requestId:randomUUID(),message:'',documentIds:attachments.map(item=>item.id)};await conversations.register(actor,input);
  const processDocument=archive.process.bind(archive);archive.process=async(...args)=>{try{return await processDocument(...args);}catch(error){result.processingFailure={code:error.code??error.name,location:error.stack?.split('\n').slice(1,3).join(' | ')};throw error;}};
@@ -30,6 +30,6 @@ try{
 }catch(error){result.failedStage=stage;result.code=error.code??error.name;process.exitCode=1;}
 finally{
  if(client){await client.query('ROLLBACK').catch(()=>{});client.release();}
- let removed=0;try{if(receipts.length){const auth=await storage.authorized();for(const item of receipts){assert.ok([...documentIds].some(id=>item.key.startsWith('ai/materials/'+id+'/versions/')));const response=await fetch(auth.apiUrl+'/b2api/v4/b2_delete_file_version',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({fileId:item.id,fileName:item.key}),signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('synthetic_cleanup_failed');removed++;}}}catch{result.cleanupFailed=true;process.exitCode=1;}
+ let removed=0;try{if(receipts.length){const auth=await storage.authorized();for(const item of receipts){assert.ok([...documentIds].some(id=>item.key.startsWith('ai/materials/'+id+'/')));const response=await fetch(auth.apiUrl+'/b2api/v4/b2_delete_file_version',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({fileId:item.id,fileName:item.key}),signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error('synthetic_cleanup_failed');removed++;}}}catch{result.cleanupFailed=true;process.exitCode=1;}
  result.status=passed?'ok':'failed';result.rolledBack=true;result.syntheticObjectsRemoved=removed;result.uploadedObjects=receipts.length;console.log(JSON.stringify(result));await db.end();
 }

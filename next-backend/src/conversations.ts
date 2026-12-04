@@ -37,8 +37,8 @@ export class Conversations {
     const conversation=await this.owned(this.database,actor,id);
     const result=await this.database.query(
       `SELECT m.*,coalesce(attached.items,'[]'::jsonb) AS documents FROM nav.messages m
-       LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('id',v.id,'documentId',v.document_id,'name',v.name,'mimeType',v.mime_type,'bytes',v.byte_size,'state',v.processing_state,'coverage',v.coverage,'retention',v.retention) ORDER BY md.position) AS items
-         FROM documents.message_documents md JOIN documents.version_overview v ON v.id=md.version_id
+       LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('id',v.id,'name',v.name,'mimeType',v.mime_type,'bytes',v.byte_size,'state',v.processing_state,'coverage',v.coverage,'retention',v.retention) ORDER BY md.position) AS items
+         FROM documents.message_documents md JOIN documents.document_overview v ON v.id=md.document_id
          WHERE md.message_id=m.id AND md.status='active' AND (v.owner_id=$4 OR v.scope='organization')) attached ON true
        WHERE m.conversation_id=$1 AND m.status='active' AND ($2::integer IS NULL OR m.turn_index<$2)
        ORDER BY m.turn_index DESC,(m.role='assistant') DESC LIMIT $3`,[id,before??null,executionSettings.agents.historyPageSize+1,actor.id]);

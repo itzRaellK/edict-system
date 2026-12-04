@@ -12,7 +12,7 @@ Todos gerenciam as próprias memórias pessoais. As abas Escritório, Treinament
 
 ## Fontes e acervo
 
-Anexos comuns são transitórios. O original fica no volume privado durante o processamento. A conversa conserva a extração integral e a conclusão até sua exclusão. Imagens PNG, JPEG e WebP podem ser lidas por visão. Quando o anexo serve de fonte a um treinamento ou skill confirmados, o registro guarda a extração integral e a referência à versão usada, sem arquivamento automático.
+Anexos comuns são transitórios. O original fica no volume privado durante o processamento. A conversa conserva a extração integral e a conclusão até sua exclusão. Imagens PNG, JPEG e WebP podem ser lidas por visão. Quando o anexo serve de fonte a um treinamento ou skill confirmados, o registro guarda a extração integral e a referência ao documento usado, sem arquivamento automático.
 
 O acervo no Backblaze depende de um pedido explícito enquanto o original está disponível. Quando a última referência ativa de chats, treinamentos e skills a um arquivo de acervo usado como fonte for excluída, o worker remove o original e o texto extraído. O registro técnico e sua auditoria permitem controlar a operação e repetir a limpeza em caso de falha. Um arquivo do acervo independente continua disponível para o dono.
 

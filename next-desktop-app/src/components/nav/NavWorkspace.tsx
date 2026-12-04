@@ -36,7 +36,7 @@ function MemorySuggestion({item,state,onAction,canPublishOffice}:{item:{id:strin
 
 export function NavWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
   const nav=useMemo<NavBridge>(()=>{const unavailable=async()=>({ok:false as const,code:window.next?.nav?'update_required':'unavailable'});return {uploadDocument:unavailable,downloadDocument:unavailable,list:unavailable,get:unavailable,submit:unavailable,status:unavailable,inactivate:unavailable,folders:unavailable,saveFolder:unavailable,deleteFolder:unavailable,saveWorkspace:unavailable,memories:unavailable,saveMemory:unavailable,setMemory:unavailable,getMemory:unavailable,trainings:unavailable,getTraining:unavailable,saveTraining:unavailable,skills:unavailable,getSkill:unavailable,saveSkill:unavailable,createTraining:unavailable,createSkill:unavailable,deleteTraining:unavailable,deleteSkill:unavailable,...window.next?.nav};},[]);
-  type PendingDocument={id:string;documentId:string;file:File;stored?:NavDocument};
+  type PendingDocument={id:string;file:File;stored?:NavDocument};
   const outgoing=useRef(new Map<string,{files:PendingDocument[];submitted:boolean}>());
   const [selectedFiles,setSelectedFiles]=useState<Record<string,PendingDocument[]>>({});
   const [uploading,setUploading]=useState<ReadonlySet<string>>(new Set());
@@ -199,9 +199,9 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
       if(pending?.files.length){
         uploadingRef.current.add(id);setUploading(new Set(uploadingRef.current));const stored:NavDocument[]=[];
         for(const file of pending.files){
-          if(!file.stored){const result=await nav.uploadDocument({documentId:file.documentId,versionId:file.id,name:file.file.name,bytes:new Uint8Array(await file.file.arrayBuffer()),conversationId:id,mode:'chat'});if(!live.current)return;if(!result.ok)throw new Error(result.code);file.stored=result.data;}
+          if(!file.stored){const result=await nav.uploadDocument({documentId:file.id,name:file.file.name,bytes:new Uint8Array(await file.file.arrayBuffer()),conversationId:id,mode:'chat'});if(!live.current)return;if(!result.ok)throw new Error(result.code);file.stored=result.data;}
           stored.push(file.stored);
-          dispatch({type:'documents-stored',id,requestId,documents:pending.files.map(item=>item.stored??{id:item.id,documentId:item.documentId,name:item.file.name,mimeType:item.file.type,bytes:item.file.size,state:'uploading',coverage:'pending',retention:'chat'})});
+          dispatch({type:'documents-stored',id,requestId,documents:pending.files.map(item=>item.stored??{id:item.id,name:item.file.name,mimeType:item.file.type,bytes:item.file.size,state:'uploading',coverage:'pending',retention:'chat'})});
         }
         documents=stored;
       }
@@ -217,7 +217,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     const existing=selectedFiles[active.id]??[];
     if(existing.length+files.length>5){setNotice('Você pode anexar até 5 documentos por mensagem.');play('error');return;}
     if(files.some(file=>!file.size||file.size>10*1024*1024||!/[.](pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)$/i.test(file.name))){setNotice('Use PDF, DOCX, XLSX, CSV, TXT, PNG, JPEG ou WebP, com até 10 MB por arquivo.');play('error');return;}
-    setNotice(null);setSelectedFiles(current=>({...current,[active.id]:[...existing,...files.map(file=>({id:crypto.randomUUID(),documentId:crypto.randomUUID(),file}))]}));play('tap');
+    setNotice(null);setSelectedFiles(current=>({...current,[active.id]:[...existing,...files.map(file=>({id:crypto.randomUUID(),file}))]}));play('tap');
   };
   const downloadDocument=async(attachment:NavDocument)=>{
     const response=await nav.downloadDocument({id:attachment.id});if(!live.current)return;
@@ -228,7 +228,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   const send = () => {
     const id=active.id,files=selectedFiles[id]??[];
     if(!active.draft.trim()&&!files.length||active.pending||submitting.current.has(id)||loadingHistory||deleting.current.has(id))return;
-    const requestId=crypto.randomUUID(),message=active.draft.trim(),documents:NavDocument[]=files.map(file=>file.stored??{id:file.id,documentId:file.documentId,name:file.file.name,mimeType:file.file.type,bytes:file.file.size,state:'uploading',coverage:'pending',retention:'chat'});
+    const requestId=crypto.randomUUID(),message=active.draft.trim(),documents:NavDocument[]=files.map(file=>file.stored??{id:file.id,name:file.file.name,mimeType:file.file.type,bytes:file.file.size,state:'uploading',coverage:'pending',retention:'chat'});
     outgoing.current.set(requestId,{files,submitted:false});
     dispatch({type:'send',conversationId:id,messageId:requestId,documents,text:message});dispatch({type:'pending',id,requestId});
     setSelectedFiles(current=>{const next={...current};delete next[id];return next;});setNotice(null);play('submit');void submit(id,requestId,message,documents);

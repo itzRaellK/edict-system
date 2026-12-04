@@ -130,22 +130,22 @@ try{
   passed.push('CRUD independente, acesso restrito e controle de concorrência');
 
   stage='archive_cleanup';
-  const documentId=randomUUID(),versionId=randomUUID(),processingId=randomUUID(),attachmentChat=randomUUID(),attachmentRequest=randomUUID();
-  const documentPrefix='ai/materials/'+documentId+'/versions/'+versionId+'/';
-  const sourceIds=JSON.stringify([{id:versionId}]),key=documentPrefix+'original.txt',extracted=documentPrefix+'extracted.json';
+  const documentId=randomUUID(),processingId=randomUUID(),attachmentChat=randomUUID(),attachmentRequest=randomUUID();
+  const documentPrefix='ai/materials/'+documentId+'/';
+  const sourceIds=JSON.stringify([{id:documentId}]),key=documentPrefix+'original.txt',extracted=documentPrefix+'extracted.json';
   const parameters=[actor.authId,actor.id];
-  await client.query('SELECT documents.save_upload($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-    [...parameters,documentId,versionId,'synthetic.txt','text/plain',9,'a'.repeat(64),key,'synthetic']);
-  await client.query('SELECT documents.claim_processing($1,$2,$3,$4)',[...parameters,versionId,processingId]);
+  await client.query('SELECT documents.save_upload($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+    [...parameters,documentId,'synthetic.txt','text/plain',9,'a'.repeat(64),key,'synthetic']);
+  await client.query('SELECT documents.claim_processing($1,$2,$3,$4)',[...parameters,documentId,processingId]);
   await client.query("SELECT documents.finish_processing($1,$2,$3,$4,$5,'[]')",
-    [...parameters,versionId,processingId,{key:extracted,coverage:'full',analysis:{},units:1,processed:1}]);
-  const pendingCleanup=async()=>(await client.query('SELECT * FROM documents.claim_knowledge_cleanup(25)')).rows.find(row=>row.id===versionId);
+    [...parameters,documentId,processingId,{key:extracted,coverage:'full',analysis:{},units:1,processed:1}]);
+  const pendingCleanup=async()=>(await client.query('SELECT * FROM documents.claim_knowledge_cleanup(25)')).rows.find(row=>row.id===documentId);
   assert.equal(await pendingCleanup(),undefined);
   const a=randomUUID(),b=randomUUID();
   for(const [kind,id] of [['training',a],['skill',b]]){
     await client.query("SELECT nav.create_knowledge($1,$2,$3,$4,$5,$6,'[]',$7,NULL)",[...parameters,kind,id,'Referência sintética',next,sourceIds]);
   }
-  const attachmentInput={conversationId:attachmentChat,requestId:attachmentRequest,message:'Documento sintético.',documentIds:[versionId]};
+  const attachmentInput={conversationId:attachmentChat,requestId:attachmentRequest,message:'Documento sintético.',documentIds:[documentId]};
   await client.query('SELECT nav.register_document_run($1,$2,$3,$4,$5,$6)',[...parameters,attachmentChat,attachmentRequest,attachmentInput.message,attachmentInput.documentIds]);
   await prepare(attachmentInput);
   await finish(attachmentInput,'Documento analisado.');
@@ -154,9 +154,9 @@ try{
   await trainings.remove(actor,'skill',b);
   assert.equal(await pendingCleanup(),undefined);
   await client.query('SELECT nav.delete_conversations($1,$2,$3)',[...parameters,[attachmentChat]]);
-  assert.deepEqual(await pendingCleanup(),{id:versionId,original_key:key,extracted_key:extracted});
+  assert.deepEqual(await pendingCleanup(),{id:documentId,original_key:key,extracted_key:extracted});
   assert.ok(await pendingCleanup());
-  await client.query('SELECT documents.finish_knowledge_cleanup($1)',[versionId]);
+  await client.query('SELECT documents.finish_knowledge_cleanup($1)',[documentId]);
   assert.equal(await pendingCleanup(),undefined);
   passed.push('acervo só é elegível depois da última referência e admite nova tentativa');
 

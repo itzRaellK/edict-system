@@ -63,8 +63,8 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const part=await request.file();
     if(!part)throw new ServiceError('pdf_required',400);
     let result;
-    if(services.archive){const ids=z.object({documentId:z.uuid(),versionId:z.uuid(),mode:z.enum(['chat','archive']).default('chat'),conversationId:z.uuid().optional()}).strict().refine(value=>value.mode==='archive'||!!value.conversationId).safeParse(request.query);if(!ids.success){part.file.resume();throw new ServiceError('invalid_request',400);}
-      result=await services.archive.upload(request.actor!,part,ids.data.documentId,ids.data.versionId,{mode:ids.data.mode,conversationId:ids.data.conversationId});
+    if(services.archive){const ids=z.object({documentId:z.uuid(),versionId:z.uuid().optional(),mode:z.enum(['chat','archive']).default('chat'),conversationId:z.uuid().optional()}).strict().refine(value=>value.mode==='archive'||!!value.conversationId).safeParse(request.query);if(!ids.success){part.file.resume();throw new ServiceError('invalid_request',400);}
+      result=await services.archive.upload(request.actor!,part,ids.data.versionId??ids.data.documentId,{mode:ids.data.mode,conversationId:ids.data.conversationId});
     }else{result=await services.documents.upload(request.actor!.id,part);await services.documentUploaded(request.actor!,result.id);}
     return reply.code(201).send(result);
   });

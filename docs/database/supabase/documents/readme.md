@@ -1,25 +1,17 @@
-# Acervo documental e processamento
+# Esquema documents
 
-Estrutura aplicada e conferida no Supabase em 03/12/2026. Backblaze preserva originais e extrações integrais; Supabase guarda cadastro, versões, índice recuperável e vínculos com mensagens. Memórias continuam em nav.memories.
+Cada documento tem um UUID. O cadastro no Supabase acompanha o arquivo atual, e o Backblaze conserva o original e a extração integral dos arquivos arquivados.
 
-| Tabela | Dados específicos |
+| Tabela | Responsabilidade |
 | --- | --- |
-| documents | id, owner_id, area (ai/office), scope (personal/organization), name, retention (chat/archive), conversation_id (obrigatória apenas em chat). Nav arquiva para ai/materials e personal. Clients é reservado até existir cadastro e vínculo reais. |
-| versions | id, document_id, original_key, original_file_id, mime_type, byte_size, sha256, extracted_key, processing_state, unit_count, processed_units, coverage, analysis, processing_request_id/until, error_code. Também tem extraction jsonb; no modo chat conserva a extração integral, enquanto o original é temporário. No acervo, extraction é NULL e extracted_key aponta para o manifesto integral. storage_purged_at registra a remoção concluída no Backblaze. |
-| sections | id, version_id, ordinal, unit_label, start_offset, end_offset, content, embedding vector(1536). Índice derivado cobre todo texto extraído; não substitui original nem extração completa. |
-| message_documents | id, message_id opcional FK SET NULL, version_id FK RESTRICT, position. Exclusão de chat remove seus registros transitórios exclusivos. Vínculos com acervo ficam inativos. Versões arquivadas usadas como fonte de treinamento ou skill ficam elegíveis para limpeza após a última referência ativa de conhecimento ou de chat. |
+| `documents` | Dono, área, escopo, origem, nome, chaves de armazenamento, hash, estado de processamento e cobertura. `extraction` guarda o conteúdo integral de um anexo temporário. `analysis` guarda o entendimento do processamento. `storage_purged_at` registra a conclusão da remoção de objetos de acervo. |
+| `sections` | Índice de consulta dos arquivos arquivados. Referência ao documento, posição, unidade, offsets, texto e embedding. |
+| `message_documents` | Associação entre mensagem e documento, com posição. O vínculo inativa quando a mensagem de um documento arquivado é apagada. A exclusão do chat remove os anexos transitórios exclusivos. |
 
-Todas as tabelas seguem status active/inactive e created_at/by, updated_at/by, inactivated_at/by. Auditoria automática imutável sem conteúdo privado ou credenciais. Sem Data API pública do schema. Escritas privadas revalidam identidade; pessoas consultam seus documentos pessoais e os publicados para o escritório. Esta entrega só grava uploads pessoais. A publicação futura de escopo organization deverá exigir admin/nav.train; não há endpoint de publicação documental nesta revisão. Fonte pessoal não é compartilhada só porque o modelo a citou.
+O acervo pessoal usa `ai/materials/{document_id}/original.ext` e `ai/materials/{document_id}/extracted.json`. O nome de download fica no cadastro. O prefixo `clients/{client_id}/documents/{document_id}/arquivo.pdf` está reservado ao módulo de clientes. Repetir um envio com o mesmo UUID e hash preserva a operação original. Uma colisão com conteúdo diferente retorna conflito.
 
-Originais em ai/materials/{document_id}/versions/{version_id}/original.ext ou office/documents/...; extracted.json contém toda extração com unidades/localizadores. Prefixo clients/{client_id}/documents/... reservado. A limpeza de temporários nunca exclui esses originais. Upload idempotente usa UUID da versão escolhido para a operação, tamanho e hash; conflito não sobrescreve um original diferente.
+Uma referência a arquivo em chat, treinamento ou skill usa o UUID do documento. Quando a última referência ativa a uma fonte de conhecimento arquivada é retirada, o worker remove os objetos físicos e registra a conclusão no cadastro. O acervo pessoal independente fica disponível ao dono.
 
-Estados de processamento são independentes do status universal. stored/processing/ready/failed registram execução; cobertura pending/full/partial descreve a leitura. Lease curta protege processamento concorrente sem transação aberta durante chamadas externas. Busca mostra somente versões prontas. Arquivo parcial não é anunciado como integralmente entendido.
+A view `documents.document_overview` reúne os documentos ativos para leitura pelo backend. Funções privadas validam dono, conversa, pedido e integridade. RLS e grants restringem a Data API. Triggers mantêm os metadados universais e registram as movimentações no audit.
 
-Extração local percorre texto/estrutura; OCR/visão usa API externa. Planilhas percorrem todas as abas/linhas e preservam coordenadas/fórmulas; nenhum executável, macro ou fórmula é executado. Somente no acervo, trechos e embeddings são produzidos de toda extração, com referência de origem; leitura integral permanece possível pelo original e pelo manifesto extraído.
-
-Pré-requisitos: users/nav/audit, papel técnico next_backend e pgvector em extensions. Ordem: extensão/tabelas, funções/guardas, triggers, views/políticas/grants e ligação de anexos ao registro de turnos Nav. SQLs permanentes criam base nova, não são migrations.
-
-Bucket privado validado: next-system-private. Quinze verificações de autorização, estado, idempotência e preservação após exclusão de chat passaram com rollback. [Fluxo implementado e limites](../../../application/19-documentos-e-acervo.md).
-
-
-Anexo comum usa save_chat_upload e extração integral em versions.extraction, sem Backblaze/embeddings. Original no volume privado é descartado ao fim do turno. archive_chat_version promove explicitamente os mesmos IDs ao acervo, com revalidação de dono, conversa e pedido ativo, substituindo extraction pelo manifesto integral no Backblaze. remove_chat_materials aceita exclusivamente o material transitório do chat autorizado; audit permanece imutável. Memórias e ensinamentos são independentes. Trinta e seis verificações transacionais de armazenamento/ensinamentos/arquivamento passaram com rollback.
+A criação deste schema requer `users.users`, `nav.conversations`, `nav.messages`, `audit.events`, `extensions.vector` e o papel `next_backend`. A função `nav.register_document_run` e as funções da Nav que consultam os documentos são instaladas após as tabelas documentais.

@@ -9,7 +9,7 @@ export interface NavReply {
   text: string; sources: {id:string;label:string}[];
   handoff: {status:'draft';recipientName:string;summary:string;sourceMessageIds:string[]}|null;
 }
-export interface NavDocument {id:string;documentId:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive'}
+export interface NavDocument {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive'}
 export interface StoredNavMessage {documents?:NavDocument[];id:string;requestId:string;turn:number;role:'user'|'assistant';text:string;createdAt:string;reply:NavReply|null}
 export interface ConversationPage {items:{id:string;title:string;folderId?:string|null;updatedAt:string}[];nextCursor:string|null}
 export type MemoryScope='personal'|'organization';
@@ -28,7 +28,7 @@ export interface ConversationDetail {folderId?:string|null;draft?:string;memoryS
 export interface NavRun {requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:NavReply};error?:string}
 export type NavResult<T> = {ok:true;data:T}|{ok:false;code:string};
 export interface NavBridge {
-  uploadDocument(input:{documentId:string;versionId:string;name:string;bytes:Uint8Array;mode:'chat'|'archive';conversationId:string}):Promise<NavResult<NavDocument>>;
+  uploadDocument(input:{documentId:string;name:string;bytes:Uint8Array;mode:'chat'|'archive';conversationId:string}):Promise<NavResult<NavDocument>>;
   downloadDocument(input:{id:string}):Promise<NavResult<{name:string;mimeType:string;bytes:Uint8Array}>>;
   folders(input?:{after?:string;search?:string;offset?:number}):Promise<NavResult<{items:NavFolderRecord[];nextCursor:string|null;nextOffset?:number|null}>>;
   saveFolder(input:{id:string;name:string}):Promise<NavResult<NavFolderRecord>>;

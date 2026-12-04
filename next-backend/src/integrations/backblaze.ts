@@ -28,7 +28,7 @@ export class Backblaze implements ObjectStore {
   if(!bucket||bucket.bucketType!=='allPrivate'||allowed.namePrefix)throw new ServiceError('storage_not_configured');
   this.authorization={token:data.authorizationToken,apiUrl:endpoint(storage.apiUrl),downloadUrl:endpoint(storage.downloadUrl),accountId:data.accountId,bucketId:bucket.bucketId,fingerprint,until:Date.now()+20*60*60*1000};return this.authorization;
  }
- private key(key:string){if(!/^(ai\/materials|office\/documents|clients\/[0-9a-f-]{36}\/documents)\/[0-9a-f-]{36}\/versions\/[0-9a-f-]{36}\/(original\.(pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)|extracted\.json)$/i.test(key))throw new ServiceError('invalid_request',400);return key;}
+ private key(key:string){if(!/^(?:(?:ai\/materials|office\/documents)\/[0-9a-f-]{36}\/(?:original\.(?:pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)|extracted\.json)|clients\/[0-9a-f-]{36}\/documents\/[0-9a-f-]{36}\/(?:arquivo\.pdf|extracted\.json))$/i.test(key))throw new ServiceError('invalid_request',400);return key;}
  private async retry<T>(operation:()=>Promise<T>,signal?:AbortSignal):Promise<T>{
   for(let attempt=0;;attempt++){
    signal?.throwIfAborted();

@@ -10,7 +10,7 @@ Biblioteca comum de leitura: documentos autorizados, memórias confirmadas pesso
 
 Anexar é transitório por padrão. A intenção vem do diálogo: analisar mantém contexto do chat; ensinar propõe instruções ou procedimentos; guardar no acervo preserva o original. Durante o turno o original temporário permanece disponível para eventual arquivamento explícito. Ao concluir o turno, originais transitórios prontos são descartados. Arquivar depois do descarte exige reenviar o original; extração/conclusões continuam acessíveis. Arquivamento não publica a fonte ao escritório.
 
-A promoção ao acervo mantém os mesmos IDs de documento/versão, grava original e extração integrais no Backblaze e cria índice recuperável. SQL revalida dono, conversa e pedido ativo; audit não recebe conteúdos ou credenciais. Uma falha não pode autorizar remoção de arquivos de outros projetos ou registros. Ensinamentos corrigidos pelo chat mantêm os IDs e critérios não alterados. Sem modal de entendimento ou seletor de finalidade.
+A promoção ao acervo mantém o mesmo ID do documento, grava original e extração integrais no Backblaze e cria índice recuperável. SQL revalida dono, conversa e pedido ativo; audit não recebe conteúdos ou credenciais. Uma falha não pode autorizar remoção de arquivos de outros projetos ou registros. Ensinamentos corrigidos pelo chat mantêm os IDs e critérios não alterados. Sem modal de entendimento ou seletor de finalidade.
 
 
 O formato de pedido pode ser fechado por capacidade. O arquivamento aceita somente um UUID das fontes efetivamente disponíveis na conversa, validado no schema antes de executar e revalidado no SQL. Não enviar JSON serializado como enum de string: a API rejeita literais com aspas nesse formato.

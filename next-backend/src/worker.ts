@@ -49,7 +49,7 @@ async function main() {
           removed++;
         }catch{
           // The unmarked version remains eligible for a retry.
-          console.warn(JSON.stringify({event:'documents.knowledge_cleanup.failed',versionId:item.id}));
+          console.warn(JSON.stringify({event:'documents.knowledge_cleanup.failed',documentId:item.id}));
         }
       }
       if(removed!==rows.length)throw new Error('knowledge_cleanup_incomplete');

@@ -356,28 +356,28 @@ END;
 $$;
 
 -- Requer documents antes da instalacao desta funcao.
-CREATE FUNCTION nav.register_document_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_message text,p_versions uuid[])
+CREATE FUNCTION nav.register_document_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_message text,p_documents uuid[])
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE conversation nav.conversations; previous text; position integer; previous_versions uuid[]; item_id uuid; display_message text;
+DECLARE conversation nav.conversations; previous text; position integer; previous_documents uuid[]; item_id uuid; display_message text;
 BEGIN
   PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
-  IF p_conversation_id IS NULL OR p_request_id IS NULL OR p_message IS NULL OR length(p_message)>12000 OR p_versions IS NULL OR array_position(p_versions,NULL) IS NOT NULL OR cardinality(p_versions) NOT BETWEEN 1 AND 5 THEN
+  IF p_conversation_id IS NULL OR p_request_id IS NULL OR p_message IS NULL OR length(p_message)>12000 OR p_documents IS NULL OR array_position(p_documents,NULL) IS NOT NULL OR cardinality(p_documents) NOT BETWEEN 1 AND 5 THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
   END IF;
-  IF cardinality(p_versions)<>(SELECT count(DISTINCT id) FROM unnest(p_versions) AS id) OR
-    cardinality(p_versions)<>(SELECT count(*) FROM documents.versions v JOIN documents.documents d ON d.id=v.document_id
-      WHERE v.id=ANY(p_versions) AND v.original_file_id IS NOT NULL AND v.status='active' AND d.status='active' AND d.owner_id=p_actor_id AND (d.retention='archive' OR d.conversation_id=p_conversation_id))
+  IF cardinality(p_documents)<>(SELECT count(DISTINCT id) FROM unnest(p_documents) AS id) OR
+    cardinality(p_documents)<>(SELECT count(*) FROM documents.documents d
+      WHERE d.id=ANY(p_documents) AND d.original_file_id IS NOT NULL AND d.status='active' AND d.owner_id=p_actor_id AND (d.retention='archive' OR d.conversation_id=p_conversation_id))
     THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
-  SELECT coalesce(nullif(btrim(p_message),''),d.name) INTO display_message FROM documents.versions v JOIN documents.documents d ON d.id=v.document_id WHERE v.id=p_versions[1];
+  SELECT coalesce(nullif(btrim(p_message),''),d.name) INTO display_message FROM documents.documents d WHERE d.id=p_documents[1];
   INSERT INTO nav.conversations(id,owner_id,title) VALUES(p_conversation_id,p_actor_id,left(regexp_replace(display_message,'\s+',' ','g'),120)) ON CONFLICT(id) DO NOTHING;
   SELECT * INTO conversation FROM nav.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
   PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
   SELECT content INTO previous FROM nav.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user';
   IF FOUND THEN
-    SELECT array_agg(md.version_id ORDER BY md.position) INTO previous_versions FROM documents.message_documents md JOIN nav.messages m ON m.id=md.message_id WHERE m.conversation_id=p_conversation_id AND m.request_id=p_request_id AND m.role='user' AND md.status='active';
-    IF previous<>p_message OR previous_versions IS DISTINCT FROM p_versions THEN RAISE EXCEPTION 'request_conflict' USING ERRCODE='P0001'; END IF;
+    SELECT array_agg(md.document_id ORDER BY md.position) INTO previous_documents FROM documents.message_documents md JOIN nav.messages m ON m.id=md.message_id WHERE m.conversation_id=p_conversation_id AND m.request_id=p_request_id AND m.role='user' AND md.status='active';
+    IF previous<>p_message OR previous_documents IS DISTINCT FROM p_documents THEN RAISE EXCEPTION 'request_conflict' USING ERRCODE='P0001'; END IF;
     RETURN nav.get_run_result(p_auth_id,p_actor_id,p_conversation_id,p_request_id)||jsonb_build_object('created',false);
   END IF;
   IF conversation.active_request_id IS NOT NULL THEN
@@ -385,13 +385,15 @@ BEGIN
       PERFORM nav.fail_run(p_auth_id,p_actor_id,p_conversation_id,conversation.active_request_id);
     ELSE RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
   END IF;
-  SELECT coalesce(max(turn_index),0)+1 INTO position FROM nav.messages WHERE conversation_id=p_conversation_id;
-  PERFORM v.id FROM documents.versions v WHERE v.id=ANY(p_versions) ORDER BY v.id FOR UPDATE;
-  IF EXISTS(SELECT 1 FROM documents.versions v WHERE v.id=ANY(p_versions) AND v.status<>'active') THEN
+  PERFORM d.id FROM documents.documents d WHERE d.id=ANY(p_documents) AND d.original_file_id IS NOT NULL AND d.status='active'
+    AND d.owner_id=p_actor_id AND (d.retention='archive' OR d.conversation_id=p_conversation_id) ORDER BY d.id FOR UPDATE;
+  GET DIAGNOSTICS position = ROW_COUNT;
+  IF position<>cardinality(p_documents) THEN
     RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001';
   END IF;
+  SELECT coalesce(max(turn_index),0)+1 INTO position FROM nav.messages WHERE conversation_id=p_conversation_id;
   INSERT INTO nav.messages(conversation_id,request_id,turn_index,role,content) VALUES(p_conversation_id,p_request_id,position,'user',p_message) RETURNING id INTO item_id;
-  INSERT INTO documents.message_documents(message_id,version_id,position) SELECT item_id,id,ordinality-1 FROM unnest(p_versions) WITH ORDINALITY AS source(id,ordinality);
+  INSERT INTO documents.message_documents(message_id,document_id,position) SELECT item_id,id,ordinality-1 FROM unnest(p_documents) WITH ORDINALITY AS source(id,ordinality);
   UPDATE nav.conversations SET active_request_id=p_request_id,active_request_until=NULL,
     title=CASE WHEN position=1 THEN left(regexp_replace(display_message,'\s+',' ','g'),120) ELSE title END,
     draft=CASE WHEN btrim(draft)=p_message THEN '' ELSE draft END WHERE id=p_conversation_id;
@@ -486,9 +488,9 @@ BEGIN
  END IF;
  FOR source_id IN SELECT DISTINCT (entry->>'id')::uuid FROM jsonb_array_elements(p_sources) entry
    WHERE entry->>'id' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' ORDER BY 1 LOOP
-   PERFORM 1 FROM documents.versions v JOIN documents.documents d ON d.id=v.document_id
-    WHERE v.id=source_id AND v.status='active' AND d.status='active' AND (d.owner_id=p_actor OR d.scope='organization')
-      AND (d.retention='archive' OR d.conversation_id=p_conversation) FOR UPDATE OF v;
+   PERFORM 1 FROM documents.documents d
+    WHERE d.id=source_id AND d.status='active' AND (d.owner_id=p_actor OR d.scope='organization')
+      AND (d.retention='archive' OR d.conversation_id=p_conversation) FOR UPDATE OF d;
    IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
  END LOOP;
  actor:=users.resolve_nav_actor(p_auth,p_actor);
