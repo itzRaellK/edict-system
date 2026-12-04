@@ -11,7 +11,20 @@ ai/materials/{document_id}/versions/{version_id}/original.ext
 ai/materials/{document_id}/versions/{version_id}/extracted.json
 ```
 
-Esse é o caminho dos arquivos explicitamente arquivados, pessoais do usuário autenticado. Anexos comuns não são enviados ao Backblaze. `office/documents/...` e `clients/{client_id}/documents/...` são os namespaces aprovados para os respectivos domínios, sem inventar clientes ou associações ainda inexistentes. Um documento de cliente/escritório usado pela IA deverá ser referenciado em sua origem, sem cópia automática para ai.
+Esse é o caminho atual dos arquivos explicitamente arquivados, pessoais do usuário autenticado. Anexos comuns não são enviados ao Backblaze. `office/documents/...` é o namespace reservado para o escritório. Um documento de cliente ou do escritório usado pela IA deverá ser referenciado em sua origem, sem cópia automática para `ai/`.
+
+Para o futuro módulo de clientes, o caminho aprovado para um PDF é `clients/{client_id}/documents/{document_id}/arquivo.pdf`, com uma chave estável por documento. Defina o nome do PDF, como `CPF - CNH.pdf`, ao salvar seu registro no Next. O download autenticado usa o nome gravado. Os identificadores da chave e os metadados enviados ao Backblaze ficam livres de CPF. O tipo do documento pertence ao registro no Next e permite agrupá-lo na interface. A análise registra a identidade do arquivo efetivamente lido e pode ser refeita após uma substituição.
+
+## Qualidade documental
+
+O mesmo subagente pode ser chamado no chat ou por uma etapa do fluxo. O chamador define o modo e fornece apenas documentos autorizados.
+
+- **Analisar.** Consulta os arquivos disponíveis, identifica tipo e fatos legíveis e aponta problemas por página. No chat, o resultado aparece na conversa. O modo não grava objetos no Backblaze.
+- **Preparar para salvar.** Identifica quais páginas pertencem ao mesmo documento, agrupa frente e verso, separa PDFs, corrige a rotação quando verificada e define o nome no momento da preparação. Cada PDF terá um registro próprio. Páginas com classificação ou agrupamento incerto ficam pendentes de revisão. O fluxo de envio decide quando persistir o resultado.
+
+O parecer documental registra o que foi identificado, os achados sobre legibilidade e organização e as pendências, com referência às páginas de origem. A próxima etapa recebe o resultado estruturado e a identidade do arquivo analisado. A decisão de mérito pertence ao fluxo responsável.
+
+O cadastro de clientes e seu armazenamento ainda são etapas futuras. Ao integrar um fluxo persistente, usar o Supabase para o vínculo com a etapa e os achados consultáveis e a chave estável descrita acima para o PDF aprovado.
 
 ## Envio e processamento
 
