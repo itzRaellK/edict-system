@@ -24,6 +24,8 @@ Envelope: version, conversationId, requestId, kind, text, sources e handoff. tex
 
 Structured Outputs e validação no backend controlam formato, regras e referências. A interface mostra texto rolável à frente do cubo e eventual rascunho marcado como não enviado. Fontes estruturadas continuam no contrato e na validação, sem linha técnica visível abaixo da resposta. Preserva temas/componentes e escala 15/12/10. Processamento real altera o estado do cubo; sucesso/erro usam os feedbacks existentes.
 
+O desktop renderiza Markdown nas respostas da Nav e nas propostas expandidas, com títulos, listas, ênfase, citações e código na escala do chat. A exibição preserva o texto original no histórico e na cópia. Nas mensagens do usuário, o texto aparece como foi escrito. HTML é ignorado, links aparecem como texto e imagens externas ficam representadas pela descrição.
+
 ## Separação e memória
 
 nav.conversations pertence a users.users; nav.messages guarda a sequência canônica e a resposta estruturada. Um novo chat não herda fatos dos outros. O dono é verificado pelo backend, sem ACL configurável por registro.

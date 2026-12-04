@@ -35,15 +35,49 @@
 .nav-message { min-width: 0; max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .nav-message-assistant { align-self: flex-start; width: 100%; }
 .nav-message-user { align-self: flex-end; width: fit-content; max-width: 82%; }
-.nav-message-user h3 { text-align: right; }
+.nav-message-user > h3 { text-align: right; }
 .nav-message-actions { display: flex; margin-top: 4px; }
 .nav-message-user .nav-message-actions { justify-content: flex-end; }
-.nav-message h3 { margin: 0 0 8px; font-size: var(--font-caption); color: var(--color-text-secondary); font-weight: 500; }
+.nav-message > h3 { margin: 0 0 8px; font-size: var(--font-caption); color: var(--color-text-secondary); font-weight: 500; }
 .nav-run-status { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-height:20px; color:var(--color-text); }
 .nav-run-status svg { width:13px; height:13px; flex:none; color:var(--color-accent); }
 .nav-run-status small { color:var(--color-text-secondary); font-size:inherit; }
 .nav-run-status small::before { content:'·'; margin-right:7px; }
 .nav-message-text { color: var(--color-text); white-space: pre-wrap; font-size: var(--nav-copy-size); line-height: 1.75; }
+/* Keep rich replies on the same type scale as the rest of the chat. */
+.nav-markdown { white-space: normal; }
+.nav-markdown > :first-child { margin-block-start: 0; }
+.nav-markdown > :last-child { margin-block-end: 0; }
+.nav-markdown p { margin-block: .65em; white-space: pre-wrap; }
+.nav-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1em .35em;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.nav-markdown h1 { font-size: var(--font-title); }
+.nav-markdown h2 { font-size: var(--font-subtitle); }
+.nav-markdown :is(ol, ul) { margin-block: .65em; padding-inline-start: 1.65em; }
+.nav-markdown ol { list-style: decimal; }
+.nav-markdown ul { list-style: disc; }
+.nav-markdown li + li { margin-block-start: .2em; }
+.nav-markdown li > :is(ul, ol) { margin-block: .2em 0; }
+.nav-markdown blockquote {
+  margin: .75em 0;
+  padding-inline-start: 1em;
+  border-inline-start: 2px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.nav-markdown pre {
+  margin-block: .75em;
+  padding: .65em .85em;
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+.nav-markdown pre code { white-space: pre; }
+.nav-markdown hr { margin-block: 1em; border-color: var(--color-border); }
 .nav-writing-area { min-width: 0; }
 .nav-composer { display: flex; align-items: end; gap: 12px; padding: 8px 0 0; }
 .nav-composer textarea { display: block; flex: 1; min-width: 0; min-height: 34px; max-height: min(160px, 24dvh); resize: none; padding: 6px 2px; background: transparent; border: 0; border-radius: 0; color: var(--color-text); font-size: var(--nav-copy-size); line-height: 1.65; outline: none; overflow-y: auto; }

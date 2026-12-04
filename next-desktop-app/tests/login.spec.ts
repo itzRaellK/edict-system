@@ -561,6 +561,46 @@ test('copia o texto das mensagens do usuário e da Nav', async () => {
   }
 });
 
+test('renderiza Markdown da Nav no histórico e na proposta expandida', async () => {
+  const id = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const text = '## Conferência\n\n**Confirme os dados.**\n\n1. Confira o nome.\n2. Revise a ficha.';
+  const knowledgePreview = [
+    '# Procedimento completo',
+    '> Revise **todas** as etapas.',
+    '- Confira os documentos.',
+    '[Referência externa](https://example.invalid/referencia) ![Ficha de exemplo](https://example.invalid/ficha.png)',
+    '<img data-training-probe src="https://example.invalid/imagem.png">',
+  ].join('\n\n');
+  navFixtures.set(id, {
+    id, title: 'Proposta de treinamento', folderId: null, draft: '', updatedAt: createdAt, activeRequestId: null,
+    messages: [
+      { id: crypto.randomUUID(), requestId, turn: 1, role: 'user', text: '**Meu pedido**', createdAt, reply: null },
+      { id: crypto.randomUUID(), requestId, turn: 1, role: 'assistant', text, createdAt,
+        reply: { version: 1, conversationId: id, requestId, kind: 'reply', text, sources: [], handoff: null, knowledgePreview } },
+    ],
+  });
+
+  await enterNav();
+  await page.getByRole('button', { name: 'Mostrar conversas', exact: true }).click();
+  await page.getByRole('button', { name: 'Proposta de treinamento', exact: true }).click();
+  await expect(page.locator('.nav-message-user .nav-message-text')).toHaveText('**Meu pedido**');
+  const reply = page.locator('.nav-message-assistant');
+  await expect(reply.getByRole('heading', { name: 'Conferência', level: 2 })).toBeVisible();
+  await expect(reply.locator(':scope > .nav-markdown strong')).toHaveText('Confirme os dados.');
+  await expect(reply.locator('ol > li')).toHaveText(['Confira o nome.', 'Revise a ficha.']);
+
+  await reply.getByText('Ver proposta completa', { exact: true }).click();
+  const preview = reply.locator('details');
+  await expect(preview.getByRole('heading', { name: 'Procedimento completo', level: 1 })).toBeVisible();
+  await expect(preview.locator('blockquote')).toHaveText('Revise todas as etapas.');
+  await expect(preview.locator('ul > li')).toHaveText('Confira os documentos.');
+  await expect(preview).toContainText('Referência externa');
+  await expect(preview).toContainText('Ficha de exemplo');
+  await expect(preview.locator('a, img, [data-training-probe]')).toHaveCount(0);
+});
+
 test('organiza conversas por pasta, preserva rascunhos e restaura os dados ao entrar', async () => {
   test.setTimeout(90000);await page.emulateMedia({reducedMotion:'reduce'});
   await enterNav();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
