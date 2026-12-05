@@ -513,6 +513,8 @@ test('Início usa uma sidebar curta e uma única barra superior, com conversas r
   await expect(page.getByRole('button', { name: 'Recolher painel de conversas', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Mostrar conversas' })).toBeFocused();
+  // An empty conversation is reused, so the new one needs a draft in the current one.
+  await page.getByLabel('Mensagem para a Sophia').fill('Rascunho local');
   await page.getByRole('button', { name: 'Mostrar conversas' }).click();
   await page.getByRole('button', { name: 'Criar nova conversa', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Conversas com a Sophia' })).toHaveCount(0);
@@ -1044,7 +1046,7 @@ test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',a
       const css=getComputedStyle(document.documentElement),bar=getComputedStyle(document.querySelector('.window-bar')!),pageStyle=getComputedStyle(document.querySelector('main[aria-label="Início"]')!);
       return {background:pageStyle.backgroundColor,bar:bar.backgroundColor,font:pageStyle.fontFamily,style:pageStyle.fontStyle,opacity:getComputedStyle(document.querySelector('.sophia-background-cube')!).opacity,success:css.getPropertyValue('--color-success').trim(),normal:css.getPropertyValue('--color-text').trim()};
     });
-    expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeGreaterThanOrEqual(.2);
+    expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeCloseTo(theme==='light'?.09:.38,2);
     await expect(page.locator('.sophia-background-cube canvas')).toBeVisible();
     await expect(page.locator('.sophia-background-cube canvas')).toHaveAttribute('data-renderer','glass-cube');
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
@@ -1270,6 +1272,8 @@ test('reconcilia alterações com filtros aplicados sem repetir a consulta',asyn
   await page.getByRole('combobox',{name:'Status',exact:true}).click();await page.getByRole('option',{name:'Ativa',exact:true}).click();await page.getByRole('button',{name:'Aplicar',exact:true}).click();
   await expect(table.locator('tbody tr')).toHaveCount(4);
   const activeQueries=integrationRequests.filter(row=>row.operation==='list_secrets').length;
+  // Rows shift under a resting pointer; move it away so no open tooltip covers the target.
+  await page.mouse.move(0,0);await expect(page.locator('.app-tooltip[data-state="open"]')).toHaveCount(0);
   await page.getByRole('button',{name:'Inativar Serviço 001',exact:true}).click();await expect(table.locator('tbody tr')).toHaveCount(3);
   expect(integrationRequests.filter(row=>row.operation==='list_secrets')).toHaveLength(activeQueries);
 });
@@ -1281,11 +1285,11 @@ test('preserva criação durante consulta em andamento e não duplica ao paginar
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();await page.getByLabel('Nome da integração').fill('Durante consulta');
   await page.getByLabel('Nome da secret').fill('concorrente');await page.getByLabel('Valor da secret').fill('SYNTHETIC-IN-FLIGHT');
   await page.getByRole('button',{name:'Salvar',exact:true}).click();await expect(page.locator('.app-modal')).toHaveCount(0);
-  const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(1);
+  const table=page.getByRole('table');await expect(table.locator('tbody tr:not(.skeleton-table-row)')).toHaveCount(1);
   holdList=false;for(const release of releaseLists)release();
-  await expect(table.locator('tbody tr')).toHaveCount(101);await expect(table).toContainText('concorrente');
+  await expect(table.locator('tbody tr:not(.skeleton-table-row)')).toHaveCount(101);await expect(table).toContainText('concorrente');
   await table.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
-  await expect(table.locator('tbody tr')).toHaveCount(121);await expect(page.getByRole('button',{name:'Editar concorrente',exact:true})).toHaveCount(1);
+  await expect(table.locator('tbody tr:not(.skeleton-table-row)')).toHaveCount(121);await expect(page.getByRole('button',{name:'Editar concorrente',exact:true})).toHaveCount(1);
   expect(integrationRequests.filter(row=>row.operation==='list_secrets').map(row=>row.body.p_after)).toEqual([null,secrets.find(row=>row.name==='Serviço 100')!.id]);
 });
 

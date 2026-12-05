@@ -3,10 +3,11 @@ import {spawn} from 'node:child_process';
 import {cp,mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join,resolve,dirname,basename} from 'node:path';
+import {waitForBundle} from '../scripts/wait-for-bundle.mjs';
 
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 test('dev login renders with the real Vite config and Fast Refresh preserves the typed draft',async()=>{
- test.setTimeout(30000);
+ test.setTimeout(60000);
  const fixture=await mkdtemp(join(root,'.cache/dev-refresh-'));
  let application:Awaited<ReturnType<typeof _electron.launch>>|undefined;
  let server:ReturnType<typeof spawn>|undefined,serverClosed:Promise<unknown>|undefined;
@@ -27,6 +28,7 @@ test('dev login renders with the real Vite config and Fast Refresh preserves the
    server!.stdout!.on('data',data=>{if(String(data).includes('EDICT_DEV_READY')){clearTimeout(timer);resolve();}});
    server!.stderr!.on('data',data=>console.error(String(data)));
   });
+  await waitForBundle('http://127.0.0.1:1420',undefined,20000);
   const environment:Record<string,string>={};
   for(const [name,value] of Object.entries(process.env))if(value!==undefined&&name!=='ELECTRON_RUN_AS_NODE')environment[name]=value;
   application=await _electron.launch({args:[root],env:{...environment,EDICT_START_HIDDEN:'1',EDICT_DEV_SERVER_URL:'http://127.0.0.1:1420',EDICT_USER_DATA_DIR:join(fixture,'user-data')}});
