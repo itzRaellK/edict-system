@@ -8,6 +8,14 @@ export function viewQuery(schema:ViewQuery['schema'],view:string,select:string,l
 export function where(query:ViewQuery,column:string,value:string|null,operator:'eq'|'neq'|'is'|'gt'='eq'){
  query.filters.push({column,operator:value===null?'is':operator,value});return query;
 }
+/**
+ * Name, document (and e-mail) typed in one field: digits only (at least 3, no letters, mask allowed) search
+ * the document column, stored without mask; anything else searches the text columns (name by default).
+ */
+export function personSearch(text:string,documentColumn:string,textColumns=['name']):[string,string[]]{
+ const search=text.trim(),digits=search.replace(/\D/g,'');
+ return digits.length>=3&&!/[a-zà-ú@]/i.test(search)?[digits,[documentColumn]]:[search,textColumns];
+}
 /** Literal, case-insensitive search; JSON quoting also protects PostgREST syntax. */
 export function searchable(query:ViewQuery,search:string,columns=['label','value']){
  if(search){const pattern=JSON.stringify(search.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));

@@ -1,15 +1,16 @@
 import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
-import { Button, IconButton } from '../../design-system/primitives';
+import { Button, FormInput, IconButton } from '../../design-system/primitives';
 import { FILTER_BATCH_SIZE } from '../../../shared/pagination';
 import { SearchableSelect, type OptionPage, type SelectedOption } from './SearchableSelect';
 import { usePresence } from '../usePresence';
 import './data.css';
 
 export type FilterValues=Record<string,SelectedOption|undefined>;
-export interface FilterDefinition {
-  key:string; label:string; selected:SelectedOption|undefined;
-  loadOptions(search:string,offset:number,limit:typeof FILTER_BATCH_SIZE):Promise<OptionPage>;
-}
+/** Local check for a typed search, matching the database: case-insensitive, any part of the text. */
+export function includesText(value:string|null|undefined,term:string|null|undefined){return (value??'').toLocaleLowerCase('pt-BR').includes((term??'').trim().toLocaleLowerCase('pt-BR'));}
+/** Options come from the database in pages; text is typed freely and searched when applied. */
+export type FilterDefinition={key:string;label:string;selected:SelectedOption|undefined}&(
+  {kind?:'options';loadOptions(search:string,offset:number,limit:typeof FILTER_BATCH_SIZE):Promise<OptionPage>}|{kind:'text';maxLength?:number});
 export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:FilterDefinition[];onApply(values:FilterValues):void;onClear():void;disabled?:boolean}) {
   const [open,setOpen]=useState(false);
   const present=usePresence(open);
@@ -41,6 +42,7 @@ export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:F
     document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
     return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
   },[open]);
+  function apply() {if(!changed)return;onApply(draft);setOpen(false);trigger.current?.focus();}
   function toggle() {
     if(!open)setDraft(Object.fromEntries(filters.map(filter=>[filter.key,filter.selected])));
     setOpen(value=>!value);
@@ -49,8 +51,12 @@ export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:F
     <IconButton ref={trigger} className="filter-trigger" label={active?`Filtros (${active} ativos)`:'Filtros'} title="Filtros" icon="filter" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={toggle} badge={active>0?<span className="filter-count">{active}</span>:undefined} />
     {present&&<div id={id} data-state={open?'open':'closed'} inert={!open} className="filters-popover fixed overflow-auto" style={position} role="group" aria-label="Filtros da tabela" onBlur={event=>{const next=event.relatedTarget as Element|null;if(next&&!root.current?.contains(next)&&!next.closest('[data-search-options]'))setOpen(false);}}>
       <div className="filters-heading flex items-center justify-between"><strong>Filtros</strong><IconButton size="xs" label="Fechar filtros" icon="close" onClick={()=>{setOpen(false);trigger.current?.focus();}} /></div>
-      {filters.map(filter=><SearchableSelect disabled={!open} key={filter.key} label={filter.label} selected={draft[filter.key]} loadOptions={filter.loadOptions} onChange={value=>setDraft(current=>({...current,[filter.key]:value}))} />)}
-      <div className="filters-footer flex justify-between gap-3"><Button variant="text" disabled={!canClear} onClick={()=>{setDraft({});if(active)onClear();}}>Limpar filtros</Button><Button disabled={!changed} onClick={()=>{if(!changed)return;onApply(draft);setOpen(false);trigger.current?.focus();}}>Aplicar</Button></div>
+      {filters.map(filter=>filter.kind==='text'
+        ?<FormInput key={filter.key} type="search" label={filter.label} containerClassName="filter-text" disabled={!open} maxLength={filter.maxLength??160} autoComplete="off" value={draft[filter.key]?.label??''}
+          onChange={event=>{const text=event.target.value;setDraft(current=>({...current,[filter.key]:text.trim()?{value:text.trim(),label:text}:undefined}));}}
+          onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();apply();}}}/>
+        :<SearchableSelect disabled={!open} key={filter.key} label={filter.label} selected={draft[filter.key]} loadOptions={filter.loadOptions} onChange={value=>setDraft(current=>({...current,[filter.key]:value}))} />)}
+      <div className="filters-footer flex justify-between gap-3"><Button variant="text" disabled={!canClear} onClick={()=>{setDraft({});if(active)onClear();}}>Limpar filtros</Button><Button disabled={!changed} onClick={apply}>Aplicar</Button></div>
     </div>}
   </div>;
 }

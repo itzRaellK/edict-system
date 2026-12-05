@@ -1,5 +1,7 @@
 # Schema `customers`: leads, guias e clientes
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Data: 05/12/2026. Estado: **aplicado e conferido no Supabase em 05/12/2026**, após autorização explícita do usuário, numa transação junto com `matters` e as três permissões. Testes de sessão feitos com ROLLBACK passaram. Com admin: criar e listar leads, ler opções, recusar CPF mascarado e gravar audit sem dados pessoais. Sem permissão comercial: zero leads, zero opções e gravação recusada. Os schemas foram expostos ao PostgREST; chamadas anônimas recebem 42501. A página Comercial foi construída no desktop (ver abaixo).
 
 ## Objetivo

@@ -41,7 +41,7 @@ test('Backblaze validates bucket privacy, request destination and retry integrit
 
 
 test('document HTTP endpoints authorize upload/download and return only public metadata',async()=>{
- const {createApp}=await import('../dist/app.js'),{ServiceError}=await import('../dist/errors.js');const actor={id:randomUUID(),authId:randomUUID(),isAdmin:true,permissions:[]},id=randomUUID(),conversationId=randomUUID(),bytes=Buffer.from('complete source');let uploaded=0;
+ const {createApp}=await import('../dist/app.js'),{ServiceError}=await import('../dist/errors.js');const actor={id:randomUUID(),authId:randomUUID()},id=randomUUID(),conversationId=randomUUID(),bytes=Buffer.from('complete source');let uploaded=0;
  const app=await createApp({authenticate:async header=>{if(header!=='Bearer fixture')throw new ServiceError('unauthorized',401);return actor;},ready:async()=>{},documents:{},conversations:{},runs:{},documentUploaded:async()=>{},archive:{upload:async(who,part,doc,options)=>{uploaded++;assert.deepEqual(options,{mode:'chat',conversationId});assert.equal(who.id,actor.id);assert.equal(doc,id);const chunks=[];for await(const chunk of part.file)chunks.push(chunk);assert.deepEqual(Buffer.concat(chunks),bytes);return {id,name:'source.txt',bytes:bytes.length,mimeType:'text/plain',state:'stored',coverage:'pending'};},original:async(who,version)=>{assert.equal(who.id,actor.id);assert.equal(version,id);return {item:{name:'source.txt',mime_type:'text/plain'},bytes};}}});
  try{
   const url='/v1/documents?mode=chat&documentId='+id+'&conversationId='+conversationId,body=Buffer.concat([Buffer.from('--boundary\r\nContent-Disposition: form-data; name="file"; filename="source.txt"\r\nContent-Type: text/plain\r\n\r\n'),bytes,Buffer.from('\r\n--boundary--\r\n')]);
@@ -60,7 +60,7 @@ test('prepared PDFs are private, have no save route, and expire with the chat',a
  const {TemporaryDocuments}=await import('../dist/document-processing/temporary.js');
  const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join}=await import('node:path');
  const directory=await mkdtemp(join(tmpdir(),'edict-prepared-'));
- const actor={id:randomUUID(),authId:randomUUID(),isAdmin:true,permissions:[]},other={...actor,id:randomUUID()};
+ const actor={id:randomUUID(),authId:randomUUID()},other={...actor,id:randomUUID()};
  const conversationId=randomUUID(),requestId=randomUUID();
  const pdf=await PDFDocument.create();pdf.addPage();
  const bytes=Buffer.from(await pdf.save()),name='000.000.000-00 - CNH.pdf';
@@ -105,7 +105,7 @@ test('prepared PDFs are private, have no save route, and expire with the chat',a
 
 test('the authenticated CPF lookup recognizes both filename formats and returns only file metadata',async()=>{
  const {createApp}=await import('../dist/app.js'),{ServiceError}=await import('../dist/errors.js');
- const actor={id:randomUUID(),isAdmin:true,permissions:[]};
+ const actor={id:randomUUID()};
  const rows=['00000000000 - CNH.pdf','000.000.000-00 - Certidão.pdf'].map(name=>({id:randomUUID(),name,mime_type:'application/pdf',
    byte_size:123,processing_state:'stored',coverage:'pending',retention:'archive',original_key:'private/key'}));
  let queries=0;

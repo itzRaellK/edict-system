@@ -8,14 +8,7 @@ CREATE TRIGGER set_record_metadata
 BEFORE INSERT OR UPDATE ON geo.states
 FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 
-CREATE TRIGGER guard_hard_delete
-BEFORE DELETE ON geo.states
-FOR EACH ROW EXECUTE FUNCTION users.guard_hard_delete();
-
 CREATE TRIGGER set_record_metadata
 BEFORE INSERT OR UPDATE ON geo.cities
 FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 
-CREATE TRIGGER guard_hard_delete
-BEFORE DELETE ON geo.cities
-FOR EACH ROW EXECUTE FUNCTION users.guard_hard_delete();

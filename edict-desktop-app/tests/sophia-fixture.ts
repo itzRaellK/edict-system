@@ -10,8 +10,6 @@ export const trainingFixtures=new Map<string,any>(),skillFixtures=new Map<string
 export const documentFixtures=new Map<string,any>();
 export const folderFixtures=new Map<string,any>(),memoryFixtures=new Map<string,any>();
 export const memoryListCalls:{scope:string;after:string|null;search:string}[]=[];
-let trainerFixture=true;
-export function setTrainerFixture(value:boolean){trainerFixture=value;}
 let nextDeletionGate:Promise<void>|null=null;
 const deletionReleases=new Set<()=>void>();
 export function holdNextDeletionFixture(){let release!:()=>void;nextDeletionGate=new Promise<void>(resolve=>{release=()=>{deletionReleases.delete(release);resolve();};});deletionReleases.add(release);return release;}
@@ -38,7 +36,7 @@ export let sophiaDelay=0;let failBatch=false;let failReply=false;
 const timers=new Set<ReturnType<typeof setTimeout>>();
 export function failSophiaReplyOnce(){failReply=true;}
 export function failSophiaBatchOnce(){failBatch=true;}
-export function resetSophiaFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();skillFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;trainerFixture=true;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();sophiaFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;sophiaCalls.length=0;sophiaStatusCalls.length=0;sophiaProgressFixtures.clear();sophiaHistoryCalls.length=0;sophiaHistoryDelivered.length=0;sophiaDelay=0;failBatch=false;failReply=false;}
+export function resetSophiaFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();skillFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();sophiaFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;sophiaCalls.length=0;sophiaStatusCalls.length=0;sophiaProgressFixtures.clear();sophiaHistoryCalls.length=0;sophiaHistoryDelivered.length=0;sophiaDelay=0;failBatch=false;failReply=false;}
 export function delaySophiaFixture(ms:number){sophiaDelay=ms;}
 export async function serveSophiaFixture(request:IncomingMessage,response:ServerResponse) {
  if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
@@ -46,7 +44,6 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
  const parts=url.pathname.split('/');
  const body=async()=>{let raw='';for await(const chunk of request)raw+=chunk;return JSON.parse(raw||'{}');};
  if(parts[3]==='trainings'||parts[3]==='skills'){
-  if(!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
   const trainings=parts[3]==='trainings',records=trainings?trainingFixtures:skillFixtures;
   if(!parts[4]){
    if(request.method==='POST'){
@@ -123,30 +120,27 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
   if(Object.keys(input).some(key=>key!=='folderId')){response.writeHead(400).end(JSON.stringify({error:'invalid_request'}));return;}
   if('folderId' in input)chat.folderId=input.folderId;chat.updatedAt=new Date().toISOString();response.end(JSON.stringify(chat));return;
  }
- const canSee=(item:any)=>((item.scope??'personal')==='personal'?(!item.ownerId||item.ownerId==='test-profile'):(item.confirmed||!item.ownerId||item.ownerId==='test-profile'||trainerFixture));
+ const canSee=(item:any)=>((item.scope??'personal')==='personal'?(!item.ownerId||item.ownerId==='test-profile'):true);
  const memoryValue=(item:any)=>({...item,scope:item.scope??'personal',ownerId:item.ownerId??'test-profile'});
  if(url.pathname==='/v1/sophia/memories'){
   if(request.method==='GET'){
    const scope=url.searchParams.get('scope')??'personal',search=url.searchParams.get('search')??'',after=url.searchParams.get('after'),state=url.searchParams.get('state');
-   if(scope==='organization'&&!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
    memoryListCalls.push({scope,search,after});
    const available=[...memoryFixtures.values()].map(memoryValue).filter(item=>item.status==='active'&&canSee(item)&&item.scope===scope&&item.content.toLowerCase().includes(search.toLowerCase())&&(!state||(state==='confirmed')===item.confirmed)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)||b.id.localeCompare(a.id));
    const offset=after?available.findIndex(item=>item.id===after)+1:0,rows=available.slice(offset,offset+100);
    response.end(JSON.stringify({items:rows.map(item=>({...item,content:item.content.slice(0,240),truncated:item.content.length>240})),nextCursor:available.length>offset+100?rows.at(-1).id:null}));return;
   }
   const input=await body(),previous=memoryFixtures.get(input.id),scope=input.scope??'personal';
-  if(scope==='organization'&&!trainerFixture){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
   if(previous&&previous.content!==input.previousContent&&previous.content!==input.content){response.writeHead(409).end(JSON.stringify({error:'memory_conflict'}));return;}
-  const item={...previous,...input,ownerId:previous?.ownerId??'test-profile',scope,status:'active',confirmed:scope==='personal'||trainerFixture,sourceConversationId:previous?.sourceConversationId??input.sourceConversationId??null,updatedAt:new Date().toISOString()};memoryFixtures.set(item.id,item);response.end(JSON.stringify(item));return;
+  const item={...previous,...input,ownerId:previous?.ownerId??'test-profile',scope,status:'active',confirmed:true,sourceConversationId:previous?.sourceConversationId??input.sourceConversationId??null,updatedAt:new Date().toISOString()};memoryFixtures.set(item.id,item);response.end(JSON.stringify(item));return;
  }
  if(parts[3]==='memories'&&request.method==='GET'){
   const gate=nextMemoryRead;nextMemoryRead=null;if(gate)await gate;
-  const item=memoryFixtures.get(parts[4]);if(!item||!canSee(item)||item.status!=='active'||item.scope==='organization'&&!trainerFixture){response.writeHead(404).end(JSON.stringify({error:'memory_not_found'}));return;}
+  const item=memoryFixtures.get(parts[4]);if(!item||!canSee(item)||item.status!=='active'){response.writeHead(404).end(JSON.stringify({error:'memory_not_found'}));return;}
   response.end(JSON.stringify(memoryValue(item)));return;
  }
  if(parts[3]==='memories'&&parts[5]==='state'){
   const input=await body(),item=memoryFixtures.get(parts[4]);if(!item||!canSee(item)){response.writeHead(404).end(JSON.stringify({error:'memory_not_found'}));return;}
-  if(item.scope==='organization'&&!trainerFixture&&(input.action==='confirm'||item.confirmed)){response.writeHead(403).end(JSON.stringify({error:'access_denied'}));return;}
   if(input.action==='confirm')item.confirmed=true;else {await deletionGate();item.status='inactive';}response.end(JSON.stringify(memoryValue(item)));return;
  }
  if(['/v1/sophia/conversations/inactivate','/v1/sophia/conversations/delete'].includes(url.pathname)&&request.method==='POST'){

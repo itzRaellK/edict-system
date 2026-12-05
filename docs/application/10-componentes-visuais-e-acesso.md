@@ -1,5 +1,7 @@
 # Superfície, modais, filtros e acesso memorizado
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Revisão solicitada em 01/12/2026. Substitui os tratamentos anteriores que deixavam Início e Configurações com fundos diferentes, filtros aplicados na seleção e formulários inline.
 
 ## Superfície e texto

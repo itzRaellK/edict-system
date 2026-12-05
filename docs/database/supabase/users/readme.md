@@ -1,5 +1,7 @@
 # Schema `users` — estrutura inicial
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Data: 30/11/2026. Estado: schema `users` recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário. Aplicação confirmada em `2026-11-30T15:15:37.399437Z` e estrutura conferida em `2026-11-30T15:16:14.206078Z`. Os sete SQLs de criação refletem a estrutura observada, com os limites operacionais descritos abaixo.
 
 ## Como vamos trabalhar
@@ -17,7 +19,7 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 - `city_id` é `uuid` opcional com FK para `geo.cities.id`, criada na implantação de geo em 30/11/2026. O catálogo possui 27 UFs e 5.571 cidades da base municipal oficial do IBGE; a relação é completada por `01_geo_tables.sql`, depois de instalar a base de `users`.
 - O primeiro perfil foi vinculado à conta Auth existente, com unidade, setor e papel `admin` ativos, conforme solicitado. Não foi inventado um catálogo de permissões: admin mantém acesso integral pelas regras do papel. Dados pessoais e IDs dessa configuração não entram nos scripts de criação.
 - RLS permanece habilitada sem políticas permissivas e sem acesso direto às tabelas para clientes. `authenticated` recebe USAGE no schema e EXECUTE na RPC `users.get_my_profile()` e nas sete RPCs de gestão descritas abaixo, que exigem admin ativo. Essa função SECURITY DEFINER usa `search_path` fixo, resolve `auth.uid()` sem parâmetros e retorna apenas o contexto de um usuário e papel ativos. Chamadas anônimas são recusadas. O desktop já usa essa RPC antes de abrir Início; telas de RH, gestores e TI continuam pendentes.
-- `guard_hard_delete` exige admin ativo. Em 02/12, users.users recebeu cobertura transacional de audit e hard delete administrativo; as demais tabelas de users continuam bloqueadas para hard delete enquanto não tiverem sua cobertura. FKs RESTRICT são preservadas.
+- Exclusão física (revisão de 05/12/2026): nenhum papel tem DELETE direto; exclusões passam só pelas funções (`delete_user`, `delete_catalog`), disponíveis a qualquer usuário ativo. Não há trigger de guarda nem proteção do papel admin/último admin. Tabelas sem função de exclusão (bank_accounts, pix, salaries) não são excluídas. FKs RESTRICT são preservadas.
 - Triggers de metadados e auditoria são distintos. users.users registra criação/edição/inativação/reativação/exclusão em audit.events sem copiar dados pessoais; a cobertura das outras tabelas continua pendente.
 
 ### Funções aplicadas
@@ -28,7 +30,6 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 | `users.is_admin()` | Verificar usuário e papel ativos com código `admin` |
 | `users.set_record_metadata()` | Preencher e preservar criação, atualização e inativação; usada por trigger |
 | `users.get_my_profile()` | Retornar somente o contexto do próprio perfil ativo, com unidade, setor, papel e permissões ativas; sem dados financeiros |
-| `users.guard_hard_delete()` | Bloquear exclusão não administrativa e exclusão sem integração audit; usada por trigger |
 
 As funções têm `search_path` fixo. `users.get_my_profile()` e as sete RPCs administrativas descritas no recorte de gestão são executáveis por clientes autenticados; as auxiliares permanecem internas. Em operações de instalação sem identidade de sessão, a autoria humana pode ficar nula, conforme a regra já documentada para bootstrap e sistema.
 

@@ -57,7 +57,7 @@ export class Conversations {
       }
     }
     const suggestionIds=rows.flatMap(row=>row.response?.reply?.memorySuggestions?.map((item:{id:string})=>item.id)??[]);
-    const states=suggestionIds.length?(await this.database.query(`SELECT id,status,confirmed_at FROM sophia.memories WHERE id=ANY($2::uuid[]) AND (owner_id=$1 OR (scope='organization' AND (confirmed_at IS NOT NULL OR $3::boolean)))`,[actor.id,suggestionIds,actor.isAdmin||actor.permissions.includes('sophia.train')])).rows:[];
+    const states=suggestionIds.length?(await this.database.query(`SELECT id,status,confirmed_at FROM sophia.memories WHERE id=ANY($2::uuid[]) AND (owner_id=$1 OR scope='organization')`,[actor.id,suggestionIds])).rows:[];
     return {id,title:conversation.title,folderId:conversation.folder_id,memoryStates:states.map(row=>({id:row.id,status:row.status,confirmed:!!row.confirmed_at})),updatedAt:new Date(conversation.updated_at).toISOString(),
       activeRequestId:conversation.active_request_id as string|null,
       messages:rows.map(message),beforeTurn:result.rows.length>rows.length?rows[0].turn_index:null};

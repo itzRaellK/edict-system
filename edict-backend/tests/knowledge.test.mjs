@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {KnowledgeTurn} from '../dist/agents/knowledge.js';
 
-const actor={id:randomUUID(),authId:randomUUID(),permissions:['sophia.run','sophia.train'],isAdmin:false};
+const actor={id:randomUUID(),authId:randomUUID()};
 const conversationId=randomUUID();
 function turn(message,options={}){
   const input={requestId:randomUUID(),conversationId,message};
@@ -29,11 +29,11 @@ test('a change of scope replaces the pending proposal and does not apply the old
   assert.deepEqual(approved.event,{kind:'confirm',id:next.event.proposal.id});
 });
 
-test('a collaborator without training permission cannot propose office knowledge',async()=>{
-  const ordinary=turn('Pode ser uma regra do escritório?',{actor:{...actor,permissions:['sophia.run']}});
-  const result=await invoke(ordinary,'memory_suggestion',{scope:'organization',content:'Revisar a fonte.'});
-  assert.equal(ordinary.event,undefined);
-  assert.match(result.text,/permissão Treinar a Sophia/);
+test('any collaborator can propose office knowledge',async()=>{
+  const ordinary=turn('Pode ser uma regra do escritório?');
+  await invoke(ordinary,'memory_suggestion',{scope:'organization',content:'Revisar a fonte.'});
+  assert.equal(ordinary.event.kind,'proposal');
+  assert.equal(ordinary.event.proposal.operation,'publish_office_memory');
 });
 
 test('this refers to the selected earlier message and proposal retains the full source',async()=>{

@@ -8,7 +8,7 @@ test.describe.configure({timeout:60000});
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 const uid=(n:number)=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const unit={id:uid(900),name:'Governador Valadares'},sector={id:uid(901),name:'Comercial externo'};
-const admin={id:uid(999),name:'Administração',unit,sector,role:{id:uid(903),name:'Administrador',code:'admin'},isAdmin:true,permissions:[] as string[]};
+const admin={id:uid(999),name:'Administração',unit,sector,role:{id:uid(903),name:'Administrador',code:'admin'}};
 const options:Record<string,{value:string;label:string;parent?:string;sort_order:number}[]>={
  situation:[{value:uid(1),label:'Documentação completa',sort_order:1},{value:uid(4),label:'Pendente',sort_order:3}],
  practice_area:[{value:uid(10),label:'Previdenciário',sort_order:1},{value:uid(11),label:'Trabalhista',sort_order:2}],
@@ -132,29 +132,40 @@ test('admin opens both Commercial pages and registers a lead with digits-only CP
   })).toBe(true);
  }await expect(row).toContainText('123.456.789-01');await expect(row).toContainText('Pendente');
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
- const filterLabels=await page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')));
- expect(filterLabels).toEqual(['CPF','Nome','Tipo de processo','Cidade','Unidade','Guia','Situação','Status']);
+ const filterGroup=page.getByRole('group',{name:'Filtros da tabela'});
+ const filterLabels=await filterGroup.locator('input').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')));
+ expect(filterLabels).toEqual(['Nome ou CPF','Tipo de processo','Cidade','Unidade','Guia','Situação','Status']);
+ // One typed field, as in Clientes: digits search the CPF (mask allowed), text searches the name.
+ const lastList=()=>decodeURIComponent(calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')).at(-1)!.path);
+ const search=filterGroup.getByRole('searchbox',{name:'Nome ou CPF'});
+ await search.fill('123.456');await search.press('Enter');
+ await expect.poll(lastList).toContain('cpf.imatch."123456"');
+ await page.getByRole('button',{name:/^Filtros/}).click();await search.fill('maria');await search.press('Enter');
+ await expect.poll(lastList).toContain('name.imatch."maria"');
+ await page.getByRole('button',{name:/^Filtros/}).click();await filterGroup.getByRole('button',{name:'Limpar filtros',exact:true}).click();
  await page.keyboard.press('Escape');
  await tabs.getByRole('link',{name:'Comercial online'}).click();
  await expect(page.getByText('Nenhum lead cadastrado.')).toBeVisible();
  expect(calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')).map(call=>new URL(call.path,'http://x').searchParams.get('channel'))).toEqual(['eq.external','eq.online']);
 });
 
-test('free-text place replaces the IBGE city and access follows each page permission',async()=>{
- profile={...admin,isAdmin:false,role:{id:uid(904),name:'Comercial online',code:'online'},permissions:['commercial_online.access']};
+test('free-text place replaces the IBGE city and every person uses both Commercial pages',async()=>{
+ profile={...admin,role:{id:uid(904),name:'Comercial online',code:'online'}};
  leads=[{id:uid(700),channel:'online',name:'João Souza',cpf:'98765432100',phone:null,status:'active',updated_at:'2026-12-05T12:00:00Z',city:'Distrito de Baguari',
   unit:{id:unit.id,name:unit.name},matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(1),name:'Documentação completa',sort_order:1},client_id:null}];
  await login();
  await page.getByRole('button',{name:'Comercial',exact:true}).click();
- await expect(page.getByRole('navigation',{name:'Abas do Comercial'}).getByRole('link')).toHaveText(['Comercial online']);
+ await expect(page.getByRole('navigation',{name:'Abas do Comercial'}).getByRole('link')).toHaveText(['Comercial externo','Comercial online']);
+ await page.getByRole('link',{name:'Comercial online',exact:true}).click();
  await expect(page.getByRole('table',{name:'Leads'})).toContainText('Distrito de Baguari');
- await expect(page.getByRole('button',{name:'Editar João Souza'})).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Inativar João Souza'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Editar João Souza'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Inativar João Souza'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Excluir João Souza'})).toBeVisible();
+ await expect.poll(()=>page.locator('.data-viewport').evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(0);
  await expect(page.getByRole('columnheader',{name:'Status'})).toHaveCount(0);
- // The database views hide inactive leads from non-admin sessions; the page only hides the Status filter.
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
- await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox')).toHaveCount(7);
- await expect(page.getByRole('combobox',{name:'Status',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox')).toHaveCount(8);
+ await expect(page.getByRole('combobox',{name:'Status',exact:true})).toBeVisible();
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Novo lead',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Lead'});
@@ -174,10 +185,4 @@ test('free-text place replaces the IBGE city and access follows each page permis
  await page.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(page.locator('.app-modal')).toHaveCount(0);
  expect(calls.find(call=>call.path==='/rest/v1/rpc/save_lead')!.body).toMatchObject({p_channel:'online',p_data:{city_id:null,city_name:'Córrego Novo',cpf:'11122233344'}});
-});
-
-test('people without a Commercial permission do not see the page',async()=>{
- profile={...admin,isAdmin:false,role:{id:uid(905),name:'Colaborador',code:'member'},permissions:[]};
- await login();
- await expect(page.getByRole('button',{name:'Comercial',exact:true})).toHaveCount(0);
 });

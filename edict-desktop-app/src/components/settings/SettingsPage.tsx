@@ -8,7 +8,7 @@ import {WorkspacePage} from '../WorkspacePage';
 import './settings.css';
 
 // Each settings page owns its queries and is imported only when selected.
-const catalogPage=(catalog:CatalogKey)=>lazy(async()=>{const {default:Page}=await import('./CatalogPage');return {default:({profile}:{profile:UserProfile})=><Page profile={profile} catalog={catalog}/>};});
+const catalogPage=(catalog:CatalogKey)=>lazy(async()=>{const {default:Page}=await import('./CatalogPage');return {default:(_:{profile:UserProfile})=><Page catalog={catalog}/>};});
 const pages=[
  {id:'users',path:'#/configuracoes/usuarios',label:'Usuários',Page:lazy(()=>import('./UsersPage')),columns:usersTableColumns},
  {id:'sectors',path:'#/configuracoes/setores',label:'Setores',Page:catalogPage('sectors'),columns:catalogTableColumns},

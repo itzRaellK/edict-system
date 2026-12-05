@@ -1,5 +1,5 @@
 import {viewRead} from './view-fixture';
-import {resetSophiaFixture,serveSophiaFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,sophiaCalls,sophiaStatusCalls,sophiaProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,sophiaHistoryCalls,sophiaHistoryDelivered,holdNextHistoryFixture,delaySophiaFixture,sophiaFixtures,failSophiaBatchOnce,failSophiaReplyOnce,suggestMemoryOnce,documentFixtures,folderFixtures,memoryFixtures,trainingFixtures} from './sophia-fixture';
+import {resetSophiaFixture,serveSophiaFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,sophiaCalls,sophiaStatusCalls,sophiaProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,memoryListCalls,sophiaHistoryCalls,sophiaHistoryDelivered,holdNextHistoryFixture,delaySophiaFixture,sophiaFixtures,failSophiaBatchOnce,failSophiaReplyOnce,suggestMemoryOnce,documentFixtures,folderFixtures,memoryFixtures,trainingFixtures} from './sophia-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -17,13 +17,12 @@ let page: Page;
 let requests: { email?: string; password?: string }[];
 let responseMode: 'success' | 'invalid' | 'unavailable';
 let responseDelay = 0;
-let profileMode: 'active' | 'denied' | 'unavailable' | 'readonly' = 'active';
+let profileMode: 'active' | 'denied' | 'unavailable' = 'active';
 const testProfile = {
   id: 'test-profile', name: 'Pessoa de Teste',
   unit: { id: 'test-unit', name: 'Unidade de Teste' },
   sector: { id: 'test-sector', name: 'Setor de Teste' },
   role: { id: 'test-role', code: 'admin', name: 'Administrador' },
-  isAdmin: true, permissions: [],
 };
 let profileRequests: { authorized: boolean; schema?: string; body: unknown }[] = [];
 let secrets: { id: string; name: string; status: string; updated_at: string; integration_id?:string;integration_name?:string }[] = [];
@@ -61,7 +60,7 @@ test.beforeAll(async () => {
       for await (const chunk of request) body += chunk;
       profileRequests.push({ authorized: Boolean(request.headers.authorization?.startsWith('Bearer eyJ')), schema: request.headers['content-profile'] as string | undefined, body: body ? JSON.parse(body) : {} });
       if (profileMode === 'unavailable') response.writeHead(503).end(JSON.stringify({ message: 'Profile unavailable' }));
-      else response.end(JSON.stringify(profileMode === 'denied' ? null : profileMode === 'readonly' ? { ...testProfile,isAdmin:false,role:{id:'readonly-role',code:'member',name:'Colaborador'} } : testProfile));
+      else response.end(JSON.stringify(profileMode === 'denied' ? null : testProfile));
     } else if(request.url?.startsWith('/rest/v1/user_overview')) {viewRead(request);response.end('[]');
     } else if (request.url?.startsWith('/rest/v1/')) {
       let body=''; for await (const chunk of request) body+=chunk;
@@ -69,10 +68,9 @@ test.beforeAll(async () => {
       const operation=direct?.operation??request.url!.split('/').at(-1)!;
       if(!direct&&['list_secrets','secret_filter_options'].includes(operation))throw Error('Read RPC must not be requested');
       integrationRequests.push({operation,schema:(request.headers['accept-profile']??request.headers['content-profile']) as string|undefined,body:args});
-      if (profileMode==='readonly') { response.writeHead(403).end(JSON.stringify({code:'42501'})); return; }
       if (operation==='list_secrets') {
         if(failList) { failList=false; response.writeHead(503).end(JSON.stringify({code:'503'}));return; }
-        const rows=secrets.filter(row=>(!args.p_after||row.id>args.p_after)&&(!args.p_name_set||row.name===args.p_name)&&(!args.p_status_set||row.status===args.p_status)&&(!args.p_integration_set||(row.integration_id??null)===args.p_integration)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,100);
+        const rows=secrets.filter(row=>(!args.p_after||row.id>args.p_after)&&(!args.p_name_set||row.name===args.p_name)&&(!args.p_search||row.name.toLowerCase().includes(String(args.p_search).toLowerCase()))&&(!args.p_status_set||row.status===args.p_status)&&(!args.p_integration_set||(row.integration_id??null)===args.p_integration)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,100);
         if(holdList)await new Promise<void>(resolve=>releaseLists.push(resolve));
         response.end(JSON.stringify(rows.map(row=>({...row,value:'UNEXPECTED-RESPONSE-MUST-BE-FILTERED'}))));return;
       }
@@ -841,21 +839,10 @@ test('configura integrações na rota própria sem devolver valores salvos', asy
   expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('SYNTHETIC');
 });
 
-test('protege configurações de integrações para papéis sem administração', async () => {
-  profileMode='readonly';
-  await enterSophia();
-  await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('Seu papel não permite');
-  await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCount(0);
-  expect(await page.evaluate(()=>window.edict!.integrations.create({name:'Teste',value:'SYNTHETIC-DENIED'}))).toEqual({ok:false,code:'denied'});
-  expect(await page.evaluate(()=>window.edict!.integrations.createBatch({name:'Teste',secrets:[{name:'api_key',value:'SYNTHETIC-DENIED'}]}))).toEqual({ok:false,code:'denied'});
-  expect(integrationRequests).toHaveLength(0);
-});
-
-
 function seedIntegrationRows(count:number) {
-  secrets=Array.from({length:count},(_,index)=>({id:`00000000-0000-4000-8000-${String(index+1).padStart(12,'0')}`,name:`Serviço ${String(index+1).padStart(3,'0')}`,status:index%2?'inactive':'active',updated_at:'2026-12-01T12:00:00Z'}));
+  secrets=Array.from({length:count},(_,index)=>({id:`00000000-0000-4000-8000-${String(index+1).padStart(12,'0')}`,name:`Serviço ${String(index+1).padStart(3,'0')}`,status:index%2?'inactive':'active',updated_at:'2026-12-01T12:00:00Z',
+    // One integration per secret, so the Integração filter pages through as many options as there are rows.
+    integration_id:`20000000-0000-4000-8000-${String(index+1).padStart(12,'0')}`,integration_name:`Serviço ${String(index+1).padStart(3,'0')}`}));
   secretCounter=count;
 }
 test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',async()=>{
@@ -880,8 +867,8 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',asy
   expect(integrationRequests.filter(r=>r.operation==='secret_filter_options')).toHaveLength(0);
   await page.getByRole('button',{name:'Filtros',exact:true}).click();
   const panelBefore=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
-  const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
-  let options=page.getByRole('listbox',{name:'Opções de Nome',exact:true});
+  const name=page.getByRole('combobox',{name:'Integração',exact:true});await name.click();
+  let options=page.getByRole('listbox',{name:'Opções de Integração',exact:true});
   await expect(options.getByRole('option')).toHaveCount(21);
   const panelAfter=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
   expect(panelAfter!.height).toBe(panelBefore!.height);
@@ -903,7 +890,7 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',asy
   await expect(table.locator('tbody tr')).toHaveCount(235);
   await page.getByRole('button',{name:'Aplicar',exact:true}).click();
   await expect(table.locator('tbody tr')).toHaveCount(1);await expect(table).toContainText('Serviço 235');
-  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_after:null,p_name_set:true,p_name:'Serviço 235'});
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_after:null,p_integration_set:true,p_integration:'20000000-0000-4000-8000-000000000235'});
   await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
   await expect(page.getByRole('button',{name:'Aplicar',exact:true})).toBeDisabled();
   await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
@@ -911,7 +898,14 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',asy
   await name.click();await options.getByRole('option',{name:'Vazio',exact:true}).click();
   await page.getByRole('button',{name:'Aplicar',exact:true}).click();
   await expect(page.getByText('Nenhuma integração encontrada para estes filtros.')).toBeVisible();
-  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_name_set:true,p_name:null});
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_integration_set:true,p_integration:null});
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+  await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  // Nome is typed freely and searched on Enter, without options.
+  const typed=page.getByRole('searchbox',{name:'Nome',exact:true});await typed.fill('serviço 23');await typed.press('Enter');
+  await expect(table.locator('tbody tr')).toHaveCount(6);
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_search:'serviço 23'});
   await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
   await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
   await expect(table.locator('tbody tr')).toHaveCount(100);
@@ -935,7 +929,7 @@ test('recupera falhas de consulta e ignora opções de buscas anteriores',async(
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(100);
   await page.getByRole('button',{name:'Filtros',exact:true}).click();
   failOptions=true;
-  const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+  const name=page.getByRole('combobox',{name:'Integração',exact:true});await name.click();
   await expect(page.getByRole('alert')).toContainText('Não foi possível carregar as opções.');
   await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
   await expect(page.getByRole('option')).toHaveCount(21);
@@ -971,7 +965,7 @@ test('mantém tabela e filtros legíveis nos três temas e em telas compactas',a
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
     await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(12);
     await page.getByRole('button',{name:'Filtros',exact:true}).click();
-    await page.getByRole('combobox',{name:'Nome',exact:true}).click();
+    await page.getByRole('combobox',{name:'Integração',exact:true}).click();
     await expect(page.getByRole('option')).toHaveCount(13);
     await page.screenshot({path:join(appDirectory,`.cache/screenshots/settings-table-${theme}.png`)});
     await page.getByRole('button',{name:'Fechar filtros',exact:true}).click();
@@ -981,7 +975,7 @@ test('mantém tabela e filtros legíveis nos três temas e em telas compactas',a
     await expect(page.getByRole('table')).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.getByRole('button',{name:'Filtros',exact:true}).click();
-    const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+    const name=page.getByRole('combobox',{name:'Integração',exact:true});await name.click();
     const panel=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
     expect(panel!.x).toBeGreaterThanOrEqual(0);
     expect(panel!.x+panel!.width).toBeLessThanOrEqual(await page.evaluate(()=>innerWidth));
@@ -1251,8 +1245,8 @@ test('reconcilia alterações com filtros aplicados sem repetir a consulta',asyn
   test.setTimeout(60_000);seedIntegrationRows(4);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
   await page.getByRole('link',{name:'Integrações',exact:true}).click();
   await page.getByRole('button',{name:'Filtros',exact:true}).click();
-  const name=page.getByRole('combobox',{name:'Nome',exact:true});await expect(name).toHaveAttribute('placeholder','Nome');
-  await name.click();await page.getByRole('option',{name:'Serviço 001',exact:true}).click();
+  const name=page.getByRole('searchbox',{name:'Nome',exact:true});await expect(name).toHaveAttribute('placeholder','Nome');
+  await name.fill('Serviço 001');
   await page.getByRole('button',{name:'Aplicar',exact:true}).click();
   const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(1);
   const queries=integrationRequests.filter(row=>row.operation==='list_secrets').length;
@@ -1384,7 +1378,7 @@ test('compacta fontes e controles por largura ou altura, preservando estado ao r
   await expect(page.getByRole('heading',{name:'Integrações',exact:true})).toHaveCount(0);
   await expect(table.locator('td').first()).toHaveCSS('font-size','10px');await expect(table.locator('th').first()).toHaveCSS('font-size','10px');await expect(table.locator('.status-chip').first()).toHaveCSS('font-size','10px');
   const compactRow=await table.locator('tbody tr').first().evaluate(el=>el.getBoundingClientRect().height);
-  await page.getByRole('button',{name:'Filtros',exact:true}).click();const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+  await page.getByRole('button',{name:'Filtros',exact:true}).click();const name=page.getByRole('combobox',{name:'Integração',exact:true});await name.click();
   await expect(page.getByRole('option')).toHaveCount(19);await expect(name).toHaveCSS('font-size','10px');await expect(page.getByRole('option').first()).toHaveCSS('font-size','10px');
   const popup=page.locator('.searchable-options');expect((await popup.boundingBox())!.height).toBeLessThanOrEqual(178);
   await resize(1920,1080);await expect(name).toHaveCSS('font-size','12px');await expect(page.getByRole('option').first()).toHaveCSS('height','32px');
@@ -1774,25 +1768,6 @@ test('memórias navegam por página com 100 registros, pesquisa e editor extenso
  expect(await region.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
 });
 
-test('usuário comum só abre a aba Pessoais e não acessa as três abas restritas',async()=>{
- test.setTimeout(45000);profileMode='readonly';setTrainerFixture(false);
- const id=crypto.randomUUID();memoryFixtures.set(id,{id,scope:'organization',ownerId:'other-user',content:'Regra publicada do escritório.',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
- await enterSophia();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
- const region=page.getByRole('region',{name:'Memórias',exact:true});
- await region.getByRole('button',{name:'Adicionar memória',exact:true}).click();await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Sophia lembre?',{exact:true}).fill('Minha preferência pessoal.');
- await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Minha preferência pessoal.'&&item.confirmed)).toBe(true);
- for(const name of ['Escritório','Treinamentos','Skills'])await expect(region.getByRole('link',{name,exact:true})).toHaveCount(0);
- await page.evaluate(()=>{location.hash='#/inicio/memorias/skills';});
- await expect(region.getByRole('link',{name:'Pessoais',exact:true})).toHaveAttribute('aria-current','page');
- await expect(region.getByRole('table',{name:'Skills',exact:true})).toHaveCount(0);
- const denied=await page.evaluate(async()=>{
-  const sophia=window.edict!.sophia!;
-  return Promise.all([sophia.memories({scope:'organization'}),sophia.trainings(),sophia.skills(),
-   sophia.saveMemory({id:crypto.randomUUID(),scope:'organization',content:'Memória sem permissão.'})]);
- });
- expect(denied).toEqual(Array(4).fill({ok:false,code:'access_denied'}));
-});
-
 test('exclusão sinaliza progresso no chat e na pasta, toca feedback e restaura em falha',async()=>{
  test.setTimeout(60000);await enterSophia();await page.evaluate(()=>{const win=window as any;win.__deleteSounds=[];const original=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){const oscillator=original.call(this),start=oscillator.start.bind(oscillator);oscillator.start=(when?:number)=>{win.__deleteSounds.push(oscillator.frequency.value);start(when);};return oscillator;};});
  const composer=page.getByLabel('Mensagem para a Sophia');await composer.fill('Conversa que será excluída');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.sophia-message-assistant')).toBeVisible();
@@ -1906,27 +1881,6 @@ async function captureDownload(){
   }});
  });
 }
-
-test('Clientes busca por CPF e exibe as páginas do PDF antes de baixar',async()=>{
- const file=seedClientPdf();
- await enterSophia();
- await page.getByRole('button',{name:'Clientes',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Clientes',exact:true})).toBeVisible();
- await page.getByLabel('CPF do cliente',{exact:true}).fill('00000000000');
- await page.getByRole('button',{name:'Pesquisar documentos',exact:true}).click();
- await expect(page.getByRole('table',{name:'Documentos do cliente'})).toContainText(file.name);
- await page.getByRole('button',{name:'Visualizar '+file.name,exact:true}).click();
- await expect(page.getByText('Página 1 de 2',{exact:true})).toBeVisible();
- await expect(page.locator('canvas[aria-label="Prévia da página 1"]')).toBeVisible();
- await page.getByRole('button',{name:'Próxima página',exact:true}).click();
- await expect(page.locator('canvas[aria-label="Prévia da página 2"]')).toBeVisible();
- await expect(page.getByRole('button',{name:'Próxima página',exact:true})).toBeDisabled();
- await captureDownload();
- await page.getByRole('button',{name:'Baixar PDF',exact:true}).click();
- await expect(page.locator('body')).toHaveAttribute('data-download-name',file.name);
- await page.getByRole('button',{name:'Voltar aos documentos',exact:true}).click();
- await expect(page.getByRole('table',{name:'Documentos do cliente'})).toContainText(file.name);
-});
 
 test('Sophia oferece download abaixo somente quando encontra um PDF guardado',async()=>{
  const file=seedClientPdf();

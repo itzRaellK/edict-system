@@ -1,4 +1,4 @@
-import {viewQuery,optionsQuery,where,searchable} from './view-query.js';
+import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 import type {ProfileReference,CommercialChannel} from './profile.js';
 
@@ -15,7 +15,7 @@ export interface Lead {
 }
 export interface LeadLabels {practice_area_id:string;practice_area:string;matter_type:string;unit:string;guide:string|null;situation:string;city:string|null;origin:string|null}
 export interface LeadDetail {row:Lead;fields:LeadFields;labels:LeadLabels}
-export type LeadFilterKey='cpf'|'name'|'matter_type'|'city'|'unit'|'guide'|'situation'|'status';
+export type LeadFilterKey='search'|'matter_type'|'city'|'unit'|'guide'|'situation'|'status';
 export type LeadFilters=Partial<Record<LeadFilterKey,string|null>>;
 export type LeadOptionField='situation'|'guide'|'unit'|'practice_area'|'matter_type'|'city'|'origin';
 export type LeadFilterOptionField='cpf'|'name'|'city';
@@ -40,8 +40,10 @@ const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof va
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const text=(value:unknown,max=4096):value is string=>typeof value==='string'&&value.length<=max;
 const channels=['external','online'];
-const filterFields:LeadFilterKey[]=['cpf','name','matter_type','city','unit','guide','situation','status'];
-const textFilters=['cpf','name','city'];
+const filterFields:LeadFilterKey[]=['search','matter_type','city','unit','guide','situation','status'];
+const textFilters=['search','city'];
+/** Leads search the name or the CPF, in one field as in Clientes. */
+export const leadSearch=(text:string)=>personSearch(text,'cpf');
 const optionFields:LeadOptionField[]=['origin','situation','guide','unit','practice_area','matter_type','city'];
 const ordered:LeadOptionField[]=['situation','practice_area','matter_type'];
 
@@ -74,7 +76,9 @@ export function leadRequest(operation:LeadOperation,input:unknown={}) {
   where(query,'channel',input.channel as string);
   if(input.after)where(query,'id',input.after as string,'gt');
   for(const [key,value] of Object.entries(selected)){
-   if(!filterFields.includes(key as LeadFilterKey)||value===null||(key==='status'?!['active','inactive'].includes(value as string):key==='cpf'?!(typeof value==='string'&&/^\d{11}$/.test(value)):textFilters.includes(key)?!text(value,200):!uuid(value)))return null;
+   if(!filterFields.includes(key as LeadFilterKey)||value===null||(key==='status'?!['active','inactive'].includes(value as string):textFilters.includes(key)?!text(value,200)||!value.trim():!uuid(value)))return null;
+   // Name or CPF is one typed search; the other filters are chosen options.
+   if(key==='search'){searchable(query,...leadSearch(value as string));continue;}
    where(query,key==='status'||textFilters.includes(key)?key:key+'->>id',value as string);
   }
   return query;

@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('edict', {
   documents: {
@@ -11,7 +11,6 @@ contextBridge.exposeInMainWorld('edict', {
   catalogs: {
     list: input => ipcRenderer.invoke('catalogs:list',input),
     options: input => ipcRenderer.invoke('catalogs:options',input),
-    permissions: input => ipcRenderer.invoke('catalogs:permissions',input),
     save: input => ipcRenderer.invoke('catalogs:save',input),
     setStatus: input => ipcRenderer.invoke('catalogs:setStatus',input),
     remove: input => ipcRenderer.invoke('catalogs:remove',input),
@@ -59,8 +58,14 @@ contextBridge.exposeInMainWorld('edict', {
     saveCase: input => ipcRenderer.invoke('client-documents:saveCase',input),
     setCaseStatus: input => ipcRenderer.invoke('client-documents:setCaseStatus',input),
     setReference: input => ipcRenderer.invoke('client-documents:setReference',input),
-    setStatus: input => ipcRenderer.invoke('client-documents:setStatus',input),
     choose: () => ipcRenderer.invoke('client-documents:choose'),
+    // Only real dropped files resolve to a path; the page never sees or sends paths itself.
+    dropped: files => ipcRenderer.invoke('client-documents:dropped', Array.from(files ?? [], file => webUtils.getPathForFile(file)).filter(Boolean)),
+    onProgress: (callback) => {
+      const listener = (_event, progress) => callback(progress);
+      ipcRenderer.on('client-documents:progress', listener);
+      return () => ipcRenderer.removeListener('client-documents:progress', listener);
+    },
     upload: input => ipcRenderer.invoke('client-documents:upload',input),
     preview: input => ipcRenderer.invoke('client-documents:preview',input),
     thumbnail: input => ipcRenderer.invoke('client-documents:thumbnail',input),

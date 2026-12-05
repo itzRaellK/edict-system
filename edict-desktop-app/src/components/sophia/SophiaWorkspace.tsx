@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
-import { canTrainSophia, firstName, type UserProfile } from '../../../shared/profile';
+import { firstName, type UserProfile } from '../../../shared/profile';
 import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument } from '../../../shared/sophia';
 import { SophiaFeedbackTracker } from '../../../shared/sophia-feedback';
 import { createSophiaSession, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
@@ -105,7 +105,7 @@ function CopyMessage({text}: {text: string}) {
   </div>;
 }
 
-export function SophiaMessages({ messages, pending = false, phase, progress, freshRequestId, memoryStates={}, canPublishOffice=false, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:SophiaMessage):void;onDocument?(document:SophiaDocument):void; messages: readonly SophiaMessage[]; pending?: boolean; phase?:RunPhase; progress?:SophiaProgress; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;canPublishOffice?:boolean;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
+export function SophiaMessages({ messages, pending = false, phase, progress, freshRequestId, memoryStates={}, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:SophiaMessage):void;onDocument?(document:SophiaDocument):void; messages: readonly SophiaMessage[]; pending?: boolean; phase?:RunPhase; progress?:SophiaProgress; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
   return <div className="sophia-message-list">{messages.map(message => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
     <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3><div className="sophia-attachments">{message.documents?.map(document=><button type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
     {message.reply?.preparedDocuments?.length ? <PreparedFiles files={message.reply.preparedDocuments} /> : null}
@@ -113,13 +113,13 @@ export function SophiaMessages({ messages, pending = false, phase, progress, fre
     {message.text.trim() && <CopyMessage text={message.text} />}
     {message.role==='user'&&message.requestId===failedRequestId&&<div className="sophia-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="sophia-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><SophiaMessageText text={message.reply.handoff.summary} formatted /></details>}
-    {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} canPublishOffice={canPublishOffice} onAction={onMemory}/>)}
+    {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} onAction={onMemory}/>)}
   </article>)}{pending && <article className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3><SophiaPendingStatus phase={phase} progress={progress}/></article>}</div>;
 }
 
-function MemorySuggestion({item,state,onAction,canPublishOffice}:{item:{id:string;content:string;scope?:'personal'|'organization'};canPublishOffice:boolean;state?:{status:string;confirmed:boolean};onAction?(id:string,action:'confirm'|'forget'):Promise<void>}){
+function MemorySuggestion({item,state,onAction}:{item:{id:string;content:string;scope?:'personal'|'organization'};state?:{status:string;confirmed:boolean};onAction?(id:string,action:'confirm'|'forget'):Promise<void>}){
  const [busy,setBusy]=useState(false);if(state?.status==='inactive')return null;
- return <div className="sophia-memory-suggestion"><p>{item.content}</p>{state?.confirmed?<small>Memória guardada</small>:item.scope==='organization'&&!canPublishOffice?<small>Aguardando um treinador</small>:<div><Button className="w-auto whitespace-nowrap" disabled={busy} onClick={()=>{setBusy(true);void onAction?.(item.id,'confirm').finally(()=>setBusy(false));}}>{item.scope==='organization'?'Publicar':'Guardar na memória'}</Button><Button className="w-auto whitespace-nowrap" variant="text" disabled={busy} onClick={()=>{setBusy(true);void onAction?.(item.id,'forget').finally(()=>setBusy(false));}}>Descartar</Button></div>}</div>;
+ return <div className="sophia-memory-suggestion"><p>{item.content}</p>{state?.confirmed?<small>Memória guardada</small>:<div><Button className="w-auto whitespace-nowrap" disabled={busy} onClick={()=>{setBusy(true);void onAction?.(item.id,'confirm').finally(()=>setBusy(false));}}>{item.scope==='organization'?'Publicar':'Guardar na memória'}</Button><Button className="w-auto whitespace-nowrap" variant="text" disabled={busy} onClick={()=>{setBusy(true);void onAction?.(item.id,'forget').finally(()=>setBusy(false));}}>Descartar</Button></div>}</div>;
 }
 
 export function SophiaWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
@@ -385,7 +385,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       <div className="sophia-conversation-body" ref={history} onScroll={historyScroll} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory||deletingChats.has(active.id)} data-deleting={deletingChats.has(active.id)||undefined}>
         <div className="sophia-history-content" inert={deletingChats.has(active.id)}>
         {loadingHistory&&active.messages.length>0&&<div className="sophia-history-loading"><SkeletonGroup label="Carregando mensagens anteriores"><Skeleton width="28%"/><Skeleton width="42%"/></SkeletonGroup></div>}
-        {active.messages.length ? <SophiaMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} progress={run?.progress} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} canPublishOffice={canTrainSophia(profile)} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="sophia-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
+        {active.messages.length ? <SophiaMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} progress={run?.progress} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="sophia-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
         </div>
       </div>
         {notice&&<div className="sophia-history-notice" role="alert"><span>{notice}</span><Button variant="text" onClick={()=>{setNotice(null);void loadList();setHistoryRequest(current=>current+1);}}>Tente novamente</Button></div>}

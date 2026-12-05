@@ -1,5 +1,7 @@
 # Conversas, pastas e memória da Sophia
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Estado de 03/12/2026: quatro tabelas, duas views privadas, quatorze funções, quatorze triggers e dez políticas conferidos no Supabase. Escopos de memória pessoal/escritório e publicação por treinador aplicados preservando os registros. Backend ativo: 20261203-nav-office-memory-78d298a88a2c. Scripts canônicos criam base vazia; não são migrations. Pré-requisitos: users, audit e papel técnico edict_backend.
 
 ## Colunas de negócio

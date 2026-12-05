@@ -33,9 +33,12 @@ export interface ClientDocumentsBridge {
  saveCase(input:{id:string|null;clientId:string;name:string;matterTypeId:string|null}):Promise<DocumentResult<ClientCase>>;
  setCaseStatus(input:{id:string;status:RecordStatus}):Promise<DocumentResult<ClientCase|null>>;
  setReference(input:{caseId:string;documentId:string;active:boolean}):Promise<DocumentResult<null>>;
- setStatus(input:{id:string;status:RecordStatus}):Promise<DocumentResult<ClientDocument|null>>;
  /** Opens the native file picker in the main process; the page only receives opaque tokens. */
  choose():Promise<DocumentResult<ChosenFile[]>>;
+ /** Files dropped on the page, resolved to opaque tokens like the native picker. */
+ dropped(files:FileList|File[]):Promise<DocumentResult<ChosenFile[]>>;
+ /** Real upload progress: bytes already sent from disk to the backend. */
+ onProgress(callback:(progress:{token:string;sent:number;total:number})=>void):()=>void;
  upload(input:{token:string;clientId:string;category:DocumentCategory;caseId:string|null;title:string}):Promise<DocumentResult<ClientDocument>>;
  preview(input:{id:string}):Promise<DocumentResult<PreviewFile>>;
  /** Small JPEG preview (up to 3 MB, usually tens of KB). */

@@ -11,7 +11,6 @@ export const RunInputSchema = z.object({
 export type RunInput = z.infer<typeof RunInputSchema>;
 export interface Actor {
   id:string; authId:string; name:string; role:string;
-  isAdmin:boolean; permissions:string[];
 }
 export interface RunTask { actorId:string; authId:string; input:RunInput; fingerprint:string }
 export interface Usage {model:string;inputTokens:number;outputTokens:number}

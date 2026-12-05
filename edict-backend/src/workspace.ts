@@ -4,7 +4,6 @@ import {ServiceError} from './errors.js';
 
 export type MemoryScope='personal'|'organization';
 export interface MemoryRecord {id:string;ownerId:string;scope:MemoryScope;content:string;truncated:boolean;sourceConversationId:string|null;confirmed:boolean;updatedAt:string;status:string}
-export const canTrainSophia=(actor:Actor)=>actor.isAdmin||actor.permissions.includes('sophia.train');
 const memory=(row:Record<string,any>):MemoryRecord=>({id:row.id,ownerId:row.owner_id,scope:row.scope??'personal',content:row.content,truncated:!!row.truncated,sourceConversationId:row.source_conversation_id,confirmed:!!row.confirmed_at,updatedAt:new Date(row.updated_at).toISOString(),status:row.status??'active'});
 export class Workspace {
  constructor(private readonly database:pg.Pool){}
@@ -41,25 +40,24 @@ export class Workspace {
  }
  async memories(actor:Actor,after?:string,search='',confirmedOnly=false,scope?:MemoryScope,state?:'confirmed'|'pending'){
   const c=this.cursor(after),escaped=search.trim().slice(0,200).replace(/[\\%_]/g,'\\$&');
-  const {rows}=await this.database.query(`SELECT id,owner_id,scope,CASE WHEN $4='' THEN left(content,240) ELSE substring(content FROM greatest(1,strpos(lower(content),lower($9))-80) FOR 240) END AS content,length(content)>240 AS truncated,
+  const {rows}=await this.database.query(`SELECT id,owner_id,scope,CASE WHEN $4='' THEN left(content,240) ELSE substring(content FROM greatest(1,strpos(lower(content),lower($8))-80) FOR 240) END AS content,length(content)>240 AS truncated,
     source_conversation_id,confirmed_at,updated_at,updated_at::text AS cursor_time
     FROM sophia.memories_overview WHERE
-    ((scope='personal' AND owner_id=$1) OR (scope='organization' AND (confirmed_at IS NOT NULL OR owner_id=$1 OR $6::boolean)))
+    (scope='organization' OR owner_id=$1)
     AND ($2::timestamptz IS NULL OR (updated_at,id)<($2::timestamptz,$3::uuid))
     AND ($4='' OR content ILIKE $4) AND (NOT $5::boolean OR confirmed_at IS NOT NULL)
-    AND ($7::text IS NULL OR scope=$7) AND ($8::text IS NULL OR ($8='confirmed')=(confirmed_at IS NOT NULL))
-    ORDER BY updated_at DESC,id DESC LIMIT 101`,[actor.id,c?.updatedAt??null,c?.id??null,escaped?'%'+escaped+'%':'',confirmedOnly,canTrainSophia(actor),scope??(confirmedOnly?null:'personal'),state??null,search.trim().slice(0,200)]);
+    AND ($6::text IS NULL OR scope=$6) AND ($7::text IS NULL OR ($7='confirmed')=(confirmed_at IS NOT NULL))
+    ORDER BY updated_at DESC,id DESC LIMIT 101`,[actor.id,c?.updatedAt??null,c?.id??null,escaped?'%'+escaped+'%':'',confirmedOnly,scope??(confirmedOnly?null:'personal'),state??null,search.trim().slice(0,200)]);
   const page=this.page(rows);return {...page,items:page.items.map(memory)};
  }
  async getMemory(actor:Actor,id:string,confirmedOnly=false,personalOnly=false){
   const {rows}=await this.database.query(`SELECT * FROM sophia.memories_overview WHERE id=$1
-    AND ((scope='personal' AND owner_id=$2) OR (scope='organization' AND (confirmed_at IS NOT NULL OR owner_id=$2 OR $3::boolean)))
-    AND (NOT $4::boolean OR confirmed_at IS NOT NULL) AND (NOT $5::boolean OR scope='personal')`,[id,actor.id,canTrainSophia(actor),confirmedOnly,personalOnly]);
+    AND (scope='organization' OR owner_id=$2)
+    AND (NOT $3::boolean OR confirmed_at IS NOT NULL) AND (NOT $4::boolean OR scope='personal')`,[id,actor.id,confirmedOnly,personalOnly]);
   if(!rows[0])throw new ServiceError('memory_not_found',404);return memory(rows[0]);
  }
  async saveMemory(actor:Actor,input:{id:string;content:string;scope?:MemoryScope;sourceConversationId?:string|null;previousContent?:string},confirmed:boolean){
   const scope=input.scope??'personal';
-  if(scope==='organization'&&!canTrainSophia(actor))throw new ServiceError('access_denied',403);
   const {rows}=await this.database.query('SELECT sophia.save_memory($1,$2,$3,$4,$5,$6,$7,$8) AS data',
     [actor.authId,actor.id,input.id,input.content,scope,input.sourceConversationId??null,input.previousContent??null,confirmed]);
   return memory(rows[0].data);

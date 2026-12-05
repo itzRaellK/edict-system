@@ -97,14 +97,15 @@ void app.whenReady().then(() => {
   for(const operation of ['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill'] as const) {
     ipcMain.handle('sophia:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.sophia(operation,input);});
   }
-  for(const operation of ['list','options','permissions','save','setStatus','remove'] as const) {
+  for(const operation of ['list','options','save','setStatus','remove'] as const) {
     ipcMain.handle('catalogs:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCatalogs(operation,input);});
   }
-  for(const operation of ['list','references','cases','saveCase','setCaseStatus','setReference','setStatus'] as const) {
+  for(const operation of ['list','references','cases','saveCase','setCaseStatus','setReference'] as const) {
     ipcMain.handle('client-documents:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClientDocuments(operation,input);});
   }
   const clientFiles=new ClientFiles(auth,()=>window);
   ipcMain.handle('client-documents:choose',event=>{assertTrusted(event);return clientFiles.choose();});
+  ipcMain.handle('client-documents:dropped',(event,paths:unknown)=>{assertTrusted(event);return clientFiles.dropped(paths);});
   ipcMain.handle('client-documents:upload',(event,input:unknown)=>{assertTrusted(event);return clientFiles.upload(input);});
   ipcMain.handle('client-documents:preview',(event,input:unknown)=>{assertTrusted(event);return clientFiles.preview(input);});
   ipcMain.handle('client-documents:thumbnail',(event,input:unknown)=>{assertTrusted(event);return clientFiles.thumbnail(input);});

@@ -2,7 +2,7 @@ import {dialog,type BrowserWindow} from 'electron';
 import {createReadStream,createWriteStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {basename} from 'node:path';
-import {Readable} from 'node:stream';
+import {Readable,Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {randomUUID} from 'node:crypto';
 import type {DesktopAuth} from './auth.cjs';
@@ -31,15 +31,32 @@ async function backendError(response:Response):Promise<DocumentResult<never>> {
 export class ClientFiles {
  private readonly chosen=new Map<string,{path:string;name:string;size:number;expires:number}>();
  constructor(private readonly auth:DesktopAuth,private readonly window:()=>BrowserWindow|null){}
+ private progress(token:string,sent:number,total:number){
+  const owner=this.window();
+  if(owner&&!owner.isDestroyed())owner.webContents.send('client-documents:progress',{token,sent,total});
+ }
 
  async choose():Promise<DocumentResult<{token:string;name:string;size:number}[]>> {
   const owner=this.window();
   const result=owner?await dialog.showOpenDialog(owner,{title:'Enviar documentos',properties:['openFile','multiSelections']}):await dialog.showOpenDialog({title:'Enviar documentos',properties:['openFile','multiSelections']});
   if(result.canceled)return {ok:true,data:[]};
+  return this.register(result.filePaths);
+ }
+
+ /**
+  * Files dropped on the page: the preload resolves each dropped File to its real path with webUtils,
+  * so only files the person actually dragged from the system reach here; they get the same opaque tokens.
+  */
+ async dropped(paths:unknown):Promise<DocumentResult<{token:string;name:string;size:number}[]>> {
+  if(!Array.isArray(paths)||paths.some(path=>typeof path!=='string'||!path||path.length>4096))return {ok:false,code:'validation'};
+  return this.register(paths as string[]);
+ }
+
+ private async register(paths:string[]):Promise<DocumentResult<{token:string;name:string;size:number}[]>> {
   const now=Date.now();for(const [token,item] of this.chosen)if(item.expires<now)this.chosen.delete(token);
   const files=[];
-  for(const path of result.filePaths.slice(0,50)){
-   const info=await stat(path);if(!info.isFile())continue;
+  for(const path of paths.slice(0,200)){
+   const info=await stat(path).catch(()=>null);if(!info?.isFile())continue;
    if(info.size>MAX_FILE_BYTES)return {ok:false,code:'too_large'};
    const token=randomUUID(),name=basename(path);
    this.chosen.set(token,{path,name,size:info.size,expires:now+TOKEN_TTL_MS});
@@ -57,10 +74,14 @@ export class ClientFiles {
   const query=new URLSearchParams({category:value.category as string,title:value.title.trim(),fileName:file.name});
   if(value.caseId)query.set('caseId',value.caseId as string);
   try{
-   // The body streams from disk: large files are never read into memory here.
+   // The body streams from disk (large files never sit in memory) and reports the bytes actually sent.
+   const token=value.token as string;let sent=0,reported=0;
+   const report=(force=false)=>{const now=Date.now();if(!force&&now-reported<120)return;reported=now;this.progress(token,sent,file.size);};
+   const counter=new Transform({transform(chunk:Buffer,_encoding,done){sent+=chunk.length;report();done(null,chunk);}});
    const response=await this.auth.backendFetch(`/v1/clients/${value.clientId}/documents?${query}`,{method:'POST',
     headers:{'content-type':'application/octet-stream','content-length':String(file.size)},
-    body:Readable.toWeb(createReadStream(file.path)) as unknown as BodyInit,duplex:'half'});
+    body:Readable.toWeb(createReadStream(file.path).on('error',error=>counter.destroy(error)).pipe(counter)) as unknown as BodyInit,duplex:'half'});
+   report(true);
    if(!response)return {ok:false,code:'denied'};
    if(!response.ok)return backendError(response);
    this.chosen.delete(value.token as string);
@@ -127,7 +148,6 @@ export class ClientFiles {
 
  async remove(input:unknown):Promise<DocumentResult<null>> {
   const id=(input as {id?:unknown})?.id;if(!uuid(id))return {ok:false,code:'validation'};
-  if(!this.auth.getAccount()?.profile.isAdmin)return {ok:false,code:'denied'};
   try{
    const response=await this.auth.backendFetch(`/v1/clients/documents/${id}/delete`,{method:'POST'});
    if(!response)return {ok:false,code:'denied'};

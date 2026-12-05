@@ -4,7 +4,6 @@ import type {DocumentArchive} from '../document-processing/archive.js';
 import {KnowledgeTurn} from './knowledge.js';
 import type {Workspace} from '../workspace.js';
 import type {Actor,RunResult,RunTask,ReportRunProgress} from '../contracts.js';
-import {canUseSophia} from '../auth.js';
 import {ServiceError,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
 import type {Conversations} from '../conversations.js';
@@ -17,10 +16,13 @@ import {documentPreparationAgent,documentQualityAgent} from './document-quality.
 import type {OrganizationReader} from '../organization-directory.js';
 import type {PreparedDocuments} from '../document-processing/prepared.js';
 import type {ModelProvider} from './provider.js';
+import type {ClientDocuments} from '../client-documents.js';
 
 export interface RuntimeServices {
  documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
+ /** Destination of documents prepared for a client: the client's folder. */
+ clientDocuments?:Pick<ClientDocuments,'deliverPrepared'>;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -35,13 +37,13 @@ export class AgentRuntime {
   const signal=AbortSignal.timeout(task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:this.timeout);
   // Identity, authorization, lease, history and organization are resolved atomically in one round-trip.
   const prepared=await this.services.conversations.prepare(task),{actor,context,organization}=prepared;
-  if(actor.id!==task.actorId||actor.authId!==task.authId||!canUseSophia(actor))throw new ServiceError('access_denied',403);
+  if(actor.id!==task.actorId||actor.authId!==task.authId)throw new ServiceError('access_denied',403);
   let firstBoundary=true;
   const authorize=async()=>{
    signal.throwIfAborted();
    if(firstBoundary){firstBoundary=false;return;}
    const current=await this.services.profile(task.authId);
-   if(current.id!==task.actorId||!canUseSophia(current))throw new ServiceError('access_denied',403);
+   if(current.id!==task.actorId)throw new ServiceError('access_denied',403);
   };
   const retainedOriginals=new Set<string>();
   const preparedOriginals=new Set<string>();
@@ -85,7 +87,8 @@ export class AgentRuntime {
    const preparation=this.provider&&archive?.qualityInput&&preparedDocuments
     ?documentPreparationAgent(this.provider,documentScope,documentReferences,readDocument,
       (...args)=>preparedDocuments.stage(...args),userMessages,progress,
-      {retain:id=>retainedOriginals.add(id),prepared:id=>preparedOriginals.add(id)}):null;
+      {retain:id=>retainedOriginals.add(id),prepared:id=>preparedOriginals.add(id)},
+      this.services.clientDocuments?(owner,cpf,files)=>this.services.clientDocuments!.deliverPrepared(owner,cpf,files):undefined):null;
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
     facts:[organizationFacts(organization),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),

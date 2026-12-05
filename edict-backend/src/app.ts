@@ -6,13 +6,12 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { canUseSophia } from './auth.js';
 import { RunInputSchema,type Actor } from './contracts.js';
 import { ServiceError,publicError } from './errors.js';
 import type { Runs } from './jobs.js';
 import type { Documents } from './documents.js';
 import {ClientUploadQuery,ClientChangeBody,type ClientDocuments} from './client-documents.js';
-import {canTrainSophia,type Workspace} from './workspace.js';
+import {type Workspace} from './workspace.js';
 import type {Conversations} from './conversations.js';
 import type {Trainings} from './trainings.js';
 import { executionSettings } from './settings.js';
@@ -56,8 +55,6 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const origin=request.headers.origin;
     if(origin&&!origins.includes(origin))throw new ServiceError('origin_denied',403);
     request.actor=await services.authenticate(request.headers.authorization);
-    // Client folders belong to every active person; Sophia and her materials keep their own permission.
-    if(!request.url.startsWith('/v1/clients/')&&!canUseSophia(request.actor))throw new ServiceError('access_denied',403);
   });
   app.get('/health/live',async()=>({status:'ok'}));
   app.get('/health/ready',async()=>{await services.ready();return {status:'ok'};});
@@ -88,7 +85,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     if(staged?.length)await services.preparedDocuments?.remove(actor,staged).catch(()=>{});
     await services.archive?.prune?.(actor);
   }
-  app.post('/v1/clients/:clientId/documents',{bodyLimit:executionSettings.documents.maxStoredFileBytes,config:{rateLimit:{max:executionSettings.server.uploadsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
+  app.post('/v1/clients/:clientId/documents',{bodyLimit:executionSettings.documents.maxStoredFileBytes,config:{rateLimit:{max:executionSettings.server.clientUploadsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     const clientId=z.uuid().safeParse((request.params as {clientId:string}).clientId),query=ClientUploadQuery.safeParse(request.query);
     const body=request.body as AsyncIterable<Uint8Array>|undefined;
     if(!clientId.success||!query.success||!body||typeof (body as {[Symbol.asyncIterator]?:unknown})[Symbol.asyncIterator]!=='function')throw new ServiceError('invalid_request',400);
@@ -214,13 +211,11 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   app.post('/v1/sophia/folders',async request=>{const input=parse(folderInput,request.body);return workspace().saveFolder(request.actor!,input.id,input.name);});
   for(const path of ['/v1/sophia/folders/:id/delete','/v1/sophia/folders/:id/inactivate'])app.post(path,async(request,reply)=>{const actor=request.actor!,folderId=recordId(request.params);await deleteWithPreparedFiles(actor,{folderId},()=>workspace().deleteFolder(actor,folderId));return reply.code(204).send();});
   app.post('/v1/sophia/conversations/:id/workspace',async request=>workspace().saveConversation(request.actor!,recordId(request.params),parse(workspaceInput,request.body)));
-  const requireTrainer=(actor:Actor)=>{if(!canTrainSophia(actor))throw new ServiceError('access_denied',403);return actor;};
-  app.get('/v1/sophia/memories',async request=>{
+    app.get('/v1/sophia/memories',async request=>{
     const input=parse(pageQuery.extend({search:z.string().max(200).optional(),scope:z.enum(['personal','organization']).optional(),state:z.enum(['confirmed','pending']).optional()}),request.query);
-    if(input.scope==='organization')requireTrainer(request.actor!);
     return workspace().memories(request.actor!,input.after,input.search,false,input.scope,input.state);
   });
-  app.get('/v1/sophia/memories/:id',async request=>workspace().getMemory(request.actor!,recordId(request.params),false,!canTrainSophia(request.actor!)));
+  app.get('/v1/sophia/memories/:id',async request=>workspace().getMemory(request.actor!,recordId(request.params)));
   app.post('/v1/sophia/memories',async request=>workspace().saveMemory(request.actor!,parse(memoryInput,request.body),true));
   app.post('/v1/sophia/memories/:id/state',async request=>{const input=parse(z.object({action:z.enum(['confirm','forget'])}).strict(),request.body);return workspace().setMemory(request.actor!,recordId(request.params),input.action);});
   const trainings=()=>{if(!services.trainings)throw new ServiceError('unavailable');return services.trainings;};
@@ -231,27 +226,27 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   for(const kind of ['training','skill'] as const){
     const path='/v1/sophia/'+(kind==='training'?'trainings':'skills');
     app.get(path,async(request,reply)=>{
-      const actor=requireTrainer(request.actor!),{offset,search,state}=parse(catalogQuery,request.query);
+      const actor=request.actor!,{offset,search,state}=parse(catalogQuery,request.query);
       reply.header('Cache-Control','private, no-store');
       return kind==='training'?trainings().list(actor,offset,search,state):trainings().listSkills(actor,offset,search,state);
     });
     app.post(path,async(request,reply)=>{
-      const actor=requireTrainer(request.actor!);
+      const actor=request.actor!;
       const input=parse(z.object({id:z.uuid(),name:z.string().trim().min(1).max(120),content:z.string().trim().min(1)}).strict(),request.body);
       return reply.code(201).send(await trainings().create(actor,kind,input));
     });
     app.post(path+'/:id/delete',async(request,reply)=>{
-      const actor=requireTrainer(request.actor!);
+      const actor=request.actor!;
       await trainings().remove(actor,kind,recordId(request.params));
       return reply.code(204).send();
     });
     app.get(path+'/:id',async(request,reply)=>{
-      const actor=requireTrainer(request.actor!),id=recordId(request.params);
+      const actor=request.actor!,id=recordId(request.params);
       reply.header('Cache-Control','private, no-store');
       return kind==='training'?trainings().get(actor,id,true):trainings().getSkill(actor,id);
     });
     app.post(path+'/:id',async request=>{
-      const actor=requireTrainer(request.actor!),id=recordId(request.params),changes=parse(editKnowledge,request.body);
+      const actor=request.actor!,id=recordId(request.params),changes=parse(editKnowledge,request.body);
       return trainings().edit(actor,kind,id,changes);
     });
   }

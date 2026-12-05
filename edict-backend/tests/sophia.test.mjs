@@ -8,7 +8,7 @@ const decision=(text,extra={})=>({kind:'reply',text,delegations:[],sourceIds:[],
 const output=value=>({text:JSON.stringify(value),model:'fixture',inputTokens:2,outputTokens:1});
 function context(name='Colaborador',text='Olá') {
  const input={requestId:randomUUID(),conversationId:randomUUID(),message:text};
- return {actor:{id:randomUUID(),authId:randomUUID(),name,role:'admin',isAdmin:true,permissions:[]},input,
+ return {actor:{id:randomUUID(),authId:randomUUID(),name,role:'admin'},input,
  context:{summary:'',summarizedThroughTurn:0,messages:[{id:randomUUID(),requestId:input.requestId,turn:1,role:'user',text,createdAt:new Date().toISOString(),reply:null}]},
  signal:new AbortController().signal,authorize:async()=>{},saveSummary:async()=>{},specialists:[]};
 }

@@ -6,7 +6,7 @@ try{
  client=await db.connect();await client.query('BEGIN');
  if(process.argv.includes('--proposed')){
   const text=await readFile(new URL('../../docs/database/supabase/sophia/03_sophia_functions.sql',import.meta.url),'utf8');
-  for(const name of ['guard_hard_delete','delete_conversations','delete_folder']){const start=text.indexOf('CREATE FUNCTION sophia.'+name+'(');await client.query(text.slice(start,text.indexOf('$$;',start)+3).replace('CREATE FUNCTION','CREATE OR REPLACE FUNCTION'));}
+  for(const name of ['delete_conversations','delete_folder']){const start=text.indexOf('CREATE FUNCTION sophia.'+name+'(');await client.query(text.slice(start,text.indexOf('$$;',start)+3).replace('CREATE FUNCTION','CREATE OR REPLACE FUNCTION'));}
   await client.query('REVOKE ALL ON FUNCTION sophia.delete_conversations(uuid,uuid,uuid[]),sophia.delete_folder(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;GRANT EXECUTE ON FUNCTION sophia.delete_conversations(uuid,uuid,uuid[]),sophia.delete_folder(uuid,uuid,uuid) TO edict_backend;');
  }
  await client.query('GRANT edict_backend TO postgres WITH INHERIT FALSE');

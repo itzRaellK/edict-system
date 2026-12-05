@@ -13,7 +13,7 @@ export default function ClientsPage({profile}:{profile:UserProfile}){
  return <WorkspacePage title="Clientes">
   <section className="settings-section-content">
    <Suspense fallback={<PageSkeleton label="Carregando clientes" columns={clientsTableColumns}/>}>
-    {folder?<ClientFolder key={folder.id} client={folder} profile={profile} onBack={()=>setFolder(null)}/>:<ClientsList profile={profile} onOpenFolder={setFolder}/>}
+    {folder?<ClientFolder key={folder.id} client={folder} onBack={()=>setFolder(null)}/>:<ClientsList profile={profile} onOpenFolder={setFolder}/>}
    </Suspense>
   </section>
  </WorkspacePage>;

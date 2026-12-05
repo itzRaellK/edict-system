@@ -20,6 +20,8 @@ export const executionSettings = {
     bodyLimitBytes: 256 * 1024,
     requestsPerMinute: 240,
     uploadsPerMinute: 10,
+    // Client folders accept many files at once (drag and drop); the page sends at most three in parallel.
+    clientUploadsPerMinute: 300,
     runsPerMinute: 20,
     webOrigins: {
       development: ['http://localhost:3000'],

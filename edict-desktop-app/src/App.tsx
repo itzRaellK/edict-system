@@ -10,6 +10,7 @@ import { useExperience } from './feedback/ExperienceProvider';
 import { HomePage } from './components/HomePage';
 import { Sidebar } from './components/Sidebar';
 import { SettingsPage } from './components/settings/SettingsPage';
+import { UploadPanel } from './components/clients/UploadPanel';
 
 const ClientsPage=lazy(()=>import('./components/clients/ClientsPage'));
 const CommercialPage=lazy(async()=>({default:(await import('./components/commercial/CommercialPage')).CommercialPage}));
@@ -156,6 +157,7 @@ export function App() {
       {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='commercial' && <Suspense fallback={null}><CommercialPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='settings' && <SettingsPage key={account.id} profile={account.profile} />}
+      <UploadPanel />
     </div> : <main className="access-stage">
       <div className="cube-glass-layer" aria-hidden="true" />
       <div className="access-layout">

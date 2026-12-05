@@ -8,6 +8,7 @@ import {PreparedDestinationSchema,type SourceReference,type Specialist,type Spec
 import type {ReportRunProgress} from '../contracts.js';
 import type {PreparedDocuments} from '../document-processing/prepared.js';
 import {ServiceError} from '../errors.js';
+import type {DeliveredDocuments} from '../client-documents.js';
 import type {ContextItem} from './context-contribution.js';
 
 function summary(report:QualityReport) {
@@ -66,6 +67,7 @@ export function documentPreparationAgent(
   read:(id:string)=>Promise<QualityInput>,stage:PreparedDocuments['stage'],
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},
+  deliver?:(actor:AgentExecutionScope['actor'],cpf:string,files:{name:string;bytes:Buffer}[])=>Promise<DeliveredDocuments>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
@@ -76,7 +78,7 @@ export function documentPreparationAgent(
 
   return {
     id:'document_prepare',kind:'agent',requestSchema,
-    description:'Operação de preparo do agente de qualidade documental. Use quando a pessoa pedir PDFs separados, girados e nomeados para envio. Informe apenas um CPF declarado pela pessoa para esse lote ou null se faltar. No campo destination, use client_documents para documentação de cliente ou unspecified para destino ainda aberto. Retorna PDFs temporários e páginas pendentes.',
+    description:'Operação de preparo do agente de qualidade documental. Use quando a pessoa pedir PDFs separados, girados e nomeados para envio. Informe apenas um CPF declarado pela pessoa para esse lote ou null se faltar. No campo destination, use client_documents quando a pessoa pedir para tratar e enviar documentos de cliente: os PDFs preparados são guardados na pasta do cliente com esse CPF (pessoais, escritório ou financeiro conforme o tipo), nunca nos materiais da IA; se não houver cliente com o CPF, ficam disponíveis para download e a pessoa deve cadastrar o cliente. Use unspecified para destino ainda aberto. Retorna os PDFs preparados, o resultado da pasta do cliente e páginas pendentes.',
     async run(request){
       const {documentId,cpf,destination}=requestSchema.parse(JSON.parse(request));
       const source=references.find(item=>item.id==='document:'+documentId)!;
@@ -108,8 +110,17 @@ export function documentPreparationAgent(
           const preparedPages=new Set(result.documents.flatMap(document=>document.sourcePages));
           const rotated=result.report.pages.filter(page=>preparedPages.has(page.page)&&page.rotationCorrection).map(page=>page.page);
           const types=[...new Set(result.documents.map(document=>document.type))];
+          // Client documentation goes to the client's folder (never ai/materials) through the same upload as the page.
+          let delivery:DeliveredDocuments|undefined;
+          if(destination==='client_documents'&&deliver){
+            await scope.authorize();
+            delivery=await deliver(scope.actor,cpf,result.documents.map(document=>({name:document.name,bytes:document.bytes})));
+          }
+          const clientFolder=delivery&&(delivery.client
+            ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.category})),failed:delivery.failed}
+            :{client:null,note:'Nenhum cliente cadastrado com este CPF; os PDFs ficaram disponíveis para download. Cadastre o cliente para guardá-los na pasta dele.'});
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,
-            text:JSON.stringify({count:prepared.length,types,rotatedPages:rotated,reviewPages:result.reviewPages,destination})};
+            text:JSON.stringify({count:prepared.length,types,rotatedPages:rotated,reviewPages:result.reviewPages,destination,...(clientFolder?{clientFolder}:{})})};
         } catch(error) {
           if(error instanceof ServiceError&&error.code==='document_requires_review')
             return clarify('Este PDF contém campos de formulário. Ele precisa de conferência antes da separação.');

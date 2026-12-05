@@ -61,7 +61,7 @@ test('integration reads reuse the login profile and never perform a profile or r
  const require=createRequire(import.meta.url),{DesktopAuth}=require('../../dist-electron/electron/auth.cjs');
  const auth=Object.create(DesktopAuth.prototype);let queries=0,refreshes=0;
  const client=viewClient(request=>{queries++;assert.equal(request.schema,'integrations');return {data:[],error:null};});
- Object.assign(auth,{client,account:{id,profile:{id,isAdmin:true}},sessionVersion:1,refreshAccount:async()=>{refreshes++;throw Error('Unexpected profile refresh');}});
+ Object.assign(auth,{client,account:{id,profile:{id}},sessionVersion:1,refreshAccount:async()=>{refreshes++;throw Error('Unexpected profile refresh');}});
  assert.equal((await auth.integration('list',{})).ok,true);assert.equal((await auth.integration('options',{field:'name'})).ok,true);
  assert.equal(queries,2);assert.equal(refreshes,0);
 });

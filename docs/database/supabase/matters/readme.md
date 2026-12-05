@@ -1,5 +1,7 @@
 # Schema `matters`: áreas e tipos de processo
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Data: 05/12/2026. Estado: **aplicado e conferido no Supabase em 05/12/2026**, com autorização explícita do usuário. Os SQLs contêm as tabelas, as views `practice_areas_overview` e `matter_types_overview`, e as funções `save_catalog`, `set_catalog_status` e `delete_catalog`. A gestão exige `settings.manage`/admin, e o hard delete é exclusivo de admin, com audit. Os dados de referência trazem as três áreas e os 15 tipos de ação da lista sugerida, aprovada pelo usuário em 05/12/2026.
 
 ## Nome do schema

@@ -1,5 +1,7 @@
 # Integrações e secrets
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Estado conferido no Supabase PostgreSQL 17.12 em `2026-12-01T16:22:56.787054Z`. Cadastro em conjunto aplicado em `2026-12-01T15:37:33.464959Z`. Pré-requisitos: Vault gerenciado, auxiliares do schema users e audit.events.
 
 ## Tabelas
@@ -97,7 +99,7 @@ Pre-requisito de instalacao nova: provisionar edict_backend antes das categorias
 O padrao atual substitui lotes anteriores de 50 por 20 opcoes por chamada, no componente e nas RPCs de usuarios/integracoes. Seis linhas completas ficam visiveis em popover nativo com scroll interno e paginacao infinita de 20. Vazio permanece a primeira opcao. Input interno de combobox nao herda borda/foco do formulario, evitando contorno duplicado; o foco envolve o controle inteiro. Configuracoes abre Usuarios como primeira aba; Integracoes permanece acessivel na sua rota.
 
 
-Revisao de 02/12/2026: settings.manage autoriza leitura de metadados, cadastro, atualizacao e inativacao/reativacao. Excluir fisicamente permanece exclusivo de admin, inclusive pelo guard_secret_delete. Mutacoes revalidam autorizacao depois do lock users.management. A ponte aplica o mesmo controle com sessao atual; nao ha leitura de valores do Vault pela interface nem grants adicionais para clientes ou edict_backend.
+Revisao de 02/12/2026: settings.manage autoriza leitura de metadados, cadastro, atualizacao e inativacao/reativacao. Excluir fisicamente permanece exclusivo de admin, decidido em `delete_secret` (desde 05/12/2026 não há trigger de guarda; a regra mora só na função). Mutacoes revalidam autorizacao depois do lock users.management. A ponte aplica o mesmo controle com sessao atual; nao ha leitura de valores do Vault pela interface nem grants adicionais para clientes ou edict_backend.
 
 
 ## Leitura direta em Configurações — 02/12/2026

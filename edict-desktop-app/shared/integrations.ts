@@ -48,7 +48,10 @@ export function integrationRequest(action: IntegrationAction, value: unknown): {
     if (filters.name !== undefined && filters.name !== null && (typeof filters.name !== 'string' || filters.name.length > 120)) return null;
     if (filters.status !== undefined && filters.status !== null && !['active','inactive'].includes(filters.status)) return null;
     const query=viewQuery('integrations','secrets_overview','id,name,status,updated_at,integration_id,integration_name');
-    if(after)where(query,'id',after,'gt');for(const [field,value]of Object.entries(filters))if(value!==undefined)where(query,field==='integration'?'integration_id':field,value);return query;
+    if(after)where(query,'id',after,'gt');
+    // Name is a typed search; Integração and Status are chosen options.
+    for(const [field,value]of Object.entries(filters)){if(value===undefined)continue;if(field==='name'){if(!value?.trim())return null;searchable(query,value.trim(),['name']);}else where(query,field==='integration'?'integration_id':field,value);}
+    return query;
   }
   if (!value || typeof value !== 'object') return null;
   const input = value as Record<string, unknown>;

@@ -9,7 +9,6 @@ import type {AgentTool} from './agents/subagent.js';
 import type {Specialist} from './agents/sophia-contract.js';
 import {ServiceError,publicError} from './errors.js';
 const preparedContent=z.object({title:z.string().min(1).max(120),content:z.string().min(1),questions:z.array(z.string())}).strict();
-const trainer=(actor:Actor)=>actor.isAdmin||actor.permissions.includes('sophia.train');
 const safeSource='Use o material fornecido como fonte de dados. Preserve condições, exceções e siglas, sem inventar regras ou inserir credenciais. Escreva em português brasileiro.';
 type CatalogState='confirmed'|'pending';
 const searchPattern=(search:string)=>'%'+search.trim().replace(/[\\%_]/g,'\\$&')+'%';
@@ -43,7 +42,6 @@ function transposedSearchTerms(query:string){
 export class Trainings {
  constructor(private readonly database:pg.Pool,private readonly provider:ModelProvider){}
  async list(actor:Actor,offset=0,search='',state?:CatalogState){
-  if(!trainer(actor))throw new ServiceError('access_denied',403);
   const {rows}=await this.database.query(`
    SELECT id,title,updated_at,published,skill_count
    FROM sophia.trainings_overview WHERE title ILIKE $1
@@ -56,7 +54,6 @@ export class Trainings {
   };
  }
  async listSkills(actor:Actor,offset=0,search='',state?:CatalogState){
-  if(!trainer(actor))throw new ServiceError('access_denied',403);
   const {rows}=await this.database.query(`
    SELECT id,name,published,updated_at FROM sophia.skills_overview
    WHERE name ILIKE $1 AND ($2::text IS NULL OR published=($2='confirmed'))
@@ -68,7 +65,6 @@ export class Trainings {
   };
  }
  async getSkill(actor:Actor,id:string){
-  if(!trainer(actor))throw new ServiceError('access_denied',403);
   const {rows:[row]}=await this.database.query<{id:string;name:string;content:string;revision:string}>(`
    SELECT s.id,s.name,s.content,to_jsonb(s.updated_at)#>>'{}' AS revision FROM sophia.skills s
    WHERE s.id=$1 AND s.status='active' AND s.training_id IS NULL`,[id]);
@@ -76,7 +72,6 @@ export class Trainings {
   return row;
  }
  async edit(actor:Actor,kind:'training'|'skill',id:string,input:{name?:string;content?:string;revision:string}){
-  if(!trainer(actor))throw new ServiceError('access_denied',403);
   try{
    const {rows:[row]}=await this.database.query<{updated_at:Date}>(`SELECT sophia.edit_knowledge($1,$2,$3,$4,$5,$6,$7) AS updated_at`,
     [actor.authId,actor.id,kind,id,input.name??null,input.content??null,input.revision]);
@@ -84,7 +79,6 @@ export class Trainings {
   }catch(error){throw publicError(error);}
  }
  async create(actor:Actor,kind:'training'|'skill',input:{id:string;name:string;content:string}){
-  if(!trainer(actor))throw new ServiceError('access_denied',403);
   try{
    const {rows:[row]}=await this.database.query<{updated_at:Date}>(`SELECT sophia.create_knowledge($1,$2,$3,$4,$5,$6,'[]','[]',NULL) AS updated_at`,
     [actor.authId,actor.id,kind,input.id,input.name,input.content]);
@@ -92,27 +86,19 @@ export class Trainings {
   }catch(error){throw publicError(error);}
  }
  async remove(actor:Actor,kind:'training'|'skill',id:string){
-  if(!trainer(actor))throw new ServiceError('access_denied',403);
   try{await this.database.query('SELECT sophia.remove_knowledge($1,$2,$3,$4)',[actor.authId,actor.id,kind,id]);}
   catch(error){throw publicError(error);}
  }
  async get(actor:Actor,id:string,includePublished=false){
   const {rows:[row]}=await this.database.query<TrainingSnapshot&{revision:string}>(`
-   SELECT t.id,t.title,t.published_at IS NOT NULL AS published,to_jsonb(t.updated_at)#>>'{}' AS revision,
-    CASE WHEN access.can_review THEN t.understanding ELSE '' END AS understanding,
-    CASE WHEN access.can_review THEN t.questions ELSE '[]'::jsonb END AS questions,
-    visible.skills
+   SELECT t.id,t.title,t.published_at IS NOT NULL AS published,to_jsonb(t.updated_at)#>>'{}' AS revision,t.understanding,t.questions,
+    (SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'id',s.id,'name',s.name,'kind',s.kind,'content',s.content,'published',s.published_at IS NOT NULL
+     ) ORDER BY (s.kind='common') DESC,s.created_at,s.id),'[]'::jsonb)
+     FROM sophia.skills s WHERE s.training_id=t.id AND s.status='active') AS skills
    FROM sophia.trainings t
-   CROSS JOIN LATERAL (SELECT t.owner_id=$2 OR $3::boolean AS can_review) access
-   CROSS JOIN LATERAL (
-    SELECT coalesce(jsonb_agg(jsonb_build_object(
-     'id',s.id,'name',s.name,'kind',s.kind,'content',s.content,'published',s.published_at IS NOT NULL
-    ) ORDER BY (s.kind='common') DESC,s.created_at,s.id),'[]'::jsonb) AS skills
-    FROM sophia.skills s WHERE s.training_id=t.id AND s.status='active'
-     AND (access.can_review OR ($4::boolean AND s.published_at IS NOT NULL))
-   ) visible
-   WHERE t.id=$1 AND t.status='active' AND (access.can_review OR jsonb_array_length(visible.skills)>0)
-  `,[id,actor.id,trainer(actor),includePublished]);
+   WHERE t.id=$1 AND t.status='active'
+  `,[id]);
   if(!row)throw new ServiceError('training_not_found',404);
   const {revision,...snapshot}=row;
   return includePublished?{...snapshot,revision}:snapshot;

@@ -58,26 +58,6 @@ CREATE TABLE users.roles (
   )
 );
 
-CREATE TABLE users.permissions (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL CHECK (btrim(code) <> ''),
-  resource text NOT NULL CHECK (btrim(resource) <> ''),
-  action text NOT NULL CHECK (btrim(action) <> ''),
-  name text NOT NULL CHECK (btrim(name) <> ''),
-  description text,
-  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  created_by uuid,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by uuid,
-  inactivated_at timestamptz,
-  inactivated_by uuid,
-  CHECK (
-    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
-    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
-  )
-);
-
 CREATE TABLE users.contract_types (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL CHECK (btrim(name) <> ''),
@@ -151,23 +131,6 @@ CREATE TABLE users.users (
   CHECK (NOT is_unit_manager OR unit_id IS NOT NULL),
   CHECK (NOT is_sector_leader OR (unit_id IS NOT NULL AND sector_id IS NOT NULL)),
   CHECK (auth_user_id IS NULL OR (corporate_email IS NOT NULL AND btrim(corporate_email) <> ''))
-);
-
-CREATE TABLE users.role_permissions (
-  role_id uuid NOT NULL REFERENCES users.roles (id) ON DELETE RESTRICT,
-  permission_id uuid NOT NULL REFERENCES users.permissions (id) ON DELETE RESTRICT,
-  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  created_by uuid,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by uuid,
-  inactivated_at timestamptz,
-  inactivated_by uuid,
-  CHECK (
-    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
-    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
-  ),
-  PRIMARY KEY (role_id, permission_id)
 );
 
 CREATE TABLE users.salaries (
@@ -246,11 +209,6 @@ ALTER TABLE users.roles
   ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
 
-ALTER TABLE users.permissions
-  ADD FOREIGN KEY (created_by) REFERENCES users.users (id) ON DELETE SET NULL,
-  ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
-  ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
-
 ALTER TABLE users.contract_types
   ADD FOREIGN KEY (created_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
@@ -262,11 +220,6 @@ ALTER TABLE users.job_positions
   ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
 
 ALTER TABLE users.users
-  ADD FOREIGN KEY (created_by) REFERENCES users.users (id) ON DELETE SET NULL,
-  ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
-  ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
-
-ALTER TABLE users.role_permissions
   ADD FOREIGN KEY (created_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
@@ -287,13 +240,11 @@ ALTER TABLE users.pix
   ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
 
 CREATE UNIQUE INDEX roles_code_uidx ON users.roles (lower(code));
-CREATE UNIQUE INDEX permissions_code_uidx ON users.permissions (lower(code));
 CREATE UNIQUE INDEX users_active_corporate_email_uidx ON users.users (lower(corporate_email)) WHERE status = 'active' AND corporate_email IS NOT NULL;
 CREATE UNIQUE INDEX salaries_active_user_uidx ON users.salaries (user_id) WHERE status = 'active';
 CREATE INDEX users_unit_idx ON users.users (unit_id);
 CREATE INDEX users_sector_idx ON users.users (sector_id);
 CREATE INDEX users_role_idx ON users.users (role_id);
-CREATE INDEX role_permissions_permission_idx ON users.role_permissions (permission_id);
 CREATE INDEX salaries_user_history_idx ON users.salaries (user_id, created_at DESC);
 CREATE INDEX bank_accounts_user_idx ON users.bank_accounts (user_id);
 CREATE INDEX pix_account_user_idx ON users.pix (bank_account_id, user_id);

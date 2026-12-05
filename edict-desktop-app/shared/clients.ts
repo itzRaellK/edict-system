@@ -1,4 +1,4 @@
-import {viewQuery,optionsQuery,where,searchable} from './view-query.js';
+import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 import type {ProfileReference} from './profile.js';
 
@@ -14,10 +14,10 @@ export interface Client {
 }
 export interface ClientLabels {city:string|null;state:string|null;unit:string;origin:string|null}
 export interface ClientDetail {row:Client;fields:ClientFields;labels:ClientLabels}
-export type ClientFilterKey='person'|'neighborhood'|'city'|'origin'|'status';
+export type ClientFilterKey='search'|'neighborhood'|'city'|'origin'|'status';
 export type ClientFilters=Partial<Record<ClientFilterKey,string|null>>;
 export type ClientFormOption='unit'|'origin'|'state'|'city';
-export type ClientFilterOption='person'|'neighborhood'|'city'|'origin';
+export type ClientFilterOption='neighborhood'|'city'|'origin';
 export type ClientOptionsInput={field:ClientFormOption;purpose?:'form';search?:string;offset?:number;parent?:string}|{field:ClientFilterOption;purpose:'filter';search?:string;offset?:number};
 export type ClientOperation='list'|'get'|'options'|'save'|'setStatus'|'remove';
 export type ClientFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'unavailable'|'failed';
@@ -86,6 +86,8 @@ export function clientFields(value:unknown):ClientFields|null {
  if(result.city_id&&(result.city_name||result.state_id)||!result.unit_id)return null;
  return result;
 }
+/** Clients search the name or the CPF/CNPJ (`document`). */
+export const clientSearch=(text:string)=>personSearch(text,'document');
 export function clientRequest(operation:ClientOperation,input:unknown={}) {
  if(!object(input))return null;
  if(operation==='list'){
@@ -94,19 +96,18 @@ export function clientRequest(operation:ClientOperation,input:unknown={}) {
   const query=viewQuery('customers','clients_overview','id,person_type,name,document,neighborhood,city,origin,lead_id,status,updated_at');
   if(input.after)where(query,'id',input.after as string,'gt');
   for(const [key,value] of Object.entries(selected)){
-   if(value===null||key==='status'&&!statuses.includes(value as string)||(key==='person'||key==='origin')&&!uuid(value)||(key==='neighborhood'||key==='city')&&!text(value,200)||!['person','neighborhood','city','origin','status'].includes(key))return null;
-   where(query,key==='person'?'id':key==='origin'?'origin->>id':key,value as string);
+   if(value===null||key==='status'&&!statuses.includes(value as string)||key==='origin'&&!uuid(value)||(key==='neighborhood'||key==='city')&&!text(value,200)||key==='search'&&(!text(value,160)||!value.trim())||!['search','neighborhood','city','origin','status'].includes(key))return null;
+   if(key==='search'){searchable(query,...clientSearch(value as string));continue;}
+   where(query,key==='origin'?'origin->>id':key,value as string);
   }
   return query;
  }
  if(operation==='options'){
   if(input.search!==undefined&&!text(input.search,120)||!offsetValid(input.offset))return null;
   if(input.purpose==='filter'){
-   if(!['person','neighborhood','city','origin'].includes(input.field as string))return null;
+   if(!['neighborhood','city','origin'].includes(input.field as string))return null;
    const query=optionsQuery('customers','client_filter_options',Number(input.offset??0));where(query,'field',input.field as string);
-   // Name and document share one search; document comparison ignores masks.
-   const search=String(input.search??''),digits=search.replace(/\D/g,'');
-   return searchable(query,input.field==='person'&&digits.length>=3&&!/[a-zà-ú]/i.test(search)?digits:search,['search']);
+   return searchable(query,String(input.search??''),['search']);
   }
   if(input.purpose!==undefined&&input.purpose!=='form'||!['unit','origin','state','city'].includes(input.field as string)||input.parent!==undefined&&!uuid(input.parent))return null;
   const query=optionsQuery('customers','client_options',Number(input.offset??0));where(query,'field',input.field as string);
@@ -164,7 +165,10 @@ export function originRequest(operation:OriginOperation,input:unknown={}) {
   const query=viewQuery('customers','origins_overview','id,name,description,user,status,updated_at');
   if(input.after)where(query,'id',input.after as string,'gt');
   for(const [key,value] of Object.entries(selected)){
-   if(key==='origin'&&uuid(value))where(query,'id',value);else if(key==='status'&&statuses.includes(value as string))where(query,'status',value as string);else return null;
+   // Name is a typed search; the linked user is a chosen option (Vazio = no user); Status is a chosen option.
+   if(key==='search'&&text(value,120)&&value.trim())searchable(query,value.trim(),['name']);
+   else if(key==='user'&&(value===null||uuid(value)))where(query,'user->>id',value as string|null);
+   else if(key==='status'&&statuses.includes(value as string))where(query,'status',value as string);else return null;
   }
   return query;
  }

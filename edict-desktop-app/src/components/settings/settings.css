@@ -63,12 +63,6 @@
 @layer components { .settings-section-content { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; min-width:0; padding-top:calc(var(--section-margin-bottom) + var(--component-gap)); } .settings-section-content .data-table { margin-top:0; } }
 
 @layer components {
-.role-permissions { border:0; border-top:1px solid var(--color-border); padding:var(--component-gap) 0 0; margin:0; min-width:0; }
-.role-permissions legend { font-size:var(--font-body); color:var(--color-text-secondary); padding-right:6px; }
-.role-permissions .searchable-select { margin:0; }
-.role-permissions-list { display:flex; flex-wrap:wrap; align-content:flex-start; align-items:flex-start; gap:6px; max-height:calc((var(--action-size-xs) + 10px) * 3 + 12px); overflow:auto; margin-top:var(--component-gap); scrollbar-gutter:stable; }
-.role-permissions-list > .skeleton-options, .role-permissions-list > .permissions-empty { flex-basis:100%; width:100%; }
-.role-permissions-list > .button { min-height:var(--button-small-height); font-size:var(--font-body); }
 }
 
 @layer components { .workspace-page-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; } }

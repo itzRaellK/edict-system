@@ -29,7 +29,7 @@ export const ClientUploadQuery=z.object({
  title:z.string().trim().min(1).max(120),fileName:z.string().min(1).max(255),
 }).strict().refine(value=>(value.category==='process')===(value.caseId!==undefined));
 export type ClientUpload=z.infer<typeof ClientUploadQuery>;
-type Storage=Pick<Backblaze,'putStream'|'stream'|'removeClientObject'|'copyClientObject'>;
+type Storage=Pick<Backblaze,'putStream'|'stream'|'streamById'|'removeClientObject'|'removeClientVersion'|'copyClientObject'>;
 export const ClientChangeBody=z.object({
  category:z.enum(['personal','office','process','financial']),caseId:z.uuid().nullable(),title:z.string().trim().min(1).max(120),
 }).strict().refine(value=>(value.category==='process')===(value.caseId!==null));
@@ -42,6 +42,15 @@ function failure(error:unknown):ServiceError{
  if(driver?.code==='P0001'&&driver.message==='document_conflict')return new ServiceError('document_conflict',409);
  return publicError(error);
 }
+
+/** Folder for a prepared document, from its type: contracts and powers of attorney are office files, payments are financial. */
+export function preparedCategory(title:string):'personal'|'office'|'financial'{
+ const text=title.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'');
+ if(/contrato|procuracao|substabelecimento|declaracao de hipossuficiencia|termo de/.test(text))return 'office';
+ if(/boleto|comprovante de pagamento|comprovante de transferencia|pix|recibo|nota fiscal|fatura|extrato/.test(text))return 'financial';
+ return 'personal';
+}
+export interface DeliveredDocuments {client:{id:string;name:string}|null;saved:{id:string;name:string;category:string}[];failed:string[]}
 
 export class ClientDocuments {
  /** tempDirectory holds a short-lived local copy used only to draw the thumbnail. */
@@ -63,8 +72,9 @@ export class ClientDocuments {
    try{
     row=await this.call('save_client_document',[actor.authId,actor.id,plan.id,clientId,input.category,input.caseId??null,plan.title,plan.name,plan.key,type.mime,stored.bytes,stored.sha256,stored.id]);
    }catch(error){
-    // Without a database record the stored file would be unreachable: remove it before reporting.
-    await this.storage.removeClientObject(plan.key,AbortSignal.timeout(60000)).catch(()=>{});
+    // Without a database record the stored file would be unreachable. Only this upload's version is removed:
+    // a concurrent upload that won the same name keeps its file.
+    await this.storage.removeClientVersion(plan.key,stored.id).catch(()=>{});
     throw error;
    }
    if(local&&kind&&await this.storeThumbnail(actor,clientId,plan.id,local,kind))row={...row,has_thumbnail:true};
@@ -86,9 +96,27 @@ export class ClientDocuments {
   if(!file.thumbnail_key)throw new ServiceError('document_not_found',404);
   return this.storage.stream(file.thumbnail_key);
  }
+ /**
+  * Sends documents prepared by Sophia (named "{CPF} - {type}.pdf") to the client's folder through the same upload
+  * used by the page. Without a client for the CPF nothing is stored and the prepared files stay available to download.
+  */
+ async deliverPrepared(actor:Actor,cpf:string,files:readonly {name:string;bytes:Buffer}[]):Promise<DeliveredDocuments>{
+  const client=await this.call('find_client_by_document',[actor.authId,actor.id,cpf]) as {id:string;name:string}|null;
+  const result:DeliveredDocuments={client,saved:[],failed:[]};
+  if(!client)return result;
+  for(const file of files){
+   const title=file.name.replace(/\.[^.]+$/,'').split(' - ').slice(1).join(' - ').trim()||file.name.replace(/\.[^.]+$/,'');
+   const category=preparedCategory(title);
+   try{
+    const row=await this.upload(actor,client.id,{category,title:title.slice(0,120),fileName:file.name},(async function*(){yield file.bytes;})()) as {id:string;name:string};
+    result.saved.push({id:row.id,name:row.name,category});
+   }catch{result.failed.push(file.name);}
+  }
+  return result;
+ }
  async download(actor:Actor,id:string){
-  const file=await this.call('client_document_file',[actor.authId,actor.id,id]) as {key:string;name:string;mime_type:string;byte_size:number};
-  return {...file,body:await this.storage.stream(file.key)};
+  const file=await this.call('client_document_file',[actor.authId,actor.id,id]) as {key:string;file_id:string|null;name:string;mime_type:string;byte_size:number};
+  return {...file,body:file.file_id?await this.storage.streamById(file.file_id):await this.storage.stream(file.key)};
  }
  /**
   * Rename or move: copy to the new path inside the bucket, update the record, then remove the old file.
@@ -101,13 +129,12 @@ export class ClientDocuments {
   const fileId=moved?await this.storage.copyClientObject(plan.file_id!,plan.key):null;
   let row;
   try{row=await this.call('apply_client_document_change',[actor.authId,actor.id,id,plan.old_key,plan.key,plan.name,input.category,input.caseId,input.title,fileId]);}
-  catch(error){if(moved)await this.storage.removeClientObject(plan.key,AbortSignal.timeout(60000)).catch(()=>{});throw error;}
-  if(moved)await this.storage.removeClientObject(plan.old_key,AbortSignal.timeout(60000)).catch(()=>{});
+  catch(error){if(moved)await this.storage.removeClientVersion(plan.key,fileId!).catch(()=>{});throw error;}
+  if(moved)await this.storage.removeClientVersion(plan.old_key,plan.file_id!).catch(()=>{});
   return row;
  }
- /** Hard delete (admin): the record goes first; the file is removed right after. */
+ /** Hard delete: the record goes first; the file is removed right after. */
  async remove(actor:Actor,id:string){
-  if(!actor.isAdmin)throw new ServiceError('access_denied',403);
   const removed=await this.call('delete_client_document',[actor.authId,actor.id,id]) as {key:string;thumbnail_key:string|null};
   await this.storage.removeClientObject(removed.key,AbortSignal.timeout(60000));
   if(removed.thumbnail_key)await this.storage.removeClientObject(removed.thumbnail_key,AbortSignal.timeout(60000)).catch(()=>{});

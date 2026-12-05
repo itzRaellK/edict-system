@@ -1,5 +1,7 @@
 # Schema `audit` — regras próprias
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Regras confirmadas pelo usuário; base inicial de eventos de secrets aplicada em 01/12/2026 no Supabase PostgreSQL 17.12. A auditoria geral de outros domínios, erros, integrações e gastos ainda será detalhada.
 
 ## Finalidade

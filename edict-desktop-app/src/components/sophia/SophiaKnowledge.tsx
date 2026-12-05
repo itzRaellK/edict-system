@@ -3,6 +3,7 @@ import type {SophiaBridge} from '../../../shared/sophia';
 import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
+import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
 import {TableFilters} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
@@ -116,7 +117,7 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
    <KnowledgeDeletionFeedback state={deletion.states.get(row.id)} retry={()=>remove(row.id)}/>
   </>},
   {key:'state',title:'Situação',render:row=><StatusChip status={row.available?'active':'inactive'} activeLabel="Em uso" inactiveLabel="Fora do catálogo"/>},
-  {key:'updated',title:'Atualizado em',kind:'date',render:row=>new Date(row.updatedAt).toLocaleString('pt-BR')},
+  {...updatedAtColumn,render:row=>formatUpdatedAt(row.updatedAt)},
   {key:'actions',title:'Ações',kind:'actions',render:row=><TableRowActions><IconButton size="xs" variant="blue-hover" icon="edit" label={`Editar ${label.toLocaleLowerCase()}: ${row.name}`} disabled={deletion.states.get(row.id)==='pending'} onClick={()=>void edit(row)}/><IconButton size="xs" variant="danger-hover" icon="trash" label={`Excluir ${label.toLocaleLowerCase()}: ${row.name}`} disabled={deletion.states.get(row.id)==='pending'} onClick={()=>setRemoving(row)}/></TableRowActions>},
  ];
  return <section className="settings-section-content memory-content" aria-label={`Lista de ${plural.toLocaleLowerCase()}`}>

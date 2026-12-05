@@ -43,7 +43,6 @@ export class KnowledgeTurn {
     trainings?:Trainings;teaching:TrainingSnapshot|null;memoriesEnabled:boolean;
   }){}
 
-  private get trainer(){return this.options.actor.isAdmin||this.options.actor.permissions.includes('sophia.train');}
   private get source(){return {id:'knowledge:'+this.options.input.requestId,label:'Proposta de conhecimento'};}
 
   pendingFact():ContextEvidence[] {
@@ -63,14 +62,12 @@ export class KnowledgeTurn {
   private async proposeMemory(request:string){
     const {scope,content}=parse(memoryRequest,request);
     if(scope==='personal')return this.propose({operation:'personal_memory',content},'Memória pessoal\n'+content,'Posso salvar como memória pessoal?');
-    if(this.trainer)return this.propose({operation:'publish_office_memory',content},'Memória do escritório\n'+content,'Posso salvar como memória do escritório?');
-    return {specialistId:'knowledge',text:'Só quem tem a permissão Treinar a Sophia pode salvar memória para o escritório.',sources:[]};
+    return this.propose({operation:'publish_office_memory',content},'Memória do escritório\n'+content,'Posso salvar como memória do escritório?');
   }
 
   async proposeTeaching(request: z.infer<typeof teachingRequest>){
     const {actor,input,trainings,documents,documentFacts,conversations,signal,authorize}=this.options;
     if(!trainings||!documents)throw new ServiceError('training_unavailable');
-    if(!this.trainer)return {specialistId:'knowledge',text:'É preciso ter a permissão Treinar a Sophia para salvar uma habilidade ou um treinamento do escritório.',sources:[]};
     const documentIds=[...new Set(request.documentIds)];
     if(documentIds.some(id=>!documentFacts.some(fact=>fact.sources.some(source=>source.id==='document:'+id))))throw new ServiceError('invalid_model_reference',502);
     const messages=request.messageIds.length?await conversations.sourceMessages(actor,input.conversationId,request.messageIds):[];
@@ -91,7 +88,6 @@ export class KnowledgeTurn {
   private async refineTeaching(proposal:KnowledgeProposal&NewTeaching){
     const {trainings,input,signal,authorize}=this.options;
     if(!trainings||!input.message.trim())throw new ServiceError('invalid_request',400);
-    if(!this.trainer)throw new ServiceError('access_denied',403);
     const {content,usage}=await trainings.reviseContent(proposal.content,input.message,signal,authorize);
     return this.presentTeaching({operation:proposal.operation,name:proposal.name,content,questions:proposal.questions,sources:proposal.sources},usage);
   }
@@ -147,12 +143,12 @@ export class KnowledgeTurn {
       id,kind:'tool',description,requestSchema,run:async request=>({...await run(request),specialistId:id}),
     });
     return [
-      ...(memoriesEnabled?[tool('memory_suggestion','Propor memória pessoal ou do escritório. Escolha scope pelo contexto, sem assumir publicação. O servidor apresenta o conteúdo e pede confirmação.',this.trainer?memoryRequest:memoryRequest.extend({scope:z.literal('personal')}),request=>this.proposeMemory(request))]:[]),
+      ...(memoriesEnabled?[tool('memory_suggestion','Propor memória pessoal ou do escritório. Escolha scope pelo contexto, sem assumir publicação. O servidor apresenta o conteúdo e pede confirmação.',memoryRequest,request=>this.proposeMemory(request))]:[]),
       ...(trainings&&documents?[tool('teaching_create','Propor uma skill de instruções reutilizáveis ou um treinamento de referência. As seções de um treinamento ficam no mesmo registro. Indique type, documentIds, messageIds e useCurrentMessage. As skills e treinamentos preparados por treinadores ficam disponíveis para o escritório após uma confirmação. Para “isso”, referencie as mensagens originais e/ou os anexos apresentados. Se a fonte está em mensagem antiga, use conversation_history. Use a própria mensagem somente quando ela contém o procedimento, e não só o pedido. Analisar um anexo sozinho não cria proposta.',teachingRequest,request=>this.proposeTeaching(parse(teachingRequest,request)))]:[]),
       ...(teaching?[tool('teaching_read','Ler o treinamento salvo a partir desta conversa.',z.literal(teaching.id),()=>({specialistId:'teaching_read',text:JSON.stringify(teaching),sources:[{id:'teaching:'+teaching.id,label:teaching.title}]}))]:[]),
-      ...(teaching&&!teaching.published&&this.trainer?[tool('teaching_publish','Propor disponibilizar um treinamento antigo para o escritório. Um pedido de publicação apresenta proposta e aguarda confirmação em outro turno.',z.literal(teaching.id),()=>this.proposePublication(teaching))]:[]),
-      ...(teaching&&(!teaching.skills.some(skill=>skill.published)||this.trainer)?[tool('teaching_update','Propor uma revisão do treinamento guardado a partir da correção atual. A redação vigente só muda após confirmação em outro turno.',z.literal(teaching.id),()=>this.proposeRevision(teaching))]:[]),
-      ...(this.trainer&&(pending?.operation==='create_training'||pending?.operation==='create_skill')&&input.message.trim()?[tool('teaching_refine','Corrigir o conteúdo da proposta de ensino apresentada de acordo com o pedido atual. Mostre a versão ajustada e peça a confirmação dessa versão.',z.literal(pending.id),()=>this.refineTeaching(pending))]:[]),
+      ...(teaching&&!teaching.published?[tool('teaching_publish','Propor disponibilizar um treinamento antigo para o escritório. Um pedido de publicação apresenta proposta e aguarda confirmação em outro turno.',z.literal(teaching.id),()=>this.proposePublication(teaching))]:[]),
+      ...(teaching?[tool('teaching_update','Propor uma revisão do treinamento guardado a partir da correção atual. A redação vigente só muda após confirmação em outro turno.',z.literal(teaching.id),()=>this.proposeRevision(teaching))]:[]),
+      ...((pending?.operation==='create_training'||pending?.operation==='create_skill')&&input.message.trim()?[tool('teaching_refine','Corrigir o conteúdo da proposta de ensino apresentada de acordo com o pedido atual. Mostre a versão ajustada e peça a confirmação dessa versão.',z.literal(pending.id),()=>this.refineTeaching(pending))]:[]),
       ...(pending&&pending.operation!=='suggest_office_memory'&&input.message.trim()?[tool('knowledge_confirm','Somente se a última mensagem concordar claramente com a proposta apresentada anteriormente, sem alterar conteúdo, tipo ou alcance. Interprete pelo contexto. Use o ID oferecido. Pedidos novos, perguntas e aprovações condicionais não confirmam a proposta.',z.literal(pending.id),id=>this.decide('confirm',id)),
        tool('knowledge_discard','Descartar a proposta anterior quando a mensagem atual recusar ou cancelar claramente aquela proposta.',z.literal(pending.id),id=>this.decide('discard',id))]:[]),
     ];

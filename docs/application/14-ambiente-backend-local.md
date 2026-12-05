@@ -1,5 +1,7 @@
 # Ambiente do backend local em Docker
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Decisão de 04/12/2026: o backend deixou de rodar na VPS. O edict-backend roda no Docker local da estação, com o mesmo Compose (API, worker e Redis). O túnel SSH e o perfil ~/.ssh/edict-backend.conf foram removidos do desktop. As seções datadas a partir do diagnóstico de latência registram releases publicadas na antiga VPS e ficam como histórico.
 
 ## Execução local

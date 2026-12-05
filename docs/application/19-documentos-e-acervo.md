@@ -1,5 +1,7 @@
 # Documentos e consulta da Sophia
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Implementação autorizada e banco conferido em 03/12/2026. A primeira versão foi publicada em `20261203-nav-documents-6ad0938c5a2e`. A revisão posterior distingue anexos transitórios e documentos guardados; publicação atual registrada no documento do ambiente. Documentos e memórias têm persistência e funções distintas: um arquivo não é transformado automaticamente em memória nem em regra do escritório.
 
 ## Organização
@@ -49,15 +51,17 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 **Acesso:**
 - Leitura pelas views `documents.client_documents`, `documents.case_references` e `matters.client_cases`, com as mesmas regras de visibilidade dos clientes.
 - Envio, download e exclusão definitiva passam pelo backend (rotas `/v1/clients/...`), que exige pessoa ativa, mas não a permissão da Sophia.
-- Inativar documentos, criar pastas de processo e referenciar documentos usam RPCs da sessão.
-- A exclusão definitiva é só de admin e remove o arquivo e as referências.
+- Criar pastas de processo e referenciar documentos usam RPCs da sessão.
+- Documentos não são inativados: excluir é sempre exclusão definitiva (hard delete) e remove o arquivo, a miniatura e as referências. Qualquer usuário ativo pode excluir (os clientes são abertos a todos), sem permissão específica: a regra fica só em `delete_client_document`. O evento fica em `audit.events`.
 
 **Tela.**
 - O ícone de pasta na coluna Ações do cliente abre a pasta, com Voltar no topo.
 - Filtros por texto e tipo; miniaturas ou lista.
 - Seções Pessoais, Escritório, Financeiro e Processos.
 - Envio de vários arquivos com título e pasta, pastas de processo e referências.
-- Pré-visualização de PDF, imagem, vídeo e áudio até 50 MB; download de qualquer tamanho direto para o disco.
+- Visualizador universal (`src/components/viewer/FileViewer`), no `Modal` global em tamanho `viewer` (grande e centralizado, limitado à janela), à maneira do Google Drive: setas para o arquivo anterior/próximo, Esc ou o X fecham, zoom em PDF e imagem, PDF em páginas contínuas com contador e player próprio de vídeo e áudio na base (tempo, posição, volume e velocidade). Tipos sem visualização mostram o nome e o convite para baixar.
+- Visualização até 50 MB. Um único botão Baixar (no visualizador e nas ações do item) grava qualquer tamanho direto no disco.
+- O modal Editar reutiliza `Modal`, `FormInput` e `SearchableSelect`, sem select nativo.
 
 **Renomear e trocar de pasta.** A ação Editar do documento muda o título e a pasta. O backend copia o arquivo no próprio Backblaze (`b2_copy_file`, sem download), aplica a mudança no banco conferindo que o caminho não mudou nesse meio-tempo, e só então apaga o arquivo antigo. Em qualquer falha, a cópia é descartada e o original permanece. Ao entrar na pasta de um processo, o documento deixa de ser referência em outros processos.
 
@@ -71,9 +75,28 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 - A tela carrega só a miniatura, nunca o arquivo inteiro.
 - Documentos do Office, áudios e outros tipos mostram o ícone do tipo. Gerar miniatura de documentos do Office exigiria o LibreOffice no container (cerca de 400 MB).
 
+**Envio na tela.**
+- Arrastar arquivos para a página (ou para uma seção específica) inicia o envio na hora para a pasta correspondente: o preload resolve cada arquivo solto com `webUtils.getPathForFile` e o processo principal o converte em token, como na seleção nativa.
+- O painel de envios fica no canto inferior direito, fora da pasta, e continua visível ao navegar:
+  - o cabeçalho fica sempre à vista e a lista pode ser recolhida;
+  - a rolagem é livre e as linhas são renderizadas de 5 em 5;
+  - cada envio tem um anel cinza que fica verde com a porcentagem real dos bytes enviados.
+- No máximo 3 arquivos são enviados em paralelo; os demais aguardam na fila.
+
+**Envios simultâneos.** Duas pessoas podem enviar ao mesmo tempo o mesmo título para o mesmo cliente:
+- O banco garante um único registro por caminho; quem perde remove só a versão que ele mesmo gravou (`b2_delete_file_version` pelo ID).
+- O download usa o ID exato do arquivo registrado (`b2_download_file_by_id`).
+- Renomear e mover seguem a mesma regra, então nenhum envio apaga ou substitui o arquivo de outra pessoa.
+- O limite de envios por minuto da pasta do cliente é 300.
+
+**Documentos fictícios.** Em 05/12/2026, a pedido do usuário, foram enviados 19 documentos fictícios (PDFs, fotos, um vídeo e um áudio) para três clientes fictícios, entre eles Luzia Souza Dias.
+
 **Órfãos.** Os 6 registros do bucket antigo, cujos arquivos não existiam mais, foram excluídos com autorização em 05/12/2026.
 
-**Próxima etapa.** A Sophia deve enviar os documentos de clientes preparados no chat para `clients/`, nunca para `ai/materials/`.
+**Sophia e a pasta do cliente.** A habilidade de preparo existente (girar, separar, nomear "CPF - Tipo.pdf") continua igual. Quando a pessoa pede para tratar e enviar documentos de cliente (`preparedDestination='client_documents'`), os PDFs preparados vão para a pasta do cliente com aquele CPF pelo mesmo envio da tela (`ClientDocuments.upload`), com miniatura e nome padronizado, nunca para `ai/materials/`.
+- A pasta é escolhida pelo tipo: contratos, procurações e declarações vão para `office`; boletos e comprovantes de pagamento para `financial`; o restante para `personal`. Depois do envio, a pasta pode ser corrigida pela ação Editar.
+- Sem cliente cadastrado com o CPF, nada é guardado: os PDFs ficam para download e a Sophia orienta a cadastrar o cliente.
+- O cliente é localizado por `documents.find_client_by_document`, restrita ao backend.
 
 
 ## Qualidade documental

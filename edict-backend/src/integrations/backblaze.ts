@@ -141,6 +141,25 @@ export class Backblaze implements ObjectStore {
   if(!response.ok||!response.body){if(response.status===401)this.authorization=null;throw new ServiceError(response.status===404?'document_not_found':'storage_unavailable',response.status===404?404:503);}
   return response.body;
  }
+ /** Streams one exact stored version by its B2 file id, so a concurrent upload under the same name is never served. */
+ async streamById(fileId:string,signal?:AbortSignal){
+  if(!/^[\w-]{1,300}$/.test(fileId))throw new ServiceError('invalid_request',400);
+  const auth=await this.authorized(signal);
+  const response=await this.request(auth.downloadUrl+'/b2api/v4/b2_download_file_by_id?fileId='+encodeURIComponent(fileId),{headers:{Authorization:auth.token},redirect:'error',signal});
+  if(!response.ok||!response.body){if(response.status===401)this.authorization=null;throw new ServiceError(response.status===404?'document_not_found':'storage_unavailable',response.status===404?404:503);}
+  return response.body;
+ }
+ /** Deletes only the version this operation created; other versions under the same name stay untouched. */
+ async removeClientVersion(key:string,fileId:string,signal?:AbortSignal){
+  this.key(key);if(!clientKey(key)||!/^[\w-]{1,300}$/.test(fileId))throw new ServiceError('invalid_request',400);
+  const auth=await this.authorized(signal);
+  const response=await this.request(auth.apiUrl+'/b2api/v4/b2_delete_file_version',{method:'POST',redirect:'error',
+   headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({fileId,fileName:key}),signal:signal??AbortSignal.timeout(60000)});
+  if(response.ok)return;
+  if(response.status===400&&(await response.json() as {code?:string}).code==='file_not_present')return;
+  if(response.status===401)this.authorization=null;
+  throw new ServiceError('storage_unavailable');
+ }
  /** Server-side copy inside the bucket (no download), used to rename or move a client file. */
  async copyClientObject(sourceFileId:string,key:string,signal?:AbortSignal){
   this.key(key);if(!clientKey(key)||!/^[\w-]{1,300}$/.test(sourceFileId))throw new ServiceError('invalid_request',400);

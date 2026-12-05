@@ -20,7 +20,8 @@
 .filters-popover { z-index: 12; padding: var(--filter-padding); background: var(--color-background-raised); border: 1px solid var(--color-border); border-radius: var(--radius-control); box-shadow: 0 12px 32px var(--color-overlay); }
 .filters-heading { @apply text-surface-title; margin-bottom: var(--table-toolbar-gap); }
 .filters-popover > .button { font-size: var(--font-small); width: auto; min-height: 30px; padding-left: 0; margin-top: 12px; }
-.searchable-select { margin-top: var(--component-gap); }
+.searchable-select, .filters-popover > .filter-text { margin-top: var(--component-gap); }
+.filter-text input { font-size: var(--font-small); }
 .searchable-input input::placeholder { color: var(--color-text-secondary); opacity: .78; }
 .searchable-input { display: flex; align-items: center; background: var(--color-input); border: 1px solid var(--color-border); border-radius: var(--radius-action); padding-right: 5px; }
 .searchable-input:focus-within { outline: 2px solid var(--color-focus); outline-offset: 2px; }

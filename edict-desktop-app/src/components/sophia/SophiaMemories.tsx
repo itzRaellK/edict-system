@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useId,useMemo,useRef,useState} from 'react';
 import type {MemoryRecord,MemoryScope,SophiaBridge} from '../../../shared/sophia';
-import {canTrainSophia,type UserProfile} from '../../../shared/profile';
+import {type UserProfile} from '../../../shared/profile';
 import {WorkspacePage} from '../WorkspacePage';
 import {Modal} from '../Modal';
 import {KnowledgeDeletionFeedback,useKnowledgeDeletion} from './useKnowledgeDeletion';
@@ -9,6 +9,7 @@ import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/prim
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
+import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {TableFilters} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
@@ -21,16 +22,15 @@ const tabs=[
  {id:'trainings',slug:'treinamentos',label:'Treinamentos'},
  {id:'skills',slug:'skills',label:'Skills'},
 ] as const;
-const tabFromLocation=(trainer:boolean)=>{
- if(!trainer)return 'personal';
+const tabFromLocation=()=>{
  if(location.hash==='#/inicio/memorias/conhecimento')return 'trainings';
  return tabs.find(tab=>location.hash===`#/inicio/memorias/${tab.slug}`)?.id??'personal';
 };
 
 export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:boolean;onClose():void;sophia:SophiaBridge;onChange(record:MemoryRecord):void;profile:UserProfile}){
- const trainer=canTrainSophia(profile),{play}=useExperience();
- const [requestedTab,setTab]=useState(()=>tabFromLocation(trainer)),[search,setSearch]=useState(''),[query,setQuery]=useState('');
- const tab=trainer?requestedTab:'personal';
+ const {play}=useExperience();
+ const [requestedTab,setTab]=useState(()=>tabFromLocation()),[search,setSearch]=useState(''),[query,setQuery]=useState('');
+ const tab=requestedTab;
  const scope:MemoryScope=tab==='organization'?'organization':'personal';
  const catalog=tab==='trainings'||tab==='skills';
  const [selected,setSelected]=useState<SelectedOption|undefined>();
@@ -41,13 +41,13 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  const generation=useRef(0),formId=useId();
  useEffect(()=>{
   const change=()=>{
-   const next=tabFromLocation(trainer);
+   const next=tabFromLocation();
    if(next!==tab)setSelected(undefined);
    setTab(next);
   };
   window.addEventListener('hashchange',change);
   return()=>window.removeEventListener('hashchange',change);
- },[tab,trainer]);
+ },[tab]);
  useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
  useEffect(()=>{generation.current++;setEditor(null);setRemoving(null);setDetailLoading(false);setError('');return()=>{generation.current++;};},[open,tab]);
  const loader=useCallback(async(after:string|null)=>{
@@ -57,7 +57,6 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  },[sophia,scope,query,state]);
  const matches=(item:MemoryRecord)=>(item.scope??'personal')===scope&&(!state||(state==='confirmed')===item.confirmed)&&(!query||item.truncated||item.content.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
  const data=useInfiniteData(loader,open&&!catalog,matches);
- const canEdit=(item:MemoryRecord)=>(item.scope??'personal')==='personal'||trainer;
  const reconcile=(record:MemoryRecord)=>{if(record.status==='inactive')data.remove(record.id);else data.upsert([{...record,content:record.content.slice(0,240),truncated:record.content.length>240}]);onChange(record);};
  async function read(item:MemoryRecord){
   const current=++generation.current;setEditor({record:item,fresh:false});setContent('');setDetailLoading(true);setError('');
@@ -65,9 +64,9 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
    if(response.ok){setEditor({record:response.data,fresh:false});setContent(response.data.content);}else setError(response.code==='update_required'?'Reabra o Edict para carregar a atualização.':'Não foi possível abrir a memória.');
   }finally{if(current===generation.current)setDetailLoading(false);}
  }
- function create(){if(scope==='organization'&&!trainer)return;generation.current++;setDetailLoading(false);setEditor({fresh:true,record:{id:crypto.randomUUID(),ownerId:profile.id,scope,content:'',confirmed:scope==='personal'||trainer,status:'active',updatedAt:new Date().toISOString(),sourceConversationId:null}});setContent('');setError('');}
+ function create(){generation.current++;setDetailLoading(false);setEditor({fresh:true,record:{id:crypto.randomUUID(),ownerId:profile.id,scope,content:'',confirmed:true,status:'active',updatedAt:new Date().toISOString(),sourceConversationId:null}});setContent('');setError('');}
  function back(){generation.current++;setEditor(null);setDetailLoading(false);setError('');}
- async function save(){if(!editor||!canEdit(editor.record)||busy||detailLoading||!content.trim())return;const current=generation.current;setBusy(true);try{
+ async function save(){if(!editor||busy||detailLoading||!content.trim())return;const current=generation.current;setBusy(true);try{
   const result=await sophia.saveMemory({id:editor.record.id,scope:editor.record.scope??scope,content:content.trim(),...(!editor.fresh?{previousContent:editor.record.content}:{})});
   if(current!==generation.current)return;
   if(result.ok){reconcile(result.data);back();play('success');}else{setError(result.code==='memory_conflict'?'Esta memória mudou em outra sessão. Seu texto foi preservado.':result.code==='access_denied'?'Você precisa da permissão Treinar a Sophia para salvar uma memória do escritório.':'Não foi possível salvar a memória.');play('error');}
@@ -100,21 +99,21 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
    <KnowledgeDeletionFeedback state={deletion.states.get(item.id)} retry={()=>remove(item.id)}/>
   </>},
   {key:'state',title:'Situação',render:item=><StatusChip status={item.confirmed?'active':'inactive'} activeLabel={scope==='organization'?'Publicada':'Confirmada'} inactiveLabel="Sugestão"/>},
-  {key:'updated',title:'Atualizada em',kind:'date',render:item=>new Date(item.updatedAt).toLocaleString('pt-BR')},
+  {...updatedAtColumn,render:item=>formatUpdatedAt(item.updatedAt)},
   {key:'actions',title:'Ações',kind:'actions',render:item=><TableRowActions>
-   {canEdit(item)&&<IconButton size="xs" variant="blue-hover" label={`Editar memória: ${item.content}`} icon="edit" disabled={deletion.states.get(item.id)==='pending'} onClick={()=>void read(item)}/>}
-   {!item.confirmed&&(scope==='personal'||trainer)&&<IconButton size="xs" variant="blue-hover" label={scope==='organization'?'Publicar memória':'Confirmar memória'} icon="check" disabled={busy||deletion.states.get(item.id)==='pending'} onClick={()=>void confirm(item)}/>}
-   {canEdit(item)&&<IconButton size="xs" variant="danger-hover" label={`Esquecer memória: ${item.content}`} icon="trash" disabled={busy||deletion.states.get(item.id)==='pending'} onClick={()=>setRemoving(item)}/>}
+   {<IconButton size="xs" variant="blue-hover" label={`Editar memória: ${item.content}`} icon="edit" disabled={deletion.states.get(item.id)==='pending'} onClick={()=>void read(item)}/>}
+   {!item.confirmed&&<IconButton size="xs" variant="blue-hover" label={scope==='organization'?'Publicar memória':'Confirmar memória'} icon="check" disabled={busy||deletion.states.get(item.id)==='pending'} onClick={()=>void confirm(item)}/>}
+   {<IconButton size="xs" variant="danger-hover" label={`Esquecer memória: ${item.content}`} icon="trash" disabled={busy||deletion.states.get(item.id)==='pending'} onClick={()=>setRemoving(item)}/>}
   </TableRowActions>},
- ],[scope,trainer,profile.id,busy,deletion.states]);
+ ],[scope,profile.id,busy,deletion.states]);
  if(!open)return null;
- const editable=!!editor&&canEdit(editor.record);
+ const editable=!!editor;
  return <><WorkspacePage title="Memórias" as="section" className="memory-page" actions={<IconButton label="Voltar para a conversa" icon="close" onClick={onClose}/>}
-  navigation={<nav className="settings-sections" aria-label="Abas de memórias">{(trainer?tabs:tabs.slice(0,1)).map(item=><a key={item.id} href={`#/inicio/memorias/${item.slug}`} aria-current={tab===item.id?'page':undefined} onClick={event=>{if(busy){event.preventDefault();return;}setTab(item.id);setSelected(undefined);}}>{item.label}</a>)}</nav>}>
+  navigation={<nav className="settings-sections" aria-label="Abas de memórias">{tabs.map(item=><a key={item.id} href={`#/inicio/memorias/${item.slug}`} aria-current={tab===item.id?'page':undefined} onClick={event=>{if(busy){event.preventDefault();return;}setTab(item.id);setSelected(undefined);}}>{item.label}</a>)}</nav>}>
   {catalog?<SophiaKnowledge key={tab} kind={tab==='trainings'?'training':'skill'} sophia={sophia} deletion={deletion}/>:<section className="settings-section-content memory-content" aria-label="Lista de memórias">
    {error&&!editor&&<p role="alert" className="sophia-inline-error">{error}</p>}
    <DataTable label="Memórias cadastradas" columns={columns} rows={data.rows.filter(item=>deletion.states.get(item.id)!=='complete')} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
-    actions={<><FormInput type="search" label="Pesquisar memórias" containerClassName="memory-search" value={search} onChange={event=>setSearch(event.target.value)}/><TableFilters filters={[{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>setSelected(values.state)} onClear={()=>setSelected(undefined)}/>{(scope==='personal'||trainer)&&<IconButton className="settings-add" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
+    actions={<><FormInput type="search" label="Pesquisar memórias" containerClassName="memory-search" value={search} onChange={event=>setSearch(event.target.value)}/><TableFilters filters={[{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>setSelected(values.state)} onClear={()=>setSelected(undefined)}/>{<IconButton className="settings-add" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
   </section>}
  </WorkspacePage>
  <Modal open={!!editor} title="Memória" size="text" busy={busy} loading={detailLoading} onClose={back}

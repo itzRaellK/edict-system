@@ -5,7 +5,7 @@ import {Worker,Queue} from 'bullmq';
 import {RunQueue,queueNames,redisConnection} from '../dist/jobs.js';
 
 const url=process.env.TEST_REDIS_URL;
-const actor=()=>({id:randomUUID(),authId:randomUUID(),name:'Fixture',isAdmin:true,role:'admin',permissions:[]});
+const actor=()=>({id:randomUUID(),authId:randomUUID(),name:'Fixture',role:'admin'});
 const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),message:'Queue fixture'});
 test('Redis: isolated ownership, duplicate IDs, capacity, worker concurrency and schedules',{skip:!url},async()=>{
  const name='edict-test-'+randomUUID();

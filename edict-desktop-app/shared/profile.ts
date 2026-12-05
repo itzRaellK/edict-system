@@ -5,8 +5,6 @@ export interface UserProfile {
   unit: ProfileReference;
   sector: ProfileReference;
   role: ProfileReference & { code: string };
-  isAdmin: boolean;
-  permissions: string[];
 }
 
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -15,20 +13,9 @@ const reference = (value: unknown): value is ProfileReference => record(value) &
 
 export function isUserProfile(value: unknown): value is UserProfile {
   return record(value) && text(value.id) && text(value.name) && reference(value.unit) && reference(value.sector)
-    && reference(value.role) && 'code' in value.role && text(value.role.code)
-    && typeof value.isAdmin === 'boolean' && value.isAdmin === (value.role.code === 'admin')
-    && Array.isArray(value.permissions) && value.permissions.every(text);
+    && reference(value.role) && 'code' in value.role && text(value.role.code);
 }
-
-export function canManageSettings(profile:UserProfile):boolean { return profile.isAdmin||profile.permissions?.includes('settings.manage')===true; }
 
 export function firstName(name:string):string { return name.trim().split(/\s+/)[0]??''; }
 
-export function canTrainSophia(profile:UserProfile):boolean { return profile.isAdmin||profile.permissions.includes('sophia.train'); }
-
 export type CommercialChannel='external'|'online';
-/** Commercial pages the profile may open; admin receives every active permission. */
-export function commercialChannels(profile:UserProfile):CommercialChannel[] {
-  return (['external','online'] as const).filter(channel=>profile.isAdmin||profile.permissions.includes(`commercial_${channel}.access`));
-}
-export function canManageLeads(profile:UserProfile):boolean { return profile.isAdmin||profile.permissions.includes('leads.manage'); }

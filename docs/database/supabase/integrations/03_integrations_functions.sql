@@ -6,23 +6,6 @@
 -- Criacao para schema novo. Dependencias: users, Vault e audit.events.
 -- Sem funcao de leitura dos valores salvos.
 
-CREATE FUNCTION integrations.require_secret_admin()
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
-BEGIN
-  IF NOT users.can_manage_settings() THEN
-    RAISE EXCEPTION 'Acesso administrativo necessario.' USING ERRCODE = '42501';
-  END IF;
-END;
-$$;
-
-CREATE FUNCTION integrations.guard_secret_delete()
-RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
-BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
-  RETURN OLD;
-END;
-$$;
-
 CREATE FUNCTION integrations.log_secret_change()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE
@@ -43,17 +26,13 @@ BEGIN
 END;
 $$;
 
-
-
-
-
 CREATE FUNCTION integrations.create_secret(p_name text,p_value text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE result integrations.secrets%ROWTYPE; secret_id uuid;
 BEGIN
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   IF p_name IS NULL OR char_length(btrim(p_name)) NOT BETWEEN 1 AND 120 OR p_value IS NULL OR char_length(p_value) NOT BETWEEN 1 AND 65536 THEN
     RAISE EXCEPTION 'Nome ou valor invalido.' USING ERRCODE = '22023';
   END IF;
@@ -67,9 +46,9 @@ CREATE FUNCTION integrations.update_secret(p_id uuid,p_name text,p_value text DE
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE result integrations.secrets%ROWTYPE;
 BEGIN
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   IF p_name IS NULL OR char_length(btrim(p_name)) NOT BETWEEN 1 AND 120 OR (p_value IS NOT NULL AND char_length(p_value) NOT BETWEEN 1 AND 65536) THEN
     RAISE EXCEPTION 'Nome ou valor invalido.' USING ERRCODE = '22023';
   END IF;
@@ -85,9 +64,9 @@ CREATE FUNCTION integrations.set_secret_status(p_id uuid,p_status text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE result integrations.secrets%ROWTYPE;
 BEGIN
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'Estado invalido.' USING ERRCODE = '22023'; END IF;
   SELECT * INTO result FROM integrations.secrets s WHERE s.id=p_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Secret nao encontrada.' USING ERRCODE = 'P0002'; END IF;
@@ -100,10 +79,9 @@ CREATE FUNCTION integrations.delete_secret(p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE group_id uuid;
 BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   SELECT s.integration_id INTO group_id FROM integrations.secrets s WHERE s.id=p_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Secret nao encontrada.' USING ERRCODE = 'P0002'; END IF;
   IF group_id IS NOT NULL THEN PERFORM 1 FROM integrations.integrations WHERE id=group_id FOR UPDATE; END IF;
@@ -117,9 +95,9 @@ CREATE FUNCTION integrations.create_secret_batch(p_name text,p_secrets jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 DECLARE group_id uuid; item jsonb; secret_id uuid; secret_record integrations.secrets%ROWTYPE; result jsonb := '[]'::jsonb;
 BEGIN
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM integrations.require_secret_admin();
+  PERFORM users.require_session();
   IF p_name IS NULL OR char_length(btrim(p_name)) NOT BETWEEN 1 AND 120 OR p_secrets IS NULL OR jsonb_typeof(p_secrets)<>'array' THEN
     RAISE EXCEPTION 'Integracao ou secrets invalidas.' USING ERRCODE='22023';
   END IF;

@@ -66,14 +66,6 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION workflows.guard_hard_delete()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN
-  IF NOT coalesce(users.is_admin(),false) THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
-  RETURN OLD;
-END;
-$$;
-
 CREATE FUNCTION workflows.log_movement()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE context_id uuid;

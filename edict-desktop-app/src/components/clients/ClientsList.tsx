@@ -1,12 +1,12 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {clientsTableColumns} from './table-layouts';
 import type {UserProfile} from '../../../shared/profile';
-import {emptyClientFields,formatDocument,type Client,type ClientFailure,type ClientFilterOption,type ClientFilters} from '../../../shared/clients';
+import {clientSearch,emptyClientFields,formatDocument,type Client,type ClientFailure,type ClientFilterOption,type ClientFilters} from '../../../shared/clients';
 import {Button,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
-import {TableFilters,type FilterDefinition} from '../data/TableFilters';
+import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {useTimedNotice} from '../useTimedNotice';
@@ -16,10 +16,12 @@ const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Ina
 function readFilters(selected:Record<string,SelectedOption|undefined>):ClientFilters {
  return Object.fromEntries(Object.entries(selected).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value]));
 }
-function matches(row:Client,selected:Record<string,SelectedOption|undefined>,admin:boolean){
- // Inactive clients are visible only to admin.
- if(!admin&&row.status!=='active')return false;
- return Object.entries(selected).every(([key,option])=>option===undefined||(key==='person'?row.id:key==='origin'?row.origin?.id??null:key==='status'?row.status:row[key as 'neighborhood'|'city'])===option.value);
+function searchMatches(row:Client,text:string){
+ const [term,[column]]=clientSearch(text);
+ return column==='document'?row.document.includes(term):includesText(row.name,term);
+}
+function matches(row:Client,selected:Record<string,SelectedOption|undefined>){
+ return Object.entries(selected).every(([key,option])=>option===undefined||(key==='search'?searchMatches(row,option.value??''):(key==='origin'?row.origin?.id??null:key==='status'?row.status:row[key as 'neighborhood'|'city'])===option.value));
 }
 
 export default function ClientsList({profile,onOpenFolder}:{profile:UserProfile;onOpenFolder(client:Client):void}){
@@ -34,21 +36,21 @@ export default function ClientsList({profile,onOpenFolder}:{profile:UserProfile;
   if(!result?.ok)throw new Error(clientMessages[result?.code??'unavailable']);
   return result.data;
  },[filters]);
- const data=useInfiniteData(loader,true,row=>matches(row,filters,profile.isAdmin));
+ const data=useInfiniteData(loader,true,row=>matches(row,filters));
  const filterOptions=(field:ClientFilterOption)=>async(search:string,offset:number)=>{
   const result=await window.edict?.clients.options({field,purpose:'filter',search,offset});
   if(!result?.ok)throw new Error(clientMessages[result?.code??'unavailable']);
   return result.data;
  };
- const loadPeople=useCallback(filterOptions('person'),[]),loadNeighborhoods=useCallback(filterOptions('neighborhood'),[]);
+ const loadNeighborhoods=useCallback(filterOptions('neighborhood'),[]);
  const loadCities=useCallback(filterOptions('city'),[]),loadOrigins=useCallback(filterOptions('origin'),[]);
  const loadStatus=useCallback(async()=>({options:statusOptions,nextOffset:null}),[]);
  const definitions:FilterDefinition[]=[
-  {key:'person',label:'Nome ou CPF/CNPJ',selected:filters.person,loadOptions:loadPeople},
+  {key:'search',kind:'text',label:'Nome ou CPF/CNPJ',selected:filters.search},
   {key:'neighborhood',label:'Bairro',selected:filters.neighborhood,loadOptions:loadNeighborhoods},
   {key:'city',label:'Cidade',selected:filters.city,loadOptions:loadCities},
   {key:'origin',label:'Origem',selected:filters.origin,loadOptions:loadOrigins},
-  ...(profile.isAdmin?[{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]:[]),
+  {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus},
  ];
  function fail(code:ClientFailure){setError(clientMessages[code]);play('error');}
  async function create(){
@@ -96,7 +98,7 @@ export default function ClientsList({profile,onOpenFolder}:{profile:UserProfile;
    <IconButton size="sm" label={`Documentos de ${row.name}`} icon="folder" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenFolder(row)}/>
    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
    <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
-   {profile.isAdmin&&<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
+   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
   </TableRowActions>,
  };
  const columns=clientsTableColumns.map(column=>({...column,render:renderers[column.key]}));

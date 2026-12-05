@@ -5,5 +5,5 @@
 -- Dependencias: users e seus triggers reutilizaveis. Ordem: readme.md.
 
 -- Nenhuma funcao adicional necessaria nesta etapa.
--- Os triggers reutilizam users.set_record_metadata() e users.guard_hard_delete().
+-- Os triggers reutilizam users.set_record_metadata(). Nao ha exclusao fisica: nenhuma funcao de exclusao nem DELETE direto.
 -- A consulta de CEP e a sincronizacao periodica nao estao implementadas por estes SQLs.

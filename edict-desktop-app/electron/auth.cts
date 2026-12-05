@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Account, SignInResult } from '../shared/auth.js';
 import { LoginMemory } from './login-memory.cjs';
-import { isUserProfile,canManageSettings,commercialChannels,canManageLeads } from '../shared/profile.js';
+import { isUserProfile } from '../shared/profile.js';
 import { integrationRequest, integrationPage, secretSummary, secretBatchSummary, type IntegrationAction, type IntegrationResult, type SecretSummary, type SecretPage, type FilterOptionsPage, type SecretBatchSummary } from '../shared/integrations.js';
 
 interface PublicConfiguration { supabaseUrl: string; supabasePublishableKey: string }
@@ -128,8 +128,7 @@ export class DesktopAuth {
     const version = this.sessionVersion, client = this.client;
     try {
       const account = this.account;
-      if ((!account||!canManageSettings(account.profile)) || !client || client !== this.client || version !== this.sessionVersion) return { ok: false, code: 'denied' };
-      if(action==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
+      if (!account || !client || client !== this.client || version !== this.sessionVersion) return { ok: false, code: 'denied' };
       const { data, error } = 'view' in request?await readView(client,request):await client.schema('integrations').rpc(request.rpc, request.args);
       if (version !== this.sessionVersion || client !== this.client || this.account?.id !== account.id) return { ok: false, code: 'denied' };
       if (error) return { ok: false, code: error.code === '42501' ? 'denied' : ['22023','23505'].includes(error.code) ? 'validation' : error.code === 'P0002' ? 'not_found' : 'unavailable' };
@@ -151,9 +150,7 @@ export class DesktopAuth {
     try {
       // Profile is reused locally; view authorization and write functions enforce access in PostgreSQL.
       const account=this.account;
-      if((!account||!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
-      if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
-      if('view' in request&&request.view==='roles_overview'&&operation==='options'&&!account.profile.isAdmin)request.filters.push({column:'code',operator:'neq',value:'admin'});
+      if(!account||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
       const {data,error}='view' in request?await readView(client,request):await client.schema('users').rpc(request.rpc,request.args);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error) {
@@ -183,13 +180,7 @@ export class DesktopAuth {
     const request=leadRequest(operation,input);
     if(!request)return {ok:false,code:'validation'};
     const version=this.sessionVersion,client=this.client,account=this.account;
-    // The cached profile only hides pages; views and write functions enforce access in PostgreSQL.
-    const channels=account?commercialChannels(account.profile):[];
-    if(!account||!client||!channels.length)return {ok:false,code:'denied'};
-    // The views hide inactive rows from non-admin sessions; this only checks the page being requested.
-    const channel=(input as {channel?:string}).channel,purpose=(input as {purpose?:string}).purpose;
-    if((operation==='list'||operation==='save'||purpose==='filter')&&!channels.includes(channel as never))return {ok:false,code:'denied'};
-    if(operation==='remove'&&!account.profile.isAdmin||operation==='setStatus'&&!canManageLeads(account.profile))return {ok:false,code:'denied'};
+    if(!account||!client)return {ok:false,code:'denied'};
     try {
       const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
@@ -215,13 +206,12 @@ export class DesktopAuth {
       ['22023','22P02','22001','23514','23502'].includes(error.code??'')?'validation':'unavailable';
   }
 
-  /** Clients: any active profile; the views hide inactive rows from non-admin sessions. */
+  /** Clients: any active profile. */
   async manageClients(operation:ClientOperation,input?:unknown):Promise<ClientResult<unknown>> {
     const request=clientRequest(operation,input);
     if(!request)return {ok:false,code:'validation'};
     const version=this.sessionVersion,client=this.client,account=this.account;
     if(!account||!client)return {ok:false,code:'denied'};
-    if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
     try {
       const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
@@ -234,13 +224,12 @@ export class DesktopAuth {
     } catch {return {ok:false,code:'unavailable'};}
   }
 
-  /** Origins are managed in Clientes by settings managers. */
+  /** Origins are managed in Configurações. */
   async manageOrigins(operation:OriginOperation,input?:unknown):Promise<ClientResult<unknown>> {
     const request=originRequest(operation,input);
     if(!request)return {ok:false,code:'validation'};
     const version=this.sessionVersion,client=this.client,account=this.account;
-    if(!account||!client||!canManageSettings(account.profile))return {ok:false,code:'denied'};
-    if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
+    if(!account||!client)return {ok:false,code:'denied'};
     try {
       const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
@@ -263,7 +252,7 @@ export class DesktopAuth {
   }
 
   /** Client folder reads (views) and writes (RPCs); files themselves go through the backend. */
-  async manageClientDocuments(operation:'list'|'references'|'cases'|'saveCase'|'setCaseStatus'|'setReference'|'setStatus',input:unknown):Promise<DocumentResult<unknown>> {
+  async manageClientDocuments(operation:'list'|'references'|'cases'|'saveCase'|'setCaseStatus'|'setReference',input:unknown):Promise<DocumentResult<unknown>> {
     const value=(input&&typeof input==='object'&&!Array.isArray(input)?input:{}) as Record<string,unknown>;
     let request:ReturnType<typeof documentListRequest>|{schema:'documents'|'matters';rpc:string;args:Record<string,unknown>}|null=null;
     if(operation==='list')request=documentListRequest(input);
@@ -273,7 +262,6 @@ export class DesktopAuth {
       request={schema:'matters',rpc:'save_case',args:{p_id:value.id,p_data:{client_id:value.clientId,name:value.name.trim(),matter_type_id:value.matterTypeId}}};
     else if(operation==='setCaseStatus'&&isUuid(value.id)&&['active','inactive'].includes(value.status as string))request={schema:'matters',rpc:'set_case_status',args:{p_id:value.id,p_status:value.status}};
     else if(operation==='setReference'&&isUuid(value.caseId)&&isUuid(value.documentId)&&typeof value.active==='boolean')request={schema:'documents',rpc:'set_case_reference',args:{p_case:value.caseId,p_document:value.documentId,p_active:value.active}};
-    else if(operation==='setStatus'&&isUuid(value.id)&&['active','inactive'].includes(value.status as string))request={schema:'documents',rpc:'set_client_document_status',args:{p_id:value.id,p_status:value.status}};
     if(!request)return {ok:false,code:'validation'};
     const version=this.sessionVersion,client=this.client,account=this.account;
     if(!account||!client)return {ok:false,code:'denied'};
@@ -285,7 +273,7 @@ export class DesktopAuth {
       if(operation==='cases'){if(!Array.isArray(data))return {ok:false,code:'failed'};const rows=data.map(clientCase);return rows.every(Boolean)?{ok:true,data:rows}:{ok:false,code:'failed'};}
       if(operation==='setReference')return {ok:true,data:null};
       if(data===null)return {ok:true,data:null};
-      const row=operation==='setStatus'?clientDocument(data):clientCase(data);
+      const row=clientCase(data);
       return row?{ok:true,data:row}:{ok:false,code:'failed'};
     } catch {return {ok:false,code:'unavailable'};}
   }
@@ -293,18 +281,17 @@ export class DesktopAuth {
   async manageCatalogs(operation:CatalogOperation,input:unknown):Promise<CatalogResult<CatalogRow|CatalogPage|CatalogOptions|null>> {
     const request=catalogRequest(operation,input);if(!request)return {ok:false,code:'validation'};
     const client=this.client,account=this.account,version=this.sessionVersion;
-    if(!client||(!account||!canManageSettings(account.profile)))return {ok:false,code:'denied'};
+    if(!client||!account)return {ok:false,code:'denied'};
     try {
-      if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
       const {data,error}='view' in request?await readView(client,request):await client.schema('users').rpc(request.rpc,request.args);
       if(client!==this.client||version!==this.sessionVersion||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}
-        const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':error.message==='protected_admin_role'?'protected_admin_role':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
+        const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
         return {ok:false,code};
       }
       if(operation==='setStatus'&&data===null)return {ok:true,data:null};
-      const result=operation==='remove'?null:operation==='list'||operation==='options'||operation==='permissions'?catalogPage(operation,data,input):catalogRow(data);
+      const result=operation==='remove'?null:operation==='list'||operation==='options'?catalogPage(operation,data,input):catalogRow(data);
       if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
       const mutation=input as {catalog?:string;id?:string};
       const ownId=mutation.catalog==='roles'?account.profile.role.id:mutation.catalog==='units'?account.profile.unit.id:mutation.catalog==='sectors'?account.profile.sector.id:null;
@@ -318,7 +305,7 @@ export class DesktopAuth {
     const client=this.client,version=this.sessionVersion;
     try {
       const account=await this.refreshAccount();
-      if((!account||scope==='users'&&!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      if(!account||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
       const result=await lookupPostalAddress(client,(input as {postalCode:string}).postalCode,fetch,scope);
       if(client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
       return result;

@@ -61,7 +61,7 @@ test('preparation rejects an inconsistent split and withholds uncertain or expir
 
 test('document quality in the chat uses only the selected authorized source and returns page findings',async()=>{
   const source=await pdfInput(),input={requestId:randomUUID(),conversationId:randomUUID(),message:'Confira a qualidade do PDF.'};
-  const actor={id:randomUUID(),authId:randomUUID(),name:'Exemplo',isAdmin:false,permissions:['sophia.run']};
+  const actor={id:randomUUID(),authId:randomUUID(),name:'Exemplo'};
   const execution={...scope(),actor,requestId:input.requestId,conversationId:input.conversationId};
   const foreign=randomUUID();
   const archive=new DocumentArchive({query:async()=>({rows:[{id:foreign,name:'privado.pdf',mime_type:source.mimeType,
@@ -100,7 +100,7 @@ test('document quality in the chat uses only the selected authorized source and 
 
 test('Sophia prepares imperfect readable PDFs, withholds review pages and returns files outside model context', async()=>{
   const source=await pdfInput();
-  const actor={id:randomUUID(),authId:randomUUID(),name:'Exemplo',isAdmin:false,permissions:['sophia.run']};
+  const actor={id:randomUUID(),authId:randomUUID(),name:'Exemplo'};
   const input={requestId:randomUUID(),conversationId:randomUUID(),message:'Prepare para envio. CPF 000.000.000-00.'};
   const execution={...scope(),actor,requestId:input.requestId,conversationId:input.conversationId};
   const ref={id:'document:'+source.id,label:source.name};
@@ -176,4 +176,33 @@ test('an OCR failure leaves the PDF available to prepare after asking for the CP
   assert.equal(documents.length,2);
   assert.deepEqual(prepared,[source.id]);
   await assert.rejects(archive.qualityInput(actor,randomUUID(),source.id,execution.signal),/document_not_found/);
+});
+
+test('documents prepared for a client go to the client folder through the regular upload, never to AI materials',async()=>{
+  const source=await pdfInput();
+  const actor={id:randomUUID(),authId:randomUUID(),name:'Exemplo'};
+  const input={requestId:randomUUID(),conversationId:randomUUID(),message:'Trate e envie para os documentos do cliente. CPF 000.000.000-00.'};
+  const execution={...scope(),actor,requestId:input.requestId,conversationId:input.conversationId};
+  const ref={id:'document:'+source.id,label:source.name};
+  const provider={respond:async call=>output(call.schemaName==='document_quality_grouping'?grouping:reviewed)};
+  const stage=async(_who,files)=>files.map(file=>({id:randomUUID(),name:file.name,bytes:file.bytes.length,sourcePages:file.sourcePages,sha256:'a'.repeat(64)}));
+  const delivered=[];
+  const deliver=async(who,cpf,files)=>{delivered.push({who:who.id,cpf,names:files.map(file=>file.name),sizes:files.map(file=>file.bytes.length)});
+    return {client:{id:randomUUID(),name:'Maria Souza'},saved:files.map(file=>({id:randomUUID(),name:file.name,category:'personal'})),failed:[]};};
+  const agent=documentPreparationAgent(provider,execution,[ref],async()=>source,stage,[input.message],undefined,undefined,deliver);
+  const result=await agent.run(JSON.stringify({documentId:source.id,cpf:fakeCpf,destination:'client_documents'}));
+  assert.equal(result.status,'completed');
+  assert.deepEqual(delivered.map(item=>[item.who,item.cpf,item.names]),[[actor.id,fakeCpf,['000.000.000-00 - CNH.pdf',result.preparedDocuments[1].name]]]);
+  assert.ok(delivered[0].sizes.every(size=>size>0));
+  assert.equal(JSON.parse(result.text).clientFolder.client,'Maria Souza');
+  // Without a destination for client documents nothing is delivered.
+  delivered.length=0;
+  const other=documentPreparationAgent(provider,execution,[ref],async()=>source,stage,[input.message],undefined,undefined,deliver);
+  await other.run(JSON.stringify({documentId:source.id,cpf:fakeCpf,destination:'unspecified'}));
+  assert.equal(delivered.length,0);
+  // No client with this CPF: the files stay prepared for download and Sophia is told to register the client.
+  const missing=documentPreparationAgent(provider,execution,[ref],async()=>source,stage,[input.message],undefined,undefined,async()=>({client:null,saved:[],failed:[]}));
+  const unsaved=await missing.run(JSON.stringify({documentId:source.id,cpf:fakeCpf,destination:'client_documents'}));
+  assert.equal(JSON.parse(unsaved.text).clientFolder.client,null);
+  assert.equal(unsaved.preparedDocuments.length,2);
 });

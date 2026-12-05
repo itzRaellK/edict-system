@@ -15,7 +15,6 @@ export function viewRead(request:IncomingMessage){
  else if(view==='user_overview'){operation='list_users';args.p_filters=Object.fromEntries(Object.entries(fields).map(([key,value])=>[key.replace('->>id',''),value]));}
  else if(view==='user_edit_details'){operation='get_user';args.p_id=fields.id;}
  else if(view==='user_filter_options'){operation='user_options';args.p_field=fields.field;args.p_purpose=fields.purpose;}
- else if(view==='permissions_overview'||view==='role_permissions_overview'){operation='role_permission_options';args.p_mode=view==='permissions_overview'?'available':'assigned';args.p_role_id=fields.role_id??null;}
  else if(view==='secrets_overview'){operation='list_secrets';for(const field of ['name','status','integration']){const column=field==='integration'?'integration_id':field;args['p_'+field+'_set']=column in fields;args['p_'+field]=fields[column]??null;}}
  else if(view==='secret_filter_options'){operation='secret_filter_options';args.p_field=fields.field;}
  if(!operation)throw Error('Unexpected view: '+view);

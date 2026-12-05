@@ -6,7 +6,7 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA customers FROM PUBLIC, anon, authenticated
 ALTER DEFAULT PRIVILEGES IN SCHEMA customers REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA customers REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
 
--- session_permissions, channel_access e client_access continuam privadas.
+-- users.session_access continua privada.
 GRANT USAGE ON SCHEMA customers TO authenticated;
 GRANT SELECT ON customers.leads_overview, customers.lead_edit_details, customers.lead_options, customers.lead_filter_options,
   customers.guides_overview, customers.lead_situations_overview TO authenticated;

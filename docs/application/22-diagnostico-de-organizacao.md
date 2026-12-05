@@ -1,5 +1,7 @@
 # Diagnóstico de organização do Edict
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Conferência em 03/12/2026. Escopo: implementação atual, sem refatoração adicional implícita. Publicado em `20261203-nav-contract-5b94018a147c`; evidências finais no documento 14.
 
 ## Estado real

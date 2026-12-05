@@ -2,7 +2,6 @@ import type pg from 'pg';
 import type { Actor } from './contracts.js';
 import type { Config } from './config.js';
 import { ServiceError } from './errors.js';
-export function canUseSophia(actor: Actor) { return actor.isAdmin || actor.permissions.includes('sophia.run'); }
 export class Identity {
   constructor(private readonly config: Pick<Config,'SUPABASE_URL'|'SUPABASE_PUBLISHABLE_KEY'>, private readonly database: Pick<pg.Pool,'query'>) {}
   async profile(authId: string): Promise<Actor> {

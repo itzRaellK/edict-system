@@ -1,12 +1,5 @@
 -- Edict | schema matters | functions
--- Escritas delimitadas por settings.manage/admin; hard delete somente admin, com audit.
-
-CREATE FUNCTION matters.require_manager()
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-BEGIN
-  IF NOT users.can_manage_settings() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
-END;
-$$;
+-- Escritas por qualquer usuario ativo, com audit.
 
 CREATE FUNCTION matters.catalog_row(p_catalog text,p_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
@@ -21,7 +14,7 @@ CREATE FUNCTION matters.save_catalog(p_catalog text,p_id uuid,p_data jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE allowed text[]; saved_id uuid; area uuid; previous_area uuid; max_name integer:=CASE WHEN p_catalog='practice_areas' THEN 80 ELSE 160 END;
 BEGIN
-  PERFORM matters.require_manager();
+  PERFORM users.require_session();
   allowed:=CASE p_catalog WHEN 'practice_areas' THEN ARRAY['name','sort_order'] WHEN 'matter_types' THEN ARRAY['practice_area_id','name','sort_order'] END;
   IF allowed IS NULL THEN RAISE EXCEPTION 'invalid_catalog' USING ERRCODE='22023'; END IF;
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
@@ -57,7 +50,7 @@ CREATE FUNCTION matters.set_catalog_status(p_catalog text,p_id uuid,p_status tex
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE changed integer;
 BEGIN
-  PERFORM matters.require_manager();
+  PERFORM users.require_session();
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   IF p_catalog='practice_areas' THEN UPDATE matters.practice_areas SET status=p_status WHERE id=p_id AND status<>p_status;
   ELSIF p_catalog='matter_types' THEN UPDATE matters.matter_types SET status=p_status WHERE id=p_id AND status<>p_status;
@@ -72,20 +65,11 @@ CREATE FUNCTION matters.delete_catalog(p_catalog text,p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE changed integer;
 BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   IF p_catalog='practice_areas' THEN DELETE FROM matters.practice_areas WHERE id=p_id;
   ELSIF p_catalog='matter_types' THEN DELETE FROM matters.matter_types WHERE id=p_id;
   ELSE RAISE EXCEPTION 'invalid_catalog' USING ERRCODE='22023'; END IF;
   GET DIAGNOSTICS changed=ROW_COUNT;
   IF changed=0 THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-END;
-$$;
-
-CREATE FUNCTION matters.guard_hard_delete()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
-  RETURN OLD;
 END;
 $$;
 
@@ -113,7 +97,7 @@ CREATE FUNCTION matters.save_case(p_id uuid,p_data jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE saved_id uuid; target_client uuid; kind uuid; previous matters.cases;
 BEGIN
-  PERFORM customers.require_client_access();
+  PERFORM users.require_session();
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& ARRAY['client_id','name','matter_type_id']
      OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_data) k WHERE k NOT IN ('client_id','name','matter_type_id')) THEN RAISE EXCEPTION 'invalid_fields' USING ERRCODE='22023'; END IF;
   IF jsonb_typeof(p_data->'name')<>'string' OR nullif(btrim(p_data->>'name'),'') IS NULL OR char_length(btrim(p_data->>'name'))>160 THEN RAISE EXCEPTION 'invalid_name' USING ERRCODE='22023'; END IF;
@@ -137,7 +121,7 @@ $$;
 CREATE FUNCTION matters.set_case_status(p_id uuid,p_status text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  PERFORM customers.require_client_access();
+  PERFORM users.require_session();
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   IF matters.case_row(p_id) IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
   UPDATE matters.cases SET status=p_status WHERE id=p_id AND status<>p_status;

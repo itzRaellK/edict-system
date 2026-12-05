@@ -1,4 +1,4 @@
-import { commercialChannels, type UserProfile } from '../../shared/profile';
+import { type UserProfile } from '../../shared/profile';
 import { IconButton } from '../design-system/primitives';
 import { ProfileAction } from './WorkspaceActions';
 
@@ -9,7 +9,7 @@ export function Sidebar({ profile, signingOut, onHome, onClients, onCommercial, 
     <div className="sidebar-primary">
       <IconButton className={page==='home'?'sidebar-selected':''} label="Início" icon="home" aria-current={page==='home'?'page':undefined} onClick={onHome} />
       <IconButton className={page==='clients'?'sidebar-selected':''} label="Clientes" icon="people" aria-current={page==='clients'?'page':undefined} onClick={onClients} />
-      {commercialChannels(profile).length>0&&<IconButton className={page==='commercial'?'sidebar-selected':''} label="Comercial" icon="target" aria-current={page==='commercial'?'page':undefined} onClick={onCommercial} />}
+      <IconButton className={page==='commercial'?'sidebar-selected':''} label="Comercial" icon="target" aria-current={page==='commercial'?'page':undefined} onClick={onCommercial} />
     </div>
     <div className="sidebar-account"><ProfileAction profile={profile} />
       <IconButton className={page==='settings'?'sidebar-selected':''} label="Configurações" icon="settings" aria-current={page==='settings'?'page':undefined} onClick={onSettings} />

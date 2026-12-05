@@ -6,7 +6,7 @@ import {Backblaze} from './integrations/backblaze.js';
 import { Queue,Worker } from 'bullmq';
 import { readConfig } from './config.js';
 import { createDatabase } from './database.js';
-import { Identity,canUseSophia } from './auth.js';
+import { Identity } from './auth.js';
 import { Documents } from './documents.js';
 import { VaultSecrets } from './integrations/vault.js';
 import { OpenAIProvider } from './agents/provider.js';
@@ -21,6 +21,7 @@ import { publicError,ServiceError } from './errors.js';
 import {z} from 'zod';
 import {WorkflowContexts,executeWorkflowStep} from './workflow-context.js';
 import {documentQualityAgent} from './agents/document-quality.js';
+import {ClientDocuments} from './client-documents.js';
 
 const QualityStepSchema=z.object({
   actorId:z.uuid(),authId:z.uuid(),executionId:z.uuid(),stepId:z.uuid(),documentId:z.uuid(),
@@ -39,7 +40,7 @@ async function main() {
   const contexts=new WorkflowContexts(database);
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
-    profile:id=>identity.profile(id),documents:archive,preparedDocuments,trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
+    profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'sophia'>(queueNames.sophia,async job=>{
@@ -61,7 +62,7 @@ async function main() {
       const {actorId,authId,executionId,stepId,documentId}=input.data;
       const resolveActor=async()=>{
         const actor=await identity.profile(authId);
-        if(actor.id!==actorId||!canUseSophia(actor))throw new ServiceError('access_denied',403);
+        if(actor.id!==actorId)throw new ServiceError('access_denied',403);
         return actor;
       };
       const actor=await resolveActor(),signal=AbortSignal.timeout(config.settings.documents.processingTimeoutMs);

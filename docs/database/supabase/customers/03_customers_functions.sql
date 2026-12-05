@@ -1,22 +1,11 @@
 -- Edict | schema customers | functions
--- Cadastro de leads por pagina do Comercial; edicao/inativacao exigem leads.manage; hard delete somente admin.
+-- Cadastro de leads por pagina do Comercial; qualquer usuario ativo cria, edita, inativa e exclui.
 
-CREATE FUNCTION customers.require_channel(p_channel text,p_manage boolean)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+CREATE FUNCTION customers.require_channel(p_channel text)
+RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
+  PERFORM users.require_session();
   IF p_channel IS NULL OR p_channel NOT IN ('external','online') THEN RAISE EXCEPTION 'invalid_channel' USING ERRCODE='22023'; END IF;
-  IF NOT EXISTS(SELECT 1 FROM customers.channel_access a WHERE a.channel=p_channel AND (NOT p_manage OR a.can_manage)) THEN
-    RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501';
-  END IF;
-END;
-$$;
-
-CREATE FUNCTION customers.require_manager()
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-BEGIN
-  IF NOT EXISTS(SELECT 1 FROM customers.session_permissions s WHERE s.code='leads.manage') THEN
-    RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501';
-  END IF;
 END;
 $$;
 
@@ -33,7 +22,7 @@ DECLARE
   limits jsonb:='{"name":120,"cpf":11,"phone":13,"address":200,"neighborhood":120,"city_name":120,"notes":3000}';
   entry record; previous customers.leads; data customers.leads; saved_id uuid;
 BEGIN
-  PERFORM customers.require_channel(p_channel,p_id IS NOT NULL);
+  PERFORM customers.require_channel(p_channel);
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
      OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_data) k WHERE NOT k=ANY(allowed)) THEN RAISE EXCEPTION 'invalid_fields' USING ERRCODE='22023'; END IF;
   FOR entry IN SELECT key,value FROM jsonb_each(p_data) LOOP
@@ -84,7 +73,7 @@ BEGIN
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   SELECT * INTO previous FROM customers.leads l WHERE l.id=p_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-  PERFORM customers.require_channel(previous.channel,true);
+  PERFORM customers.require_channel(previous.channel);
   IF previous.status<>p_status THEN UPDATE customers.leads SET status=p_status WHERE id=p_id; END IF;
   RETURN customers.lead_row(p_id);
 END;
@@ -93,7 +82,6 @@ $$;
 CREATE FUNCTION customers.delete_lead(p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   DELETE FROM customers.leads WHERE id=p_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
 END;
@@ -112,7 +100,7 @@ CREATE FUNCTION customers.save_catalog(p_catalog text,p_id uuid,p_data jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE allowed text[]; saved_id uuid; max_name integer:=CASE WHEN p_catalog='guides' THEN 120 ELSE 80 END;
 BEGIN
-  PERFORM customers.require_manager();
+  PERFORM users.require_session();
   allowed:=CASE p_catalog WHEN 'guides' THEN ARRAY['name','notes'] WHEN 'lead_situations' THEN ARRAY['name','sort_order'] END;
   IF allowed IS NULL THEN RAISE EXCEPTION 'invalid_catalog' USING ERRCODE='22023'; END IF;
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
@@ -143,7 +131,7 @@ CREATE FUNCTION customers.set_catalog_status(p_catalog text,p_id uuid,p_status t
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE changed integer;
 BEGIN
-  PERFORM customers.require_manager();
+  PERFORM users.require_session();
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   IF p_catalog='guides' THEN UPDATE customers.guides SET status=p_status WHERE id=p_id AND status<>p_status;
   ELSIF p_catalog='lead_situations' THEN UPDATE customers.lead_situations SET status=p_status WHERE id=p_id AND status<>p_status;
@@ -158,20 +146,11 @@ CREATE FUNCTION customers.delete_catalog(p_catalog text,p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE changed integer;
 BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   IF p_catalog='guides' THEN DELETE FROM customers.guides WHERE id=p_id;
   ELSIF p_catalog='lead_situations' THEN DELETE FROM customers.lead_situations WHERE id=p_id;
   ELSE RAISE EXCEPTION 'invalid_catalog' USING ERRCODE='22023'; END IF;
   GET DIAGNOSTICS changed=ROW_COUNT;
   IF changed=0 THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-END;
-$$;
-
-CREATE FUNCTION customers.guard_hard_delete()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
-  RETURN OLD;
 END;
 $$;
 
@@ -190,14 +169,6 @@ BEGIN
 END;
 $$;
 
--- Clientes: qualquer usuario ativo cadastra, edita e inativa; somente admin reativa (ve inativos) e exclui.
-CREATE FUNCTION customers.require_client_access()
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-BEGIN
-  IF NOT (SELECT allowed FROM customers.client_access) THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
-END;
-$$;
-
 CREATE FUNCTION customers.client_row(p_id uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
   SELECT to_jsonb(v) FROM customers.clients_overview v WHERE v.id=p_id;
@@ -212,7 +183,7 @@ DECLARE
   limits jsonb:='{"name":160,"document":14,"identity_number":20,"phone":13,"postal_code":8,"address":200,"neighborhood":120,"city_name":120,"notes":3000}';
   entry record; previous customers.clients; data customers.clients; saved_id uuid; document_pattern text;
 BEGIN
-  PERFORM customers.require_client_access();
+  PERFORM users.require_session();
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
      OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_data) k WHERE NOT k=ANY(allowed)) THEN RAISE EXCEPTION 'invalid_fields' USING ERRCODE='22023'; END IF;
   FOR entry IN SELECT key,value FROM jsonb_each(p_data) LOOP
@@ -259,11 +230,10 @@ BEGIN
 END;
 $$;
 
--- Retorna NULL quando a linha deixa de ser visivel para a sessao (inativada por quem nao e admin).
 CREATE FUNCTION customers.set_client_status(p_id uuid,p_status text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  PERFORM customers.require_client_access();
+  PERFORM users.require_session();
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   IF customers.client_row(p_id) IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
   UPDATE customers.clients SET status=p_status WHERE id=p_id AND status<>p_status;
@@ -274,13 +244,12 @@ $$;
 CREATE FUNCTION customers.delete_client(p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   DELETE FROM customers.clients WHERE id=p_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
 END;
 $$;
 
--- Origens: gestao por settings.manage/admin.
+-- Origens: qualquer usuario ativo.
 CREATE FUNCTION customers.origin_row(p_id uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
   SELECT to_jsonb(v) FROM customers.origins_overview v WHERE v.id=p_id;
@@ -290,7 +259,7 @@ CREATE FUNCTION customers.save_origin(p_id uuid,p_data jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE saved_id uuid; owner uuid; previous_owner uuid;
 BEGIN
-  IF NOT users.can_manage_settings() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
+  PERFORM users.require_session();
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& ARRAY['name','user_id','description']
      OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_data) k WHERE k NOT IN ('name','user_id','description')) THEN RAISE EXCEPTION 'invalid_fields' USING ERRCODE='22023'; END IF;
   IF jsonb_typeof(p_data->'name')<>'string' OR nullif(btrim(p_data->>'name'),'') IS NULL OR char_length(btrim(p_data->>'name'))>120 THEN RAISE EXCEPTION 'invalid_name' USING ERRCODE='22023'; END IF;
@@ -312,7 +281,7 @@ $$;
 CREATE FUNCTION customers.set_origin_status(p_id uuid,p_status text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  IF NOT users.can_manage_settings() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
+  PERFORM users.require_session();
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   IF customers.origin_row(p_id) IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
   UPDATE customers.origins SET status=p_status WHERE id=p_id AND status<>p_status;
@@ -323,7 +292,6 @@ $$;
 CREATE FUNCTION customers.delete_origin(p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   DELETE FROM customers.origins WHERE id=p_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
 END;
@@ -333,7 +301,7 @@ $$;
 CREATE FUNCTION customers.resolve_postal_city(p_ibge_code text,p_state text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  PERFORM customers.require_client_access();
+  PERFORM users.require_session();
   IF p_ibge_code IS NULL OR p_ibge_code !~ '^[0-9]{7}$' OR p_state IS NULL OR p_state !~ '^[A-Z]{2}$' THEN
     RAISE EXCEPTION 'invalid_city' USING ERRCODE='22023';
   END IF;

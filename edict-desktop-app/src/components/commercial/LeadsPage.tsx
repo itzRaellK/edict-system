@@ -1,14 +1,14 @@
 import {useTimedNotice} from '../useTimedNotice';
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {leadsTableColumns} from './table-layouts';
-import {canManageLeads,type CommercialChannel,type UserProfile} from '../../../shared/profile';
-import {emptyLeadFields,leadFields,type LeadFilterOptionField,type Lead,type LeadFailure,type LeadFilters,type LeadOptionField} from '../../../shared/leads';
+import {type CommercialChannel,type UserProfile} from '../../../shared/profile';
+import {emptyLeadFields,leadFields,leadSearch,type LeadFilterOptionField,type Lead,type LeadFailure,type LeadFilters,type LeadOptionField} from '../../../shared/leads';
 import {formatCpf} from '../../../shared/cpf';
 import {Button,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
-import {TableFilters,type FilterDefinition} from '../data/TableFilters';
+import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {LeadFields,LeadFormSkeleton,editorFromLead,type LeadEditor} from './LeadFields';
@@ -26,10 +26,12 @@ const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Ina
 function readFilters(selected:Record<string,SelectedOption|undefined>):LeadFilters {
  return Object.fromEntries(Object.entries(selected).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value]));
 }
-function matches(row:Lead,selected:Record<string,SelectedOption|undefined>,admin:boolean) {
- // Inactive leads are visible only to admin; a lead inactivated by someone else leaves the list.
- if(!admin&&row.status!=='active')return false;
- return Object.entries(selected).every(([key,option])=>option===undefined||(['status','cpf','name','city'].includes(key)?row[key as 'status'|'cpf'|'name'|'city']:(row[key as 'situation'|'matter_type'|'unit'|'guide']?.id??null))===option.value);
+function searchMatches(row:Lead,text:string){
+ const [term,[column]]=leadSearch(text);
+ return column==='cpf'?row.cpf.includes(term):includesText(row.name,term);
+}
+function matches(row:Lead,selected:Record<string,SelectedOption|undefined>) {
+ return Object.entries(selected).every(([key,option])=>option===undefined||(key==='search'?searchMatches(row,option.value??''):(['status','city'].includes(key)?row[key as 'status'|'city']:(row[key as 'situation'|'matter_type'|'unit'|'guide']?.id??null))===option.value));
 }
 function useOptions(field:LeadOptionField){
  return useCallback(async(search:string,offset:number)=>{
@@ -40,7 +42,6 @@ function useOptions(field:LeadOptionField){
 }
 
 export default function LeadsPage({profile,channel}:{profile:UserProfile;channel:CommercialChannel}){
- const manager=canManageLeads(profile);
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
  const [editorLoading,setEditorLoading]=useState<Lead|null>(null);
  const editorRequest=useRef(0);
@@ -54,7 +55,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  },[channel,filters]);
- const data=useInfiniteData(loader,true,row=>row.channel===channel&&matches(row,filters,profile.isAdmin));
+ const data=useInfiniteData(loader,true,row=>row.channel===channel&&matches(row,filters));
  const loadSituations=useOptions('situation'),loadUnits=useOptions('unit'),loadGuides=useOptions('guide');
  const loadTypes=useOptions('matter_type');
  const loadRecordStatus=useCallback(async()=>({options:statusOptions,nextOffset:null}),[]);
@@ -63,17 +64,15 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  };
- const loadCpfs=useCallback(filterOptions('cpf'),[channel]),loadNames=useCallback(filterOptions('name'),[channel]),loadCities=useCallback(filterOptions('city'),[channel]);
+ const loadCities=useCallback(filterOptions('city'),[channel]);
  const definitions:FilterDefinition[]=[
-  {key:'cpf',label:'CPF',selected:filters.cpf,loadOptions:loadCpfs},
-  {key:'name',label:'Nome',selected:filters.name,loadOptions:loadNames},
+  {key:'search',kind:'text',label:'Nome ou CPF',selected:filters.search},
   {key:'matter_type',label:'Tipo de processo',selected:filters.matter_type,loadOptions:loadTypes},
   {key:'city',label:'Cidade',selected:filters.city,loadOptions:loadCities},
   {key:'unit',label:'Unidade',selected:filters.unit,loadOptions:loadUnits},
   {key:'guide',label:'Guia',selected:filters.guide,loadOptions:loadGuides},
   {key:'situation',label:'Situação',selected:filters.situation,loadOptions:loadSituations},
-  // Only admin filters by status; everyone else sees active leads only.
-  ...(profile.isAdmin?[{key:'status',label:'Status',selected:filters.status,loadOptions:loadRecordStatus}]:[]),
+  {key:'status',label:'Status',selected:filters.status,loadOptions:loadRecordStatus},
  ];
  function fail(code:LeadFailure){setError(messages[code]);play('error');}
  function closeEditor(){editorRequest.current++;setEditor(null);setEditorLoading(null);setError('');}
@@ -150,9 +149,9 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   situation:row=>row.situation.name,
   actions:row=><TableRowActions>
    {!row.client_id&&row.status==='active'&&<IconButton size="sm" label={`Converter ${row.name} em cliente`} icon="people" variant="blue-hover" disabled={busy||!!editorLoading||convertLoading} onClick={()=>void convert(row)}/>}
-   {manager&&<IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>}
-   {manager&&<IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>}
-   {profile.isAdmin&&<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
+   {<IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>}
+   {<IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>}
+   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
   </TableRowActions>
  };
  const columns=leadsTableColumns.map(column=>({...column,render:renderers[column.key]}));

@@ -4,7 +4,7 @@ CREATE VIEW documents.document_overview WITH(security_invoker=true) AS
   inactivated_at,inactivated_by,owner_id,area,scope,name,extraction,retention,conversation_id
  FROM documents.documents WHERE status='active';
 
--- Pasta do cliente: somente clientes visiveis a sessao; inativos somente para admin.
+-- Pasta do cliente: clientes visiveis a sessao.
 CREATE VIEW documents.client_documents WITH (security_invoker=false,security_barrier=true) AS
 SELECT d.id,d.client_id,d.category,d.case_id,d.title,d.name,d.mime_type,d.byte_size,d.status,d.created_at,d.updated_at,
   CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('id',u.id,'name',u.name) END AS uploaded_by,
@@ -12,7 +12,7 @@ SELECT d.id,d.client_id,d.category,d.case_id,d.title,d.name,d.mime_type,d.byte_s
 FROM documents.documents d
 JOIN customers.clients_overview c ON c.id=d.client_id
 LEFT JOIN users.users u ON u.id=d.owner_id
-WHERE d.area='client' AND (d.status='active' OR (SELECT allowed FROM users.admin_access));
+WHERE d.area='client';
 
 -- Documentos referenciados em cada processo (o arquivo continua na pasta de origem).
 CREATE VIEW documents.case_references WITH (security_invoker=false,security_barrier=true) AS

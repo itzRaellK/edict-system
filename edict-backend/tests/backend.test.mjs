@@ -15,7 +15,7 @@ import {Identity} from '../dist/auth.js';
 import {Audit} from '../dist/audit.js';
 import {databaseOptions} from '../dist/database.js';
 
-const actor={id:randomUUID(),authId:randomUUID(),name:'Teste',role:'admin',isAdmin:true,permissions:[]};
+const actor={id:randomUUID(),authId:randomUUID(),name:'Teste',role:'admin'};
 const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),message:'Olá'});
 function services(overrides={}) {
  return {
@@ -28,16 +28,13 @@ function services(overrides={}) {
  };
 }
 const headers={authorization:'Bearer authorized-test-session'};
-test('HTTP requires a valid identity and permission before queueing',async()=>{
+test('HTTP requires a valid identity before queueing',async()=>{
  let enqueued=0;
  const app=await createApp(services({runs:{submit:async()=>{enqueued++;},get:async()=>{}}}));
  try {
   assert.equal((await app.inject({method:'POST',url:'/v1/sophia/runs',payload:input()})).statusCode,401);
   assert.equal(enqueued,0);
  }finally{await app.close();}
- const denied=await createApp(services({authenticate:async()=>({...actor,isAdmin:false,role:'member'})}));
- try {assert.equal((await denied.inject({method:'POST',url:'/v1/sophia/runs',headers,payload:input()})).statusCode,403);}
- finally{await denied.close();}
 });
 test('HTTP accepts only bounded messages, no caller-selected actor or credential',async()=>{
  const app=await createApp(services());
@@ -91,7 +88,7 @@ test('Documents reject path traversal, another user and expired temporary files'
 test('worker checks revocation before execution and does not invoke the model',async()=>{
  let invoked=false;
  const runtime=new AgentRuntime({run:async()=>{invoked=true;}},{
-  profile:async()=>({...actor,isAdmin:false,permissions:[]}),conversations:{prepare:async()=>{throw new ServiceError('access_denied',403);}},
+  profile:async()=>({...actor}),conversations:{prepare:async()=>{throw new ServiceError('access_denied',403);}},
  });
  await assert.rejects(runtime.run({actorId:actor.id,authId:actor.authId,input:input(),fingerprint:'test'}),/access_denied/);
  assert.equal(invoked,false);

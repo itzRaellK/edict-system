@@ -10,7 +10,7 @@ const reference=name=>({id:randomUUID(),name});
 const org=()=>({userId:randomUUID(),name:'Pessoa atual',jobPosition:reference('Analista'),unit:reference('Unidade A'),sector:reference('TI'),isSectorLeader:false,isUnitManager:false,sectorLeaders:[reference('Lider A'),reference('Lider B')],unitManagers:[],sectorLeadersTotal:2,unitManagersTotal:0});
 const response=value=>({text:JSON.stringify(value),model:'fixture',inputTokens:2,outputTokens:1});
 const decision=(text,extra={})=>({kind:'reply',text,delegations:[],sourceIds:[],handoff:null,...extra});
-function context(organization){const input={conversationId:randomUUID(),requestId:randomUUID(),message:'Quem e meu lider?'};return {actor:{id:organization.userId,authId:randomUUID(),name:organization.name,role:'member',isAdmin:false,permissions:['sophia.run']},input,context:{summary:'',summarizedThroughTurn:0,messages:[{id:randomUUID(),requestId:input.requestId,role:'user',turn:1,text:input.message}]},facts:[organizationFacts(organization)],signal:new AbortController().signal,authorize:async()=>{},saveSummary:async()=>{},specialists:[]};}
+function context(organization){const input={conversationId:randomUUID(),requestId:randomUUID(),message:'Quem e meu lider?'};return {actor:{id:organization.userId,authId:randomUUID(),name:organization.name,role:'member'},input,context:{summary:'',summarizedThroughTurn:0,messages:[{id:randomUUID(),requestId:input.requestId,role:'user',turn:1,text:input.message}]},facts:[organizationFacts(organization)],signal:new AbortController().signal,authorize:async()=>{},saveSummary:async()=>{},specialists:[]};}
 
 test('organizational context is actor-bound and sends only professional names/flags to the model',()=>{
  const source=org();assert.deepEqual(parseOrganization(source,source.userId),source);
@@ -80,9 +80,8 @@ test('personal memory retrieval is bounded and suggestions remain pending for us
 });
 
 
-test('office memory suggestions stay pending even for admin and long reads require a known memory reference',async()=>{
+test('office memory suggestions stay pending and long reads require a known memory reference',async()=>{
  const source=org(),ctx=context(source),id=randomUUID(),writes=[],reads=[];let finished,event;
- ctx.actor.isAdmin=true;
  const long='Synthetic reference material. '.repeat(600);
  const runtime=new AgentRuntime({run:async current=>{
   const read=current.specialists.find(item=>item.id==='memory_read'),suggest=current.specialists.find(item=>item.id==='memory_suggestion');

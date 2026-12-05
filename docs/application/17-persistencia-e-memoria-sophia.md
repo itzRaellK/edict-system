@@ -1,5 +1,7 @@
 # Persistência e memória da Sophia
 
+> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+
 Recorte autorizado em 03/12/2026: persistir organização no Supabase e iniciar memória de longo prazo com gravação manual e sugestões confirmadas. Gravação automática sem confirmação fica fora deste incremento. Banco aplicado e conferido; backend publicado na release 20261203-nav-memory-eeb7c6165296; interface compilada e validada. Reabrir o desktop para carregar a nova ponte.
 
 ## Responsabilidades

@@ -6,7 +6,7 @@ import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/prim
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
-import {TableFilters,type FilterDefinition} from '../data/TableFilters';
+import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {useTimedNotice} from '../useTimedNotice';
@@ -27,22 +27,23 @@ export default function OriginsList({profile}:{profile:UserProfile}){
  const alive=useRef(false),formId=useId(),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
-  const selected=Object.fromEntries(Object.entries(filters).flatMap(([key,option])=>option?.value?[[key,option.value]]:[]));
+  const selected=Object.fromEntries(Object.entries(filters).flatMap(([key,option])=>option?[[key,option.value]]:[]));
   const result=await window.edict?.origins.list({after,filters:selected});
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  },[filters]);
- const data=useInfiniteData(loader,true,row=>(profile.isAdmin||row.status==='active')&&(!filters.origin||row.id===filters.origin.value)&&(!filters.status||row.status===filters.status.value));
+ const data=useInfiniteData(loader,true,row=>(!filters.search||includesText(row.name,filters.search.value))&&(!filters.user||(row.user?.id??null)===filters.user.value)&&(!filters.status||row.status===filters.status.value));
  const options=(field:'origin'|'user')=>async(search:string,offset:number)=>{
   const result=await window.edict?.origins.options({field,search,offset});
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  };
- const loadOrigins=useCallback(options('origin'),[]),loadUsers=useCallback(options('user'),[]);
+ const loadUsers=useCallback(options('user'),[]);
  const loadStatus=useCallback(async()=>({options:statusOptions,nextOffset:null}),[]);
  const definitions:FilterDefinition[]=[
-  {key:'origin',label:'Origem',selected:filters.origin,loadOptions:loadOrigins},
-  ...(profile.isAdmin?[{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]:[]),
+  {key:'search',kind:'text',label:'Nome',selected:filters.search},
+  {key:'user',label:'Usuário vinculado',selected:filters.user,loadOptions:loadUsers},
+  {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus},
  ];
  function fail(code:ClientFailure){setError(messages[code]);play('error');}
  async function save(event:FormEvent){
@@ -80,7 +81,7 @@ export default function OriginsList({profile}:{profile:UserProfile}){
   actions:row=><TableRowActions>
    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({id:row.id,fields:{name:row.name,user_id:row.user?.id??null,description:row.description},user:row.user});setError('');setNotice('');play('tap');}}/>
    <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void setStatus(row)}/>
-   {profile.isAdmin&&<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
+   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
   </TableRowActions>,
  };
  const columns=originsTableColumns.map(column=>({...column,render:renderers[column.key]}));
@@ -90,7 +91,7 @@ export default function OriginsList({profile}:{profile:UserProfile}){
   <DataTable label="Origens" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhuma origem encontrada para estes filtros.':'Nenhuma origem cadastrada.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Nova origem" icon="plus" className="settings-add" disabled={busy} onClick={()=>{setEditor({id:null,fields:{name:'',user_id:null,description:null},user:null});setError('');setNotice('');play('tap');}}/></>}/>
-  <Modal open={!!editor} title="Origem" size="default" busy={busy} onClose={()=>setEditor(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
+  <Modal open={!!editor} title="Origem" size="fields-select" busy={busy} onClose={()=>setEditor(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
    {editor&&<form id={formId} className="modal-form" aria-label={editor.id?'Editar origem':'Nova origem'} onSubmit={save}>
     <FormInput label="Nome" required maxLength={120} autoFocus data-modal-autofocus="" autoComplete="off" disabled={busy} value={editor.fields.name} onChange={event=>setEditor({...editor,fields:{...editor.fields,name:event.target.value}})}/>
     <SearchableSelect label="Usuário vinculado" disabled={busy} selected={editor.user?{value:editor.user.id,label:editor.user.name}:undefined} loadOptions={loadUsers}

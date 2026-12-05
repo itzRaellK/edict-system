@@ -1,4 +1,4 @@
-import {viewQuery,optionsQuery,where,searchable} from './view-query.js';
+import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 import type {PostalResult} from './postal-code.js';
 import type {ProfileReference} from './profile.js';
@@ -8,14 +8,14 @@ export const userReferenceFields=['unit_id','sector_id','job_position_id','contr
 export type UserFields={name:string;is_unit_manager:boolean;is_sector_leader:boolean}&Record<Exclude<typeof userTextFields[number],'name'>,string|null>&Record<typeof userReferenceFields[number],string|null>;
 export type UserStatus='active'|'inactive';
 export interface ManagedUser {
- id:string;name:string;corporate_email:string|null;status:UserStatus;updated_at:string;has_access:boolean;
+ id:string;name:string;corporate_email:string|null;cpf:string|null;status:UserStatus;updated_at:string;has_access:boolean;
  unit:ProfileReference|null;sector:ProfileReference|null;role:(ProfileReference&{code:string})|null;
  contract_type:ProfileReference|null;job_position:ProfileReference|null;
 }
 export interface UserDetail {row:ManagedUser;fields:UserFields}
-export type UserFilterKey='name'|'status'|'unit'|'sector'|'role';
+export type UserFilterKey='search'|'status'|'unit'|'sector'|'role';
 export type UserFilters=Partial<Record<UserFilterKey,string|null>>;
-export type UserOptionField=UserFilterKey|'contract_type'|'job_position'|'city';
+export type UserOptionField=Exclude<UserFilterKey,'search'>|'contract_type'|'job_position'|'city';
 export type UserOperation='list'|'get'|'options'|'save'|'setStatus'|'remove';
 export type UserFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'last_admin'|'email_mismatch'|'unavailable'|'failed';
 export type UserResult<T>={ok:true;data:T}|{ok:false;code:UserFailure};
@@ -36,7 +36,9 @@ const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof va
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const text=(value:unknown,max=4096):value is string=>typeof value==='string'&&value.length<=max;
 const optionFields=['name','status','unit','sector','role','contract_type','job_position','city'];
-const filterFields=['name','status','unit','sector','role'];
+const filterFields=['search','status','unit','sector','role'];
+/** Users search the name or the corporate e-mail as text, and the CPF as digits. */
+export const userSearch=(text:string)=>personSearch(text,'cpf',['name','corporate_email']);
 export function emptyUserFields():UserFields {
  return Object.fromEntries([...userTextFields.map(key=>[key,key==='name'?'':null]),...userReferenceFields.map(key=>[key,null]),['is_unit_manager',false],['is_sector_leader',false]]) as UserFields;
 }
@@ -65,15 +67,18 @@ export function userRequest(operation:UserOperation,input:unknown={}) {
   const selected=input.filters??{};if(!object(selected))return null;
   const filters:UserFilters={};
   for(const [key,value] of Object.entries(selected)){
-   if(!filterFields.includes(key)||value!==null&&(!text(value,120)||key==='status'&&!['active','inactive'].includes(value)||!['name','status'].includes(key)&&!uuid(value)))return null;
+   if(!filterFields.includes(key)||value!==null&&(!text(value,320)||key==='status'&&!['active','inactive'].includes(value)||!['search','status'].includes(key)&&!uuid(value))||key==='search'&&!value?.trim())return null;
    filters[key as UserFilterKey]=value as string|null;
   }
-  const query=viewQuery('users','user_overview','id,name,corporate_email,status,updated_at,has_access,unit,sector,role,contract_type,job_position');
-  if(input.after)where(query,'id',input.after as string,'gt');for(const [key,value]of Object.entries(filters))where(query,['unit','sector','role'].includes(key)&&value!==null?key+'->>id':key,value!);return query;
+  const query=viewQuery('users','user_overview','id,name,corporate_email,cpf,status,updated_at,has_access,unit,sector,role,contract_type,job_position');
+  if(input.after)where(query,'id',input.after as string,'gt');
+  // Name, CPF or e-mail is one typed search; the other filters are chosen options.
+  for(const [key,value]of Object.entries(filters)){if(key==='search')searchable(query,...userSearch(value!));else where(query,['unit','sector','role'].includes(key)&&value!==null?key+'->>id':key,value!);}
+  return query;
  }
  if(operation==='options') {
   if(!optionFields.includes(input.field as string)||input.search!==undefined&&!text(input.search,120)||input.offset!==undefined&&(!Number.isSafeInteger(input.offset)||(input.offset as number)<0||(input.offset as number)>2147483627)||input.purpose!==undefined&&!['filter','form'].includes(input.purpose as string))return null;
-  if((input.purpose??'filter')==='filter'&&!filterFields.includes(input.field as string)||input.purpose==='form'&&['name','status'].includes(input.field as string))return null;
+  if((input.purpose??'filter')==='filter'&&(!filterFields.includes(input.field as string)||input.field==='search')||input.purpose==='form'&&['name','status'].includes(input.field as string))return null;
   const catalog={unit:'units',sector:'sectors',role:'roles',contract_type:'contract_types',job_position:'job_positions'}[input.field as string];
   const form=input.purpose==='form'&&catalog;const query=optionsQuery('users',form?catalog+'_overview':'user_filter_options',Number(input.offset??0),form?'value:id,label:name':'value,label');
   if(form){query.order=['name','id'];where(query,'status','active');return searchable(query,String(input.search??''),['name']);}
@@ -94,10 +99,10 @@ function reference(value:unknown):ProfileReference|null|undefined {
  return object(value)&&uuid(value.id)&&text(value.name)&&!!value.name.trim()?{id:value.id,name:value.name}:undefined;
 }
 export function managedUser(value:unknown):ManagedUser|null {
- if(!object(value)||!uuid(value.id)||!text(value.name,120)||!value.name.trim()||value.corporate_email!==null&&!text(value.corporate_email,320)||!['active','inactive'].includes(value.status as string)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at))||typeof value.has_access!=='boolean')return null;
+ if(!object(value)||!uuid(value.id)||!text(value.name,120)||!value.name.trim()||value.corporate_email!==null&&!text(value.corporate_email,320)||value.cpf!==undefined&&value.cpf!==null&&!(typeof value.cpf==='string'&&/^\d{11}$/.test(value.cpf))||!['active','inactive'].includes(value.status as string)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at))||typeof value.has_access!=='boolean')return null;
  const unit=reference(value.unit),sector=reference(value.sector),role=reference(value.role),contract_type=reference(value.contract_type),job_position=reference(value.job_position);
  if([unit,sector,role,contract_type,job_position].includes(undefined)||role&&!text((value.role as Record<string,unknown>).code,120))return null;
- return {id:value.id,name:value.name,corporate_email:value.corporate_email as string|null,status:value.status as UserStatus,updated_at:value.updated_at,has_access:value.has_access,unit:unit!,sector:sector!,role:role?{...role,code:(value.role as {code:string}).code}:null,contract_type:contract_type!,job_position:job_position!};
+ return {id:value.id,name:value.name,corporate_email:value.corporate_email as string|null,cpf:(value.cpf as string|null|undefined)??null,status:value.status as UserStatus,updated_at:value.updated_at,has_access:value.has_access,unit:unit!,sector:sector!,role:role?{...role,code:(value.role as {code:string}).code}:null,contract_type:contract_type!,job_position:job_position!};
 }
 export function userDetail(value:unknown):UserDetail|null {
  if(!object(value))return null;

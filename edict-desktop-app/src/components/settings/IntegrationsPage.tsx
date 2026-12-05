@@ -1,7 +1,7 @@
 import {useTimedNotice} from '../useTimedNotice';
 import {integrationsTableColumns} from './table-layouts';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import {canManageSettings,type UserProfile} from '../../../shared/profile';
+import {type UserProfile} from '../../../shared/profile';
 import type { IntegrationFailure, SecretFilters, SecretSummary } from '../../../shared/integrations';
 import { Button, IconButton, FormInput } from '../../design-system/primitives';
 import { useExperience } from '../../feedback/ExperienceProvider';
@@ -9,7 +9,8 @@ import { Modal } from '../Modal';
 import { StatusChip } from '../StatusChip';
 import { SecretBatchFields,newSecretBatch,filledSecrets,type DraftSecretBatch } from './SecretBatchFields';
 import { DataTable, TableRowActions, type TableColumn } from '../data/DataTable';
-import { TableFilters, type FilterDefinition } from '../data/TableFilters';
+import {formatUpdatedAt} from '../data/TableStructure';
+import { TableFilters, includesText, type FilterDefinition } from '../data/TableFilters';
 import type { SelectedOption } from '../data/SearchableSelect';
 import { useInfiniteData } from '../data/useInfiniteData';
 
@@ -20,7 +21,6 @@ const errors: Record<IntegrationFailure,string> = {
   not_found:'Essa secret não foi encontrada. Atualize a lista.',unavailable:'Não foi possível acessar as integrações. Tente novamente.',failed:'Não foi possível concluir a operação.',
 };
 export default function IntegrationsPage({profile}:{profile:UserProfile}) {
- const allowed=canManageSettings(profile);
   const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
   const [busy,setBusy]=useState(false), [error,setError]=useState('');
   const [notice,setNotice]=useTimedNotice();
@@ -39,17 +39,11 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     if(!result?.ok) throw new Error(errors[result?.code ?? 'unavailable']);
     return result.data;
   },[filters]);
-  // Inactive records are visible and filterable only by admin.
-  const data=useInfiniteData(loader,allowed,row=>(profile.isAdmin||row.status==='active')&&
-    (filters.integration===undefined||(row.integration?.id??null)===filters.integration.value)&&(filters.name===undefined||row.name===filters.name.value)&&(filters.status===undefined||row.status===filters.status.value));
+  const data=useInfiniteData(loader,true,row=>
+    (filters.integration===undefined||(row.integration?.id??null)===filters.integration.value)&&(filters.name===undefined||includesText(row.name,filters.name.value))&&(filters.status===undefined||row.status===filters.status.value));
   const loadIntegrations=useCallback(async(search:string,offset:number)=>{
     const result=await window.edict?.integrations.options({field:'integration',search,offset});
     if(!result?.ok)throw new Error(errors[result?.code??'unavailable']);
-    return result.data;
-  },[]);
-  const loadNames=useCallback(async (search:string,offset:number)=>{
-    const result=await window.edict?.integrations.options({field:'name',search,offset});
-    if(!result?.ok) throw new Error(errors[result?.code ?? 'unavailable']);
     return result.data;
   },[]);
   const loadStatuses=useCallback(async (search:string,offset:number)=>{
@@ -58,11 +52,10 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     return result.data;
   },[]);
   const definitions:FilterDefinition[]=[
+    {key:'name',kind:'text',label:'Nome',selected:filters.name},
     {key:'integration',label:'Integração',selected:filters.integration,loadOptions:loadIntegrations},
-    {key:'name',label:'Nome',selected:filters.name,loadOptions:loadNames},
-    ...(profile.isAdmin?[{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses}]:[]),
+    {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses},
   ];
-  useEffect(()=>{if(!allowed) {setEditor(null);setDeleting(null);setError('');setNotice('');}},[allowed]);
   const editing=editor?.mode==='edit';
   function fail(code:IntegrationFailure) {setError(errors[code]);play('error');}
   async function save(event:FormEvent) {
@@ -105,16 +98,15 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     finally {if(alive.current) setBusy(false);}
   }
  const renderers:Record<typeof integrationsTableColumns[number]['key'],TableColumn<SecretSummary>['render']>={
-  integration:row=>row.integration?.name??'\u2014',name:row=>row.name,status:row=><StatusChip status={row.status} activeLabel="Ativa" inactiveLabel="Inativa"/>,updated_at:row=>new Date(row.updated_at).toLocaleString('pt-BR'),
+  integration:row=>row.integration?.name??'\u2014',name:row=>row.name,status:row=><StatusChip status={row.status} activeLabel="Ativa" inactiveLabel="Inativa"/>,updated_at:row=>formatUpdatedAt(row.updated_at),
   actions:row=><TableRowActions>
       <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({mode:'edit',id:row.id,name:row.name,value:'',integrationName:row.integration?.name});setError('');setNotice('');}} />
       <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void changeStatus(row)} />
-      {profile.isAdmin&&<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(row)} />}
+      {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(row)} />}
     </TableRowActions>
  };
  const columns=integrationsTableColumns.map(column=>({...column,render:renderers[column.key]}));
   return <>
-    {!allowed?<p className="settings-access" role="status">Seu papel não permite administrar integrações.</p>:<>
       {error && !editor && <p className="settings-error settings-feedback" role="alert">{error}</p>}
       {notice && <p className="settings-notice settings-feedback" role="status">{notice}</p>}
       <Modal open={!!editor} size={editing?'short':'default'} className={editing?'':'secret-batch-modal'} title="Secrets" busy={busy} onClose={()=>setEditor(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
@@ -130,7 +122,6 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
       </Modal>
       <DataTable label="Integrações" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(value=>value!==undefined)?'Nenhuma integração encontrada para estes filtros.':'Você ainda não cadastrou secrets.'}
         actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})} /><IconButton label="Nova secret" icon="plus" className="settings-add" disabled={busy} onClick={()=>{setEditor({mode:'create',batch:newSecretBatch()});setError('');setNotice('');}} /></>} />
-    </>}
     <Modal open={!!deleting} size="confirm" title="Excluir secret?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}><p>{deleting?.name}</p><p>O valor salvo será removido definitivamente.</p></Modal>
   </>;
 }

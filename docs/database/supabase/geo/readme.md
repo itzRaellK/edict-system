@@ -49,9 +49,9 @@ A lista importada segue integralmente o endpoint municipal do IBGE, incluindo as
 | `inactivated_at` | `timestamptz`, opcional | Data/hora da inativação vigente |
 | `inactivated_by` | `uuid`, opcional | FK para `users.users.id`; autor da inativação quando houver |
 
-As tabelas reutilizam `users.set_record_metadata()` e `users.guard_hard_delete()`, sem duplicar funções genéricas. Inativar preenche a data/autoria da inativação e atualiza a última alteração; reativar limpa a inativação e preserva a criação. Na carga administrativa inicial não foi inventado um usuário: os autores humanos ficaram nulos.
+As tabelas reutilizam `users.set_record_metadata()`, sem duplicar funções genéricas. Inativar preenche a data/autoria da inativação e atualiza a última alteração; reativar limpa a inativação e preserva a criação. Na carga administrativa inicial não foi inventado um usuário: os autores humanos ficaram nulos.
 
-A exclusão física permanece protegida pelo guard existente e não é liberada sem a integração com audit. O schema de auditoria tem regras próprias e continua fora desta entrega.
+Não há exclusão física: nenhum papel tem DELETE direto e não existe função de exclusão para estas tabelas. O schema de auditoria tem regras próprias e continua fora desta entrega.
 
 ## Identidade, duplicidades e sincronização
 

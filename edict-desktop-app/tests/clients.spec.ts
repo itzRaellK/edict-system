@@ -8,7 +8,7 @@ test.describe.configure({timeout:90000});
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 const uid=(n:number)=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const unit={id:uid(900),name:'Governador Valadares'},sector={id:uid(901),name:'Comercial externo'};
-const admin={id:uid(999),name:'Administração',unit,sector,role:{id:uid(903),name:'Administrador',code:'admin'},isAdmin:true,permissions:[] as string[]};
+const admin={id:uid(999),name:'Administração',unit,sector,role:{id:uid(903),name:'Administrador',code:'admin'}};
 const city={id:uid(40),name:'Governador Valadares - MG'};
 const options:Record<string,{value:string;label:string;parent?:string}[]>={
  unit:[{value:unit.id,label:unit.name}],origin:[{value:uid(50),label:'João - Governador Valadares',parent:admin.id},{value:uid(51),label:'Indicação',parent:uid(7)}],
@@ -33,6 +33,12 @@ async function serve(request:IncomingMessage,response:ServerResponse){
    name:'123.456.789-00 - '+q.get('title')+'.'+q.get('fileName')!.split('.').at(-1),mime_type:'application/pdf',byte_size:raw.length,status:'active',
    created_at:'2026-12-05T12:00:00Z',updated_at:'2026-12-05T12:00:00Z',uploaded_by:{id:admin.id,name:admin.name},has_thumbnail:true};
   folderDocuments.push(row);response.statusCode=201;return json(response,row);
+ }
+ const content=/^\/v1\/clients\/documents\/([0-9a-f-]{36})\/content$/.exec(url.pathname);
+ if(content){
+  const row=folderDocuments.find(item=>item.id===content[1])!;
+  response.setHeader('content-type',row.mime_type);response.setHeader('content-disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(row.name));
+  response.end(row.mime_type==='application/pdf'?samplePdf():Buffer.from('ID3'));return;
  }
  if(/^\/v1\/clients\/documents\/[0-9a-f-]{36}\/thumbnail$/.test(url.pathname)){
   // 1x1 JPEG standing in for the stored thumbnail.
@@ -74,6 +80,31 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  response.writeHead(404).end('{}');
 }
 
+/** Small valid two-page PDF for the viewer. */
+function samplePdf(){
+ const pages=['CERTIDAO DE NASCIMENTO','CONTINUACAO'],objects:string[]=[];
+ const add=(body:string)=>{objects.push(body);return objects.length;};
+ const font=add('<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'),parent=1+pages.length*2+1,kids:number[]=[];
+ for(const title of pages){const stream=`BT /F1 22 Tf 60 760 Td (${title}) Tj ET`;const contentId=add(`<</Length ${stream.length}>>
+stream
+${stream}
+endstream`);kids.push(add(`<</Type/Page/Parent ${parent} 0 R/MediaBox[0 0 595 842]/Contents ${contentId} 0 R/Resources<</Font<</F1 ${font} 0 R>>>>>>`));}
+ add(`<</Type/Pages/Kids[${kids.map(id=>id+' 0 R').join(' ')}]/Count ${kids.length}>>`);const root=add(`<</Type/Catalog/Pages ${parent} 0 R>>`);
+ let out=`%PDF-1.4
+`;const offsets:number[]=[];objects.forEach((body,index)=>{offsets.push(out.length);out+=`${index+1} 0 obj
+${body}
+endobj
+`;});
+ const xref=out.length;out+=`xref
+0 ${objects.length+1}
+0000000000 65535 f 
+`+offsets.map(offset=>String(offset).padStart(10,'0')+` 00000 n 
+`).join('');
+ return Buffer.from(out+`trailer<</Size ${objects.length+1}/Root ${root} 0 R>>
+startxref
+${xref}
+%%EOF`,'latin1');
+}
 let app:ElectronApplication,page:Page,server:Server,directory:string;
 test.beforeEach(async()=>{
  profile=admin;clients=[];leads=[];calls=[];folderDocuments=[];cases=[];references=[];uploaded=[];
@@ -156,22 +187,37 @@ test('admin registers an individual client with postal code lookup and the sugge
  await expect(dialog.locator('.user-field-group legend')).toHaveText(['Dados da empresa','Endereço','Captação','Anotações']);
 });
 
-test('people without settings management see no Origens tab, Status filter or delete action',async()=>{
- profile={...admin,isAdmin:false,role:{id:uid(904),name:'Colaborador',code:'member'},permissions:[]};
+test('without permissions every person sees the Status filter and the delete action',async()=>{
+ profile={...admin,role:{id:uid(904),name:'Colaborador',code:'member'}};
  clients=[{id:uid(700),person_type:'company',name:'Comércio Vale Ltda',document:'12345678000190',neighborhood:'Centro',city:'Teófilo Otoni - MG',origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
  await login();
  await page.getByRole('button',{name:'Clientes',exact:true}).click();
  await expect(page.getByRole('navigation',{name:'Abas de clientes'})).toHaveCount(0);
  await expect(page.getByRole('table',{name:'Clientes'})).toContainText('12.345.678/0001-90');
  await expect(page.getByRole('button',{name:'Inativar Comércio Vale Ltda'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Excluir Comércio Vale Ltda'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Excluir Comércio Vale Ltda'})).toBeVisible();
+ // Four row actions fit their column: no horizontal scrolling in the table.
+ for(const size of [[1360,760],[1920,1040]]){
+  await app.evaluate(({BrowserWindow},[width,height])=>BrowserWindow.getAllWindows()[0].setSize(width,height),size);
+  await expect.poll(()=>page.locator('.data-viewport').evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(0);
+ }
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
- const labels=await page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')));
- expect(labels).toEqual(['Nome ou CPF/CNPJ','Bairro','Cidade','Origem']);
+ const group=page.getByRole('group',{name:'Filtros da tabela'});
+ const labels=await group.getByRole('combobox').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')));
+ expect(labels).toEqual(['Bairro','Cidade','Origem','Status']);
+ // Name or document is typed freely and searched on Enter or Aplicar, without choosing an option.
+ const lastList=()=>decodeURIComponent(calls.filter(call=>call.path.startsWith('/rest/v1/clients_overview')).at(-1)!.path);
+ const search=group.getByRole('searchbox',{name:'Nome ou CPF/CNPJ'});
+ await search.fill('comércio');await search.press('Enter');
+ await expect(group).toHaveCount(0);
+ await expect.poll(lastList).toContain('name.imatch."comércio"');
+ await page.getByRole('button',{name:/^Filtros/}).click();
+ await search.fill('12.345.678');await group.getByRole('button',{name:'Aplicar',exact:true}).click();
+ await expect.poll(lastList).toContain('document.imatch."12345678"');
 });
 
 test('a lead is sent to Clientes with its data, origin and notes',async()=>{
- profile={...admin,permissions:[]};
+ profile=admin;
  leads=[{id:uid(800),channel:'external',name:'José Pereira',cpf:'98765432100',phone:'33988887777',status:'active',updated_at:'2026-12-05T12:00:00Z',city:city.name,
   unit,matter_type:{id:uid(20),name:'Pensão por morte',area:{id:uid(10),name:'Previdenciário'}},guide:null,situation:{id:uid(1),name:'Pendente',sort_order:3},client_id:null}];
  await login();
@@ -190,27 +236,48 @@ test('a lead is sent to Clientes with its data, origin and notes',async()=>{
 
 test('the folder icon opens the client folder, sends a file from disk and references it in a case folder',async()=>{
  clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
- const file=join(directory,'rg-maria.pdf');await writeFile(file,'%PDF-1.4 conteúdo do RG');
+ const file=join(directory,'RG.pdf');await writeFile(file,'%PDF-1.4 conteúdo do RG');
  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[path]})) as typeof dialog.showOpenDialog;},file);
  await login();
  await page.getByRole('button',{name:'Clientes',exact:true}).click();
  await page.getByRole('button',{name:'Documentos de Maria Aparecida Souza'}).click();
  const folder=page.getByRole('region',{name:'Documentos de Maria Aparecida Souza'});
- await expect(folder.getByRole('heading',{level:2})).toHaveText(['Pessoais0','Escritório0','Financeiro0','Processos0']);
+ await expect(folder.getByRole('heading',{level:2})).toHaveText(['Maria Aparecida Souza','Pessoais0','Escritório0','Financeiro0','Processos0']);
+ await expect(folder.getByRole('navigation',{name:'Pastas do cliente'}).getByRole('button')).toHaveText(['Todos0','Pessoais0','Escritório0','Financeiro0','Processos0']);
  await expect(folder.getByText('123.456.789-00',{exact:false}).first()).toBeVisible();
+ // Sending starts right away; the panel at the bottom right follows the real progress.
  await page.getByRole('button',{name:'Enviar documentos',exact:true}).click();
- const upload=page.getByRole('dialog',{name:'Enviar documentos'});
- await expect(upload.getByLabel('Título de rg-maria.pdf')).toHaveValue('rg-maria');
- await upload.getByLabel('Título de rg-maria.pdf').fill('RG');
- await upload.getByRole('button',{name:'Enviar',exact:true}).click();
- await expect(page.locator('.app-modal')).toHaveCount(0);
+ const panel=page.getByRole('region',{name:'Envios de documentos'});
+ await expect(panel.getByRole('status')).toHaveText('1 envio concluído');
+ await expect(panel.getByRole('progressbar',{name:'Progresso de RG.pdf'})).toHaveAttribute('aria-valuenow','100');
+ await expect(panel.getByRole('listitem')).toContainText('Pessoais · Maria Aparecida Souza');
+ await panel.getByRole('button',{name:'Recolher envios'}).click();
+ await expect(panel.getByRole('listitem')).toHaveCount(0);
+ await expect(panel.getByRole('status')).toBeVisible();
  expect(uploaded).toHaveLength(1);
  expect(uploaded[0].body).toBe('%PDF-1.4 conteúdo do RG');
- expect(Object.fromEntries(uploaded[0].query)).toEqual({category:'personal',title:'RG',fileName:'rg-maria.pdf'});
+ expect(Object.fromEntries(uploaded[0].query)).toEqual({category:'personal',title:'RG',fileName:'RG.pdf'});
  await expect(folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG.pdf'})).toBeVisible();
  // The card shows the small stored thumbnail, not the full file.
  await expect(folder.locator('.folder-thumb img')).toHaveCount(1);
  expect(calls.some(call=>call.path.includes('/content'))).toBe(false);
+ // Documents are deleted for good by anyone who sees the folder, never inactivated.
+ await expect(folder.getByRole('button',{name:/^Inativar/})).toHaveCount(0);
+ await expect(folder.getByRole('button',{name:'Excluir 123.456.789-00 - RG.pdf'})).toBeVisible();
+ // Universal viewer: the large global Modal (not the whole window), one download action, closes with the button or Escape.
+ await folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG.pdf'}).click();
+ const viewer=page.getByRole('dialog',{name:'123.456.789-00 - RG.pdf'});
+ await expect(viewer).toBeVisible();
+ await expect(viewer).toHaveClass(/app-modal/);
+ const box=(await viewer.boundingBox())!,size=page.viewportSize()??await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
+ expect(box.width).toBeLessThan(size.width);expect(box.height).toBeLessThan(size.height);
+ await expect(viewer.getByRole('button',{name:/Baixar/})).toHaveCount(1);
+ await expect(viewer.getByText('Página 1 de 2')).toBeVisible();
+ await page.screenshot({path:join(root,'.cache/screenshots/viewer-pdf.png')});
+ await viewer.getByRole('button',{name:'Fechar modal'}).click();
+ await expect(viewer).toHaveCount(0);
+ await folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG.pdf'}).click();
+ await expect(viewer).toBeVisible();await page.keyboard.press('Escape');await expect(viewer).toHaveCount(0);
  await page.getByLabel('Pesquisar documentos').click();await page.screenshot({path:join(root,'.cache/screenshots/client-folder.png')});
  await page.getByRole('button',{name:'Nova pasta de processo',exact:true}).click();
  await page.getByLabel('Nome da pasta do processo').fill('Aposentadoria por idade');
@@ -228,7 +295,8 @@ test('the folder icon opens the client folder, sends a file from disk and refere
  await folder.getByRole('button',{name:'Editar 123.456.789-00 - RG.pdf'}).click();
  const edit=page.getByRole('dialog',{name:'Editar documento'});
  await edit.getByLabel('Título do documento').fill('RG frente e verso');
- await edit.getByLabel('Pasta do documento').selectOption('office');
+ await page.getByRole('combobox',{name:'Pasta do documento',exact:true}).click();
+ await page.getByRole('option',{name:'Escritório',exact:true}).click();
  await edit.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(page.locator('.app-modal')).toHaveCount(0);
  expect(calls.find(call=>call.path.endsWith('/change'))!.body).toEqual({category:'office',caseId:null,title:'RG frente e verso'});

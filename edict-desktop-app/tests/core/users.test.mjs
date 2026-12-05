@@ -47,7 +47,7 @@ test('users reads the view without an extra profile request, refreshes on refusa
  const detail={row:summary,fields};
  let refreshes=0,queries=0,refused=false,release;
  const client=viewClient(request=>{assert.equal(request.schema,'users');assert.equal(request.view,'user_edit_details');queries++;return refused?{data:null,error:{code:'42501'}}:{data:detail,error:null};});
- Object.assign(auth,{client,account:{id:id(99),profile:{id:id(98),isAdmin:true}},sessionVersion:1,refreshAccount:async()=>{refreshes++;return auth.account;}});
+ Object.assign(auth,{client,account:{id:id(99),profile:{id:id(98)}},sessionVersion:1,refreshAccount:async()=>{refreshes++;return auth.account;}});
  assert.equal((await auth.manageUsers('get',{id:summary.id})).ok,true);
  assert.equal(queries,1);assert.equal(refreshes,0);
  refused=true;assert.deepEqual(await auth.manageUsers('get',{id:summary.id}),{ok:false,code:'denied'});assert.equal(refreshes,1);

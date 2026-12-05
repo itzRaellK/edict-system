@@ -1,21 +1,5 @@
 -- Edict | schema customers | views
--- session_permissions e channel_access sao privadas; as demais verificam a decisao em subconsulta nao correlacionada.
--- Registros inativos sao visiveis somente para admin.
-
--- Permissoes ativas da sessao; admin recebe todas as permissoes ativas.
-CREATE VIEW customers.session_permissions WITH (security_barrier=true) AS
-SELECT p.code FROM users.users u
-JOIN users.roles r ON r.id=u.role_id AND r.status='active'
-JOIN users.permissions p ON p.status='active'
-WHERE u.auth_user_id=auth.uid() AND u.status='active'
-  AND (r.code='admin' OR EXISTS(SELECT 1 FROM users.role_permissions rp
-    WHERE rp.role_id=r.id AND rp.permission_id=p.id AND rp.status='active'));
-
--- Paginas do Comercial acessiveis a sessao; leads.manage permite editar/inativar nelas.
-CREATE VIEW customers.channel_access WITH (security_barrier=true) AS
-SELECT c.channel,EXISTS(SELECT 1 FROM customers.session_permissions s WHERE s.code='leads.manage') AS can_manage
-FROM (VALUES ('external'::text,'commercial_external.access'::text),('online','commercial_online.access')) c(channel,permission)
-WHERE EXISTS(SELECT 1 FROM customers.session_permissions s WHERE s.code=c.permission);
+-- Todas verificam users.session_access (usuario ativo logado) em subconsulta nao correlacionada.
 
 CREATE VIEW customers.leads_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT l.id,l.channel,l.name,l.cpf,l.phone,l.status,l.updated_at,
@@ -34,7 +18,7 @@ LEFT JOIN customers.guides g ON g.id=l.guide_id
 LEFT JOIN geo.cities c ON c.id=l.city_id
 LEFT JOIN geo.states st ON st.id=c.state_id
 LEFT JOIN customers.clients cl ON cl.lead_id=l.id
-WHERE l.channel IN (SELECT channel FROM customers.channel_access) AND (l.status='active' OR (SELECT allowed FROM users.admin_access));
+WHERE (SELECT allowed FROM users.session_access);
 
 -- Formulario: campos editaveis e rotulos das referencias selecionadas.
 CREATE VIEW customers.lead_edit_details WITH (security_invoker=false,security_barrier=true) AS
@@ -68,7 +52,7 @@ SELECT o.field,o.value,o.label,o.parent,o.sort_order FROM (
     JOIN matters.practice_areas a ON a.id=t.practice_area_id AND a.status='active' WHERE t.status='active'
   UNION ALL SELECT 'city',c.id::text,c.name||' - '||st.abbreviation,NULL,0 FROM geo.cities c
     JOIN geo.states st ON st.id=c.state_id WHERE c.status='active' AND st.status='active'
-) o WHERE EXISTS(SELECT 1 FROM customers.channel_access);
+) o WHERE (SELECT allowed FROM users.session_access);
 
 -- Filtros de CPF, nome e cidade a partir dos leads das paginas acessiveis.
 CREATE VIEW customers.lead_filter_options WITH (security_invoker=false,security_barrier=true) AS
@@ -82,21 +66,16 @@ SELECT DISTINCT o.channel,o.field,o.value,o.label FROM (
     ('cpf',l.cpf,substr(l.cpf,1,3)||'.'||substr(l.cpf,4,3)||'.'||substr(l.cpf,7,3)||'-'||substr(l.cpf,10,2)),
     ('city',coalesce(c.name||' - '||st.abbreviation,l.city_name::text),coalesce(c.name||' - '||st.abbreviation,l.city_name::text))
   ) f(field,value,label)
-  WHERE l.channel IN (SELECT channel FROM customers.channel_access) AND (l.status='active' OR (SELECT allowed FROM users.admin_access))
-) o WHERE o.value IS NOT NULL;
+) o WHERE o.value IS NOT NULL AND (SELECT allowed FROM users.session_access);
 
--- Cadastros auxiliares geridos por leads.manage.
+-- Cadastros auxiliares do Comercial.
 CREATE VIEW customers.guides_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT id,name,notes,status,updated_at FROM customers.guides
-WHERE EXISTS(SELECT 1 FROM customers.session_permissions s WHERE s.code='leads.manage') AND (status='active' OR (SELECT allowed FROM users.admin_access));
+WHERE (SELECT allowed FROM users.session_access);
 
 CREATE VIEW customers.lead_situations_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT id,name,sort_order,status,updated_at FROM customers.lead_situations
-WHERE EXISTS(SELECT 1 FROM customers.session_permissions s WHERE s.code='leads.manage') AND (status='active' OR (SELECT allowed FROM users.admin_access));
-
--- Clientes: qualquer usuario ativo; registros inativos somente para admin.
-CREATE VIEW customers.client_access WITH (security_barrier=true) AS
-SELECT EXISTS(SELECT 1 FROM users.users u WHERE u.auth_user_id=auth.uid() AND u.status='active') AS allowed;
+WHERE (SELECT allowed FROM users.session_access);
 
 CREATE VIEW customers.clients_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT cl.id,cl.person_type,cl.name,cl.document,cl.neighborhood,cl.status,cl.updated_at,
@@ -108,7 +87,7 @@ LEFT JOIN geo.cities c ON c.id=cl.city_id
 LEFT JOIN geo.states cs ON cs.id=c.state_id
 LEFT JOIN geo.states fs ON fs.id=cl.state_id
 LEFT JOIN customers.origins og ON og.id=cl.origin_id
-WHERE (SELECT allowed FROM customers.client_access) AND (cl.status='active' OR (SELECT allowed FROM users.admin_access));
+WHERE (SELECT allowed FROM users.session_access);
 
 CREATE VIEW customers.client_edit_details WITH (security_invoker=false,security_barrier=true) AS
 SELECT cl.id,to_jsonb(v) AS row,
@@ -131,7 +110,7 @@ SELECT o.field,o.value,o.label,o.parent FROM (
   UNION ALL SELECT 'state',id::text,name||' - '||abbreviation,NULL FROM geo.states WHERE status='active'
   UNION ALL SELECT 'city',c.id::text,c.name||' - '||st.abbreviation,NULL FROM geo.cities c
     JOIN geo.states st ON st.id=c.state_id WHERE c.status='active' AND st.status='active'
-) o WHERE (SELECT allowed FROM customers.client_access);
+) o WHERE (SELECT allowed FROM users.session_access);
 
 -- Filtros: pessoa (nome ou documento, valor = id do cliente), bairro, cidade e origem.
 CREATE VIEW customers.client_filter_options WITH (security_invoker=false,security_barrier=true) AS
@@ -153,16 +132,16 @@ SELECT DISTINCT o.field,o.value,o.label,o.search FROM (
       coalesce(c.name||' - '||cs.abbreviation,cl.city_name||coalesce(' - '||fs.abbreviation,''))),
     ('origin',og.id::text,og.name::text,og.name::text)
   ) f(field,value,label,search)
-  WHERE (SELECT allowed FROM customers.client_access) AND (cl.status='active' OR (SELECT allowed FROM users.admin_access))
+  WHERE (SELECT allowed FROM users.session_access)
 ) o WHERE o.value IS NOT NULL;
 
--- Origens: gestao por settings.manage/admin; usuarios ativos para o vinculo opcional.
+-- Origens: usuarios ativos para o vinculo opcional.
 CREATE VIEW customers.origins_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT og.id,og.name,og.description,og.status,og.updated_at,
   CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('id',u.id,'name',u.name) END AS "user"
 FROM customers.origins og LEFT JOIN users.users u ON u.id=og.user_id
-WHERE (SELECT allowed FROM users.settings_access) AND (og.status='active' OR (SELECT allowed FROM users.admin_access));
+WHERE (SELECT allowed FROM users.session_access);
 
 CREATE VIEW customers.origin_user_options WITH (security_invoker=false,security_barrier=true) AS
 SELECT u.id::text AS value,u.name::text AS label FROM users.users u
-WHERE u.status='active' AND (SELECT allowed FROM users.settings_access);
+WHERE u.status='active' AND (SELECT allowed FROM users.session_access);

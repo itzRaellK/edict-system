@@ -56,23 +56,23 @@ test('small files use one upload and large files go in parts through the B2 larg
 });
 
 test('a failed database record removes the stored file, and unknown types are refused before storage',async()=>{
- const actor={id:randomUUID(),authId:randomUUID(),isAdmin:false,permissions:[]},client=randomUUID(),removed=[];
+ const actor={id:randomUUID(),authId:randomUUID()},client=randomUUID(),removed=[];
  const key=`clients/${client}/personal/123.456.789-00 - RG.pdf`;
  const database={query:async sql=>{
   if(sql.includes('plan_client_document'))return {rows:[{data:{id:randomUUID(),name:'123.456.789-00 - RG.pdf',key,title:'RG'}}]};
   throw Object.assign(new Error('duplicate'),{code:'23505'});
  }};
- const storage={putStream:async()=>({id:'file',key,bytes:3,sha256:'a'.repeat(64)}),removeClientObject:async item=>{removed.push(item);},stream:async()=>null};
+ const storage={putStream:async()=>({id:'file',key,bytes:3,sha256:'a'.repeat(64)}),removeClientObject:async item=>{removed.push('all:'+item);},removeClientVersion:async(item,file)=>{removed.push(item+'#'+file);},stream:async()=>null};
  const documents=new ClientDocuments(database,storage);
  await assert.rejects(documents.upload(actor,client,{category:'personal',title:'RG',fileName:'rg.pdf'},Readable.from([Buffer.from('pdf')])),/duplicate_record/);
- assert.deepEqual(removed,[key]);
+ // Only the version created by this upload is removed, never another upload under the same name.
+ assert.deepEqual(removed,[key+'#file']);
  await assert.rejects(documents.upload(actor,client,{category:'personal',title:'RG',fileName:'rg.exe'},Readable.from([])),/unsupported_file_type/);
- await assert.rejects(documents.remove(actor,randomUUID()),/access_denied/);
 });
 
-test('client folder routes need an active person but not the Sophia permission',async()=>{
+test('client folder routes need an active person',async()=>{
  const {createApp}=await import('../dist/app.js'),{ServiceError}=await import('../dist/errors.js');
- const actor={id:randomUUID(),authId:randomUUID(),isAdmin:false,permissions:[]},client=randomUUID();let received='';
+ const actor={id:randomUUID(),authId:randomUUID()},client=randomUUID();let received='';
  const app=await createApp({authenticate:async header=>{if(header!=='Bearer fixture')throw new ServiceError('unauthorized',401);return actor;},ready:async()=>{},documents:{},conversations:{},runs:{},documentUploaded:async()=>{},
   clientDocuments:{upload:async(_actor,id,query,body)=>{for await(const chunk of body)received+=Buffer.from(chunk).toString();return {id:randomUUID(),client_id:id,category:query.category,title:query.title};},download:async()=>{throw new ServiceError('document_not_found',404);},remove:async()=>{}}});
  try{
@@ -82,13 +82,11 @@ test('client folder routes need an active person but not the Sophia permission',
   assert.equal(created.statusCode,201);assert.equal(received,'arquivo');assert.equal(created.json().title,'Comprovante de residência');
   const invalid=await app.inject({method:'POST',url:`/v1/clients/${client}/documents?category=process&title=x&fileName=a.pdf`,headers:{authorization:'Bearer fixture','content-type':'application/octet-stream'},payload:Buffer.from('a')});
   assert.equal(invalid.statusCode,400);
-  // Sophia materials keep their own permission.
-  assert.equal((await app.inject({method:'POST',url:'/v1/documents/by-cpf',headers:{authorization:'Bearer fixture','content-type':'application/json'},payload:'{"cpf":"12345678900"}'})).statusCode,403);
  }finally{await app.close();}
 });
 
 test('rename or move copies inside the bucket, applies the record and only then removes the old file',async()=>{
- const actor={id:randomUUID(),authId:randomUUID(),isAdmin:false,permissions:[]},client=randomUUID(),id=randomUUID(),steps=[];
+ const actor={id:randomUUID(),authId:randomUUID()},client=randomUUID(),id=randomUUID(),steps=[];
  const old=`clients/${client}/personal/123.456.789-00 - RG.pdf`,next=`clients/${client}/office/123.456.789-00 - RG frente e verso.pdf`;
  let failApply=false;
  const database={query:async(sql,args)=>{
@@ -96,20 +94,20 @@ test('rename or move copies inside the bucket, applies the record and only then 
   if(sql.includes('apply_client_document_change')){steps.push('apply:'+args[9]);if(failApply)throw Object.assign(new Error('document_conflict'),{code:'P0001'});return {rows:[{data:{id,name:'123.456.789-00 - RG frente e verso.pdf'}}]};}
   throw new Error('unexpected '+sql);
  }};
- const storage={copyClientObject:async(source,key)=>{steps.push('copy:'+source+'>'+key.split('/').at(-2));return 'copied-file';},removeClientObject:async key=>{steps.push('remove:'+key.split('/').at(-2));},putStream:async()=>null,stream:async()=>null};
+ const storage={copyClientObject:async(source,key)=>{steps.push('copy:'+source+'>'+key.split('/').at(-2));return 'copied-file';},removeClientVersion:async(key,file)=>{steps.push('remove:'+key.split('/').at(-2)+'#'+file);},removeClientObject:async()=>{throw new Error('never all versions');},putStream:async()=>null,stream:async()=>null};
  const documents=new ClientDocuments(database,storage);
  const row=await documents.change(actor,id,{category:'office',caseId:null,title:'RG frente e verso'});
  assert.equal(row.name,'123.456.789-00 - RG frente e verso.pdf');
- assert.deepEqual(steps,['plan','copy:source-file>office','apply:copied-file','remove:personal']);
+ assert.deepEqual(steps,['plan','copy:source-file>office','apply:copied-file','remove:personal#source-file']);
  steps.length=0;failApply=true;
  await assert.rejects(documents.change(actor,id,{category:'office',caseId:null,title:'RG frente e verso'}),/document_conflict/);
  // The copy is discarded and the original file is kept.
- assert.deepEqual(steps,['plan','copy:source-file>office','apply:copied-file','remove:office']);
+ assert.deepEqual(steps,['plan','copy:source-file>office','apply:copied-file','remove:office#copied-file']);
 });
 
 test('uploads keep a local copy only to draw the thumbnail, store it next to the client folder and clean up',async()=>{
  const {mkdtemp,readdir}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
- const actor={id:randomUUID(),authId:randomUUID(),isAdmin:true,permissions:[]},client=randomUUID(),id=randomUUID(),stored=[],calls=[];
+ const actor={id:randomUUID(),authId:randomUUID()},client=randomUUID(),id=randomUUID(),stored=[],calls=[];
  const temp=await mkdtemp(join(tmpdir(),'edict-thumb-'));
  const database={query:async(sql,args)=>{
   if(sql.includes('plan_client_document'))return {rows:[{data:{id,name:'123.456.789-00 - Foto.jpg',key:`clients/${client}/personal/123.456.789-00 - Foto.jpg`,title:'Foto'}}]};
@@ -129,4 +127,26 @@ test('uploads keep a local copy only to draw the thumbnail, store it next to the
  stored.length=0;drew='';
  await documents.upload(actor,client,{category:'personal',title:'Áudio',fileName:'audio.mp3'},Readable.from([Buffer.from('som')]));
  assert.equal(drew,'');assert.equal(stored.length,1);
+});
+
+test('prepared documents use the page upload and land in the folder that matches their type',async()=>{
+  const {preparedCategory}=await import('../dist/client-documents.js');
+  assert.equal(preparedCategory('CNH'),'personal');assert.equal(preparedCategory('Comprovante de residência'),'personal');
+  assert.equal(preparedCategory('Contrato de honorários'),'office');assert.equal(preparedCategory('Procuração'),'office');
+  assert.equal(preparedCategory('Boleto'),'financial');assert.equal(preparedCategory('Comprovante de pagamento'),'financial');
+  const actor={id:randomUUID(),authId:randomUUID()},client=randomUUID(),uploads=[];
+  const database={query:async(sql,args)=>{
+   if(sql.includes('find_client_by_document'))return {rows:[{data:args[2]==='00000000000'?{id:client,name:'Maria Souza'}:null}]};
+   if(sql.includes('plan_client_document'))return {rows:[{data:{id:randomUUID(),name:'000.000.000-00 - '+args[5]+'.pdf',key:`clients/${client}/${args[3]}/x.pdf`,title:args[5]}}]};
+   if(sql.includes('save_client_document')){uploads.push([args[4],args[6]]);return {rows:[{data:{id:args[2],name:args[7]}}]};}
+   throw new Error(sql);
+  }};
+  const storage={putStream:async(key,source)=>{for await(const _ of source);return {id:'f',key,bytes:1,sha256:'a'.repeat(64)};},removeClientObject:async()=>{},stream:async()=>null,copyClientObject:async()=>null};
+  const documents=new ClientDocuments(database,storage);
+  const files=[{name:'000.000.000-00 - CNH.pdf',bytes:Buffer.from('a')},{name:'000.000.000-00 - Contrato de honorários.pdf',bytes:Buffer.from('b')}];
+  const delivered=await documents.deliverPrepared(actor,'00000000000',files);
+  assert.equal(delivered.client.name,'Maria Souza');
+  assert.deepEqual(uploads,[['personal','CNH'],['office','Contrato de honorários']]);
+  const none=await documents.deliverPrepared(actor,'11111111111',files);
+  assert.equal(none.client,null);assert.equal(uploads.length,2);
 });

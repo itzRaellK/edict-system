@@ -4,12 +4,18 @@
 .app-modal[data-width="narrow"] { width:min(320px,calc(100vw - 32px)); }
 .app-modal[data-size="short"] { height: min(var(--modal-short-height),calc(100dvh - 32px)); }
 .app-modal[data-size="fields"] { height:min(var(--modal-fields-height),calc(100dvh - 32px)); }
+/* Name and description plus one selector, such as Origem with its linked user. */
+.app-modal[data-size="fields-select"] { height:min(calc(var(--modal-fields-height) + var(--form-input-height) + 2px + var(--component-gap)),calc(100dvh - 32px)); }
 .app-modal[data-size="confirm"] { height:min(var(--modal-confirm-height),calc(100dvh - 32px)); }
 .app-modal[data-size="user"] { height:min(calc(var(--modal-form-height) + 2 * (var(--form-input-height) + 2px + var(--component-gap))),calc(100dvh - 32px)); }
 .app-modal[data-size="form"] { height:min(var(--modal-form-height),calc(100dvh - 32px)); }
 .app-modal[data-size="text"][data-width="default"] { width:min(var(--modal-text-width),calc(100vw - 32px)); }
 .app-modal[data-size="text"] { height:min(var(--modal-text-height),calc(100dvh - 32px)); }
 .app-modal[data-size="text"] .modal-body { display:flex; overflow:hidden; }
+/* Large file viewer: fixed geometry limited to the viewport, content fills the body edge to edge. */
+.app-modal[data-size="viewer"] { width:min(var(--modal-viewer-width),calc(100vw - 32px)); height:min(var(--modal-viewer-height),calc(100dvh - 32px)); }
+.app-modal[data-size="viewer"] .modal-body { display:flex; flex-direction:column; overflow:hidden; padding:0; background:var(--color-background); }
+.app-modal[data-size="viewer"] .modal-header h2 { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .modal-form.text-editor { display:flex; flex-direction:column; flex:1; min-height:0; }
 .text-editor .form-textarea { display:flex; flex:1; min-height:0; }
 .text-editor .form-textarea-control { height:100%; min-height:0; resize:none; }
@@ -26,6 +32,8 @@
 .modal-footer .button { width: auto; min-height: var(--button-small-height); padding: 7px 12px; font-size: var(--font-small); }
 .modal-body > .searchable-select:first-child { margin-top:0; }
 .modal-form { @apply grid grid-cols-1; gap: var(--component-gap); }
+/* Inside a form the grid gap spaces every field; the selector keeps no margin of its own. */
+.modal-form .searchable-select { margin-top:0; }
 .modal-form label { display: grid; gap: 6px; font-size: var(--font-small); color: var(--color-text-secondary); }
 .modal-form input:not([role="combobox"]):not([type="checkbox"]) { min-width: 0; width: 100%; height: var(--form-input-height); border: 1px solid var(--color-border); border-radius: var(--radius-action); background: var(--color-input); color: var(--color-text); padding: 8px 11px; font-size: var(--font-body); }
 .modal-form input:not([role="combobox"]):not([type="checkbox"]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }

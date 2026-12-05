@@ -97,7 +97,6 @@ BEGIN
 END;
 $$;
 
-
 CREATE FUNCTION documents.save_chat_upload(p_auth uuid,p_actor uuid,p_document uuid,p_conversation uuid,p_name text,p_mime text,p_size bigint,p_hash text,p_key text,p_file text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents;
@@ -117,18 +116,6 @@ BEGIN
  IF NOT FOUND OR item.sha256<>p_hash OR item.byte_size<>p_size OR item.mime_type<>p_mime OR item.original_key<>p_key THEN RAISE EXCEPTION 'document_conflict' USING ERRCODE='P0001'; END IF;
  IF p_file IS NOT NULL THEN UPDATE documents.documents SET original_file_id=p_file WHERE id=p_document AND original_file_id IS NULL; END IF;
  RETURN to_jsonb(item);
-END;
-$$;
-
-CREATE FUNCTION documents.guard_hard_delete()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE document_id uuid; allowed boolean;
-BEGIN
- IF TG_TABLE_NAME='documents' THEN document_id:=OLD.id;
- ELSE document_id:=OLD.document_id; END IF;
- SELECT d.retention='chat' AND d.owner_id=users.current_actor_id() INTO allowed FROM documents.documents d WHERE d.id=document_id;
- IF coalesce(allowed,false) OR users.is_admin() THEN RETURN OLD; END IF;
- RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
 END;
 $$;
 
@@ -170,7 +157,6 @@ BEGIN
 END;
 $$;
 
-
 -- Claim only archives used by knowledge before, with no live knowledge or message references.
 CREATE FUNCTION documents.claim_knowledge_cleanup(p_limit integer)
 RETURNS TABLE(id uuid,original_key text,extracted_key text)
@@ -209,24 +195,12 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
   SELECT to_jsonb(v) FROM documents.client_documents v WHERE v.id=p_id;
 $$;
 
--- Retorna NULL quando o documento deixa de ser visivel (inativado por quem nao e admin).
-CREATE FUNCTION documents.set_client_document_status(p_id uuid,p_status text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-BEGIN
-  PERFORM customers.require_client_access();
-  IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
-  IF documents.client_document_row(p_id) IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-  UPDATE documents.documents SET status=p_status WHERE id=p_id AND area='client' AND status<>p_status;
-  RETURN documents.client_document_row(p_id);
-END;
-$$;
-
 -- Liga ou desliga um documento pessoal, do escritorio ou financeiro a um processo do mesmo cliente.
 CREATE FUNCTION documents.set_case_reference(p_case uuid,p_document uuid,p_active boolean)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE target_client uuid;
 BEGIN
-  PERFORM customers.require_client_access();
+  PERFORM users.require_session();
   SELECT client_id INTO target_client FROM matters.client_cases WHERE id=p_case AND status='active';
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
   IF NOT EXISTS(SELECT 1 FROM documents.client_documents d WHERE d.id=p_document AND d.client_id=target_client AND d.category<>'process' AND d.status='active') THEN
@@ -320,7 +294,6 @@ BEGIN
 END;
 $$;
 
-
 CREATE FUNCTION documents.save_client_document(p_auth uuid,p_actor uuid,p_id uuid,p_client uuid,p_category text,p_case uuid,p_title text,p_name text,p_key text,p_mime text,p_size bigint,p_hash text,p_file text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
@@ -340,20 +313,19 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item jsonb;
 BEGIN
   PERFORM documents.client_actor(p_auth,p_actor);
-  SELECT jsonb_build_object('key',d.original_key,'name',v.name,'mime_type',v.mime_type,'byte_size',v.byte_size,'thumbnail_key',d.thumbnail_key) INTO item
+  SELECT jsonb_build_object('key',d.original_key,'file_id',d.original_file_id,'name',v.name,'mime_type',v.mime_type,'byte_size',v.byte_size,'thumbnail_key',d.thumbnail_key) INTO item
   FROM documents.client_documents v JOIN documents.documents d ON d.id=v.id WHERE v.id=p_id;
   IF item IS NULL THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0002'; END IF;
   RETURN item;
 END;
 $$;
 
--- Exclusao definitiva (admin): remove referencias e o registro; o backend apaga o arquivo depois do commit.
+-- Documentos do cliente: quem usa o sistema exclui (os clientes são abertos a todos os usuários ativos).
 CREATE FUNCTION documents.delete_client_document(p_auth uuid,p_actor uuid,p_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents;
 BEGIN
   PERFORM documents.client_actor(p_auth,p_actor);
-  IF NOT users.is_admin() THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
   SELECT * INTO item FROM documents.documents WHERE id=p_id AND area='client' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0002'; END IF;
   DELETE FROM documents.case_documents WHERE document_id=p_id;
@@ -369,5 +341,19 @@ BEGIN
   UPDATE documents.documents SET thumbnail_key=p_key
   WHERE id=p_id AND area='client' AND p_key='clients/'||client_id||'/thumbnails/'||id||'.jpg';
   IF NOT FOUND THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+END;
+$$;
+
+-- Cliente ativo e visivel a sessao pelo CPF/CNPJ (so digitos); usado para entregar documentos preparados pela Sophia.
+CREATE FUNCTION documents.find_client_by_document(p_auth uuid,p_actor uuid,p_document text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE found jsonb; total integer;
+BEGIN
+  PERFORM documents.client_actor(p_auth,p_actor);
+  IF p_document IS NULL OR p_document !~ '^([0-9]{11}|[0-9]{14})$' THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  SELECT count(*),(array_agg(jsonb_build_object('id',v.id,'name',v.name)))[1] INTO total,found
+  FROM customers.clients_overview v WHERE v.document=p_document AND v.status='active';
+  IF total>1 THEN RAISE EXCEPTION 'client_ambiguous' USING ERRCODE='P0001'; END IF;
+  RETURN found;
 END;
 $$;

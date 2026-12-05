@@ -1,6 +1,19 @@
 @layer components {
   .client-folder { display:flex; flex-direction:column; flex:1; min-height:0; gap:12px; }
-  .client-folder-header { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+  .client-folder { position:relative; }
+  .client-folder-header { display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
+  .client-folder-identity { display:flex; align-items:center; gap:12px; }
+  .client-folder-identity h2 { margin:0; font-size:var(--font-title); font-weight:500; }
+  .client-folder-identity p { margin:2px 0 0; font-size:var(--font-small); color:var(--color-text-secondary); }
+  .client-folder-avatar { display:grid; place-items:center; width:40px; height:40px; border-radius:var(--radius-full); background:var(--color-surface-solid); border:1px solid var(--color-border); font-size:var(--font-small); font-weight:600; color:var(--color-accent); }
+  /* Folder cards: one per category; the selected one filters the content and receives drops. */
+  .folder-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .folder-tabs button { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; padding:12px 14px; border:1px solid var(--color-border); border-radius:var(--radius-md);
+    background:var(--color-surface-solid); color:var(--color-text); font:inherit; font-size:var(--font-body); text-align:left; cursor:pointer; transition:border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out); }
+  .folder-tabs button:hover { border-color:var(--color-text-secondary); }
+  .folder-tabs button[aria-pressed="true"] { border-color:var(--color-accent); box-shadow:inset 0 0 0 1px var(--color-accent); }
+  .folder-tabs svg { width:20px; height:20px; color:var(--color-accent); }
+  .folder-tabs small { font-size:var(--font-caption); color:var(--color-text-secondary); font-variant-numeric:tabular-nums; }
   .client-folder-back { display:inline-flex; align-items:center; gap:6px; font-size:var(--font-body); }
   .client-folder-back svg { width:14px; height:14px; }
   .client-folder-path { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:var(--font-subtitle); color:var(--color-text-secondary); }
@@ -17,16 +30,26 @@
   .folder-section h2 { display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:var(--font-subtitle); font-weight:500; }
   .folder-section h2 span { font-size:var(--font-small); color:var(--color-text-secondary); }
   .folder-empty { margin:0; font-size:var(--font-body); color:var(--color-text-secondary); }
-  .folder-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(148px,1fr)); gap:12px; }
-  .folder-card { display:flex; flex-direction:column; min-width:0; border:1px solid var(--color-border); border-radius:var(--radius-md); overflow:hidden; background:var(--color-surface-solid); }
+  .folder-dropzone { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:72px; border:1px dashed var(--color-border); border-radius:var(--radius-md);
+    background:transparent; color:var(--color-text-secondary); font:inherit; font-size:var(--font-body); cursor:pointer; transition:border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
+  .folder-dropzone:hover { border-color:var(--color-accent); color:var(--color-text); }
+  .folder-dropzone svg { width:16px; height:16px; }
+  .folder-drop-hint { position:sticky; top:0; z-index:3; padding:10px 14px; border:1px dashed var(--color-accent); border-radius:var(--radius-md); background:var(--color-background-raised); color:var(--color-text); font-size:var(--font-body); text-align:center; }
+  @media (prefers-reduced-motion:reduce) { .folder-card, .folder-card .folder-item-actions, .folder-tabs button, .folder-dropzone { transition:none; } }
+  .folder-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:14px; }
+  .folder-card { display:flex; flex-direction:column; min-width:0; border:1px solid var(--color-border); border-radius:var(--radius-md); overflow:hidden; background:var(--color-surface-solid); transition:border-color var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out); }
+  .folder-card:hover, .folder-card:focus-within { border-color:var(--color-text-secondary); }
+  /* Actions appear on hover or keyboard focus to keep the grid calm. */
+  .folder-card .folder-item-actions { opacity:0; transition:opacity var(--duration-fast) var(--ease-out); }
+  .folder-card:hover .folder-item-actions, .folder-card:focus-within .folder-item-actions { opacity:1; }
   .folder-card[data-status="inactive"], .folder-list-row[data-status="inactive"], .folder-case[data-status="inactive"] { opacity:.55; }
   .folder-card-open { display:flex; flex-direction:column; gap:8px; border:0; background:none; padding:0 0 8px; color:var(--color-text); text-align:left; cursor:pointer; font:inherit; }
-  .folder-thumb { position:relative; display:grid; place-items:center; height:104px; overflow:hidden; background:var(--color-background); color:var(--color-text-secondary); }
+  .folder-thumb { position:relative; display:grid; place-items:center; height:120px; overflow:hidden; background:var(--color-background); color:var(--color-text-secondary); }
   /* The preview stays inside its frame so it never covers the card actions. */
   .folder-thumb img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
   .folder-thumb svg { width:30px; height:30px; }
   .folder-thumb span { position:absolute; bottom:8px; font-size:var(--font-caption); letter-spacing:.04em; }
-  .folder-name { padding:0 10px; font-size:var(--font-small); line-height:1.4; overflow-wrap:anywhere; }
+  .folder-name { padding:0 10px; font-size:var(--font-small); line-height:1.4; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .folder-card-meta { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:0 6px 6px 10px; font-size:var(--font-caption); color:var(--color-text-secondary); }
   .folder-item-actions { display:flex; align-items:center; gap:2px; }
   .folder-list { display:flex; flex-direction:column; }

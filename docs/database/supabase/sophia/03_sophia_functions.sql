@@ -1,20 +1,4 @@
--- Edict | sophia | Funcoes de metadados sao as universais de users.
-CREATE FUNCTION sophia.guard_hard_delete()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE record_owner uuid;
-BEGIN
-  -- Exceção explícita: dono da Sophia exclui fisicamente somente seus chats/pastas.
-  IF TG_TABLE_SCHEMA='sophia' AND TG_TABLE_NAME IN ('folders','conversations') THEN record_owner:=OLD.owner_id;
-  ELSIF TG_TABLE_SCHEMA='sophia' AND TG_TABLE_NAME='messages' THEN
-    SELECT owner_id INTO record_owner FROM sophia.conversations WHERE id=OLD.conversation_id;
-  END IF;
-  IF record_owner IS NOT NULL AND record_owner=users.current_actor_id() THEN RETURN OLD; END IF;
-  IF NOT users.is_admin() THEN
-    RAISE EXCEPTION 'Hard delete exige admin ou dono do chat.' USING ERRCODE='42501';
-  END IF;
-  RETURN OLD;
-END;
-$$;
+
 CREATE FUNCTION sophia.log_movement()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item_id uuid;
@@ -26,7 +10,6 @@ BEGIN
   IF TG_OP='DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
 END;
 $$;
-
 
 -- Funcoes do executor. Cada chamada e uma transacao curta do PostgreSQL.
 CREATE FUNCTION sophia.get_run_result(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid)
@@ -95,7 +78,6 @@ BEGIN
   RETURN jsonb_build_object('created',true,'result',NULL,'activeUntil',NULL);
 END;
 $$;
-
 
 CREATE FUNCTION sophia.prepare_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_timeout_ms integer)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $$
@@ -228,7 +210,6 @@ BEGIN
 END;
 $$;
 
-
 -- Exclusão física de chats do dono, sem DELETE direto para o serviço/cliente.
 CREATE FUNCTION sophia.delete_conversations(p_auth_id uuid,p_actor_id uuid,p_ids uuid[])
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
@@ -279,11 +260,10 @@ BEGIN
 END;
 $$;
 
-
 -- Escritas de memoria: clientes nao decidem autoria nem publicacao compartilhada.
 CREATE FUNCTION sophia.save_memory(p_auth_id uuid,p_actor_id uuid,p_id uuid,p_content text,p_scope text,p_source_id uuid,p_previous text,p_publish boolean)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor jsonb; item sophia.memories; result sophia.memories; trainer boolean; cleaned text;
+DECLARE actor jsonb; item sophia.memories; result sophia.memories; cleaned text;
 BEGIN
   actor:=users.resolve_sophia_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
@@ -294,10 +274,8 @@ BEGIN
   cleaned:=btrim(p_content);
   SELECT * INTO item FROM sophia.memories WHERE id=p_id FOR UPDATE;
   actor:=users.resolve_sophia_actor(p_auth_id,p_actor_id);
-  trainer:=(actor->>'isAdmin')::boolean OR actor->'permissions' ? 'sophia.train';
-  IF p_scope='organization' AND NOT trainer THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
   IF item.id IS NOT NULL THEN
-    IF item.status<>'active' OR (item.owner_id<>p_actor_id AND NOT(item.scope='organization' AND trainer)) THEN
+    IF item.status<>'active' OR (item.owner_id<>p_actor_id AND item.scope<>'organization') THEN
       RAISE EXCEPTION 'memory_not_found' USING ERRCODE='P0001';
     END IF;
     IF item.scope<>p_scope THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
@@ -319,19 +297,15 @@ $$;
 
 CREATE FUNCTION sophia.set_memory_state(p_auth_id uuid,p_actor_id uuid,p_id uuid,p_action text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor jsonb; item sophia.memories; result sophia.memories; trainer boolean;
+DECLARE actor jsonb; item sophia.memories; result sophia.memories;
 BEGIN
   actor:=users.resolve_sophia_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
   IF p_id IS NULL OR p_action IS NULL OR p_action NOT IN ('confirm','forget') THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   SELECT * INTO item FROM sophia.memories WHERE id=p_id FOR UPDATE;
   actor:=users.resolve_sophia_actor(p_auth_id,p_actor_id);
-  trainer:=(actor->>'isAdmin')::boolean OR actor->'permissions' ? 'sophia.train';
-  IF item.id IS NULL OR (item.owner_id<>p_actor_id AND NOT(item.scope='organization' AND trainer)) THEN
+  IF item.id IS NULL OR (item.owner_id<>p_actor_id AND item.scope<>'organization') THEN
     RAISE EXCEPTION 'memory_not_found' USING ERRCODE='P0001';
-  END IF;
-  IF item.scope='organization' AND NOT trainer THEN
-    RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
   END IF;
   IF p_action='confirm' AND item.status<>'active' THEN RAISE EXCEPTION 'memory_not_found' USING ERRCODE='P0001'; END IF;
   IF (p_action='confirm' AND item.confirmed_at IS NOT NULL) OR (p_action='forget' AND item.status='inactive') THEN RETURN to_jsonb(item); END IF;
@@ -389,7 +363,6 @@ BEGIN
 END;
 $$;
 
-
 CREATE FUNCTION sophia.save_training(p_auth uuid,p_actor uuid,p_id uuid,p_conversation uuid,p_data jsonb,p_source jsonb,p_skills jsonb)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE entry jsonb;
@@ -418,7 +391,6 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'skill_not_found' USING ERRCODE='P0001'; END IF;
  SELECT * INTO training FROM sophia.trainings WHERE id=item.training_id;
  actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') AND (training.owner_id<>p_actor OR item.published_at IS NOT NULL) THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
  IF item.content IS DISTINCT FROM p_previous THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
  IF nullif(btrim(p_name),'') IS NULL OR length(p_name)>120 OR nullif(btrim(p_content),'') IS NULL THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
  UPDATE sophia.skills SET name=btrim(p_name),content=p_content WHERE id=p_id;
@@ -433,7 +405,6 @@ BEGIN
  PERFORM 1 FROM sophia.trainings WHERE id=p_id AND status='active' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
  actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
  UPDATE sophia.skills SET published_at=clock_timestamp(),published_by=p_actor WHERE training_id=p_id AND status='active' AND published_at IS NULL;
 END;
 $$;
@@ -446,7 +417,6 @@ BEGIN
  SELECT * INTO training FROM sophia.trainings WHERE id=p_id AND status='active' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
  actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') AND (training.owner_id<>p_actor OR EXISTS(SELECT 1 FROM sophia.skills WHERE training_id=p_id AND published_at IS NOT NULL)) THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
  IF training.understanding IS DISTINCT FROM p_data->>'previousUnderstanding' THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
  FOR entry IN SELECT value FROM jsonb_array_elements(p_updates) LOOP
   SELECT * INTO item FROM sophia.skills WHERE id=(entry->>'id')::uuid AND training_id=p_id AND status='active' FOR UPDATE;
@@ -458,14 +428,12 @@ BEGIN
 END;
 $$;
 
-
 -- Cada registro novo tem um único tipo de conhecimento.
 CREATE FUNCTION sophia.create_knowledge(p_auth uuid,p_actor uuid,p_kind text,p_id uuid,p_name text,p_content text,p_questions jsonb,p_sources jsonb,p_conversation uuid)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE actor jsonb; modified timestamptz; source_id uuid;
 BEGIN
  actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
  IF p_kind IS NULL OR p_kind NOT IN ('training','skill') OR p_id IS NULL
     OR nullif(btrim(p_name),'') IS NULL OR length(btrim(p_name))>120 OR nullif(btrim(p_content),'') IS NULL
     OR jsonb_typeof(p_sources) IS DISTINCT FROM 'array' OR jsonb_typeof(p_questions) IS DISTINCT FROM 'array' THEN
@@ -482,7 +450,6 @@ BEGIN
    IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
  END LOOP;
  actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
  PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
  IF p_kind='training' THEN
    INSERT INTO sophia.trainings(id,owner_id,title,understanding,questions,source_content,source_conversation_id,published_at)
@@ -500,7 +467,6 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE actor jsonb;
 BEGIN
  actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
  PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
  IF p_kind='training' THEN
    PERFORM 1 FROM sophia.trainings WHERE id=p_id FOR UPDATE;
@@ -509,7 +475,6 @@ BEGIN
  ELSE RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
  IF NOT FOUND THEN RETURN; END IF;
  actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
  IF p_kind='training' THEN UPDATE sophia.trainings SET status='inactive' WHERE id=p_id AND status='active';
  ELSE UPDATE sophia.skills SET status='inactive' WHERE id=p_id AND status='active'; END IF;
 END;
@@ -527,7 +492,6 @@ DECLARE
   target uuid;
   operation text;
   event_kind text := p_event->>'kind';
-  trainer boolean;
 BEGIN
   actor:=users.resolve_sophia_actor(p_auth,p_actor);
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
@@ -537,7 +501,6 @@ BEGIN
     FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
   actor:=users.resolve_sophia_actor(p_auth,p_actor);
-  trainer:=coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train';
 
   SELECT id,response->'knowledgeEvent' INTO previous_message,previous FROM sophia.messages
     WHERE conversation_id=p_conversation AND role='assistant' AND status='active' AND response?'knowledgeEvent'
@@ -574,17 +537,13 @@ BEGIN
           PERFORM sophia.create_knowledge(p_auth,p_actor,CASE operation WHEN 'create_training' THEN 'training' ELSE 'skill' END,
             target,proposal->>'name',proposal->>'content',coalesce(proposal->'questions','[]'),proposal->'sources',p_conversation);
         WHEN 'update_training' THEN
-          IF NOT trainer THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
           UPDATE sophia.trainings SET understanding=proposal->>'content' WHERE id=(proposal->>'trainingId')::uuid
             AND owner_id=p_actor AND source_conversation_id=p_conversation AND status='active' AND understanding=proposal->>'previousContent';
           IF NOT FOUND THEN RAISE EXCEPTION 'knowledge_conflict' USING ERRCODE='P0001'; END IF;
         WHEN 'create_office_training' THEN
-          IF NOT trainer THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
           PERFORM sophia.save_training(p_auth,p_actor,target,p_conversation,proposal->'data',proposal->'sources',proposal->'skills');
           PERFORM sophia.publish_training(p_auth,p_actor,target);
         WHEN 'save_training' THEN
-          -- Compatibilidade com propostas anteriores, sem ampliar seu alcance original.
-          IF (proposal->>'publish')::boolean AND NOT trainer THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
           PERFORM sophia.save_training(p_auth,p_actor,target,p_conversation,proposal->'data',proposal->'sources',proposal->'skills');
           IF (proposal->>'publish')::boolean THEN PERFORM sophia.publish_training(p_auth,p_actor,target); END IF;
         WHEN 'publish_training','revise_training' THEN
@@ -601,9 +560,6 @@ BEGIN
             OR ((proposal->'snapshot')?'published' AND (proposal#>>'{snapshot,published}')::boolean IS DISTINCT FROM
               (SELECT t.published_at IS NOT NULL FROM sophia.trainings t WHERE t.id=target))
           THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
-          IF (operation='publish_training' OR EXISTS(SELECT 1 FROM sophia.skills WHERE training_id=target AND status='active' AND published_at IS NOT NULL)) AND NOT trainer THEN
-            RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
-          END IF;
           IF operation='publish_training' THEN
             PERFORM sophia.publish_training(p_auth,p_actor,target);
           ELSE
@@ -623,7 +579,6 @@ BEGIN
 END;
 $$;
 
-
 -- Edicao humana pela area de gestao. O timestamp preserva a precisao da leitura.
 CREATE FUNCTION sophia.edit_knowledge(p_auth uuid,p_actor uuid,p_kind text,p_id uuid,p_name text,p_content text,p_expected timestamptz)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
@@ -636,9 +591,6 @@ DECLARE
   cleaned_content text := btrim(p_content);
 BEGIN
   actor:=users.resolve_sophia_actor(p_auth,p_actor);
-  IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') THEN
-    RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
-  END IF;
   IF p_kind IS NULL OR p_kind NOT IN ('training','skill') OR p_id IS NULL OR p_expected IS NULL
      OR (p_name IS NULL AND p_content IS NULL)
      OR (p_name IS NOT NULL AND (cleaned_name='' OR length(cleaned_name)>120))
@@ -656,9 +608,6 @@ BEGIN
   END IF;
 
   actor:=users.resolve_sophia_actor(p_auth,p_actor);
-  IF NOT (coalesce((actor->>'isAdmin')::boolean,false) OR actor->'permissions'?'sophia.train') THEN
-    RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
-  END IF;
   IF p_kind='training' THEN
     IF training.updated_at IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'knowledge_conflict' USING ERRCODE='P0001'; END IF;
     UPDATE sophia.trainings SET title=coalesce(cleaned_name,title),understanding=coalesce(cleaned_content,understanding)
