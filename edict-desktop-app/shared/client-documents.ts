@@ -1,0 +1,104 @@
+import {viewQuery,where,searchable} from './view-query.js';
+import {TABLE_BATCH_SIZE} from './pagination.js';
+import type {ProfileReference} from './profile.js';
+
+/** Client folders: pessoais, escritorio, financeiro and one folder per case (processos/{case}). */
+export type DocumentCategory='personal'|'office'|'financial'|'process';
+export const documentCategories:{id:DocumentCategory;label:string}[]=[
+ {id:'personal',label:'Pessoais'},{id:'office',label:'Escritório'},{id:'financial',label:'Financeiro'},{id:'process',label:'Processos'},
+];
+export type DocumentKind='pdf'|'image'|'video'|'audio'|'other';
+export const documentKinds:{id:DocumentKind;label:string}[]=[
+ {id:'pdf',label:'PDF'},{id:'image',label:'Imagens'},{id:'video',label:'Vídeos'},{id:'audio',label:'Áudios'},{id:'other',label:'Outros'},
+];
+export type RecordStatus='active'|'inactive';
+export interface ClientDocument {
+ id:string;client_id:string;category:DocumentCategory;case_id:string|null;title:string;name:string;mime_type:string;byte_size:number;
+ status:RecordStatus;created_at:string;updated_at:string;uploaded_by:ProfileReference|null;
+}
+export interface ClientCase {id:string;client_id:string;name:string;status:RecordStatus;updated_at:string;matter_type:ProfileReference|null;document_count:number}
+export interface DocumentPage {rows:ClientDocument[];nextCursor:string|null}
+export interface DocumentFilters {category?:DocumentCategory;caseId?:string;kind?:DocumentKind;search?:string}
+export type DocumentFailure='denied'|'validation'|'not_found'|'conflict'|'too_large'|'unsupported'|'unavailable'|'failed';
+export type DocumentResult<T>={ok:true;data:T}|{ok:false;code:DocumentFailure};
+export interface ChosenFile {token:string;name:string;size:number}
+export interface PreviewFile {name:string;mimeType:string;bytes:Uint8Array}
+export interface ClientDocumentsBridge {
+ list(input:{clientId:string;after?:string|null;filters?:DocumentFilters}):Promise<DocumentResult<DocumentPage>>;
+ /** Documents referenced inside one case folder; the files stay in their original folder. */
+ references(input:{caseId:string}):Promise<DocumentResult<DocumentPage>>;
+ cases(input:{clientId:string}):Promise<DocumentResult<ClientCase[]>>;
+ saveCase(input:{id:string|null;clientId:string;name:string;matterTypeId:string|null}):Promise<DocumentResult<ClientCase>>;
+ setCaseStatus(input:{id:string;status:RecordStatus}):Promise<DocumentResult<ClientCase|null>>;
+ setReference(input:{caseId:string;documentId:string;active:boolean}):Promise<DocumentResult<null>>;
+ setStatus(input:{id:string;status:RecordStatus}):Promise<DocumentResult<ClientDocument|null>>;
+ /** Opens the native file picker in the main process; the page only receives opaque tokens. */
+ choose():Promise<DocumentResult<ChosenFile[]>>;
+ upload(input:{token:string;clientId:string;category:DocumentCategory;caseId:string|null;title:string}):Promise<DocumentResult<ClientDocument>>;
+ preview(input:{id:string}):Promise<DocumentResult<PreviewFile>>;
+ save(input:{id:string}):Promise<DocumentResult<{saved:boolean}>>;
+ remove(input:{id:string}):Promise<DocumentResult<null>>;
+}
+
+const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
+export const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+const text=(value:unknown,max=4096):value is string=>typeof value==='string'&&value.length<=max;
+const categories=['personal','office','financial','process'];
+const statuses=['active','inactive'];
+const columns='id,client_id,category,case_id,title,name,mime_type,byte_size,status,created_at,updated_at,uploaded_by';
+
+export function documentKind(mime:string):DocumentKind {
+ return mime==='application/pdf'?'pdf':mime.startsWith('image/')?'image':mime.startsWith('video/')?'video':mime.startsWith('audio/')?'audio':'other';
+}
+const kindFilter:Record<DocumentKind,string>={pdf:'mime_type.eq.application/pdf',image:'mime_type.like.image/*',video:'mime_type.like.video/*',audio:'mime_type.like.audio/*',
+ other:'and(mime_type.neq.application/pdf,mime_type.not.like.image/*,mime_type.not.like.video/*,mime_type.not.like.audio/*)'};
+export function documentListRequest(input:unknown){
+ if(!object(input)||!uuid(input.clientId)||input.after!==undefined&&input.after!==null&&!uuid(input.after))return null;
+ const filters=input.filters??{};if(!object(filters))return null;
+ if(Object.keys(filters).some(key=>!['category','caseId','kind','search'].includes(key))||filters.category!==undefined&&!categories.includes(filters.category as string)
+  ||filters.caseId!==undefined&&!uuid(filters.caseId)||filters.kind!==undefined&&!(filters.kind as string in kindFilter)||filters.search!==undefined&&!text(filters.search,120))return null;
+ const query=viewQuery('documents','client_documents',columns);where(query,'client_id',input.clientId);
+ if(input.after)where(query,'id',input.after as string,'gt');
+ if(filters.category)where(query,'category',filters.category as string);
+ if(filters.caseId)where(query,'case_id',filters.caseId as string);
+ if(filters.kind)query.filters.push({column:'',operator:'or',value:kindFilter[filters.kind as DocumentKind]});
+ if(filters.search)searchable(query,filters.search as string,['name']);
+ return query;
+}
+export function referencesRequest(input:unknown){
+ if(!object(input)||!uuid(input.caseId))return null;
+ const query=viewQuery('documents','case_references',columns);where(query,'case_id',input.caseId);return query;
+}
+export function casesRequest(input:unknown){
+ if(!object(input)||!uuid(input.clientId))return null;
+ const query=viewQuery('matters','client_cases','id,client_id,name,status,updated_at,matter_type,document_count');where(query,'client_id',input.clientId);query.order=['name','id'];return query;
+}
+function reference(value:unknown):ProfileReference|null|undefined {
+ if(value===null)return null;
+ return object(value)&&uuid(value.id)&&text(value.name)?{id:value.id,name:value.name}:undefined;
+}
+export function clientDocument(value:unknown):ClientDocument|null {
+ if(!object(value)||!uuid(value.id)||!uuid(value.client_id)||!categories.includes(value.category as string)||value.case_id!==null&&!uuid(value.case_id)
+  ||!text(value.title,160)||!text(value.name,300)||!text(value.mime_type,120)||typeof value.byte_size!=='number'||!statuses.includes(value.status as string)
+  ||!text(value.created_at,64)||!text(value.updated_at,64))return null;
+ const by=reference(value.uploaded_by);if(by===undefined)return null;
+ return {id:value.id,client_id:value.client_id,category:value.category as DocumentCategory,case_id:value.case_id as string|null,title:value.title,name:value.name,
+  mime_type:value.mime_type,byte_size:value.byte_size,status:value.status as RecordStatus,created_at:value.created_at,updated_at:value.updated_at,uploaded_by:by};
+}
+export function clientCase(value:unknown):ClientCase|null {
+ if(!object(value)||!uuid(value.id)||!uuid(value.client_id)||!text(value.name,160)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||typeof value.document_count!=='number')return null;
+ const type=reference(value.matter_type);if(type===undefined)return null;
+ return {id:value.id,client_id:value.client_id,name:value.name,status:value.status as RecordStatus,updated_at:value.updated_at,matter_type:type,document_count:value.document_count};
+}
+export function documentPage(value:unknown,limit=TABLE_BATCH_SIZE):DocumentPage|null {
+ if(!Array.isArray(value)||value.length>limit)return null;
+ const rows=value.map(clientDocument);
+ if(!rows.every((row):row is ClientDocument=>!!row))return null;
+ return {rows,nextCursor:rows.length===limit?rows.at(-1)!.id:null};
+}
+export function formatBytes(size:number){
+ if(size<1024)return size+' B';
+ const units=['KB','MB','GB'];let value=size/1024,index=0;
+ while(value>=1024&&index<units.length-1){value/=1024;index++;}
+ return value.toLocaleString('pt-BR',{maximumFractionDigits:value<10?1:0})+' '+units[index];
+}

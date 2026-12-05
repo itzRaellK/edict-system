@@ -498,7 +498,7 @@ test('global tooltips preserve geometry, support hover and keyboard, and stay ab
 
 test('catalog tabs follow the agreed order and reuse fixed forms with local CRUD',async()=>{
  test.setTimeout(120000);await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
- await expect(page.getByRole('navigation',{name:'Abas de configurações'}).getByRole('link')).toHaveText(['Usuários','Setores','Unidades','Cargos','Tipos de contratos','Papéis','Integrações']);
+ await expect(page.getByRole('navigation',{name:'Abas de configurações'}).getByRole('link')).toHaveText(['Usuários','Setores','Unidades','Cargos','Tipos de contratos','Papéis','Origens','Integrações']);
  const tabs=[['Setores','sectors','Novo setor','Setor'],['Unidades','units','Nova unidade','Unidade'],['Cargos','job_positions','Novo cargo','Cargo'],['Tipos de contratos','contract_types','Novo tipo de contrato','Tipo de contrato'],['Papéis','roles','Novo papel','Papel']];
  for(const [label,catalog,add,singular]of tabs){
   await page.getByRole('link',{name:label,exact:true}).click();

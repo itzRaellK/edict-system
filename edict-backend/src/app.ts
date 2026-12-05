@@ -11,6 +11,7 @@ import { RunInputSchema,type Actor } from './contracts.js';
 import { ServiceError,publicError } from './errors.js';
 import type { Runs } from './jobs.js';
 import type { Documents } from './documents.js';
+import {ClientUploadQuery,type ClientDocuments} from './client-documents.js';
 import {canTrainSophia,type Workspace} from './workspace.js';
 import type {Conversations} from './conversations.js';
 import type {Trainings} from './trainings.js';
@@ -28,6 +29,7 @@ export interface AppServices {
   documents:Pick<Documents,'upload'|'assertAvailable'>;
   ready():Promise<void>;
   documentUploaded(actor:Actor,id:string):Promise<void>;
+  clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'>;
 }
 export async function createApp(services:AppServices,origins:readonly string[]=[]) {
   const app=Fastify({
@@ -38,6 +40,8 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   app.decorateRequest('actor',null);
   await app.register(cors,{origin:[...origins],methods:['GET','POST'],allowedHeaders:['Authorization','Content-Type']});
   await app.register(multipart,{limits:{files:1,fields:0,fileSize:executionSettings.documents.maxFileBytes,parts:1}});
+  // Client files arrive as a raw stream and go straight to storage, so large files never sit in memory.
+  app.addContentTypeParser('application/octet-stream',(_request,payload,done)=>done(null,payload));
   await app.register(rateLimit,{global:true,max:executionSettings.server.requestsPerMinute,timeWindow:'1 minute',hook:'preHandler',keyGenerator:request=>request.actor?.id??request.ip});
   app.setErrorHandler((error,request,reply)=>{
     const known=publicError(error);
@@ -52,7 +56,8 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const origin=request.headers.origin;
     if(origin&&!origins.includes(origin))throw new ServiceError('origin_denied',403);
     request.actor=await services.authenticate(request.headers.authorization);
-    if(!canUseSophia(request.actor))throw new ServiceError('access_denied',403);
+    // Client folders belong to every active person; Sophia and her materials keep their own permission.
+    if(!request.url.startsWith('/v1/clients/')&&!canUseSophia(request.actor))throw new ServiceError('access_denied',403);
   });
   app.get('/health/live',async()=>({status:'ok'}));
   app.get('/health/ready',async()=>{await services.ready();return {status:'ok'};});
@@ -83,6 +88,26 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     if(staged?.length)await services.preparedDocuments?.remove(actor,staged).catch(()=>{});
     await services.archive?.prune?.(actor);
   }
+  app.post('/v1/clients/:clientId/documents',{bodyLimit:executionSettings.documents.maxStoredFileBytes,config:{rateLimit:{max:executionSettings.server.uploadsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
+    const clientId=z.uuid().safeParse((request.params as {clientId:string}).clientId),query=ClientUploadQuery.safeParse(request.query);
+    const body=request.body as AsyncIterable<Uint8Array>|undefined;
+    if(!clientId.success||!query.success||!body||typeof (body as {[Symbol.asyncIterator]?:unknown})[Symbol.asyncIterator]!=='function')throw new ServiceError('invalid_request',400);
+    if(!services.clientDocuments)throw new ServiceError('unavailable');
+    return reply.code(201).send(await services.clientDocuments.upload(request.actor!,clientId.data,query.data,body));
+  });
+  app.get('/v1/clients/documents/:id/content',async(request,reply)=>{
+    const id=z.uuid().safeParse((request.params as {id:string}).id);
+    if(!id.success||!services.clientDocuments)throw new ServiceError('document_not_found',404);
+    const file=await services.clientDocuments.download(request.actor!,id.data);
+    return reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Content-Length',String(file.byte_size))
+      .header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)).type(file.mime_type).send(file.body);
+  });
+  app.post('/v1/clients/documents/:id/delete',async(request,reply)=>{
+    const id=z.uuid().safeParse((request.params as {id:string}).id);
+    if(!id.success||!services.clientDocuments)throw new ServiceError('document_not_found',404);
+    await services.clientDocuments.remove(request.actor!,id.data);
+    return reply.code(204).send();
+  });
   app.post('/v1/documents/by-cpf',async(request,reply)=>{
     const query=z.object({cpf:z.string().trim().max(14),offset:z.number().int().min(0).max(100000).optional()}).strict().safeParse(request.body);
     if(!query.success)throw new ServiceError('invalid_request',400);

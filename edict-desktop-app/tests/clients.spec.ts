@@ -1,0 +1,219 @@
+import {test,expect,_electron,type ElectronApplication,type Page} from '@playwright/test';
+import {createServer,type Server,type IncomingMessage,type ServerResponse} from 'node:http';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {join,resolve,dirname,basename} from 'node:path';
+
+test.describe.configure({timeout:90000});
+const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
+const uid=(n:number)=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const unit={id:uid(900),name:'Governador Valadares'},sector={id:uid(901),name:'Comercial externo'};
+const admin={id:uid(999),name:'Administração',unit,sector,role:{id:uid(903),name:'Administrador',code:'admin'},isAdmin:true,permissions:[] as string[]};
+const city={id:uid(40),name:'Governador Valadares - MG'};
+const options:Record<string,{value:string;label:string;parent?:string}[]>={
+ unit:[{value:unit.id,label:unit.name}],origin:[{value:uid(50),label:'João - Governador Valadares',parent:admin.id},{value:uid(51),label:'Indicação',parent:uid(7)}],
+ state:[{value:uid(60),label:'Bahia - BA'},{value:uid(61),label:'Minas Gerais - MG'}],city:[{value:city.id,label:city.name}],
+ situation:[{value:uid(1),label:'Pendente'}],practice_area:[],matter_type:[],guide:[],
+};
+let profile=admin,clients:Record<string,any>[]=[],leads:Record<string,any>[]=[],calls:{path:string;profile?:string;body?:any}[]=[];
+let folderDocuments:Record<string,any>[]=[],cases:Record<string,any>[]=[],references:string[]=[],uploaded:{query:URLSearchParams;body:string}[]=[];
+function json(response:ServerResponse,value:unknown){response.end(JSON.stringify(value));}
+async function serve(request:IncomingMessage,response:ServerResponse){
+ response.setHeader('content-type','application/json');
+ const url=new URL(request.url!,'http://fixture'),q=url.searchParams,eq=(key:string)=>q.get(key)?.slice(3);
+ if(url.pathname.startsWith('/auth/v1/token')){
+  const payload=Buffer.from(JSON.stringify({sub:uid(998),exp:Math.floor(Date.now()/1000)+3600})).toString('base64url');
+  return json(response,{access_token:'eyJhbGciOiJIUzI1NiJ9.'+payload+'.signature',refresh_token:'fixture',token_type:'bearer',expires_in:3600,user:{id:uid(998),email:'pessoa@example.com',aud:'authenticated',role:'authenticated'}});
+ }
+ if(url.pathname.startsWith('/auth/v1/logout')){response.writeHead(204).end();return;}
+ if(url.pathname.startsWith('/v1/sophia/conversations'))return json(response,{items:[],nextCursor:null});
+ if(request.method==='POST'&&/^\/v1\/clients\/[0-9a-f-]{36}\/documents$/.test(url.pathname)){
+  let raw='';for await(const chunk of request)raw+=chunk;uploaded.push({query:q,body:raw});
+  const row={id:uid(600+folderDocuments.length),client_id:url.pathname.split('/')[3],category:q.get('category'),case_id:q.get('caseId'),title:q.get('title'),
+   name:'123.456.789-00 - '+q.get('title')+'.'+q.get('fileName')!.split('.').at(-1),mime_type:'application/pdf',byte_size:raw.length,status:'active',
+   created_at:'2026-12-05T12:00:00Z',updated_at:'2026-12-05T12:00:00Z',uploaded_by:{id:admin.id,name:admin.name}};
+  folderDocuments.push(row);response.statusCode=201;return json(response,row);
+ }
+ let body='';for await(const chunk of request)body+=chunk;
+ calls.push({path:url.pathname+url.search,profile:(request.headers['accept-profile']??request.headers['content-profile']) as string|undefined,body:body?JSON.parse(body):undefined});
+ if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(response,profile);
+ if(url.pathname==='/rest/v1/clients_overview')return json(response,clients);
+ if(url.pathname==='/rest/v1/client_options'||url.pathname==='/rest/v1/lead_options'){
+  const field=eq('field')!,parent=eq('parent');
+  return json(response,(options[field]??[]).filter(option=>!parent||option.parent===parent).map(({value,label})=>({value,label})));
+ }
+ if(url.pathname==='/rest/v1/client_filter_options')return json(response,[]);
+ if(url.pathname==='/rest/v1/leads_overview')return json(response,leads.filter(row=>row.channel===eq('channel')));
+ if(url.pathname==='/rest/v1/lead_edit_details'){
+  const lead=leads.find(row=>row.id===eq('id'))!;
+  return json(response,{row:lead,fields:{name:lead.name,cpf:lead.cpf,phone:lead.phone,address:'Rua das Flores, 10',neighborhood:'Centro',city_id:city.id,city_name:null,
+   unit_id:unit.id,matter_type_id:lead.matter_type.id,guide_id:null,situation_id:lead.situation.id,origin_id:uid(50),notes:'Documentos entregues no atendimento.'},
+   labels:{practice_area_id:lead.matter_type.area.id,practice_area:'Previdenciário',matter_type:lead.matter_type.name,unit:unit.name,guide:null,situation:'Pendente',city:city.name,origin:'João - Governador Valadares'}});
+ }
+ if(url.pathname==='/rest/v1/rpc/resolve_postal_city')return json(response,city);
+ if(url.pathname==='/rest/v1/rpc/save_client'){
+  const {p_data:data}=JSON.parse(body);
+  const row={id:uid(500+clients.length),person_type:data.person_type,name:data.name,document:data.document,neighborhood:data.neighborhood,
+   city:data.city_id?city.name:data.city_name,origin:data.origin_id?{id:data.origin_id,name:options.origin.find(item=>item.value===data.origin_id)!.label}:null,
+   lead_id:data.lead_id,status:'active',updated_at:'2026-12-05T12:00:00Z'};
+  clients.push(row);return json(response,row);
+ }
+ if(url.pathname==='/rest/v1/origins_overview')return json(response,[]);
+ if(url.pathname==='/rest/v1/client_documents')return json(response,folderDocuments.filter(row=>row.client_id===eq('client_id')&&(!eq('category')||row.category===eq('category'))&&(!eq('case_id')||row.case_id===eq('case_id'))));
+ if(url.pathname==='/rest/v1/case_references')return json(response,folderDocuments.filter(row=>references.includes(row.id)));
+ if(url.pathname==='/rest/v1/client_cases')return json(response,cases);
+ if(url.pathname==='/rest/v1/rpc/save_case'){const data=JSON.parse(body).p_data;const row={id:uid(700+cases.length),client_id:data.client_id,name:data.name,status:'active',updated_at:'2026-12-05T12:00:00Z',matter_type:null,document_count:0};cases.push(row);return json(response,row);}
+ if(url.pathname==='/rest/v1/rpc/set_case_reference'){const args=JSON.parse(body);if(args.p_active)references.push(args.p_document);return json(response,null);}
+ response.writeHead(404).end('{}');
+}
+
+let app:ElectronApplication,page:Page,server:Server,directory:string;
+test.beforeEach(async()=>{
+ profile=admin;clients=[];leads=[];calls=[];folderDocuments=[];cases=[];references=[];uploaded=[];
+ directory=await mkdtemp(join(root,'.cache/clients-ui-'));
+ server=createServer((request,response)=>{void serve(request,response);});
+ await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));
+ const address='http://127.0.0.1:'+(server.address() as {port:number}).port;
+ const environment:Record<string,string>={};
+ for(const [key,value] of Object.entries(process.env))if(value!==undefined&&key!=='ELECTRON_RUN_AS_NODE'&&key!=='EDICT_DEV_SERVER_URL')environment[key]=value;
+ app=await _electron.launch({args:[root],env:{...environment,EDICT_START_HIDDEN:'1',EDICT_USER_DATA_DIR:directory,SUPABASE_URL:address,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_local_fixture'}});
+ await app.evaluate(({},endpoint)=>{
+  const nativeFetch=globalThis.fetch;
+  globalThis.fetch=(input,init)=>{const url=typeof input==='string'?input:input instanceof URL?input.toString():input.url;
+   if(url.startsWith('https://viacep.com.br/'))return Promise.resolve(new Response(JSON.stringify({cep:'35010-000',logradouro:'Rua Israel Pinheiro',bairro:'Centro',ibge:'3127701',uf:'MG'}),{status:200,headers:{'content-type':'application/json'}}));
+   return nativeFetch(url.startsWith('http://127.0.0.1:3100/')?url.replace('http://127.0.0.1:3100',endpoint):input,init);};
+ },address);
+ page=await app.firstWindow();
+ await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));
+ await page.emulateMedia({reducedMotion:'reduce'});
+});
+test.afterEach(async()=>{
+ await app?.close();await new Promise<void>(done=>server.close(()=>done()));
+ const target=resolve(directory);
+ if(dirname(target)!==resolve(root,'.cache')||!basename(target).startsWith('clients-ui-'))throw new Error('Unexpected fixture directory.');
+ await rm(target,{recursive:true,force:true});
+});
+async function login(){
+ await page.getByLabel('E-mail corporativo').fill('pessoa@example.com');
+ await page.getByLabel('Senha',{exact:true}).fill('fixture-password');
+ await page.getByRole('button',{name:'Entrar',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Configurações',exact:true})).toBeVisible();
+}
+async function choose(label:string,name:string){
+ await page.getByRole('combobox',{name:label,exact:true}).click();
+ await page.getByRole('option',{name,exact:true}).click();
+}
+
+test('admin registers an individual client with postal code lookup and the suggested origin',async()=>{
+ await login();
+ await page.getByRole('button',{name:'Clientes',exact:true}).click();
+ // Clientes is a single page; origins are managed in Configurações.
+ await expect(page.getByRole('navigation',{name:'Abas de clientes'})).toHaveCount(0);
+ await expect(page.getByRole('table',{name:'Clientes'})).toBeVisible();
+ await page.getByRole('button',{name:'Novo cliente',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Cliente'});
+ await expect(dialog.getByLabel('Pessoa física')).toBeChecked();
+ // The person's own origin is suggested when exactly one is linked to them.
+ await expect(page.getByRole('combobox',{name:'Origem',exact:true})).toHaveValue('João - Governador Valadares');
+ await expect(page.getByRole('combobox',{name:'Unidade',exact:true})).toHaveValue('Governador Valadares');
+ await dialog.getByLabel('Nome',{exact:true}).fill('Maria Aparecida Souza');
+ await dialog.getByLabel('CPF',{exact:true}).fill('123.456.789-00');
+ await dialog.getByLabel('RG',{exact:true}).fill('MG-12.345.678');
+ await dialog.getByLabel('CEP',{exact:true}).fill('35010000');
+ await expect(dialog.getByLabel('CEP',{exact:true})).toHaveValue('35010-000');
+ await dialog.getByRole('button',{name:'Buscar CEP'}).click();
+ await expect(dialog.getByLabel('Endereço (rua e número)',{exact:true})).toHaveValue('Rua Israel Pinheiro');
+ await expect(dialog.getByLabel('Bairro',{exact:true})).toHaveValue('Centro');
+ await expect(page.getByRole('combobox',{name:'Cidade',exact:true})).toHaveValue(city.name);
+ await expect(dialog.getByLabel('Estado',{exact:true})).toHaveValue('MG');
+ await dialog.getByLabel('Endereço (rua e número)',{exact:true}).fill('Rua Israel Pinheiro, 120');
+ await page.screenshot({path:join(root,'.cache/screenshots/client-form.png')});
+ await page.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(page.locator('.app-modal')).toHaveCount(0);
+ const saved=calls.find(call=>call.path==='/rest/v1/rpc/save_client')!;
+ expect(saved.profile).toBe('customers');
+ expect(saved.body).toEqual({p_id:null,p_data:{person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',identity_number:'MG-12.345.678',phone:null,postal_code:'35010000',
+  address:'Rua Israel Pinheiro, 120',neighborhood:'Centro',city_name:null,notes:null,city_id:city.id,state_id:null,unit_id:unit.id,origin_id:uid(50),lead_id:null}});
+ const row=page.getByRole('table',{name:'Clientes'}).locator('tbody tr:not(.skeleton-table-row)');
+ await expect(row).toHaveCount(1);await expect(row).toContainText('123.456.789-00');await expect(row).toContainText('João - Governador Valadares');
+ await expect(page.getByRole('status').filter({hasText:'Cliente salvo.'})).toBeVisible();
+ // Notices leave by themselves after five seconds.
+ await expect(page.getByRole('status').filter({hasText:'Cliente salvo.'})).toHaveCount(0,{timeout:7000});
+ await page.getByRole('button',{name:'Novo cliente',exact:true}).click();
+ await dialog.getByLabel('Pessoa jurídica').check();
+ await expect(dialog.getByLabel('RG',{exact:true})).toHaveCount(0);
+ await dialog.getByLabel('CNPJ',{exact:true}).fill('12345678000190');
+ await expect(dialog.getByLabel('CNPJ',{exact:true})).toHaveValue('12.345.678/0001-90');
+ await expect(dialog.getByLabel('Razão social',{exact:true})).toBeVisible();
+ await expect(dialog.locator('.user-field-group legend').first()).toHaveText('Dados da empresa');
+ await expect(dialog.locator('.user-field-group legend')).toHaveText(['Dados da empresa','Endereço','Captação','Anotações']);
+});
+
+test('people without settings management see no Origens tab, Status filter or delete action',async()=>{
+ profile={...admin,isAdmin:false,role:{id:uid(904),name:'Colaborador',code:'member'},permissions:[]};
+ clients=[{id:uid(700),person_type:'company',name:'Comércio Vale Ltda',document:'12345678000190',neighborhood:'Centro',city:'Teófilo Otoni - MG',origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
+ await login();
+ await page.getByRole('button',{name:'Clientes',exact:true}).click();
+ await expect(page.getByRole('navigation',{name:'Abas de clientes'})).toHaveCount(0);
+ await expect(page.getByRole('table',{name:'Clientes'})).toContainText('12.345.678/0001-90');
+ await expect(page.getByRole('button',{name:'Inativar Comércio Vale Ltda'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Excluir Comércio Vale Ltda'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Filtros',exact:true}).click();
+ const labels=await page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')));
+ expect(labels).toEqual(['Nome ou CPF/CNPJ','Bairro','Cidade','Origem']);
+});
+
+test('a lead is sent to Clientes with its data, origin and notes',async()=>{
+ profile={...admin,permissions:[]};
+ leads=[{id:uid(800),channel:'external',name:'José Pereira',cpf:'98765432100',phone:'33988887777',status:'active',updated_at:'2026-12-05T12:00:00Z',city:city.name,
+  unit,matter_type:{id:uid(20),name:'Pensão por morte',area:{id:uid(10),name:'Previdenciário'}},guide:null,situation:{id:uid(1),name:'Pendente',sort_order:3},client_id:null}];
+ await login();
+ await page.getByRole('button',{name:'Comercial',exact:true}).click();
+ await page.getByRole('button',{name:'Converter José Pereira em cliente'}).click();
+ const dialog=page.getByRole('dialog',{name:'Converter lead em cliente'});
+ await expect(dialog.getByLabel('Nome',{exact:true})).toHaveValue('José Pereira');
+ await expect(dialog.getByLabel('CPF',{exact:true})).toHaveValue('987.654.321-00');
+ await expect(dialog.getByLabel('Anotações',{exact:true})).toHaveValue('Documentos entregues no atendimento.');
+ await expect(page.getByRole('combobox',{name:'Origem',exact:true})).toHaveValue('João - Governador Valadares');
+ await page.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(page.locator('.app-modal')).toHaveCount(0);
+ expect(calls.find(call=>call.path==='/rest/v1/rpc/save_client')!.body.p_data).toMatchObject({lead_id:uid(800),document:'98765432100',origin_id:uid(50),notes:'Documentos entregues no atendimento.',city_id:city.id});
+ await expect(page.getByRole('button',{name:'Converter José Pereira em cliente'})).toHaveCount(0);
+});
+
+test('the folder icon opens the client folder, sends a file from disk and references it in a case folder',async()=>{
+ clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
+ const file=join(directory,'rg-maria.pdf');await writeFile(file,'%PDF-1.4 conteúdo do RG');
+ await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[path]})) as typeof dialog.showOpenDialog;},file);
+ await login();
+ await page.getByRole('button',{name:'Clientes',exact:true}).click();
+ await page.getByRole('button',{name:'Documentos de Maria Aparecida Souza'}).click();
+ const folder=page.getByRole('region',{name:'Documentos de Maria Aparecida Souza'});
+ await expect(folder.getByRole('heading',{level:2})).toHaveText(['Pessoais0','Escritório0','Financeiro0','Processos0']);
+ await expect(folder.getByText('123.456.789-00',{exact:false}).first()).toBeVisible();
+ await page.getByRole('button',{name:'Enviar documentos',exact:true}).click();
+ const upload=page.getByRole('dialog',{name:'Enviar documentos'});
+ await expect(upload.getByLabel('Título de rg-maria.pdf')).toHaveValue('rg-maria');
+ await upload.getByLabel('Título de rg-maria.pdf').fill('RG');
+ await upload.getByRole('button',{name:'Enviar',exact:true}).click();
+ await expect(page.locator('.app-modal')).toHaveCount(0);
+ expect(uploaded).toHaveLength(1);
+ expect(uploaded[0].body).toBe('%PDF-1.4 conteúdo do RG');
+ expect(Object.fromEntries(uploaded[0].query)).toEqual({category:'personal',title:'RG',fileName:'rg-maria.pdf'});
+ await expect(folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG.pdf'})).toBeVisible();
+ await page.getByLabel('Pesquisar documentos').click();await page.screenshot({path:join(root,'.cache/screenshots/client-folder.png')});
+ await page.getByRole('button',{name:'Nova pasta de processo',exact:true}).click();
+ await page.getByLabel('Nome da pasta do processo').fill('Aposentadoria por idade');
+ await page.getByRole('button',{name:'Criar',exact:true}).click();
+ await folder.getByRole('listitem').filter({hasText:'Aposentadoria por idade'}).click();
+ await expect(folder.getByRole('navigation',{name:'Local na pasta'})).toContainText('Aposentadoria por idade');
+ await page.getByRole('button',{name:'Referenciar documentos',exact:true}).click();
+ await page.getByRole('dialog',{name:'Referenciar documentos'}).getByLabel('123.456.789-00 - RG.pdf').check();
+ await page.getByRole('button',{name:'Salvar referências',exact:true}).click();
+ await expect(page.locator('.app-modal')).toHaveCount(0);
+ expect(calls.find(call=>call.path==='/rest/v1/rpc/set_case_reference')!.body).toEqual({p_case:uid(700),p_document:uid(600),p_active:true});
+ await expect(folder.getByRole('heading',{name:/Documentos referenciados/})).toContainText('1');
+ await page.getByRole('button',{name:'Voltar à pasta do cliente'}).click();
+ await page.getByRole('button',{name:'Voltar aos clientes'}).click();
+ await expect(page.getByRole('table',{name:'Clientes'})).toBeVisible();
+});

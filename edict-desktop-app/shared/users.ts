@@ -28,7 +28,8 @@ export interface UsersBridge {
  get(input:{id:string}):Promise<UserResult<UserDetail>>;
  options(input:UserOptionsInput):Promise<UserResult<UserOptionPage>>;
  save(input:{id:string|null;fields:UserFields}):Promise<UserResult<ManagedUser>>;
- setStatus(input:{id:string;status:UserStatus}):Promise<UserResult<ManagedUser>>;
+ /** null: the row is no longer visible to this session (only admin sees inactive rows). */
+ setStatus(input:{id:string;status:UserStatus}):Promise<UserResult<ManagedUser|null>>;
  remove(input:{id:string}):Promise<UserResult<null>>;
 }
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);

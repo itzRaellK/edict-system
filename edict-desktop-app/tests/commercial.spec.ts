@@ -1,0 +1,183 @@
+import {test,expect,_electron,type ElectronApplication,type Page} from '@playwright/test';
+import {createServer,type Server,type IncomingMessage,type ServerResponse} from 'node:http';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {join,resolve,dirname,basename} from 'node:path';
+
+test.describe.configure({timeout:60000});
+const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
+const uid=(n:number)=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const unit={id:uid(900),name:'Governador Valadares'},sector={id:uid(901),name:'Comercial externo'};
+const admin={id:uid(999),name:'Administração',unit,sector,role:{id:uid(903),name:'Administrador',code:'admin'},isAdmin:true,permissions:[] as string[]};
+const options:Record<string,{value:string;label:string;parent?:string;sort_order:number}[]>={
+ situation:[{value:uid(1),label:'Documentação completa',sort_order:1},{value:uid(4),label:'Pendente',sort_order:3}],
+ practice_area:[{value:uid(10),label:'Previdenciário',sort_order:1},{value:uid(11),label:'Trabalhista',sort_order:2}],
+ matter_type:[{value:uid(20),label:'Auxílio por incapacidade temporária',parent:uid(10),sort_order:1},{value:uid(21),label:'Reclamação trabalhista',parent:uid(11),sort_order:1}],
+ unit:[{value:unit.id,label:unit.name,sort_order:0}],guide:[{value:uid(30),label:'Guia da região',sort_order:0}],
+ city:[{value:uid(40),label:'Governador Valadares - MG',sort_order:0}],
+};
+let profile=admin,leads:Record<string,unknown>[]=[],calls:{path:string;profile:string|undefined;body?:any}[]=[];
+async function serve(request:IncomingMessage,response:ServerResponse){
+ response.setHeader('content-type','application/json');
+ const url=new URL(request.url!,'http://fixture');
+ if(url.pathname.startsWith('/auth/v1/token')){
+  const payload=Buffer.from(JSON.stringify({sub:uid(998),exp:Math.floor(Date.now()/1000)+3600})).toString('base64url');
+  response.end(JSON.stringify({access_token:'eyJhbGciOiJIUzI1NiJ9.'+payload+'.signature',refresh_token:'fixture',token_type:'bearer',expires_in:3600,user:{id:uid(998),email:'pessoa@example.com',aud:'authenticated',role:'authenticated'}}));return;
+ }
+ if(url.pathname.startsWith('/auth/v1/logout')){response.writeHead(204).end();return;}
+ if(url.pathname.startsWith('/v1/sophia/conversations')){response.end(JSON.stringify({items:[],nextCursor:null}));return;}
+ let body='';for await(const chunk of request)body+=chunk;
+ const schema=(request.headers['accept-profile']??request.headers['content-profile']) as string|undefined;
+ calls.push({path:url.pathname+url.search,profile:schema,body:body?JSON.parse(body):undefined});
+ if(url.pathname==='/rest/v1/rpc/get_my_profile'){response.end(JSON.stringify(profile));return;}
+ if(url.pathname==='/rest/v1/leads_overview'){
+  const channel=url.searchParams.get('channel')?.slice(3);
+  response.end(JSON.stringify(leads.filter(row=>row.channel===channel)));return;
+ }
+ if(url.pathname==='/rest/v1/lead_options'){
+  const field=url.searchParams.get('field')!.slice(3),parent=url.searchParams.get('parent')?.slice(3);
+  response.end(JSON.stringify((options[field]??[]).filter(option=>!parent||option.parent===parent).map(({value,label})=>({value,label}))));return;
+ }
+ if(url.pathname==='/rest/v1/rpc/save_lead'){
+  const {p_channel:channel,p_data:data}=JSON.parse(body);
+  const label=(field:string,value:string|null)=>options[field].find(option=>option.value===value)?.label;
+  const type=options.matter_type.find(option=>option.value===data.matter_type_id)!;
+  const row={id:uid(500+leads.length),channel,name:data.name,cpf:data.cpf,phone:data.phone,status:'active',updated_at:'2026-12-05T12:00:00Z',
+   city:data.city_id?label('city',data.city_id):data.city_name,unit:{id:data.unit_id,name:label('unit',data.unit_id)},
+   matter_type:{id:type.value,name:type.label,area:{id:type.parent,name:label('practice_area',type.parent!)}},
+   guide:data.guide_id?{id:data.guide_id,name:label('guide',data.guide_id)}:null,
+   situation:{id:data.situation_id,name:label('situation',data.situation_id),sort_order:1},client_id:null};
+  leads.push(row);response.end(JSON.stringify(row));return;
+ }
+ response.writeHead(404).end('{}');
+}
+
+let app:ElectronApplication,page:Page,server:Server,directory:string;
+test.beforeEach(async()=>{
+ profile=admin;leads=[];calls=[];
+ directory=await mkdtemp(join(root,'.cache/commercial-ui-'));
+ server=createServer((request,response)=>{void serve(request,response);});
+ await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));
+ const address='http://127.0.0.1:'+(server.address() as {port:number}).port;
+ const environment:Record<string,string>={};
+ for(const [key,value] of Object.entries(process.env))if(value!==undefined&&key!=='ELECTRON_RUN_AS_NODE'&&key!=='EDICT_DEV_SERVER_URL')environment[key]=value;
+ app=await _electron.launch({args:[root],env:{...environment,EDICT_START_HIDDEN:'1',EDICT_USER_DATA_DIR:directory,SUPABASE_URL:address,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_local_fixture'}});
+ await app.evaluate(({},endpoint)=>{
+  const nativeFetch=globalThis.fetch;
+  globalThis.fetch=(input,init)=>{const url=typeof input==='string'?input:input instanceof URL?input.toString():input.url;
+   return nativeFetch(url.startsWith('http://127.0.0.1:3100/')?url.replace('http://127.0.0.1:3100',endpoint):input,init);};
+ },address);
+ page=await app.firstWindow();
+ await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));
+ await page.emulateMedia({reducedMotion:'reduce'});
+});
+test.afterEach(async()=>{
+ await app?.close();await new Promise<void>(done=>server.close(()=>done()));
+ const target=resolve(directory);
+ if(dirname(target)!==resolve(root,'.cache')||!basename(target).startsWith('commercial-ui-'))throw new Error('Unexpected fixture directory.');
+ await rm(target,{recursive:true,force:true});
+});
+async function login(){
+ await page.getByLabel('E-mail corporativo').fill('pessoa@example.com');
+ await page.getByLabel('Senha',{exact:true}).fill('fixture-password');
+ await page.getByRole('button',{name:'Entrar',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Configurações',exact:true})).toBeVisible();
+}
+async function choose(label:string,name:string){
+ await page.getByRole('combobox',{name:label,exact:true}).click();
+ await page.getByRole('option',{name,exact:true}).click();
+}
+
+test('admin opens both Commercial pages and registers a lead with digits-only CPF and phone',async()=>{
+ await login();
+ await page.getByRole('button',{name:'Comercial',exact:true}).click();
+ const tabs=page.getByRole('navigation',{name:'Abas do Comercial'});
+ await expect(tabs.getByRole('link')).toHaveText(['Comercial externo','Comercial online']);
+ await expect(page.getByRole('table',{name:'Leads'})).toBeVisible();
+ await expect(page.getByText('Nenhum lead cadastrado.')).toBeVisible();
+ await page.getByRole('button',{name:'Novo lead',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Lead'});
+ await dialog.getByLabel('Nome',{exact:true}).fill('Maria da Silva');
+ await dialog.getByLabel('CPF',{exact:true}).fill('123.456.789-01');
+ await expect(dialog.getByLabel('CPF',{exact:true})).toHaveValue('123.456.789-01');
+ await dialog.getByLabel('Telefone',{exact:true}).fill('33 99999-8888');
+ await expect(dialog.getByLabel('Telefone',{exact:true})).toHaveValue('(33) 99999-8888');
+ await expect(page.getByRole('combobox',{name:'Tipo de processo',exact:true})).toBeDisabled();
+ await choose('Área','Previdenciário');
+ await choose('Tipo de processo','Auxílio por incapacidade temporária');
+ await choose('Situação','Pendente');
+ await choose('Cidade','Governador Valadares - MG');
+ await dialog.getByLabel('Endereço (rua e número)',{exact:true}).fill('Rua Israel Pinheiro, 120');
+ await dialog.getByLabel('Bairro',{exact:true}).fill('Centro');
+ await expect(page.getByRole('combobox',{name:'Unidade',exact:true})).toHaveValue('Governador Valadares');
+ await choose('Guia','Guia da região');
+ await page.screenshot({path:join(root,'.cache/screenshots/commercial-lead-form.png')});
+ await page.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(page.locator('.app-modal')).toHaveCount(0);
+ const saved=calls.find(call=>call.path==='/rest/v1/rpc/save_lead')!;
+ expect(saved.profile).toBe('customers');
+ expect(saved.body).toMatchObject({p_id:null,p_channel:'external',p_data:{name:'Maria da Silva',cpf:'12345678901',phone:'33999998888',
+  address:'Rua Israel Pinheiro, 120',neighborhood:'Centro',city_id:uid(40),city_name:null,unit_id:unit.id,matter_type_id:uid(20),guide_id:uid(30),situation_id:uid(4),notes:null}});
+ const row=page.getByRole('table',{name:'Leads'}).locator('tbody tr:not(.skeleton-table-row)');
+ await expect(row).toHaveCount(1);
+ await page.screenshot({path:join(root,'.cache/screenshots/commercial-leads.png')});
+ await expect(row).toContainText(['Maria da Silva']);
+ // Growing and then shrinking the window must resize every column, never squeezing the last fluid one.
+ for(const [width,height] of [[1900,1000],[1100,700],[1600,900],[1000,640]]){
+  await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+  await expect.poll(async()=>page.locator('.data-viewport').evaluate(viewport=>{
+   const table=viewport.querySelector('table')!,minimum=parseFloat(getComputedStyle(table).minWidth);
+   const cells=[...table.querySelectorAll('tbody .data-row td')].map(cell=>cell.getBoundingClientRect().width);
+   return Math.min(...cells)>=40&&table.getBoundingClientRect().width<=Math.max(viewport.clientWidth,minimum)+1;
+  })).toBe(true);
+ }await expect(row).toContainText('123.456.789-01');await expect(row).toContainText('Pendente');
+ await page.getByRole('button',{name:'Filtros',exact:true}).click();
+ const filterLabels=await page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')));
+ expect(filterLabels).toEqual(['CPF','Nome','Tipo de processo','Cidade','Unidade','Guia','Situação','Status']);
+ await page.keyboard.press('Escape');
+ await tabs.getByRole('link',{name:'Comercial online'}).click();
+ await expect(page.getByText('Nenhum lead cadastrado.')).toBeVisible();
+ expect(calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')).map(call=>new URL(call.path,'http://x').searchParams.get('channel'))).toEqual(['eq.external','eq.online']);
+});
+
+test('free-text place replaces the IBGE city and access follows each page permission',async()=>{
+ profile={...admin,isAdmin:false,role:{id:uid(904),name:'Comercial online',code:'online'},permissions:['commercial_online.access']};
+ leads=[{id:uid(700),channel:'online',name:'João Souza',cpf:'98765432100',phone:null,status:'active',updated_at:'2026-12-05T12:00:00Z',city:'Distrito de Baguari',
+  unit:{id:unit.id,name:unit.name},matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(1),name:'Documentação completa',sort_order:1},client_id:null}];
+ await login();
+ await page.getByRole('button',{name:'Comercial',exact:true}).click();
+ await expect(page.getByRole('navigation',{name:'Abas do Comercial'}).getByRole('link')).toHaveText(['Comercial online']);
+ await expect(page.getByRole('table',{name:'Leads'})).toContainText('Distrito de Baguari');
+ await expect(page.getByRole('button',{name:'Editar João Souza'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Inativar João Souza'})).toHaveCount(0);
+ await expect(page.getByRole('columnheader',{name:'Status'})).toHaveCount(0);
+ // The database views hide inactive leads from non-admin sessions; the page only hides the Status filter.
+ await page.getByRole('button',{name:'Filtros',exact:true}).click();
+ await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox')).toHaveCount(7);
+ await expect(page.getByRole('combobox',{name:'Status',exact:true})).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await page.getByRole('button',{name:'Novo lead',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Lead'});
+ // The same combobox searches IBGE cities and keeps unmatched text as a place without an IBGE record.
+ const city=page.getByRole('combobox',{name:'Cidade',exact:true});
+ await choose('Cidade','Governador Valadares - MG');
+ await city.click();await city.fill('Distrito de Baguari');
+ await expect(page.getByRole('option',{name:/Usar|IBGE/})).toHaveCount(0);
+ await page.keyboard.press('Tab');
+ await expect(city).toHaveValue('Distrito de Baguari');
+ await city.click();await city.fill('Córrego Novo');
+ await dialog.getByLabel('Nome',{exact:true}).click();
+ await expect(city).toHaveValue('Córrego Novo');
+ await dialog.getByLabel('Nome',{exact:true}).fill('Ana Lima');
+ await dialog.getByLabel('CPF',{exact:true}).fill('11122233344');
+ await choose('Área','Trabalhista');await choose('Tipo de processo','Reclamação trabalhista');await choose('Situação','Pendente');
+ await page.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(page.locator('.app-modal')).toHaveCount(0);
+ expect(calls.find(call=>call.path==='/rest/v1/rpc/save_lead')!.body).toMatchObject({p_channel:'online',p_data:{city_id:null,city_name:'Córrego Novo',cpf:'11122233344'}});
+});
+
+test('people without a Commercial permission do not see the page',async()=>{
+ profile={...admin,isAdmin:false,role:{id:uid(905),name:'Colaborador',code:'member'},permissions:[]};
+ await login();
+ await expect(page.getByRole('button',{name:'Comercial',exact:true})).toHaveCount(0);
+});

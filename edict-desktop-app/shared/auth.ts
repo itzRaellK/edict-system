@@ -1,5 +1,8 @@
 import type {CatalogBridge} from './catalogs.js';
 import type { UsersBridge } from './users.js';
+import type { LeadsBridge } from './leads.js';
+import type { ClientsBridge, OriginsBridge } from './clients.js';
+import type { ClientDocumentsBridge } from './client-documents.js';
 import type {DocumentsBridge} from './documents.js';
 import type { SophiaBridge } from './sophia.js';
 import type { UserProfile } from './profile.js';
@@ -20,6 +23,10 @@ export interface DesktopBridge {
   documents: DocumentsBridge;
   clipboard: { writeText(text: string): Promise<void> };
   users: UsersBridge;
+  leads: LeadsBridge;
+  clients: ClientsBridge;
+  clientDocuments: ClientDocumentsBridge;
+  origins: OriginsBridge;
   catalogs: CatalogBridge;
   sophia: SophiaBridge;
   integrations: IntegrationsBridge;

@@ -59,7 +59,8 @@ REVOKE ALL ON FUNCTION users.can_manage_settings() FROM PUBLIC,anon,authenticate
 REVOKE ALL ON users.sectors_overview,users.units_overview,users.job_positions_overview,
  users.contract_types_overview,users.roles_overview FROM PUBLIC,anon,authenticated,service_role,edict_backend;
 
--- SELECT somente nas projecoes protegidas; tabelas e settings_access continuam privadas.
+-- SELECT somente nas projecoes protegidas; tabelas, settings_access e admin_access continuam privadas.
+REVOKE ALL ON users.admin_access FROM PUBLIC,anon,authenticated,service_role,edict_backend;
 GRANT SELECT ON users.user_overview,
  users.sectors_overview,
  users.units_overview,

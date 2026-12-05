@@ -1,3 +1,4 @@
+import {useTimedNotice} from '../useTimedNotice';
 import {usersTableColumns} from './table-layouts';
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {canManageSettings,type UserProfile} from '../../../shared/profile';
@@ -39,7 +40,8 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  const [editorLoading,setEditorLoading]=useState<ManagedUser|null>(null);
  const editorRequest=useRef(0);
  const [editor,setEditor]=useState<UserEditor|null>(null),[deleting,setDeleting]=useState<ManagedUser|null>(null);
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [notice,setNotice]=useTimedNotice();
  const alive=useRef(false),formId=useId(),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -47,14 +49,15 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  },[filters]);
- const data=useInfiniteData(loader,allowed,row=>matches(row,filters));
+ // Inactive records are visible and filterable only by admin.
+ const data=useInfiniteData(loader,allowed,row=>(profile.isAdmin||row.status==='active')&&matches(row,filters));
  const loadNames=useOptions('name'),loadUnits=useOptions('unit'),loadSectors=useOptions('sector'),loadRoles=useOptions('role'),loadStatuses=useOptions('status');
  const definitions:FilterDefinition[]=[
   {key:'name',label:'Nome',selected:filters.name,loadOptions:loadNames},
   {key:'unit',label:'Unidade',selected:filters.unit,loadOptions:loadUnits},
   {key:'sector',label:'Setor',selected:filters.sector,loadOptions:loadSectors},
   {key:'role',label:'Papel',selected:filters.role,loadOptions:loadRoles},
-  {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses},
+  ...(profile.isAdmin?[{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses}]:[]),
  ];
  useEffect(()=>{if(!allowed){editorRequest.current++;setEditorLoading(null);setEditor(null);setDeleting(null);setError('');setNotice('');}},[allowed]);
  function fail(code:UserFailure){setError(messages[code]);play('error');}
@@ -87,7 +90,8 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   try{
    const result=await window.edict?.users.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
-   if(result?.ok){data.upsert([result.data]);setNotice(result.data.status==='active'?'Usuário ativado.':'Usuário inativado.');play('success');}
+   // An empty result means the user is no longer visible to this session: only admin sees inactive users.
+   if(result?.ok){if(result.data)data.upsert([result.data]);else data.remove(row.id);setNotice(result.data?.status==='active'?'Usuário ativado.':'Usuário inativado.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
   finally{if(alive.current)setBusy(false);}

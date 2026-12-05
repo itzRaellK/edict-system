@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'paperclip' | 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'copy' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'download' | 'chevron-left' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search';
+export type IconName = 'paperclip' | 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'copy' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'download' | 'chevron-left' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search' | 'target' | 'grid' | 'list';
 
 const paths: Record<IconName, React.ReactNode> = {
   search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
@@ -48,6 +48,9 @@ const paths: Record<IconName, React.ReactNode> = {
   document: <><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></>,
   people: <><circle cx="9" cy="8" r="3" /><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6M21 20v-2a6 6 0 0 0-3-5" /></>,
   spark: <><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z" /></>,
+  grid: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>,
+  list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  target: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" fill="currentColor" /></>,
 };
 
 export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {

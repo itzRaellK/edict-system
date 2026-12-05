@@ -1365,7 +1365,8 @@ test('compacta fontes e controles por largura ou altura, preservando estado ao r
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }
   await resize(1920,1080);await expect(page.getByLabel('E-mail corporativo')).toHaveCSS('font-size','14px');
-  expect(parseFloat(await page.getByRole('heading',{name:'Entrar',exact:true}).evaluate(el=>getComputedStyle(el).fontSize))).toBeGreaterThan(15);
+  // The login title and brand phrase never exceed 15px, at any viewport size.
+  await expect(page.getByRole('heading',{name:'Entrar',exact:true})).toHaveCSS('font-size','15px');
   await resize(1360,760);await page.screenshot({path:join(appDirectory,'.cache/screenshots/login-density-1360x760.png')});
   seedIntegrationRows(18);await enterSophia();
   await expect(page.locator('.sophia-empty h2')).toHaveCSS('font-size','15px');await expect(page.locator('.sophia-empty p')).toHaveCSS('font-size','12px');

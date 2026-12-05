@@ -8,6 +8,14 @@ export interface StoredObject {id:string;key:string;bytes:number;sha1:string;cre
 export interface ObjectStore {put(key:string,bytes:Buffer,type:string,signal?:AbortSignal):Promise<StoredObject>;get(key:string,signal?:AbortSignal):Promise<Buffer>;remove?(object:StoredObject,signal?:AbortSignal):Promise<void>}
 type Authorization={token:string;apiUrl:string;downloadUrl:string;accountId:string;bucketId:string;fingerprint:string;until:number};
 const endpoint=(value:string)=>{const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||!['backblazeb2.com','backblaze.com'].some(domain=>url.hostname===domain||url.hostname.endsWith('.'+domain)))throw new ServiceError('storage_unavailable');return value.replace(/\/$/,'');};
+/** Client folder: clients/{client}/{pessoais|escritorio|financeiro|processos/{case}}/{file name with masked document}. */
+export function clientKey(key:string){
+ return /^clients\/[0-9a-f-]{36}\/(?:pessoais|escritorio|financeiro|processos\/[0-9a-f-]{36})\/[^/\x00-\x1f]{1,200}$/i.test(key);
+}
+/** Storage limit for stored files; uploads above one part use the B2 large file API. */
+export const STORED_FILE_LIMIT=executionSettings.documents.maxStoredFileBytes;
+export interface StreamedObject {id:string;key:string;bytes:number;sha256:string}
+interface LargeUpload {fileId:string;sha1:string[];upload:{url:string;token:string}}
 export class Backblaze implements ObjectStore {
  private authorization:Authorization|null=null;
  constructor(private readonly vault:Pick<VaultSecrets,'backblaze'>,private readonly request:typeof fetch=fetch){}
@@ -28,7 +36,7 @@ export class Backblaze implements ObjectStore {
   if(!bucket||bucket.bucketType!=='allPrivate'||allowed.namePrefix)throw new ServiceError('storage_not_configured');
   this.authorization={token:data.authorizationToken,apiUrl:endpoint(storage.apiUrl),downloadUrl:endpoint(storage.downloadUrl),accountId:data.accountId,bucketId:bucket.bucketId,fingerprint,until:Date.now()+20*60*60*1000};return this.authorization;
  }
- private key(key:string){if(!/^(?:(?:ai\/materials|office\/documents)\/[0-9a-f-]{36}\/(?:original\.(?:pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)|extracted\.json)|clients\/[0-9a-f-]{36}\/documents\/[0-9a-f-]{36}\/(?:arquivo\.pdf|extracted\.json))$/i.test(key))throw new ServiceError('invalid_request',400);return key;}
+ private key(key:string){if(!/^(?:(?:ai\/materials|office\/documents)\/[0-9a-f-]{36}\/(?:original\.(?:pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)|extracted\.json)|clients\/[0-9a-f-]{36}\/documents\/[0-9a-f-]{36}\/(?:arquivo\.pdf|extracted\.json))$/i.test(key)&&!clientKey(key))throw new ServiceError('invalid_request',400);return key;}
  private async retry<T>(operation:()=>Promise<T>,signal?:AbortSignal):Promise<T>{
   for(let attempt=0;;attempt++){
    signal?.throwIfAborted();
@@ -57,6 +65,9 @@ export class Backblaze implements ObjectStore {
  async removeKnowledgeObject(key:string,signal:AbortSignal){
   this.key(key);
   if(!key.startsWith('ai/materials/'))throw new ServiceError('invalid_request',400);
+  await this.removeVersions(key,signal);
+ }
+ private async removeVersions(key:string,signal:AbortSignal){
   const auth=await this.authorized(signal);
   for(;;){
    signal.throwIfAborted();
@@ -77,6 +88,64 @@ export class Backblaze implements ObjectStore {
     throw new ServiceError('storage_unavailable');
    }
   }
+ }
+ /** Streams any stored file to B2 without holding it in memory: one request up to a part, B2 large file API above it. */
+ async putStream(key:string,source:AsyncIterable<Uint8Array>,type:string,signal?:AbortSignal):Promise<StreamedObject>{
+  this.key(key);
+  const partSize=executionSettings.documents.uploadPartBytes,hash=createHash('sha256');
+  // Assigned inside flushPart, so TypeScript cannot narrow it after the loop.
+  let buffer:Buffer[]=[],buffered=0,total=0,large:LargeUpload|null=null;
+  const auth=await this.authorized(signal);
+  const flushPart=async(final:boolean)=>{
+   const part=Buffer.concat(buffer,buffered);buffer=[];buffered=0;
+   if(!large){
+    if(final){
+     const sha1=createHash('sha1').update(part).digest('hex');
+     const upload=await this.json(auth.apiUrl+'/b2api/v4/b2_get_upload_url',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({bucketId:auth.bucketId}),signal});
+     const response=await this.json(upload.uploadUrl,{method:'POST',headers:{Authorization:upload.authorizationToken,'X-Bz-File-Name':encodeURIComponent(key),'X-Bz-Content-Sha1':sha1,'Content-Type':type,'Content-Length':String(part.length)},body:part,signal:signal??AbortSignal.timeout(10*60*1000)});
+     if(response.fileName!==key||response.contentLength!==part.length)throw new ServiceError('storage_integrity_failed');
+     return response.fileId as string;
+    }
+    const started=await this.json(auth.apiUrl+'/b2api/v4/b2_start_large_file',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({bucketId:auth.bucketId,fileName:key,contentType:type}),signal});
+    const upload=await this.json(auth.apiUrl+'/b2api/v4/b2_get_upload_part_url',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({fileId:started.fileId}),signal});
+    large={fileId:started.fileId,sha1:[],upload:{url:upload.uploadUrl,token:upload.authorizationToken}};
+   }
+   const sha1=createHash('sha1').update(part).digest('hex');
+   await this.json(large.upload.url,{method:'POST',headers:{Authorization:large.upload.token,'X-Bz-Part-Number':String(large.sha1.length+1),'X-Bz-Content-Sha1':sha1,'Content-Length':String(part.length)},body:part,signal:signal??AbortSignal.timeout(10*60*1000)});
+   large.sha1.push(sha1);
+   return null;
+  };
+  try{
+   for await(const chunk of source){
+    signal?.throwIfAborted();
+    total+=chunk.length;if(total>STORED_FILE_LIMIT)throw new ServiceError('document_too_large',413);
+    hash.update(chunk);buffer.push(Buffer.from(chunk));buffered+=chunk.length;
+    if(buffered>=partSize)await flushPart(false);
+   }
+   if(!total)throw new ServiceError('invalid_request',400);
+   if(!large)return {id:(await flushPart(true))!,key,bytes:total,sha256:hash.digest('hex')};
+   if(buffered)await flushPart(false);
+   const finished=await this.json(auth.apiUrl+'/b2api/v4/b2_finish_large_file',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({fileId:(large as LargeUpload).fileId,partSha1Array:(large as LargeUpload).sha1}),signal});
+   if(finished.fileName!==key||finished.contentLength!==total)throw new ServiceError('storage_integrity_failed');
+   return {id:finished.fileId,key,bytes:total,sha256:hash.digest('hex')};
+  }catch(error){
+   const pending=large as {fileId:string}|null;
+   if(pending)await this.json(auth.apiUrl+'/b2api/v4/b2_cancel_large_file',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},body:JSON.stringify({fileId:pending.fileId})}).catch(()=>{});
+   throw error;
+  }
+ }
+ /** Download as a stream, for files of any stored size. */
+ async stream(key:string,signal?:AbortSignal){
+  this.key(key);const auth=await this.authorized(signal),name=executionSettings.integrations.backblaze.bucketName;
+  const response=await this.request(auth.downloadUrl+'/file/'+encodeURIComponent(name)+'/'+key.split('/').map(encodeURIComponent).join('/'),{headers:{Authorization:auth.token},redirect:'error',signal});
+  if(!response.ok||!response.body){if(response.status===401)this.authorization=null;throw new ServiceError(response.status===404?'document_not_found':'storage_unavailable',response.status===404?404:503);}
+  return response.body;
+ }
+ /** Removes every version of a client file (hard delete by admin). */
+ async removeClientObject(key:string,signal:AbortSignal){
+  this.key(key);
+  if(!clientKey(key))throw new ServiceError('invalid_request',400);
+  await this.removeVersions(key,signal);
  }
  async get(key:string,signal?:AbortSignal){return this.retry(()=>this.getOnce(key,signal),signal);}
  private async getOnce(key:string,signal?:AbortSignal){

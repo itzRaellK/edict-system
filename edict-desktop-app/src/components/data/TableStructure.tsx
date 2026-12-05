@@ -21,7 +21,7 @@ export function TableSkeletonRows({columns,rows=20}:{columns:readonly TableColum
 }
 
 /** Resolve flex tracks to pixels: native col layout does not reliably honor mixed percentage/length calc. */
-export function sizeTableColumns(table:HTMLTableElement,columns:readonly TableColumnLayout[]){
+export function sizeTableColumns(table:HTMLTableElement,columns:readonly TableColumnLayout[],viewport:HTMLElement){
  const tracks=[...table.querySelectorAll('col')];
  for(let index=0;index<columns.length;index++){
   const column=columns[index];
@@ -39,7 +39,10 @@ export function sizeTableColumns(table:HTMLTableElement,columns:readonly TableCo
  }
  const fixed=columns.reduce((sum,column,index)=>sum+(fixedWidth(column)?Math.round(tracks[index].getBoundingClientRect().width):0),0);
  const total=columns.reduce((sum,column)=>sum+(fixedWidth(column)?0:column.grow??1),0);
- const available=table.getBoundingClientRect().width-fixed;
+ // Measure the visible viewport, not the table: pixel tracks set at a wider size would otherwise keep
+ // the table wide, so shrinking the window never shrank the columns and the last one collapsed.
+ const width=Math.max(viewport.clientWidth,parseFloat(getComputedStyle(table).minWidth)||0);
+ const available=width-fixed;
  const lastFluid=columns.reduce((last,column,index)=>fixedWidth(column)?last:index,-1);
  // Leave the last fluid track automatic so rounding never stretches the fixed tracks.
  columns.forEach((column,index)=>{if(!fixedWidth(column)){const value=index===lastFluid?'':`${Math.floor(available*(column.grow??1)/total)}px`;if(tracks[index].style.width!==value)tracks[index].style.width=value;}});

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import {usersTableColumns,integrationsTableColumns,catalogTableColumns,rolesTableColumns} from './table-layouts';
+import {originsTableColumns} from '../clients/table-layouts';
 import {PageSkeleton} from '../data/DataSkeleton';
 import type {CatalogKey} from '../../../shared/catalogs';
 import type { UserProfile } from '../../../shared/profile';
@@ -15,6 +16,7 @@ const pages=[
  {id:'job_positions',path:'#/configuracoes/cargos',label:'Cargos',Page:catalogPage('job_positions'),columns:catalogTableColumns},
  {id:'contract_types',path:'#/configuracoes/tipos-de-contratos',label:'Tipos de contratos',Page:catalogPage('contract_types'),columns:catalogTableColumns},
  {id:'roles',path:'#/configuracoes/papeis',label:'Papéis',Page:catalogPage('roles'),columns:rolesTableColumns},
+ {id:'origins',path:'#/configuracoes/origens',label:'Origens',Page:lazy(()=>import('../clients/OriginsList')),columns:originsTableColumns},
  {id:'integrations',path:'#/configuracoes/integracoes',label:'Integrações',Page:lazy(()=>import('./IntegrationsPage')),columns:integrationsTableColumns},
 ];
 export function SettingsPage({profile}:{profile:UserProfile}) {

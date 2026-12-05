@@ -202,3 +202,122 @@ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog AS $$
  UPDATE documents.documents SET storage_purged_at=clock_timestamp()
  WHERE id=p_document AND status='inactive' AND storage_purged_at IS NULL;
 $$;
+
+-- ===== Documentos de clientes =====
+CREATE FUNCTION documents.client_document_row(p_id uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+  SELECT to_jsonb(v) FROM documents.client_documents v WHERE v.id=p_id;
+$$;
+
+-- Retorna NULL quando o documento deixa de ser visivel (inativado por quem nao e admin).
+CREATE FUNCTION documents.set_client_document_status(p_id uuid,p_status text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  PERFORM customers.require_client_access();
+  IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
+  IF documents.client_document_row(p_id) IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
+  UPDATE documents.documents SET status=p_status WHERE id=p_id AND area='client' AND status<>p_status;
+  RETURN documents.client_document_row(p_id);
+END;
+$$;
+
+-- Liga ou desliga um documento pessoal, do escritorio ou financeiro a um processo do mesmo cliente.
+CREATE FUNCTION documents.set_case_reference(p_case uuid,p_document uuid,p_active boolean)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE target_client uuid;
+BEGIN
+  PERFORM customers.require_client_access();
+  SELECT client_id INTO target_client FROM matters.client_cases WHERE id=p_case AND status='active';
+  IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM documents.client_documents d WHERE d.id=p_document AND d.client_id=target_client AND d.category<>'process' AND d.status='active') THEN
+    RAISE EXCEPTION 'invalid_document' USING ERRCODE='22023';
+  END IF;
+  IF p_active THEN
+    INSERT INTO documents.case_documents(case_id,document_id) VALUES(p_case,p_document)
+    ON CONFLICT (case_id,document_id) DO UPDATE SET status='active' WHERE case_documents.status<>'active';
+  ELSE
+    UPDATE documents.case_documents SET status='inactive' WHERE case_id=p_case AND document_id=p_document AND status='active';
+  END IF;
+END;
+$$;
+
+-- ===== Executor do backend: envio, download e exclusao definitiva =====
+-- Confirma a pessoa ativa ligada a identidade Auth e prepara a sessao para metadados/autorizacao.
+CREATE FUNCTION documents.client_actor(p_auth uuid,p_actor uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM users.users u WHERE u.id=p_actor AND u.auth_user_id=p_auth AND u.status='active') THEN
+    RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
+  END IF;
+  PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+END;
+$$;
+
+-- Caminho: clients/{cliente}/{pessoais|escritorio|financeiro|processos/{processo}}/{CPF ou CNPJ com mascara} - {titulo}[ (n)].{ext}
+CREATE FUNCTION documents.plan_client_document(p_auth uuid,p_actor uuid,p_client uuid,p_category text,p_case uuid,p_title text,p_ext text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE client customers.clients; folder text; base text; candidate text; masked text; number integer:=1; clean_title text;
+BEGIN
+  PERFORM documents.client_actor(p_auth,p_actor);
+  SELECT * INTO client FROM customers.clients WHERE id=p_client AND status='active';
+  IF NOT FOUND THEN RAISE EXCEPTION 'client_not_found' USING ERRCODE='P0002'; END IF;
+  IF p_category NOT IN ('personal','office','process','financial') OR (p_category='process')<>(p_case IS NOT NULL) THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  IF p_case IS NOT NULL AND NOT EXISTS(SELECT 1 FROM matters.cases k WHERE k.id=p_case AND k.client_id=p_client AND k.status='active') THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  clean_title:=btrim(regexp_replace(regexp_replace(coalesce(p_title,''),'[/\\[:cntrl:]]+',' ','g'),'\s+',' ','g'));
+  IF clean_title='' OR char_length(clean_title)>120 OR p_ext IS NULL OR p_ext !~ '^[a-z0-9]{1,8}$' THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  masked:=CASE client.person_type WHEN 'company'
+    THEN substr(client.document,1,2)||'.'||substr(client.document,3,3)||'.'||substr(client.document,6,3)||'/'||substr(client.document,9,4)||'-'||substr(client.document,13,2)
+    ELSE substr(client.document,1,3)||'.'||substr(client.document,4,3)||'.'||substr(client.document,7,3)||'-'||substr(client.document,10,2) END;
+  -- A barra do CNPJ nao pode virar subpasta no nome do arquivo.
+  masked:=replace(masked,'/','-');
+  folder:='clients/'||p_client||'/'||CASE p_category WHEN 'personal' THEN 'pessoais' WHEN 'office' THEN 'escritorio' WHEN 'financial' THEN 'financeiro' ELSE 'processos/'||p_case END;
+  base:=masked||' - '||clean_title;
+  candidate:=base||'.'||p_ext;
+  WHILE EXISTS(SELECT 1 FROM documents.documents d WHERE d.original_key=folder||'/'||candidate) LOOP
+    number:=number+1;candidate:=base||' ('||number||').'||p_ext;
+  END LOOP;
+  RETURN jsonb_build_object('id',gen_random_uuid(),'name',candidate,'key',folder||'/'||candidate,'title',clean_title);
+END;
+$$;
+
+CREATE FUNCTION documents.save_client_document(p_auth uuid,p_actor uuid,p_id uuid,p_client uuid,p_category text,p_case uuid,p_title text,p_name text,p_key text,p_mime text,p_size bigint,p_hash text,p_file text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  PERFORM documents.client_actor(p_auth,p_actor);
+  IF NOT EXISTS(SELECT 1 FROM customers.clients WHERE id=p_client AND status='active') THEN RAISE EXCEPTION 'client_not_found' USING ERRCODE='P0002'; END IF;
+  IF p_key IS NULL OR p_key NOT LIKE 'clients/'||p_client||'/%' OR right(p_key,char_length(p_name)+1)<>'/'||p_name OR p_hash !~ '^[0-9a-f]{64}$' OR length(coalesce(p_file,''))>300 THEN
+    RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
+  END IF;
+  INSERT INTO documents.documents(id,owner_id,area,scope,retention,name,original_key,original_file_id,mime_type,byte_size,sha256,client_id,category,case_id,title)
+  VALUES(p_id,p_actor,'client','organization','archive',p_name,p_key,p_file,p_mime,p_size,p_hash,p_client,p_category,p_case,p_title);
+  RETURN documents.client_document_row(p_id);
+END;
+$$;
+
+CREATE FUNCTION documents.client_document_file(p_auth uuid,p_actor uuid,p_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE item jsonb;
+BEGIN
+  PERFORM documents.client_actor(p_auth,p_actor);
+  SELECT jsonb_build_object('key',d.original_key,'name',v.name,'mime_type',v.mime_type,'byte_size',v.byte_size) INTO item
+  FROM documents.client_documents v JOIN documents.documents d ON d.id=v.id WHERE v.id=p_id;
+  IF item IS NULL THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0002'; END IF;
+  RETURN item;
+END;
+$$;
+
+-- Exclusao definitiva (admin): remove referencias e o registro; o backend apaga o arquivo depois do commit.
+CREATE FUNCTION documents.delete_client_document(p_auth uuid,p_actor uuid,p_id uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE item documents.documents;
+BEGIN
+  PERFORM documents.client_actor(p_auth,p_actor);
+  IF NOT users.is_admin() THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
+  SELECT * INTO item FROM documents.documents WHERE id=p_id AND area='client' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0002'; END IF;
+  DELETE FROM documents.case_documents WHERE document_id=p_id;
+  DELETE FROM documents.documents WHERE id=p_id;
+  RETURN jsonb_build_object('key',item.original_key,'file_id',item.original_file_id);
+END;
+$$;
+

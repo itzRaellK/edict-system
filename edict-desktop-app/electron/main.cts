@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { mkdirSync } from 'node:fs';
 import { LoginMemory } from './login-memory.cjs';
 import { DesktopAuth } from './auth.cjs';
+import { ClientFiles } from './client-files.cjs';
 import { WorkspaceStore } from './database/workspace-store.cjs';
 
 const appDirectory = app.getAppPath();
@@ -99,8 +100,21 @@ void app.whenReady().then(() => {
   for(const operation of ['list','options','permissions','save','setStatus','remove'] as const) {
     ipcMain.handle('catalogs:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCatalogs(operation,input);});
   }
+  for(const operation of ['list','references','cases','saveCase','setCaseStatus','setReference','setStatus'] as const) {
+    ipcMain.handle('client-documents:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClientDocuments(operation,input);});
+  }
+  const clientFiles=new ClientFiles(auth,()=>window);
+  ipcMain.handle('client-documents:choose',event=>{assertTrusted(event);return clientFiles.choose();});
+  ipcMain.handle('client-documents:upload',(event,input:unknown)=>{assertTrusted(event);return clientFiles.upload(input);});
+  ipcMain.handle('client-documents:preview',(event,input:unknown)=>{assertTrusted(event);return clientFiles.preview(input);});
+  ipcMain.handle('client-documents:save',(event,input:unknown)=>{assertTrusted(event);return clientFiles.save(input);});
+  ipcMain.handle('client-documents:remove',(event,input:unknown)=>{assertTrusted(event);return clientFiles.remove(input);});
+  ipcMain.handle('clients:lookup-postal-code',(event,input:unknown)=>{assertTrusted(event);return auth.lookupPostalCode(input,'customers');});
   ipcMain.handle('users:lookup-postal-code',(event,input:unknown)=>{assertTrusted(event);return auth.lookupPostalCode(input);});
   for(const operation of ['list','get','options','save','setStatus','remove'] as const) {
+    ipcMain.handle('clients:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClients(operation,input);});
+    if(operation!=='get')ipcMain.handle('origins:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageOrigins(operation,input);});
+    ipcMain.handle('leads:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageLeads(operation,input);});
     ipcMain.handle('users:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageUsers(operation,input);});
   }
   ipcMain.handle('integrations:list', (event,input: unknown) => { assertTrusted(event); return auth.integration('list',input); });

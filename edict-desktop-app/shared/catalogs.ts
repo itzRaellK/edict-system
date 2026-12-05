@@ -17,7 +17,8 @@ export interface CatalogBridge {
  options(input:{catalog:CatalogKey;field:'name'|'status';search?:string;offset?:number}):Promise<CatalogResult<CatalogOptions>>;
  permissions(input:{roleId:string|null;mode:'available'|'assigned';search?:string;offset?:number}):Promise<CatalogResult<CatalogOptions>>;
  save(input:{catalog:CatalogKey;id:string|null;fields:CatalogFields;permissions?:PermissionChanges}):Promise<CatalogResult<CatalogRow>>;
- setStatus(input:{catalog:CatalogKey;id:string;status:CatalogStatus}):Promise<CatalogResult<CatalogRow>>;
+ /** null: the row is no longer visible to this session (only admin sees inactive rows). */
+ setStatus(input:{catalog:CatalogKey;id:string;status:CatalogStatus}):Promise<CatalogResult<CatalogRow|null>>;
  remove(input:{catalog:CatalogKey;id:string}):Promise<CatalogResult<null>>;
 }
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);

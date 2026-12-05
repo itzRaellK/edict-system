@@ -14,7 +14,8 @@ export const executionSettings = {
   server: {
     port: 3100,
     runWaitMs:8000,
-    requestTimeoutMs: 30000,
+    // Long enough to stream a 2 GB file to storage; the API only listens on loopback.
+    requestTimeoutMs: 60 * 60 * 1000,
     connectionTimeoutMs: 30000,
     bodyLimitBytes: 256 * 1024,
     requestsPerMinute: 240,
@@ -42,6 +43,9 @@ export const executionSettings = {
   },
   documents: {
     maxFileBytes: 10 * 1024 * 1024,
+    // Stored files (client folders) accept up to 2 GB; above one part the upload uses the B2 large file API.
+    maxStoredFileBytes: 2 * 1024 * 1024 * 1024,
+    uploadPartBytes: 32 * 1024 * 1024,
     maxAttachments:5,
     processingTimeoutMs:10*60*1000,
     maxExpandedBytes:64*1024*1024,

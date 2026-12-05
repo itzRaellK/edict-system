@@ -1,6 +1,6 @@
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 export interface ViewQuery {
- schema:'users'|'integrations';view:string;select:string;
+ schema:'users'|'integrations'|'customers'|'documents'|'matters';view:string;select:string;
  filters:{column:string;operator:'eq'|'neq'|'is'|'gt'|'or';value:string|null}[];
  order:string[];limit:number;offset?:number;single?:boolean;
 }

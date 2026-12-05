@@ -13,7 +13,53 @@ ai/materials/{document_id}/extracted.json
 
 Esse é o caminho dos arquivos gravados pelo fluxo anterior. A busca e o download autorizados continuam disponíveis para esses registros. Anexos comuns não são enviados ao Backblaze. `office/documents/...` é o namespace reservado para o escritório. Um documento de cliente ou do escritório usado pela IA deverá ser referenciado em sua origem, sem cópia automática para `ai/`.
 
-Para o futuro módulo de clientes, o caminho aprovado para um PDF é `clients/{client_id}/documents/{document_id}/arquivo.pdf`, com uma chave estável por documento. Defina o nome do PDF, como `CPF - CNH.pdf`, ao salvar seu registro no Edict. O download autenticado usa o nome gravado. Os identificadores da chave e os metadados enviados ao Backblaze ficam livres de CPF. O tipo do documento pertence ao registro no Edict e permite agrupá-lo na interface. A análise registra a identidade do arquivo efetivamente lido e pode ser refeita após uma substituição.
+## Pastas dos clientes (decisão de 05/12/2026, implementada)
+
+**Duas áreas que não se misturam:**
+- `ai/materials/` guarda só o material enviado para virar memória, treinamento ou skill.
+- `clients/` guarda os documentos dos clientes. Isso inclui os que a habilidade de preparo (girar, separar, renomear) trata no chat a pedido da pessoa: eles vão para a pasta do cliente, nunca para `ai/materials/`.
+
+**Estrutura** (cada cliente tem sua pasta, identificada pelo ID do cadastro, que nunca muda):
+
+```
+clients/{id_do_cliente}/
+  pessoais/      {CPF/CNPJ com máscara} - {título}.{ext}
+  escritorio/    contratos, procurações, declarações
+  financeiro/    boletos, comprovantes
+  processos/{id_do_processo}/   documentos que nascem no processo
+```
+
+**Nome do arquivo:**
+- Segue o padrão `123.456.789-00 - RG.pdf`. Em CNPJ, a barra vira hífen, para não criar subpasta.
+- Nome repetido recebe ` (2)`, ` (3)`.
+- A extensão vem do tipo do arquivo. São aceitos PDF, imagens, vídeos, áudios, documentos Office/OpenDocument, texto, CSV, ZIP/RAR/7z e e-mail. Executáveis são recusados.
+
+**Processos sem duplicação.** A pasta do processo guarda só o que nasce nele. Documentos pessoais, do escritório ou financeiros usados no processo entram por **referência** (`documents.case_documents`), sem cópia do arquivo.
+
+**Tamanho e envio.** O envio é universal em fluxo, até 2 GB por arquivo:
+- o Electron lê do disco e envia como corpo binário;
+- o backend envia ao Backblaze numa requisição até 32 MB e, acima disso, pela API de arquivos grandes do B2 (partes de 32 MB);
+- o download também é em fluxo.
+
+Os materiais lidos pela IA continuam limitados a 10 MB.
+
+**Banco.** `documents.documents` com `area='client'`, `client_id`, `category` (`personal`, `office`, `financial`, `process`), `case_id` e `title`. As pastas de processo ficam em `matters.cases`.
+
+**Acesso:**
+- Leitura pelas views `documents.client_documents`, `documents.case_references` e `matters.client_cases`, com as mesmas regras de visibilidade dos clientes.
+- Envio, download e exclusão definitiva passam pelo backend (rotas `/v1/clients/...`), que exige pessoa ativa, mas não a permissão da Sophia.
+- Inativar documentos, criar pastas de processo e referenciar documentos usam RPCs da sessão.
+- A exclusão definitiva é só de admin e remove o arquivo e as referências.
+
+**Tela.**
+- O ícone de pasta na coluna Ações do cliente abre a pasta, com Voltar no topo.
+- Filtros por texto e tipo; miniaturas ou lista.
+- Seções Pessoais, Escritório, Financeiro e Processos.
+- Envio de vários arquivos com título e pasta, pastas de processo e referências.
+- Pré-visualização de PDF, imagem, vídeo e áudio até 50 MB; download de qualquer tamanho direto para o disco.
+
+**Próxima etapa.** A Sophia deve enviar os documentos de clientes preparados no chat para `clients/`, nunca para `ai/materials/`.
+
 
 ## Qualidade documental
 

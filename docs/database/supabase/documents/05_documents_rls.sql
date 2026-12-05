@@ -5,3 +5,4 @@ ALTER TABLE documents.message_documents ENABLE ROW LEVEL SECURITY;
 CREATE POLICY backend_read ON documents.documents FOR SELECT TO edict_backend USING(true);
 CREATE POLICY backend_read ON documents.sections FOR SELECT TO edict_backend USING(true);
 CREATE POLICY backend_read ON documents.message_documents FOR SELECT TO edict_backend USING(true);
+ALTER TABLE documents.case_documents ENABLE ROW LEVEL SECURITY;

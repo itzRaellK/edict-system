@@ -1,0 +1,115 @@
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {clientsTableColumns} from './table-layouts';
+import type {UserProfile} from '../../../shared/profile';
+import {emptyClientFields,formatDocument,type Client,type ClientFailure,type ClientFilterOption,type ClientFilters} from '../../../shared/clients';
+import {Button,IconButton} from '../../design-system/primitives';
+import {useExperience} from '../../feedback/ExperienceProvider';
+import {Modal} from '../Modal';
+import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
+import {TableFilters,type FilterDefinition} from '../data/TableFilters';
+import type {SelectedOption} from '../data/SearchableSelect';
+import {useInfiniteData} from '../data/useInfiniteData';
+import {useTimedNotice} from '../useTimedNotice';
+import {ClientModal,clientMessages,editorFromClient,ownOrigin,type ClientEditor} from './ClientFields';
+
+const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
+function readFilters(selected:Record<string,SelectedOption|undefined>):ClientFilters {
+ return Object.fromEntries(Object.entries(selected).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value]));
+}
+function matches(row:Client,selected:Record<string,SelectedOption|undefined>,admin:boolean){
+ // Inactive clients are visible only to admin.
+ if(!admin&&row.status!=='active')return false;
+ return Object.entries(selected).every(([key,option])=>option===undefined||(key==='person'?row.id:key==='origin'?row.origin?.id??null:key==='status'?row.status:row[key as 'neighborhood'|'city'])===option.value);
+}
+
+export default function ClientsList({profile,onOpenFolder}:{profile:UserProfile;onOpenFolder(client:Client):void}){
+ const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
+ const [editor,setEditor]=useState<ClientEditor|null>(null),[editorLoading,setEditorLoading]=useState<Client|null>(null),[deleting,setDeleting]=useState<Client|null>(null);
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [notice,setNotice]=useTimedNotice();
+ const alive=useRef(false),editorRequest=useRef(0),{play}=useExperience();
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+ const loader=useCallback(async(after:string|null)=>{
+  const result=await window.edict?.clients.list({after,filters:readFilters(filters)});
+  if(!result?.ok)throw new Error(clientMessages[result?.code??'unavailable']);
+  return result.data;
+ },[filters]);
+ const data=useInfiniteData(loader,true,row=>matches(row,filters,profile.isAdmin));
+ const filterOptions=(field:ClientFilterOption)=>async(search:string,offset:number)=>{
+  const result=await window.edict?.clients.options({field,purpose:'filter',search,offset});
+  if(!result?.ok)throw new Error(clientMessages[result?.code??'unavailable']);
+  return result.data;
+ };
+ const loadPeople=useCallback(filterOptions('person'),[]),loadNeighborhoods=useCallback(filterOptions('neighborhood'),[]);
+ const loadCities=useCallback(filterOptions('city'),[]),loadOrigins=useCallback(filterOptions('origin'),[]);
+ const loadStatus=useCallback(async()=>({options:statusOptions,nextOffset:null}),[]);
+ const definitions:FilterDefinition[]=[
+  {key:'person',label:'Nome ou CPF/CNPJ',selected:filters.person,loadOptions:loadPeople},
+  {key:'neighborhood',label:'Bairro',selected:filters.neighborhood,loadOptions:loadNeighborhoods},
+  {key:'city',label:'Cidade',selected:filters.city,loadOptions:loadCities},
+  {key:'origin',label:'Origem',selected:filters.origin,loadOptions:loadOrigins},
+  ...(profile.isAdmin?[{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]:[]),
+ ];
+ function fail(code:ClientFailure){setError(clientMessages[code]);play('error');}
+ async function create(){
+  const request=++editorRequest.current;setError('');setNotice('');play('tap');
+  setEditor({id:null,fields:emptyClientFields(profile.unit.id),refs:{unit_id:profile.unit}});
+  const origin=await ownOrigin(profile.id);
+  if(alive.current&&request===editorRequest.current&&origin)setEditor(current=>current&&!current.id&&!current.fields.origin_id?{...current,fields:{...current.fields,origin_id:origin.id},refs:{...current.refs,origin_id:origin}}:current);
+ }
+ async function edit(row:Client){
+  if(busy||editorLoading)return;
+  const request=++editorRequest.current;setEditor(null);setEditorLoading(row);setError('');setNotice('');play('tap');
+  try{
+   const result=await window.edict?.clients.get({id:row.id});
+   if(!alive.current||request!==editorRequest.current)return;
+   if(result?.ok)setEditor(editorFromClient(result.data));else fail(result?.code??'unavailable');
+  }catch{if(alive.current&&request===editorRequest.current)fail('unavailable');}
+  finally{if(alive.current&&request===editorRequest.current)setEditorLoading(null);}
+ }
+ function close(){editorRequest.current++;setEditor(null);setEditorLoading(null);}
+ async function setStatus(row:Client){
+  if(busy)return;setBusy(true);setError('');setNotice('');
+  try{
+   const result=await window.edict?.clients.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
+   if(!alive.current)return;
+   // An empty result means the client is no longer visible to this session.
+   if(result?.ok){if(result.data)data.upsert([result.data]);else data.remove(row.id);setNotice(result.data?.status==='active'?'Cliente ativado.':'Cliente inativado.');play('success');}
+   else fail(result?.code??'unavailable');
+  }catch{if(alive.current)fail('unavailable');}
+  finally{if(alive.current)setBusy(false);}
+ }
+ async function remove(){
+  if(!deleting||busy)return;setBusy(true);setError('');setNotice('');
+  try{
+   const result=await window.edict?.clients.remove({id:deleting.id});
+   if(!alive.current)return;
+   if(result?.ok){data.remove(deleting.id);setDeleting(null);setNotice('Cliente excluído.');play('success');}
+   else fail(result?.code??'unavailable');
+  }catch{if(alive.current)fail('unavailable');}
+  finally{if(alive.current)setBusy(false);}
+ }
+ const renderers:Record<typeof clientsTableColumns[number]['key'],TableColumn<Client>['render']>={
+  name:row=>row.name,document:row=>formatDocument(row.document,row.person_type),neighborhood:row=>row.neighborhood??'—',
+  city:row=>row.city??'—',origin:row=>row.origin?.name??'—',
+  actions:row=><TableRowActions>
+   <IconButton size="sm" label={`Documentos de ${row.name}`} icon="folder" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenFolder(row)}/>
+   <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
+   <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
+   {profile.isAdmin&&<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
+  </TableRowActions>,
+ };
+ const columns=clientsTableColumns.map(column=>({...column,render:renderers[column.key]}));
+ return <>
+  {error&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}
+  {notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
+  <DataTable label="Clientes" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
+   emptyMessage={Object.values(filters).some(Boolean)?'Nenhum cliente encontrado para estes filtros.':'Nenhum cliente cadastrado.'}
+   actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo cliente" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
+  <ClientModal editor={editor} loading={!!editorLoading} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={close}
+   onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Cliente salvo.');}}/>
+  <Modal open={!!deleting} size="confirm" title="Excluir cliente?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
+   <p>{deleting?.name}</p><p>O cliente será excluído permanentemente.</p>{error&&<p className="settings-error" role="alert">{error}</p>}
+  </Modal>
+ </>;
+}

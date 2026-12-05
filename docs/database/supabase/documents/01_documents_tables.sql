@@ -4,7 +4,7 @@ CREATE SCHEMA documents;
 CREATE TABLE documents.documents (
   id uuid PRIMARY KEY,
   owner_id uuid NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT,
-  area text NOT NULL DEFAULT 'ai' CHECK(area IN ('ai','office')),
+  area text NOT NULL DEFAULT 'ai' CHECK(area IN ('ai','office','client')),
   scope text NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal','organization')),
   retention text NOT NULL DEFAULT 'archive' CHECK(retention IN ('archive','chat')),
   conversation_id uuid REFERENCES sophia.conversations(id) ON DELETE RESTRICT,
@@ -12,7 +12,8 @@ CREATE TABLE documents.documents (
   original_key text NOT NULL UNIQUE,
   original_file_id text,
   mime_type varchar(100) NOT NULL,
-  byte_size bigint NOT NULL CHECK(byte_size>0 AND byte_size<=10485760),
+  -- Armazenamento ate 2 GB (envio em partes); materiais lidos pela IA continuam ate 10 MB.
+  byte_size bigint NOT NULL CHECK(byte_size>0 AND byte_size<=2147483648 AND (area='client' OR byte_size<=10485760)),
   sha256 char(64) NOT NULL CHECK(sha256 ~ '^[0-9a-f]{64}$'),
   extracted_key text,
   extraction jsonb,
@@ -25,6 +26,11 @@ CREATE TABLE documents.documents (
   processing_until timestamptz,
   error_code varchar(64),
   storage_purged_at timestamptz,
+  -- Documento de cliente: pasta clients/{cliente}/{pessoais|escritorio|financeiro|processos/{processo}}/{CPF/CNPJ com mascara} - {titulo}.{ext}
+  client_id uuid REFERENCES customers.clients(id) ON DELETE RESTRICT,
+  category text CHECK(category IN ('personal','office','process','financial')),
+  case_id uuid REFERENCES matters.cases(id) ON DELETE RESTRICT,
+  title varchar(160) CHECK(btrim(title)<>''),
   status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
@@ -33,6 +39,10 @@ CREATE TABLE documents.documents (
   inactivated_at timestamptz,
   inactivated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
   CHECK((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL)),
+  CONSTRAINT documents_client_folder CHECK((area='client')=(client_id IS NOT NULL)
+    AND (area<>'client' OR (category IS NOT NULL AND title IS NOT NULL AND conversation_id IS NULL AND retention='archive'))
+    AND (area='client' OR (category IS NULL AND case_id IS NULL AND title IS NULL))
+    AND ((category='process')=(case_id IS NOT NULL) OR category IS NULL)),
   CONSTRAINT documents_unit_coverage CHECK(unit_count IS NULL OR processed_units<=unit_count),
   CONSTRAINT documents_ready_content CHECK(processing_state<>'ready' OR (original_file_id IS NOT NULL AND (extracted_key IS NOT NULL OR extraction IS NOT NULL) AND analysis IS NOT NULL AND coverage<>'pending'))
 );
@@ -79,3 +89,24 @@ CREATE INDEX message_documents_message ON documents.message_documents(message_id
 CREATE INDEX message_documents_document ON documents.message_documents(document_id) WHERE status='active';
 
 CREATE INDEX documents_conversation ON documents.documents(conversation_id) WHERE retention='chat';
+CREATE INDEX documents_client_folder_idx ON documents.documents(client_id,category,created_at DESC,id) WHERE area='client';
+
+-- Referencia de um documento do cliente dentro de um processo, sem copiar o arquivo.
+CREATE TABLE documents.case_documents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE RESTRICT,
+  document_id uuid NOT NULL REFERENCES documents.documents (id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  ),
+  UNIQUE (case_id, document_id)
+);
+CREATE INDEX case_documents_document_idx ON documents.case_documents (document_id);

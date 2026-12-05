@@ -1,3 +1,4 @@
+import {useTimedNotice} from '../useTimedNotice';
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {canManageSettings,type UserProfile} from '../../../shared/profile';
 import type {CatalogKey,CatalogRow,CatalogFields,CatalogFailure,CatalogFilters} from '../../../shared/catalogs';
@@ -24,14 +25,16 @@ export default function CatalogPage({profile,catalog}:{profile:UserProfile;catal
  const allowed=canManageSettings(profile);
  const label=labels[catalog],formId=useId(),alive=useRef(false),{play}=useExperience();
  const [filters,setFilters]=useState<FilterValues>({}),[editor,setEditor]=useState<Editor|null>(null),[deleting,setDeleting]=useState<CatalogRow|null>(null);
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [notice,setNotice]=useTimedNotice();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  useEffect(()=>{if(!allowed){setEditor(null);setDeleting(null);setNotice('');setError('');}},[allowed]);
  const loader=useCallback(async(after:string|null)=>{
   const selected=Object.fromEntries(Object.entries(filters).flatMap(([key,option])=>option===undefined?[]:[[key,option.value]])) as CatalogFilters;
   const result=await window.edict?.catalogs.list({catalog,after,filters:selected});if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);return result.data;
  },[catalog,filters]);
- const data=useInfiniteData(loader,allowed,row=>matches(row,filters));
+ // Inactive records are visible and filterable only by admin.
+ const data=useInfiniteData(loader,allowed,row=>(profile.isAdmin||row.status==='active')&&matches(row,filters));
  const loadName=useOptions(catalog,'name'),loadStatus=useOptions(catalog,'status');
  function fail(code:CatalogFailure){setError(messages[code]);play('error');}
  function edit(row?:CatalogRow){setError('');setNotice('');setEditor({id:row?.id??null,protected:catalog==='roles'&&row?.code==='admin',fields:{name:row?.name??'',description:row?.description??null},permissions:{}});play('tap');}
@@ -45,7 +48,7 @@ export default function CatalogPage({profile,catalog}:{profile:UserProfile;catal
  }
  async function setStatus(row:CatalogRow){
   if(busy)return;setBusy(true);setError('');setNotice('');
-  try{const result=await window.edict?.catalogs.setStatus({catalog,id:row.id,status:row.status==='active'?'inactive':'active'});if(!alive.current)return;if(result?.ok){data.upsert([result.data]);setNotice('Status atualizado.');play('success');}else fail(result?.code??'unavailable');}catch{if(alive.current)fail('unavailable');}finally{if(alive.current)setBusy(false);}
+  try{const result=await window.edict?.catalogs.setStatus({catalog,id:row.id,status:row.status==='active'?'inactive':'active'});if(!alive.current)return;if(result?.ok){if(result.data)data.upsert([result.data]);else data.remove(row.id);setNotice('Status atualizado.');play('success');}else fail(result?.code??'unavailable');}catch{if(alive.current)fail('unavailable');}finally{if(alive.current)setBusy(false);}
  }
  async function remove(){
   if(!deleting||busy)return;setBusy(true);setError('');setNotice('');
@@ -58,7 +61,7 @@ export default function CatalogPage({profile,catalog}:{profile:UserProfile;catal
  const columns=(catalog==='roles'?rolesTableColumns:catalogTableColumns).map(column=>({...column,render:renderers[column.key]}));
  return <>{!allowed?<p className="settings-access" role="status">{messages.denied}</p>:<>
   {error&&!editor&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}{notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
-  <DataTable label={label.plural} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(option=>option!==undefined)?'Nenhum registro encontrado para estes filtros.':'Nenhum registro cadastrado.'} actions={<><TableFilters filters={[{key:'name',label:'Nome',selected:filters.name,loadOptions:loadName},{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label={label.add} icon="plus" className="settings-add" disabled={busy} onClick={()=>edit()}/></>}/>
+  <DataTable label={label.plural} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(option=>option!==undefined)?'Nenhum registro encontrado para estes filtros.':'Nenhum registro cadastrado.'} actions={<><TableFilters filters={[{key:'name',label:'Nome',selected:filters.name,loadOptions:loadName},...(profile.isAdmin?[{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]:[])]} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label={label.add} icon="plus" className="settings-add" disabled={busy} onClick={()=>edit()}/></>}/>
  </>}
  <Modal open={!!editor} size={catalog==='roles'?'form':'fields'} title={label.singular} busy={busy} onClose={()=>{setEditor(null);setError('');}} footer={<><Button variant="text" disabled={busy} onClick={()=>{setEditor(null);setError('');}}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
  {editor&&<form id={formId} className="modal-form" aria-label={editor.id?`Editar ${label.singular}`:label.add} onSubmit={save}>

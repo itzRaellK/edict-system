@@ -9,8 +9,9 @@
   --font-control: 14px;
   --font-window-brand: 16px;
   --font-surface-title: var(--font-title);
-  --font-login-title: clamp(28px, 2.25vw, 38px);
-  --font-brand-display: clamp(26px, 2.5vw, 44px);
+  /* Login title and brand phrase never exceed 15px; they do not scale with the viewport. */
+  --font-login-title: 15px;
+  --font-brand-display: 15px;
   --font-xs: var(--font-caption);
   --font-sm: var(--font-body);
   --font-md: var(--font-control);

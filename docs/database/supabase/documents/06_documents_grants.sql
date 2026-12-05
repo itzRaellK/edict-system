@@ -13,3 +13,22 @@ GRANT EXECUTE ON FUNCTION documents.archive_chat_document(uuid,uuid,uuid,uuid,uu
 
 REVOKE ALL ON FUNCTION documents.claim_knowledge_cleanup(integer),documents.finish_knowledge_cleanup(uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION documents.claim_knowledge_cleanup(integer),documents.finish_knowledge_cleanup(uuid) TO edict_backend;
+
+-- Documentos de clientes e pastas de processos (05/12/2026).
+GRANT USAGE ON SCHEMA documents TO authenticated;
+REVOKE ALL ON documents.case_documents FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON matters.cases FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON documents.client_documents, documents.case_references, matters.client_cases FROM PUBLIC, anon, service_role;
+GRANT SELECT ON documents.client_documents, documents.case_references, matters.client_cases TO authenticated;
+REVOKE ALL ON FUNCTION documents.client_document_row(uuid), documents.set_client_document_status(uuid,text), documents.set_case_reference(uuid,uuid,boolean),
+  matters.case_row(uuid), matters.save_case(uuid,jsonb), matters.set_case_status(uuid,text),
+  documents.client_actor(uuid,uuid), documents.plan_client_document(uuid,uuid,uuid,text,uuid,text,text),
+  documents.save_client_document(uuid,uuid,uuid,uuid,text,uuid,text,text,text,text,bigint,text,text),
+  documents.client_document_file(uuid,uuid,uuid), documents.delete_client_document(uuid,uuid,uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION documents.set_client_document_status(uuid,text), documents.set_case_reference(uuid,uuid,boolean),
+  matters.save_case(uuid,jsonb), matters.set_case_status(uuid,text) TO authenticated;
+GRANT USAGE ON SCHEMA documents TO edict_backend;
+GRANT EXECUTE ON FUNCTION documents.plan_client_document(uuid,uuid,uuid,text,uuid,text,text),
+  documents.save_client_document(uuid,uuid,uuid,uuid,text,uuid,text,text,text,text,bigint,text,text),
+  documents.client_document_file(uuid,uuid,uuid), documents.delete_client_document(uuid,uuid,uuid) TO edict_backend;
+-- Exposto ao PostgREST: ALTER ROLE authenticator SET pgrst.db_schemas inclui documents.

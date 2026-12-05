@@ -2,6 +2,9 @@ import {readView} from './read-view.cjs';
 import {catalogRequest,catalogRow,catalogPage,type CatalogOperation,type CatalogFailure,type CatalogResult,type CatalogRow,type CatalogPage,type CatalogOptions} from '../shared/catalogs.js';
 import {lookupPostalAddress} from './postal-code.cjs';
 import {postalDigits,type PostalResult} from '../shared/postal-code.js';
+import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult} from '../shared/client-documents.js';
+import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
+import {leadRequest,leadPage,leadDetail,lead,type LeadOperation,type LeadFailure,type LeadResult,type Lead,type LeadDetail,type LeadPage,type LeadOptionPage} from '../shared/leads.js';
 import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
 import { backendAddress } from './backend-config.cjs';
 import { sophiaRequest, type SophiaOperation, type SophiaResult } from '../shared/sophia.js';
@@ -10,7 +13,7 @@ import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Account, SignInResult } from '../shared/auth.js';
 import { LoginMemory } from './login-memory.cjs';
-import { isUserProfile,canManageSettings } from '../shared/profile.js';
+import { isUserProfile,canManageSettings,commercialChannels,canManageLeads } from '../shared/profile.js';
 import { integrationRequest, integrationPage, secretSummary, secretBatchSummary, type IntegrationAction, type IntegrationResult, type SecretSummary, type SecretPage, type FilterOptionsPage, type SecretBatchSummary } from '../shared/integrations.js';
 
 interface PublicConfiguration { supabaseUrl: string; supabasePublishableKey: string }
@@ -165,12 +168,125 @@ export class DesktopAuth {
       if(operation==='remove')result=null;
       else if(operation==='list'||operation==='options')result=userPage(operation,data,input);
       else if(operation==='get'){if(data===null)return {ok:false,code:'not_found'};result=userDetail(data);}
+      // A row no longer visible to this session (inactivated by a non-admin) comes back empty.
+      else if(operation==='setStatus'&&data===null)return {ok:true,data:null};
       else result=managedUser(data);
       if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
       if(['save','setStatus','remove'].includes(operation)&&(input as {id?:string})?.id===account.profile.id) {
         await this.refreshAccount();
       }
       return {ok:true,data:result};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  async manageLeads(operation:LeadOperation,input?:unknown):Promise<LeadResult<Lead|LeadDetail|LeadPage|LeadOptionPage|null>> {
+    const request=leadRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    // The cached profile only hides pages; views and write functions enforce access in PostgreSQL.
+    const channels=account?commercialChannels(account.profile):[];
+    if(!account||!client||!channels.length)return {ok:false,code:'denied'};
+    // The views hide inactive rows from non-admin sessions; this only checks the page being requested.
+    const channel=(input as {channel?:string}).channel,purpose=(input as {purpose?:string}).purpose;
+    if((operation==='list'||operation==='save'||purpose==='filter')&&!channels.includes(channel as never))return {ok:false,code:'denied'};
+    if(operation==='remove'&&!account.profile.isAdmin||operation==='setStatus'&&!canManageLeads(account.profile))return {ok:false,code:'denied'};
+    try {
+      const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error){
+        if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}
+        const code:LeadFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':
+          ['22023','22P02','22001','23514','23502'].includes(error.code)?'validation':'unavailable';
+        return {ok:false,code};
+      }
+      let result:Lead|LeadDetail|LeadPage|LeadOptionPage|null;
+      if(operation==='remove')result=null;
+      else if(operation==='list'||operation==='options')result=leadPage(operation,data,input);
+      else if(operation==='get'){if(data===null)return {ok:false,code:'not_found'};result=leadDetail(data);}
+      else if(operation==='setStatus'&&data===null)return {ok:true,data:null};
+      else result=lead(data);
+      if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
+      return {ok:true,data:result};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  private failure(error:{code?:string}):ClientFailure {
+    return error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':
+      ['22023','22P02','22001','23514','23502'].includes(error.code??'')?'validation':'unavailable';
+  }
+
+  /** Clients: any active profile; the views hide inactive rows from non-admin sessions. */
+  async manageClients(operation:ClientOperation,input?:unknown):Promise<ClientResult<unknown>> {
+    const request=clientRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
+    try {
+      const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error)return {ok:false,code:this.failure(error)};
+      if(operation==='remove')return {ok:true,data:null};
+      if(operation==='setStatus'&&data===null)return {ok:true,data:null};
+      if(operation==='get'&&data===null)return {ok:false,code:'not_found'};
+      const result=operation==='list'||operation==='options'?clientPage(operation,data,input):operation==='get'?clientDetail(data):clientRow(data);
+      return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  /** Origins are managed in Clientes by settings managers. */
+  async manageOrigins(operation:OriginOperation,input?:unknown):Promise<ClientResult<unknown>> {
+    const request=originRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client||!canManageSettings(account.profile))return {ok:false,code:'denied'};
+    if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
+    try {
+      const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error)return {ok:false,code:this.failure(error)};
+      if(operation==='remove')return {ok:true,data:null};
+      if(operation==='setStatus'&&data===null)return {ok:true,data:null};
+      const result=operation==='list'||operation==='options'?originPage(operation,data,input):originRow(data);
+      return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  /** Authenticated call to the local backend with the current session; null when the session changed. */
+  async backendFetch(path:string,init:RequestInit&{duplex?:'half'}={}):Promise<Response|null> {
+    const client=this.client,account=this.account,version=this.sessionVersion;if(!client||!account)return null;
+    await this.waitForBackend();if(this.client!==client||version!==this.sessionVersion)return null;
+    const {data,error}=await client.auth.getSession();if(error||!data.session||data.session.user.id!==account.id)return null;
+    if(this.client!==client||version!==this.sessionVersion)return null;
+    const headers=new Headers(init.headers);headers.set('authorization','Bearer '+data.session.access_token);
+    return fetch(backendAddress+path,{...init,headers,redirect:'error'});
+  }
+
+  /** Client folder reads (views) and writes (RPCs); files themselves go through the backend. */
+  async manageClientDocuments(operation:'list'|'references'|'cases'|'saveCase'|'setCaseStatus'|'setReference'|'setStatus',input:unknown):Promise<DocumentResult<unknown>> {
+    const value=(input&&typeof input==='object'&&!Array.isArray(input)?input:{}) as Record<string,unknown>;
+    let request:ReturnType<typeof documentListRequest>|{schema:'documents'|'matters';rpc:string;args:Record<string,unknown>}|null=null;
+    if(operation==='list')request=documentListRequest(input);
+    else if(operation==='references')request=referencesRequest(input);
+    else if(operation==='cases'){request=casesRequest(input);if(request)request.limit=200;}
+    else if(operation==='saveCase'&&(value.id===null||isUuid(value.id))&&isUuid(value.clientId)&&typeof value.name==='string'&&value.name.trim()&&value.name.length<=160&&(value.matterTypeId===null||isUuid(value.matterTypeId)))
+      request={schema:'matters',rpc:'save_case',args:{p_id:value.id,p_data:{client_id:value.clientId,name:value.name.trim(),matter_type_id:value.matterTypeId}}};
+    else if(operation==='setCaseStatus'&&isUuid(value.id)&&['active','inactive'].includes(value.status as string))request={schema:'matters',rpc:'set_case_status',args:{p_id:value.id,p_status:value.status}};
+    else if(operation==='setReference'&&isUuid(value.caseId)&&isUuid(value.documentId)&&typeof value.active==='boolean')request={schema:'documents',rpc:'set_case_reference',args:{p_case:value.caseId,p_document:value.documentId,p_active:value.active}};
+    else if(operation==='setStatus'&&isUuid(value.id)&&['active','inactive'].includes(value.status as string))request={schema:'documents',rpc:'set_client_document_status',args:{p_id:value.id,p_status:value.status}};
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    try {
+      const {data,error}='view' in request?await readView(client,request):await client.schema(request.schema).rpc(request.rpc,request.args);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error){const code:DocumentFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';return {ok:false,code};}
+      if(operation==='list'||operation==='references'){const page=documentPage(data);return page?{ok:true,data:page}:{ok:false,code:'failed'};}
+      if(operation==='cases'){if(!Array.isArray(data))return {ok:false,code:'failed'};const rows=data.map(clientCase);return rows.every(Boolean)?{ok:true,data:rows}:{ok:false,code:'failed'};}
+      if(operation==='setReference')return {ok:true,data:null};
+      if(data===null)return {ok:true,data:null};
+      const row=operation==='setStatus'?clientDocument(data):clientCase(data);
+      return row?{ok:true,data:row}:{ok:false,code:'failed'};
     } catch {return {ok:false,code:'unavailable'};}
   }
 
@@ -187,6 +303,7 @@ export class DesktopAuth {
         const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':error.message==='protected_admin_role'?'protected_admin_role':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
         return {ok:false,code};
       }
+      if(operation==='setStatus'&&data===null)return {ok:true,data:null};
       const result=operation==='remove'?null:operation==='list'||operation==='options'||operation==='permissions'?catalogPage(operation,data,input):catalogRow(data);
       if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
       const mutation=input as {catalog?:string;id?:string};
@@ -196,13 +313,13 @@ export class DesktopAuth {
     }catch{return {ok:false,code:'unavailable'};}
   }
 
-  async lookupPostalCode(input:unknown):Promise<PostalResult> {
+  async lookupPostalCode(input:unknown,scope:'users'|'customers'='users'):Promise<PostalResult> {
     if(!input||typeof input!=='object'||!postalDigits((input as {postalCode?:unknown}).postalCode))return {ok:false,code:'validation'};
     const client=this.client,version=this.sessionVersion;
     try {
       const account=await this.refreshAccount();
-      if((!account||!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
-      const result=await lookupPostalAddress(client,(input as {postalCode:string}).postalCode);
+      if((!account||scope==='users'&&!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      const result=await lookupPostalAddress(client,(input as {postalCode:string}).postalCode,fetch,scope);
       if(client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
       return result;
     }catch{return {ok:false,code:'unavailable'};}

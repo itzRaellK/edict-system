@@ -16,7 +16,7 @@ export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,on
   const viewport=useRef<HTMLDivElement>(null),sentinel=useRef<HTMLDivElement>(null),body=useRef<HTMLTableSectionElement>(null);
   useLayoutEffect(()=>{
     const element=table.current,container=viewport.current;if(!element||!container)return;
-    const size=()=>sizeTableColumns(element,columns);
+    const size=()=>sizeTableColumns(element,columns,container);
     size();const observer=new ResizeObserver(size);observer.observe(container);
     window.addEventListener('resize',size);
     return()=>{observer.disconnect();window.removeEventListener('resize',size);};

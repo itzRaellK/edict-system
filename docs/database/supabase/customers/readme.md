@@ -1,0 +1,127 @@
+# Schema `customers`: leads, guias e clientes
+
+Data: 05/12/2026. Estado: **aplicado e conferido no Supabase em 05/12/2026**, após autorização explícita do usuário, numa transação junto com `matters` e as três permissões. Testes de sessão feitos com ROLLBACK passaram. Com admin: criar e listar leads, ler opções, recusar CPF mascarado e gravar audit sem dados pessoais. Sem permissão comercial: zero leads, zero opções e gravação recusada. Os schemas foram expostos ao PostgREST; chamadas anônimas recebem 42501. A página Comercial foi construída no desktop (ver abaixo).
+
+## Objetivo
+
+O escritório capta leads e parte deles vira cliente. A captação conta com **guias**: pessoas que moram perto das unidades, conhecem a região e indicam clientes. Os guias são pagos, então cada lead registra por qual guia chegou.
+
+O ADVBox serve de referência de cadastro completo de cliente. O Edict separa a captação (leads) do cadastro completo (clientes).
+
+## Decisões confirmadas pelo usuário
+
+1. **Leads e clientes ficam em tabelas separadas.** Na conversão, o Edict leva os dados já conhecidos para o formulário de cliente, e o usuário completa o cadastro.
+2. **Guias:** cadastro simples, somente nome, `notes` e o bloco universal (que já inclui `status`). O lead tem FK opcional para o guia.
+3. **Situação do lead:**
+   - É uma tabela, `lead_situations`, com `sort_order` para a ordem da lista.
+   - Situações iniciais, na ordem: Documentação completa, Em análise, Pendente. Protocolado foi removido em 05/12/2026.
+   - `status` fica reservado ao ativo/inativo universal; o estado de negócio de qualquer registro se chama situação (`situation`), na tela "Situação".
+4. **Lead:**
+   - **Obrigatórios:** nome, CPF, tipo de processo, unidade e situação.
+   - **Opcionais:** telefone, endereço (rua e número num único campo), bairro, cidade, guia e `notes` (até 3000 caracteres).
+5. **Unidade:** vem por padrão do perfil de quem cadastra e pode ser alterada no formulário. A autoria segue o padrão universal.
+6. **Cidade:** `city_id` (IBGE) ou `city_name` (distrito ou vilarejo sem registro próprio), nunca os dois.
+   - Há um único campo: a pessoa pesquisa e, ao escolher uma opção, o Edict grava só o ID.
+   - Texto digitado que não vira uma opção escolhida é gravado em `city_name`, ao sair do campo ou pela opção "Usar “…” (sem cadastro no IBGE)".
+7. **CPF:** segue o padrão de `users`. O formulário remove a máscara (`cpfDigits`) e grava só os 11 dígitos; a máscara (`formatCpf`) existe apenas na tela. Não há validação de dígitos verificadores nem unicidade. Telefone segue a mesma regra.
+8. **Comercial:**
+   - A sidebar ganha a página **Comercial**, com duas abas: **Comercial externo** e **Comercial online**.
+   - Cada lead pertence a uma das duas (`channel`: `external` ou `online`).
+   - Cada pessoa vê somente a aba que sua permissão libera. Admin vê tudo.
+   - Usuários sem acesso comercial não veem a página.
+9. **Permissões:**
+   - `commercial_external.access` e `commercial_online.access` permitem ver e cadastrar leads da respectiva aba.
+   - `leads.manage` permite editar, alterar a situação e inativar leads nas abas acessíveis, além de gerenciar guias e situações de leads.
+   - Hard delete é exclusivo de admin, com evento em `audit`.
+10. **Tipo de processo:** fica no schema [`matters`](../matters/readme.md). O lead guarda só o tipo, e a área vem dele.
+
+## Estrutura
+
+| Objeto | Conteúdo |
+| --- | --- |
+| `lead_situations` | `name` (80, único sem diferenciar maiúsculas), `sort_order` |
+| `guides` | `name` (120), `notes` (3000) |
+| `leads` | `channel`, `name` (120), `cpf` (11 dígitos), `phone` (10–13 dígitos), `address` (200), `neighborhood` (120), `city_id`/`city_name`, `unit_id`, `matter_type_id`, `guide_id`, `situation_id`, `notes` (3000) |
+| `session_permissions`, `channel_access` | Views privadas com as permissões da sessão (admin recebe todas) e as abas acessíveis |
+| `leads_overview`, `lead_edit_details`, `lead_options`, `lead_filter_options` | Leitura de lista, formulário e opções; filtradas pelas abas acessíveis |
+| `guides_overview`, `lead_situations_overview` | Leitura dos auxiliares para quem tem `leads.manage` |
+| `save_lead`, `set_lead_record_status`, `delete_lead` | Escritas de leads |
+| `save_catalog`, `set_catalog_status`, `delete_catalog` | Escritas de guias e situações de leads |
+
+Todas as tabelas têm o bloco universal, metadados por `users.set_record_metadata`, eventos em `audit.events` sem dados pessoais e RLS sem políticas permissivas. Os clientes leem só pelas views protegidas e gravam só pelas funções.
+
+Para a ponte Electron consultar os schemas, `customers` e `matters` entram em `pgrst.db_schemas` do papel `authenticator`.
+
+## Página Comercial no desktop
+
+- **Sidebar:** o botão Comercial (ícone de maleta) só aparece quando a pessoa tem `commercial_external.access`, `commercial_online.access` ou é admin.
+- **Abas:** as rotas são `#/comercial/externo` e `#/comercial/online`, e cada aba aparece só com a permissão correspondente. O componente é `src/components/commercial/CommercialPage.tsx`.
+- **Tabela de leads:** usa os componentes globais (`DataTable`, filtros, modal fixo `user`).
+  - Lotes de 100 linhas e opções de 20.
+  - Filtros, nesta ordem: CPF, Nome, Tipo de processo, Cidade, Unidade, Guia, Situação; Status aparece só para admin.
+  - CPF, nome e cidade vêm da view `lead_filter_options` (por página, só com valores de leads visíveis à sessão). A busca de CPF ignora máscara e espaços.
+  - Quem não é admin vê só leads ativos: as views (`leads_overview`, `lead_filter_options`, `guides_overview`, `lead_situations_overview`) aplicam `status='active' OR users.admin_access`.
+  - A tabela não exibe a coluna Status.
+- **Formulário:** quatro grupos (Dados do lead, Processo, Endereço e Captação).
+  - O tipo de processo só abre depois da área e filtra por ela.
+  - A cidade é um único campo de busca que aceita texto livre.
+  - A unidade vem do perfil, e CPF e telefone saem só com dígitos.
+- **Ações por permissão:**
+  - Editar e inativar aparecem só com `leads.manage`.
+  - Excluir aparece só para admin.
+- **Ponte:** `window.edict.leads`, com contrato em `shared/leads.ts`. A leitura vai direto às views de `customers` pelo Supabase do processo principal, e as escritas usam as RPCs.
+- **Testes:** `tests/commercial.spec.ts` cobre o admin com as duas abas e o cadastro, a pessoa só com acesso ao online (sem editar e com cidade em texto livre) e a pessoa sem permissão (sem o botão Comercial).
+- **Ainda não feito:**
+  - telas de gestão de guias, situações de leads, áreas e tipos de ação (os dados e as RPCs já existem);
+  - busca por nome ou CPF;
+  - conversão de lead em cliente.
+
+## Ordem de instalação
+
+1. `users`, `geo` e `audit`.
+2. `matters`, nos arquivos 01 a 07.
+3. `customers`, nos arquivos 01 a 07.
+4. As três permissões novas em `users/07_users_reference_data.sql`.
+
+## Clientes e origens (05/12/2026)
+
+Aplicado e conferido no Supabase com ensaio em ROLLBACK, a pedido do usuário. O schema continua `customers`; a tabela é `clients` (o termo da advocacia para a relação advogado-cliente).
+
+- **`customers.clients`:**
+  - Pessoa física (`individual`, padrão) ou jurídica (`company`), com as mesmas colunas; a tela muda os rótulos (Nome/Razão social, CPF/CNPJ) e oculta o RG na pessoa jurídica.
+  - `document` guarda só dígitos (11 ou 14, conforme o tipo). `identity_number` é o RG.
+  - `phone` e `postal_code` também guardam só dígitos.
+  - Endereço: `address` (rua e número), `neighborhood`, cidade e estado. Com `city_id` (IBGE), o estado é derivado; com texto livre, `city_name` e `state_id` opcional.
+  - Captação: `unit_id` (padrão: unidade do perfil) e `origin_id`. `lead_id` é único e liga o cliente ao lead convertido.
+  - `notes` (3000) chega enriquecido quando o cliente vem de um lead.
+- **`customers.origins`:** origem da captação, com `name` único, `user_id` opcional (um usuário pode ter várias origens) e `description`. Os leads também ganharam `origin_id`.
+- **Acesso:**
+  - Clientes: qualquer usuário ativo vê, cadastra, edita e inativa (`client_access`).
+  - Inativos e hard delete: só admin.
+  - Origens: gestão por `settings.manage`/admin, em Configurações → Origens.
+- **CEP:** `customers.resolve_postal_city` resolve a cidade do ViaCEP pelo código IBGE para qualquer usuário ativo, sem importar CEPs. A consulta não sobrescreve campos editados enquanto ela rodava.
+- **Página Clientes:**
+  - Página única, sem abas. As origens ficam em Configurações → Origens. Os documentos serão acessados pela ação do próprio cliente; a antiga busca de PDFs por CPF saiu da interface e continua disponível para a Sophia.
+  - Tabela: Nome, CPF/CNPJ, Bairro, Cidade, Origem e Ações.
+  - Filtros: Nome ou CPF/CNPJ (um único campo, com busca de documento por dígitos), Bairro, Cidade, Origem e Status (só admin).
+- **Conversão:**
+  - Na tabela de leads, "Converter em cliente" abre o formulário de cliente com nome, CPF, telefone, endereço, cidade, unidade, origem e anotações do lead.
+  - Depois de salvo, a ação some daquele lead (`leads_overview.client_id`).
+  - Ao criar lead ou cliente, a origem é sugerida quando há exatamente uma origem vinculada a quem cadastra.
+- **Dados fictícios:** em 05/12/2026, a pedido do usuário, foram inseridos 200 clientes de MG e BA e 8 origens fictícias. Os CPFs e CNPJs têm dígito verificador propositalmente inválido, e os registros trazem `notes = 'Registro fictício para testes.'` para identificação e remoção. Eles não estão nos SQLs versionados.
+- **Testes:** `tests/clients.spec.ts`.
+
+## Pontos em aberto
+
+1. **Conversão:** o lead convertido continua na lista de leads, sem a ação de converter. Falta decidir se ele deve mudar de situação ou sair da lista.
+2. **Tipos de ação:** a lista inicial ainda precisa ser aprovada. Sem nenhum tipo cadastrado, não é possível criar leads (ver `matters`).
+
+## Ajuste de 05/12/2026
+
+Aplicado com autorização numa transação, após ensaio com ROLLBACK:
+
+- Protocolado removido, com evento em `audit`.
+- `lead_statuses` virou `lead_situations`, e `lead_status_id` virou `situation_id`.
+- `street` e `street_number` viraram `address` (200).
+- As views foram recriadas, as funções atualizadas e os grants reaplicados.
+- Não havia leads cadastrados.

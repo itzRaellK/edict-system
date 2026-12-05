@@ -1,3 +1,4 @@
+import {useTimedNotice} from '../useTimedNotice';
 import {integrationsTableColumns} from './table-layouts';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {canManageSettings,type UserProfile} from '../../../shared/profile';
@@ -21,7 +22,8 @@ const errors: Record<IntegrationFailure,string> = {
 export default function IntegrationsPage({profile}:{profile:UserProfile}) {
  const allowed=canManageSettings(profile);
   const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
-  const [busy,setBusy]=useState(false), [error,setError]=useState(''), [notice,setNotice]=useState('');
+  const [busy,setBusy]=useState(false), [error,setError]=useState('');
+  const [notice,setNotice]=useTimedNotice();
   const [editor,setEditor]=useState<SecretEditor|null>(null);
   const [deleting,setDeleting]=useState<SecretSummary|null>(null);
   const formId=useId();
@@ -37,7 +39,8 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
     if(!result?.ok) throw new Error(errors[result?.code ?? 'unavailable']);
     return result.data;
   },[filters]);
-  const data=useInfiniteData(loader,allowed,row=>
+  // Inactive records are visible and filterable only by admin.
+  const data=useInfiniteData(loader,allowed,row=>(profile.isAdmin||row.status==='active')&&
     (filters.integration===undefined||(row.integration?.id??null)===filters.integration.value)&&(filters.name===undefined||row.name===filters.name.value)&&(filters.status===undefined||row.status===filters.status.value));
   const loadIntegrations=useCallback(async(search:string,offset:number)=>{
     const result=await window.edict?.integrations.options({field:'integration',search,offset});
@@ -57,7 +60,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
   const definitions:FilterDefinition[]=[
     {key:'integration',label:'Integração',selected:filters.integration,loadOptions:loadIntegrations},
     {key:'name',label:'Nome',selected:filters.name,loadOptions:loadNames},
-    {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses},
+    ...(profile.isAdmin?[{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses}]:[]),
   ];
   useEffect(()=>{if(!allowed) {setEditor(null);setDeleting(null);setError('');setNotice('');}},[allowed]);
   const editing=editor?.mode==='edit';

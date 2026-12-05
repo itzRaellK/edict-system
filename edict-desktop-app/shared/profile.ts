@@ -25,3 +25,10 @@ export function canManageSettings(profile:UserProfile):boolean { return profile.
 export function firstName(name:string):string { return name.trim().split(/\s+/)[0]??''; }
 
 export function canTrainSophia(profile:UserProfile):boolean { return profile.isAdmin||profile.permissions.includes('sophia.train'); }
+
+export type CommercialChannel='external'|'online';
+/** Commercial pages the profile may open; admin receives every active permission. */
+export function commercialChannels(profile:UserProfile):CommercialChannel[] {
+  return (['external','online'] as const).filter(channel=>profile.isAdmin||profile.permissions.includes(`commercial_${channel}.access`));
+}
+export function canManageLeads(profile:UserProfile):boolean { return profile.isAdmin||profile.permissions.includes('leads.manage'); }
