@@ -9,7 +9,7 @@ Revisão em 30/11/2026. O padrão de estado, autoria e exclusão lógica das tab
 - Regras de unicidade devem permitir reutilização de valores após inativação onde essa for a regra de negócio.
 - O schema `audit` registra movimentações dos usuários, erros de banco, backend e frontend, resultados de integrações e dados de gastos por aplicação e funcionalidade.
 
-O requisito anterior de texto legível, sem JSON/JSONB/BLOB e sem FKs no histórico é mantido como base da proposta, sujeito à revisão. Este é um padrão do produto Next; ainda não é uma biblioteca implementada para outros projetos.
+O requisito anterior de texto legível, sem JSON/JSONB/BLOB e sem FKs no histórico é mantido como base da proposta, sujeito à revisão. Este é um padrão do produto Edict; ainda não é uma biblioteca implementada para outros projetos.
 
 ## Padrão universal de estado, autoria e exclusão lógica
 
@@ -127,6 +127,6 @@ Consultas, login, downloads, ações externas e falhas de autorização não sã
 Validar primeiro o [schema `users`](supabase/users/readme.md), incluindo duplicidades, campos e papéis. Depois detalhar SQLs e dependências de `audit`, sem executar estruturas novas antes da autorização correspondente.
 
 
-## Exceção explícita: chats da Nav — 03/12/2026
+## Exceção explícita: chats da Sophia — 03/12/2026
 
-O usuário determinou hard delete para exclusão de pastas, conversas e mensagens do modelo. O dono autenticado com acesso à Nav pode excluir seus próprios chats; não depende de papel admin nesse fluxo privado. Manter as colunas universais nas tabelas e gerar eventos imutáveis de exclusão. Não aplicar essa exceção a users, geo, integrações, registros de negócio ou memórias. Memórias ficam em nav.memories e sobrevivem por FK de origem ON DELETE SET NULL; Esquecer memória continua inativando. Guardas, funções privilegiadas fechadas e testes em docs/database/supabase/nav/readme.md.
+O usuário determinou hard delete para exclusão de pastas, conversas e mensagens do modelo. O dono autenticado com acesso à Sophia pode excluir seus próprios chats; não depende de papel admin nesse fluxo privado. Manter as colunas universais nas tabelas e gerar eventos imutáveis de exclusão. Não aplicar essa exceção a users, geo, integrações, registros de negócio ou memórias. Memórias ficam em sophia.memories e sobrevivem por FK de origem ON DELETE SET NULL; Esquecer memória continua inativando. Guardas, funções privilegiadas fechadas e testes em docs/database/supabase/sophia/readme.md.

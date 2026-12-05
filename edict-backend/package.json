@@ -1,0 +1,42 @@
+{
+  "name": "@edict/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "npm run build && node --watch dist/api.js",
+    "dev:worker": "npm run build && node --watch dist/worker.js",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/api.js",
+    "worker": "node dist/worker.js",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "check:vault": "node scripts/check-vault.mjs",
+    "check:sophia": "node scripts/check-sophia.mjs"
+  },
+  "dependencies": {
+    "@fastify/cors": "11.4.3",
+    "@fastify/multipart": "10.1.9",
+    "@fastify/rate-limit": "11.3.0",
+    "@langchain/langgraph": "1.7.5",
+    "bullmq": "6.7.10",
+    "csv-parse": "7.0.3",
+    "exceljs": "4.4.0",
+    "fastify": "5.12.8",
+    "ioredis": "6.1.0",
+    "jszip": "3.10.1",
+    "openai": "7.66.0",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438",
+    "pg": "8.23.1",
+    "saxes": "6.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2"
+  }
+}

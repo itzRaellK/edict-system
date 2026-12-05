@@ -1,5 +1,5 @@
 -- Pesquisa organizacional aplicada e conferida no Supabase em 02/12/2026, coordenada com o backend.
--- Next | users | projecoes de leitura de Configuracoes.
+-- Edict | users | projecoes de leitura de Configuracoes.
 -- settings_access e privada; as demais views verificam sua decisao em um InitPlan.
 CREATE VIEW users.settings_access WITH (security_barrier=true) AS
 SELECT EXISTS(SELECT 1 FROM users.users u JOIN users.roles r ON r.id=u.role_id AND r.status='active'

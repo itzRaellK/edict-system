@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="docs/assets/next-mark.svg" width="72" height="72" alt="Símbolo do Next" />
-  <h1>Next</h1>
+  <img src="docs/assets/edict-mark.svg" width="72" height="72" alt="Símbolo do Edict" />
+  <h1>Edict</h1>
   <p><strong>Um ambiente de trabalho para o escritório, com agentes de IA.</strong></p>
   <p>Conhecimento, documentos e rotinas conectados ao contexto de cada colaborador.</p>
   <p>
@@ -19,13 +19,13 @@
 <br />
 
 <div align="center">
-  <img src="docs/assets/next-login-dark-gray.png" width="1120" alt="Tela de acesso do Next no tema Dark Gray, com cubo de vidro preto com bordas abauladas e formulário de login" />
-  <p><sub>Next · Dark Gray · cubo de vidro e interface responsiva</sub></p>
+  <img src="docs/assets/edict-login-dark-gray.png" width="1120" alt="Tela de acesso do Edict no tema Dark Gray, com cubo de vidro preto com bordas abauladas e formulário de login" />
+  <p><sub>Edict · Dark Gray · cubo de vidro e interface responsiva</sub></p>
 </div>
 
 ## Visão
 
-O Next está sendo construído para reunir o trabalho de um escritório jurídico em um único ambiente: da captação e do atendimento à análise documental, acompanhamento, controladoria e financeiro. O agente deverá auxiliar cada etapa com o contexto, as fontes e as ferramentas que o colaborador estiver autorizado a usar.
+O Edict está sendo construído para reunir o trabalho de um escritório jurídico em um único ambiente: da captação e do atendimento à análise documental, acompanhamento, controladoria e financeiro. O agente deverá auxiliar cada etapa com o contexto, as fontes e as ferramentas que o colaborador estiver autorizado a usar.
 
 Ramos de atuação, setores e unidades são conceitos distintos. A estrutura deve permitir ampliar os fluxos do escritório sem fixar toda a aplicação em previdenciário, consumidor ou trabalhista.
 
@@ -75,8 +75,8 @@ A primeira entrega está concentrada no desktop. A interface e a base local já 
       <th>Light</th>
     </tr>
     <tr>
-      <td><img src="docs/assets/next-login-dark-gray.png" alt="Next em Dark Gray" width="550" /></td>
-      <td><img src="docs/assets/next-login-light.png" alt="Next em Light" width="550" /></td>
+      <td><img src="docs/assets/edict-login-dark-gray.png" alt="Edict em Dark Gray" width="550" /></td>
+      <td><img src="docs/assets/edict-login-light.png" alt="Edict em Light" width="550" /></td>
     </tr>
   </table>
 </details>
@@ -98,9 +98,9 @@ O modelo não define a autorização. As regras devem ser aplicadas pelo serviç
 
 ```text
 next-system/
-├── next-desktop-app/   Aplicação desktop e testes
-├── next-web-app/       Espaço reservado para web
-├── next-mobile-app/    Espaço reservado para mobile
+├── edict-desktop-app/   Aplicação desktop e testes
+├── edict-web-app/       Espaço reservado para web
+├── edict-mobile-app/    Espaço reservado para mobile
 └── docs/              Produto, arquitetura, fluxos e bancos
 ```
 
@@ -128,12 +128,12 @@ nome_do_schema/
 | Visão e decisões | [Produto e possibilidades](docs/application/00-visao-e-possibilidades.md) · [Decisões](docs/application/02-perguntas-e-decisoes.md) |
 | Esteira do escritório | [Fluxos de trabalho](docs/flows/readme.md) |
 | Agentes | [Harness](docs/harness/readme.md) · [Skills](docs/skills/readme.md) · [MCP](docs/mcp/readme.md) |
-| Dados | [Bancos e espelhos](docs/database/readme.md) · [Skill de bancos](docs/skills/next-database-mirrors/SKILL.md) |
+| Dados | [Bancos e espelhos](docs/database/readme.md) · [Skill de bancos](docs/skills/edict-database-mirrors/SKILL.md) |
 | Plataformas | [Desktop, web e mobile](docs/platforms/readme.md) |
 | Conhecimento | [Base jurídica](docs/knowledge/readme.md) |
 
 <br />
 
 <div align="center">
-  <sub>Desktop primeiro. Uma base comum para as próximas etapas do Next.</sub>
+  <sub>Desktop primeiro. Uma base comum para as próximas etapas do Edict.</sub>
 </div>

@@ -3,7 +3,7 @@ CREATE FUNCTION documents.save_upload(p_auth uuid,p_actor uuid,p_document uuid,p
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents;
 BEGIN
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
   IF p_key !~ ('^ai/materials/'||p_document||'/original[.](pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)$')
     OR length(p_name)>255 OR nullif(btrim(p_name),'') IS NULL
@@ -14,7 +14,7 @@ BEGIN
   SELECT * INTO item FROM documents.documents WHERE id=p_document AND owner_id=p_actor AND status='active'
     AND name=p_name AND scope='personal' AND area='ai' AND retention='archive' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   IF NOT FOUND OR item.sha256<>p_hash OR item.byte_size<>p_size OR item.mime_type<>p_mime OR item.original_key<>p_key THEN
     RAISE EXCEPTION 'document_conflict' USING ERRCODE='P0001'; END IF;
   IF p_file IS NOT NULL THEN
@@ -29,12 +29,12 @@ CREATE FUNCTION documents.claim_processing(p_auth uuid,p_actor uuid,p_document u
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents;
 BEGIN
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
   SELECT * INTO item FROM documents.documents
     WHERE id=p_document AND owner_id=p_actor AND status='active' AND original_file_id IS NOT NULL FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   IF item.processing_state='ready' THEN RETURN to_jsonb(item); END IF;
   IF item.processing_state='processing' AND item.processing_until>clock_timestamp() THEN
     RAISE EXCEPTION 'document_busy' USING ERRCODE='P0001'; END IF;
@@ -48,12 +48,12 @@ CREATE FUNCTION documents.finish_processing(p_auth uuid,p_actor uuid,p_document 
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents; section jsonb; expected integer:=0; is_chat boolean;
 BEGIN
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
   SELECT * INTO item FROM documents.documents
     WHERE id=p_document AND owner_id=p_actor AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   IF item.processing_state<>'processing' OR item.processing_request_id IS DISTINCT FROM p_request OR item.processing_until<clock_timestamp() THEN
     RAISE EXCEPTION 'document_conflict' USING ERRCODE='P0001'; END IF;
   IF p_data->>'error' IS NOT NULL THEN
@@ -102,18 +102,18 @@ CREATE FUNCTION documents.save_chat_upload(p_auth uuid,p_actor uuid,p_document u
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents;
 BEGIN
- PERFORM users.resolve_nav_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
  IF p_key !~ ('^'||p_actor||'/'||p_document||'[.](pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)$') OR p_conversation IS NULL OR nullif(btrim(p_name),'') IS NULL OR length(p_name)>255 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
- INSERT INTO nav.conversations(id,owner_id,title) VALUES(p_conversation,p_actor,'Nova conversa') ON CONFLICT(id) DO NOTHING;
- PERFORM 1 FROM nav.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' FOR UPDATE;
+ INSERT INTO sophia.conversations(id,owner_id,title) VALUES(p_conversation,p_actor,'Nova conversa') ON CONFLICT(id) DO NOTHING;
+ PERFORM 1 FROM sophia.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
- PERFORM users.resolve_nav_actor(p_auth,p_actor);
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);
  INSERT INTO documents.documents(id,owner_id,name,retention,conversation_id,original_key,mime_type,byte_size,sha256)
    VALUES(p_document,p_actor,p_name,'chat',p_conversation,p_key,p_mime,p_size,p_hash) ON CONFLICT(id) DO NOTHING;
  SELECT * INTO item FROM documents.documents WHERE id=p_document AND owner_id=p_actor AND name=p_name
    AND retention='chat' AND conversation_id=p_conversation AND status='active' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
- PERFORM users.resolve_nav_actor(p_auth,p_actor);
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);
  IF NOT FOUND OR item.sha256<>p_hash OR item.byte_size<>p_size OR item.mime_type<>p_mime OR item.original_key<>p_key THEN RAISE EXCEPTION 'document_conflict' USING ERRCODE='P0001'; END IF;
  IF p_file IS NOT NULL THEN UPDATE documents.documents SET original_file_id=p_file WHERE id=p_document AND original_file_id IS NULL; END IF;
  RETURN to_jsonb(item);
@@ -136,10 +136,10 @@ CREATE FUNCTION documents.delete_chat_materials(p_auth uuid,p_actor uuid,p_conve
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE ids uuid[];
 BEGIN
- PERFORM users.resolve_nav_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- SELECT array_agg(id) INTO ids FROM (SELECT d.id FROM documents.documents d JOIN nav.conversations c ON c.id=d.conversation_id WHERE d.retention='chat' AND c.id=ANY(p_conversations) AND c.owner_id=p_actor AND d.owner_id=p_actor FOR UPDATE OF d) matched;
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+ SELECT array_agg(id) INTO ids FROM (SELECT d.id FROM documents.documents d JOIN sophia.conversations c ON c.id=d.conversation_id WHERE d.retention='chat' AND c.id=ANY(p_conversations) AND c.owner_id=p_actor AND d.owner_id=p_actor FOR UPDATE OF d) matched;
  IF ids IS NULL THEN RETURN; END IF;
- PERFORM users.resolve_nav_actor(p_auth,p_actor);
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);
  DELETE FROM documents.message_documents WHERE document_id=ANY(ids);
  DELETE FROM documents.sections WHERE document_id=ANY(ids);
  DELETE FROM documents.documents WHERE id=ANY(ids);
@@ -150,12 +150,12 @@ CREATE FUNCTION documents.archive_chat_document(p_auth uuid,p_actor uuid,p_conve
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents; entry jsonb; ordinal integer:=0; prefix text;
 BEGIN
- PERFORM users.resolve_nav_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- PERFORM 1 FROM nav.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' AND active_request_id=p_request AND active_request_until>clock_timestamp() FOR UPDATE;
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+ PERFORM 1 FROM sophia.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' AND active_request_id=p_request AND active_request_until>clock_timestamp() FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
  SELECT * INTO item FROM documents.documents WHERE id=p_document AND owner_id=p_actor AND status='active' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
- PERFORM users.resolve_nav_actor(p_auth,p_actor);
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);
  IF item.retention='archive' THEN RETURN; END IF;
  IF item.conversation_id IS DISTINCT FROM p_conversation OR item.processing_state<>'ready' OR item.extraction IS NULL THEN RAISE EXCEPTION 'document_not_ready' USING ERRCODE='P0001'; END IF;
  prefix:='ai/materials/'||item.id||'/';
@@ -180,16 +180,16 @@ BEGIN
  FOR item IN
   SELECT v.* FROM documents.documents v
   WHERE v.area='ai' AND v.retention='archive' AND v.storage_purged_at IS NULL AND v.processing_state='ready'
-    AND (EXISTS(SELECT 1 FROM nav.trainings t WHERE t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
-      OR EXISTS(SELECT 1 FROM nav.skills s WHERE s.source_content @> jsonb_build_array(jsonb_build_object('id',v.id))))
-    AND NOT EXISTS(SELECT 1 FROM nav.trainings t WHERE t.status='active' AND t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
-    AND NOT EXISTS(SELECT 1 FROM nav.skills s WHERE s.status='active' AND s.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
+    AND (EXISTS(SELECT 1 FROM sophia.trainings t WHERE t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
+      OR EXISTS(SELECT 1 FROM sophia.skills s WHERE s.source_content @> jsonb_build_array(jsonb_build_object('id',v.id))))
+    AND NOT EXISTS(SELECT 1 FROM sophia.trainings t WHERE t.status='active' AND t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
+    AND NOT EXISTS(SELECT 1 FROM sophia.skills s WHERE s.status='active' AND s.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
     AND NOT EXISTS(SELECT 1 FROM documents.message_documents md WHERE md.document_id=v.id AND md.status='active')
   ORDER BY v.updated_at,v.id LIMIT least(greatest(coalesce(p_limit,1),1),25) FOR UPDATE OF v SKIP LOCKED
  LOOP
   reference:=jsonb_build_array(jsonb_build_object('id',item.id));
-  IF EXISTS(SELECT 1 FROM nav.trainings t WHERE t.status='active' AND t.source_content @> reference)
-    OR EXISTS(SELECT 1 FROM nav.skills s WHERE s.status='active' AND s.source_content @> reference)
+  IF EXISTS(SELECT 1 FROM sophia.trainings t WHERE t.status='active' AND t.source_content @> reference)
+    OR EXISTS(SELECT 1 FROM sophia.skills s WHERE s.status='active' AND s.source_content @> reference)
     OR EXISTS(SELECT 1 FROM documents.message_documents md WHERE md.document_id=item.id AND md.status='active') THEN CONTINUE; END IF;
   IF item.status='active' THEN UPDATE documents.documents v SET status='inactive' WHERE v.id=item.id; END IF;
   RETURN QUERY SELECT item.id,item.original_key,item.extracted_key;

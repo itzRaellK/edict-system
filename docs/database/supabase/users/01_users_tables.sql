@@ -1,4 +1,4 @@
--- Next | schema users | tables
+-- Edict | schema users | tables
 -- Scripts de criacao para schema novo; nao sao migrations.
 -- Aplicado no Supabase PostgreSQL 17.12; integracao com geo conferida em 2026-11-30T15:39:59.356318Z.
 -- Escopo observado: somente users; sem dados pessoais nestes arquivos.

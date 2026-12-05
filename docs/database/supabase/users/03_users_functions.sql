@@ -1,6 +1,6 @@
 -- Pesquisa organizacional aplicada e conferida no Supabase em 02/12/2026, coordenada com o backend.
 -- Gestao administrativa users.users aplicada e conferida em 02/12/2026.
--- Next | schema users | functions
+-- Edict | schema users | functions
 -- Scripts de criacao para schema novo; nao sao migrations.
 -- Aplicado e conferido no Supabase PostgreSQL 17.12 em 2026-11-30T15:16:14.206078Z.
 -- Escopo observado: somente users; sem dados pessoais nestes arquivos.
@@ -150,8 +150,8 @@ CREATE FUNCTION users.log_user_change()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE actor uuid:=users.current_actor_id(); kind text; target uuid;
 BEGIN
-  IF actor IS NOT NULL THEN PERFORM set_config('next.users_actor',actor::text,true);
-  ELSE actor:=nullif(current_setting('next.users_actor',true),'')::uuid; END IF;
+  IF actor IS NOT NULL THEN PERFORM set_config('edict.users_actor',actor::text,true);
+  ELSE actor:=nullif(current_setting('edict.users_actor',true),'')::uuid; END IF;
   IF TG_OP='INSERT' THEN kind:='created';target:=NEW.id;
   ELSIF TG_OP='DELETE' THEN kind:='deleted';target:=OLD.id;
   ELSE target:=NEW.id;kind:=CASE WHEN OLD.status IS DISTINCT FROM NEW.status
@@ -168,7 +168,7 @@ CREATE FUNCTION users.protect_last_admin()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE loses_access boolean:=TG_OP='DELETE';
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   IF TG_OP='UPDATE' THEN
     loses_access:=NEW.status<>'active' OR NEW.auth_user_id IS NULL OR NOT EXISTS (
       SELECT 1 FROM users.roles r WHERE r.id=NEW.role_id AND r.code='admin' AND r.status='active');
@@ -191,7 +191,7 @@ DECLARE
   entry record; previous users.users; data users.users; saved_id uuid;
 BEGIN
   PERFORM users.require_user_admin();
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM users.require_user_admin(); -- Revalidar apos esperar por outra alteracao administrativa.
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
      OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_data) k WHERE NOT k=ANY(allowed)) THEN
@@ -252,7 +252,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE previous users.users;
 BEGIN
   PERFORM users.require_user_admin();
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM users.require_user_admin(); -- Revalidar apos esperar por outra alteracao administrativa.
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   SELECT * INTO previous FROM users.users u WHERE u.id=p_id FOR UPDATE;
@@ -274,7 +274,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
   IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   PERFORM users.require_user_admin();
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM users.require_user_admin(); -- Revalidar apos esperar por outra alteracao administrativa.
   DELETE FROM users.users WHERE id=p_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
@@ -296,8 +296,8 @@ END;
 $$;
 
 
--- Contexto da Nav. Somente o executor autenticado pode fornecer a identidade Auth.
-CREATE FUNCTION users.resolve_nav_actor(p_auth_id uuid,p_actor_id uuid DEFAULT NULL)
+-- Contexto da Sophia. Somente o executor autenticado pode fornecer a identidade Auth.
+CREATE FUNCTION users.resolve_sophia_actor(p_auth_id uuid,p_actor_id uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE actor jsonb;
 BEGIN
@@ -308,7 +308,7 @@ BEGIN
       ))),'[]'::jsonb))
   INTO actor FROM users.users u JOIN users.roles r ON r.id=u.role_id AND r.status='active'
   WHERE u.auth_user_id=p_auth_id AND u.status='active' AND (p_actor_id IS NULL OR u.id=p_actor_id);
-  IF actor IS NULL OR NOT ((actor->>'isAdmin')::boolean OR actor->'permissions' ? 'nav.run') THEN
+  IF actor IS NULL OR NOT ((actor->>'isAdmin')::boolean OR actor->'permissions' ? 'sophia.run') THEN
     RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
   END IF;
   RETURN actor;
@@ -342,7 +342,7 @@ CREATE FUNCTION users.get_organizational_context(p_auth_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE actor jsonb;
 BEGIN
- actor:=users.resolve_nav_actor(p_auth_id);
+ actor:=users.resolve_sophia_actor(p_auth_id);
  RETURN users.organization_profile((actor->>'id')::uuid);
 END;
 $$;
@@ -354,7 +354,7 @@ RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalo
 DECLARE op text; selection text; leadership text; term text; cap integer; after_id uuid;
  person_id uuid; unit_id uuid; sector_id uuid; data jsonb; total integer; remaining integer; page_count integer; cursor_id text;
 BEGIN
- PERFORM users.resolve_nav_actor(p_auth_id);
+ PERFORM users.resolve_sophia_actor(p_auth_id);
  IF p_query IS NULL OR jsonb_typeof(p_query)<>'object' OR EXISTS(
   SELECT 1 FROM jsonb_object_keys(p_query) k WHERE k NOT IN ('operation','personId','unitId','sectorId','leadership','query','projection','limit','after')) THEN
   RAISE EXCEPTION 'invalid_organization_query' USING ERRCODE='22023';
@@ -451,7 +451,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE target name; entry record; saved_id uuid; selected_permission_id uuid; allowed text[];
 BEGIN
   PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM users.require_user_admin();
   allowed:=ARRAY['name','description'];
   IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
@@ -493,7 +493,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE target name; previous jsonb;
 BEGIN
   PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM users.require_user_admin();
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
   previous:=users.catalog_row(p_catalog,p_id);
@@ -510,7 +510,7 @@ DECLARE target name; changed integer;
 BEGIN
   IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   PERFORM users.require_user_admin();target:=users.catalog_table(p_catalog);
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM users.require_user_admin();
   EXECUTE format('DELETE FROM users.%I WHERE id=$1',target) USING p_id;
   GET DIAGNOSTICS changed=ROW_COUNT;
@@ -521,7 +521,7 @@ $$;
 CREATE FUNCTION users.protect_admin_role()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   IF OLD.code='admin' THEN
     IF TG_OP='DELETE' THEN RAISE EXCEPTION 'protected_admin_role' USING ERRCODE='P0001'; END IF;
     IF NEW.code IS DISTINCT FROM OLD.code OR NEW.status<>'active' THEN RAISE EXCEPTION 'protected_admin_role' USING ERRCODE='P0001'; END IF;

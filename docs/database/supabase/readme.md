@@ -1,8 +1,8 @@
 # Supabase central
 
-## Conversas da Nav
+## Conversas da Sophia
 
-Em 01/12/2026, o schema [nav](nav/readme.md) foi aplicado em transação: duas tabelas de conversas/mensagens, duas funções e seis triggers. Tabelas seguem status e metadados universais; movimentações geram audit. RLS habilitada, sem grants de leitura direta aos clientes. O backend consulta o dono autenticado. Nenhuma estrutura de schema gerenciado foi alterada; os grants do executor no Vault estao descritos abaixo. Os SQLs não contêm dados de usuários.
+Em 01/12/2026, o schema [sophia](sophia/readme.md) foi aplicado em transação: duas tabelas de conversas/mensagens, duas funções e seis triggers. Tabelas seguem status e metadados universais; movimentações geram audit. RLS habilitada, sem grants de leitura direta aos clientes. O backend consulta o dono autenticado. Nenhuma estrutura de schema gerenciado foi alterada; os grants do executor no Vault estao descritos abaixo. Os SQLs não contêm dados de usuários.
 
 ## Revisão atual: começar por `users`
 
@@ -52,7 +52,7 @@ O exportador legado `npm run db:snapshot -- supabase` usa `pg_dump`, cobre somen
 
 O aplicativo usa configuração pública e a sessão do colaborador. Conexões privilegiadas e credenciais de administração não entram no aplicativo distribuído. Expor schemas personalizados na API exige decisão explícita, RLS e grants apropriados; criar `users` não amplia automaticamente seu acesso.
 
-Antes de alterar banco ou scripts, seguir a [skill do repositório](../../skills/next-database-mirrors/SKILL.md).
+Antes de alterar banco ou scripts, seguir a [skill do repositório](../../skills/edict-database-mirrors/SKILL.md).
 
 Em `2026-12-01T13:49:06.073467Z`, a revisão de integrações foi conferida com uma view privada de quatro metadados, nove funções e três triggers. A listagem antiga sem limite foi substituída por consulta com cursor de até 100 registros; filtros consultam até 50 opções por chamada. As seis RPCs validam admin ativo; não há acesso direto à view ou aos valores salvos.
 
@@ -61,4 +61,4 @@ Revisão de cadastro em conjunto conferida em `2026-12-01T15:38:01.156883Z`: int
 
 ## Papel tecnico do backend
 
-O executor do backend (hoje no Docker local; antes na VPS) usa next_backend, criado apos autorizacao explicita em 01/12/2026. Treze politicas RLS e grants por colunas/operacoes foram conferidos em users, integrations, nav e audit, com leitura delimitada da view Vault. Sem privilegios administrativos, hard delete ou leitura/alteracao/exclusao de audit; sem novos acessos diretos para clientes. A estrutura das tabelas e os dados foram preservados. Provisionar esse papel global antes das categorias 05/06 em uma base nova. [Escopo aplicado](../../application/14-ambiente-backend-local.md).
+O executor do backend (hoje no Docker local; antes na VPS) usa edict_backend, criado apos autorizacao explicita em 01/12/2026. Treze politicas RLS e grants por colunas/operacoes foram conferidos em users, integrations, sophia e audit, com leitura delimitada da view Vault. Sem privilegios administrativos, hard delete ou leitura/alteracao/exclusao de audit; sem novos acessos diretos para clientes. A estrutura das tabelas e os dados foram preservados. Provisionar esse papel global antes das categorias 05/06 em uma base nova. [Escopo aplicado](../../application/14-ambiente-backend-local.md).

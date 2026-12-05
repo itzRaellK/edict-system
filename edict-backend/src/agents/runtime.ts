@@ -1,0 +1,136 @@
+import {CommonCapabilities,documentCapabilities,memoryCapabilities} from './capabilities.js';
+import type {Trainings} from '../trainings.js';
+import type {DocumentArchive} from '../document-processing/archive.js';
+import {KnowledgeTurn} from './knowledge.js';
+import type {Workspace} from '../workspace.js';
+import type {Actor,RunResult,RunTask,ReportRunProgress} from '../contracts.js';
+import {canUseSophia} from '../auth.js';
+import {ServiceError,publicError} from '../errors.js';
+import type {AgentFlow} from './flows.js';
+import type {Conversations} from '../conversations.js';
+import {executionSettings} from '../settings.js';
+import {organizationFacts} from '../organization.js';
+import {organizationalAgent} from './organization.js';
+import {documentLookup} from './document-lookup.js';
+
+import {documentPreparationAgent,documentQualityAgent} from './document-quality.js';
+import type {OrganizationReader} from '../organization-directory.js';
+import type {PreparedDocuments} from '../document-processing/prepared.js';
+import type {ModelProvider} from './provider.js';
+
+export interface RuntimeServices {
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'>>;
+ preparedDocuments?:Pick<PreparedDocuments,'stage'>;
+ trainings?:Trainings;
+ workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
+ profile(authId:string):Promise<Actor>;
+ organization?:OrganizationReader;
+ conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'|'sourceMessages'>;
+}
+export class AgentRuntime {
+ constructor(private readonly flow:AgentFlow,private readonly services:RuntimeServices,
+  private readonly timeout=executionSettings.workers.runTimeoutMs,private readonly provider?:ModelProvider){}
+ async run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
+  await progress?.({stage:'preparing'});
+  const signal=AbortSignal.timeout(task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:this.timeout);
+  // Identity, authorization, lease, history and organization are resolved atomically in one round-trip.
+  const prepared=await this.services.conversations.prepare(task),{actor,context,organization}=prepared;
+  if(actor.id!==task.actorId||actor.authId!==task.authId||!canUseSophia(actor))throw new ServiceError('access_denied',403);
+  let firstBoundary=true;
+  const authorize=async()=>{
+   signal.throwIfAborted();
+   if(firstBoundary){firstBoundary=false;return;}
+   const current=await this.services.profile(task.authId);
+   if(current.id!==task.actorId||!canUseSophia(current))throw new ServiceError('access_denied',403);
+  };
+  const retainedOriginals=new Set<string>();
+  const preparedOriginals=new Set<string>();
+  try{
+   const allowPdfFallback=!!this.provider&&task.input.purpose!=='training';
+   const documents=this.services.documents?await this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback):{facts:[],usage:[]};
+   const teaching=this.services.trainings?await this.services.trainings.current(actor,task.input.conversationId):null;
+   const knowledge=new KnowledgeTurn({
+    actor,input:task.input,pending:prepared.pendingKnowledge??null,signal,authorize,
+    conversations:this.services.conversations,documents:this.services.documents,documentFacts:documents.facts,
+    trainings:this.services.trainings,teaching,memoriesEnabled:!!this.services.workspace,
+   });
+   if(task.input.purpose==='training'){
+    // Compatibility with existing callers. This path also only proposes.
+    await progress?.({stage:'consolidating'});
+    const proposed=await knowledge.proposeTeaching({type:'training',documentIds:task.input.documentIds??[],messageIds:[],useCurrentMessage:true});
+    const usage=[...documents.usage,...proposed.usage??[]];
+    const text=knowledge.event?'Conteúdo preparado.':proposed.text;
+    const result=knowledge.complete({text,model:usage.at(-1)?.model??'',inputTokens:usage.reduce((sum,item)=>sum+item.inputTokens,0),
+     outputTokens:usage.reduce((sum,item)=>sum+item.outputTokens,0),usage,reply:{version:1,conversationId:task.input.conversationId,
+      requestId:task.input.requestId,kind:'reply',text,sources:documents.facts.flatMap(fact=>fact.sources),handoff:null}});
+    await progress?.({stage:'finishing'});
+    await this.services.conversations.finish(actor,task.input,result,knowledge.event);return result;
+   }
+   let memoryCharacters=0;
+   const memories=(prepared.memories??[]).filter(item=>typeof item.id==='string'&&typeof item.content==='string'&&(memoryCharacters+=item.content.length)<=6000);
+   const shared=new CommonCapabilities({actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},[
+    ...documentCapabilities(this.services.documents?.tools(actor,signal,task.input.conversationId)??[]),
+    ...this.services.trainings?.readTools()??[],
+    ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
+   ]);
+   const archive=this.services.documents;
+   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
+   const documentReferences=documents.facts.flatMap(fact=>fact.sources);
+   const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
+   const lookup=archive?.listByCpf?documentLookup({listByCpf:archive.listByCpf.bind(archive)},documentScope,userMessages):null;
+   const readDocument=(id:string)=>archive!.qualityInput(actor,task.input.conversationId,id,signal);
+   const quality=this.provider&&archive?.qualityInput
+    ?documentQualityAgent(this.provider,documentScope,documentReferences,readDocument,progress):null;
+   const preparedDocuments=this.services.preparedDocuments;
+   const preparation=this.provider&&archive?.qualityInput&&preparedDocuments
+    ?documentPreparationAgent(this.provider,documentScope,documentReferences,readDocument,
+      (...args)=>preparedDocuments.stage(...args),userMessages,progress,
+      {retain:id=>retainedOriginals.add(id),prepared:id=>preparedOriginals.add(id)}):null;
+   const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
+    facts:[organizationFacts(organization),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
+    saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
+    specialists:[
+     ...knowledge.tools(),
+     ...(quality?[quality]:[]),
+     ...(preparation?[preparation]:[]),
+     ...(lookup?[lookup]:[]),
+     ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,{documents:documents.facts},shared)]:[]),
+     ...shared.forSophia(),
+     ...(this.provider?[organizationalAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,shared)]:[]),
+     {id:'conversation_history',kind:'tool',description:'Buscar uma expressao no historico desta conversa. E uma ferramenta de consulta, nao um subagente.',
+      run:async query=>{
+       const records=await this.services.conversations.search(actor,task.input.conversationId,query);
+       return {specialistId:'conversation_history',text:JSON.stringify(records),sources:records.map(item=>({id:'message:'+item.id,label:'Historico desta conversa'})),sourceMessageIds:records.map(item=>item.id)};
+      }},
+    ],
+   });
+   const result=knowledge.complete(answer);
+   result.usage=[...documents.usage,...result.usage??[]];
+   result.inputTokens+=documents.usage.reduce((total,item)=>total+item.inputTokens,0);result.outputTokens+=documents.usage.reduce((total,item)=>total+item.outputTokens,0);
+   signal.throwIfAborted();
+   // finish revalidates access and writes the reply and execution audit in the same transaction.
+   try{
+    await progress?.({stage:'finishing'});
+    await this.services.conversations.finish(actor,task.input,result,knowledge.event);
+    return result;
+   }catch(error){
+    const code=publicError(error).code;
+    if(knowledge.event?.kind!=='confirm'||!result.reply||!['skill_conflict','knowledge_proposal_conflict','access_denied','training_not_found'].includes(code))throw error;
+    const text=code==='access_denied'?'Essa proposta precisa da confirmação de alguém com a permissão Treinar a Sophia.':
+      'Essa proposta mudou desde que foi apresentada. Vamos revisar a versão atual antes de confirmar.';
+    const declined={...result,text,reply:{...result.reply,kind:'clarify' as const,text}};
+    await this.services.conversations.finish(actor,task.input,declined);
+    return declined;
+   }
+  }catch(error){
+   try{await this.services.conversations.fail(actor,task.input);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
+   throw signal.aborted?new ServiceError('run_timeout',504):publicError(error);
+  }finally{
+   try{
+    const discard=new Set([...(task.input.documentIds??[]),...preparedOriginals]);
+    for(const id of retainedOriginals)discard.delete(id);
+    await this.services.documents?.discardProcessed(actor,[...discard]);
+   }catch{ /* Scheduled cleanup handles files left behind after a failed removal. */ }
+  }
+ }
+}

@@ -1,4 +1,4 @@
--- Next | schema geo | reference_data
+-- Edict | schema geo | reference_data
 -- Aplicado e conferido no Supabase PostgreSQL 17.12 em 2026-11-30T15:39:59.356318Z.
 -- Dados publicos de referencia autorizados pelo usuario; nenhum cadastro pessoal ou base de CEPs.
 -- Fonte estados: https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=id

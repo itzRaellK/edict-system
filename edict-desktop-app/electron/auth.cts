@@ -1,0 +1,290 @@
+import {readView} from './read-view.cjs';
+import {catalogRequest,catalogRow,catalogPage,type CatalogOperation,type CatalogFailure,type CatalogResult,type CatalogRow,type CatalogPage,type CatalogOptions} from '../shared/catalogs.js';
+import {lookupPostalAddress} from './postal-code.cjs';
+import {postalDigits,type PostalResult} from '../shared/postal-code.js';
+import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
+import { backendAddress } from './backend-config.cjs';
+import { sophiaRequest, type SophiaOperation, type SophiaResult } from '../shared/sophia.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Account, SignInResult } from '../shared/auth.js';
+import { LoginMemory } from './login-memory.cjs';
+import { isUserProfile,canManageSettings } from '../shared/profile.js';
+import { integrationRequest, integrationPage, secretSummary, secretBatchSummary, type IntegrationAction, type IntegrationResult, type SecretSummary, type SecretPage, type FilterOptionsPage, type SecretBatchSummary } from '../shared/integrations.js';
+
+interface PublicConfiguration { supabaseUrl: string; supabasePublishableKey: string }
+
+export class DesktopAuth {
+  private client: SupabaseClient | null = null;
+  private account: Account | null = null;
+  private pending = false;
+  private sessionVersion = 0;
+
+  constructor(private readonly appDirectory: string, private readonly changed: (account: Account | null) => void, private readonly loginMemory: LoginMemory,private readonly waitForBackend:()=>Promise<void>=async()=>{}) {}
+
+  getAccount() { return this.account; }
+
+  private getClient() {
+    if (this.client) return this.client;
+    let configuration: PublicConfiguration;
+    try {
+      configuration = JSON.parse(readFileSync(join(this.appDirectory, '.generated/public-config.json'), 'utf8'));
+    } catch { return null; }
+    const url = process.env.SUPABASE_URL || configuration.supabaseUrl;
+    const key = process.env.SUPABASE_PUBLISHABLE_KEY || configuration.supabasePublishableKey;
+    try {
+      const parsed = new URL(url);
+      const local = parsed.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(parsed.hostname);
+      if ((parsed.protocol !== 'https:' && !local) || parsed.username || parsed.password || !key.startsWith('sb_publishable_')) return null;
+      const client = createClient(url, key, {
+        auth: { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false },
+        global: {
+          fetch: (input, init) => fetch(input, {
+            ...init,
+            signal: init?.signal
+              ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)])
+              : AbortSignal.timeout(15_000),
+          }),
+        },
+      });
+      this.client = client;
+      client.auth.onAuthStateChange((event) => {
+        if (this.client !== client) return;
+        if (event === 'SIGNED_OUT') {
+          this.sessionVersion++;
+          this.account = null;
+          this.changed(null);
+        }
+      });
+      return client;
+    } catch { return null; }
+  }
+
+  async signIn(input: unknown): Promise<SignInResult> {
+    if (!input || typeof input !== 'object') return { ok: false, code: 'validation' };
+    const { email, password, remember = false } = input as Record<string, unknown>;
+    if (typeof email !== 'string' || typeof password !== 'string' || typeof remember !== 'boolean' || email.length > 320 || password.length > 4096 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || (!password && !remember)) return { ok: false, code: 'validation' };
+    if (this.pending) return { ok: false, code: 'rate_limited' };
+    const client = this.getClient();
+    if (!client) return { ok: false, code: 'configuration' };
+    this.pending = true;
+    const version = ++this.sessionVersion;
+    try {
+      let actualPassword=password;
+      if(!actualPassword && remember) {
+        const saved=await this.loginMemory.read();
+        if(!saved || saved.email.toLowerCase()!==email.trim().toLowerCase())return {ok:false,code:'validation'};
+        actualPassword=saved.password;
+      }
+      if(version!==this.sessionVersion || this.client!==client)return {ok:false,code:'unavailable'};
+      const { data, error } = await client.auth.signInWithPassword({ email: email.trim(), password:actualPassword });
+      if (error) {
+        if (error.code === 'email_not_confirmed') return { ok: false, code: 'email_not_confirmed' };
+        if (error.status === 429) return { ok: false, code: 'rate_limited' };
+        if (!error.status || error.status >= 500) return { ok: false, code: 'unavailable' };
+        return { ok: false, code: 'invalid_credentials' };
+      }
+      if (!data.session || !data.user?.email) return { ok: false, code: 'unavailable' };
+      const { data: profile, error: profileError } = await client.schema('users').rpc('get_my_profile');
+      if (version !== this.sessionVersion || this.client !== client) return { ok: false, code: 'unavailable' };
+      if (profileError || !isUserProfile(profile)) {
+        await this.signOut();
+        return { ok: false, code: profileError ? 'unavailable' : 'access_denied' };
+      }
+      let remembered=false;
+      try {
+        if(remember) {await this.loginMemory.save(email.trim(),actualPassword);remembered=true;}
+        else await this.loginMemory.clear();
+      } catch { /* Authentication remains valid when remembering is unavailable. */ }
+      if(version!==this.sessionVersion || this.client!==client)return {ok:false,code:'unavailable'};
+      this.account = { id: data.user.id, email: data.user.email, profile };
+      this.changed(this.account);
+      return { ok: true, account: this.account, remembered };
+    } catch {
+      return { ok: false, code: 'unavailable' };
+    } finally { this.pending = false; }
+  }
+
+  async refreshAccount(): Promise<Account | null> {
+    const account = this.account, client = this.client, version = this.sessionVersion;
+    if (!account || !client) return null;
+    const { data: profile, error } = await client.schema('users').rpc('get_my_profile');
+    if (version !== this.sessionVersion || this.client !== client) return null;
+    if (error) throw new Error('Não foi possível verificar o perfil.');
+    if (!isUserProfile(profile)) { await this.signOut(); return null; }
+    this.account = { ...account, profile };
+    if (JSON.stringify(account.profile) !== JSON.stringify(profile)) this.changed(this.account);
+    return this.account;
+  }
+
+  async integration(action: IntegrationAction, input?: unknown): Promise<IntegrationResult<SecretPage | FilterOptionsPage | SecretSummary | SecretBatchSummary | null>> {
+    const request = integrationRequest(action, input);
+    if (!request) return { ok: false, code: 'validation' };
+    const version = this.sessionVersion, client = this.client;
+    try {
+      const account = this.account;
+      if ((!account||!canManageSettings(account.profile)) || !client || client !== this.client || version !== this.sessionVersion) return { ok: false, code: 'denied' };
+      if(action==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
+      const { data, error } = 'view' in request?await readView(client,request):await client.schema('integrations').rpc(request.rpc, request.args);
+      if (version !== this.sessionVersion || client !== this.client || this.account?.id !== account.id) return { ok: false, code: 'denied' };
+      if (error) return { ok: false, code: error.code === '42501' ? 'denied' : ['22023','23505'].includes(error.code) ? 'validation' : error.code === 'P0002' ? 'not_found' : 'unavailable' };
+      if(action==='createBatch') {const batch=secretBatchSummary(data);return batch?{ok:true,data:batch}:{ok:false,code:'failed'};}
+      if (action === 'remove') return { ok: true, data: null };
+      if (action === 'list' || action === 'options') {
+        const page = integrationPage(action,data,input);
+        return page ? { ok:true,data:page } : { ok:false,code:'failed' };
+      }
+      const row = secretSummary(data);
+      return row ? { ok: true, data: row } : { ok: false, code: 'failed' };
+    } catch { return { ok: false, code: 'unavailable' }; }
+  }
+
+  async manageUsers(operation:UserOperation,input?:unknown):Promise<UserResult<ManagedUser|UserDetail|UserPage|UserOptionPage|null>> {
+    const request=userRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client;
+    try {
+      // Profile is reused locally; view authorization and write functions enforce access in PostgreSQL.
+      const account=this.account;
+      if((!account||!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
+      if('view' in request&&request.view==='roles_overview'&&operation==='options'&&!account.profile.isAdmin)request.filters.push({column:'code',operator:'neq',value:'admin'});
+      const {data,error}='view' in request?await readView(client,request):await client.schema('users').rpc(request.rpc,request.args);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error) {
+        if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* The RPC already denied access. */ }}
+        const code:UserFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':
+          error.code==='23505'?'conflict':error.code==='23503'?'in_use':
+          error.message==='last_admin'?'last_admin':error.message==='email_mismatch'?'email_mismatch':
+          ['22023','22P02','22007','22008','22001','23514','23502'].includes(error.code)?'validation':'unavailable';
+        return {ok:false,code};
+      }
+      let result:ManagedUser|UserDetail|UserPage|UserOptionPage|null;
+      if(operation==='remove')result=null;
+      else if(operation==='list'||operation==='options')result=userPage(operation,data,input);
+      else if(operation==='get'){if(data===null)return {ok:false,code:'not_found'};result=userDetail(data);}
+      else result=managedUser(data);
+      if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
+      if(['save','setStatus','remove'].includes(operation)&&(input as {id?:string})?.id===account.profile.id) {
+        await this.refreshAccount();
+      }
+      return {ok:true,data:result};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  async manageCatalogs(operation:CatalogOperation,input:unknown):Promise<CatalogResult<CatalogRow|CatalogPage|CatalogOptions|null>> {
+    const request=catalogRequest(operation,input);if(!request)return {ok:false,code:'validation'};
+    const client=this.client,account=this.account,version=this.sessionVersion;
+    if(!client||(!account||!canManageSettings(account.profile)))return {ok:false,code:'denied'};
+    try {
+      if(operation==='remove'&&!account.profile.isAdmin)return {ok:false,code:'denied'};
+      const {data,error}='view' in request?await readView(client,request):await client.schema('users').rpc(request.rpc,request.args);
+      if(client!==this.client||version!==this.sessionVersion||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error){
+        if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}
+        const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':error.message==='protected_admin_role'?'protected_admin_role':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
+        return {ok:false,code};
+      }
+      const result=operation==='remove'?null:operation==='list'||operation==='options'||operation==='permissions'?catalogPage(operation,data,input):catalogRow(data);
+      if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
+      const mutation=input as {catalog?:string;id?:string};
+      const ownId=mutation.catalog==='roles'?account.profile.role.id:mutation.catalog==='units'?account.profile.unit.id:mutation.catalog==='sectors'?account.profile.sector.id:null;
+      if(['save','setStatus','remove'].includes(operation)&&mutation.id===ownId)await this.refreshAccount();
+      return {ok:true,data:result};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+
+  async lookupPostalCode(input:unknown):Promise<PostalResult> {
+    if(!input||typeof input!=='object'||!postalDigits((input as {postalCode?:unknown}).postalCode))return {ok:false,code:'validation'};
+    const client=this.client,version=this.sessionVersion;
+    try {
+      const account=await this.refreshAccount();
+      if((!account||!canManageSettings(account.profile))||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      const result=await lookupPostalAddress(client,(input as {postalCode:string}).postalCode);
+      if(client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+      return result;
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+
+  async sophia(operation:SophiaOperation,input?:unknown):Promise<SophiaResult<any>> {
+    const request=sophiaRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const client=this.client,account=this.account,version=this.sessionVersion;
+    if(!client||!account)return {ok:false,code:'unauthorized'};
+    try {
+      await this.waitForBackend();
+      if(this.client!==client||this.sessionVersion!==version)return {ok:false,code:'unauthorized'};
+      const {data,error}=await client.auth.getSession();
+      if(error||!data.session||data.session.user.id!==account.id)return {ok:false,code:'unauthorized'};
+      if(this.client!==client||this.sessionVersion!==version)return {ok:false,code:'unauthorized'};
+      const response=await fetch(backendAddress+request.path,{
+        method:request.method,redirect:'error',
+        headers:{authorization:'Bearer '+data.session.access_token,...(request.body?{'content-type':'application/json'}:{})},
+        body:request.body,signal:AbortSignal.timeout(15000),
+      });
+      if(this.client!==client||this.sessionVersion!==version||this.account?.id!==account.id)return {ok:false,code:'unauthorized'};
+      if(response.status===204)return {ok:true,data:null};
+      const body=await response.json() as Record<string,unknown>;
+      if(!response.ok)return {ok:false,code:typeof body.error==='string'&&/^[a-z_]{1,80}$/.test(body.error)?body.error:'unavailable'};
+      return {ok:true,data:body};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  async document(operation:'upload'|'download'|'listByCpf',input:unknown):Promise<SophiaResult<any>> {
+    if(!input||typeof input!=='object'||Array.isArray(input))return {ok:false,code:'validation'};
+    const value=input as Record<string,unknown>,uuid=(id:unknown)=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    if(operation==='upload'&&(Object.keys(value).some(key=>!['documentId','name','bytes','mode','conversationId'].includes(key))||!uuid(value.documentId)||typeof value.name!=='string'||!value.name||value.name.length>255||/[\\/\x00-\x1f]/.test(value.name)||!value.bytes||!(value.bytes instanceof Uint8Array)||!value.bytes.length||value.bytes.length>10*1024*1024))return {ok:false,code:'validation'};
+    if(operation==='upload'&&(value.mode!=='chat'||!uuid(value.conversationId)))return {ok:false,code:'validation'};
+    const prepared=operation==='download'&&('conversationId' in value||'requestId' in value);
+    if(operation==='listByCpf'){
+      if(Object.keys(value).some(key=>!['cpf','offset'].includes(key))||typeof value.cpf!=='string'||!/^\d{11}$/.test(value.cpf)||
+        (value.offset!==undefined&&(!Number.isInteger(value.offset)||Number(value.offset)<0||Number(value.offset)>100000)))return {ok:false,code:'validation'};
+    }
+    if(operation==='download'){
+      const keys=prepared?['id','conversationId','requestId']:['id'];
+      if(Object.keys(value).some(key=>!keys.includes(key))||keys.some(key=>!uuid(value[key])))return {ok:false,code:'validation'};
+    }
+    const client=this.client,account=this.account,version=this.sessionVersion;if(!client||!account)return {ok:false,code:'unauthorized'};
+    try {
+      await this.waitForBackend();if(this.client!==client||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
+      const {data,error}=await client.auth.getSession();if(error||!data.session||data.session.user.id!==account.id)return {ok:false,code:'unauthorized'};
+      if(this.client!==client||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
+      let body:FormData|string|undefined,path:string;
+      const headers:Record<string,string>={authorization:'Bearer '+data.session.access_token};
+      if(operation==='upload'){body=new FormData();body.append('file',new Blob([Uint8Array.from(value.bytes as Uint8Array)]),value.name as string);path='/v1/documents?documentId='+value.documentId+'&mode='+value.mode+'&conversationId='+value.conversationId;}
+      else if(operation==='listByCpf'){
+        path='/v1/documents/by-cpf';
+        headers['Content-Type']='application/json';
+        body=JSON.stringify(value);
+      }
+      else if(prepared)path='/v1/documents/'+value.id+'/prepared?conversationId='+value.conversationId+'&requestId='+value.requestId;
+      else path='/v1/documents/'+value.id+'/original';
+      const response=await fetch(backendAddress+path,{method:operation==='download'?'GET':'POST',redirect:'error',headers,body,signal:AbortSignal.timeout(120000)});
+      if(!response.ok){const result=await response.json() as {error?:string};return {ok:false,code:typeof result.error==='string'&&/^[a-z_]{1,80}$/.test(result.error)?result.error:'unavailable'};}
+      let result:unknown;
+      if(operation!=='download')result=await response.json();else{
+        const chunks:Uint8Array[]=[];let length=0;if(!response.body)throw new Error();
+        for await(const chunk of response.body){length+=chunk.length;if(length>10*1024*1024)throw new Error();chunks.push(chunk);}
+        const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+        const encoded=response.headers.get('content-disposition')?.split("filename*=UTF-8''")[1];
+        result={name:encoded?decodeURIComponent(encoded):'documento',mimeType:response.headers.get('content-type')??'application/octet-stream',bytes};
+      }
+      if(this.client!==client||version!==this.sessionVersion||this.account?.id!==account.id)return {ok:false,code:'unauthorized'};
+      return {ok:true,data:result};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+
+  async signOut() {
+    this.sessionVersion++;
+    this.account = null;
+    this.changed(null);
+    const client = this.client;
+    this.client = null;
+    if (client) {
+      client.auth.stopAutoRefresh();
+      try { await client.auth.signOut({ scope: 'local' }); } catch { /* Local session is already cleared. */ }
+    }
+  }
+}

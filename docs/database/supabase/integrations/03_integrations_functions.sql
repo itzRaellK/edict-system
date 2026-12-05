@@ -2,7 +2,7 @@
 -- Cadastro em conjunto conferido em 2026-12-01T15:38:01.156883Z.
 -- View e paginacao conferidas em 2026-12-01T13:49:06.073467Z.
 -- Operacoes aplicadas e conferidas em 2026-12-01T13:20:10.241974Z (Supabase PostgreSQL 17.12).
--- Next | schema integrations | functions
+-- Edict | schema integrations | functions
 -- Criacao para schema novo. Dependencias: users, Vault e audit.events.
 -- Sem funcao de leitura dos valores salvos.
 
@@ -52,7 +52,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS 
 DECLARE result integrations.secrets%ROWTYPE; secret_id uuid;
 BEGIN
   PERFORM integrations.require_secret_admin();
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM integrations.require_secret_admin();
   IF p_name IS NULL OR char_length(btrim(p_name)) NOT BETWEEN 1 AND 120 OR p_value IS NULL OR char_length(p_value) NOT BETWEEN 1 AND 65536 THEN
     RAISE EXCEPTION 'Nome ou valor invalido.' USING ERRCODE = '22023';
@@ -68,7 +68,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS 
 DECLARE result integrations.secrets%ROWTYPE;
 BEGIN
   PERFORM integrations.require_secret_admin();
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM integrations.require_secret_admin();
   IF p_name IS NULL OR char_length(btrim(p_name)) NOT BETWEEN 1 AND 120 OR (p_value IS NOT NULL AND char_length(p_value) NOT BETWEEN 1 AND 65536) THEN
     RAISE EXCEPTION 'Nome ou valor invalido.' USING ERRCODE = '22023';
@@ -86,7 +86,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS 
 DECLARE result integrations.secrets%ROWTYPE;
 BEGIN
   PERFORM integrations.require_secret_admin();
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM integrations.require_secret_admin();
   IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'Estado invalido.' USING ERRCODE = '22023'; END IF;
   SELECT * INTO result FROM integrations.secrets s WHERE s.id=p_id FOR UPDATE;
@@ -102,7 +102,7 @@ DECLARE group_id uuid;
 BEGIN
   IF NOT users.is_admin() THEN RAISE EXCEPTION 'permission_denied' USING ERRCODE='42501'; END IF;
   PERFORM integrations.require_secret_admin();
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM integrations.require_secret_admin();
   SELECT s.integration_id INTO group_id FROM integrations.secrets s WHERE s.id=p_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Secret nao encontrada.' USING ERRCODE = 'P0002'; END IF;
@@ -118,7 +118,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS 
 DECLARE group_id uuid; item jsonb; secret_id uuid; secret_record integrations.secrets%ROWTYPE; result jsonb := '[]'::jsonb;
 BEGIN
   PERFORM integrations.require_secret_admin();
-  PERFORM pg_advisory_xact_lock(hashtextextended('next.users.management',0));
+  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
   PERFORM integrations.require_secret_admin();
   IF p_name IS NULL OR char_length(btrim(p_name)) NOT BETWEEN 1 AND 120 OR p_secrets IS NULL OR jsonb_typeof(p_secrets)<>'array' THEN
     RAISE EXCEPTION 'Integracao ou secrets invalidas.' USING ERRCODE='22023';

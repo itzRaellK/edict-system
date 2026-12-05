@@ -2,17 +2,17 @@
 
 ## Integração atual do desktop
 
-A interface desktop já consome o backend pelo processo principal Electron; a chave OpenAI é lida no Vault somente pelo servidor. Conversas/mensagens persistem no schema nav, com resumo por conversa. A base anterior descrita abaixo é histórica e não representa o fluxo de produção atual.
+A interface desktop já consome o backend pelo processo principal Electron; a chave OpenAI é lida no Vault somente pelo servidor. Conversas/mensagens persistem no schema sophia, com resumo por conversa. A base anterior descrita abaixo é histórica e não representa o fluxo de produção atual.
 
-A Nav usa resposta estruturada e coordena somente capacidades implementadas. Encaminhamentos entre pessoas são rascunhos não enviados. [Contrato atual](../application/13-nav-persona-e-contexto.md).
+A Sophia usa resposta estruturada e coordena somente capacidades implementadas. Encaminhamentos entre pessoas são rascunhos não enviados. [Contrato atual](../application/13-sophia-persona-e-contexto.md).
 
 ## Execução atual no backend
 
-Decisão de 01/12/2026: [next-backend](../../next-backend/readme.md) executa Nav com LangGraph, persona e resposta estruturadas, memória por conversa e contrato AgentFlow para especializações futuras. O especialista organizacional consulta perfis, equipes e lideranças entre setores/unidades; o histórico da própria conversa é uma ferramenta de consulta. O subfluxo documental automático anterior foi retirado; novos fluxos precisam de escopo próprio. Credenciais são consultadas no Vault somente pelo executor servidor. Fila Redis, worker e agendamento técnico têm base em Docker Compose; a interface desktop já está conectada pelo processo principal Electron. Não há análise jurídica específica ou ferramentas de alteração de negócio implementadas. [Escopo aprovado](../application/12-backend-de-execucao.md).
+Decisão de 01/12/2026: [edict-backend](../../edict-backend/readme.md) executa Sophia com LangGraph, persona e resposta estruturadas, memória por conversa e contrato AgentFlow para especializações futuras. O especialista organizacional consulta perfis, equipes e lideranças entre setores/unidades; o histórico da própria conversa é uma ferramenta de consulta. O subfluxo documental automático anterior foi retirado; novos fluxos precisam de escopo próprio. Credenciais são consultadas no Vault somente pelo executor servidor. Fila Redis, worker e agendamento técnico têm base em Docker Compose; a interface desktop já está conectada pelo processo principal Electron. Não há análise jurídica específica ou ferramentas de alteração de negócio implementadas. [Escopo aprovado](../application/12-backend-de-execucao.md).
 
 ## Base anterior do desktop
 
-O usuário decidiu manter um harness comum para OpenAI e Claude, escolhendo o provedor conforme a API utilizada. A primeira implementação está em `next-desktop-app/electron/agent/harness.cts`, com contratos em `shared/agent.ts`: provedor normalizado, contexto autenticado, permissões, ferramentas e resultados.
+O usuário decidiu manter um harness comum para OpenAI e Claude, escolhendo o provedor conforme a API utilizada. A primeira implementação está em `edict-desktop-app/electron/agent/harness.cts`, com contratos em `shared/agent.ts`: provedor normalizado, contexto autenticado, permissões, ferramentas e resultados.
 
 O ciclo oferece apenas ferramentas permitidas, revalida o acesso antes de cada execução, limita etapas e quantidade de chamadas, verifica cancelamento e controla identificadores de chamadas para evitar repetição indevida. Naquela base, os adaptadores HTTP e o serviço que carrega as permissões ainda não foram conectados. A interface salva um rascunho local em SQLite e informa que não há provedor ativo; não produz respostas simuladas para usuários.
 
@@ -77,4 +77,4 @@ O primeiro fluxo em descoberta é o [comercial externo](../application/03-comerc
 
 ## Próxima base reutilizável — direção de 03/12/2026
 
-Um fluxo de código comum deverá aceitar pedidos da Nav, tarefas, crons ou eventos, selecionar capacidades progressivamente e persistir resultados independentes da conversa. A proposta consolidada está em [runtime, catálogo e feedback](../application/16-runtime-catalogo-e-feedback.md); ainda não foi implementado esse ciclo de vida autônomo.
+Um fluxo de código comum deverá aceitar pedidos da Sophia, tarefas, crons ou eventos, selecionar capacidades progressivamente e persistir resultados independentes da conversa. A proposta consolidada está em [runtime, catálogo e feedback](../application/16-runtime-catalogo-e-feedback.md); ainda não foi implementado esse ciclo de vida autônomo.

@@ -1,6 +1,6 @@
 # Desktop e automações locais
 
-Desktop é a primeira plataforma a desenvolver. Em 27/11/2026, o usuário escolheu Electron e TypeScript e autorizou iniciar a interface, começando pelo login. A interface utiliza React. A implementação fica em [next-desktop-app](../../../next-desktop-app/readme.md), com web e mobile reservados para etapas posteriores. Rust não integra a stack atual.
+Desktop é a primeira plataforma a desenvolver. Em 27/11/2026, o usuário escolheu Electron e TypeScript e autorizou iniciar a interface, começando pelo login. A interface utiliza React. A implementação fica em [edict-desktop-app](../../../edict-desktop-app/readme.md), com web e mobile reservados para etapas posteriores. Rust não integra a stack atual.
 
 ## Escopo informado
 
@@ -28,4 +28,4 @@ Credenciais corporativas de Backblaze e provedores permanecem fora do instalador
 
 ## Próximas definições do desktop
 
-O primeiro recorte implementado é login com e-mail e senha no Supabase Auth e confirmação da sessão. Perfil, setor, permissões, navegação interna e armazenamento local ainda serão acrescentados. A automação de tribunais terá definição e implementação próprias. Ver [base compartilhada](../shared/readme.md), [decisão de tecnologia](../../application/01-arquitetura-e-tecnologias.md) e [execução do desktop](../../../next-desktop-app/readme.md).
+O primeiro recorte implementado é login com e-mail e senha no Supabase Auth e confirmação da sessão. Perfil, setor, permissões, navegação interna e armazenamento local ainda serão acrescentados. A automação de tribunais terá definição e implementação próprias. Ver [base compartilhada](../shared/readme.md), [decisão de tecnologia](../../application/01-arquitetura-e-tecnologias.md) e [execução do desktop](../../../edict-desktop-app/readme.md).

@@ -1,4 +1,4 @@
--- Next | documents | estrutura de criação, sem dados privados.
+-- Edict | documents | estrutura de criação, sem dados privados.
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
 CREATE SCHEMA documents;
 CREATE TABLE documents.documents (
@@ -7,7 +7,7 @@ CREATE TABLE documents.documents (
   area text NOT NULL DEFAULT 'ai' CHECK(area IN ('ai','office')),
   scope text NOT NULL DEFAULT 'personal' CHECK(scope IN ('personal','organization')),
   retention text NOT NULL DEFAULT 'archive' CHECK(retention IN ('archive','chat')),
-  conversation_id uuid REFERENCES nav.conversations(id) ON DELETE RESTRICT,
+  conversation_id uuid REFERENCES sophia.conversations(id) ON DELETE RESTRICT,
   name varchar(255) NOT NULL CHECK(btrim(name)<>''),
   original_key text NOT NULL UNIQUE,
   original_file_id text,
@@ -61,7 +61,7 @@ CREATE INDEX sections_document_order ON documents.sections(document_id,ordinal) 
 CREATE INDEX sections_embedding_cosine ON documents.sections USING hnsw(embedding extensions.vector_cosine_ops) WHERE status='active';
 CREATE TABLE documents.message_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  message_id uuid REFERENCES nav.messages(id) ON DELETE SET NULL,
+  message_id uuid REFERENCES sophia.messages(id) ON DELETE SET NULL,
   document_id uuid NOT NULL REFERENCES documents.documents(id) ON DELETE RESTRICT,
   position integer NOT NULL CHECK(position BETWEEN 0 AND 4),
   status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),

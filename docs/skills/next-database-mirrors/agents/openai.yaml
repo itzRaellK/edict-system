@@ -1,4 +1,0 @@
-interface:
-  display_name: "Next — bancos e espelhos"
-  short_description: "Atualize bancos do Next sem guardar migrations"
-  default_prompt: "Use $next-database-mirrors para alterar o banco do Next e atualizar seu espelho estrutural sem manter migrations."

@@ -1,4 +1,4 @@
--- Next | schema users | rls
+-- Edict | schema users | rls
 -- Scripts de criacao para schema novo; nao sao migrations.
 -- Aplicado e conferido no Supabase PostgreSQL 17.12 em 2026-11-30T15:16:14.206078Z.
 -- Escopo observado: somente users; sem dados pessoais nestes arquivos.
@@ -19,8 +19,8 @@ ALTER TABLE users.salaries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users.bank_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users.pix ENABLE ROW LEVEL SECURITY;
 
--- Papel tecnico do executor; pre-requisito: next_backend provisionado.
-CREATE POLICY next_backend_read ON users.users FOR SELECT TO next_backend USING (true);
-CREATE POLICY next_backend_read ON users.roles FOR SELECT TO next_backend USING (true);
-CREATE POLICY next_backend_read ON users.permissions FOR SELECT TO next_backend USING (true);
-CREATE POLICY next_backend_read ON users.role_permissions FOR SELECT TO next_backend USING (true);
+-- Papel tecnico do executor; pre-requisito: edict_backend provisionado.
+CREATE POLICY edict_backend_read ON users.users FOR SELECT TO edict_backend USING (true);
+CREATE POLICY edict_backend_read ON users.roles FOR SELECT TO edict_backend USING (true);
+CREATE POLICY edict_backend_read ON users.permissions FOR SELECT TO edict_backend USING (true);
+CREATE POLICY edict_backend_read ON users.role_permissions FOR SELECT TO edict_backend USING (true);

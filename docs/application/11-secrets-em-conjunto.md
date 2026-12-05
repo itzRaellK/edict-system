@@ -39,7 +39,7 @@ Aplicado em `2026-12-01T15:37:33.464959Z`, conferido em nova conexão em `2026-1
 
 Build e 26 testes de núcleo passaram. Seis cenários afetados de interface foram validados: criação/edição/status/exclusão, restrição administrativa, paginação e filtros, superfície/modal, exemplo Backblaze com duas secrets, remoção/duplicidade/cancelamento. A prévia usa dados fictícios no servidor local de testes; não foram cadastradas chaves reais nem registros de exemplo persistidos no Supabase.
 
-Imagens reais: `next-desktop-app/.cache/screenshots/backblaze-secrets-create-light.png`, `backblaze-secrets-create-compact.png` e `backblaze-secrets-saved-light.png`. Em janela compacta, o corpo do modal rola sem ocultar o footer. Acesso anônimo à RPC recusado com HTTP 401/42501.
+Imagens reais: `edict-desktop-app/.cache/screenshots/backblaze-secrets-create-light.png`, `backblaze-secrets-create-compact.png` e `backblaze-secrets-saved-light.png`. Em janela compacta, o corpo do modal rola sem ocultar o footer. Acesso anônimo à RPC recusado com HTTP 401/42501.
 
 A regra de nomes foi ensaiada em transação revertida: colisão ativa recusada, reaproveitamento após inativar permitido, reativação conflitante recusada e rotação do valor revertida quando o renomeio falha. O limite de cem entradas também foi conferido.
 
@@ -48,7 +48,7 @@ Checkpoint anterior ao refinamento do modal: `fe746cf`, commitado localmente ant
 
 Validação do modal fixo: build e seis cenários afetados de interface passaram. Foram conferidos os fluxos de criação/edição/status/exclusão, ajuda/modal global, superfície nos três temas, lista Backblaze, edição/remoção/duplicidade/cancelamento de rascunhos e estabilidade geométrica com seis itens. Bounding boxes do diálogo e footer permaneceram iguais após cada inclusão. Telas de 1360×760 até 320×640 verificadas, sem rolagem horizontal da página. Nenhuma RPC de criação foi chamada antes de Salvar secrets.
 
-Prévias atualizadas: `backblaze-drafts-fixed-light.png`, `backblaze-drafts-fixed-compact.png`, `secrets-six-drafts-fixed.png` e `secrets-drafts-*.png`, em `next-desktop-app/.cache/screenshots/`. Esses arquivos usam dados fictícios de teste.
+Prévias atualizadas: `backblaze-drafts-fixed-light.png`, `backblaze-drafts-fixed-compact.png`, `secrets-six-drafts-fixed.png` e `secrets-drafts-*.png`, em `edict-desktop-app/.cache/screenshots/`. Esses arquivos usam dados fictícios de teste.
 
 
 Revisão visual após o checkpoint local `fe859f0`: título Secrets, ação final Salvar e campos com placeholders visuais, sem captions externos ou subtítulo de criação. A lista vazia não recebe instrução redundante. Os hints são apenas visuais; o payload continua recebendo somente dados digitados. [Componente e acessibilidade](10-componentes-visuais-e-acesso.md).

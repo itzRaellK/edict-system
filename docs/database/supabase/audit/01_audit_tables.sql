@@ -1,5 +1,5 @@
 -- Operacoes aplicadas e conferidas em 2026-12-01T13:20:10.241974Z (Supabase PostgreSQL 17.12).
--- Next | schema audit | tables
+-- Edict | schema audit | tables
 -- Base imutavel para movimentacoes de secrets. Ordem e limites: readme.md.
 
 CREATE SCHEMA audit;

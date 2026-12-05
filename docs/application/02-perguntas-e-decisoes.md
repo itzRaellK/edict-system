@@ -138,17 +138,17 @@ O usuário posteriormente confirmou a tríade Backblaze B2 para arquivos, Supaba
 
 Em 27/11/2026, o usuário definiu a intenção de atender desktop, web e mobile com base unificada, mas capacidades próprias. Desktop terá recursos locais para navegação em tribunais com Chromium e automações Selenium. Web atenderá informações e funções pertinentes ao próprio aplicativo. Mobile deverá ser usado principalmente pelo comercial externo, incluindo fotos, áudios e coleta em campo.
 
-O usuário pediu pastas próprias para trabalhar cada frente e estabeleceu a prioridade no desktop, sem desenvolver tudo ao mesmo tempo. A documentação fica em [platforms](../platforms/readme.md). O código tem pastas próprias na raiz: `next-desktop-app`, `next-web-app` e `next-mobile-app`. Apenas o desktop tem projeto executável nesta etapa. O mecanismo de persistência local web e quais dados serão sincronizados ainda serão detalhados.
+O usuário pediu pastas próprias para trabalhar cada frente e estabeleceu a prioridade no desktop, sem desenvolver tudo ao mesmo tempo. A documentação fica em [platforms](../platforms/readme.md). O código tem pastas próprias na raiz: `edict-desktop-app`, `edict-web-app` e `edict-mobile-app`. Apenas o desktop tem projeto executável nesta etapa. O mecanismo de persistência local web e quais dados serão sincronizados ainda serão detalhados.
 
 ## Stack e início do desktop
 
-Em 27/11/2026, o usuário decidiu utilizar Electron com TypeScript e deixar Rust para uma eventual avaliação futura. A escolha permite começar com tecnologias web conhecidas e manter Chromium na aplicação. React foi adotado para a interface. A primeira implementação é o login com Supabase Auth, com autenticação no processo principal, ponte restrita e sessão apenas em memória. Ver [projeto desktop](../../next-desktop-app/readme.md).
+Em 27/11/2026, o usuário decidiu utilizar Electron com TypeScript e deixar Rust para uma eventual avaliação futura. A escolha permite começar com tecnologias web conhecidas e manter Chromium na aplicação. React foi adotado para a interface. A primeira implementação é o login com Supabase Auth, com autenticação no processo principal, ponte restrita e sessão apenas em memória. Ver [projeto desktop](../../edict-desktop-app/readme.md).
 
 A escolha pode ser revista se medições em máquinas representativas apontarem limitações materiais de memória, inicialização ou distribuição. Não há adoção de Rust, Tauri ou Selenium nesta implementação inicial. A base SQLite para rascunhos e os contratos do harness começaram a ser implementados; arquivos Backblaze, perfil, permissões e integração real dos provedores continuam como incrementos posteriores.
 
 ## Espelhos de bancos e harness independente do provedor
 
-Em 27/11/2026, o usuário confirmou que os espelhos em `docs/database` devem conter somente a estrutura de SQLite e Supabase, sem dados dos usuários. Determinou que migrations não sejam mantidas: alterações autorizadas serão aplicadas em memória ou por arquivos temporários removidos e, em seguida, os dumps completos da estrutura real serão atualizados. O fluxo foi transformado na [skill next-database-mirrors](../skills/next-database-mirrors/SKILL.md).
+Em 27/11/2026, o usuário confirmou que os espelhos em `docs/database` devem conter somente a estrutura de SQLite e Supabase, sem dados dos usuários. Determinou que migrations não sejam mantidas: alterações autorizadas serão aplicadas em memória ou por arquivos temporários removidos e, em seguida, os dumps completos da estrutura real serão atualizados. O fluxo foi transformado na [skill edict-database-mirrors](../skills/edict-database-mirrors/SKILL.md).
 
 Foram criados o banco local inicial de rascunhos, seus logs textuais e o respectivo espelho. No Supabase, somente o schema `public` foi observado e exportado; schemas gerenciados ficaram fora do escopo e nenhuma tabela central foi alterada. Espelhos de estrutura não significam replicação automática de dados entre os bancos.
 
@@ -156,7 +156,7 @@ O usuário também definiu que o harness deve aceitar tanto OpenAI quanto Claude
 
 ## Identidade e checkpoint desktop
 
-O nome do produto é Next. Dark Gray é o tema padrão; Dark Blue e Light também estão disponíveis. O usuário definiu troca direta por clique, com ícone de paleta e transição curva de cor pela janela, sem menu de seleção. O desenho neural deve reutilizar a base do próprio usuário no Friday: 1.400 nós Fibonacci com fios elásticos em Canvas 2D. O experimento com membrana WebGL foi substituído por essa base.
+O nome do produto é Edict. Dark Gray é o tema padrão; Dark Blue e Light também estão disponíveis. O usuário definiu troca direta por clique, com ícone de paleta e transição curva de cor pela janela, sem menu de seleção. O desenho neural deve reutilizar a base do próprio usuário no Friday: 1.400 nós Fibonacci com fios elásticos em Canvas 2D. O experimento com membrana WebGL foi substituído por essa base.
 
 Em 30/11/2026, a direção visual passou para um cubo preto translúcido, com conexões neurais discretas e sem reflexos de iluminação ou acabamento fosco. A marca da barra é apenas a silhueta do cubo. O login não terá rodapé; a barra reúne marca, tema e controles da janela. O formulário deve compactar espaços e dimensões em telas como 1360 × 760 e passar para uma coluna em telas estreitas, preservando ampliação de texto e acesso aos campos. Os projetos web e mobile continuam reservados.
 
@@ -208,19 +208,19 @@ O usuário definiu processos fixados à esquerda, timeline mais larga no centro 
 
 Na topbar inferior, a ordem à direita será sino de notificações, tema e perfil. O perfil deverá permitir tratar os próprios dados e a intenção de redefinição de senha; o fluxo será detalhado antes da implementação. Esta revisão foi registrada para geração de imagem, sem alterar o aplicativo ou criar schemas. Ver [composição visual da Início](04-inicio-e-navegacao.md#composição-visual-em-definição).
 
-## Nav e alternância no Início
+## Sophia e alternância no Início
 
-O usuário definiu Nav como o agente que coordena os demais agentes do Next, representado pelo cubo. Propôs duas visualizações no Início: conversa com Nav e a visão geral já discutida. Pediu criar/excluir conversas e organizar chats em pastas, com histórico por usuário. Considerou guardar no SQLite e depois indicou preferência inicial por centralizar no Supabase para acessar de qualquer dispositivo, mantendo em discussão tamanho e sincronização. A proposta de Supabase central com cache local ainda não é uma decisão de implementação. A referência é a interface de seu Friday; foi analisada uma cópia local vinculada ao repositório informado. Ver [Nav e conversas](08-nav-e-conversas.md).
+O usuário definiu Sophia como o agente que coordena os demais agentes do Edict, representado pelo cubo. Propôs duas visualizações no Início: conversa com Sophia e a visão geral já discutida. Pediu criar/excluir conversas e organizar chats em pastas, com histórico por usuário. Considerou guardar no SQLite e depois indicou preferência inicial por centralizar no Supabase para acessar de qualquer dispositivo, mantendo em discussão tamanho e sincronização. A proposta de Supabase central com cache local ainda não é uma decisão de implementação. A referência é a interface de seu Friday; foi analisada uma cópia local vinculada ao repositório informado. Ver [Sophia e conversas](08-sophia-e-conversas.md).
 
 O X das abas deve existir, mas o fundo vermelho permanente da imagem foi rejeitado. A proposta é X neutro em repouso e estado de hover/foco com o vermelho já definido, `--color-close` (`#C33E54`), sem inventar outro tom. Esta revisão visual não altera a regra de exclusão dos registros. Nenhum componente executável foi alterado neste estudo.
 
-### Revisão da composição do Nav
+### Revisão da composição da Sophia
 
-O usuário pediu uma interface contínua, sem marcações de campos ou blocos. O cubo passa ao fundo, rotacionando, desfocado e atenuado por uma camada preta; as mensagens ficam nítidas por cima. A organização de conversas à direita deve ser mínima e não disputar atenção. O compositor adapta sua altura à mensagem até um limite, e respostas extensas precisam usar o espaço disponível e rolagem sem esconder a escrita. O cubo mudará de cor conforme estados reais de escuta, leitura, pensamento e resposta, inspirado no Friday; cores, intensidades e integração de voz ainda serão detalhadas. Atualização apenas documental e de estudo visual. Ver [Nav e conversas](08-nav-e-conversas.md).
+O usuário pediu uma interface contínua, sem marcações de campos ou blocos. O cubo passa ao fundo, rotacionando, desfocado e atenuado por uma camada preta; as mensagens ficam nítidas por cima. A organização de conversas à direita deve ser mínima e não disputar atenção. O compositor adapta sua altura à mensagem até um limite, e respostas extensas precisam usar o espaço disponível e rolagem sem esconder a escrita. O cubo mudará de cor conforme estados reais de escuta, leitura, pensamento e resposta, inspirado no Friday; cores, intensidades e integração de voz ainda serão detalhadas. Atualização apenas documental e de estudo visual. Ver [Sophia e conversas](08-sophia-e-conversas.md).
 
 ### Base inicial aprovada e implementação autorizada
 
-O usuário aprovou a composição contínua do Nav como base inicial e pediu começar a implementação com fontes menores. A interface foi criada com corpo de 13–14 px, títulos de 16–18 px, cubo desfocado por trás de camada preta e conteúdo nítido. Conversas/pastas funcionam apenas em memória por sessão; não há provedor ou persistência de chats conectado. A imagem aprovada e o recorte entregue estão em [Nav e conversas](08-nav-e-conversas.md).
+O usuário aprovou a composição contínua da Sophia como base inicial e pediu começar a implementação com fontes menores. A interface foi criada com corpo de 13–14 px, títulos de 16–18 px, cubo desfocado por trás de camada preta e conteúdo nítido. Conversas/pastas funcionam apenas em memória por sessão; não há provedor ou persistência de chats conectado. A imagem aprovada e o recorte entregue estão em [Sophia e conversas](08-sophia-e-conversas.md).
 
 ## Secrets e configurações — 01/12/2026
 

@@ -51,11 +51,11 @@ Base aplicada em `2026-12-01T13:18:45.460633Z` e conferida em nova conexão em `
 Em 01/12/2026, o cadastro em conjunto passou a registrar também a criação/exclusão da origem `integrations.integrations`, além de cada secret. Os eventos seguem automáticos e sem valores. Não houve mudança estrutural em audit; o novo lote e seus eventos são transacionais.
 
 
-## Executor do backend (papel next_backend)
+## Executor do backend (papel edict_backend)
 
-Em 01/12/2026, apos autorizacao explicita, o papel tecnico next_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
+Em 01/12/2026, apos autorizacao explicita, o papel tecnico edict_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
 
-Pre-requisito de instalacao nova: provisionar next_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-local.md).
+Pre-requisito de instalacao nova: provisionar edict_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-local.md).
 
 ## Cadastro de usuarios - 02/12/2026
 

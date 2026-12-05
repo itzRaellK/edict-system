@@ -1,0 +1,4 @@
+interface:
+  display_name: "Edict — bancos e espelhos"
+  short_description: "Atualize bancos do Edict sem guardar migrations"
+  default_prompt: "Use $edict-database-mirrors para alterar o banco do Edict e atualizar seu espelho estrutural sem manter migrations."

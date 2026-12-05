@@ -1,4 +1,4 @@
--- Next | schema geo | triggers
+-- Edict | schema geo | triggers
 -- Criacao da base oficial de UFs e cidades, conforme revisao de 30/11/2026.
 -- Aplicado e conferido no Supabase PostgreSQL 17.12 em 2026-11-30T15:39:59.356318Z.
 -- Escopo: geo e a FK de users.users.city_id; sem dados pessoais.

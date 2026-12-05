@@ -1,10 +1,10 @@
 -- Operacoes aplicadas e conferidas em 2026-12-01T13:20:10.241974Z (Supabase PostgreSQL 17.12).
--- Next | schema audit | rls
+-- Edict | schema audit | rls
 -- Base imutavel para movimentacoes de secrets. Ordem e limites: readme.md.
 
 ALTER TABLE audit.events ENABLE ROW LEVEL SECURITY;
 -- Sem politicas de acesso direto; eventos sao produzidos pelos triggers autorizados.
 
 -- Apenas eventos automaticos do executor, nunca CRUD manual de clientes.
-CREATE POLICY next_backend_insert ON audit.events FOR INSERT TO next_backend
-  WITH CHECK (source_schema='backend' AND source_table IN ('nav_runs','document_uploads'));
+CREATE POLICY edict_backend_insert ON audit.events FOR INSERT TO edict_backend
+  WITH CHECK (source_schema='backend' AND source_table IN ('sophia_runs','document_uploads'));

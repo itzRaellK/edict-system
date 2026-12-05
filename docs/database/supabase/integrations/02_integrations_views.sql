@@ -1,4 +1,4 @@
--- Next | integrations | views de metadados, sem leitura de valores do Vault.
+-- Edict | integrations | views de metadados, sem leitura de valores do Vault.
 CREATE VIEW integrations.secrets_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT s.id,s.name::text AS name,s.status,s.updated_at,s.integration_id,i.name::text AS integration_name
 FROM integrations.secrets s LEFT JOIN integrations.integrations i ON i.id=s.integration_id

@@ -1,1 +1,0 @@
--- Next | nav | Sem dados de referencia ou conversas de usuarios neste arquivo.

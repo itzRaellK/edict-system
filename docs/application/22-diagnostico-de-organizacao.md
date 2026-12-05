@@ -1,20 +1,20 @@
-# Diagnóstico de organização do Next
+# Diagnóstico de organização do Edict
 
 Conferência em 03/12/2026. Escopo: implementação atual, sem refatoração adicional implícita. Publicado em `20261203-nav-contract-5b94018a147c`; evidências finais no documento 14.
 
 ## Estado real
 
-A Nav coordena o diálogo com LangGraph. O runtime prepara identidade/contexto, processa anexos, fornece um catálogo de capacidades, chama ferramentas/subagentes e conclui o turno no banco. O catálogo contém descrições; documentos e orientações são lidos sob demanda. Contexto recente, resumo da conversa, memória pessoal/do escritório e ensinamento são conceitos distintos.
+A Sophia coordena o diálogo com LangGraph. O runtime prepara identidade/contexto, processa anexos, fornece um catálogo de capacidades, chama ferramentas/subagentes e conclui o turno no banco. O catálogo contém descrições; documentos e orientações são lidos sob demanda. Contexto recente, resumo da conversa, memória pessoal/do escritório e ensinamento são conceitos distintos.
 
-Há dois subagentes registrados: organização e trained_task. O primeiro consulta o cadastro profissional; o segundo reúne orientações publicadas e fontes autorizadas para análises ensinadas. executeAgentTask aplica objetivo/resultado v1, autorização e cancelamento; permite chamada por código fora do chat. Isso ainda não implementa um fluxo jurídico validado, agenda autônoma ou entrega de tarefas entre pessoas. A fila atual processa turnos Nav e limpeza documental.
+Há dois subagentes registrados: organização e trained_task. O primeiro consulta o cadastro profissional; o segundo reúne orientações publicadas e fontes autorizadas para análises ensinadas. executeAgentTask aplica objetivo/resultado v1, autorização e cancelamento; permite chamada por código fora do chat. Isso ainda não implementa um fluxo jurídico validado, agenda autônoma ou entrega de tarefas entre pessoas. A fila atual processa turnos Sophia e limpeza documental.
 
-A biblioteca comum fornece leitura de documentos, memórias autorizadas e treinamentos/skills publicados à Nav e a ambos os subagentes. Disponibilidade global da ferramenta não concede acesso a memórias pessoais alheias nem a fontes privadas de treinamento. Escritas usam executores específicos e validações no banco. A permissão nav.train/admin governa publicação de conhecimento do escritório.
+A biblioteca comum fornece leitura de documentos, memórias autorizadas e treinamentos/skills publicados à Sophia e a ambos os subagentes. Disponibilidade global da ferramenta não concede acesso a memórias pessoais alheias nem a fontes privadas de treinamento. Escritas usam executores específicos e validações no banco. A permissão sophia.train/admin governa publicação de conhecimento do escritório.
 
 | Conteúdo | Fonte durável | Uso |
 | --- | --- | --- |
-| Conversas, pastas, mensagens e resumo | Supabase/nav | Contexto privado, por usuário/conversa |
-| Memórias pessoais e do escritório | nav.memories | Recuperação autorizada entre conversas |
-| Ensinamento e orientações | nav.trainings/nav.skills | Fonte integral, entendimento e procedimentos publicados |
+| Conversas, pastas, mensagens e resumo | Supabase/sophia | Contexto privado, por usuário/conversa |
+| Memórias pessoais e do escritório | sophia.memories | Recuperação autorizada entre conversas |
+| Ensinamento e orientações | sophia.trainings/sophia.skills | Fonte integral, entendimento e procedimentos publicados |
 | Anexo transitório | documents + volume privado temporário | Extração integral/conclusão no chat; original descartado ao concluir o turno |
 | Acervo solicitado explicitamente | Backblaze + metadados/índice em documents | Original e extração integrais; RAG localiza e leitura percorre o todo |
 
@@ -22,7 +22,7 @@ Excluir conversa/pasta apaga seu material transitório exclusivo. Acervo e conhe
 
 ## Pontos que já têm uma base comum
 
-- Contrato e executor em next-backend/src/agents/execution-contract.ts, subagent.ts e capabilities.ts. Identidade e permissões são fornecidas pelo código, sem vir do pedido ao modelo.
+- Contrato e executor em edict-backend/src/agents/execution-contract.ts, subagent.ts e capabilities.ts. Identidade e permissões são fornecidas pelo código, sem vir do pedido ao modelo.
 - Autenticação no serviço e funções privadas de escrita; RLS/grants, auditoria e metadados nas tabelas. Credenciais ficam no Vault, fora do desktop.
 - UI usa Modal, IconButton, formulários, DataTable, filtros e skeletons compartilhados. Falha de envio pertence à mensagem, com uma única ação de nova tentativa e IDs estáveis.
 - SQLs de criação organizados por schema/categoria; sem migrations permanentes ou dados nos espelhos. Banco não duplica os cadastros profissionais em uma base de IA.
@@ -36,7 +36,7 @@ Excluir conversa/pasta apaga seu material transitório exclusivo. Acervo e conhe
 | 1 | teaching_read retorna a família completa; o fluxo limita resultado de capacidade a 20 mil caracteres | Adicionar leitura paginada para entendimento/famílias extensas antes de aumentar o volume de treinamentos. Hoje pode ocorrer recusa por tamanho. |
 | 2 | A consolidação agrupa nomes iguais após normalizar maiúsculas; sinônimos não são equivalência garantida | Definir revisão/consolidação semântica por assunto com testes de conteúdo. Não prometer compactação sem perda. Fonte integral já preservada. |
 | 2 | document_search gera embedding mesmo quando há resultado textual transitório | Separar a busca textual do chat da busca vetorial de acervo e medir latência/custo. |
-| 2 | Navegação da conversa, transporte, anexos e memórias compartilham NavWorkspace.tsx | Extrair estado de envio/anexos e recuperação sem desmontar o histórico ou duplicar componentes globais. |
+| 2 | Navegação da conversa, transporte, anexos e memórias compartilham SophiaWorkspace.tsx | Extrair estado de envio/anexos e recuperação sem desmontar o histórico ou duplicar componentes globais. |
 | 2 | Existem métodos internos list/edit e view de treinamentos sem interface pública após remover o editor rejeitado | Inventariar consumidores e remover o que ficar comprovadamente sem uso, sem reintroduzir edição por formulário. |
 | 3 | Specialist nomeia ferramentas e subagentes; kind diferencia; alguns pedidos de ferramenta ainda usam JSON em string | Padronizar nomes e contratos estruturados gradualmente. A ferramenta de arquivo já restringe o argumento às versões realmente disponíveis. |
 | 3 | Scripts de conferência repetem configuração transacional e fixtures | Compartilhar suporte dos testes, mantendo rollback e limpeza exclusiva de objetos sintéticos. |

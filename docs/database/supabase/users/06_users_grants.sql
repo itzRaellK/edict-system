@@ -1,6 +1,6 @@
 -- Pesquisa organizacional aplicada e conferida no Supabase em 02/12/2026, coordenada com o backend.
 -- Gestao administrativa users.users aplicada e conferida em 02/12/2026.
--- Next | schema users | grants
+-- Edict | schema users | grants
 -- Scripts de criacao para schema novo; nao sao migrations.
 -- Aplicado e conferido no Supabase PostgreSQL 17.12 em 2026-11-30T15:16:14.206078Z.
 -- Escopo observado: somente users; sem dados pessoais nestes arquivos.
@@ -24,13 +24,13 @@ REVOKE ALL ON FUNCTION users.get_my_profile() FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION users.get_my_profile() TO authenticated;
 
 -- Executor dedicado: somente identificacao/autorizacao; sem dados financeiros/pessoais adicionais.
--- Pre-requisito global: papel tecnico next_backend, sem privilegios administrativos.
-GRANT USAGE ON SCHEMA users TO next_backend;
-GRANT SELECT (id,auth_user_id,name,role_id,status) ON users.users TO next_backend;
-GRANT SELECT (id,code,status) ON users.roles TO next_backend;
-GRANT SELECT (id,code,status) ON users.permissions TO next_backend;
-GRANT SELECT (role_id,permission_id,status) ON users.role_permissions TO next_backend;
-GRANT EXECUTE ON FUNCTION users.current_actor_id(),users.set_record_metadata() TO next_backend;
+-- Pre-requisito global: papel tecnico edict_backend, sem privilegios administrativos.
+GRANT USAGE ON SCHEMA users TO edict_backend;
+GRANT SELECT (id,auth_user_id,name,role_id,status) ON users.users TO edict_backend;
+GRANT SELECT (id,code,status) ON users.roles TO edict_backend;
+GRANT SELECT (id,code,status) ON users.permissions TO edict_backend;
+GRANT SELECT (role_id,permission_id,status) ON users.role_permissions TO edict_backend;
+GRANT EXECUTE ON FUNCTION users.current_actor_id(),users.set_record_metadata() TO edict_backend;
 
 -- BEGIN USER MANAGEMENT
 -- Gestao de usuarios: sem SELECT nas tabelas; anon/service_role sem funcoes administrativas.
@@ -44,9 +44,9 @@ REVOKE ALL ON FUNCTION users.resolve_postal_city(text,text) FROM PUBLIC,anon,ser
 GRANT EXECUTE ON FUNCTION users.resolve_postal_city(text,text) TO authenticated;
 
 
--- Contexto organizacional e autorizacao da Nav: uso exclusivo do backend.
-REVOKE ALL ON FUNCTION users.resolve_nav_actor(uuid,uuid),users.get_organizational_context(uuid) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION users.resolve_nav_actor(uuid,uuid),users.get_organizational_context(uuid) TO next_backend;
+-- Contexto organizacional e autorizacao da Sophia: uso exclusivo do backend.
+REVOKE ALL ON FUNCTION users.resolve_sophia_actor(uuid,uuid),users.get_organizational_context(uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION users.resolve_sophia_actor(uuid,uuid),users.get_organizational_context(uuid) TO edict_backend;
 
 -- BEGIN CATALOG MANAGEMENT
 REVOKE ALL ON FUNCTION users.catalog_table(text),users.catalog_row(text,uuid),users.protect_admin_role(),users.log_catalog_change() FROM PUBLIC,anon,authenticated,service_role;
@@ -57,7 +57,7 @@ REVOKE ALL ON FUNCTION users.can_manage_settings() FROM PUBLIC,anon,authenticate
 
 -- Views expostas somente para SELECT autenticado, com autorizacao propria.
 REVOKE ALL ON users.sectors_overview,users.units_overview,users.job_positions_overview,
- users.contract_types_overview,users.roles_overview FROM PUBLIC,anon,authenticated,service_role,next_backend;
+ users.contract_types_overview,users.roles_overview FROM PUBLIC,anon,authenticated,service_role,edict_backend;
 
 -- SELECT somente nas projecoes protegidas; tabelas e settings_access continuam privadas.
 GRANT SELECT ON users.user_overview,
@@ -73,6 +73,6 @@ GRANT SELECT ON users.user_overview,
  users.role_permissions_overview TO authenticated;
 
 -- Pesquisa organizacional: fontes e helpers privados, RPC somente no executor.
-REVOKE ALL ON users.organization_directory FROM PUBLIC,anon,authenticated,service_role,next_backend;
-REVOKE ALL ON FUNCTION users.organization_search_key(text),users.organization_profile(uuid),users.query_organization(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role,next_backend;
-GRANT EXECUTE ON FUNCTION users.query_organization(uuid,jsonb) TO next_backend;
+REVOKE ALL ON users.organization_directory FROM PUBLIC,anon,authenticated,service_role,edict_backend;
+REVOKE ALL ON FUNCTION users.organization_search_key(text),users.organization_profile(uuid),users.query_organization(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role,edict_backend;
+GRANT EXECUTE ON FUNCTION users.query_organization(uuid,jsonb) TO edict_backend;

@@ -14,4 +14,4 @@ Uma referência a arquivo em chat, treinamento ou skill usa o UUID do documento.
 
 A view `documents.document_overview` reúne os documentos ativos para leitura pelo backend. Funções privadas validam dono, conversa, pedido e integridade. RLS e grants restringem a Data API. Triggers mantêm os metadados universais e registram as movimentações no audit.
 
-A criação deste schema requer `users.users`, `nav.conversations`, `nav.messages`, `audit.events`, `extensions.vector` e o papel `next_backend`. A função `nav.register_document_run` e as funções da Nav que consultam os documentos são instaladas após as tabelas documentais.
+A criação deste schema requer `users.users`, `sophia.conversations`, `sophia.messages`, `audit.events`, `extensions.vector` e o papel `edict_backend`. A função `sophia.register_document_run` e as funções da Sophia que consultam os documentos são instaladas após as tabelas documentais.

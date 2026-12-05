@@ -1,0 +1,2041 @@
+import {viewRead} from './view-fixture';
+import {resetSophiaFixture,serveSophiaFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,sophiaCalls,sophiaStatusCalls,sophiaProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,setTrainerFixture,memoryListCalls,sophiaHistoryCalls,sophiaHistoryDelivered,holdNextHistoryFixture,delaySophiaFixture,sophiaFixtures,failSophiaBatchOnce,failSophiaReplyOnce,suggestMemoryOnce,documentFixtures,folderFixtures,memoryFixtures,trainingFixtures} from './sophia-fixture';
+import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { mkdir,readFile,stat } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+
+const appDirectory = resolve(fileURLToPath(new URL('../', import.meta.url)));
+let server: Server;
+let endpoint: string;
+let electronApp: ElectronApplication;
+let closed = false;
+let launchEnvironment:Record<string,string>;
+let page: Page;
+let requests: { email?: string; password?: string }[];
+let responseMode: 'success' | 'invalid' | 'unavailable';
+let responseDelay = 0;
+let profileMode: 'active' | 'denied' | 'unavailable' | 'readonly' = 'active';
+const testProfile = {
+  id: 'test-profile', name: 'Pessoa de Teste',
+  unit: { id: 'test-unit', name: 'Unidade de Teste' },
+  sector: { id: 'test-sector', name: 'Setor de Teste' },
+  role: { id: 'test-role', code: 'admin', name: 'Administrador' },
+  isAdmin: true, permissions: [],
+};
+let profileRequests: { authorized: boolean; schema?: string; body: unknown }[] = [];
+let secrets: { id: string; name: string; status: string; updated_at: string; integration_id?:string;integration_name?:string }[] = [];
+let integrationRequests: { operation: string; schema?: string; body: Record<string,unknown> }[] = [];
+let secretCounter = 0;
+let integrationCounter=0,failBatch=false;
+let failList=false, failOptions=false;
+let holdList=false;
+let releaseLists:(()=>void)[]=[];
+
+
+test.beforeAll(async () => {
+  server = createServer(async (request, response) => {
+    response.setHeader('Content-Type', 'application/json');
+    if(request.url?.startsWith('/v1/sophia/')||request.url?.startsWith('/v1/documents')) {await serveSophiaFixture(request,response);return;}
+    if (request.url?.startsWith('/auth/v1/token')) {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      requests.push(JSON.parse(body));
+      if (responseDelay) await new Promise(resolve => setTimeout(resolve, responseDelay));
+      if (responseMode === 'invalid') {
+        response.writeHead(400).end(JSON.stringify({ code: 'invalid_credentials', msg: 'Invalid login credentials' }));
+      } else if (responseMode === 'unavailable') {
+        response.destroy();
+      } else {
+        const payload = Buffer.from(JSON.stringify({ sub: 'test-account', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url');
+        response.end(JSON.stringify({
+          access_token: `eyJhbGciOiJIUzI1NiJ9.${payload}.signature`, refresh_token: 'test-refresh-token',
+          token_type: 'bearer', expires_in: 3600,
+          user: { id: 'test-account', email: 'colaborador@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() },
+        }));
+      }
+    } else if (request.url?.startsWith('/rest/v1/rpc/get_my_profile')) {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      profileRequests.push({ authorized: Boolean(request.headers.authorization?.startsWith('Bearer eyJ')), schema: request.headers['content-profile'] as string | undefined, body: body ? JSON.parse(body) : {} });
+      if (profileMode === 'unavailable') response.writeHead(503).end(JSON.stringify({ message: 'Profile unavailable' }));
+      else response.end(JSON.stringify(profileMode === 'denied' ? null : profileMode === 'readonly' ? { ...testProfile,isAdmin:false,role:{id:'readonly-role',code:'member',name:'Colaborador'} } : testProfile));
+    } else if(request.url?.startsWith('/rest/v1/user_overview')) {viewRead(request);response.end('[]');
+    } else if (request.url?.startsWith('/rest/v1/')) {
+      let body=''; for await (const chunk of request) body+=chunk;
+      const direct=viewRead(request);const args=direct?.args??JSON.parse(body||'{}');
+      const operation=direct?.operation??request.url!.split('/').at(-1)!;
+      if(!direct&&['list_secrets','secret_filter_options'].includes(operation))throw Error('Read RPC must not be requested');
+      integrationRequests.push({operation,schema:(request.headers['accept-profile']??request.headers['content-profile']) as string|undefined,body:args});
+      if (profileMode==='readonly') { response.writeHead(403).end(JSON.stringify({code:'42501'})); return; }
+      if (operation==='list_secrets') {
+        if(failList) { failList=false; response.writeHead(503).end(JSON.stringify({code:'503'}));return; }
+        const rows=secrets.filter(row=>(!args.p_after||row.id>args.p_after)&&(!args.p_name_set||row.name===args.p_name)&&(!args.p_status_set||row.status===args.p_status)&&(!args.p_integration_set||(row.integration_id??null)===args.p_integration)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,100);
+        if(holdList)await new Promise<void>(resolve=>releaseLists.push(resolve));
+        response.end(JSON.stringify(rows.map(row=>({...row,value:'UNEXPECTED-RESPONSE-MUST-BE-FILTERED'}))));return;
+      }
+      if (operation==='secret_filter_options') {
+        if(failOptions) { failOptions=false;response.writeHead(503).end(JSON.stringify({code:'503'}));return; }
+        const search=String(args.p_search).toLowerCase();
+        const options=args.p_field==='integration'?[...new Map(secrets.filter(row=>row.integration_id).map(row=>[row.integration_id!,{value:row.integration_id!,label:row.integration_name!}])).values()].sort((a,b)=>a.label.localeCompare(b.label)||a.value.localeCompare(b.value)).filter(option=>option.label.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+20):[...new Set(secrets.map(row=>args.p_field==='name'?row.name:row.status))].sort().map(value=>({value,label:args.p_field==='status'?(value==='active'?'Ativa':'Inativa'):value})).filter(option=>option.label.toLowerCase().includes(search)||option.value.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+20);
+        if(search==='serviço 0') await new Promise(resolve=>setTimeout(resolve,600));
+        response.end(JSON.stringify(options));return;
+      }
+      if(operation==='create_secret_batch') {
+        if(failBatch){response.writeHead(503).end(JSON.stringify({code:'503'}));return;}
+        const id=`10000000-0000-4000-8000-${String(++integrationCounter).padStart(12,'0')}`;
+        const created=args.p_secrets.map((item:{name:string;value:string})=>({id:`00000000-0000-4000-8000-${String(++secretCounter).padStart(12,'0')}`,name:item.name,status:'active',updated_at:new Date().toISOString(),integration_id:id,integration_name:args.p_name}));
+        secrets.unshift(...created);response.end(JSON.stringify({id,name:args.p_name,secrets:created.map((row:unknown)=>({...row as object,value:'UNEXPECTED-BATCH-VALUE-MUST-BE-FILTERED'}))}));return;
+      }
+      if (operation==='create_secret') {
+        const row={id:`00000000-0000-4000-8000-${String(++secretCounter).padStart(12,'0')}`,name:args.p_name,status:'active',updated_at:new Date().toISOString()};
+        secrets.unshift(row); response.end(JSON.stringify(row)); return;
+      }
+      const index=secrets.findIndex(row=>row.id===args.p_id);
+      if (index<0) { response.writeHead(404).end(JSON.stringify({code:'P0002'})); return; }
+      if (operation==='delete_secret') { secrets.splice(index,1); response.end('null'); return; }
+      if (operation==='update_secret') secrets[index]={...secrets[index],name:args.p_name,updated_at:new Date().toISOString()};
+      else if (operation==='set_secret_status') secrets[index]={...secrets[index],status:args.p_status,updated_at:new Date().toISOString()};
+      else { response.writeHead(404).end('{}'); return; }
+      const {id,name,status,updated_at}=secrets[index];
+      response.end(JSON.stringify({id,name,status,updated_at}));
+    } else if (request.url?.startsWith('/auth/v1/logout')) response.writeHead(204).end();
+    else response.writeHead(404).end('{}');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+
+test.beforeEach(async ({}, testInfo) => {
+  closed = false;
+  resetSophiaFixture();
+  requests = [];
+  responseMode = 'success';
+  responseDelay = 0;
+  profileMode = 'active'; profileRequests = []; secrets=[]; integrationRequests=[]; secretCounter=0;integrationCounter=0;failBatch=false;failList=false;failOptions=false;holdList=false;releaseLists=[];
+  const environment: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== 'ELECTRON_RUN_AS_NODE') environment[name] = value;
+  launchEnvironment={
+    ...environment,SUPABASE_URL:endpoint,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_local_test',EDICT_START_HIDDEN:'1',
+    EDICT_USER_DATA_DIR:join(appDirectory,'.cache/test-profiles',`test-${process.pid}-${testInfo.testId.replace(/[^a-zA-Z0-9]/g,'').slice(-30)}`),
+  };
+  electronApp=await _electron.launch({args:[appDirectory],env:launchEnvironment});
+  await electronApp.evaluate(({},address)=>{
+    const nativeFetch=globalThis.fetch;
+    globalThis.fetch=(input,init)=>{
+      const url=typeof input==='string'?input:input instanceof URL?input.toString():input.url;
+      return nativeFetch(url.startsWith('http://127.0.0.1:3100/')?url.replace('http://127.0.0.1:3100',address):input,init);
+    };
+  },endpoint);
+  page = await electronApp.firstWindow();
+  // Exercise real audio synthesis without playing test sounds in the office.
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+});
+
+test.afterEach(async () => {holdList=false;for(const release of releaseLists)release(); if (!closed) await electronApp?.close(); });
+test.afterAll(async () => { await new Promise<void>((resolve) => server.close(() => resolve())); });
+
+test('valida os campos, permite conferir a senha e exibe ajuda acessível', async () => {
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByText('Informe um e-mail válido.')).toBeVisible();
+  await expect(page.getByLabel('E-mail corporativo')).toBeFocused();
+  expect(requests).toHaveLength(0);
+  await page.getByLabel('Senha', { exact: true }).fill('minha senha de teste');
+  await page.getByRole('button', { name: 'Mostrar senha' }).click();
+  await expect(page.getByLabel('Senha', { exact: true })).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Ocultar senha' }).click();
+  await expect(page.getByLabel('Senha', { exact: true })).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Solicitar redefinição de senha' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+});
+
+test('autentica pelo processo principal e encerra a sessão sem expor tokens à interface', async () => {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha apenas para o teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByText('Conta conectada')).toHaveCount(0);
+  await expect(page.getByLabel('Rascunho para o assistente')).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+  const account = await page.evaluate(() => window.edict!.auth.getAccount());
+  expect(account).toEqual({ id: 'test-account', email: 'colaborador@example.com', profile: testProfile });
+  expect(profileRequests.length).toBeGreaterThan(0);
+  expect(profileRequests.every(request => request.authorized && request.schema === 'users' && JSON.stringify(request.body) === '{}')).toBe(true);
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
+  await page.getByRole('button', { name: 'Sair da conta', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.edict!.auth.getAccount())).toBeNull();
+});
+
+test('mantém o login e apresenta erro quando as credenciais são recusadas', async () => {
+  responseMode = 'invalid';
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha incorreta');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('E-mail ou senha incorretos');
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeEnabled();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'error');
+  expect(await page.evaluate(() => window.edict!.auth.getAccount())).toBeNull();
+});
+
+test('adapta o login por largura e altura, incluindo 1360 × 760 e telas estreitas', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-desktop.png') });
+  await electronApp.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(780, 720); });
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-compact.png') });
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setMinimumSize(280, 300));
+  for (const [width, height] of [[1920, 1080], [1360, 760], [1024, 600], [800, 500], [640, 480], [560, 420], [390, 844], [320, 640]]) {
+    await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
+    await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
+    await expect(page.getByRole('button', { name: 'Solicitar redefinição de senha' })).toBeInViewport();
+    const dimensions = await page.locator('.access-card').boundingBox();
+    expect(dimensions!.width).toBeLessThanOrEqual(410);
+    expect(dimensions!.width).toBeGreaterThanOrEqual(Math.min(280, width - 48));
+    await expect(page.getByLabel('E-mail corporativo')).toBeInViewport();
+    await expect(page.getByLabel('Senha', { exact: true })).toBeInViewport();
+    expect(await page.locator('.access-layout').evaluate(el => el.scrollHeight <= el.clientHeight + 1),`Layout ${width} × ${height}`).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/login-${width}x${height}.png`) });
+  }
+});
+
+test('troca e preserva o tema sem armazenar dados da conta', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-gray');
+  await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+  await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-blue');
+  await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-dark-blue.png') });
+  await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual({ 'edict.theme': 'light' });
+  await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-light.png') });
+  await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-gray');
+  await page.screenshot({ path: join(appDirectory, '.cache/screenshots/login-dark-gray.png') });
+});
+
+test('mantém controles próprios da janela e restringe os comandos nativos', async () => {
+  await expect(page.getByRole('button', { name: 'Minimizar', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Maximizar', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Fechar Edict', exact: true })).toBeVisible();
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+  for(const [width,height] of [[1360,760],[560,420],[320,640]]) {
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    const buttons=page.locator('.window-actions .icon-button');
+    for(const button of await buttons.all()) {
+      const rect=await button.boundingBox();expect(rect!.width).toBe(rect!.height);
+      await expect(button).toHaveAttribute('data-size','sm');await expect(button).toHaveCSS('border-radius','9999px');
+    }
+    await page.getByRole('button',{name:'Fechar Edict',exact:true}).hover();
+    await expect(page.getByRole('button',{name:'Fechar Edict',exact:true})).toHaveCSS('background-color','rgb(195, 62, 84)');
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/window-actions-${width}.png`),clip:{x:0,y:0,width,height:46}});
+  }
+  expect(await electronApp.evaluate(({ Menu, BrowserWindow }) => ({ menu: Menu.getApplicationMenu(), frame: BrowserWindow.getAllWindows()[0].isMenuBarVisible() }))).toEqual({ menu: null, frame: false });
+  await page.evaluate(() => {
+    (window as unknown as { observedWindowState?: unknown }).observedWindowState = undefined;
+    window.edict!.window.onStateChanged(state => { (window as unknown as { observedWindowState: unknown }).observedWindowState = state; });
+  });
+  // Exercise the native state event while keeping the test window hidden.
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('window:state-changed', { maximized: true }));
+  await expect(page.getByRole('button', { name: 'Restaurar janela' })).toBeVisible();
+  await expect(page.locator('.desktop-shell')).toHaveClass(/is-maximized/);
+  const rejected = await page.evaluate(async () => {
+    try { await window.edict!.window.setTheme('invalid' as never); return false; } catch { return true; }
+  });
+  expect(rejected).toBe(true);
+});
+
+test('desenha o cubo de vidro e respeita movimento reduzido e foco', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await expect(page.locator('canvas')).toHaveAttribute('data-renderer', 'glass-cube');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const signature = async () => (await page.locator('canvas').screenshot({ animations: 'allow' })).toString('base64');
+  const pixels = await page.locator('canvas').evaluate(canvas => {
+    document.dispatchEvent(new Event('visibilitychange'));
+    const gl = canvas.getContext('webgl2')!;
+    const data = new Uint8Array(canvas.width * canvas.height * 4);
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    let painted = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]) painted++;
+    return { painted, error: gl.getError() };
+  });
+  expect(pixels.painted).toBeGreaterThan(1000);
+  expect(pixels.error).toBe(0);
+  const first = await signature();
+  expect(first.length).toBeGreaterThan(1000);
+  // Consecutive browser paints must keep the cube static in reduced-motion mode.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await signature()).toBe(first);
+  await page.getByLabel('E-mail corporativo').focus();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'attentive');
+  await page.getByRole('heading', { name: 'Entrar', exact: true }).click();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'idle');
+});
+
+test('fecha o aplicativo pelo controle próprio da barra', async () => {
+  const finished = electronApp.waitForEvent('close');
+  await page.getByRole('button', { name: 'Fechar Edict', exact: true }).click();
+  await finished;
+  closed = true;
+});
+
+test('anima quadros, pausa ao ocultar e retoma sem congelar', async () => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+  await page.clock.install();
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const frame = async () => (await page.locator('canvas').screenshot({ animations: 'allow' })).toString('base64');
+  await page.clock.runFor(200);
+  const first = await frame();
+  await page.clock.runFor(500);
+  expect(await frame()).not.toBe(first);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const paused = await frame();
+  await page.clock.runFor(400);
+  expect(await frame()).toBe(paused);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.clock.runFor(400);
+  expect(await frame()).not.toBe(paused);
+});
+
+test('segue o movimento do sistema sem botão de pausa e preserva a preferência de som', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await expect(page.getByRole('button', { name: /Pausar animação|Ativar animação/ })).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'on');
+  await page.evaluate(() => localStorage.setItem('edict.sound', 'off'));
+  await page.reload();
+  expect(await page.evaluate(() => localStorage.getItem('edict.sound'))).toBe('off');
+  await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
+});
+
+test('mostra processamento e sintetiza feedback de sucesso sem atrasar o login', async () => {
+  responseDelay = 600;
+  await page.evaluate(() => {
+    const Base = window.AudioContext;
+    (window as unknown as { audioContexts: AudioContext[] }).audioContexts = [];
+    window.AudioContext = class extends Base {
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        (window as unknown as { audioContexts: AudioContext[] }).audioContexts.push(this);
+      }
+    };
+  });
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.locator('.neural-field')).toHaveAttribute('data-state', 'thinking');
+  await expect(page.getByRole('button', { name: 'Entrando…' })).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
+  expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.some(context => context.state === 'running'))).toBe(true);
+});
+
+test('mantém o armazenamento local protegido por sessão, sem painel de rascunho no Início', async () => {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
+  await expect(page.getByLabel('Rascunho para o assistente')).toHaveCount(0);
+  await page.evaluate(() => window.edict!.workspace.saveDraft('Texto do teste de IPC.'));
+  expect(await page.evaluate(async () => (await window.edict!.workspace.getDraft()).content)).toBe('Texto do teste de IPC.');
+  await page.evaluate(() => window.edict!.auth.signOut());
+  const rejected = await page.evaluate(async () => { try { await window.edict!.workspace.getDraft(); return false; } catch { return true; } });
+  expect(rejected).toBe(true);
+});
+
+test('respeita o silêncio nos feedbacks sem oferecer controles de som na topbar', async () => {
+  await page.evaluate(() => localStorage.setItem('edict.sound', 'off'));
+  await page.addInitScript(() => {
+    const Base = window.AudioContext;
+    (window as unknown as { audioContexts: AudioContext[] }).audioContexts = [];
+    window.AudioContext = class extends Base {
+      constructor(options?: AudioContextOptions) { super(options); (window as unknown as { audioContexts: AudioContext[] }).audioContexts.push(this); }
+    };
+  });
+  await page.reload();
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { audioContexts: AudioContext[] }).audioContexts.length)).toBe(0);
+  await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
+  await expect(page.locator('.window-bar').getByRole('button', { name: 'Sair da conta' })).toHaveCount(0);
+  await expect(page.locator('.workspace-sidebar').getByRole('button', { name: 'Sair da conta' })).toBeVisible();
+});
+
+test('mantém a barra apenas com marca, tema e controles da janela, sem rodapé', async () => {
+  const bar = page.locator('.window-bar');
+  await expect(bar.getByText('Edict', { exact: true })).toBeVisible();
+  await expect(bar.getByRole('button')).toHaveCount(4);
+  await expect(bar.locator('.window-identity svg path')).toHaveCount(1);
+  await expect(bar.locator('filter, linearGradient, radialGradient')).toHaveCount(0);
+  await expect(page.locator('footer, .stage-footer')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
+});
+
+test('mantém o formulário acessível com zoom de 200% e erros de validação', async () => {
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(2));
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByText('Informe um e-mail válido.')).toBeVisible();
+  await expect(page.getByLabel('E-mail corporativo')).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Solicitar redefinição de senha' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Entendi' })).toBeInViewport();
+});
+
+test('adapta a interface sem bridge desktop e omite controles nativos', async () => {
+  const opened = electronApp.waitForEvent('window');
+  await electronApp.evaluate(async ({ BrowserWindow }, file) => {
+    const preview = new BrowserWindow({ show: false, width: 390, height: 844, frame: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+    await preview.loadFile(file);
+  }, join(appDirectory, 'dist/index.html'));
+  const preview = await opened;
+  await preview.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(preview.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  await expect(preview.locator('.window-bar').getByRole('button')).toHaveCount(1);
+  await expect(preview.getByRole('button', { name: 'Alternar tema', exact: true })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Minimizar', exact: true })).toHaveCount(0);
+  await expect(preview.getByRole('button', { name: 'Entrar', exact: true })).toBeInViewport();
+  await preview.screenshot({ path: join(appDirectory, '.cache/screenshots/login-mobile.png') });
+});
+
+test('troca os temas diretamente sem perder o preenchimento do formulário', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await page.getByLabel('E-mail corporativo').fill('teste@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de demonstração');
+  const button = page.getByRole('button', { name: 'Alternar tema', exact: true });
+  for (const theme of ['dark-blue', 'light', 'dark-gray']) {
+    await button.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  }
+  await expect(page.getByLabel('E-mail corporativo')).toHaveValue('teste@example.com');
+  await expect(page.getByLabel('Senha', { exact: true })).toHaveValue('senha de demonstração');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});
+
+test('nega a entrada sem perfil ativo, mesmo após autenticar no Auth', async () => {
+  profileMode = 'denied';
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('perfil ativo');
+  await expect(page.getByRole('navigation', { name: 'Navegação da aplicação' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.edict!.auth.getAccount())).toBeNull();
+});
+
+test('revalida o perfil e encerra o acesso quando ele deixa de estar ativo', async () => {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeVisible();
+  profileMode = 'denied';
+  expect(await page.evaluate(() => window.edict!.auth.getAccount())).toBeNull();
+  await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
+  const rejected = await page.evaluate(async () => { try { await window.edict!.workspace.getDraft(); return false; } catch { return true; } });
+  expect(rejected).toBe(true);
+});
+
+test('Início usa uma sidebar curta e uma única barra superior, com conversas recolhidas', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enterSophia();
+  const sidebar = page.getByRole('navigation', { name: 'Navegação da aplicação' });
+  await expect(sidebar.getByRole('button', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('tablist')).toHaveCount(0);
+  await expect(page.locator('.workspace-bar')).toHaveCount(0);
+  const frame = await page.locator('.window-bar').boundingBox(), rail = await sidebar.boundingBox();
+  expect(rail!.y).toBeGreaterThanOrEqual(frame!.y + frame!.height - 1);
+  expect(rail!.width).toBeLessThanOrEqual(44);
+  expect(rail!.x).toBeGreaterThan(0);
+  expect(rail!.y).toBeGreaterThan(frame!.y + frame!.height);
+  await expect(sidebar).toHaveCSS('position','absolute');
+  await expect(sidebar).toHaveCSS('border-radius','9999px');
+  await expect(page.getByRole('button',{name:'Início',exact:true})).toHaveCSS('border-radius','9999px');
+  await expect(page.getByRole('button',{name:'Sair da conta',exact:true})).toHaveCSS('border-radius','9999px');
+  await expect(page.locator('.desktop-shell')).toHaveCSS('border-top-width','0px');
+  const utilities = await page.locator('.window-utilities button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+  expect(utilities).toEqual(['Notificações', 'Alternar tema']);
+  await expect(page.locator('.window-divider')).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'Meu perfil' })).toBeVisible();
+  const profile = await sidebar.getByRole('button', { name: 'Meu perfil' }).boundingBox();
+  const exit = await sidebar.getByRole('button', { name: 'Sair da conta' }).boundingBox();
+  const cog=await sidebar.getByRole('button',{name:'Configurações',exact:true}).boundingBox();
+  expect(cog!.y).toBeGreaterThan(profile!.y);
+  expect(exit!.y).toBeGreaterThan(cog!.y);
+  await expect(page.locator('.window-bar')).toHaveCSS('border-bottom-width','0px');
+  await expect(page.getByRole('button', { name: 'Mostrar conversas' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#sophia-conversations-panel')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.sophia-workspace canvas')).toHaveAttribute('data-renderer', 'glass-cube');
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setMinimumSize(280, 300));
+  for (const [width, height] of [[1360, 760], [1024, 600], [800, 500], [560, 420], [390, 844], [320, 640]]) {
+    await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
+    await expect(page.getByRole('heading', { name: 'Olá, Pessoa.' })).toBeInViewport();
+    await expect(page.getByLabel('Mensagem para a Sophia')).toBeInViewport();
+    await expect(sidebar.getByRole('button', { name: 'Sair da conta' })).toBeInViewport();
+    await expect(page.locator('.window-bar').getByRole('button', { name: 'Alternar tema' })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.locator('.sophia-workspace').evaluate(el => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    await mkdir(join(appDirectory, '.cache/screenshots'), { recursive: true });
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/sophia-sidebar-${width}x${height}.png`) });
+  }
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
+  await expect(page.getByRole('dialog', { name: 'Conversas com a Sophia' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Recolher painel de conversas', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Mostrar conversas' })).toBeFocused();
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
+  await page.getByRole('button', { name: 'Criar nova conversa', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Conversas com a Sophia' })).toHaveCount(0);
+  await expect(page.getByLabel('Mensagem para a Sophia')).toBeFocused();
+});
+
+test('não libera o Início quando a leitura do perfil falha', async () => {
+  profileMode = 'unavailable';
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível conectar');
+  await expect(page.getByRole('navigation', { name: 'Navegação da aplicação' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.edict!.auth.getAccount())).toBeNull();
+});
+
+async function enterSophia() {
+  await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
+  await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByLabel('Mensagem para a Sophia')).toBeVisible();
+}
+
+test('copia o texto das mensagens do usuário e da Sophia', async () => {
+  await enterSophia();
+  const text = 'Primeira linha.\nSegunda linha com acentuação.';
+  await page.getByLabel('Mensagem para a Sophia').fill(text);
+  await page.getByRole('button', {name: 'Enviar mensagem', exact: true}).click();
+  const reply = page.locator('.sophia-message-assistant:not(.sophia-message-pending)');
+  await expect(reply).toContainText('Resposta de integração da interface.');
+  await electronApp.evaluate(({clipboard}) => {
+    let copiedText = '';
+    clipboard.writeText = text => { copiedText = text; };
+    clipboard.readText = () => copiedText;
+  });
+  for (const message of [page.locator('.sophia-message-user'), reply]) {
+    const body = message.locator('.sophia-message-text');
+    const expectedText = message === reply ? await body.textContent() : text;
+    const copy = message.getByRole('button', {name: 'Copiar mensagem', exact: true});
+    const bodyBox = await body.boundingBox();
+    const copyBox = await copy.boundingBox();
+    expect(copyBox!.y).toBeGreaterThanOrEqual(bodyBox!.y + bodyBox!.height);
+    await copy.click();
+    await expect(message.getByRole('status')).toHaveText('Mensagem copiada');
+    expect(await electronApp.evaluate(({clipboard}) => clipboard.readText())).toBe(expectedText);
+  }
+});
+
+test('renderiza Markdown da Sophia no histórico e na proposta expandida', async () => {
+  const id = crypto.randomUUID();
+  const requestId = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const text = '## Conferência\n\n**Confirme os dados.**\n\n1. Confira o nome.\n2. Revise a ficha.';
+  const knowledgePreview = [
+    '# Procedimento completo',
+    '> Revise **todas** as etapas.',
+    '- Confira os documentos.',
+    '[Referência externa](https://example.invalid/referencia) ![Ficha de exemplo](https://example.invalid/ficha.png)',
+    '<img data-training-probe src="https://example.invalid/imagem.png">',
+  ].join('\n\n');
+  sophiaFixtures.set(id, {
+    id, title: 'Proposta de treinamento', folderId: null, updatedAt: createdAt, activeRequestId: null,
+    messages: [
+      { id: crypto.randomUUID(), requestId, turn: 1, role: 'user', text: '**Meu pedido**', createdAt, reply: null },
+      { id: crypto.randomUUID(), requestId, turn: 1, role: 'assistant', text, createdAt,
+        reply: { version: 1, conversationId: id, requestId, kind: 'reply', text, sources: [], handoff: null, knowledgePreview } },
+    ],
+  });
+
+  await enterSophia();
+  await page.getByRole('button', { name: 'Mostrar conversas', exact: true }).click();
+  await page.getByRole('button', { name: 'Proposta de treinamento', exact: true }).click();
+  await expect(page.locator('.sophia-message-user .sophia-message-text')).toHaveText('**Meu pedido**');
+  const reply = page.locator('.sophia-message-assistant');
+  await expect(reply.getByRole('heading', { name: 'Conferência', level: 2 })).toBeVisible();
+  await expect(reply.locator(':scope > .sophia-markdown strong')).toHaveText('Confirme os dados.');
+  await expect(reply.locator('ol > li')).toHaveText(['Confira o nome.', 'Revise a ficha.']);
+
+  await reply.getByText('Ver proposta completa', { exact: true }).click();
+  const preview = reply.locator('details');
+  await expect(preview.getByRole('heading', { name: 'Procedimento completo', level: 1 })).toBeVisible();
+  await expect(preview.locator('blockquote')).toHaveText('Revise todas as etapas.');
+  await expect(preview.locator('ul > li')).toHaveText('Confira os documentos.');
+  await expect(preview).toContainText('Referência externa');
+  await expect(preview).toContainText('Ficha de exemplo');
+  await expect(preview.locator('a, img, [data-training-probe]')).toHaveCount(0);
+});
+
+test('organiza conversas por pasta, preserva rascunhos na sessão e restaura os dados ao entrar', async () => {
+  test.setTimeout(90000);await page.emulateMedia({reducedMotion:'reduce'});
+  await enterSophia();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+  const composer=page.getByLabel('Mensagem para a Sophia');await composer.fill('Preparar pauta da equipe');
+  await page.getByRole('button',{name:'Visão geral',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Olá, Pessoa.'})).toBeVisible();
+  await page.getByRole('button',{name:'Sophia',exact:true}).click();await expect(composer).toHaveValue('Preparar pauta da equipe');
+  await page.getByRole('button',{name:'Mostrar conversas'}).click();
+  await page.getByRole('button',{name:'Criar pasta',exact:true}).click();
+  const folderDialog=page.getByRole('dialog',{name:'Pasta',exact:true});
+  expect((await folderDialog.boundingBox())!.width).toBeLessThanOrEqual(320);
+  await page.getByLabel('Nome da pasta').fill('Rotina');await page.evaluate(()=>document.documentElement.dataset.theme='light');
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-folder-modal-narrow-light.png')});
+  await page.getByRole('button',{name:'Salvar pasta'}).click();await expect(folderDialog).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Rotina',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(page.locator('.sophia-message-user')).toContainText('Preparar pauta da equipe');
+  await expect(page.locator('.sophia-message-assistant')).toContainText('Resposta de integra');
+  expect(Object.keys(sophiaCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
+  const chatRow=page.locator('.sophia-conversation-row').filter({has:page.getByRole('button',{name:'Preparar pauta da equipe',exact:true})});
+  const beforeActions=await chatRow.boundingBox(),recentPosition=await page.getByRole('heading',{name:'Conversas recentes'}).boundingBox();
+  await chatRow.hover();await expect(chatRow.locator('.sophia-row-actions')).toHaveCSS('opacity','1');
+  expect(await chatRow.boundingBox()).toEqual(beforeActions);
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-actions-overlay-light.png')});
+  await expect(page.getByRole('button',{name:'Recolher conversas',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Recolher painel de conversas',exact:true})).toHaveCount(1);
+  await page.getByRole('button',{name:'Opções de Preparar pauta da equipe'}).click();
+  const organize=page.getByRole('dialog',{name:'Conversa',exact:true});await expect(organize).toBeVisible();
+  expect((await organize.boundingBox())!.width).toBeLessThanOrEqual(320);
+  expect(await organize.locator('.modal-body').evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
+  expect(await page.getByRole('heading',{name:'Conversas recentes',includeHidden:true}).boundingBox()).toEqual(recentPosition);
+  await organize.getByRole('combobox',{name:'Pasta',exact:true}).click();await page.getByRole('option',{name:'Rotina',exact:true}).click();
+  await expect(page.locator('.sophia-folder')).not.toContainText('Preparar pauta da equipe');
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-organize-modal-light.png')});
+  await organize.getByRole('button',{name:'Mover',exact:true}).click();await expect(organize).toHaveCount(0);
+  await expect(page.locator('.sophia-folder')).toContainText('Preparar pauta da equipe');
+  await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();await composer.fill('Conversa fora da pasta');
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.sophia-message-assistant')).toContainText('Resposta de integra');
+  await composer.fill('Rascunho fora do grupo');await page.getByRole('button',{name:'Preparar pauta da equipe',exact:true}).click();
+  await page.locator('.sophia-folder-row').hover();await page.getByRole('button',{name:'Excluir pasta Rotina',exact:true}).click();
+  const deleteFolder=page.getByRole('dialog',{name:'Excluir pasta?',exact:true});await expect(deleteFolder).toBeVisible();
+  await deleteFolder.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(deleteFolder).toHaveCount(0);
+  await expect(page.locator('.sophia-folder')).toContainText('Preparar pauta da equipe');
+  await page.locator('.sophia-folder-row').hover();await page.getByRole('button',{name:'Excluir pasta Rotina',exact:true}).click();
+  expect(await deleteFolder.locator('.modal-body').evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
+  await expect(deleteFolder).toContainText('Exclui os chats definitivamente. Memórias preservadas.');
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-delete-folder-compact-light.png')});
+  failSophiaBatchOnce();await deleteFolder.getByRole('button',{name:'Excluir pasta',exact:true}).click();
+  await expect(deleteFolder.getByRole('alert')).toBeVisible();await expect(page.locator('.sophia-folder')).toHaveCount(1);
+  await deleteFolder.getByRole('button',{name:'Excluir pasta',exact:true}).click();await expect(deleteFolder).toHaveCount(0);
+  await expect(page.locator('.sophia-folder')).toHaveCount(0);await expect(composer).toHaveValue('Rascunho fora do grupo');
+  await expect(page.getByRole('button',{name:'Preparar pauta da equipe',exact:true})).toHaveCount(0);
+  await expect(page.locator('.sophia-message-user')).toContainText('Conversa fora da pasta');
+  await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();await expect(composer).toBeFocused();
+  await composer.fill('Outro assunto');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(page.locator('.sophia-message-assistant')).toContainText('Resposta de integra');
+  const otherRow=page.locator('.sophia-conversation-row').filter({has:page.getByRole('button',{name:'Outro assunto',exact:true})});
+  await otherRow.hover();await page.getByRole('button',{name:'Excluir Outro assunto',exact:true}).click();
+  const deleteChat=page.getByRole('dialog',{name:'Excluir conversa?',exact:true});
+  await deleteChat.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(deleteChat).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Outro assunto',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Opções de Outro assunto'}).click();
+  await page.getByRole('dialog',{name:'Conversa',exact:true}).getByRole('button',{name:'Excluir conversa',exact:true}).click();
+  await deleteChat.getByRole('button',{name:'Excluir conversa',exact:true}).click();await expect(deleteChat).toHaveCount(0);
+  await expect(page.locator('.sophia-message-user')).toContainText('Conversa fora da pasta');
+  await expect(page.getByRole('button',{name:'Outro assunto',exact:true})).toHaveCount(0);
+  await page.evaluate(()=>window.edict!.auth.signOut());await expect(page.getByRole('heading',{name:'Entrar',exact:true})).toBeVisible();
+  await enterSophia();await expect(page.locator('.sophia-message-user')).toContainText('Conversa fora da pasta');
+  await expect(page.getByRole('button',{name:'Rotina',exact:true})).toHaveCount(0);await expect(composer).toHaveValue('');
+});
+
+
+test('limita a escrita longa, mantém leitura e envio acessíveis e respeita os temas', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enterSophia();
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
+  const composer = page.getByLabel('Mensagem para a Sophia');
+  const longText = Array.from({ length: 100 }, (_, index) => `Linha ${index + 1}: conteúdo de teste para verificar leitura e escrita extensas.`).join('\n');
+  const short = await composer.boundingBox();
+  await composer.fill(longText);
+  const grown = await composer.boundingBox();
+  expect(grown!.height).toBeGreaterThan(short!.height);
+  expect(grown!.height).toBeLessThanOrEqual(160);
+  expect(await composer.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Enviar mensagem', exact: true })).toBeInViewport();
+  await page.getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
+  await expect(page.locator('.sophia-message-user .sophia-message-text')).toHaveText(longText);
+  expect(await page.getByRole('region', { name: 'Histórico da conversa' }).evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await expect(composer).toBeInViewport();
+  expect((await composer.boundingBox())!.height).toBeLessThanOrEqual(40);
+  await composer.fill('Rascunho preservado entre temas');
+  for (const theme of ['dark-blue', 'light', 'dark-gray']) {
+    await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect(composer).toHaveValue('Rascunho preservado entre temas');
+    await expect(composer).toBeInViewport();
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/sophia-${theme}.png`) });
+  }
+  await page.evaluate(() => document.body.style.zoom = '2');
+  await expect(composer).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Enviar mensagem', exact: true })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('mantém contraste dos textos sobre o cubo e saída vermelha nos três temas', async () => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enterSophia();
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
+  await page.getByRole('button', { name: 'Meu perfil', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Meu perfil' })).toContainText('Setor de Teste');
+  await page.getByRole('region', { name: 'Meu perfil' }).getByRole('heading').click();
+  await expect(page.getByRole('region', { name: 'Meu perfil' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Meu perfil', exact: true })).toBeFocused();
+  for (const theme of ['dark-gray', 'dark-blue', 'light']) {
+    if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const samples=await page.evaluate(()=>['.sophia-empty h2','.sophia-empty p','.sophia-connection','.sophia-composer textarea'].map(selector=>{
+      const element=document.querySelector(selector)!;const rect=element.getBoundingClientRect();
+      return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,color:getComputedStyle(element).color.match(/[\d.]+/g)!.slice(0,3).map(Number)};
+    }));
+    await page.locator('.sophia-main').evaluate(el=>(el as HTMLElement).style.opacity='0');
+    await expect(page.locator('.sophia-main')).toHaveCSS('opacity','0');
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const background=await page.screenshot({path:join(appDirectory,`.cache/screenshots/contrast-background-${theme}.png`)});
+    const contrast=await electronApp.evaluate(({nativeImage},{areas,bytes,viewportWidth})=>{
+      const image=nativeImage.createFromBuffer(Buffer.from(bytes));const size=image.getSize(),pixels=image.toBitmap(),scale=size.width/viewportWidth;
+      const luminance=(rgb:number[])=>rgb.reduce((sum,c,i)=>{const v=c/255;return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4);},0);
+      let lowest=Infinity,worst:unknown;
+      for(const area of areas)for(let y=Math.ceil(area.y*scale);y<Math.min(size.height,(area.y+area.height)*scale);y+=5)for(let x=Math.ceil(area.x*scale);x<Math.min(size.width,(area.x+area.width)*scale);x+=5){
+        const i=(y*size.width+x)*4;const a=luminance(area.color),b=luminance([pixels[i+2],pixels[i+1],pixels[i]]);const ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(ratio<lowest){lowest=ratio;worst={area,x,y,background:[pixels[i+2],pixels[i+1],pixels[i]],size,scale,bytes:pixels.length};}
+      }
+      return {lowest,worst};
+    },{areas:samples,bytes:[...background],viewportWidth:await page.evaluate(()=>innerWidth)});
+    await page.locator('.sophia-main').evaluate(el=>(el as HTMLElement).style.opacity='');
+    expect(contrast.lowest,JSON.stringify({theme,...contrast})).toBeGreaterThanOrEqual(4.5);
+    await expect(page.getByRole('button', { name: 'Sair da conta' })).toHaveCSS('background-color','rgb(195, 62, 84)');
+    await expect(page.getByRole('button', { name: 'Sair da conta' })).toHaveCSS('color','rgb(255, 255, 255)');
+    await page.screenshot({ path: join(appDirectory, `.cache/screenshots/sophia-sidebar-${theme}.png`) });
+  }
+});
+
+test('anima abertura e fechamento das conversas e respeita movimento reduzido', async () => {
+  test.setTimeout(60000);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await enterSophia();
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
+  const panel = page.locator('#sophia-conversations-panel');
+  await expect(panel).toHaveAttribute('aria-hidden','true');
+  expect(await panel.evaluate(el => getComputedStyle(el).transitionDuration)).toContain('0.28s');
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
+  await expect(panel).toHaveCSS('opacity','1');
+  await page.getByRole('button', { name: 'Criar pasta', exact: true }).click();
+  await page.getByLabel('Nome da pasta').fill('Pasta em preparação');await page.getByRole('dialog',{name:'Pasta',exact:true}).getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.getByRole('button', { name: 'Recolher painel de conversas', exact: true }).click();
+  await expect(panel).toHaveAttribute('inert','');
+  await expect(panel).toHaveCSS('opacity','0');
+  await expect(page.getByRole('button', { name: 'Criar pasta', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Mostrar conversas' }).click();
+  await page.getByRole('button',{name:'Criar pasta',exact:true}).click();await expect(page.getByLabel('Nome da pasta')).toHaveValue('');await page.getByRole('dialog',{name:'Pasta',exact:true}).getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.getByRole('button',{name:'Criar pasta',exact:true}).click();await page.getByLabel('Nome da pasta').fill('Animação');
+  await page.getByRole('button',{name:'Salvar pasta',exact:true}).click();await expect(page.getByRole('dialog',{name:'Pasta',exact:true})).toHaveCount(0);
+  await page.locator('.sophia-conversation-row').hover();await page.getByRole('button',{name:'Opções de Nova conversa',exact:true}).click();
+  const organize=page.getByRole('dialog',{name:'Conversa',exact:true});await organize.getByRole('combobox',{name:'Pasta',exact:true}).click();
+  await page.getByRole('option',{name:'Animação',exact:true}).click();await organize.getByRole('button',{name:'Mover',exact:true}).click();await expect(organize).toHaveCount(0);
+  const content=page.locator('.sophia-folder-content'),toggle=page.getByRole('button',{name:'Animação',exact:true});
+  expect(await content.evaluate(el=>getComputedStyle(el).transitionDuration)).toContain('0.28s');
+  await toggle.click();await expect(content).toHaveAttribute('aria-hidden','true');await expect(content).toHaveAttribute('inert','');
+  await expect.poll(async()=>(await content.boundingBox())!.height).toBe(0);
+  await toggle.click();await expect(content).toHaveAttribute('aria-hidden','false');
+  await expect.poll(async()=>(await content.boundingBox())!.height).toBeGreaterThan(20);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('html')).toHaveAttribute('data-motion','off');
+  expect(await content.evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s');
+  expect(await panel.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
+  await page.getByRole('button', { name: 'Recolher painel de conversas', exact: true }).click();
+  await expect(panel).toHaveCSS('opacity','0');
+});
+
+
+test('configura integrações na rota própria sem devolver valores salvos', async () => {
+  test.setTimeout(90_000);
+  await enterSophia();
+  await page.getByLabel('Mensagem para a Sophia').fill('Rascunho que deve permanecer');
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await expect(page).toHaveURL(/#\/configuracoes\/integracoes$/);
+  await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toBeVisible();
+  await expect(page.getByText('Você ainda não cadastrou secrets.')).toBeVisible();
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  await electronApp.evaluate(({ BrowserWindow })=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+  for (const [width,height] of [[1360,760],[560,420],[390,844],[320,640]]) {
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    await expect(page.getByLabel('Nome da secret')).toBeVisible();
+    await expect(page.getByLabel('Valor da secret')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/settings-${width}x${height}.png`)});
+  }
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+  await page.getByLabel('Nome da integração').fill('Serviço de teste');
+  await page.getByLabel('Nome da secret').fill('Serviço de teste');
+  await page.getByLabel('Valor da secret').fill('SYNTHETIC-KEY-FOR-TEST');
+  await page.getByRole('button',{name:'Salvar',exact:true}).click();
+  await expect(page.getByRole('status')).toHaveText('Secret salva.');
+  expect(integrationRequests.find(row=>row.operation==='create_secret_batch')?.body).toEqual({p_name:'Serviço de teste',p_secrets:[{name:'Serviço de teste',value:'SYNTHETIC-KEY-FOR-TEST'}]});
+  await page.getByRole('button',{name:'Editar Serviço de teste',exact:true}).click();
+  await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+  await page.getByRole('dialog',{name:'Secrets',exact:true}).evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/secret-edit-short.png')});
+  await page.getByLabel('Valor da secret').fill('SYNTHETIC-CANCELLED');
+  await page.getByRole('dialog',{name:'Secrets',exact:true}).getByRole('button',{name:'Cancelar',exact:true}).click();
+  expect(integrationRequests.filter(row=>row.operation==='update_secret')).toHaveLength(0);
+  await page.getByRole('button',{name:'Editar Serviço de teste',exact:true}).click();
+  await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+  await page.getByLabel('Nome da secret').fill('Serviço renomeado');
+  await page.getByRole('button',{name:'Salvar',exact:true}).click();
+  expect(integrationRequests.find(row=>row.operation==='update_secret')?.body.p_value).toBeNull();
+  await page.getByRole('button',{name:'Inativar Serviço renomeado',exact:true}).click();
+  await expect(page.locator('.data-row')).toContainText('Inativa');
+  await page.getByRole('button',{name:'Ativar Serviço renomeado',exact:true}).click();
+  await expect(page.locator('.data-row')).toContainText('Ativa');
+  const listed=await page.evaluate(()=>window.edict!.integrations.list());
+  expect(JSON.stringify(listed)).not.toContain('UNEXPECTED-RESPONSE');
+  expect(JSON.stringify(listed)).not.toContain('SYNTHETIC-KEY');
+  await page.getByRole('button',{name:'Início',exact:true}).click();
+  await expect(page.getByLabel('Mensagem para a Sophia')).toHaveValue('Rascunho que deve permanecer');
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Editar Serviço renomeado',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Excluir Serviço renomeado',exact:true}).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button',{name:'Excluir definitivamente',exact:true}).click();
+  await expect(page.getByText('Você ainda não cadastrou secrets.')).toBeVisible();
+  expect(integrationRequests.every(request=>request.schema==='integrations')).toBe(true);
+  expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('SYNTHETIC');
+});
+
+test('protege configurações de integrações para papéis sem administração', async () => {
+  profileMode='readonly';
+  await enterSophia();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('Seu papel não permite');
+  await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCount(0);
+  expect(await page.evaluate(()=>window.edict!.integrations.create({name:'Teste',value:'SYNTHETIC-DENIED'}))).toEqual({ok:false,code:'denied'});
+  expect(await page.evaluate(()=>window.edict!.integrations.createBatch({name:'Teste',secrets:[{name:'api_key',value:'SYNTHETIC-DENIED'}]}))).toEqual({ok:false,code:'denied'});
+  expect(integrationRequests).toHaveLength(0);
+});
+
+
+function seedIntegrationRows(count:number) {
+  secrets=Array.from({length:count},(_,index)=>({id:`00000000-0000-4000-8000-${String(index+1).padStart(12,'0')}`,name:`Serviço ${String(index+1).padStart(3,'0')}`,status:index%2?'inactive':'active',updated_at:'2026-12-01T12:00:00Z'}));
+  secretCounter=count;
+}
+test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',async()=>{
+  test.setTimeout(60_000);seedIntegrationRows(235);await enterSophia();
+  expect(integrationRequests).toHaveLength(0);
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  const table=page.getByRole('table',{name:'Integrações',exact:true});
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets')).toHaveLength(1);
+  const viewport=table.locator('..');
+  failList=true;
+  await viewport.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(200);
+  await viewport.evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(table.locator('tbody tr')).toHaveCount(235);
+  const lists=integrationRequests.filter(r=>r.operation==='list_secrets');
+  expect(lists.map(r=>r.body.p_after)).toEqual([null,secrets[99].id,secrets[99].id,secrets[199].id]);
+  expect(integrationRequests.filter(r=>r.operation==='secret_filter_options')).toHaveLength(0);
+  await page.getByRole('button',{name:'Filtros',exact:true}).click();
+  const panelBefore=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
+  const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+  let options=page.getByRole('listbox',{name:'Opções de Nome',exact:true});
+  await expect(options.getByRole('option')).toHaveCount(21);
+  const panelAfter=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
+  expect(panelAfter!.height).toBe(panelBefore!.height);
+  const popup=await options.locator('..').boundingBox();
+  expect(popup!.height).toBeLessThanOrEqual(202);
+  expect(await options.locator('..').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await expect(page.getByRole('button',{name:'Limpar filtros',exact:true})).toHaveCSS('cursor','default');
+  await expect(options.getByRole('option').first()).toHaveText('Vazio');
+  await options.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(options.getByRole('option')).toHaveCount(41);
+  await options.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(options.getByRole('option')).toHaveCount(61);
+  expect(integrationRequests.filter(r=>r.operation==='secret_filter_options').map(r=>r.body.p_offset)).toEqual([0,20,40]);
+  await name.fill('Serviço 23');
+  await expect(options.getByRole('option')).toHaveCount(7);
+  const beforeApply=integrationRequests.filter(r=>r.operation==='list_secrets').length;
+  await options.getByRole('option',{name:'Serviço 235',exact:true}).click();
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets')).toHaveLength(beforeApply);
+  await expect(table.locator('tbody tr')).toHaveCount(235);
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(1);await expect(table).toContainText('Serviço 235');
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_after:null,p_name_set:true,p_name:'Serviço 235'});
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Aplicar',exact:true})).toBeDisabled();
+  await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  await name.click();await options.getByRole('option',{name:'Vazio',exact:true}).click();
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(page.getByText('Nenhuma integração encontrada para estes filtros.')).toBeVisible();
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_name_set:true,p_name:null});
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+  await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  await page.getByRole('combobox',{name:'Status',exact:true}).click();
+  await page.getByRole('option',{name:'Inativa',exact:true}).click();
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_status_set:true,p_status:'inactive'});
+  await expect(table.locator('tbody')).not.toContainText('Ativa');
+  const add=await page.getByRole('button',{name:'Nova secret',exact:true}).boundingBox();
+  const filter=await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).boundingBox();
+  expect(filter!.x).toBeLessThan(add!.x);
+});
+
+test('recupera falhas de consulta e ignora opções de buscas anteriores',async()=>{
+  test.setTimeout(60_000);seedIntegrationRows(235);failList=true;await enterSophia();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');
+  await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(100);
+  await page.getByRole('button',{name:'Filtros',exact:true}).click();
+  failOptions=true;
+  const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível carregar as opções.');
+  await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+  await expect(page.getByRole('option')).toHaveCount(21);
+  await name.fill('Serviço 0');
+  await expect.poll(()=>integrationRequests.some(r=>r.body.p_search==='Serviço 0')).toBe(true);
+  await name.fill('Serviço 235');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await expect(page.getByRole('option').last()).toHaveText('Serviço 235');
+  // Wait for the deliberately delayed old request to finish.
+  await page.waitForTimeout(800);
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await name.press('ArrowDown');await name.press('Enter');
+  await expect(name).toHaveValue('Serviço 235');
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1);
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+  await name.click();await name.fill('sem correspondência');
+  await expect(page.getByText('Nenhuma opção encontrada.')).toBeVisible();
+  await expect(page.getByRole('option').first()).toHaveText('Vazio');
+  await name.press('Escape');await name.press('Escape');
+  await expect(page.getByRole('group',{name:'Filtros da tabela'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Filtros (1 ativos)',exact:true})).toBeFocused();
+});
+
+test('mantém tabela e filtros legíveis nos três temas e em telas compactas',async()=>{
+  test.setTimeout(90_000);seedIntegrationRows(12);await enterSophia();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(12);
+  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
+  for(const theme of ['dark-gray','dark-blue','light']) {
+    await page.evaluate(value=>{localStorage.setItem('edict.theme',value);},theme);await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(12);
+    await page.getByRole('button',{name:'Filtros',exact:true}).click();
+    await page.getByRole('combobox',{name:'Nome',exact:true}).click();
+    await expect(page.getByRole('option')).toHaveCount(13);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/settings-table-${theme}.png`)});
+    await page.getByRole('button',{name:'Fechar filtros',exact:true}).click();
+  }
+  for(const [width,height] of [[560,420],[390,844],[320,640]]) {
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    await expect(page.getByRole('table')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.getByRole('button',{name:'Filtros',exact:true}).click();
+    const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+    const panel=await page.getByRole('group',{name:'Filtros da tabela'}).boundingBox();
+    expect(panel!.x).toBeGreaterThanOrEqual(0);
+    expect(panel!.x+panel!.width).toBeLessThanOrEqual(await page.evaluate(()=>innerWidth));
+    expect(panel!.y).toBeGreaterThanOrEqual(await page.locator('.window-bar').evaluate(el=>el.getBoundingClientRect().bottom));
+    expect(panel!.y+panel!.height).toBeLessThanOrEqual(await page.evaluate(()=>innerHeight));
+    await expect(page.getByRole('option')).toHaveCount(13);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/settings-table-${width}x${height}.png`)});
+    await name.press('ArrowDown');await name.press('Enter');
+    await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(1);
+    await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+    await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+    await page.getByRole('button',{name:'Fechar filtros',exact:true}).click();
+  }
+});
+
+
+test('memoriza acesso criptografado sem devolver senha e permite esquecer',async()=>{
+  test.setTimeout(60_000);
+  const email='remember@example.com',password='SYNTHETIC-REMEMBERED-PASSWORD';
+  await page.getByLabel('E-mail corporativo').fill(email);await page.getByLabel('Senha',{exact:true}).fill(password);
+  await page.getByRole('checkbox',{name:'Memorizar usuário e senha'}).check();
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await expect(page.getByLabel('Mensagem para a Sophia')).toBeVisible();
+  const directory=await electronApp.evaluate(({app})=>app.getPath('userData'));
+  const file=join(directory,'remembered-login.enc');
+  const bytes=await readFile(file);
+  expect(bytes.includes(Buffer.from(password))).toBe(false);expect(bytes.includes(Buffer.from(email))).toBe(false);
+  expect(await page.evaluate(()=>window.edict!.auth.getRemembered())).toEqual({email});
+  expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain(password);
+  await electronApp.close();
+  electronApp=await _electron.launch({args:[appDirectory],env:launchEnvironment});page=await electronApp.firstWindow();
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));
+  await expect(page.getByRole('heading',{name:'Entrar',exact:true})).toBeVisible();
+  await expect(page.getByLabel('E-mail corporativo')).toHaveValue(email);
+  await expect(page.getByLabel('Senha',{exact:true})).toHaveValue('');
+  await expect(page.getByLabel('Senha',{exact:true})).toHaveAttribute('placeholder','Senha memorizada neste computador');
+  await expect(page.getByRole('checkbox',{name:'Memorizar usuário e senha'})).toBeChecked();
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await expect(page.getByLabel('Mensagem para a Sophia')).toBeVisible();
+  expect(requests.at(-1)).toMatchObject({email,password});
+  await page.getByRole('button',{name:'Sair da conta',exact:true}).click();
+  await page.getByRole('checkbox',{name:'Memorizar usuário e senha'}).uncheck();
+  await expect.poll(()=>page.evaluate(()=>window.edict!.auth.getRemembered())).toBeNull();
+  await expect.poll(async()=>stat(file).then(()=>true,()=>false)).toBe(false);
+  await page.reload();await expect(page.getByLabel('E-mail corporativo')).toHaveValue('');
+  await expect(page.getByRole('checkbox',{name:'Memorizar usuário e senha'})).not.toBeChecked();
+  responseMode='invalid';await page.getByLabel('E-mail corporativo').fill(email);await page.getByLabel('Senha',{exact:true}).fill('synthetic-invalid');
+  await page.getByRole('checkbox',{name:'Memorizar usuário e senha'}).check();await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('E-mail ou senha incorretos.');
+  expect(await page.evaluate(()=>window.edict!.auth.getRemembered())).toBeNull();
+});
+
+test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',async()=>{
+  test.setTimeout(90_000);seedIntegrationRows(8);await enterSophia();
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  for(const theme of ['dark-gray','dark-blue','light']){
+    await page.evaluate(value=>localStorage.setItem('edict.theme',value),theme);await page.reload();
+    await expect(page.getByLabel('Mensagem para a Sophia')).toBeVisible();
+    const styles=await page.evaluate(()=>{
+      const css=getComputedStyle(document.documentElement),bar=getComputedStyle(document.querySelector('.window-bar')!),pageStyle=getComputedStyle(document.querySelector('main[aria-label="Início"]')!);
+      return {background:pageStyle.backgroundColor,bar:bar.backgroundColor,font:pageStyle.fontFamily,style:pageStyle.fontStyle,opacity:getComputedStyle(document.querySelector('.sophia-background-cube')!).opacity,success:css.getPropertyValue('--color-success').trim(),normal:css.getPropertyValue('--color-text').trim()};
+    });
+    expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeGreaterThanOrEqual(.2);
+    await expect(page.locator('.sophia-background-cube canvas')).toBeVisible();
+    await expect(page.locator('.sophia-background-cube canvas')).toHaveAttribute('data-renderer','glass-cube');
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const rect=await page.locator('.sophia-background-cube').boundingBox();
+    const pixels=await electronApp.evaluate(async({BrowserWindow},area)=>{
+      const image=await BrowserWindow.getAllWindows()[0].webContents.capturePage();const {width,height}=image.getSize(),data=image.toBitmap();
+      const points=[];const y=Math.min(height-1,Math.floor(area.y+area.height*.35));
+      for(let x=Math.max(0,Math.ceil(area.x));x<Math.min(width,area.x+area.width);x+=8){const i=(y*width+x)*4;points.push(data[i]+data[i+1]+data[i+2]);}return Math.max(...points)-Math.min(...points);
+    },rect!);
+    expect(pixels).toBeGreaterThan(8);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-corrected-${theme}.png`)});
+    await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+    expect(await page.locator('main[aria-label="Configurações"]').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(styles.background);
+    await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCSS('border-radius','9999px');
+    if(theme==='light') {
+      await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCSS('background-color','rgb(37, 99, 235)');
+      await expect(page.getByRole('button',{name:'Configurações',exact:true})).toHaveCSS('color','rgb(29, 78, 216)');
+    }
+    await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+    const modal=page.getByRole('dialog',{name:'Secrets',exact:true});await expect(modal).toBeVisible();await expect(page.getByLabel('Nome da integração')).toBeFocused();
+    await expect(modal.getByRole('heading')).toHaveText('Secrets');
+    for(const [label,placeholder] of [['Nome da integração','Integração'],['Nome da secret','Nome da secret'],['Valor da secret','Valor']]) {
+      await expect(page.getByLabel(label,{exact:true})).toHaveValue('');
+      await expect(page.getByLabel(label,{exact:true})).toHaveAttribute('placeholder',placeholder);
+    }
+    await expect(modal.getByText('Nova secret',{exact:true})).toHaveCount(0);
+    await expect(modal.getByText('As secrets adicionadas aparecem aqui.')).toHaveCount(0);
+    const header=await modal.locator('.modal-header').boundingBox(),footer=await modal.locator('.modal-footer').boundingBox();
+    expect(header!.height).toBeLessThanOrEqual(52);expect(footer!.height).toBeLessThanOrEqual(56);
+    const name=await page.getByLabel('Nome da secret').boundingBox(),value=await page.getByLabel('Valor da secret').boundingBox();
+    expect(name!.x).toBe(value!.x);expect(name!.width).toBe(value!.width);expect(name!.y+name!.height).toBeLessThan(value!.y);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/modal-placeholders-${theme}.png`)});
+    await page.keyboard.press('Escape');await expect(modal).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toBeFocused();
+    await page.getByRole('button',{name:'Início',exact:true}).click();
+  }
+});
+
+
+
+test('cria duas secrets do Backblaze a partir da lista de rascunhos',async()=>{
+  test.setTimeout(90_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.evaluate(()=>localStorage.setItem('edict.theme','light'));await page.reload();
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  const modal=page.getByRole('dialog',{name:'Secrets',exact:true});
+  const baseline=await modal.boundingBox();
+  await page.getByLabel('Nome da integração').fill('Backblaze');
+  for(const [name,value] of [['key_id','SYNTHETIC-BACKBLAZE-KEY-ID'],['application_key','SYNTHETIC-BACKBLAZE-APPLICATION-KEY']]) {
+    await page.getByLabel('Nome da secret').fill(name);await page.getByLabel('Valor da secret').fill(value);
+    await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
+    await expect(page.getByLabel('Nome da secret')).toHaveValue('');await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+    await expect(page.getByLabel('Nome da secret')).toBeFocused();
+    expect(await modal.boundingBox()).toEqual(baseline);
+  }
+  const list=page.getByRole('list',{name:'Lista de secrets em rascunho'});
+  await expect(list).toContainText('key_id');await expect(list).toContainText('application_key');await expect(list).not.toContainText('SYNTHETIC');
+  expect(integrationRequests.filter(row=>row.operation==='create_secret_batch')).toHaveLength(0);
+  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-placeholders-light.png')});
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(390,640));
+  await expect(modal.getByRole('button',{name:'Salvar',exact:true})).toBeInViewport();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-drafts-fixed-compact.png')});
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+  failBatch=true;await page.getByRole('button',{name:'Salvar',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');expect(secrets).toHaveLength(0);await expect(modal).toBeVisible();
+  await page.getByRole('button',{name:'Editar rascunho application_key',exact:true}).click();
+  await expect(page.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-BACKBLAZE-APPLICATION-KEY');
+  await page.getByRole('button',{name:'Atualizar na lista',exact:true}).click();
+  failBatch=false;await page.getByRole('button',{name:'Salvar',exact:true}).click();
+  await expect(modal).toHaveCount(0);await expect(page.getByRole('status')).toHaveText('Secrets salvas.');
+  expect(secrets).toHaveLength(2);expect(new Set(secrets.map(row=>row.integration_id)).size).toBe(1);
+  expect(integrationRequests.filter(row=>row.operation==='create_secret')).toHaveLength(0);
+  expect(integrationRequests.filter(row=>row.operation==='create_secret_batch').at(-1)?.body).toEqual({p_name:'Backblaze',p_secrets:[{name:'key_id',value:'SYNTHETIC-BACKBLAZE-KEY-ID'},{name:'application_key',value:'SYNTHETIC-BACKBLAZE-APPLICATION-KEY'}]});
+  const result=await page.evaluate(()=>window.edict!.integrations.list());
+  expect(JSON.stringify(result)).not.toContain('UNEXPECTED-BATCH-VALUE');expect(JSON.stringify(result)).not.toContain('SYNTHETIC-BACKBLAZE');
+  await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(2);
+  expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('SYNTHETIC-BACKBLAZE');
+});
+
+test('edita e remove rascunhos, recusa repetição e cancela sem gravar',async()=>{
+  test.setTimeout(45_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  await page.getByLabel('Nome da integração').fill('Backblaze');await page.getByLabel('Nome da secret').fill('key_id');await page.getByLabel('Valor da secret').fill('SYNTHETIC-ONE');
+  await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
+  await page.getByLabel('Nome da secret').fill(' key_id ');await page.getByLabel('Valor da secret').fill('SYNTHETIC-TWO');
+  await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();await expect(page.getByRole('alert')).toHaveText('Use um nome diferente para cada secret deste conjunto.');
+  expect(integrationRequests.filter(row=>row.operation==='create_secret_batch')).toHaveLength(0);
+  await page.getByRole('button',{name:'Limpar preenchimento',exact:true}).click();
+  await page.getByRole('button',{name:'Editar rascunho key_id',exact:true}).click();await expect(page.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-ONE');
+  await page.getByLabel('Nome da secret').fill('application_key');await page.getByRole('button',{name:'Atualizar na lista',exact:true}).click();
+  await expect(page.getByRole('list')).toContainText('application_key');await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+  await page.getByRole('button',{name:'Remover rascunho application_key',exact:true}).click();await expect(page.getByRole('button',{name:'Editar rascunho application_key',exact:true})).toHaveCount(0);
+  await page.getByLabel('Nome da secret').fill('discard');await page.getByLabel('Valor da secret').fill('SYNTHETIC-DISCARD');
+  await page.getByRole('dialog').getByRole('button',{name:'Cancelar',exact:true}).click();expect(secrets).toHaveLength(0);
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();await expect(page.getByLabel('Nome da integração')).toHaveValue('');await expect(page.getByLabel('Valor da secret')).toHaveValue('');
+});
+
+test('mantém posição e tamanho do modal com doze rascunhos e rolagem interna',async()=>{
+  test.setTimeout(90_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  const modal=page.getByRole('dialog',{name:'Secrets',exact:true});
+  const first=await modal.boundingBox(),footer=await modal.locator('.modal-footer').boundingBox();
+  await page.getByLabel('Nome da integração').fill('Exemplo');
+  for(let i=1;i<=12;i++){
+    await page.getByLabel('Nome da secret').fill('campo_'+i);await page.getByLabel('Valor da secret').fill('SYNTHETIC-DRAFT-'+i);
+    await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
+    expect(await modal.boundingBox()).toEqual(first);expect(await modal.locator('.modal-footer').boundingBox()).toEqual(footer);
+    await expect(page.getByRole('list',{name:'Lista de secrets em rascunho'}).locator('li')).toHaveCount(i);
+  }
+  const list=page.getByRole('list',{name:'Lista de secrets em rascunho'});
+  expect(await list.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  expect(integrationRequests.filter(row=>row.operation==='create_secret_batch')).toHaveLength(0);
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/secrets-twelve-drafts-minimal.png')});
+  for(const [width,height] of [[560,420],[390,844],[320,640]]){
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    const baseline=await modal.boundingBox();
+    await expect(modal.getByRole('button',{name:'Salvar',exact:true})).toBeInViewport();
+    await page.getByRole('button',{name:'Editar rascunho campo_1',exact:true}).click();await expect(page.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-DRAFT-1');
+    expect(await modal.boundingBox()).toEqual(baseline);
+    await page.getByRole('button',{name:'Atualizar na lista',exact:true}).click();expect(await modal.boundingBox()).toEqual(baseline);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/secrets-drafts-${width}x${height}.png`)});
+  }
+  await page.keyboard.press('Escape');expect(secrets).toHaveLength(0);
+});
+
+
+test('atualiza apenas linhas afetadas, preserva a paginação e usa ações e chips compartilhados',async()=>{
+  test.setTimeout(90_000);seedIntegrationRows(120);await enterSophia();
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  const table=page.getByRole('table',{name:'Integrações',exact:true});
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  await page.evaluate(()=>{localStorage.setItem('edict.theme','light');});await page.reload();
+  await expect(table.locator('tbody tr')).toHaveCount(100);
+  const listCount=()=>integrationRequests.filter(row=>row.operation==='list_secrets').length;
+  const beforeRequests=listCount();
+  const tableNode=await table.elementHandle();
+  const existing=await table.locator('tbody tr').first().elementHandle();
+  const probe=await page.evaluateHandle(()=>{
+    const state={newRowAnimated:false,existingRowMoved:false,existingRemoved:false};
+    const row=document.querySelector('tbody tr')!;
+    const observer=new MutationObserver(records=>{
+      if(records.some(record=>Array.from(record.removedNodes).includes(row)))state.existingRemoved=true;
+      for(const record of records)for(const added of record.addedNodes)if(added instanceof HTMLTableRowElement&&added.getAnimations().length)state.newRowAnimated=true;
+      if(row.getAnimations().length)state.existingRowMoved=true;
+    });
+    observer.observe(document.querySelector('tbody')!,{childList:true});
+    return {state,observer};
+  });
+  const beforeTop=await table.evaluate(el=>el.getBoundingClientRect().top);
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  await page.getByLabel('Nome da integração').fill('Backblaze');
+  for(const name of ['key_id','application_key']){
+    await page.getByLabel('Nome da secret').fill(name);await page.getByLabel('Valor da secret').fill('SYNTHETIC-LOCAL-'+name);
+    await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
+  }
+  await page.getByRole('button',{name:'Salvar',exact:true}).click();
+  await expect(page.locator('.app-modal')).toHaveCount(0);
+  await expect(table.locator('tbody tr')).toHaveCount(102);
+  expect(listCount()).toBe(beforeRequests);
+  expect(await tableNode!.evaluate(el=>el===document.querySelector('table'))).toBe(true);
+  expect(await existing!.evaluate(el=>el.isConnected)).toBe(true);
+  expect(await table.evaluate(el=>el.getBoundingClientRect().top)).toBe(beforeTop);
+  expect(await probe.evaluate(({state})=>state)).toEqual({newRowAnimated:true,existingRowMoved:true,existingRemoved:false});
+  await probe.evaluate(({observer})=>observer.disconnect());
+  expect(await table.locator('thead th').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).textAlign))).toEqual(['left','center','center','center','center']);
+  expect(await table.locator('tbody tr').first().locator('td').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).textAlign))).toEqual(['left','center','center','center','center']);
+  const created=table.locator('tbody tr').filter({has:page.getByRole('button',{name:'Editar key_id',exact:true})});
+  await expect(created.locator('.status-chip')).toHaveCSS('color','rgb(22, 101, 52)');
+  const edit=page.getByRole('button',{name:'Editar key_id',exact:true});await edit.hover();
+  await expect(edit).toHaveCSS('background-color','rgb(37, 99, 235)');await expect(edit).toHaveCSS('color','rgb(255, 255, 255)');
+  for(const name of ['Inativar key_id','Excluir key_id']){
+    const action=page.getByRole('button',{name,exact:true});await action.hover();
+    await expect(action).toHaveCSS('background-color','rgb(195, 62, 84)');await expect(action).toHaveCSS('color','rgb(255, 255, 255)');
+  }
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/table-local-chips-light.png')});
+  await edit.click();await page.getByLabel('Nome da secret').fill('key_id_atualizada');await page.getByRole('button',{name:'Salvar',exact:true}).click();
+  await expect(page.locator('.app-modal')).toHaveCount(0);
+  const updated=table.locator('tbody tr').filter({has:page.getByRole('button',{name:'Editar key_id_atualizada',exact:true})});
+  await expect(updated.locator('td').first()).toHaveText('Backblaze');
+  await page.getByRole('button',{name:'Inativar key_id_atualizada',exact:true}).click();
+  await expect(updated.locator('.status-chip')).toHaveText('Inativa');
+  await expect(updated.locator('.status-chip')).toHaveCSS('color','rgb(75, 85, 99)');
+  expect(listCount()).toBe(beforeRequests);
+  await table.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(table.locator('tbody tr')).toHaveCount(122);
+  expect(listCount()).toBe(beforeRequests+1);
+  expect(await table.locator('tbody tr').evaluateAll(elements=>new Set(elements.map(el=>(el as HTMLElement).dataset.rowKey)).size)).toBe(122);
+  await page.getByRole('button',{name:'Excluir key_id_atualizada',exact:true}).click();
+  await page.getByRole('button',{name:'Excluir definitivamente',exact:true}).click();
+  await expect(page.locator('.app-modal')).toHaveCount(0);await expect(table.locator('tbody tr')).toHaveCount(121);
+  expect(listCount()).toBe(beforeRequests+1);expect(await existing!.evaluate(el=>el.isConnected)).toBe(true);
+});
+
+test('reconcilia alterações com filtros aplicados sem repetir a consulta',async()=>{
+  test.setTimeout(60_000);seedIntegrationRows(4);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('button',{name:'Filtros',exact:true}).click();
+  const name=page.getByRole('combobox',{name:'Nome',exact:true});await expect(name).toHaveAttribute('placeholder','Nome');
+  await name.click();await page.getByRole('option',{name:'Serviço 001',exact:true}).click();
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(1);
+  const queries=integrationRequests.filter(row=>row.operation==='list_secrets').length;
+  await page.getByRole('button',{name:'Editar Serviço 001',exact:true}).click();await page.getByLabel('Nome da secret').fill('Outro nome');
+  await page.getByRole('button',{name:'Salvar',exact:true}).click();await expect(page.locator('.app-modal')).toHaveCount(0);
+  await expect(table.locator('tbody tr')).toHaveCount(0);await expect(page.getByRole('button',{name:'Filtros (1 ativos)',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();await page.getByLabel('Nome da integração').fill('Novo conjunto');
+  for(const item of ['Serviço 001','Fora do filtro']){
+    await page.getByLabel('Nome da secret').fill(item);await page.getByLabel('Valor da secret').fill('SYNTHETIC-FILTER');await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
+  }
+  await page.getByRole('button',{name:'Salvar',exact:true}).click();await expect(page.locator('.app-modal')).toHaveCount(0);
+  await expect(table.locator('tbody tr')).toHaveCount(1);await expect(table).toContainText('Serviço 001');await expect(table).not.toContainText('Fora do filtro');
+  expect(integrationRequests.filter(row=>row.operation==='list_secrets')).toHaveLength(queries);
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(6);
+  await expect(page.getByRole('button',{name:'Aplicar',exact:true})).toBeDisabled();
+  await page.getByRole('combobox',{name:'Status',exact:true}).click();await page.getByRole('option',{name:'Ativa',exact:true}).click();await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(4);
+  const activeQueries=integrationRequests.filter(row=>row.operation==='list_secrets').length;
+  await page.getByRole('button',{name:'Inativar Serviço 001',exact:true}).click();await expect(table.locator('tbody tr')).toHaveCount(3);
+  expect(integrationRequests.filter(row=>row.operation==='list_secrets')).toHaveLength(activeQueries);
+});
+
+test('preserva criação durante consulta em andamento e não duplica ao paginar',async()=>{
+  test.setTimeout(60_000);seedIntegrationRows(120);await enterSophia();holdList=true;
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();await expect.poll(()=>releaseLists.length).toBe(1);
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();await page.getByLabel('Nome da integração').fill('Durante consulta');
+  await page.getByLabel('Nome da secret').fill('concorrente');await page.getByLabel('Valor da secret').fill('SYNTHETIC-IN-FLIGHT');
+  await page.getByRole('button',{name:'Salvar',exact:true}).click();await expect(page.locator('.app-modal')).toHaveCount(0);
+  const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(1);
+  holdList=false;for(const release of releaseLists)release();
+  await expect(table.locator('tbody tr')).toHaveCount(101);await expect(table).toContainText('concorrente');
+  await table.locator('..').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect(table.locator('tbody tr')).toHaveCount(121);await expect(page.getByRole('button',{name:'Editar concorrente',exact:true})).toHaveCount(1);
+  expect(integrationRequests.filter(row=>row.operation==='list_secrets').map(row=>row.body.p_after)).toEqual([null,secrets.find(row=>row.name==='Serviço 100')!.id]);
+});
+
+test('anima entrada e saída de modais e filtros, mantendo geometria e foco',async()=>{
+  test.setTimeout(60_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  const add=page.getByRole('button',{name:'Nova secret',exact:true});await add.click();
+  const modal=page.locator('.app-modal');await expect(modal).toHaveAttribute('data-state','open');
+  const baseline=await modal.boundingBox();
+  const exit=await modal.evaluate(el=>{
+    return new Promise<{mounted:boolean;inert:boolean;animation:string;height:number}>(resolve=>{
+      const observer=new MutationObserver(()=>{
+        if(el.getAttribute('data-state')!=='closed')return;
+        observer.disconnect();resolve({mounted:el.isConnected,inert:el.inert,animation:getComputedStyle(el).animationName,height:el.getBoundingClientRect().height});
+      });
+      observer.observe(el,{attributes:true});el.querySelector<HTMLButtonElement>('[aria-label="Fechar modal"]')!.click();
+    });
+  });
+  expect(exit).toEqual({mounted:true,inert:true,animation:'modal-exit',height:baseline!.height});
+  await expect(modal).toHaveCount(0);await expect(add).toBeFocused();
+  const filter=page.getByRole('button',{name:'Filtros',exact:true});await filter.click();
+  const panel=page.locator('.filters-popover');await expect(panel).toHaveAttribute('data-state','open');
+  const filterExit=await panel.evaluate(el=>new Promise(resolve=>{
+    const observer=new MutationObserver(()=>{if(el.getAttribute('data-state')!=='closed')return;observer.disconnect();resolve({mounted:el.isConnected,animation:getComputedStyle(el).animationName});});
+    observer.observe(el,{attributes:true});el.querySelector<HTMLButtonElement>('[aria-label="Fechar filtros"]')!.click();
+  }));
+  expect(filterExit).toEqual({mounted:true,animation:'overlay-exit'});await expect(panel).toHaveCount(0);await expect(filter).toBeFocused();
+  await page.emulateMedia({reducedMotion:'reduce'});await expect(page.locator('html')).toHaveAttribute('data-motion','off');
+  await add.click();await expect(modal).toHaveCSS('animation-name','none');await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);
+  await filter.click();await expect(panel).toHaveCSS('animation-name','none');await page.getByRole('button',{name:'Fechar filtros',exact:true}).click();await expect(panel).toHaveCount(0);
+});
+
+
+test('filtra por integração com opções distintas e encontra secrets sem vínculo por Vazio',async()=>{
+  test.setTimeout(60_000);seedIntegrationRows(4);
+  for(const index of [0,1])Object.assign(secrets[index],{integration_id:'10000000-0000-4000-8000-000000000001',integration_name:'Backblaze'});
+  Object.assign(secrets[2],{integration_id:'10000000-0000-4000-8000-000000000002',integration_name:'OpenAI'});
+  await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(4);
+  await page.getByRole('button',{name:'Filtros',exact:true}).click();
+  const integration=page.getByRole('combobox',{name:'Integração',exact:true});await integration.click();
+  await expect(page.getByRole('option')).toHaveCount(3);await expect(page.getByRole('option').first()).toHaveText('Vazio');
+  await integration.fill('back');await expect(page.getByRole('option')).toHaveCount(2);await page.getByRole('option',{name:'Backblaze',exact:true}).click();
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();await expect(table.locator('tbody tr')).toHaveCount(2);
+  expect(integrationRequests.filter(row=>row.operation==='list_secrets').at(-1)?.body).toMatchObject({p_integration_set:true,p_integration:'10000000-0000-4000-8000-000000000001'});
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();await integration.click();await page.getByRole('option',{name:'Vazio',exact:true}).click();
+  await page.getByRole('button',{name:'Aplicar',exact:true}).click();await expect(table.locator('tbody tr')).toHaveCount(1);await expect(table).toContainText('Serviço 004');
+  expect(integrationRequests.filter(row=>row.operation==='list_secrets').at(-1)?.body).toMatchObject({p_integration_set:true,p_integration:null});
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(table.locator('tbody tr')).toHaveCount(4);await expect(integration).toHaveValue('');await expect(page.getByRole('button',{name:'Aplicar',exact:true})).toBeDisabled();
+  await page.evaluate(()=>Promise.all(document.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/filters-integration-minimal.png')});
+});
+
+
+test('compacta fontes e controles por largura ou altura, preservando estado ao redimensionar',async()=>{
+  test.setTimeout(120_000);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+  const resize=async(width:number,height:number)=>{
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual([width,height]);
+  };
+  await page.getByLabel('E-mail corporativo').fill('compact@example.com');
+  for(const [width,height]of [[1360,760],[1366,900],[1600,768],[390,844],[320,640]]){
+    await resize(width,height);
+    await expect(page.getByRole('heading',{name:'Entrar',exact:true})).toHaveCSS('font-size','15px');
+    await expect(page.locator('.card-heading p')).toHaveCSS('font-size','12px');
+    await expect(page.getByLabel('E-mail corporativo')).toHaveCSS('font-size','10px');
+    await expect(page.getByRole('button',{name:'Entrar',exact:true})).toHaveCSS('font-size','10px');
+    await expect(page.getByLabel('E-mail corporativo')).toHaveValue('compact@example.com');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+  await resize(1920,1080);await expect(page.getByLabel('E-mail corporativo')).toHaveCSS('font-size','14px');
+  expect(parseFloat(await page.getByRole('heading',{name:'Entrar',exact:true}).evaluate(el=>getComputedStyle(el).fontSize))).toBeGreaterThan(15);
+  await resize(1360,760);await page.screenshot({path:join(appDirectory,'.cache/screenshots/login-density-1360x760.png')});
+  seedIntegrationRows(18);await enterSophia();
+  await expect(page.locator('.sophia-empty h2')).toHaveCSS('font-size','15px');await expect(page.locator('.sophia-empty p')).toHaveCSS('font-size','12px');
+  const composer=page.getByLabel('Mensagem para a Sophia');await composer.fill('Preservar durante compactação');await expect(composer).toHaveCSS('font-size','10px');
+  await resize(1920,1080);await expect(composer).toHaveCSS('font-size','14px');await resize(1360,760);await expect(composer).toHaveValue('Preservar durante compactação');
+  for(const theme of ['dark-gray','dark-blue','light']){
+    await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);
+    await expect(page.locator('.sophia-empty h2')).toHaveCSS('font-size','15px');
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-density-${theme}-1360x760.png`)});
+  }
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(18);
+  await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toHaveCSS('font-size','15px');
+  await expect(page.getByRole('heading',{name:'Integrações',exact:true})).toHaveCount(0);
+  await expect(table.locator('td').first()).toHaveCSS('font-size','10px');await expect(table.locator('th').first()).toHaveCSS('font-size','10px');await expect(table.locator('.status-chip').first()).toHaveCSS('font-size','10px');
+  const compactRow=await table.locator('tbody tr').first().evaluate(el=>el.getBoundingClientRect().height);
+  await page.getByRole('button',{name:'Filtros',exact:true}).click();const name=page.getByRole('combobox',{name:'Nome',exact:true});await name.click();
+  await expect(page.getByRole('option')).toHaveCount(19);await expect(name).toHaveCSS('font-size','10px');await expect(page.getByRole('option').first()).toHaveCSS('font-size','10px');
+  const popup=page.locator('.searchable-options');expect((await popup.boundingBox())!.height).toBeLessThanOrEqual(178);
+  await resize(1920,1080);await expect(name).toHaveCSS('font-size','12px');await expect(page.getByRole('option').first()).toHaveCSS('height','32px');
+  const normalRow=await table.locator('tbody tr').first().evaluate(el=>el.getBoundingClientRect().height);expect(compactRow).toBeLessThan(normalRow);
+  await resize(1360,760);await expect(page.getByRole('option').first()).toHaveCSS('height','28px');
+  await name.press('Escape');await page.getByRole('button',{name:'Fechar filtros',exact:true}).click();
+  expect(await page.locator('main[aria-label="Configurações"]').evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/settings-density-1360x760.png')});
+  await page.getByRole('button',{name:'Nova secret',exact:true}).click();const modal=page.getByRole('dialog',{name:'Secrets',exact:true});
+  const modalBox=await modal.boundingBox();await expect(modal.getByRole('heading')).toHaveCSS('font-size','15px');
+  await page.getByLabel('Nome da integração').fill('Preservar formulário');await expect(page.getByLabel('Nome da integração')).toHaveCSS('font-size','10px');
+  await resize(1920,1080);await expect(modal.getByRole('heading')).toHaveCSS('font-size','18px');await expect(page.getByLabel('Nome da integração')).toHaveCSS('font-size','13px');
+  await resize(1360,760);await expect(page.getByLabel('Nome da integração')).toHaveValue('Preservar formulário');await expect.poll(()=>modal.boundingBox()).toEqual(modalBox);
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/modal-density-1360x760.png')});
+  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();
+  await page.getByRole('button',{name:'Início',exact:true}).click();await expect(composer).toHaveValue('Preservar durante compactação');
+});
+
+
+test('login usa Tailwind com frase em uma linha e texto Entrar centralizado nos três temas',async()=>{
+  test.setTimeout(60_000);await page.emulateMedia({reducedMotion:'reduce'});
+  await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
+  await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual([1360,760]);
+  const button=page.getByRole('button',{name:'Entrar',exact:true});
+  for(const theme of ['dark-gray','dark-blue','light']){
+    await page.evaluate(value=>localStorage.setItem('edict.theme',value),theme);await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    await expect(page.locator('#brand-title')).toHaveText('O próximo nível da advocacia brasileira.');
+    expect(await page.locator('#brand-title').evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return new Set(Array.from(range.getClientRects()).map(rect=>Math.round(rect.top))).size;})).toBe(1);
+    await expect(button).toHaveCSS('display','inline-flex');await expect(button).toHaveCSS('text-align','center');
+    const box=await button.boundingBox(),label=await button.locator('span').boundingBox(),arrow=await button.locator('svg').boundingBox();
+    expect(Math.abs(label!.x+label!.width/2-box!.x-box!.width/2)).toBeLessThan(1);
+    expect(Math.abs(label!.y+label!.height/2-box!.y-box!.height/2)).toBeLessThan(1);
+    expect(arrow!.x).toBeGreaterThan(label!.x+label!.width);
+    await expect(button).toHaveCSS('border-radius','9999px');
+    if(theme==='light'){await expect(button).toHaveCSS('background-color','rgb(37, 99, 235)');await expect(button).toHaveCSS('color','rgb(255, 255, 255)');}
+    await expect(page.locator('.access-card')).toHaveCSS('max-width','340px');
+    await expect(page.locator('.cube-scene canvas')).toHaveAttribute('data-renderer','glass-cube');
+    await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    await page.screenshot({path:join(appDirectory,`.cache/screenshots/login-tailwind-${theme}-1360x760.png`)});
+  }
+  for(const [width,height]of [[1920,1080],[560,420],[320,640]]){
+    await electronApp.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+    await expect.poll(()=>page.evaluate(()=>[innerWidth,innerHeight])).toEqual([width,height]);
+    const box=await button.boundingBox(),label=await button.locator('span').boundingBox();
+    expect(Math.abs(label!.x+label!.width/2-box!.x-box!.width/2)).toBeLessThan(1);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }
+});
+
+test('Sophia recebe respostas na conversa correta e recupera o histórico pelo backend',async()=>{
+ test.setTimeout(45000);
+ delaySophiaFixture(1400);
+ await enterSophia();
+ const composer=page.getByLabel('Mensagem para a Sophia');
+ await composer.fill('Assunto reservado A');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.locator('.sophia-workspace .neural-field')).toHaveAttribute('data-state','thinking');
+ await expect(page.getByRole('button',{name:'Enviar mensagem',exact:true})).toBeDisabled();
+ await page.getByRole('button',{name:'Mostrar conversas'}).click();
+ await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
+ await composer.fill('Rascunho reservado B');
+ await expect.poll(()=>sophiaCalls.length).toBe(1);
+ await expect(page.locator('.sophia-message-assistant')).toHaveCount(0);
+ await page.getByRole('button',{name:'Assunto reservado A',exact:true}).click();
+ await expect(page.locator('.sophia-message-assistant')).toContainText('Resposta de integração da interface.');
+ expect(sophiaCalls[0].authorized).toBe(true);
+ expect(Object.keys(sophiaCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
+ const exposed=await page.evaluate(()=>({account:window.edict!.auth.getAccount(),sophiaKeys:Object.keys(window.edict!.sophia),storage:JSON.stringify(localStorage)}));
+ expect(exposed.sophiaKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill','uploadDocument','downloadDocument'].sort());
+ expect(exposed.storage).not.toContain('access_token');
+ await page.evaluate(()=>window.edict!.auth.signOut());
+ await enterSophia();
+ await page.getByRole('button',{name:'Mostrar conversas'}).click();
+ await page.getByRole('button',{name:'Assunto reservado A',exact:true}).click();
+ await expect(page.locator('.sophia-message-user')).toContainText('Assunto reservado A');
+ await expect(page.locator('.sophia-message-assistant')).toContainText('Resposta de integração da interface.');
+ await expect(composer).toHaveValue('');
+});
+
+
+test('apresenta mensagens em lados distintos, fontes internas ocultas e espera alinhada nos três temas',async()=>{
+ test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),requestId=crypto.randomUUID(),createdAt=new Date().toISOString();
+ const reply={version:1,conversationId:id,requestId,kind:'reply',text:'Oi, Pessoa! Vamos organizar as prioridades da equipe?\n\nPosso te acompanhar nessa.',sources:[{id:'message:fixture',label:'Mensagem desta conversa'},{id:'organization:current_user',label:'Cadastro organizacional atual'}],handoff:null};
+ sophiaFixtures.set(id,{id,title:'Conversa de apresentação',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages:[
+  {id:crypto.randomUUID(),requestId,turn:1,role:'user',text:'Olá, vamos começar?',createdAt,reply:null},
+  {id:crypto.randomUUID(),requestId,turn:1,role:'assistant',text:reply.text,createdAt,reply},
+ ]});
+ await enterSophia();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Conversa de apresentação',exact:true}).click();
+ await expect(page.locator('.sophia-message-assistant')).toContainText('Oi, Pessoa!');
+ await expect(page.getByText('Cadastro organizacional atual',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('Mensagem desta conversa',{exact:true})).toHaveCount(0);
+ const history=page.getByRole('region',{name:'Histórico da conversa'});
+ await history.focus();await expect(history).toBeFocused();await expect(history).toHaveCSS('outline-style','none');
+ const composer=page.getByLabel('Mensagem para a Sophia');await composer.focus();await page.keyboard.press('ArrowLeft');
+ await expect(composer).toBeFocused();await expect(composer).toHaveCSS('outline-style','solid');
+ await history.focus();
+ for(const theme of ['light','dark-gray','dark-blue']){
+  await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
+  const user=await page.locator('.sophia-message-user').boundingBox(),assistant=await page.locator('.sophia-message-assistant').boundingBox(),list=await page.locator('.sophia-message-list').boundingBox();
+  expect(user!.x).toBeGreaterThan(assistant!.x+100);expect(Math.abs(user!.x+user!.width-list!.x-list!.width)).toBeLessThanOrEqual(4);
+  expect(Math.abs(assistant!.x-list!.x)).toBeLessThanOrEqual(4);
+  await expect(page.locator('.sophia-message-text').first()).toHaveCSS('font-size','10px');
+  await expect(page.locator('.sophia-background-cube')).toHaveCSS('opacity',theme==='light'?'0.09':'0.38');
+  await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-chat-aligned-${theme}.png`)});
+ }
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(360,640));
+ await expect(page.getByLabel('Mensagem para a Sophia')).toBeInViewport();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-chat-aligned-mobile.png')});
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
+ delaySophiaFixture(1400);await page.getByLabel('Mensagem para a Sophia').fill('Outra mensagem.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.locator('.sophia-message-pending')).toBeVisible();
+ const pending=await page.locator('.sophia-message-pending').boundingBox(),list=await page.locator('.sophia-message-list').boundingBox();
+ expect(Math.abs(pending!.x-list!.x)).toBeLessThanOrEqual(4);
+ await expect(page.locator('.sophia-message-pending')).toHaveCount(0);
+});
+
+
+test('sinaliza estados reais da Sophia e chegada única da resposta sem repetir no histórico',async()=>{
+ test.setTimeout(60000);await enterSophia();
+ await expect(page.getByRole('heading',{name:'Olá, Pessoa.',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Visão geral',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Olá, Pessoa.',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Sophia',exact:true}).click();
+ await page.evaluate(()=>{
+  const win=window as any;win.__replySounds=0;win.__errorSounds=0;
+  const original=AudioContext.prototype.createOscillator;
+  AudioContext.prototype.createOscillator=function(){
+   const source=original.call(this),start=source.start.bind(source);
+   source.start=(when?:number)=>{
+    if(Math.abs(source.frequency.value-587.33)<.01)win.__replySounds++;
+    if(Math.abs(source.frequency.value-293.66)<.01)win.__errorSounds++;
+    start(when);
+   };return source;
+  };
+ });
+ const cube=page.locator('.sophia-workspace .neural-field'),composer=page.getByLabel('Mensagem para a Sophia');
+ await composer.focus();await expect(cube).toHaveAttribute('data-state','attentive');
+ delaySophiaFixture(2200);await composer.fill('Conversa de feedback');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.locator('.sophia-run-status')).toHaveText('Preparando a resposta…');
+ await expect(cube).toHaveAttribute('data-state','thinking');
+ expect(sophiaStatusCalls[0].wait).toBe(false);await expect.poll(()=>sophiaStatusCalls.some(call=>call.wait)).toBe(true);
+ await expect(page.locator('.sophia-message-assistant.is-new-reply')).toBeVisible();
+ await expect(cube).toHaveAttribute('data-state','success');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__replySounds)).toBe(1);
+ await expect(page.locator('.sophia-message-pending')).toHaveCount(0);
+ await expect(cube).toHaveAttribute('data-state','idle');
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
+ await page.getByRole('button',{name:'Conversa de feedback',exact:true}).click();
+ await expect(page.locator('.sophia-message-assistant')).toContainText('Resposta de integração da interface.');
+ await expect(page.locator('.sophia-message-assistant.is-new-reply')).toHaveCount(0);
+ expect(await page.evaluate(()=>(window as any).__replySounds)).toBe(1);
+ await page.emulateMedia({reducedMotion:'reduce'});
+ delaySophiaFixture(0);failSophiaReplyOnce();await composer.fill('Conferir erro');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(cube).toHaveAttribute('data-state','error');
+ await expect.poll(()=>page.evaluate(()=>(window as any).__errorSounds)).toBe(1);
+ await expect(page.locator('.sophia-message-assistant.is-new-reply')).toHaveCSS('animation-name','none');
+ await expect(cube).toHaveAttribute('data-state','idle');
+ expect(await page.evaluate(()=>(window as any).__replySounds)).toBe(1);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-feedback-dark-gray.png')});
+});
+
+
+test('persiste pasta, vínculo e memória confirmada entre sessões, sem persistir rascunho',async()=>{
+ test.setTimeout(120000);await enterSophia();await page.evaluate(()=>document.documentElement.dataset.theme='light');
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Criar pasta',exact:true}).click();
+ await page.getByLabel('Nome da pasta',{exact:true}).fill('Organização persistente');
+ await page.getByRole('button',{name:'Salvar pasta',exact:true}).click();
+ await expect.poll(()=>folderFixtures.size).toBe(1);
+ await expect(page.getByRole('dialog',{name:'Pasta',exact:true})).toHaveCount(0);
+ const composer=page.getByLabel('Mensagem para a Sophia');await composer.fill('Rascunho persistente');
+ await expect(composer).toHaveValue('Rascunho persistente');
+ await page.locator('.sophia-conversation-row').filter({has:page.getByRole('button',{name:'Nova conversa',exact:true})}).hover();
+ await page.getByRole('button',{name:'Opções de Nova conversa',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Conversa',exact:true});
+ await dialog.getByRole('combobox',{name:'Pasta',exact:true}).click();
+ await page.getByRole('option',{name:'Organização persistente',exact:true}).click();
+ await dialog.getByRole('button',{name:'Mover',exact:true}).click();
+ await expect.poll(()=>sophiaFixtures.size).toBe(1);const id=[...sophiaFixtures.keys()][0];
+ await expect.poll(()=>sophiaFixtures.get(id).folderId).toBe([...folderFixtures.keys()][0]);
+ expect(sophiaFixtures.get(id)).not.toHaveProperty('draft');
+ await page.evaluate(()=>window.edict!.auth.signOut());await enterSophia();
+ await expect(composer).toHaveValue('');
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Organização persistente',exact:true})).toBeVisible();
+ suggestMemoryOnce();await composer.fill('Lembre que prefiro respostas diretas.');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Guardar na memória',exact:true})).toBeVisible();
+ expect([...memoryFixtures.values()][0].confirmed).toBe(false);
+ await page.getByRole('button',{name:'Guardar na memória',exact:true}).click();
+ await expect.poll(()=>[...memoryFixtures.values()][0].confirmed).toBe(true);
+ await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ const memories=page.getByRole('region',{name:'Memórias',exact:true});
+ await expect(memories.getByText('Prefiro respostas diretas.',{exact:true})).toBeVisible();
+ await memories.getByRole('button',{name:'Adicionar memória',exact:true}).click();
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Sophia lembre?',{exact:true}).fill('Prefiro listas curtas.');
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect.poll(()=>memoryFixtures.size).toBe(2);
+ await expect(page.getByRole('dialog',{name:'Memória',exact:true})).toHaveCount(0);
+ await memories.getByRole('button',{name:'Voltar para a conversa',exact:true}).click();
+ await page.evaluate(()=>window.edict!.auth.signOut());await enterSophia();
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ await expect(memories.getByText('Prefiro listas curtas.',{exact:true})).toBeVisible();
+ await memories.getByRole('button',{name:'Editar memória: Prefiro listas curtas.',exact:true}).click();
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Sophia lembre?',{exact:true}).fill('Prefiro listas objetivas.');await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toBeVisible();await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-memories-after-modal-light.png')});
+ await memories.getByRole('button',{name:'Esquecer memória: Prefiro listas objetivas.',exact:true}).click();
+ const releaseMemory=holdNextDeletionFixture();
+ try{
+  await page.getByRole('dialog',{name:'Esquecer memória?',exact:true}).getByRole('button',{name:'Esquecer',exact:true}).click();
+  await expect(memories.getByRole('status')).toContainText('Excluindo…');
+ }finally{releaseMemory();}
+
+ await expect(memories.getByText('Prefiro listas objetivas.',{exact:true})).toHaveCount(0);
+});
+
+
+test('edita uma memória confirmada no modal de texto sem perder o campo acessível',async()=>{
+ const id=crypto.randomUUID();memoryFixtures.set(id,{id,content:'Preferência sintética',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
+ await enterSophia();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ await page.getByRole('region',{name:'Memórias',exact:true}).getByRole('button',{name:'Editar memória: Preferência sintética',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Memória',exact:true});
+ await expect(modal).toBeVisible();await expect(modal.locator('textarea')).toHaveValue('Preferência sintética');
+ const label=await modal.locator('label').first().textContent();expect(label).toContain('O que você quer que a Sophia lembre?');
+ await expect(modal.getByLabel('O que você quer que a Sophia lembre?',{exact:true}),label??'').toHaveCount(1);
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);expect(memoryFixtures.get(id).content).toBe('Preferência sintética');
+});
+
+
+test('exclui a pasta e seus chats definitivamente preservando a memória independente',async()=>{
+ test.setTimeout(60000);const folderId=crypto.randomUUID(),chatId=crypto.randomUUID(),memoryId=crypto.randomUUID(),createdAt=new Date().toISOString();
+ folderFixtures.set(folderId,{id:folderId,name:'Grupo de origem',updatedAt:createdAt});
+ sophiaFixtures.set(chatId,{id:chatId,title:'Conversa de origem',folderId,messages:[],activeRequestId:null,beforeTurn:null,updatedAt:createdAt});
+ memoryFixtures.set(memoryId,{id:memoryId,content:'Preferência independente do chat.',sourceConversationId:chatId,status:'active',confirmed:true,updatedAt:createdAt});
+ await enterSophia();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.locator('.sophia-folder-row').hover();await page.getByRole('button',{name:'Excluir pasta Grupo de origem',exact:true}).click();
+ const confirm=page.getByRole('dialog',{name:'Excluir pasta?',exact:true});await expect(confirm).toContainText('Memórias preservadas.');expect(await confirm.locator('.modal-body').evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
+ await confirm.getByRole('button',{name:'Excluir pasta',exact:true}).click();await expect(confirm).toHaveCount(0);
+ expect(folderFixtures.has(folderId)).toBe(false);expect(sophiaFixtures.has(chatId)).toBe(false);expect(memoryFixtures.get(memoryId).sourceConversationId).toBeNull();
+ await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();await expect(page.getByRole('region',{name:'Memórias',exact:true}).getByText('Preferência independente do chat.',{exact:true})).toBeVisible();
+});
+
+
+test('pagina o histórico de vinte em vinte ao subir sem botão, duplicação ou salto de leitura',async()=>{
+ test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),createdAt=new Date().toISOString(),messages=[];
+ for(let turn=1;turn<=35;turn++){
+  const requestId=crypto.randomUUID();
+  for(const role of ['user','assistant'])messages.push({id:crypto.randomUUID(),requestId,turn,role,text:`${role==='user'?'Pergunta':'Resposta'} ${turn}\nDetalhes para leitura da conversa.`,createdAt,reply:null});
+ }
+ sophiaFixtures.set(id,{id,title:'Histórico paginado',updatedAt:createdAt,activeRequestId:null,folderId:null,messages});
+ await enterSophia();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ await page.getByRole('button',{name:'Histórico paginado',exact:true}).click();
+ const history=page.getByRole('region',{name:'Histórico da conversa'}),articles=history.locator('article');
+ await expect(articles).toHaveCount(20);await expect(history).toHaveAttribute('aria-busy','false');
+ await expect(page.getByRole('button',{name:'Mensagens anteriores',exact:true})).toHaveCount(0);
+ expect(sophiaHistoryCalls.filter(item=>item.id===id)).toEqual([{id,beforeTurn:null}]);
+ await page.getByLabel('Mensagem para a Sophia').fill('Rascunho preservado');
+ const release=holdNextHistoryFixture();
+ const anchor=history.locator('.sophia-message-text').filter({hasText:'Pergunta 26\nDetalhes para leitura da conversa.'});
+ await history.evaluate(el=>{el.scrollTop=40;});
+ await expect(history).toHaveAttribute('aria-busy','true');
+ const oldPosition=await anchor.evaluate(el=>el.getBoundingClientRect().top);
+ await history.evaluate(el=>{el.scrollTop=30;el.scrollTop=40;});
+ release();
+ await expect(articles).toHaveCount(40);await expect(history).toHaveAttribute('aria-busy','false');
+ expect(Math.abs(await anchor.evaluate(el=>el.getBoundingClientRect().top)-oldPosition)).toBeLessThanOrEqual(2);
+ expect(sophiaHistoryCalls.filter(item=>item.id===id).map(item=>item.beforeTurn)).toEqual([null,26]);
+ expect(await history.evaluate(el=>el.scrollTop)).toBeGreaterThan(100);
+ // The existing message remains in the DOM after prepending, with no automatic jump to the end.
+ await expect(history.locator('.sophia-message-text').first()).toHaveText('Pergunta 16\nDetalhes para leitura da conversa.');
+ for(const count of [60,70]){
+  await history.evaluate(el=>{el.scrollTop=0;});await expect(articles).toHaveCount(count);
+  await expect(history).toHaveAttribute('aria-busy','false');
+ }
+ expect(sophiaHistoryCalls.filter(item=>item.id===id).map(item=>item.beforeTurn)).toEqual([null,26,16,6]);
+ await history.evaluate(el=>{el.scrollTop=0;});
+ expect(await history.locator('.sophia-message-text').allTextContents()).toEqual(messages.map(item=>item.text));
+ await expect(page.getByLabel('Mensagem para a Sophia')).toHaveValue('Rascunho preservado');
+ expect(sophiaHistoryCalls.filter(item=>item.id===id)).toHaveLength(4);
+});
+
+
+test('ignora a página antiga se trocar de conversa durante o carregamento pelo scroll',async()=>{
+ test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),otherId=crypto.randomUUID(),createdAt=new Date().toISOString(),messages=[];
+ for(let turn=1;turn<=25;turn++)for(const role of ['user','assistant'])messages.push({id:crypto.randomUUID(),requestId:`00000000-0000-4000-8000-${String(turn).padStart(12,'0')}`,turn,role,text:`Conversa A ${turn}`,createdAt,reply:null});
+ sophiaFixtures.set(id,{id,title:'Histórico A',updatedAt:createdAt,activeRequestId:null,folderId:null,messages});
+ sophiaFixtures.set(otherId,{id:otherId,title:'Histórico B',updatedAt:createdAt,activeRequestId:null,folderId:null,messages:[]});
+ await enterSophia();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+ // Drafts live only in this window: type B's draft locally before the race.
+ await page.getByRole('button',{name:'Histórico B',exact:true}).click();await page.getByLabel('Mensagem para a Sophia').fill('Rascunho B');
+ await page.getByRole('button',{name:'Histórico A',exact:true}).click();
+ const history=page.getByRole('region',{name:'Histórico da conversa'});
+ await expect(history.locator('article')).toHaveCount(20);await expect(history).toHaveAttribute('aria-busy','false');
+ const release=holdNextHistoryFixture();
+ await history.evaluate(el=>{el.scrollTop=0;});
+ await expect.poll(()=>sophiaHistoryCalls.filter(item=>item.id===id).length).toBe(2);
+ await page.getByRole('button',{name:'Histórico B',exact:true}).click();
+ await expect(page.getByLabel('Mensagem para a Sophia')).toHaveValue('Rascunho B');
+ await expect(history).toHaveAttribute('aria-busy','false');
+ await expect.poll(()=>history.locator('article').count()).toBe(0);
+ release();
+ await expect.poll(()=>sophiaHistoryDelivered.some(item=>item.id===id&&item.beforeTurn!==null)).toBe(true);
+ // Reopening A reuses its known page; the old request must not replace either conversation or its scroll.
+ await page.getByRole('button',{name:'Histórico A',exact:true}).click();
+ await expect(history.locator('article')).toHaveCount(20);
+ await expect(history.locator('.sophia-message-text').first()).toHaveText('Conversa A 16');
+ await page.getByRole('button',{name:'Histórico B',exact:true}).click();
+ await expect(page.getByLabel('Mensagem para a Sophia')).toHaveValue('Rascunho B');
+ await expect(history.locator('article')).toHaveCount(0);
+ await expect(history).toHaveAttribute('aria-busy','false');
+});
+
+
+test('mantém o novo chat sem recarregar histórico ao enviar e receber mensagens',async()=>{
+ test.setTimeout(45000);await enterSophia();
+ const history=page.getByRole('region',{name:'Histórico da conversa'}),composer=page.getByLabel('Mensagem para a Sophia');
+ const release=holdNextHistoryFixture();
+ await page.evaluate(()=>{
+  const region=document.querySelector('.sophia-conversation-body')!;
+  (window as any).__historyReloads=[];
+  new MutationObserver(records=>{for(const record of records)if(record.type==='attributes'&&region.getAttribute('aria-busy')==='true')(window as any).__historyReloads.push('busy');}).observe(region,{attributes:true,attributeFilter:['aria-busy']});
+ });
+ try{
+  await composer.fill('Olá, esta é minha primeira mensagem.');
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(history.locator('.sophia-message-assistant')).toContainText('Resposta de integração da interface.');
+  await expect(history).toHaveAttribute('aria-busy','false');
+  await expect(history.locator('.sophia-history-loading')).toHaveCount(0);
+  expect(sophiaHistoryCalls).toHaveLength(0);
+  expect(await page.evaluate(()=>(window as any).__historyReloads)).toEqual([]);
+  await composer.fill('Outra mensagem na mesma conversa.');
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(history.locator('.sophia-message-assistant')).toHaveCount(2);
+  await expect(history).toHaveAttribute('aria-busy','false');
+  expect(sophiaHistoryCalls).toHaveLength(0);
+  await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
+  await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
+  await expect.poll(()=>sophiaFixtures.size).toBe(2);
+  await expect(history).toHaveAttribute('aria-busy','false');
+  expect(sophiaHistoryCalls).toHaveLength(0);
+  await expect(history.locator('article')).toHaveCount(0);
+  await composer.fill('Primeira mensagem do segundo chat.');
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(history.locator('.sophia-message-assistant')).toHaveCount(1);
+  await expect(history).toHaveAttribute('aria-busy','false');
+  expect(sophiaHistoryCalls).toHaveLength(0);
+  expect(await page.evaluate(()=>(window as any).__historyReloads)).toEqual([]);
+ }finally{release();}
+});
+
+
+test('memórias navegam por página com 100 registros, pesquisa e editor extenso no modal',async()=>{
+ test.setTimeout(60000);await page.evaluate(()=>document.documentElement.dataset.theme='light');const now=new Date().toISOString();
+ for(let i=0;i<125;i++){const id=`90000000-0000-4000-8000-${String(i).padStart(12,'0')}`;memoryFixtures.set(id,{id,scope:'personal',ownerId:'test-profile',content:`Preferência ${i}`,confirmed:true,status:'active',sourceConversationId:null,updatedAt:now});}
+ const longId=crypto.randomUUID(),long='Orientação detalhada. '.repeat(1100)+'Fim da memória.';
+ memoryFixtures.set(longId,{id:longId,scope:'organization',ownerId:'another-author',content:long,confirmed:false,status:'active',sourceConversationId:null,updatedAt:now});
+ await enterSophia();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ const region=page.getByRole('region',{name:'Memórias',exact:true}),table=region.getByRole('table',{name:'Memórias cadastradas',exact:true});
+ await expect(page.getByRole('dialog',{name:'Memórias',exact:true})).toHaveCount(0);
+ await expect(table.locator('tbody .data-row')).toHaveCount(100);
+ const viewport=region.getByRole('region',{name:'Memórias cadastradas',exact:true});await viewport.evaluate(el=>el.scrollTop=el.scrollHeight);
+ await expect(table.locator('tbody .data-row')).toHaveCount(125);
+ expect(memoryListCalls.filter(call=>call.scope==='personal').length).toBe(2);
+ await region.getByLabel('Pesquisar memórias').fill('Preferência 124');await expect(table.locator('tbody .data-row')).toHaveCount(1);
+ await region.getByLabel('Pesquisar memórias').fill('');
+ await region.getByRole('link',{name:'Escritório',exact:true}).click();await expect(table.locator('tbody .data-row')).toHaveCount(1);
+ await table.locator('.memory-preview').click();
+ const field=page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Sophia lembre?',{exact:true});await expect(field).toHaveValue(long);
+ await expect(page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true})).toBeEnabled();
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();await expect.poll(()=>memoryFixtures.get(longId).confirmed).toBe(true);
+ await expect(page.getByRole('dialog',{name:'Memória',exact:true})).toHaveCount(0);
+ await expect(table.locator('.status-chip')).toHaveText('Publicada');
+ await table.evaluate(async el=>{await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{})));});
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-memories-list-with-modal-light.png')});
+ expect(await region.evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
+});
+
+test('usuário comum só abre a aba Pessoais e não acessa as três abas restritas',async()=>{
+ test.setTimeout(45000);profileMode='readonly';setTrainerFixture(false);
+ const id=crypto.randomUUID();memoryFixtures.set(id,{id,scope:'organization',ownerId:'other-user',content:'Regra publicada do escritório.',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
+ await enterSophia();await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ const region=page.getByRole('region',{name:'Memórias',exact:true});
+ await region.getByRole('button',{name:'Adicionar memória',exact:true}).click();await page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Sophia lembre?',{exact:true}).fill('Minha preferência pessoal.');
+ await page.getByRole('dialog',{name:'Memória',exact:true}).getByRole('button',{name:'Salvar',exact:true}).click();await expect.poll(()=>[...memoryFixtures.values()].some(item=>item.content==='Minha preferência pessoal.'&&item.confirmed)).toBe(true);
+ for(const name of ['Escritório','Treinamentos','Skills'])await expect(region.getByRole('link',{name,exact:true})).toHaveCount(0);
+ await page.evaluate(()=>{location.hash='#/inicio/memorias/skills';});
+ await expect(region.getByRole('link',{name:'Pessoais',exact:true})).toHaveAttribute('aria-current','page');
+ await expect(region.getByRole('table',{name:'Skills',exact:true})).toHaveCount(0);
+ const denied=await page.evaluate(async()=>{
+  const sophia=window.edict!.sophia!;
+  return Promise.all([sophia.memories({scope:'organization'}),sophia.trainings(),sophia.skills(),
+   sophia.saveMemory({id:crypto.randomUUID(),scope:'organization',content:'Memória sem permissão.'})]);
+ });
+ expect(denied).toEqual(Array(4).fill({ok:false,code:'access_denied'}));
+});
+
+test('exclusão sinaliza progresso no chat e na pasta, toca feedback e restaura em falha',async()=>{
+ test.setTimeout(60000);await enterSophia();await page.evaluate(()=>{const win=window as any;win.__deleteSounds=[];const original=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(){const oscillator=original.call(this),start=oscillator.start.bind(oscillator);oscillator.start=(when?:number)=>{win.__deleteSounds.push(oscillator.frequency.value);start(when);};return oscillator;};});
+ const composer=page.getByLabel('Mensagem para a Sophia');await composer.fill('Conversa que será excluída');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.sophia-message-assistant')).toBeVisible();
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.locator('.sophia-conversation-row').hover();await page.getByRole('button',{name:'Excluir Conversa que será excluída',exact:true}).click();
+ const release=holdNextDeletionFixture();failSophiaBatchOnce();await page.getByRole('dialog',{name:'Excluir conversa?',exact:true}).getByRole('button',{name:'Excluir conversa',exact:true}).click();
+ await expect(page.locator('.sophia-deleting-overlay')).toBeVisible();await expect(page.locator('.sophia-conversation-link')).toContainText('Excluindo');await expect(page.locator('.sophia-history-content')).toHaveCSS('opacity','0.24');
+ await expect(page.locator('.sophia-conversation-row .sophia-deleting-spinner')).toBeVisible();
+ release();await expect(page.locator('.sophia-deleting-overlay')).toHaveCount(0);await expect(page.locator('.sophia-conversation-link')).toContainText('Conversa que será excluída');await expect(page.locator('.sophia-message-user')).toBeVisible();
+ await page.getByRole('button',{name:'Criar pasta',exact:true}).click();await page.getByLabel('Nome da pasta',{exact:true}).fill('Pasta em exclusão');await page.getByRole('button',{name:'Salvar pasta',exact:true}).click();await expect(page.getByRole('dialog',{name:'Pasta',exact:true})).toHaveCount(0);
+ await page.locator('.sophia-folder-row').hover();await page.getByRole('button',{name:'Excluir pasta Pasta em exclusão',exact:true}).click();
+ const releaseFolder=holdNextDeletionFixture();await page.getByRole('dialog',{name:'Excluir pasta?',exact:true}).getByRole('button',{name:'Excluir pasta',exact:true}).click();await expect(page.getByRole('dialog',{name:'Excluir pasta?',exact:true})).toHaveCount(0);
+ await expect(page.locator('.sophia-folder-toggle')).toContainText('Excluindo');await expect(page.locator('.sophia-folder-toggle .sophia-deleting-spinner')).toBeVisible();releaseFolder();await expect(page.locator('.sophia-folder-row')).toHaveCount(0);
+ const tones=await page.evaluate(()=>(window as any).__deleteSounds);expect(tones).toContain(392);expect(tones.some((value:number)=>Math.abs(value-293.66)<.02)).toBe(true);expect(tones.some((value:number)=>Math.abs(value-783.99)<.02)).toBe(true);
+});
+
+
+test('modal de memória mantém dimensões no skeleton e no texto sem desmontar a tabela',async()=>{
+ test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),long='Conteúdo integral da memória. '.repeat(700);
+ memoryFixtures.set(id,{id,content:long,scope:'personal',ownerId:'test-profile',confirmed:true,status:'active',sourceConversationId:null,updatedAt:new Date().toISOString()});
+ await enterSophia();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ const table=page.getByRole('table',{name:'Memórias cadastradas',exact:true});await expect(table.locator('tbody .data-row')).toHaveCount(1);
+ await table.evaluate(el=>el.setAttribute('data-retained','yes'));
+ const release=holdNextMemoryReadFixture();
+ await table.locator('.memory-preview').click();
+ const modal=page.getByRole('dialog',{name:'Memória',exact:true});
+ await expect(modal.getByRole('status',{name:'Carregando conteúdo da memória',exact:true})).toBeVisible();
+ const before=await modal.boundingBox();expect(before!.width).toBe(640);expect(before!.height).toBe(440);
+ release();await expect(modal.getByLabel('O que você quer que a Sophia lembre?',{exact:true})).toHaveValue(long);
+ const after=await modal.boundingBox();expect(after!.width).toBe(before!.width);expect(after!.height).toBe(before!.height);
+ await expect(modal.getByText('Memória pessoal',{exact:true})).toHaveCount(0);
+ expect(await modal.locator('.modal-body').evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-memory-text-modal.png')});
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);
+ await expect(table).toHaveAttribute('data-retained','yes');
+ await page.getByRole('button',{name:'Adicionar memória',exact:true}).click();
+ await expect(modal.getByLabel('O que você quer que a Sophia lembre?',{exact:true})).toHaveValue('');
+ const created=await modal.boundingBox();expect(created!.width).toBe(before!.width);expect(created!.height).toBe(before!.height);
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(360,640));
+ await expect.poll(async()=>Math.round((await modal.boundingBox())!.width)).toBeLessThanOrEqual(328);
+ await expect(modal.getByRole('button',{name:'Cancelar',exact:true})).toBeInViewport();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-memory-text-modal-mobile.png')});
+});
+
+
+test('anexa sem mensagem e mantém o anexo no contexto da conversa',async()=>{
+ await enterSophia();
+ const payload=Buffer.from('Documento sintético completo. Final verificável.');
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'relatorio.txt',mimeType:'text/plain',buffer:payload});
+ const releaseUpload=holdNextDocumentUploadFixture();
+ try{
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Enviando relatorio.txt',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Enviar mensagem',exact:true})).toBeDisabled();
+ }finally{releaseUpload();}
+ await expect(page.locator('.sophia-message-assistant:not(.sophia-message-pending)')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Anexo: relatorio.txt',exact:true})).toBeDisabled();
+ expect(sophiaCalls.at(-1)!.body.message).toBe('');expect(sophiaCalls.at(-1)!.body.documentIds).toHaveLength(1);
+ expect(sophiaHistoryCalls).toHaveLength(0);
+ await page.reload();await expect(page.getByRole('button',{name:'Anexo: relatorio.txt',exact:true})).toBeDisabled();
+});
+
+test('mostra páginas lidas e conferidas antes da resposta da Sophia',async()=>{
+ test.setTimeout(30000);
+ await enterSophia();
+ delaySophiaFixture(7500);
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'amostra.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7')});
+ await page.getByLabel('Mensagem para a Sophia').fill('Confira a qualidade deste PDF.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect.poll(()=>sophiaCalls.length).toBe(1);
+ const requestId=sophiaCalls[0].body.requestId,status=page.getByRole('status').filter({hasText:/documento|qualidade|páginas/});
+ sophiaProgressFixtures.set(requestId,{sequence:1,stage:'reading_document',pages:{completed:0,total:4}});
+ await expect(status).toContainText('0 de 4 páginas lidas');
+ sophiaProgressFixtures.set(requestId,{sequence:2,stage:'reading_document',pages:{completed:2,total:4}});
+ await expect(status).toContainText('2 de 4 páginas lidas');
+ await expect.poll(()=>sophiaStatusCalls.some(call=>call.after===2)).toBe(true);
+ sophiaProgressFixtures.set(requestId,{sequence:3,stage:'checking_document',pages:{completed:3,total:4}});
+ await expect(status).toContainText('Conferindo a qualidade…');
+ await expect(status).toContainText('3 de 4 páginas conferidas');
+ await expect(page.locator('.sophia-message-assistant:not(.sophia-message-pending)')).toBeVisible();
+ await expect(page.locator('.sophia-message-pending')).toHaveCount(0);
+});
+
+function seedClientPdf(){
+ const objects=[
+  '<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 5 0 R /Resources << >> >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Contents 6 0 R /Resources << >> >>',
+ ];
+ for(const stream of ['0 0 0 rg 10 10 80 80 re f','0.4 0 0 rg 20 20 100 100 re f']){
+  objects.push('<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');
+ }
+ let pdf='%PDF-1.4\n';
+ const offsets=objects.map((object,index)=>{const offset=pdf.length;pdf+=(index+1)+' 0 obj\n'+object+'\nendobj\n';return offset;});
+ const xref=pdf.length;
+ pdf+='xref\n0 '+(offsets.length+1)+'\n0000000000 65535 f \n'+offsets.map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')
+  +'trailer\n<< /Size '+(offsets.length+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ const id='c3753a23-4410-4a76-94e1-60fb54751312',name='000.000.000-00 - CNH.pdf',data=Buffer.from(pdf);
+ documentFixtures.set(id,{id,name,data,cpf:'00000000000',bytes:data.length,mimeType:'application/pdf',retention:'archive',state:'stored',coverage:'pending'});
+ return {id,name};
+}
+
+async function captureDownload(){
+ await page.evaluate(()=>{
+  Object.defineProperty(HTMLAnchorElement.prototype,'click',{configurable:true,value:function(this:HTMLAnchorElement){
+   document.body.dataset.downloadName=this.download;
+  }});
+ });
+}
+
+test('Clientes busca por CPF e exibe as páginas do PDF antes de baixar',async()=>{
+ const file=seedClientPdf();
+ await enterSophia();
+ await page.getByRole('button',{name:'Clientes',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Clientes',exact:true})).toBeVisible();
+ await page.getByLabel('CPF do cliente',{exact:true}).fill('00000000000');
+ await page.getByRole('button',{name:'Pesquisar documentos',exact:true}).click();
+ await expect(page.getByRole('table',{name:'Documentos do cliente'})).toContainText(file.name);
+ await page.getByRole('button',{name:'Visualizar '+file.name,exact:true}).click();
+ await expect(page.getByText('Página 1 de 2',{exact:true})).toBeVisible();
+ await expect(page.locator('canvas[aria-label="Prévia da página 1"]')).toBeVisible();
+ await page.getByRole('button',{name:'Próxima página',exact:true}).click();
+ await expect(page.locator('canvas[aria-label="Prévia da página 2"]')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Próxima página',exact:true})).toBeDisabled();
+ await captureDownload();
+ await page.getByRole('button',{name:'Baixar PDF',exact:true}).click();
+ await expect(page.locator('body')).toHaveAttribute('data-download-name',file.name);
+ await page.getByRole('button',{name:'Voltar aos documentos',exact:true}).click();
+ await expect(page.getByRole('table',{name:'Documentos do cliente'})).toContainText(file.name);
+});
+
+test('Sophia oferece download abaixo somente quando encontra um PDF guardado',async()=>{
+ const file=seedClientPdf();
+ await enterSophia();
+ await page.getByLabel('Mensagem para a Sophia').fill('Traga a CNH do CPF 000.000.000-00.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ const reply=page.locator('.sophia-message-assistant:not(.sophia-message-pending)');
+ await expect(reply.locator('.sophia-message-text')).toHaveText('Encontrei a CNH para esse CPF.');
+ const download=reply.getByRole('button',{name:'Baixar '+file.name,exact:true});
+ await expect(download).toBeVisible();
+ const textBox=await reply.locator('.sophia-message-text').boundingBox(),buttonBox=await download.boundingBox();
+ expect(buttonBox!.y).toBeGreaterThanOrEqual(textBox!.y+textBox!.height);
+ await captureDownload();
+ await download.click();
+ await expect(page.locator('body')).toHaveAttribute('data-download-name',file.name);
+});
+
+test('lista PDFs preparados e informa que ainda não pode salvar na ficha do cliente',async()=>{
+ await enterSophia();
+ const composer=page.getByLabel('Mensagem para a Sophia');
+ const send=page.getByRole('button',{name:'Enviar mensagem',exact:true});
+ await composer.fill('Prepare os documentos do cliente. CPF 000.000.000-00.');
+ await send.click();
+ await expect(page.getByText('Ainda não dá para salvar os arquivos na ficha do cliente por aqui.',{exact:false})).toBeVisible();
+ const files=page.getByRole('list',{name:'PDFs preparados'});
+ await expect(files.getByRole('listitem')).toHaveCount(2);
+ await expect(files.getByRole('button')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/^Guardar nos documentos|^Enviar lote/})).toHaveCount(0);
+ await composer.fill('Pode enviar.');
+ await send.click();
+ await expect(page.getByText('Os PDFs estão prontos. Ainda não dá para salvá-los na ficha do cliente por aqui.',{exact:true})).toBeVisible();
+ await expect(files.getByRole('listitem')).toHaveCount(2);
+ await expect(files.getByRole('button')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/^Guardar nos documentos|^Enviar lote/})).toHaveCount(0);
+});
+
+test('treinamentos e skills são independentes e a exclusão deixa as abas disponíveis',async()=>{
+ test.setTimeout(60_000);
+ await enterSophia();
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
+ await page.getByLabel('Mensagem para a Sophia').fill('Aprenda este procedimento com esta imagem.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.sophia-message-assistant:not(.sophia-message-pending)')).toBeVisible();
+ await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:'Revisar treinamento',exact:true})).toHaveCount(0);
+ expect(sophiaCalls.at(-1)!.body.purpose).toBeUndefined();expect(sophiaCalls.at(-1)!.body.message).toBe('Aprenda este procedimento com esta imagem.');
+ await expect(page.getByRole('combobox',{name:'Finalidade do envio'})).toHaveCount(0);
+ await page.getByLabel('Mensagem para a Sophia').fill('O comprovante só é necessário quando houver.');await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();await expect(page.locator('.sophia-message-assistant:not(.sophia-message-pending)')).toHaveCount(2);
+ expect(sophiaCalls.at(-1)!.body.purpose).toBeUndefined();await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.locator('.sophia-message-assistant').last()).toContainText('Posso salvar para o escritório?');
+ expect(trainingFixtures.size).toBe(0);
+ await page.getByLabel('Mensagem para a Sophia').fill('Pode sim.');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(page.getByText('Salvei o treinamento para o escritório.',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Mostrar conversas'}).click();
+ await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ await page.getByRole('link',{name:'Escritório',exact:true}).click();
+ await expect(page.getByText('Nenhuma memória salva.',{exact:true})).toBeVisible();
+ await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
+ const trainings=page.getByRole('table',{name:'Treinamentos',exact:true});
+ await expect(trainings.getByRole('row',{name:/Conferência documental.*Em uso/})).toBeVisible();
+ await trainings.getByRole('button',{name:'Editar treinamento: Conferência documental',exact:true}).click();
+ const detail=page.getByRole('dialog',{name:'Treinamento',exact:true});
+ await expect(detail.getByRole('textbox',{name:'Nome',exact:true})).toHaveValue('Conferência documental');
+ await detail.getByRole('textbox',{name:'Nome',exact:true}).fill('Conferência revisada');
+ await detail.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(detail).toHaveCount(0);
+ await expect(trainings.getByRole('row',{name:/Conferência revisada.*Em uso/})).toBeVisible();
+ await page.getByRole('link',{name:'Skills',exact:true}).click();
+ const skills=page.getByRole('table',{name:'Skills',exact:true});
+ await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
+ const skill=page.getByRole('dialog',{name:'Skill',exact:true});
+ await page.getByRole('button',{name:'Adicionar skill',exact:true}).click();
+ await skill.getByRole('textbox',{name:'Nome',exact:true}).fill('Conferência específica');
+ await skill.getByRole('textbox',{name:'Orientação',exact:true}).fill('Conferir comprovante legível, se houver.');
+ await skill.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(skill).toHaveCount(0);
+ await skills.getByRole('button',{name:'Editar skill: Conferência específica',exact:true}).click();
+ await expect(skill.getByRole('textbox',{name:'Orientação',exact:true})).toHaveValue('Conferir comprovante legível, se houver.');
+ await skill.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(skill).toHaveCount(0);
+ await skills.getByRole('button',{name:'Excluir skill: Conferência específica',exact:true}).click();
+ const confirm=page.getByRole('dialog',{name:'Excluir skill?',exact:true}),release=holdNextDeletionFixture();
+ failSophiaBatchOnce();
+ try{
+  await confirm.getByRole('button',{name:'Excluir',exact:true}).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(skills.getByRole('status')).toContainText('Excluindo…');
+  await expect(skills.getByRole('button',{name:'Editar skill: Conferência específica',exact:true})).toBeDisabled();
+  await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
+  await expect(trainings.getByText('Conferência revisada',{exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Skills',exact:true}).click();
+  await expect(skills.getByRole('status')).toContainText('Excluindo…');
+ }finally{release();}
+ await expect(skills.getByRole('alert')).toHaveText('Não foi possível excluir.');
+ await skills.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+ await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
+ const search=page.getByRole('searchbox',{name:'Pesquisar skills',exact:true});
+ await search.fill('sem correspondência');
+ await expect(search).toHaveValue('sem correspondência');
+ await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
+});
+
+test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o anexo',async()=>{
+ await enterSophia();failDocumentUploadOnce();
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'conferencia.txt',mimeType:'text/plain',buffer:Buffer.from('Fonte sintética de conferência.')});
+ await page.getByLabel('Mensagem para a Sophia').fill('O que é isso?');
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ const sent=page.locator('.sophia-message-user');await expect(sent).toHaveCount(1);
+ await expect(sent.getByRole('alert')).toHaveText('Não consegui enviar sua mensagem.Tente novamente');
+ await expect(page.locator('.sophia-composer').getByRole('alert')).toHaveCount(0);
+ await expect(page.getByText('Verifique se o edict-backend está em execução.',{exact:false})).toHaveCount(0);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-message-retry.png')});
+ await sent.getByRole('button',{name:'Tente novamente',exact:true}).click();
+ await expect(page.locator('.sophia-message-assistant:not(.sophia-message-pending)')).toHaveCount(1);
+ await expect(sent).toHaveCount(1);await expect(sent.getByRole('alert')).toHaveCount(0);
+ expect(documentUploadCalls).toHaveLength(2);expect(documentUploadCalls[0]).toBe(documentUploadCalls[1]);expect(sophiaCalls).toHaveLength(1);
+ await expect(sent.getByRole('button',{name:'Anexo: conferencia.txt',exact:true})).toBeDisabled();
+});

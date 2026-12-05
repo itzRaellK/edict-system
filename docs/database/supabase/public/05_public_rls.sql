@@ -1,4 +1,4 @@
--- Next | supabase | schema public | rls
+-- Edict | supabase | schema public | rls
 -- Espelho estrutural observado; não é uma migration.
 -- Observado em: 2026-11-27T19:41:25.828Z
 -- Escopo: Schema public, incluindo tabelas, índices, funções, triggers, RLS, políticas e grants; schemas gerenciados auth/storage/vault não incluídos. Sem dados.

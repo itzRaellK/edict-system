@@ -8,7 +8,7 @@ As skills mantidas neste repositório ficam em `docs/skills/<nome>/SKILL.md`. Re
 
 | Skill | Finalidade |
 | --- | --- |
-| [next-database-mirrors](next-database-mirrors/SKILL.md) | Planejar e conferir bancos do Next e manter seus SQLs de criação organizados |
+| [edict-database-mirrors](edict-database-mirrors/SKILL.md) | Planejar e conferir bancos do Edict e manter seus SQLs de criação organizados |
 
 ## Divisão das responsabilidades
 

@@ -4,7 +4,7 @@ Implementação autorizada em 03/12/2026. Implementado e publicado na VPS em `20
 
 Cada subagente recebe objetivo, contexto da execução e ferramentas autorizadas, sem escolher a identidade do solicitante. O código fornece actor, conversationId/requestId quando houver chat, fontes disponíveis, prazo/cancelamento e revalidação de acesso. Não expor permissões como conhecimento sobre o usuário nem aceitar identidade/modelo escolhidos por documentos.
 
-O resultado usa versão 1: especialista, situação completed/clarification/unavailable, texto, fontes realmente consultadas e consumo. Ausência e dúvida são resultados, não fatos inventados. A Nav conversa com a pessoa e usa esses resultados; o mesmo executor pode ser chamado por código de worker sem depender da interface da Nav. Isso não cria agendamentos autônomos ou fluxos jurídicos por si só.
+O resultado usa versão 1: especialista, situação completed/clarification/unavailable, texto, fontes realmente consultadas e consumo. Ausência e dúvida são resultados, não fatos inventados. A Sophia conversa com a pessoa e usa esses resultados; o mesmo executor pode ser chamado por código de worker sem depender da interface da Sophia. Isso não cria agendamentos autônomos ou fluxos jurídicos por si só.
 
 Biblioteca comum de leitura: documentos autorizados, memórias confirmadas pessoais/do escritório e treinamentos e instruções de skills publicados. Cada fluxo mantém seu objetivo específico e suas próprias consultas adicionais. O catálogo contém descrições e contratos; os textos completos são carregados somente quando necessários. Ferramentas compartilhadas não permitem escrita. Mutação requer executor específico, pedido do usuário e autorização atual.
 
@@ -18,13 +18,13 @@ O formato de pedido pode ser fechado por capacidade. O arquivamento aceita somen
 
 ## Onde entra cada capacidade
 
-A Nav coordena o turno. Ela usa o contexto da conversa e delega pelo catálogo de operações que o backend oferece. A biblioteca de leitura comum dá à Nav e aos fluxos delegados acesso, no escopo autorizado, a memórias confirmadas, documentos e treinamentos/skills publicados. Uma RPC consulta dados de origem. Uma skill contém instruções reutilizáveis, incluindo quando e como aplicá-las. O mesmo registro pode servir ao chat ou a um fluxo delegado. Um treinamento documenta o procedimento de referência e é encontrado no próprio catálogo de treinamentos.
+A Sophia coordena o turno. Ela usa o contexto da conversa e delega pelo catálogo de operações que o backend oferece. A biblioteca de leitura comum dá à Sophia e aos fluxos delegados acesso, no escopo autorizado, a memórias confirmadas, documentos e treinamentos/skills publicados. Uma RPC consulta dados de origem. Uma skill contém instruções reutilizáveis, incluindo quando e como aplicá-las. O mesmo registro pode servir ao chat ou a um fluxo delegado. Um treinamento documenta o procedimento de referência e é encontrado no próprio catálogo de treinamentos.
 
-Hoje organização agrupa consultas profissionais e `trained_task` aplica critérios publicados a uma tarefa genérica. Um especialista de controle previdenciário com objetivo, etapas e saída próprios ainda é um caso a implementar. O executor comum pode ser reutilizado por workers, mas as chamadas existentes partem do chat. Propor e confirmar conhecimento fica na Nav. O catálogo comum concentra leituras e disponibiliza só o conteúdo confirmado no alcance correspondente.
+Hoje organização agrupa consultas profissionais e `trained_task` aplica critérios publicados a uma tarefa genérica. Um especialista de controle previdenciário com objetivo, etapas e saída próprios ainda é um caso a implementar. O executor comum pode ser reutilizado por workers, mas as chamadas existentes partem do chat. Propor e confirmar conhecimento fica na Sophia. O catálogo comum concentra leituras e disponibiliza só o conteúdo confirmado no alcance correspondente.
 
 
 ## Continuidade do contexto entre etapas
 
 Uma execução de fluxo tem um contexto próprio. O backend lê as contribuições existentes e entrega o contexto ao executor da próxima etapa. O resultado pode acrescentar fatos, achados de qualidade e pendências, cada um com sua fonte. O Controle de Qualidade Documental inclui a página e o hash do arquivo quando disponíveis.
 
-O contrato distingue a apresentação em linguagem natural dos itens estruturados. A Nav usa a apresentação na conversa. O executor do fluxo guarda os itens no Supabase, com o ID da etapa e do subagente. A persistência é idempotente por etapa e bloqueia acréscimos calculados sobre um contexto antigo. [Estrutura do contexto](../database/supabase/workflows/readme.md).
+O contrato distingue a apresentação em linguagem natural dos itens estruturados. A Sophia usa a apresentação na conversa. O executor do fluxo guarda os itens no Supabase, com o ID da etapa e do subagente. A persistência é idempotente por etapa e bloqueia acréscimos calculados sobre um contexto antigo. [Estrutura do contexto](../database/supabase/workflows/readme.md).

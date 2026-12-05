@@ -66,7 +66,7 @@ A exclusão física permanece protegida pelo guard existente e não é liberada 
 - Reaplicar a mesma carga preserva contagens, UUIDs, datas e autoria. Ausência em uma resposta não apaga nem inativa automaticamente uma localidade.
 - Não existe sincronização periódica, agendamento ou endpoint administrativo de escrita nesta entrega. O módulo de fonte e a carga são reutilizáveis para a implementação posterior desse fluxo.
 
-O módulo [geo-source.mjs](../../../../next-desktop-app/scripts/database/geo-source.mjs) consulta e normaliza a fonte e gera SQL apenas de referência pública. Não lê credenciais, grava no banco, chama modelos de IA ou consulta CEPs.
+O módulo [geo-source.mjs](../../../../edict-desktop-app/scripts/database/geo-source.mjs) consulta e normaliza a fonte e gera SQL apenas de referência pública. Não lê credenciais, grava no banco, chama modelos de IA ou consulta CEPs.
 
 ## Enriquecimento futuro
 

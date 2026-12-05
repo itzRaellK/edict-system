@@ -4,7 +4,7 @@ Revisão de 01/12/2026. O usuário substituiu a topbar de abas pela sidebar curt
 
 ## Recorte atual
 
-Após autenticar e validar o perfil, abrir Início no modo Nav. A composição mantém cubo desfocado ao fundo e texto nítido, sem cards ou campo com caixa aparente. Corpo de 13–14 px e saudação de 16–18 px acompanham a densidade da janela. O compositor cresce até um limite; o histórico tem rolagem própria.
+Após autenticar e validar o perfil, abrir Início no modo Sophia. A composição mantém cubo desfocado ao fundo e texto nítido, sem cards ou campo com caixa aparente. Corpo de 13–14 px e saudação de 16–18 px acompanham a densidade da janela. O compositor cresce até um limite; o histórico tem rolagem própria.
 
 A aplicação tem uma única barra superior. Marca à esquerda; após entrar, notificações e tema à direita, seguidos de um divisor vertical sutil e dos controles nativos de minimizar, maximizar/restaurar e fechar. Sem ponte desktop, os controles nativos e o divisor não aparecem. No login, o sino não aparece.
 
@@ -14,16 +14,16 @@ A navegação usa uma sidebar flutuante de 44 px, sobreposta à página, com rai
 
 - A topbar de abas e seu código foram removidos. Não acrescentar outra faixa de navegação abaixo da barra da janela.
 - A sidebar apresenta apenas ações disponíveis, sem páginas fictícias ou ícones sem função.
-- Início permanece a página principal; seu ícone retorna ao modo Nav e preserva os dados da sessão.
-- Nav e Visão geral alternam dentro de Início, preservando conversa e rascunho. Visão geral mantém a saudação anterior; calendário, timeline e tarefas continuam futuros.
-- Conversas e pastas pertencem ao painel específico do Nav à direita e não são a navegação global.
+- Início permanece a página principal; seu ícone retorna ao modo Sophia e preserva os dados da sessão.
+- Sophia e Visão geral alternam dentro de Início, preservando conversa e rascunho. Visão geral mantém a saudação anterior; calendário, timeline e tarefas continuam futuros.
+- Conversas e pastas pertencem ao painel específico da Sophia à direita e não são a navegação global.
 - O painel começa recolhido em todas as resoluções. Abertura/fechamento usam 280 ms, com opacidade/deslocamento e redistribuição da largura no desktop. Conteúdo fica montado; quando recolhido, sai da navegação por teclado e da árvore acessível.
 - Abaixo de 900 px, o painel abre sobre o conteúdo como diálogo. Foco fica contido, Escape recolhe e o acionador recupera foco. Criar/selecionar conversa recolhe o painel para liberar a conversa.
 - Movimento reduzido desativa as transições. Sair ou trocar a conta descarta chats e pastas da sessão.
 
 ## Contraste dos temas
 
-A opacidade anterior do cubo fazia uma grande área preta cobrir o fundo claro e prejudicava a leitura. O Nav agora limita a decoração por tema: opacidade de 10% nos escuros e 4,5% no Light; a camada preta fica em 12% e 2%, respectivamente. O blur de 18 px afeta só o cubo. O texto discreto do Light passa a `#4C6070`; as demais cores principais dos temas são preservadas. Esses tokens não alteram o cubo do login.
+A opacidade anterior do cubo fazia uma grande área preta cobrir o fundo claro e prejudicava a leitura. A Sophia agora limita a decoração por tema: opacidade de 10% nos escuros e 4,5% no Light; a camada preta fica em 12% e 2%, respectivamente. O blur de 18 px afeta só o cubo. O texto discreto do Light passa a `#4C6070`; as demais cores principais dos temas são preservadas. Esses tokens não alteram o cubo do login.
 
 A verificação cobre o contraste do texto sobre os extremos preto/branco possíveis na camada do cubo, além das prévias reais de tela nos três temas. Texto e controles permanecem acima das camadas decorativas.
 
@@ -31,13 +31,13 @@ A verificação cobre o contraste do texto sobre os extremos preto/branco possí
 
 Criar conversa/pasta, mover e inativar conversa funcionam somente em memória da sessão autenticada. Enviar adiciona apenas o texto do usuário e informa que o agente ainda não está conectado. Recarregar/sair descarta os dados. Não há persistência de chats, integração com IA ou execução real de tarefas.
 
-A referência visual e os detalhes estão em [Nav e conversas](08-nav-e-conversas.md). A imagem aprovada anteriormente serve à composição do fundo/conversa; a navegação segue a revisão atual.
+A referência visual e os detalhes estão em [Sophia e conversas](08-sophia-e-conversas.md). A imagem aprovada anteriormente serve à composição do fundo/conversa; a navegação segue a revisão atual.
 
 ## Visão geral — composição futura em definição
 
 Revisão de 30/11/2026 para a visão geral. A composição de timeline, calendário, tarefas e processos abaixo ainda não está implementada.
 
-As propostas visuais devem usar os tokens de cores reais da aplicação, sem criar uma paleta paralela. Na próxima exploração, partir do Dark Gray padrão: fundo `#121315`, superfícies `#1C1E20`/`#232628`, texto `#EAEAE7`, secundário `#B6B8B3`, discreto `#90958F` e destaque/ação principal `#D5C3A5`. Referência: [tokens da interface](../../next-desktop-app/src/design-system/tokens.css). A revisão busca hierarquia mais clara e menos caixas e bordas aninhadas; o resultado da imagem ainda depende de avaliação do usuário.
+As propostas visuais devem usar os tokens de cores reais da aplicação, sem criar uma paleta paralela. Na próxima exploração, partir do Dark Gray padrão: fundo `#121315`, superfícies `#1C1E20`/`#232628`, texto `#EAEAE7`, secundário `#B6B8B3`, discreto `#90958F` e destaque/ação principal `#D5C3A5`. Referência: [tokens da interface](../../edict-desktop-app/src/design-system/tokens.css). A revisão busca hierarquia mais clara e menos caixas e bordas aninhadas; o resultado da imagem ainda depende de avaliação do usuário.
 
 | Região | Conteúdo definido |
 | --- | --- |
@@ -81,6 +81,6 @@ Foram mencionados schemas próprios `notifications` e `timeline` para bases reut
 
 ## Configurações — 01/12/2026
 
-A engrenagem fica entre perfil e saída e abre `#/configuracoes/integracoes`. A página é acessível pela sidebar; o cadastro de secrets exige admin ativo no serviço e no banco. A conversa do Nav é preservada ao navegar. A barra da janela não tem border-bottom; a separação dos controles nativos permanece apenas no divisor vertical. Botões de ação usam raio de 12 px, e controles maiores de 16 px. O fluxo e seus limites estão em [integrações](../database/supabase/integrations/readme.md).
+A engrenagem fica entre perfil e saída e abre `#/configuracoes/integracoes`. A página é acessível pela sidebar; o cadastro de secrets exige admin ativo no serviço e no banco. A conversa da Sophia é preservada ao navegar. A barra da janela não tem border-bottom; a separação dos controles nativos permanece apenas no divisor vertical. Botões de ação usam raio de 12 px, e controles maiores de 16 px. O fluxo e seus limites estão em [integrações](../database/supabase/integrations/readme.md).
 
 Configurações agora registra abas de páginas independentes, importadas por demanda, com Integrações como primeira página. A listagem usa tabela reutilizável e filtros pesquisáveis com paginação real no banco. Consulte [tabelas e filtros](09-tabelas-e-filtros.md).

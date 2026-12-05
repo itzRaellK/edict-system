@@ -361,11 +361,11 @@ A recriação autorizada já foi aplicada por SQL transitório em uma transaçã
 - [Supabase — schemas personalizados](https://supabase.com/docs/guides/api/using-custom-schemas).
 
 
-## Executor do backend (papel next_backend)
+## Executor do backend (papel edict_backend)
 
-Em 01/12/2026, apos autorizacao explicita, o papel tecnico next_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
+Em 01/12/2026, apos autorizacao explicita, o papel tecnico edict_backend recebeu somente os acessos necessarios a execucao. As categorias 05/06 refletem as politicas e grants conferidos no banco. Nao foram alterados dados pessoais, papeis dos colaboradores, grants de clientes ou estruturas das tabelas.
 
-Pre-requisito de instalacao nova: provisionar next_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-local.md).
+Pre-requisito de instalacao nova: provisionar edict_backend antes das categorias de RLS/grants. O papel e global ao banco; senha/LOGIN sao provisionamento privado e nao entram nos SQLs. Nao reaplicar os scripts de criacao sobre a base existente. Escopo, colunas e validacoes em [ambiente do backend](../../../application/14-ambiente-backend-local.md).
 
 ## Gestao de usuarios em Configuracoes - 02/12/2026
 
@@ -377,7 +377,7 @@ Acesso inicial somente pelo papel admin ativo, como na pagina de Integracoes; na
 
 Inativar/reativar preserva datas/autoria universais. Hard delete e administrativo, confirmado e transacional com audit, somente users.users neste recorte. Relacoes RESTRICT existentes bloqueiam exclusao de usuario com salarios/contas/conversas ou outros vinculos; nao ha cascatas novas. Protecao serializada impede excluir/inativar/rebaixar o ultimo admin ativo com identidade Auth. Nao altera o ciclo de vida dos eventos imutaveis de audit nem remove contas Auth.
 
-Estado: RPCs aplicadas e conferidas no Supabase em 02/12/2026. Onze tabelas preservadas, uma view privada, dezoito funcoes e 24 triggers. Nenhuma conta Auth criada/modificada, sem grants de administracao para next_backend ou novos papeis.
+Estado: RPCs aplicadas e conferidas no Supabase em 02/12/2026. Onze tabelas preservadas, uma view privada, dezoito funcoes e 24 triggers. Nenhuma conta Auth criada/modificada, sem grants de administracao para edict_backend ou novos papeis.
 
 | RPC | Contrato |
 | --- | --- |
@@ -390,9 +390,9 @@ Estado: RPCs aplicadas e conferidas no Supabase em 02/12/2026. Onze tabelas pres
 
 require_user_admin, managed_user_row, log_user_change e protect_last_admin sao auxiliares internos, sem EXECUTE para clientes. user_overview nao tem SELECT para clientes. A auditoria ocorre antes da movimentacao na mesma transacao; falhas desfazem o evento e a mutacao. Ator de bootstrap sem sessao e system; movimentacoes autenticadas usam a identidade atual, preservada durante as alteracoes de FKs de autoria. A protecao do ultimo admin serializa alteracoes com lock transacional.
 
-Reconstrucao: criar users.01 e geo.01, users.02 antes de users.03 (managed_user_row depende da view). audit.01 deve existir antes de ativar/escrever com os triggers de users.04. Aplicar users.05/06/07 conforme os pre-requisitos globais, incluindo o papel tecnico next_backend. Nenhuma ordem linear de schemas deve ser presumida.
+Reconstrucao: criar users.01 e geo.01, users.02 antes de users.03 (managed_user_row depende da view). audit.01 deve existir antes de ativar/escrever com os triggers de users.04. Aplicar users.05/06/07 conforme os pre-requisitos globais, incluindo o papel tecnico edict_backend. Nenhuma ordem linear de schemas deve ser presumida.
 
-Verificacao remota atual: 48 conferencias em transacao revertida, incluindo ACLs/anon, metadados, CRUD, auditoria, ultimo admin, vinculos bloqueantes, catalogos/geo e limites 100/20 e preservacao de dados de RH ao editar. O unico perfil real foi preservado; registros de teste e eventos foram revertidos. Probe manual reutilizavel: next-desktop-app/tests/database/check-users.mjs, usando a conexao administrativa existente e next-backend compilado. Requer autorizacao para o ambiente; nao faz chamadas a providers nem cria contas Auth.
+Verificacao remota atual: 48 conferencias em transacao revertida, incluindo ACLs/anon, metadados, CRUD, auditoria, ultimo admin, vinculos bloqueantes, catalogos/geo e limites 100/20 e preservacao de dados de RH ao editar. O unico perfil real foi preservado; registros de teste e eventos foram revertidos. Probe manual reutilizavel: edict-desktop-app/tests/database/check-users.mjs, usando a conexao administrativa existente e edict-backend compilado. Requer autorizacao para o ambiente; nao faz chamadas a providers nem cria contas Auth.
 
 ## Refinamento de formulario - 02/12/2026
 
@@ -410,11 +410,11 @@ Aplicado e conferido no Supabase em 02/12/2026: get_user retorna somente esses o
 Validação: 48 conferências transacionais revertidas, incluindo rejeição de campos extras e comparação de todas as colunas fora do cadastro inicial antes/depois da edição. Somente as funções get_user e save_user foram substituídas; identidades, proprietários, grants e registros existentes foram preservados.
 
 
-## Contexto organizacional para Nav - 02/12/2026
+## Contexto organizacional para Sophia - 02/12/2026
 
-Aplicado e conferido no Supabase em 02/12/2026. resolve_nav_actor(auth_id, actor_id opcional) resolve identidade/permissoes vigentes; get_organizational_context(auth_id) retorna somente identidade profissional, referencias de setor/unidade/papel, flags e listas de lideres/gestores ativos. Ambas sao ferramentas exclusivas do backend; IDs vem da sessao validada, sem grants de leitura direta adicionais para dados de RH. Identidade e contexto nao sao copiados para schema de IA, indices vetoriais ou tabelas novas. Contexto e atual por turno, sem cache global de autorizacao.
+Aplicado e conferido no Supabase em 02/12/2026. resolve_sophia_actor(auth_id, actor_id opcional) resolve identidade/permissoes vigentes; get_organizational_context(auth_id) retorna somente identidade profissional, referencias de setor/unidade/papel, flags e listas de lideres/gestores ativos. Ambas sao ferramentas exclusivas do backend; IDs vem da sessao validada, sem grants de leitura direta adicionais para dados de RH. Identidade e contexto nao sao copiados para schema de IA, indices vetoriais ou tabelas novas. Contexto e atual por turno, sem cache global de autorizacao.
 
-Contexto conferido pelo papel restrito next_backend: clientes authenticated/anon/service_role nao executam as novas funcoes; nenhum grant adicional direto a CPF, financas, setor ou unidade foi concedido. Contagem atual: onze tabelas, uma view, dezoito funcoes e 24 triggers. As fixtures e a habilitacao temporaria de SET ROLE do diagnostico foram revertidas.
+Contexto conferido pelo papel restrito edict_backend: clientes authenticated/anon/service_role nao executam as novas funcoes; nenhum grant adicional direto a CPF, financas, setor ou unidade foi concedido. Contagem atual: onze tabelas, uma view, dezoito funcoes e 24 triggers. As fixtures e a habilitacao temporaria de SET ROLE do diagnostico foram revertidas.
 
 
 ## Catalogos em Configuracoes - contrato aprovado em 02/12/2026
@@ -431,7 +431,7 @@ Exclusao fisica exige admin e preserva FKs RESTRICT; registros em uso devem ser 
 Revisao de Papeis: formulario possui somente nome, descricao e permissoes existentes. O identificador code e interno, gerado no PostgreSQL para novos papeis e preservado na edicao; nao e campo editavel ou filtro desta tela. O codigo admin existente continua sendo a identidade tecnica de autorizacao. Permissoes aparecem somente pelo nome, sem resource/action/code como campos de preenchimento. Os vinculos continuam em role_permissions, sem array ou duplicacao em roles.
 
 
-Validacao dos catalogos e Papeis simplificado: 84 verificacoes transacionais com rollback de fixtures/eventos, incluindo ACLs, limites 100/20, auditoria, permissoes fora da primeira pagina, codigo de papel gerado/preservado e payload de codigo recusado, protecao do admin, FKs RESTRICT e reuso de codigos ativos nos demais catalogos. Corpos das 28 funcoes comparados aos SQLs e grants/triggers conferidos. RPCs novas: list_catalog, catalog_options, role_permission_options, save_catalog, set_catalog_status e delete_catalog. Auxiliares catalog_table/catalog_row e triggers protect_admin_role/log_catalog_change permanecem privados. Nao foram criadas tabelas/views, alterados dados pessoais ou ampliados privilegios do executor next_backend.
+Validacao dos catalogos e Papeis simplificado: 84 verificacoes transacionais com rollback de fixtures/eventos, incluindo ACLs, limites 100/20, auditoria, permissoes fora da primeira pagina, codigo de papel gerado/preservado e payload de codigo recusado, protecao do admin, FKs RESTRICT e reuso de codigos ativos nos demais catalogos. Corpos das 28 funcoes comparados aos SQLs e grants/triggers conferidos. RPCs novas: list_catalog, catalog_options, role_permission_options, save_catalog, set_catalog_status e delete_catalog. Auxiliares catalog_table/catalog_row e triggers protect_admin_role/log_catalog_change permanecem privados. Nao foram criadas tabelas/views, alterados dados pessoais ou ampliados privilegios do executor edict_backend.
 
 
 ## Correcao de campos e permissao settings.manage - 02/12/2026
@@ -461,7 +461,7 @@ Estado: aplicado no Supabase e comparado aos SQLs de criação em 02/12/2026. A 
 | users.contract_types_overview | users.contract_types | id, name, description, status, updated_at |
 | users.roles_overview | users.roles | id, name, code, description, status, updated_at |
 
-code de Papéis continua interno e não vira campo de formulário; nos demais retornos RPC continua null por compatibilidade, sem coluna nas tabelas/views. As views são comuns, privadas e security_invoker, sem SELECT para PUBLIC, anon, authenticated, service_role ou next_backend. Não filtram registros inativos, necessários para administração e reativação.
+code de Papéis continua interno e não vira campo de formulário; nos demais retornos RPC continua null por compatibilidade, sem coluna nas tabelas/views. As views são comuns, privadas e security_invoker, sem SELECT para PUBLIC, anon, authenticated, service_role ou edict_backend. Não filtram registros inativos, necessários para administração e reativação.
 
 list_catalog, catalog_options e catalog_row passam a ler essas projeções. user_options também usa as cinco views para seletores do formulário de usuários. A lista fechada de catálogos permanece obrigatória; nenhum nome de relação vindo do cliente é interpolado sem validação. RPCs conservam autorização settings.manage/admin, limites 100/20, filtros NULL, cursor e formato de resposta. Escritas, auditoria, FKs e proteção administrativa continuam nas tabelas e funções existentes. Não criar índices novos sem evidência de necessidade; o SQL reescrito pela view conserva acesso aos índices das tabelas.
 
@@ -475,7 +475,7 @@ Validação desta revisão: 138 verificações de catálogos e 48 de usuários n
 
 Estado: aplicado no Supabase. Esta revisão substitui o transporte por RPC descrito nas seções anteriores. Todas as leituras de Configurações são GETs de views via Supabase; o Electron usa o perfil e as permissões já recebidos no login. Não chama get_my_profile ao trocar de aba, abrir edição ou paginar; mudanças próprias e recusas explícitas de acesso continuam podendo atualizar o perfil.
 
-settings_access é uma view privada que concentra a regra admin/settings.manage antes expressa em can_manage_settings; essa função permanece privada para as escritas e delega à mesma regra. As views expostas têm security_invoker=false e security_barrier=true com autorização explícita via subconsulta não correlacionada: a decisão é avaliada no banco dentro da leitura (InitPlan), sem chamada HTTP extra e sem avaliação por registro. Não depender apenas da interface nem conceder SELECT nas tabelas. As views recebem somente SELECT de authenticated; anon/service_role/next_backend não ganham acesso às projeções. Sessão sem acesso recebe zero registros; INSERT/UPDATE/DELETE nas views são proibidos por grants.
+settings_access é uma view privada que concentra a regra admin/settings.manage antes expressa em can_manage_settings; essa função permanece privada para as escritas e delega à mesma regra. As views expostas têm security_invoker=false e security_barrier=true com autorização explícita via subconsulta não correlacionada: a decisão é avaliada no banco dentro da leitura (InitPlan), sem chamada HTTP extra e sem avaliação por registro. Não depender apenas da interface nem conceder SELECT nas tabelas. As views recebem somente SELECT de authenticated; anon/service_role/edict_backend não ganham acesso às projeções. Sessão sem acesso recebe zero registros; INSERT/UPDATE/DELETE nas views são proibidos por grants.
 
 | View | Uso |
 | --- | --- |
@@ -499,25 +499,25 @@ Validação final da leitura direta: build, 46 testes de núcleo e dez cenários
 
 Estado: aplicado e conferido no Supabase. O recorte administrativo agora permite exatamente dez campos: name, cpf, corporate_email, sector_id, unit_id, job_position_id, contract_type_id, role_id, is_sector_leader e is_unit_manager. Cargo e tipo de contrato usam as tabelas/FKs existentes, sem colunas novas. Permanecem opcionais; atribuições novas exigem referência ativa. A edição preserva uma referência inativa já existente se não for alterada, como nos outros vínculos.
 
-user_edit_details projeta somente esses campos editáveis, e save_user insere/atualiza somente esse conjunto. Endereço, dados bancários/Pix, salário e demais dados pessoais não participam do formulário nem são sobrescritos. Leituras continuam diretamente nas views pelo perfil do login; não recriar RPC de leitura. Esta revisão não acrescenta cargo/contrato ao contexto organizacional enviado à Nav.
+user_edit_details projeta somente esses campos editáveis, e save_user insere/atualiza somente esse conjunto. Endereço, dados bancários/Pix, salário e demais dados pessoais não participam do formulário nem são sobrescritos. Leituras continuam diretamente nas views pelo perfil do login; não recriar RPC de leitura. Esta revisão não acrescenta cargo/contrato ao contexto organizacional enviado à Sophia.
 
 Validação deste recorte: 56 verificações no Supabase, com rollback dos cadastros/eventos temporários, incluindo criação, edição, limpeza e rejeição de referências inválidas de cargo/contrato. Demais colunas pessoais/endereço/financeiras preservadas. user_edit_details e save_user seguem nas mesmas categorias e conservam grants, auditoria e proteções administrativas.
 
 ## Pesquisa organizacional entre pessoas e unidades — aplicada e conferida
 
-Implementação de 02/12/2026 em [pesquisa organizacional da Nav](../../../application/15-pesquisa-organizacional-nav.md). SQLs desta seção foram aplicados em transação no Supabase e conferidos com o executor restrito após aprovação explícita de publicação. Demais objetos previamente conferidos permanecem como documentado acima.
+Implementação de 02/12/2026 em [pesquisa organizacional da Sophia](../../../application/15-pesquisa-organizacional-sophia.md). SQLs desta seção foram aplicados em transação no Supabase e conferidos com o executor restrito após aprovação explícita de publicação. Demais objetos previamente conferidos permanecem como documentado acima.
 
-Projeção privada nova: organization_directory, com userId, name, jobPosition, unit, sector, isSectorLeader e isUnitManager. Não é view de Configurações e não tem SELECT para os clientes nem para next_backend; somente os núcleos definer a utilizam. Sem tabelas novas ou duplicação de registros.
+Projeção privada nova: organization_directory, com userId, name, jobPosition, unit, sector, isSectorLeader e isUnitManager. Não é view de Configurações e não tem SELECT para os clientes nem para edict_backend; somente os núcleos definer a utilizam. Sem tabelas novas ou duplicação de registros.
 
 Auxiliares privados: organization_search_key(text) normaliza apenas caixa/acentos para comparar nomes literais; organization_profile(uuid) monta o perfil profissional comum e listas de vinte líderes/gestores, com totais. Sem tokenização, embeddings ou índice derivado de conhecimento. Cargo vem da FK job_position_id existente. Campos de papel/permissões e dados de RH não integram esse retorno.
 
-RPC nova query_organization(uuid,jsonb), exclusiva de next_backend: operações profile/people/units/sectors, filtros fechados, referências UUID resolvidas pelo executor, projeções list/count, cursor UUID e até vinte linhas. Valida acesso Nav vigente e não restringe o alvo à lotação do solicitante. Retorna versão/operação, linhas ou perfil, total real, completude e cursor; status inativo não participa das consultas. Opções de interface continuam no limite 20 e tabelas no limite 100, sem mudança.
+RPC nova query_organization(uuid,jsonb), exclusiva de edict_backend: operações profile/people/units/sectors, filtros fechados, referências UUID resolvidas pelo executor, projeções list/count, cursor UUID e até vinte linhas. Valida acesso Sophia vigente e não restringe o alvo à lotação do solicitante. Retorna versão/operação, linhas ou perfil, total real, completude e cursor; status inativo não participa das consultas. Opções de interface continuam no limite 20 e tabelas no limite 100, sem mudança.
 
-get_organizational_context(uuid) passa a reutilizar organization_profile e deixa de retornar papel; resolve_nav_actor mantém autorização interna inalterada. Todos os helpers continuam privados. Os índices existentes de usuário/unidade/setor são preservados; não foi criado índice sem evidência de necessidade. Busca parcial literal de nomes pode percorrer os candidatos; esta entrega não a apresenta como busca indexada ou benchmark de escala.
+get_organizational_context(uuid) passa a reutilizar organization_profile e deixa de retornar papel; resolve_sophia_actor mantém autorização interna inalterada. Todos os helpers continuam privados. Os índices existentes de usuário/unidade/setor são preservados; não foi criado índice sem evidência de necessidade. Busca parcial literal de nomes pode percorrer os candidatos; esta entrega não a apresenta como busca indexada ou benchmark de escala.
 
-Aplicação deve ser coordenada com o backend: preparar imagem, interromper apenas API/worker do Next, aplicar projeção/funções/grants em transação e iniciar a nova release. O contrato antigo é incompatível com o parser estrito novo e vice-versa; em falha, restaurar a definição anterior de get_organizational_context junto da imagem anterior. Fixtures/eventos e concessões temporárias dos diagnósticos foram totalmente revertidos. Aplicação e publicação concluídas na release 20261202-organization-48c287c4ea43. Inventário conferido: onze tabelas, treze views, 26 funções e 31 triggers. Nenhuma tabela ou coluna de negócio foi adicionada; as mudanças são a projeção privada, três funções novas, a atualização do contexto próprio e os grants exclusivos do executor.
+Aplicação deve ser coordenada com o backend: preparar imagem, interromper apenas API/worker do Edict, aplicar projeção/funções/grants em transação e iniciar a nova release. O contrato antigo é incompatível com o parser estrito novo e vice-versa; em falha, restaurar a definição anterior de get_organizational_context junto da imagem anterior. Fixtures/eventos e concessões temporárias dos diagnósticos foram totalmente revertidos. Aplicação e publicação concluídas na release 20261202-organization-48c287c4ea43. Inventário conferido: onze tabelas, treze views, 26 funções e 31 triggers. Nenhuma tabela ou coluna de negócio foi adicionada; as mudanças são a projeção privada, três funções novas, a atualização do contexto próprio e os grants exclusivos do executor.
 
 Conferência posterior à publicação: 60 verificações do diretório aprovadas no banco efetivamente aplicado, com rollback integral das fixtures/eventos. Os quatro corpos de função correspondem aos SQLs canônicos; grants dos quatro papéis clientes/executor e as sete colunas da projeção profissional foram conferidos.
 
 
-Permissões Nav aplicadas em 03/12/2026: nav.run (Conversar com a Nav, acesso já validado pelo backend) e nav.train (Treinar a Nav, publicar/gerenciar conhecimento do escritório). Os papéis continuam atribuindo permissões; pessoais não exigem treinamento. get_my_profile/resolve_nav_actor retornam todas as permissões ativas para admin automaticamente; outros papéis mantêm somente vínculos ativos. Nenhum papel adicional recebeu permissões automaticamente.
+Permissões Sophia aplicadas em 03/12/2026: sophia.run (Conversar com a Sophia, acesso já validado pelo backend) e sophia.train (Treinar a Sophia, publicar/gerenciar conhecimento do escritório). Os papéis continuam atribuindo permissões; pessoais não exigem treinamento. get_my_profile/resolve_sophia_actor retornam todas as permissões ativas para admin automaticamente; outros papéis mantêm somente vínculos ativos. Nenhum papel adicional recebeu permissões automaticamente.

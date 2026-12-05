@@ -1,7 +1,7 @@
 CREATE FUNCTION workflows.open_context(p_auth uuid,p_actor uuid,p_execution uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   IF p_execution IS NULL THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
   INSERT INTO workflows.contexts(id,owner_id) VALUES(p_execution,p_actor) ON CONFLICT(id) DO NOTHING;
@@ -13,7 +13,7 @@ CREATE FUNCTION workflows.read_context(p_auth uuid,p_actor uuid,p_execution uuid
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item workflows.contexts;
 BEGIN
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   SELECT * INTO item FROM workflows.contexts WHERE id=p_execution AND owner_id=p_actor AND status='active';
   IF NOT FOUND THEN RAISE EXCEPTION 'workflow_context_not_found' USING ERRCODE='P0001'; END IF;
   RETURN jsonb_build_object('executionId',item.id,'contributions',item.contributions);
@@ -24,7 +24,7 @@ CREATE FUNCTION workflows.append_context(p_auth uuid,p_actor uuid,p_execution uu
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE context workflows.contexts; previous jsonb; entry jsonb; source jsonb;
 BEGIN
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   IF p_expected IS NULL OR p_expected<0 OR jsonb_typeof(p_contribution) IS DISTINCT FROM 'object'
     OR p_contribution - ARRAY['stepId','agentId','items']<>'{}'::jsonb
     OR jsonb_typeof(p_contribution->'stepId') IS DISTINCT FROM 'string'
@@ -52,7 +52,7 @@ BEGIN
 
   SELECT * INTO context FROM workflows.contexts WHERE id=p_execution AND owner_id=p_actor AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'workflow_context_not_found' USING ERRCODE='P0001'; END IF;
-  PERFORM users.resolve_nav_actor(p_auth,p_actor);
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   SELECT value INTO previous FROM jsonb_array_elements(context.contributions) WHERE value->>'stepId'=p_contribution->>'stepId';
   IF FOUND THEN
     IF previous IS DISTINCT FROM p_contribution THEN RAISE EXCEPTION 'workflow_context_conflict' USING ERRCODE='P0001'; END IF;

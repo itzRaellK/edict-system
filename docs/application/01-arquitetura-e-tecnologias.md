@@ -12,7 +12,7 @@ Não omitir, substituir ou inventar outras exceções a esse conjunto por inicia
 
 ## Contexto da arquitetura
 
-Direção definida pelo usuário em 27/11/2026: desktop, web e mobile sobre uma base comum, com Supabase, SQLite local e Backblaze B2. O desktop vem primeiro, com Electron, TypeScript e interface React, começando pelo login. Vault permanece na proposta de segredos de integrações. A revisão de 01/12/2026 definiu o next-backend, hoje executado no Docker local (VPS desativada em 04/12/2026): API Fastify/TypeScript, Nav/subfluxos com LangGraph e workers com Redis em Docker. O serviço atende integrações e processamento, sem substituir todos os cadastros da aplicação. As stacks das interfaces web e mobile continuam reservadas. Veja [backend de execução](12-backend-de-execucao.md). Ver [plataformas e prioridades](../platforms/readme.md).
+Direção definida pelo usuário em 27/11/2026: desktop, web e mobile sobre uma base comum, com Supabase, SQLite local e Backblaze B2. O desktop vem primeiro, com Electron, TypeScript e interface React, começando pelo login. Vault permanece na proposta de segredos de integrações. A revisão de 01/12/2026 definiu o edict-backend, hoje executado no Docker local (VPS desativada em 04/12/2026): API Fastify/TypeScript, Sophia/subfluxos com LangGraph e workers com Redis em Docker. O serviço atende integrações e processamento, sem substituir todos os cadastros da aplicação. As stacks das interfaces web e mobile continuam reservadas. Veja [backend de execução](12-backend-de-execucao.md). Ver [plataformas e prioridades](../platforms/readme.md).
 
 Backblaze B2 foi escolhido para o conteúdo dos arquivos da nova arquitetura, com referências e permissões no Supabase. O usuário informou já possuir chaves para o bucket. Não há região brasileira na lista oficial consultada; a configuração concreta não foi verificada. O papel futuro do Drive e a migração ainda não foram definidos. Ver [arquivos e Backblaze B2](../database/armazenamento-de-arquivos.md).
 
@@ -55,7 +55,7 @@ O usuário escolheu Electron e TypeScript após comparar as possibilidades. Rust
 
 O [modelo de processos do Electron](https://www.electronjs.org/docs/latest/tutorial/process-model) permite separar a janela da lógica local. No recorte inicial, a autenticação Supabase fica no processo principal, o preload expõe operações específicas e a interface recebe apenas a identificação da conta. A execução futura de Selenium e agentes será isolada dessas responsabilidades.
 
-Os arquivos de aplicação ficam dentro de `next-desktop-app`, `next-web-app` e `next-mobile-app`. A implementação atual está concentrada em [next-desktop-app](../../next-desktop-app/readme.md); as demais frentes mantêm seus espaços reservados.
+Os arquivos de aplicação ficam dentro de `edict-desktop-app`, `edict-web-app` e `edict-mobile-app`. A implementação atual está concentrada em [edict-desktop-app](../../edict-desktop-app/readme.md); as demais frentes mantêm seus espaços reservados.
 
 Para o serviço central, TypeScript com Node.js favorece compartilhar tipos com a interface. Python é uma alternativa se a equipe priorizar processamento documental e bibliotecas de IA. C# também faz sentido se já houver experiência e infraestrutura .NET. Não precisamos empacotar esse serviço no computador de cada colaborador.
 

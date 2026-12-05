@@ -1,10 +1,10 @@
-# Documentos e consulta da Nav
+# Documentos e consulta da Sophia
 
 Implementação autorizada e banco conferido em 03/12/2026. A primeira versão foi publicada em `20261203-nav-documents-6ad0938c5a2e`. A revisão posterior distingue anexos transitórios e documentos guardados; publicação atual registrada no documento do ambiente. Documentos e memórias têm persistência e funções distintas: um arquivo não é transformado automaticamente em memória nem em regra do escritório.
 
 ## Organização
 
-O bucket privado configurado no backend é `next-system-private`. As credenciais `BACKBLAZE_BUCKET_NEXT_BACKEND_KEY_ID` e `BACKBLAZE_BUCKET_NEXT_BACKEND_APPLICATION_KEY` são lidas do Vault; o nome do bucket fica em settings.ts. O serviço valida a privacidade do bucket antes de usá-lo.
+O bucket privado configurado no backend é `edict-system-backend` (substituiu `next-system-private` em 05/12/2026). As credenciais `BACKBLAZE_BUCKET_EDICT_BACKEND_KEY_ID` e `BACKBLAZE_BUCKET_EDICT_BACKEND_APPLICATION_KEY` são lidas do Vault; o nome do bucket fica em settings.ts. O serviço valida a privacidade do bucket antes de usá-lo.
 
 ```
 ai/materials/{document_id}/original.ext
@@ -13,7 +13,7 @@ ai/materials/{document_id}/extracted.json
 
 Esse é o caminho dos arquivos gravados pelo fluxo anterior. A busca e o download autorizados continuam disponíveis para esses registros. Anexos comuns não são enviados ao Backblaze. `office/documents/...` é o namespace reservado para o escritório. Um documento de cliente ou do escritório usado pela IA deverá ser referenciado em sua origem, sem cópia automática para `ai/`.
 
-Para o futuro módulo de clientes, o caminho aprovado para um PDF é `clients/{client_id}/documents/{document_id}/arquivo.pdf`, com uma chave estável por documento. Defina o nome do PDF, como `CPF - CNH.pdf`, ao salvar seu registro no Next. O download autenticado usa o nome gravado. Os identificadores da chave e os metadados enviados ao Backblaze ficam livres de CPF. O tipo do documento pertence ao registro no Next e permite agrupá-lo na interface. A análise registra a identidade do arquivo efetivamente lido e pode ser refeita após uma substituição.
+Para o futuro módulo de clientes, o caminho aprovado para um PDF é `clients/{client_id}/documents/{document_id}/arquivo.pdf`, com uma chave estável por documento. Defina o nome do PDF, como `CPF - CNH.pdf`, ao salvar seu registro no Edict. O download autenticado usa o nome gravado. Os identificadores da chave e os metadados enviados ao Backblaze ficam livres de CPF. O tipo do documento pertence ao registro no Edict e permite agrupá-lo na interface. A análise registra a identidade do arquivo efetivamente lido e pode ser refeita após uma substituição.
 
 ## Qualidade documental
 
@@ -22,21 +22,21 @@ O mesmo subagente pode ser chamado no chat ou por uma etapa do fluxo. O chamador
 - **Analisar.** Consulta os arquivos disponíveis, identifica tipo e fatos legíveis e aponta problemas por página. No chat, o resultado aparece na conversa. O modo não grava objetos no Backblaze.
 - **Preparar para salvar.** Identifica quais páginas pertencem ao mesmo documento, agrupa frente e verso, separa PDFs, corrige a rotação quando verificada e define o nome no momento da preparação. Cada PDF terá um registro próprio. Páginas com classificação ou agrupamento incerto ficam pendentes de revisão. O fluxo de envio decide quando persistir o resultado.
 
-O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. A orientação e a rotação são tratadas no preparo para envio. Na Nav, ele aparece na resposta e acompanha a vida da conversa. Ao executar uma etapa de um fluxo, a inspeção contribui com fatos, achados de qualidade e pendências curtas, com o ID e o hash do arquivo e a página quando disponível. O Supabase guarda somente essa contribuição no contexto da execução. Cada etapa lê o contexto acumulado e acrescenta seus resultados. A decisão de mérito pertence ao fluxo responsável.
+O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. A orientação e a rotação são tratadas no preparo para envio. Na Sophia, ele aparece na resposta e acompanha a vida da conversa. Ao executar uma etapa de um fluxo, a inspeção contribui com fatos, achados de qualidade e pendências curtas, com o ID e o hash do arquivo e a página quando disponível. O Supabase guarda somente essa contribuição no contexto da execução. Cada etapa lê o contexto acumulado e acrescenta seus resultados. A decisão de mérito pertence ao fluxo responsável.
 
 O subagente recebe PDFs e imagens autorizados para análise. O preparo recebe o PDF original e o CPF informado na conversa ou fornecido pelo fluxo responsável. Uma falha na extração automática de texto ainda permite usar o original no preparo. Se faltar o CPF, o original fica temporariamente disponível para continuar após a resposta. O código normaliza o CPF e aplica a máscara ao gerar o nome, como `000.000.000-00 - CNH.pdf`. Páginas legíveis podem seguir com ressalvas de qualidade. Páginas em branco, ilegíveis ou de orientação inconclusiva seguram o conjunto para revisão. PDFs com campos de formulário requerem conferência.
 
-Na Nav, os PDFs preparados ficam temporariamente em volume privado por até 24 horas, com nome final e páginas de origem. A resposta lista os arquivos para conferência. A conversa pode continuar com o mesmo PDF enquanto o original estiver disponível. Excluir o chat ou a pasta remove os arquivos preparados temporários.
+Na Sophia, os PDFs preparados ficam temporariamente em volume privado por até 24 horas, com nome final e páginas de origem. A resposta lista os arquivos para conferência. A conversa pode continuar com o mesmo PDF enquanto o original estiver disponível. Excluir o chat ou a pasta remove os arquivos preparados temporários.
 
 O cadastro de clientes e seu armazenamento ainda são etapas futuras. O executor de contexto do backend recebe o ID da execução, carrega as contribuições anteriores, executa o subagente e grava os itens estruturados da etapa. O armazenamento usa a chave estável descrita acima para o arquivo aprovado.
 
-A Nav recebe anexos para trabalhar na conversa. Pedidos para salvar documentos de cliente dependem do vínculo e do armazenamento desse módulo. Um pedido para criar memória, habilidade ou treinamento segue sua própria proposta de conteúdo e confirmação. A intenção vem do contexto, do que a pessoa pediu e do material indicado.
+A Sophia recebe anexos para trabalhar na conversa. Pedidos para salvar documentos de cliente dependem do vínculo e do armazenamento desse módulo. Um pedido para criar memória, habilidade ou treinamento segue sua própria proposta de conteúdo e confirmação. A intenção vem do contexto, do que a pessoa pediu e do material indicado.
 
 ## Consulta inicial em Clientes
 
 A página Clientes busca os PDFs já guardados pela conta autenticada. O CPF é comparado com o prefixo completo do nome, aceitando a máscara e o formato anterior com 11 dígitos. Essa primeira consulta usa os documentos guardados pelo fluxo anterior. O vínculo definitivo entre arquivo e cliente depende do cadastro de clientes e do seu ID.
 
-O desktop pagina a lista em grupos de 100 e abre o PDF na própria página, com navegação e download. A Nav usa a mesma busca quando o usuário pede para trazer um documento por CPF. O tipo pode restringir a consulta. Os downloads aparecem abaixo da resposta quando a consulta encontra um PDF guardado. A mensagem de preparo lista os nomes para conferência.
+O desktop pagina a lista em grupos de 100 e abre o PDF na própria página, com navegação e download. A Sophia usa a mesma busca quando o usuário pede para trazer um documento por CPF. O tipo pode restringir a consulta. Os downloads aparecem abaixo da resposta quando a consulta encontra um PDF guardado. A mensagem de preparo lista os nomes para conferência.
 
 ## Envio e processamento
 
@@ -49,9 +49,9 @@ O processo principal do Electron envia o multipart autenticado ao backend. Não 
 - XLSX: todas as abas e células preenchidas, coordenadas, fórmulas e resultados armazenados; fórmulas/macros não são executadas. Gráficos e imagens não são anunciados como extraídos.
 - CSV/TXT: texto UTF-8, inclusive campos CSV com separadores e quebras de linha entre aspas. Não há execução de conteúdo.
 
-Arquivos Office têm inspeção do diretório ZIP antes da expansão, com até 64 MB expandidos. Extensão, assinatura e conteúdo são verificados. Falhas preservam o original e registram o estado failed; ready/full exige leitura válida. A Nav recebe a cobertura e as limitações e não deve dizer que entendeu integralmente um conteúdo parcial.
+Arquivos Office têm inspeção do diretório ZIP antes da expansão, com até 64 MB expandidos. Extensão, assinatura e conteúdo são verificados. Falhas preservam o original e registram o estado failed; ready/full exige leitura válida. A Sophia recebe a cobertura e as limitações e não deve dizer que entendeu integralmente um conteúdo parcial.
 
-O entendimento usa Sol; OCR usa Luna; a Nav mantém Terra. Cada parte necessária é lida, com consolidação limitada por lote quando o material é extenso. A análise e a extração integral são persistidas; um documento pronto não é analisada novamente só por abrir outra conversa. Não existe procedimento jurídico automático ou publicação de treinamento decorrente de um upload.
+O entendimento usa Sol; OCR usa Luna; a Sophia mantém Terra. Cada parte necessária é lida, com consolidação limitada por lote quando o material é extenso. A análise e a extração integral são persistidas; um documento pronto não é analisada novamente só por abrir outra conversa. Não existe procedimento jurídico automático ou publicação de treinamento decorrente de um upload.
 
 ## Persistência e consulta
 
@@ -65,7 +65,7 @@ Os metadados dos anexos reaparecem no histórico. Anexos transitórios preservam
 
 ## Escopo desta entrega
 
-O fluxo implementado recebe anexos na Nav. Pedidos de análise, preparo e ensino são entendidos pelo contexto do chat. Correções de ensinamentos atualizam os mesmos registros; publicação de skills exige aprovação expressa e nav.train/admin. Biblioteca documental, upload vinculado a cliente/escritório, avaliação de resultados e executor jurídico são etapas distintas. A publicação de conhecimento compartilhado deverá respeitar nav.train; não há endpoint nesta entrega que converta um anexo pessoal em documento público do escritório.
+O fluxo implementado recebe anexos na Sophia. Pedidos de análise, preparo e ensino são entendidos pelo contexto do chat. Correções de ensinamentos atualizam os mesmos registros; publicação de skills exige aprovação expressa e sophia.train/admin. Biblioteca documental, upload vinculado a cliente/escritório, avaliação de resultados e executor jurídico são etapas distintas. A publicação de conhecimento compartilhado deverá respeitar sophia.train; não há endpoint nesta entrega que converta um anexo pessoal em documento público do escritório.
 
 ## Verificação
 

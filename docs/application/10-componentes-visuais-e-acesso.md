@@ -4,11 +4,11 @@ Revisão solicitada em 01/12/2026. Substitui os tratamentos anteriores que deixa
 
 ## Superfície e texto
 
-`ApplicationShell` renderiza a única barra da janela e a superfície comum de login, Início e Configurações. O fundo segue o padrão de Configurações, pelo token de background. A decoração do Nav não pode tingir a página inteira ou produzir uma emenda na barra.
+`ApplicationShell` renderiza a única barra da janela e a superfície comum de login, Início e Configurações. O fundo segue o padrão de Configurações, pelo token de background. A decoração da Sophia não pode tingir a página inteira ou produzir uma emenda na barra.
 
 A fonte comum passa a Segoe UI regular, sem a variante Variable, sem itálico e sem espaçamento negativo nos títulos das páginas. Texto principal/secundário no Light usa cinzas neutros, com azul apenas nos acentos; Dark Gray usa cinzas neutros e o acento champanhe existente. Mensagens de sucesso usam o mesmo tom neutro do texto em todos os temas, sem verde. Vermelho de erro/saída permanece.
 
-O cubo continua o componente WebGL compartilhado com o login, arredondado, preto translúcido e rotacionando lentamente nos três eixos. No Nav, largura máxima de 660 px, blur de 12 px, opacidade 70% nos escuros e 24% no Light. A camada preta é restrita à área do cubo e desaparece suavemente nas bordas. Não altera o fundo da janela nem borra o texto.
+O cubo continua o componente WebGL compartilhado com o login, arredondado, preto translúcido e rotacionando lentamente nos três eixos. No Sophia, largura máxima de 660 px, blur de 12 px, opacidade 70% nos escuros e 24% no Light. A camada preta é restrita à área do cubo e desaparece suavemente nas bordas. Não altera o fundo da janela nem borra o texto.
 
 ## Modal global
 
@@ -39,7 +39,7 @@ Build, 24 testes de núcleo e 32 cenários de interface validados. A rodada comp
 
 Cobertura: contraste mínimo de 4,5 nos textos sobre o fundo realmente renderizado nos três temas, continuidade de superfície, fonte regular e sem verde, cubo perceptível, modal de cabeçalho/rodapé compactos e foco, opções sobrepostas sem aumentar o painel, altura máxima de seis linhas, lotes 100/50, Aplicar somente após alterações e Limpar removendo filtros aplicados. A memorização foi conferida fechando/reabrindo o Electron, sem senha em texto simples no arquivo ou retorno pela ponte; desmarcar apaga o arquivo e login recusado não grava credenciais.
 
-Prévias reais em `next-desktop-app/.cache/screenshots/nav-corrected-*.png`, `modal-corrected-*.png` e `settings-table-*.png`, produzidas com dados fictícios de teste.
+Prévias reais em `edict-desktop-app/.cache/screenshots/sophia-corrected-*.png`, `modal-corrected-*.png` e `settings-table-*.png`, produzidas com dados fictícios de teste.
 
 
 ## Arredondamento full e azul do Light
@@ -74,7 +74,7 @@ A escala compacta entra quando a viewport tem largura até 1366 px **ou** altura
 | Papel | Compacto | Exemplos |
 | --- | --- | --- |
 | Título | 15 px | Configurações, saudação, Entrar, cabeçalho do modal e painel de filtros |
-| Subtítulo | 12 px | Seção Integrações, identificação Nav, descrição da saudação/login |
+| Subtítulo | 12 px | Seção Integrações, identificaçãa Sophia, descrição da saudação/login |
 | Texto | 10 px | Tabelas, cabeçalhos de coluna, chips, campos, placeholders, botões, abas, mensagens e contadores |
 
 Na escala normal, títulos de página/modal/filtros usam 18 px e seções 15 px. Texto mantém variantes semânticas de 11–14 px; a marca na janela usa 16 px. Título e frase do login preservam clamps de 28–38 e 26–44 px, respectivamente. Todos esses aliases passam para 15/12/10 no modo compacto; não há override de fontes por tema nem fonte especial de campo em toque. O zoom escolhido pelo usuário continua sob seu controle.
@@ -169,10 +169,10 @@ Pastas usam Modal/FormInput/Button globais, com criação local e erro de nome d
 
 O formulário de Usuário inclui exatamente nome, CPF com máscara, e-mail corporativo, setor, unidade, cargo, tipo de contrato, papel e flags de líder/gestor. Cargo/contrato usam tabelas/FKs existentes, sem dados novos de endereço ou finanças. Modal user mantém altura fixa 548 px compacta/668 px normal (limitada à viewport), mesma geometria na criação/edição e skeleton com oito controles e duas flags. Seletores seguem as views e os limites globais, sem buscar perfil novamente.
 
-Validação: build desktop, 46 testes de núcleo e sete cenários de interface afetados aprovados nas execuções finais; build backend e 33 testes aprovados, com um teste de Redis externo não executado. Conferidos layout/foco em desktop/mobile, opções globais e modais de pastas, confirmação de conversa, tooltip, tamanhos e alinhamento do skeleton, round-trip de cargo/contrato e preservação dos dados fora do formulário. Prévias com fixtures locais: .cache/screenshots/nav-conversations-shared-light.png e users-operational-modal-light.png.
+Validação: build desktop, 46 testes de núcleo e sete cenários de interface afetados aprovados nas execuções finais; build backend e 33 testes aprovados, com um teste de Redis externo não executado. Conferidos layout/foco em desktop/mobile, opções globais e modais de pastas, confirmação de conversa, tooltip, tamanhos e alinhamento do skeleton, round-trip de cargo/contrato e preservação dos dados fora do formulário. Prévias com fixtures locais: .cache/screenshots/sophia-conversations-shared-light.png e users-operational-modal-light.png.
 
 ## Modais estreitos e foco estrutural — 02/12/2026
 
-Modal global aceita width narrow (320 px, limitado à viewport) sem alterar o padrão 440 px, e returnFocus opcional para resolver o controle de destino depois de mover/remover itens. Snapshot de fechamento preserva também a largura. Confirm usa padding vertical da barra no corpo, acomodando nome e uma frase curta sem scroll. Seletor pesquisável como primeiro filho direto do corpo não recebe margem superior extra. Inputs e botões preservam foco visível; o histórico da Nav mantém foco/seleção de texto e rolagem por teclado, sem contorno de campo em toda a área.
+Modal global aceita width narrow (320 px, limitado à viewport) sem alterar o padrão 440 px, e returnFocus opcional para resolver o controle de destino depois de mover/remover itens. Snapshot de fechamento preserva também a largura. Confirm usa padding vertical da barra no corpo, acomodando nome e uma frase curta sem scroll. Seletor pesquisável como primeiro filho direto do corpo não recebe margem superior extra. Inputs e botões preservam foco visível; o histórico da Sophia mantém foco/seleção de texto e rolagem por teclado, sem contorno de campo em toda a área.
 
-A lista Nav reserva seis pixels para evitar recortar contornos de ícones. Conteúdo animado da pasta usa wrapper de recorte com espaço interno para os controles, sem impedir o recolhimento completo.
+A lista Sophia reserva seis pixels para evitar recortar contornos de ícones. Conteúdo animado da pasta usa wrapper de recorte com espaço interno para os controles, sem impedir o recolhimento completo.

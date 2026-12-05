@@ -1,0 +1,1 @@
+-- Edict | sophia | Sem dados de referencia ou conversas de usuarios neste arquivo.

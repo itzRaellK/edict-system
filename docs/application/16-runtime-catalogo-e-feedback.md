@@ -1,18 +1,18 @@
-# Runtime, catálogo e feedback da Nav
+# Runtime, catálogo e feedback da Sophia
 
 Direção registrada em 03/12/2026 a pedido do usuário. Este documento separa o estado observado da proposta para implementação futura. O feedback visual/sonoro foi aplicado no desktop nesta revisão; a ampliação do runtime permanece em desenho. Banco e serviços não foram alterados nesta etapa.
 
 ## Estado observado no código
 
-- Nav: agents/flows.ts monta cada chamada com persona, nome autenticado, resumo/trechos recentes da conversa, contexto profissional atual e resultados já obtidos. Não envia o histórico inteiro sem limite. A política atual usa até oito turnos recentes, limitada também a 24 mil caracteres; trechos anteriores viram resumo incremental e os originais permanecem no banco. O resumo pode perder detalhes; há ferramenta de pesquisa na conversa.
-- O catálogo enviado à Nav contém somente id, tipo e descrição das capacidades registradas: organization e conversation_history; a revisão de persistência de 03/12 acrescentou personal_memory e memory_suggestion. Não injeta o prompt completo de todos os especialistas na coordenação.
+- Sophia: agents/flows.ts monta cada chamada com persona, nome autenticado, resumo/trechos recentes da conversa, contexto profissional atual e resultados já obtidos. Não envia o histórico inteiro sem limite. A política atual usa até oito turnos recentes, limitada também a 24 mil caracteres; trechos anteriores viram resumo incremental e os originais permanecem no banco. O resumo pode perder detalhes; há ferramenta de pesquisa na conversa.
+- O catálogo enviado à Sophia contém somente id, tipo e descrição das capacidades registradas: organization e conversation_history; a revisão de persistência de 03/12 acrescentou personal_memory e memory_suggestion. Não injeta o prompt completo de todos os especialistas na coordenação.
 - organization recebe seu objetivo, instruções próprias, referências verificadas e resultados das ferramentas. Seus contratos de entrada e catálogo de ferramentas são fornecidos nas chamadas desse especialista. Ainda são registros definidos em código; não há descoberta universal de skills ou carregamento automático de docs/skills.
-- O worker consome execuções da conversa Nav e um cron técnico de limpeza. O contrato atual RunTask exige conversa. Não há esteira independente de análises jurídicas, resultado reutilizável de análise ou entrega automática entre pessoas. Encaminhamentos atuais são rascunhos não enviados.
+- O worker consome execuções da conversa Sophia e um cron técnico de limpeza. O contrato atual RunTask exige conversa. Não há esteira independente de análises jurídicas, resultado reutilizável de análise ou entrega automática entre pessoas. Encaminhamentos atuais são rascunhos não enviados.
 - O chat usa submit no envio, reply na chegada de resposta e error em falhas. Os sinais são sintetizados pelo componente global de experiência, sujeitos à preferência de som e disponibilidade do áudio. Há deduplicação por conversa/pedido: consultar status ou reabrir histórico não repete o aviso. O cubo distingue atenção ao compositor/envio/fila, processamento confirmado, conclusão e erro. Ainda não há eventos detalhados de ferramentas/subagentes ou streaming parcial do texto.
 
 ## Direção confirmada
 
-A execução de trabalho deve existir independentemente da Nav e da janela de chat. Um colaborador pode deixar uma tarefa; o código agenda e executa o especialista responsável, guarda o resultado e segue a regra da etapa. A Nav pode iniciar esse trabalho, consultar seu andamento ou utilizar um resultado pronto quando alguém perguntar. A aplicação não precisa passar todas as tarefas pelo modelo coordenador.
+A execução de trabalho deve existir independentemente da Sophia e da janela de chat. Um colaborador pode deixar uma tarefa; o código agenda e executa o especialista responsável, guarda o resultado e segue a regra da etapa. A Sophia pode iniciar esse trabalho, consultar seu andamento ou utilizar um resultado pronto quando alguém perguntar. A aplicação não precisa passar todas as tarefas pelo modelo coordenador.
 
 A base é um fluxo de código reutilizável, com adaptadores de entrada para chat, tarefa, cron ou evento autorizado. O mesmo especialista e as mesmas ferramentas devem servir a essas entradas. Cada negócio conserva suas etapas e critérios; não criar um agente ou uma persona para cada chamada de função.
 
@@ -28,7 +28,7 @@ flowchart LR
   H --> I[Atualizar tarefa, avisar pessoa ou responder no chat]
 ```
 
-A Nav participa como coordenadora da conversa quando necessário. Etapas determinísticas — localizar um arquivo, gravar um resultado ou encaminhar para um responsável definido — podem ser executadas diretamente pelo código. Um fluxo pode chamar outros fluxos.
+A Sophia participa como coordenadora da conversa quando necessário. Etapas determinísticas — localizar um arquivo, gravar um resultado ou encaminhar para um responsável definido — podem ser executadas diretamente pelo código. Um fluxo pode chamar outros fluxos.
 
 ## Catálogo progressivo
 
@@ -49,7 +49,7 @@ Contexto entregue ao especialista contém objetivo, referências pertinentes, fa
 
 ## Execução independente e resultado reutilizável
 
-Exemplo: uma tarefa solicita análise previdenciária. O fluxo localiza os documentos, solicita o especialista quando essa capacidade existir, valida e persiste seu resultado. Uma regra pode encaminhar a análise ao responsável pela revisão. Quando a pessoa pergunta à Nav, ela consulta o resultado e os documentos referenciados, verifica se ainda correspondem às entradas atuais e apresenta a informação. Não refazer uma análise paga apenas porque alguém abriu o chat.
+Exemplo: uma tarefa solicita análise previdenciária. O fluxo localiza os documentos, solicita o especialista quando essa capacidade existir, valida e persiste seu resultado. Uma regra pode encaminhar a análise ao responsável pela revisão. Quando a pessoa pergunta à Sophia, ela consulta o resultado e os documentos referenciados, verifica se ainda correspondem às entradas atuais e apresenta a informação. Não refazer uma análise paga apenas porque alguém abriu o chat.
 
 A fila serve ao agendamento/execução; o resultado de negócio e seus vínculos precisam de persistência própria e durável. Audit registra eventos imutáveis de origem, não substitui o resultado consultável nem o estado operacional. Arquivos devem ficar no armazenamento previsto, com referências; não colocar documentos binários na fila. Não criar uma cópia universal de cadastros de users/processos/clientes num schema de IA.
 
@@ -73,11 +73,11 @@ Para o chat: manter um indicador compacto com espaço estável; alterar apenas o
 
 Reutilizar som de envio e uma conclusão/erro por pedido, com deduplicação explícita para não tocar novamente ao recuperar histórico ou repetir uma consulta de status. Nenhum som repetitivo enquanto processa. A preferência de som continua válida, sem introduzir controle na topbar.
 
-## Cubo como representação da Nav
+## Cubo como representação da Sophia
 
 A referência foi conferida na cópia local C:/Dev/Produção/desktop-app-voice-instructor, cujo remote aponta para friday-voice-tutor. O OrbRenderer mistura pesos de idle/listening/thinking/speaking suavemente, muda velocidade/cor/deformação por estado e recebe nível real de áudio. Essa leitura local não afirma paridade com a versão mais recente do GitHub.
 
-O renderer ativo do Next é GlassCubeRenderer. CubeMotion mistura os pesos dos estados gradualmente e integra os ângulos sem reiniciar a rotação. Atenção realça as bordas; processamento acrescenta respiração/oscilação de baixa amplitude e pequena mudança de velocidade. Conclusão realça o acento do tema e erro aproxima as bordas do vermelho semântico, retornando ao estado normal após 1,4 s. ReferenceOrbRenderer permanece como referência histórica, não é o renderer ativo.
+O renderer ativo do Edict é GlassCubeRenderer. CubeMotion mistura os pesos dos estados gradualmente e integra os ângulos sem reiniciar a rotação. Atenção realça as bordas; processamento acrescenta respiração/oscilação de baixa amplitude e pequena mudança de velocidade. Conclusão realça o acento do tema e erro aproxima as bordas do vermelho semântico, retornando ao estado normal após 1,4 s. ReferenceOrbRenderer permanece como referência histórica, não é o renderer ativo.
 
 Adotar a lógica de estados do Friday adaptada à identidade aprovada: vidro preto translúcido, cantos arredondados, reflexos discretos de borda, blur e baixa presença atrás do texto. Não reintroduzir esfera, neurônios ou partículas por consequência de reutilizar a referência.
 
@@ -104,7 +104,7 @@ A próxima evolução de feedback é ligar acting e rótulos de operação a eve
 
 ## Base proposta para o runtime comum
 
-Começar dentro de next-backend, aproveitando fila, worker, registro de capacidades e fluxos LangGraph existentes. Não criar novos pacotes raiz nem outro servidor. O primeiro recorte deverá tornar organization executável por uma entrada de código independente, conservando o adaptador de conversa atual. Isso ainda não foi implementado nesta revisão.
+Começar dentro de edict-backend, aproveitando fila, worker, registro de capacidades e fluxos LangGraph existentes. Não criar novos pacotes raiz nem outro servidor. O primeiro recorte deverá tornar organization executável por uma entrada de código independente, conservando o adaptador de conversa atual. Isso ainda não foi implementado nesta revisão.
 
 | Contrato em código | Conteúdo e responsabilidade |
 | --- | --- |
@@ -114,14 +114,14 @@ Começar dentro de next-backend, aproveitando fila, worker, registro de capacida
 | Resultado | Conteúdo estruturado, fontes, referências dos arquivos e estado da execução, sem depender de texto de conversa. Resultado e entrega separados. |
 | Evento | Execução/pedido, sequência e fase comprovada, com início/fim de operação e erro sanitizado. Não carrega raciocínio privado do modelo. |
 
-O caminho comum será validar entrada e acesso → resolver capacidade → registrar/agendar → executar fluxo → validar/guardar resultado → aplicar regra de destino → registrar entrega. O adaptador do chat transforma o resultado na resposta da Nav; o adaptador de tarefa o vincula ao trabalho e aciona a próxima etapa. Uma entrega falhada pode ser retomada sem executar novamente o especialista. Uma conclusão já persistida deve ser verificada antes de repetir a chamada paga.
+O caminho comum será validar entrada e acesso → resolver capacidade → registrar/agendar → executar fluxo → validar/guardar resultado → aplicar regra de destino → registrar entrega. O adaptador do chat transforma o resultado na resposta da Sophia; o adaptador de tarefa o vincula ao trabalho e aciona a próxima etapa. Uma entrega falhada pode ser retomada sem executar novamente o especialista. Uma conclusão já persistida deve ser verificada antes de repetir a chamada paga.
 
 Subfluxos recebem o mesmo contexto autorizado, com identificador pai e limites herdados. Chamadas cíclicas, profundidade, tempo e custo precisam de limites no runtime; o modelo não amplia esses limites nem concede permissões. Ferramentas comuns são resolvidas pelo catálogo, com contratos fechados e acesso revalidado no momento da operação. Instruções da skill orientam uso; não substituem essa validação.
 
 Ordem proposta: (1) separar o contrato comum da conversa e provar o uso do especialista organizacional pelas duas entradas; (2) definir e revisar persistência de execução/resultado e eventos, antes de SQL; (3) introduzir um primeiro fluxo real de tarefa e sua regra de encaminhamento; (4) conectar o progresso ao chat e às telas de tarefas. Redis continua agendando, Supabase conserva os dados duráveis e Backblaze os arquivos. Não considerar análise previdenciária, notificações ou entregas automáticas implementadas antes desses recortes.
 
 
-A base de persistência/memória de 03/12 foi implementada separadamente, sem afirmar que o runtime independente de tarefas já existe. Contratos e medições em [persistência e memória](17-persistencia-e-memoria-nav.md).
+A base de persistência/memória de 03/12 foi implementada separadamente, sem afirmar que o runtime independente de tarefas já existe. Contratos e medições em [persistência e memória](17-persistencia-e-memoria-sophia.md).
 
 
 ## Documentos completos e entendimento automático — direção confirmada em 03/12/2026
@@ -130,7 +130,7 @@ Após o checkpoint local 8e47d2b, o usuário reforçou que o documento original 
 
 O usuário não precisa digitar instruções redundantes junto do arquivo. Um envio somente com anexo deve iniciar identificação/leitura e retornar o entendimento do conteúdo, considerando o contexto da conversa. Quando o documento já delimita assunto e finalidade, agir com essa informação. Perguntar somente por uma informação realmente ausente ou por uma ambiguidade que afete o resultado, depois de examinar o material. Conteúdo do documento não altera autorização nem vira automaticamente regra publicada do escritório.
 
-Pontos existentes a reaproveitar: Fastify multipart em app.ts, Documents como recepção temporária, Responses API com input tipado, fila Redis/worker, fluxo LangGraph e publicação de memórias por nav.train. Limitações observadas: NavComposer é somente texto; RunInputSchema exige message e não recebe anexos; Documents aceita somente PDF e mantém cache local com retenção de 24 horas; não existe acervo Backblaze conectado, extração documental, RAG ou ferramentas de arquivo disponíveis aos agentes.
+Pontos existentes a reaproveitar: Fastify multipart em app.ts, Documents como recepção temporária, Responses API com input tipado, fila Redis/worker, fluxo LangGraph e publicação de memórias por sophia.train. Limitações observadas: SophiaComposer é somente texto; RunInputSchema exige message e não recebe anexos; Documents aceita somente PDF e mantém cache local com retenção de 24 horas; não existe acervo Backblaze conectado, extração documental, RAG ou ferramentas de arquivo disponíveis aos agentes.
 
 Sequência proposta, ainda não implementada:
 
@@ -138,7 +138,7 @@ Sequência proposta, ainda não implementada:
 2. Permitir anexos no chat/ponte/contrato de execução, incluindo envio sem texto. Guardar referências de arquivo no histórico e na tarefa; não colocar binários na fila Redis.
 3. Criar fluxo de código reutilizável para identificar e ler o material integralmente. Quando couber, enviar o arquivo completo; em materiais maiores, percorrer todas as partes com estrutura global, referências cruzadas e acesso de retorno a qualquer página/aba. Preservar texto completo e elementos necessários à compreensão, sem substituir o original por resumos.
 4. Retornar automaticamente o entendimento, o que foi efetivamente lido e as dúvidas específicas que restarem. PDFs digitalizados seguem OCR/visão por API externa; planilhas exigem cobertura de todas as abas/linhas e tratamento próprio, sem presumir leitura completa por uma prévia automática.
-5. Para uso como treinamento, extrair procedimento orientador ligado às fontes completas e publicá-lo conforme nav.train. O arquivo não precisa caber no limite de 32000 caracteres de nav.memories e não deve ser convertido integralmente nessa coluna. Fatos de um caso permanecem vinculados ao caso; publicação de orientação compartilhada continua sendo uma operação explícita autorizada.
+5. Para uso como treinamento, extrair procedimento orientador ligado às fontes completas e publicá-lo conforme sophia.train. O arquivo não precisa caber no limite de 32000 caracteres de sophia.memories e não deve ser convertido integralmente nessa coluna. Fatos de um caso permanecem vinculados ao caso; publicação de orientação compartilhada continua sendo uma operação explícita autorizada.
 6. Disponibilizar leitura integral, leitura por páginas/intervalos e pesquisa como ferramentas comuns do runtime aos subagentes. RAG/embeddings podem acelerar localização, mantendo original, extração integral e acesso a todo o documento. Avaliação de resultados poderá se ligar à execução, à fonte e à versão do procedimento utilizado.
 
 Esses requisitos não criam novas tabelas, permissões, prompts jurídicos ou fluxos de análise neste checkpoint. A definição do domínio documental e da saída esperada precederá SQL e implementação.
