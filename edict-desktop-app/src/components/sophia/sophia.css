@@ -7,11 +7,7 @@
 .sophia-workspace { position: relative; isolation: isolate; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 280ms var(--ease-out); --sophia-panel-width: clamp(208px, 18vw, 248px); --sophia-copy-size: var(--font-control); }
 .sophia-workspace[hidden] { display: none; }
 .sophia-workspace.has-conversations { grid-template-columns: minmax(0, 1fr) var(--sophia-panel-width); }
-.sophia-atmosphere, .sophia-black-veil { position: absolute; inset: 0; pointer-events: none; user-select: none; }
-.sophia-atmosphere { z-index: 0; overflow: hidden; }
-.sophia-background-cube { position: absolute; left: 50%; top: 44%; width: min(76vw, 660px, 98vh); aspect-ratio: 1; transform: translate(-50%, -50%); filter: blur(var(--sophia-cube-blur)); opacity: var(--sophia-cube-opacity); transition: left 280ms var(--ease-out); }
-.has-conversations .sophia-background-cube { left: calc((100% - var(--sophia-panel-width)) / 2); }
-.sophia-black-veil { z-index: 1; background: var(--sophia-cube-veil); mask-image: radial-gradient(closest-side,black 45%,transparent 100%); }
+.has-conversations .cube-backdrop { --cube-backdrop-x: calc((100% - var(--sophia-panel-width)) / 2); }
 .sophia-main { min-width: 0; min-height: 0; z-index: 2; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 18px clamp(22px, 3.8vw, 64px) 22px; gap: 16px; }
 .sophia-heading { display: flex; align-items: center; justify-content: space-between; min-height: 30px; gap: 16px; }
 .sophia-identity, .sophia-view-actions, .home-view-switch { display: flex; align-items: center; }
@@ -137,7 +133,7 @@
 }
 @media (max-width: 899px) {
   .sophia-workspace, .sophia-workspace.has-conversations { grid-template-columns: minmax(0, 1fr); }
-  .has-conversations .sophia-background-cube { left: 50%; }
+  .has-conversations .cube-backdrop { --cube-backdrop-x: 50%; }
   .sophia-conversations-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(280px, 100%); transform: translateX(100%); }
   .sophia-conversations-panel.is-open { transform: translateX(0); box-shadow: -18px 0 40px var(--color-overlay); }
   .sophia-conversations { width: 100%; background: var(--color-background); padding: 16px 20px; }
@@ -159,7 +155,6 @@
   .sophia-conversation-link, .sophia-folder-toggle, .sophia-text-action { min-height: 40px; }
 }
 @media (forced-colors: active) {
-  .sophia-atmosphere, .sophia-black-veil { display: none; }
   .sophia-composer textarea { border: 1px solid CanvasText; }
   .sophia-conversation-link[aria-current=true] { outline: 1px solid Highlight; }
 }

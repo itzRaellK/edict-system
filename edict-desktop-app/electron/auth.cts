@@ -8,7 +8,8 @@ import {leadRequest,leadPage,leadDetail,lead,type LeadOperation,type LeadFailure
 import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
 import { backendAddress } from './backend-config.cjs';
 import { sophiaRequest, type SophiaOperation, type SophiaResult } from '../shared/sophia.js';
-import { readFileSync } from 'node:fs';
+import { openAsBlob, readFileSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Account, SignInResult } from '../shared/auth.js';
@@ -339,7 +340,12 @@ export class DesktopAuth {
   async document(operation:'upload'|'download'|'listByCpf',input:unknown):Promise<SophiaResult<any>> {
     if(!input||typeof input!=='object'||Array.isArray(input))return {ok:false,code:'validation'};
     const value=input as Record<string,unknown>,uuid=(id:unknown)=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-    if(operation==='upload'&&(Object.keys(value).some(key=>!['documentId','name','bytes','mode','conversationId'].includes(key))||!uuid(value.documentId)||typeof value.name!=='string'||!value.name||value.name.length>255||/[\\/\x00-\x1f]/.test(value.name)||!value.bytes||!(value.bytes instanceof Uint8Array)||!value.bytes.length||value.bytes.length>10*1024*1024))return {ok:false,code:'validation'};
+    // Chat attachments: a file on disk goes by path (streamed, up to 2 GB); pasted content without a path goes as bytes (up to 10 MB).
+    if(operation==='upload'&&(Object.keys(value).some(key=>!['documentId','name','bytes','path','mode','conversationId'].includes(key))||!uuid(value.documentId)||typeof value.name!=='string'||!value.name||value.name.length>255||/[\/\x00-\x1f]/.test(value.name)
+      ||('path' in value)===('bytes' in value)
+      ||'bytes' in value&&(!(value.bytes instanceof Uint8Array)||!value.bytes.length||value.bytes.length>10*1024*1024)
+      ||'path' in value&&(typeof value.path!=='string'||!value.path||value.path.length>4096)))return {ok:false,code:'validation'};
+    if(operation==='upload'&&typeof value.path==='string'){const info=await stat(value.path).catch(()=>null);if(!info?.isFile()||!info.size||info.size>2*1024*1024*1024)return {ok:false,code:'validation'};}
     if(operation==='upload'&&(value.mode!=='chat'||!uuid(value.conversationId)))return {ok:false,code:'validation'};
     const prepared=operation==='download'&&('conversationId' in value||'requestId' in value);
     if(operation==='listByCpf'){
@@ -357,7 +363,7 @@ export class DesktopAuth {
       if(this.client!==client||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
       let body:FormData|string|undefined,path:string;
       const headers:Record<string,string>={authorization:'Bearer '+data.session.access_token};
-      if(operation==='upload'){body=new FormData();body.append('file',new Blob([Uint8Array.from(value.bytes as Uint8Array)]),value.name as string);path='/v1/documents?documentId='+value.documentId+'&mode='+value.mode+'&conversationId='+value.conversationId;}
+      if(operation==='upload'){body=new FormData();body.append('file',typeof value.path==='string'?await openAsBlob(value.path):new Blob([Uint8Array.from(value.bytes as Uint8Array)]),value.name as string);path='/v1/documents?documentId='+value.documentId+'&mode='+value.mode+'&conversationId='+value.conversationId;}
       else if(operation==='listByCpf'){
         path='/v1/documents/by-cpf';
         headers['Content-Type']='application/json';

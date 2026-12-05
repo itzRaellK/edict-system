@@ -10,6 +10,7 @@ import type {Conversations} from '../conversations.js';
 import {executionSettings} from '../settings.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalAgent} from './organization.js';
+import {clientFolderSave} from './client-folder.js';
 import {documentLookup} from './document-lookup.js';
 
 import {documentPreparationAgent,documentQualityAgent} from './document-quality.js';
@@ -19,10 +20,10 @@ import type {ModelProvider} from './provider.js';
 import type {ClientDocuments} from '../client-documents.js';
 
 export interface RuntimeServices {
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
- clientDocuments?:Pick<ClientDocuments,'deliverPrepared'>;
+ clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'>;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -46,7 +47,7 @@ export class AgentRuntime {
    if(current.id!==task.actorId)throw new ServiceError('access_denied',403);
   };
   const retainedOriginals=new Set<string>();
-  const preparedOriginals=new Set<string>();
+  const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
   try{
    const allowPdfFallback=!!this.provider&&task.input.purpose!=='training';
    const documents=this.services.documents?await this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback):{facts:[],usage:[]};
@@ -80,6 +81,11 @@ export class AgentRuntime {
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
    const lookup=archive?.listByCpf?documentLookup({listByCpf:archive.listByCpf.bind(archive)},documentScope,userMessages):null;
+   // Attachments of this conversation (any type) can be saved as they are to the client's folder.
+   const attachments=documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>({id:source.id.slice(9),name:source.label}));
+   const folderSave=archive?.openOriginal&&archive.discardOriginal&&this.services.clientDocuments
+    ?clientFolderSave({openOriginal:archive.openOriginal.bind(archive),discardOriginal:archive.discardOriginal.bind(archive)},this.services.clientDocuments,
+      {...documentScope,conversationId:task.input.conversationId},attachments,userMessages,id=>savedOriginals.add(id)):null;
    const readDocument=(id:string)=>archive!.qualityInput(actor,task.input.conversationId,id,signal);
    const quality=this.provider&&archive?.qualityInput
     ?documentQualityAgent(this.provider,documentScope,documentReferences,readDocument,progress):null;
@@ -97,6 +103,7 @@ export class AgentRuntime {
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
      ...(lookup?[lookup]:[]),
+     ...(folderSave?[folderSave]:[]),
      ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,{documents:documents.facts},shared)]:[]),
      ...shared.forSophia(),
      ...(this.provider?[organizationalAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,shared)]:[]),
@@ -130,7 +137,9 @@ export class AgentRuntime {
    throw signal.aborted?new ServiceError('run_timeout',504):publicError(error);
   }finally{
    try{
-    const discard=new Set([...(task.input.documentIds??[]),...preparedOriginals]);
+    // Originals stay on the private volume until they are prepared or saved to a client folder (or the daily cleanup),
+    // so a file can be saved in a later message, after the person gives the CPF.
+    const discard=new Set([...preparedOriginals,...savedOriginals]);
     for(const id of retainedOriginals)discard.delete(id);
     await this.services.documents?.discardProcessed(actor,[...discard]);
    }catch{ /* Scheduled cleanup handles files left behind after a failed removal. */ }

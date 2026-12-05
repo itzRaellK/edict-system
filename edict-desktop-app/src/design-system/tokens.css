@@ -28,10 +28,11 @@
   --brand-mark-size: 22px;
   --card-width: clamp(340px, 28vw, 410px);
   --cube-node: #b5b8b6;
-  --cube-glass-blur: 4px;
-  --sophia-cube-blur: 12px;
-  --sophia-cube-opacity: .38;
-  --sophia-cube-veil: rgb(0 0 0 / 12%);
+  /* Cube behind the login and the chat: one size, blur, transparency and veil. */
+  --cube-backdrop-size: min(110vw, 980px, 130vh);
+  --cube-backdrop-blur: 40px;
+  --cube-backdrop-opacity: .1;
+  --cube-backdrop-veil: rgb(0 0 0 / 12%);
   --duration-fast: 160ms;
   --duration-normal: 320ms;
   --ease-out: cubic-bezier(.2, .7, .2, 1);
@@ -130,8 +131,8 @@
 }
 
 :root[data-theme='light'] {
-  --sophia-cube-opacity: .09;
-  --sophia-cube-veil: rgb(0 0 0 / 2%);
+  --cube-backdrop-opacity: .035;
+  --cube-backdrop-veil: rgb(0 0 0 / 2%);
   color-scheme: light;
   --color-background: #fafafa;
   --color-background-raised: #ffffff;

@@ -11,7 +11,7 @@ import type {ObjectStore,StoredObject} from '../integrations/backblaze.js';
 import type {ContextEvidence,Specialist} from '../agents/sophia-contract.js';
 import {executionSettings} from '../settings.js';
 import {ServiceError,publicError} from '../errors.js';
-import {extract,inspectFile,sections,type Extraction} from './extract.js';
+import {extract,fileTypes,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
 import {readingUnavailable,readWithRetry} from './reading.js';
 export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive'}
@@ -23,19 +23,22 @@ export class DocumentArchive {
  constructor(private readonly database:pg.Pool,private readonly store:ObjectStore,private readonly provider:ModelProvider&Pick<OpenAIProvider,'embed'>,private readonly temporary?:TemporaryDocuments){}
  private async rpc(name:'archive_chat_document'|'save_chat_upload'|'save_upload'|'claim_processing'|'finish_processing',args:unknown[]){try{return (await this.database.query('SELECT documents.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') AS data',args)).rows[0].data;}catch(error){throw publicError(error);}}
  async upload(actor:Actor,part:MultipartFile,documentId:string,options?:{mode:'chat'|'archive';conversationId?:string}){
-  const chunks:Buffer[]=[];let size=0;for await(const value of part.file){size+=value.length;if(size>executionSettings.documents.maxFileBytes)throw new ServiceError('document_too_large',413);chunks.push(Buffer.from(value));}
-  if(part.file.truncated)throw new ServiceError('document_too_large',413);
-  const bytes=Buffer.concat(chunks);
-  if(options?.mode!=='chat')return this.send(actor,documentId,{name:part.filename,bytes},AbortSignal.timeout(120000));
-  if(!options.conversationId||!this.temporary)throw new ServiceError('invalid_request',400);
-  const {extension,mime}=inspectFile(part.filename,bytes),hash=createHash('sha256').update(bytes).digest('hex');
-  const key=actor.id+'/'+documentId+'.'+extension;
-  const args=[actor.authId,actor.id,documentId,options.conversationId,part.filename,mime,bytes.length,hash,key];
-  const previous=await this.rpc('save_chat_upload',[...args,null]);
-  if(previous.processing_state!=='ready'){
-   const stored=await this.temporary.put(key,bytes);
-   await this.rpc('save_chat_upload',[...args,stored.id]);
+  if(options?.mode!=='chat'){
+   const chunks:Buffer[]=[];let size=0;for await(const value of part.file){size+=value.length;if(size>executionSettings.documents.maxFileBytes)throw new ServiceError('document_too_large',413);chunks.push(Buffer.from(value));}
+   if(part.file.truncated)throw new ServiceError('document_too_large',413);
+   return this.send(actor,documentId,{name:part.filename,bytes:Buffer.concat(chunks)},AbortSignal.timeout(120000));
   }
+  if(!options.conversationId||!this.temporary)throw new ServiceError('invalid_request',400);
+  // Chat attachments accept every client folder type up to 2 GB and are streamed to the private volume.
+  const extension=part.filename.toLowerCase().split('.').at(-1)!;
+  if(!/^[a-z0-9]{1,8}$/.test(extension))throw new ServiceError('document_type_not_supported',400);
+  const key=actor.id+'/'+documentId+'.'+extension;
+  const stored=await this.temporary.putStream(key,part.file,executionSettings.documents.maxStoredFileBytes);
+  try{
+   if(part.file.truncated)throw new ServiceError('document_too_large',413);
+   const {mime}=inspectAttachment(part.filename,stored.head,stored.bytes);
+   await this.rpc('save_chat_upload',[actor.authId,actor.id,documentId,options.conversationId,part.filename,mime,stored.bytes,stored.sha256,key,stored.id]);
+  }catch(error){await this.temporary.remove(key);throw error;}
   return dto(await this.get(actor,documentId));
  }
  /** Persist a file supplied by any authorized caller to the personal archive. */
@@ -113,7 +116,20 @@ export class DocumentArchive {
   if(item.processing_state==='ready')return [];
   const usage:Usage[]=[];
   try{
+   const extensionOf=item.original_key.split('.').at(-1)!;
+   if(isChat&&(!fileTypes[extensionOf]||Number(item.byte_size)>executionSettings.documents.maxFileBytes)){
+    // Video, audio, other types or files above the reading limit are stored as they are: the Sophia knows the
+    // file by its name and type and can save it to a client folder, but does not read its content.
+    const kind=item.mime_type.startsWith('video/')?'Vídeo':item.mime_type.startsWith('audio/')?'Áudio':item.mime_type.startsWith('image/')?'Imagem':'Arquivo';
+    const issue=fileTypes[extensionOf]?'Conteúdo não lido: o arquivo passa do limite de leitura.':'Conteúdo não lido: este tipo de arquivo é guardado sem leitura.';
+    const analysis={kind,summary:kind+' recebido e guardado sem leitura do conteúdo. Use o nome do arquivo para identificá-lo.',points:[],uncertainties:[]};
+    const manifest={version:1,documentId:id,units:[],coverage:'none',issues:[issue],analysis,readingNotes:[]};
+    await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({key:null,extraction:manifest,units:0,processed:0,coverage:'none',analysis:{...analysis,issues:[issue],usage:[]}}),'[]']);
+    return usage;
+   }
    const original=isChat?await this.temporary!.get(item.original_key):await this.store.get(item.original_key,signal);
+   // Readable chat files are fully checked (Office archives, text encoding) before any reading.
+   if(isChat)inspectFile(info.name,original);
    if(createHash('sha256').update(original).digest('hex')!==item.sha256||original.length!==Number(item.byte_size))throw new ServiceError('storage_integrity_failed');
    const extension=item.original_key.split('.').at(-1)!,extraction=await extract(original,extension,signal),notes:any[]=[];
    const ask=async<T extends z.ZodType>(input:any[],schema:T,instructions=rules,model=executionSettings.documents.model):Promise<z.output<T>>=>{
@@ -207,8 +223,9 @@ export class DocumentArchive {
   const facts:ContextEvidence[]=rows.slice(0,20).map(item=>{
    const attachedNow=ids.includes(item.id);
    const readingUnavailable=item.processing_state==='failed';
-   const analysis=attachedNow&&!readingUnavailable&&item.analysis
-    ?Object.fromEntries(['kind','summary','points','uncertainties','issues'].map(key=>[key,item.analysis[key]])):undefined;
+   // Earlier attachments keep only their identified kind, enough to name them when they are saved later.
+   const analysis=!readingUnavailable&&item.analysis
+    ?attachedNow?Object.fromEntries(['kind','summary','points','uncertainties','issues'].map(key=>[key,item.analysis[key]])):{kind:item.analysis.kind}:undefined;
    return {text:JSON.stringify({
      document:{...dto(item),attachedNow,analysis,readingUnavailable,originalPreserved:item.retention!=='chat'},
      instruction:readingUnavailable
@@ -218,6 +235,16 @@ export class DocumentArchive {
   });
   return {usage,facts};
  }
+ /** Opens a chat attachment of this conversation as a stream, for saving it as it is to a client folder. */
+ async openOriginal(actor:Actor,conversationId:string,id:string){
+  const item=await this.get(actor,id);
+  if(item.retention!=='chat'||item.conversation_id!==conversationId||item.owner_id!==actor.id||!this.temporary)throw new ServiceError('document_not_found',404);
+  const size=await this.temporary.size(item.original_key);
+  if(size!==Number(item.byte_size))throw new ServiceError('storage_integrity_failed');
+  return {name:item.name as string,open:()=>this.temporary!.stream(item.original_key)};
+ }
+ /** Removes the temporary original once it is stored elsewhere (client folder or prepared files). */
+ async discardOriginal(actor:Actor,id:string){if(!this.temporary)return;const item=await this.get(actor,id);if(item.retention==='chat')await this.temporary.remove(item.original_key);}
  async sources(actor:Actor,ids:string[],signal:AbortSignal){const sources=[];for(const id of ids){const item=await this.get(actor,id);if(item.processing_state!=='ready')throw new ServiceError('document_not_ready',409);const data=item.retention==='chat'?item.extraction:JSON.parse((await this.store.get(item.extracted_key,signal)).toString());sources.push({id,name:item.name,coverage:data.coverage,issues:data.issues,units:data.units});}return sources;}
  async prune(actor:Actor){if(!this.temporary)return;const keys=await this.temporary.keys(actor.id);if(!keys.length)return;const rows=(await this.database.query(`SELECT d.original_key FROM documents.documents d JOIN sophia.conversations c ON c.id=d.conversation_id AND c.status='active' WHERE d.owner_id=$1 AND d.retention='chat' AND d.status='active'`,[actor.id])).rows;const keep=new Set(rows.map(row=>row.original_key));for(const key of keys)if(!keep.has(key))await this.temporary.remove(key);}
  tools(actor:Actor,signal:AbortSignal,conversationId?:string):Specialist[]{const cache=new Map<string,Extraction>();return [

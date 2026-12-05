@@ -1,9 +1,10 @@
+import { acceptedClientFile } from '../../../shared/client-documents';
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { firstName, type UserProfile } from '../../../shared/profile';
 import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument } from '../../../shared/sophia';
 import { SophiaFeedbackTracker } from '../../../shared/sophia-feedback';
 import { createSophiaSession, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
-import { NeuralField } from '../NeuralField';
+import { CubeBackdrop } from '../CubeBackdrop';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
 import { Icon } from '../Icon';
 import { Button, IconButton } from '../../design-system/primitives';
@@ -282,7 +283,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       if(pending?.files.length){
         uploadingRef.current.add(id);setUploading(new Set(uploadingRef.current));const stored:SophiaDocument[]=[];
         for(const file of pending.files){
-          if(!file.stored){const result=await sophia.uploadDocument({documentId:file.id,name:file.file.name,bytes:new Uint8Array(await file.file.arrayBuffer()),conversationId:id,mode:'chat'});if(!live.current)return;if(!result.ok)throw new Error(result.code);file.stored=result.data;}
+          if(!file.stored){const result=await sophia.uploadDocument({documentId:file.id,file:file.file,conversationId:id,mode:'chat'});if(!live.current)return;if(!result.ok)throw new Error(result.code);file.stored=result.data;}
           stored.push(file.stored);
           dispatch({type:'documents-stored',id,requestId,documents:pending.files.map(item=>item.stored??{id:item.id,name:item.file.name,mimeType:item.file.type,bytes:item.file.size,state:'uploading',coverage:'pending',retention:'chat'})});
         }
@@ -299,7 +300,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const selectFiles=(files:File[])=>{
     const existing=selectedFiles[active.id]??[];
     if(existing.length+files.length>5){setNotice('Você pode anexar até 5 documentos por mensagem.');play('error');return;}
-    if(files.some(file=>!file.size||file.size>10*1024*1024||!/[.](pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)$/i.test(file.name))){setNotice('Use PDF, DOCX, XLSX, CSV, TXT, PNG, JPEG ou WebP, com até 10 MB por arquivo.');play('error');return;}
+    if(files.some(file=>!acceptedClientFile(file.name,file.size))){setNotice('Este tipo de arquivo não é aceito ou passa de 2 GB.');play('error');return;}
     setNotice(null);setSelectedFiles(current=>({...current,[active.id]:[...existing,...files.map(file=>({id:crypto.randomUUID(),file}))]}));play('tap');
   };
   const downloadDocument=async(attachment:SophiaDocument)=>{
@@ -378,7 +379,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const cubeState=currentPulse?.state??(active.pending&&!active.error?(phase==='active'?'thinking':'attentive'):composerFocused?'attentive':'idle');
   const panelToggle=<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="sophia-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
   return <><section className={`sophia-workspace ${panelOpen ? 'has-conversations' : ''}`} hidden={!visible||memoriesOpen} aria-label="Sophia">
-    <div className="sophia-atmosphere" aria-hidden="true"><div className="sophia-background-cube"><NeuralField state={cubeState} /><div className="sophia-black-veil" /></div></div>
+    <CubeBackdrop state={cubeState} />
     <div className="sophia-main" inert={narrow && panelOpen}>
       <header className="sophia-heading"><div className="sophia-identity"><h1>Sophia</h1><span className="sophia-connection">{connection}</span></div><div className="sophia-view-actions">{children}{!(narrow&&panelOpen)&&panelToggle}</div></header>
       <div className="sophia-history-region">

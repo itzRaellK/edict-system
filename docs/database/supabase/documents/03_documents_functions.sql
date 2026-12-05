@@ -62,7 +62,7 @@ BEGIN
   END IF;
   is_chat:=item.retention='chat';
   IF (NOT is_chat AND p_data->>'key' IS DISTINCT FROM regexp_replace(item.original_key,'original[.][^/]+$','extracted.json')) OR (is_chat AND jsonb_typeof(p_data->'extraction') IS DISTINCT FROM 'object')
-    OR p_data->>'coverage' NOT IN ('full','partial') OR jsonb_typeof(p_data->'analysis') IS DISTINCT FROM 'object'
+    OR p_data->>'coverage' NOT IN ('full','partial','none') OR jsonb_typeof(p_data->'analysis') IS DISTINCT FROM 'object'
     OR jsonb_typeof(p_sections) IS DISTINCT FROM 'array' OR jsonb_array_length(p_sections)>40000
     THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   FOR section IN SELECT value FROM jsonb_array_elements(p_sections) LOOP
@@ -102,7 +102,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents;
 BEGIN
  PERFORM users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- IF p_key !~ ('^'||p_actor||'/'||p_document||'[.](pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)$') OR p_conversation IS NULL OR nullif(btrim(p_name),'') IS NULL OR length(p_name)>255 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+ IF p_key !~ ('^'||p_actor||'/'||p_document||'[.][a-z0-9]{1,8}$') OR p_conversation IS NULL OR nullif(btrim(p_name),'') IS NULL OR length(p_name)>255 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
  INSERT INTO sophia.conversations(id,owner_id,title) VALUES(p_conversation,p_actor,'Nova conversa') ON CONFLICT(id) DO NOTHING;
  PERFORM 1 FROM sophia.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;

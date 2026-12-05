@@ -111,3 +111,12 @@ export function formatBytes(size:number){
  while(value>=1024&&index<units.length-1){value/=1024;index++;}
  return value.toLocaleString('pt-BR',{maximumFractionDigits:value<10?1:0})+' '+units[index];
 }
+
+/** File types accepted by client folders and chat attachments; mirrors edict-backend/src/file-types.ts. */
+export const CLIENT_FILE_EXTENSIONS=['pdf','jpg','jpeg','png','webp','gif','heic','heif','tif','tiff','bmp','mp4','mov','webm','avi','mkv','3gp','mp3','m4a','wav','ogg','opus','aac','amr','doc','docx','xls','xlsx','ppt','pptx','odt','ods','rtf','txt','csv','xml','zip','rar','7z','eml'] as const;
+/** Largest file stored in a client folder or sent in the chat (2 GB). */
+export const CLIENT_FILE_MAX_BYTES=2*1024*1024*1024;
+export function acceptedClientFile(name:string,size:number){
+ const extension=/\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase();
+ return !!extension&&(CLIENT_FILE_EXTENSIONS as readonly string[]).includes(extension)&&size>0&&size<=CLIENT_FILE_MAX_BYTES;
+}

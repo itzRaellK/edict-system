@@ -24,7 +24,7 @@ export function Modal({open,title,children,footer,onClose,busy=false,className='
   },[present]);
   const content=open?{title,children,footer,className,size,width,actions}:snapshot.current;
   return present?createPortal(<dialog ref={dialog} className={`app-modal open:flex open:flex-col overflow-hidden bg-canvas text-ink ${content.className}`} data-size={content.size} data-width={content.width} data-state={open?'open':'closed'} inert={!open} aria-labelledby={titleId} aria-busy={busy||loading} onCancel={event=>{event.preventDefault();if(open&&!busy)close.current();}}>
-    <header className="modal-header flex shrink-0 items-center justify-between gap-2.5"><h2 id={titleId}>{content.title}</h2><div className="modal-header-actions flex shrink-0 items-center gap-2">{content.actions}<IconButton size="xs" label="Fechar modal" icon="close" disabled={busy||!open} onClick={onClose} /></div></header>
+    <header className="modal-header flex shrink-0 items-center justify-between gap-2.5"><h2 id={titleId}>{content.title}</h2><div className="modal-header-actions flex shrink-0 items-center gap-2">{content.actions}<IconButton size="xs" label="Fechar modal" icon="close" variant="danger-hover" disabled={busy||!open} onClick={onClose} /></div></header>
     <div className="modal-body min-h-0 flex-1 overflow-y-auto text-body">{content.children}</div>
     {content.footer&&<footer className="modal-footer flex shrink-0 items-center justify-end gap-2.5">{content.footer}</footer>}
   </dialog>,document.body):null;

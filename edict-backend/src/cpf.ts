@@ -19,3 +19,15 @@ export function findCpfs(messages:readonly string[]){
   }
   return [...cpfs];
 }
+
+/** CPFs (11 digits) and CNPJs (14 digits) typed by the person, masked or not, as digits only. */
+export function findPersonDocuments(messages:readonly string[]){
+  const found=new Set<string>();
+  for(const message of messages){
+    for(const match of message.matchAll(/(?<!\d)(?:\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}|\d{3}\.?\d{3}\.?\d{3}-?\d{2})(?!\d)/g)){
+      const digits=match[0].replace(/\D/g,'');
+      if(digits.length===11||digits.length===14)found.add(digits);
+    }
+  }
+  return [...found];
+}

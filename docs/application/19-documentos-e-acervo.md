@@ -157,3 +157,15 @@ O fluxo implementado recebe anexos na Sophia. Pedidos de análise, preparo e ens
 
 
 Erro de envio aparece sob a mensagem do usuário, em vermelho, com a frase “Não consegui enviar sua mensagem. Tente novamente.” e ação de nova tentativa. Os IDs do envio/anexo são preservados.
+
+## Documentos de cliente enviados pelo chat (05/12/2026)
+
+- **Anexo:** aceita os mesmos tipos da pasta do cliente, até 2 GB. O desktop envia o arquivo em fluxo a partir do disco; conteúdo colado, sem caminho, vai em bytes até 10 MB.
+- **Leitura:** a Sophia lê PDF, imagens, Word, Excel, CSV e TXT até 10 MB. Vídeo, áudio, outros tipos e arquivos maiores ficam prontos com cobertura `none`: ela conhece o arquivo pelo nome e pelo tipo, sem ler o conteúdo.
+- **Tratamento por tipo:**
+  - PDF com vários documentos, páginas tortas ou frente e verso separados: preparo (separa, gira, junta e nomeia) e envio para a pasta.
+  - Imagens, Word, Excel, textos, áudio, vídeo e demais arquivos, ou um PDF que já é um único documento: guardados como estão pela ação `client_folder_save`, com título pelo que foi lido ou pelo nome do arquivo.
+  - A pasta (Pessoais, Escritório, Financeiro) segue o tipo do documento.
+- **Nome:** `{CPF/CNPJ com máscara} - {título}.{ext}`, pelo mesmo envio da tela da pasta (`ClientDocuments.deliver`).
+- **Cliente:** o CPF ou CNPJ precisa ter sido digitado pela pessoa na conversa. Sem cliente cadastrado, nada é guardado.
+- **Original:** fica no volume privado até ser preparado ou guardado na pasta, ou até a limpeza diária, para que a pessoa possa informar o CPF numa mensagem seguinte.

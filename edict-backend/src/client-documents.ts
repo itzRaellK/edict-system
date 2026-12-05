@@ -9,20 +9,11 @@ import {once} from 'node:events';
 import {finished} from 'node:stream/promises';
 import {join} from 'node:path';
 import {createThumbnail,thumbnailKind,type ThumbnailKind} from './thumbnails.js';
+import {clientFileTypes} from './file-types.js';
 
-/** Accepted file types for client folders: documents, images, audio and video. Executables are never stored. */
-const types:Record<string,string>={
- pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',tif:'image/tiff',tiff:'image/tiff',bmp:'image/bmp',
- mp4:'video/mp4',mov:'video/quicktime',webm:'video/webm',avi:'video/x-msvideo',mkv:'video/x-matroska','3gp':'video/3gpp',
- mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',opus:'audio/opus',aac:'audio/aac',amr:'audio/amr',
- doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',
- xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',
- odt:'application/vnd.oasis.opendocument.text',ods:'application/vnd.oasis.opendocument.spreadsheet',rtf:'application/rtf',txt:'text/plain',csv:'text/csv',xml:'application/xml',
- zip:'application/zip',rar:'application/vnd.rar','7z':'application/x-7z-compressed',eml:'message/rfc822',
-};
 export function clientFileType(fileName:string){
  const extension=/\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1]?.toLowerCase();
- return extension&&types[extension]?{extension,mime:types[extension]}:null;
+ return extension&&clientFileTypes[extension]?{extension,mime:clientFileTypes[extension]}:null;
 }
 export const ClientUploadQuery=z.object({
  category:z.enum(['personal','office','process','financial']),caseId:z.uuid().optional(),
@@ -51,6 +42,8 @@ export function preparedCategory(title:string):'personal'|'office'|'financial'{
  return 'personal';
 }
 export interface DeliveredDocuments {client:{id:string;name:string}|null;saved:{id:string;name:string;category:string}[];failed:string[]}
+/** A file the Sophia sends to a client folder: its original name (for the extension), title, folder and content. */
+export interface FolderDelivery {fileName:string;title:string;category?:'personal'|'office'|'financial';open():Promise<AsyncIterable<Uint8Array>>}
 
 export class ClientDocuments {
  /** tempDirectory holds a short-lived local copy used only to draw the thumbnail. */
@@ -97,22 +90,27 @@ export class ClientDocuments {
   return this.storage.stream(file.thumbnail_key);
  }
  /**
-  * Sends documents prepared by Sophia (named "{CPF} - {type}.pdf") to the client's folder through the same upload
-  * used by the page. Without a client for the CPF nothing is stored and the prepared files stay available to download.
+  * Sends files to the client's folder (found by CPF/CNPJ) through the same upload used by the page; the stored name
+  * becomes "{CPF/CNPJ} - {title}.{ext}". Without a client for the document nothing is stored.
   */
- async deliverPrepared(actor:Actor,cpf:string,files:readonly {name:string;bytes:Buffer}[]):Promise<DeliveredDocuments>{
+ async deliver(actor:Actor,cpf:string,files:readonly FolderDelivery[]):Promise<DeliveredDocuments>{
   const client=await this.call('find_client_by_document',[actor.authId,actor.id,cpf]) as {id:string;name:string}|null;
   const result:DeliveredDocuments={client,saved:[],failed:[]};
   if(!client)return result;
   for(const file of files){
-   const title=file.name.replace(/\.[^.]+$/,'').split(' - ').slice(1).join(' - ').trim()||file.name.replace(/\.[^.]+$/,'');
-   const category=preparedCategory(title);
+   const title=file.title.trim().slice(0,120),category=file.category??preparedCategory(title);
    try{
-    const row=await this.upload(actor,client.id,{category,title:title.slice(0,120),fileName:file.name},(async function*(){yield file.bytes;})()) as {id:string;name:string};
+    const row=await this.upload(actor,client.id,{category,title,fileName:file.fileName},await file.open()) as {id:string;name:string};
     result.saved.push({id:row.id,name:row.name,category});
-   }catch{result.failed.push(file.name);}
+   }catch{result.failed.push(file.fileName);}
   }
   return result;
+ }
+ /** PDFs prepared by the Sophia, named "{CPF} - {type}.pdf"; the folder follows the document type. */
+ async deliverPrepared(actor:Actor,cpf:string,files:readonly {name:string;bytes:Buffer}[]):Promise<DeliveredDocuments>{
+  return this.deliver(actor,cpf,files.map(file=>({fileName:file.name,
+   title:file.name.replace(/\.[^.]+$/,'').split(' - ').slice(1).join(' - ').trim()||file.name.replace(/\.[^.]+$/,''),
+   open:async()=>(async function*(){yield file.bytes;})()})));
  }
  async download(actor:Actor,id:string){
   const file=await this.call('client_document_file',[actor.authId,actor.id,id]) as {key:string;file_id:string|null;name:string;mime_type:string;byte_size:number};

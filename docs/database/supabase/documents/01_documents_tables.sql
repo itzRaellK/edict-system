@@ -13,14 +13,16 @@ CREATE TABLE documents.documents (
   original_file_id text,
   mime_type varchar(100) NOT NULL,
   -- Armazenamento ate 2 GB (envio em partes); materiais lidos pela IA continuam ate 10 MB.
-  byte_size bigint NOT NULL CHECK(byte_size>0 AND byte_size<=2147483648 AND (area='client' OR byte_size<=10485760)),
+  -- Pasta do cliente e anexos do chat ate 2 GB; materiais da IA ate 10 MB.
+  byte_size bigint NOT NULL CHECK(byte_size>0 AND byte_size<=2147483648 AND (area='client' OR retention='chat' OR byte_size<=10485760)),
   sha256 char(64) NOT NULL CHECK(sha256 ~ '^[0-9a-f]{64}$'),
   extracted_key text,
   extraction jsonb,
   processing_state text NOT NULL DEFAULT 'stored' CHECK(processing_state IN ('stored','processing','ready','failed')),
   unit_count integer CHECK(unit_count>=0),
   processed_units integer NOT NULL DEFAULT 0 CHECK(processed_units>=0),
-  coverage text NOT NULL DEFAULT 'pending' CHECK(coverage IN ('pending','full','partial')),
+  -- none: arquivo guardado sem leitura do conteudo (video, audio ou acima do limite de leitura).
+  coverage text NOT NULL DEFAULT 'pending' CHECK(coverage IN ('pending','full','partial','none')),
   analysis jsonb,
   processing_request_id uuid,
   processing_until timestamptz,

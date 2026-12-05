@@ -1038,13 +1038,13 @@ test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',a
     await expect(page.getByLabel('Mensagem para a Sophia')).toBeVisible();
     const styles=await page.evaluate(()=>{
       const css=getComputedStyle(document.documentElement),bar=getComputedStyle(document.querySelector('.window-bar')!),pageStyle=getComputedStyle(document.querySelector('main[aria-label="Início"]')!);
-      return {background:pageStyle.backgroundColor,bar:bar.backgroundColor,font:pageStyle.fontFamily,style:pageStyle.fontStyle,opacity:getComputedStyle(document.querySelector('.sophia-background-cube')!).opacity,success:css.getPropertyValue('--color-success').trim(),normal:css.getPropertyValue('--color-text').trim()};
+      return {background:pageStyle.backgroundColor,bar:bar.backgroundColor,font:pageStyle.fontFamily,style:pageStyle.fontStyle,opacity:getComputedStyle(document.querySelector('.cube-backdrop-cube')!).opacity,success:css.getPropertyValue('--color-success').trim(),normal:css.getPropertyValue('--color-text').trim()};
     });
     expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeCloseTo(theme==='light'?.09:.38,2);
-    await expect(page.locator('.sophia-background-cube canvas')).toBeVisible();
-    await expect(page.locator('.sophia-background-cube canvas')).toHaveAttribute('data-renderer','glass-cube');
+    await expect(page.locator('.cube-backdrop-cube canvas')).toBeVisible();
+    await expect(page.locator('.cube-backdrop-cube canvas')).toHaveAttribute('data-renderer','glass-cube');
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-    const rect=await page.locator('.sophia-background-cube').boundingBox();
+    const rect=await page.locator('.cube-backdrop-cube').boundingBox();
     const pixels=await electronApp.evaluate(async({BrowserWindow},area)=>{
       const image=await BrowserWindow.getAllWindows()[0].webContents.capturePage();const {width,height}=image.getSize(),data=image.toBitmap();
       const points=[];const y=Math.min(height-1,Math.floor(area.y+area.height*.35));
@@ -1416,7 +1416,7 @@ test('login usa Tailwind com frase em uma linha e texto Entrar centralizado nos 
     await expect(button).toHaveCSS('border-radius','9999px');
     if(theme==='light'){await expect(button).toHaveCSS('background-color','rgb(37, 99, 235)');await expect(button).toHaveCSS('color','rgb(255, 255, 255)');}
     await expect(page.locator('.access-card')).toHaveCSS('max-width','340px');
-    await expect(page.locator('.cube-scene canvas')).toHaveAttribute('data-renderer','glass-cube');
+    await expect(page.locator('.cube-backdrop-cube canvas')).toHaveAttribute('data-renderer','glass-cube');
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await page.screenshot({path:join(appDirectory,`.cache/screenshots/login-tailwind-${theme}-1360x760.png`)});
   }
@@ -1485,7 +1485,7 @@ test('apresenta mensagens em lados distintos, fontes internas ocultas e espera a
   expect(user!.x).toBeGreaterThan(assistant!.x+100);expect(Math.abs(user!.x+user!.width-list!.x-list!.width)).toBeLessThanOrEqual(4);
   expect(Math.abs(assistant!.x-list!.x)).toBeLessThanOrEqual(4);
   await expect(page.locator('.sophia-message-text').first()).toHaveCSS('font-size','10px');
-  await expect(page.locator('.sophia-background-cube')).toHaveCSS('opacity',theme==='light'?'0.09':'0.38');
+  await expect(page.locator('.cube-backdrop-cube')).toHaveCSS('opacity',theme==='light'?'0.035':'0.1');
   await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-chat-aligned-${theme}.png`)});
  }
  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));

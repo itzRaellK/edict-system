@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'rea
 import type { Account, AuthFailure } from '../shared/auth';
 import type { NeuralState } from './ambient/NeuralRenderer';
 import { Icon } from './components/Icon';
-import { NeuralField } from './components/NeuralField';
+import { CubeBackdrop } from './components/CubeBackdrop';
 import { ApplicationShell } from './components/ApplicationShell';
 import { Modal } from './components/Modal';
 import { Button, IconButton, TextField } from './design-system/primitives';
@@ -159,10 +159,9 @@ export function App() {
       {page==='settings' && <SettingsPage key={account.id} profile={account.profile} />}
       <UploadPanel />
     </div> : <main className="access-stage">
-      <div className="cube-glass-layer" aria-hidden="true" />
+      <CubeBackdrop state={neuralState} className="access-backdrop" />
       <div className="access-layout">
         <section className="brand-panel" aria-labelledby="brand-title">
-          <div className="cube-scene"><NeuralField state={neuralState} /></div>
           <div className="brand-copy">
             <h2 id="brand-title">O próximo nível da advocacia brasileira.</h2>
           </div>

@@ -26,8 +26,8 @@
   --modal-form-height: 560px;
   --modal-text-width: 760px;
   --modal-text-height: 520px;
-  --modal-viewer-width: 1120px;
-  --modal-viewer-height: 820px;
+  --modal-viewer-width: 1400px;
+  --modal-viewer-height: 1000px;
   --button-small-height: 34px;
   --button-text-height: 36px;
   --button-padding-y: 10px;
@@ -86,8 +86,8 @@
     --modal-form-height: 460px;
     --modal-text-width: 640px;
     --modal-text-height: 440px;
-    --modal-viewer-width: 880px;
-    --modal-viewer-height: 600px;
+    --modal-viewer-width: 1100px;
+    --modal-viewer-height: 720px;
     --button-small-height: 28px;
     --button-text-height: 28px;
     --button-padding-y: 7px;

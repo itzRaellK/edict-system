@@ -6,9 +6,24 @@ import JSZip from 'jszip';
 import {SaxesParser} from 'saxes';
 import {ServiceError} from '../errors.js';
 import {executionSettings} from '../settings.js';
+import {clientFileTypes} from '../file-types.js';
 export interface Unit {label:string;text:string}
-export interface Extraction {units:Unit[];coverage:'full'|'partial';issues:string[]}
+export interface Extraction {units:Unit[];coverage:'full'|'partial'|'none';issues:string[]}
 export const fileTypes:Record<string,string>={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv',txt:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
+/**
+ * Chat attachments accept every client folder type up to the storage limit. Only the types the Sophia reads,
+ * within the reading limit, are opened; the rest are stored as they are and named from the file name.
+ */
+export function inspectAttachment(name:string,head:Buffer,size:number){
+ const extension=name.toLowerCase().split('.').at(-1)!,mime=clientFileTypes[extension];
+ if(!mime||!name.trim()||name.length>255||!name.includes('.')||/[\/\x00-\x1f]/.test(name))throw new ServiceError('document_type_not_supported',400);
+ if(!size||size>executionSettings.documents.maxStoredFileBytes)throw new ServiceError('document_too_large',413);
+ if(extension==='png'&&!head.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw new ServiceError('invalid_document',400);
+ if(['jpg','jpeg'].includes(extension)&&(head[0]!==255||head[1]!==216||head[2]!==255))throw new ServiceError('invalid_document',400);
+ if(extension==='webp'&&(head.subarray(0,4).toString()!=='RIFF'||head.subarray(8,12).toString()!=='WEBP'))throw new ServiceError('invalid_document',400);
+ if(extension==='pdf'&&head.subarray(0,5).toString()!=='%PDF-')throw new ServiceError('invalid_document',400);
+ return {extension,mime,readable:!!fileTypes[extension]&&size<=executionSettings.documents.maxFileBytes};
+}
 export function inspectFile(name:string,bytes:Buffer){
  const extension=name.toLowerCase().split('.').at(-1)!;
  if(!fileTypes[extension]||!name.trim()||name.length>255||/[\\/\x00-\x1f]/.test(name))throw new ServiceError('document_type_not_supported',400);

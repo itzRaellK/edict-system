@@ -25,7 +25,13 @@ contextBridge.exposeInMainWorld('edict', {
     remove: input => ipcRenderer.invoke('users:remove',input),
   },
   sophia: {
-    uploadDocument: input => ipcRenderer.invoke('sophia:upload-document',input),
+    // A file on disk is sent by its path and streamed by the main process; pasted content has no path and goes as bytes.
+    uploadDocument: async input => {
+      const file=input?.file,path=file?webUtils.getPathForFile(file):'';
+      const payload={documentId:input?.documentId,name:file?.name,mode:input?.mode,conversationId:input?.conversationId};
+      if(path)payload.path=path;else payload.bytes=new Uint8Array(await file.arrayBuffer());
+      return ipcRenderer.invoke('sophia:upload-document',payload);
+    },
     downloadDocument: input => ipcRenderer.invoke('sophia:download-document',input),
     folders: input => ipcRenderer.invoke('sophia:folders',input),
     saveFolder: input => ipcRenderer.invoke('sophia:saveFolder',input),

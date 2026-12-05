@@ -1,5 +1,7 @@
 @reference "../design-system/tailwind.css";
 @layer components {
+/* Dialogs and popovers sit over the window bar: they must not be a window drag area, or clicks there would move or maximize the window. */
+.app-modal, .filters-popover, .searchable-options, [popover] { -webkit-app-region: no-drag; }
 .app-modal { width: min(440px,calc(100vw - 32px)); height: min(600px,calc(100dvh - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius-control); box-shadow: 0 16px 64px var(--color-overlay); }
 .app-modal[data-width="narrow"] { width:min(320px,calc(100vw - 32px)); }
 .app-modal[data-size="short"] { height: min(var(--modal-short-height),calc(100dvh - 32px)); }

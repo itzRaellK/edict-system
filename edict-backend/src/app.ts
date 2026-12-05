@@ -38,7 +38,8 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   app.decorateRequest('actor',null);
   await app.register(cors,{origin:[...origins],methods:['GET','POST'],allowedHeaders:['Authorization','Content-Type']});
-  await app.register(multipart,{limits:{files:1,fields:0,fileSize:executionSettings.documents.maxFileBytes,parts:1}});
+  // Chat attachments go up to the storage limit; material read by the Sophia keeps the reading limit in the archive.
+  await app.register(multipart,{limits:{files:1,fields:0,fileSize:executionSettings.documents.maxStoredFileBytes,parts:1}});
   // Client files arrive as a raw stream and go straight to storage, so large files never sit in memory.
   app.addContentTypeParser('application/octet-stream',(_request,payload,done)=>done(null,payload));
   await app.register(rateLimit,{global:true,max:executionSettings.server.requestsPerMinute,timeWindow:'1 minute',hook:'preHandler',keyGenerator:request=>request.actor?.id??request.ip});

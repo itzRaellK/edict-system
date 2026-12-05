@@ -39,7 +39,8 @@ export interface SophiaProgress {
 export interface SophiaRun {progress?:SophiaProgress;requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:SophiaReply};error?:string}
 export type SophiaResult<T> = {ok:true;data:T}|{ok:false;code:string};
 export interface SophiaBridge {
-  uploadDocument(input:{documentId:string;name:string;bytes:Uint8Array;mode:'chat';conversationId:string}):Promise<SophiaResult<SophiaDocument>>;
+  /** The file itself goes to the preload, which streams it from disk (or sends the bytes of pasted content). */
+  uploadDocument(input:{documentId:string;file:File;mode:'chat';conversationId:string}):Promise<SophiaResult<SophiaDocument>>;
   downloadDocument(input:{id:string}|PreparedLocator):Promise<SophiaResult<{name:string;mimeType:string;bytes:Uint8Array}>>;
   folders(input?:{after?:string;search?:string;offset?:number}):Promise<SophiaResult<{items:SophiaFolderRecord[];nextCursor:string|null;nextOffset?:number|null}>>;
   saveFolder(input:{id:string;name:string}):Promise<SophiaResult<SophiaFolderRecord>>;
