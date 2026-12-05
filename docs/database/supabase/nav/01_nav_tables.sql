@@ -20,7 +20,6 @@ CREATE TABLE nav.conversations (
   owner_id uuid NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT,
   title varchar(120) NOT NULL CHECK(btrim(title)<>''),
   folder_id uuid REFERENCES nav.folders(id) ON DELETE RESTRICT,
-  draft text NOT NULL DEFAULT '' CHECK(length(draft)<=12000),
   summary text NOT NULL DEFAULT '',
   summarized_through_turn integer NOT NULL DEFAULT 0 CHECK(summarized_through_turn>=0),
   active_request_id uuid,

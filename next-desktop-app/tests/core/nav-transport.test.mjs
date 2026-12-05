@@ -42,11 +42,12 @@ test('Nav batch inactivation accepts bounded unique conversation IDs only',()=>{
 });
 
 
-test('workspace transport forbids owner/approval injection and requires a draft comparison',()=>{
+test('workspace transport forbids owner/approval injection and never sends drafts',()=>{
  const id=randomUUID();assert.ok(navRequest('saveFolder',{id,name:'Folder'}));
  assert.equal(navRequest('saveFolder',{id,name:'Folder',ownerId:id}),null);
  assert.equal(navRequest('saveWorkspace',{conversationId:id,draft:'Draft'}),null);
- assert.ok(navRequest('saveWorkspace',{conversationId:id,draft:'Draft',previousDraft:''}));
+ assert.equal(navRequest('saveWorkspace',{conversationId:id,draft:'Draft',previousDraft:''}),null);
+ assert.ok(navRequest('saveWorkspace',{conversationId:id,folderId:null}));
  assert.equal(navRequest('saveMemory',{id,content:'Preference',confirmed:false}),null);
  assert.equal(navRequest('setMemory',{id,action:'delete'}),null);
  assert.equal(navRequest('memories',{ownerId:id}),null);

@@ -33,12 +33,11 @@ test('the real desktop launcher displays a native Windows window without startup
  test.skip(process.platform!=='win32','Native visibility regression for Windows.');
  const directory=await mkdtemp(join(root,'.cache/window-launch-'));
  let launcher:Awaited<ReturnType<typeof launchDesktop>>|undefined,child:ReturnType<typeof spawn>|undefined;
- let output='',release:((result:{expected:boolean})=>void)|undefined;
- const closed=new Promise<{expected:boolean}>(resolve=>{release=resolve;});
+ let output='';
  try {
   launcher=await launchDesktop({directory:root},{
    finish:()=>{},
-   startTunnel:async()=>({closed,close:async()=>{release!({expected:true});}}),
+   watchBackend:({signal}:{signal:AbortSignal})=>({done:new Promise<void>(resolve=>signal.addEventListener('abort',()=>resolve(),{once:true}))}),
    spawn:(binary:string,args:string[],options:Parameters<typeof spawn>[2])=>{
     const environment={...options?.env,NEXT_USER_DATA_DIR:directory};
     delete environment.NEXT_START_HIDDEN;

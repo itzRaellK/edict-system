@@ -36,8 +36,8 @@ export class Workspace {
  async deleteFolder(actor:Actor,id:string){
   await this.database.query('SELECT nav.delete_folder($1,$2,$3)',[actor.authId,actor.id,id]);
  }
- async saveConversation(actor:Actor,id:string,input:{folderId?:string|null;draft?:string;previousDraft?:string}){
-  return (await this.database.query('SELECT nav.save_workspace($1,$2,$3,$4::jsonb) AS data',[actor.authId,actor.id,id,input])).rows[0].data as {id:string;title:string;folderId:string|null;draft:string;updatedAt:string};
+ async saveConversation(actor:Actor,id:string,input:{folderId?:string|null}){
+  return (await this.database.query('SELECT nav.save_workspace($1,$2,$3,$4::jsonb) AS data',[actor.authId,actor.id,id,input])).rows[0].data as {id:string;title:string;folderId:string|null;updatedAt:string};
  }
  async memories(actor:Actor,after?:string,search='',confirmedOnly=false,scope?:MemoryScope,state?:'confirmed'|'pending'){
   const c=this.cursor(after),escaped=search.trim().slice(0,200).replace(/[\\%_]/g,'\\$&');

@@ -91,8 +91,7 @@ BEGIN
   SELECT coalesce(max(turn_index),0)+1 INTO position FROM nav.messages WHERE conversation_id=p_conversation_id;
   INSERT INTO nav.messages(conversation_id,request_id,turn_index,role,content) VALUES(p_conversation_id,p_request_id,position,'user',p_message);
   UPDATE nav.conversations SET active_request_id=p_request_id,active_request_until=NULL,
-    title=CASE WHEN position=1 THEN left(regexp_replace(p_message,'\s+',' ','g'),120) ELSE title END,
-    draft=CASE WHEN btrim(draft)=p_message THEN '' ELSE draft END WHERE id=p_conversation_id;
+    title=CASE WHEN position=1 THEN left(regexp_replace(p_message,'\s+',' ','g'),120) ELSE title END WHERE id=p_conversation_id;
   RETURN jsonb_build_object('created',true,'result',NULL,'activeUntil',NULL);
 END;
 $$;
@@ -201,21 +200,15 @@ BEGIN
 END;
 $$;
 
--- Rascunho/vínculo em uma única ida ao banco, sem transação aberta entre teclas.
+-- Criação da conversa e vínculo de pasta em uma única ida ao banco.
 CREATE FUNCTION nav.save_workspace(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_values jsonb)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE chat nav.conversations; target_folder uuid; text_value text; changed boolean;
+DECLARE chat nav.conversations; target_folder uuid; changed boolean;
 BEGIN
   PERFORM users.resolve_nav_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
-  IF p_conversation_id IS NULL OR p_values IS NULL OR jsonb_typeof(p_values)<>'object' OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_values) AS field WHERE field NOT IN ('folderId','draft','previousDraft')) THEN
+  IF p_conversation_id IS NULL OR p_values IS NULL OR jsonb_typeof(p_values)<>'object' OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_values) AS field WHERE field NOT IN ('folderId')) THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
-  END IF;
-  IF p_values ? 'draft' THEN
-    IF jsonb_typeof(p_values->'draft') IS DISTINCT FROM 'string' OR jsonb_typeof(p_values->'previousDraft') IS DISTINCT FROM 'string' OR length(p_values->>'draft')>12000 OR length(p_values->>'previousDraft')>12000 THEN
-      RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
-    END IF;
-    text_value:=p_values->>'draft';
   END IF;
   IF p_values ? 'folderId' THEN
     target_folder:=(p_values->>'folderId')::uuid;
@@ -227,15 +220,11 @@ BEGIN
   INSERT INTO nav.conversations(id,owner_id,title) VALUES(p_conversation_id,p_actor_id,'Nova conversa') ON CONFLICT(id) DO NOTHING;
   SELECT * INTO chat FROM nav.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
-  IF p_values ? 'draft' AND chat.draft IS DISTINCT FROM p_values->>'previousDraft' AND chat.draft IS DISTINCT FROM text_value THEN
-    RAISE EXCEPTION 'draft_conflict' USING ERRCODE='P0001';
-  END IF;
-  changed:=((p_values ? 'folderId') AND chat.folder_id IS DISTINCT FROM target_folder) OR ((p_values ? 'draft') AND chat.draft IS DISTINCT FROM text_value);
+  changed:=(p_values ? 'folderId') AND chat.folder_id IS DISTINCT FROM target_folder;
   IF changed THEN
-    UPDATE nav.conversations SET folder_id=CASE WHEN p_values ? 'folderId' THEN target_folder ELSE folder_id END,
-      draft=CASE WHEN p_values ? 'draft' THEN text_value ELSE draft END WHERE id=p_conversation_id RETURNING * INTO chat;
+    UPDATE nav.conversations SET folder_id=target_folder WHERE id=p_conversation_id RETURNING * INTO chat;
   END IF;
-  RETURN jsonb_build_object('id',chat.id,'title',chat.title,'folderId',chat.folder_id,'draft',chat.draft,'updatedAt',chat.updated_at);
+  RETURN jsonb_build_object('id',chat.id,'title',chat.title,'folderId',chat.folder_id,'updatedAt',chat.updated_at);
 END;
 $$;
 
@@ -395,8 +384,7 @@ BEGIN
   INSERT INTO nav.messages(conversation_id,request_id,turn_index,role,content) VALUES(p_conversation_id,p_request_id,position,'user',p_message) RETURNING id INTO item_id;
   INSERT INTO documents.message_documents(message_id,document_id,position) SELECT item_id,id,ordinality-1 FROM unnest(p_documents) WITH ORDINALITY AS source(id,ordinality);
   UPDATE nav.conversations SET active_request_id=p_request_id,active_request_until=NULL,
-    title=CASE WHEN position=1 THEN left(regexp_replace(display_message,'\s+',' ','g'),120) ELSE title END,
-    draft=CASE WHEN btrim(draft)=p_message THEN '' ELSE draft END WHERE id=p_conversation_id;
+    title=CASE WHEN position=1 THEN left(regexp_replace(display_message,'\s+',' ','g'),120) ELSE title END WHERE id=p_conversation_id;
   RETURN jsonb_build_object('created',true,'result',NULL,'activeUntil',NULL);
 END;
 $$;

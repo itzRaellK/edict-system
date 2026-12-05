@@ -29,7 +29,7 @@ export interface SkillDetail {id:string;name:string;content:string;revision:stri
 export type KnowledgeEdit={id:string;revision:string;name?:string;content?:string};
 type KnowledgeQuery={offset?:number;search?:string;state?:'confirmed'|'pending'};
 export interface NavFolderRecord {id:string;name:string;updatedAt:string}
-export interface ConversationDetail {folderId?:string|null;draft?:string;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;messages:StoredNavMessage[];beforeTurn:number|null}
+export interface ConversationDetail {folderId?:string|null;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;messages:StoredNavMessage[];beforeTurn:number|null}
 export interface NavProgress {
   sequence:number;
   stage:'preparing'|'opening_document'|'reading_document'|'checking_document'|'consolidating'|'consulting'|'responding'|'finishing';
@@ -44,7 +44,7 @@ export interface NavBridge {
   folders(input?:{after?:string;search?:string;offset?:number}):Promise<NavResult<{items:NavFolderRecord[];nextCursor:string|null;nextOffset?:number|null}>>;
   saveFolder(input:{id:string;name:string}):Promise<NavResult<NavFolderRecord>>;
   deleteFolder(input:{id:string}):Promise<NavResult<null>>;
-  saveWorkspace(input:{conversationId:string;folderId?:string|null;draft?:string;previousDraft?:string}):Promise<NavResult<{id:string;title:string;folderId:string|null;draft:string;updatedAt:string}>>;
+  saveWorkspace(input:{conversationId:string;folderId?:string|null}):Promise<NavResult<{id:string;title:string;folderId:string|null;updatedAt:string}>>;
   getMemory(input:{id:string}):Promise<NavResult<MemoryRecord>>;
   memories(input?:{after?:string;search?:string;scope?:MemoryScope;state?:'confirmed'|'pending'}):Promise<NavResult<{items:MemoryRecord[];nextCursor:string|null}>>;
   saveMemory(input:{id:string;scope?:MemoryScope;content:string;sourceConversationId?:string|null;previousContent?:string}):Promise<NavResult<MemoryRecord>>;
@@ -71,7 +71,7 @@ const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-
 export function navRequest(operation:NavOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
-  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId','draft','previousDraft'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose'],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<NavOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose'],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
   const catalog=operation==='trainings'||operation==='skills';
@@ -113,7 +113,6 @@ export function navRequest(operation:NavOperation,input:unknown):{path:string;me
   if(operation==='setMemory')return uuid(value.id)&&['confirm','forget'].includes(value.action as string)?post('/v1/nav/memories/'+value.id+'/state',{action:value.action}):null;
   if(operation==='saveWorkspace'){
     if(!uuid(value.conversationId)||value.folderId!==undefined&&value.folderId!==null&&!uuid(value.folderId))return null;
-    if(value.draft!==undefined&&(typeof value.draft!=='string'||value.draft.length>12000||typeof value.previousDraft!=='string'||value.previousDraft.length>12000))return null;
     const {conversationId,...body}=value;return post('/v1/nav/conversations/'+conversationId+'/workspace',body);
   }
   if(operation==='list') {

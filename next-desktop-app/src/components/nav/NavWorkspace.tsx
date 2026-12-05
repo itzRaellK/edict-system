@@ -132,8 +132,6 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   const [session, dispatch] = useReducer(navReducer, undefined, () => createNavSession(crypto.randomUUID()));
   const [memoriesOpen,setMemoriesOpen]=useState(()=>location.hash.startsWith('#/inicio/memorias')),[memoryStates,setMemoryStates]=useState<Record<string,{status:string;confirmed:boolean}>>({});
   const [foldersCursor,setFoldersCursor]=useState<string|null>(null);
-  const [draftTick,setDraftTick]=useState(0);
-  const savedDrafts=useRef(new Map<string,string>()),draftSaving=useRef(new Set<string>()),failedDrafts=useRef(new Map<string,string>());
   const deleting=useRef(new Set<string>());
   const [deletingChats,setDeletingChats]=useState<ReadonlySet<string>>(new Set());
   const [deletingFolders,setDeletingFolders]=useState<ReadonlySet<string>>(new Set());
@@ -167,11 +165,11 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
   const watching = useRef(new Set<string>());
   useEffect(()=>{const update=()=>setMemoriesOpen(location.hash.startsWith('#/inicio/memorias'));window.addEventListener('hashchange',update);return()=>window.removeEventListener('hashchange',update);},[]);
   const active = session.conversations.find(chat => chat.id === session.activeId)!;
-  async function persistWorkspace(id:string,input:{folderId?:string|null;draft?:string}){
+  async function persistWorkspace(id:string,input:{folderId?:string|null}){
     const previous=writes.current.get(id)??Promise.resolve();
-    const operation=previous.catch(()=>{}).then(()=>nav.saveWorkspace({conversationId:id,...input,...(input.draft!==undefined?{previousDraft:savedDrafts.current.get(id)??''}:{})}));
+    const operation=previous.catch(()=>{}).then(()=>nav.saveWorkspace({conversationId:id,...input}));
     writes.current.set(id,operation);const response=await operation;
-    if(live.current&&response.ok){if(input.draft!==undefined)savedDrafts.current.set(id,response.data.draft);dispatch({type:'workspace-saved',id,folderId:response.data.folderId});}
+    if(live.current&&response.ok){dispatch({type:'workspace-saved',id,folderId:response.data.folderId});}
     if(writes.current.get(id)===operation)writes.current.delete(id);return response;
   }
   const loadFolders=async(after?:string)=>{const response=await nav.folders(after?{after}:undefined);if(!live.current)return;if(response.ok){dispatch({type:'folders-loaded',items:response.data.items});setFoldersCursor(response.data.nextCursor);}else setNotice(failure(response.code));};
@@ -204,17 +202,11 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
     setLoadingHistory(true);
     void nav.get({conversationId:active.id}).then(response=>{
       if(cancelled||!live.current)return;
-      if(response.ok){savedDrafts.current.set(active.id,response.data.draft??'');failedDrafts.current.delete(active.id);setMemoryStates(previous=>({...previous,...Object.fromEntries((response.data.memoryStates??[]).map(item=>[item.id,{status:item.status,confirmed:item.confirmed}]))}));dispatch({type:'loaded',detail:response.data});setNotice(null);}
+      if(response.ok){setMemoryStates(previous=>({...previous,...Object.fromEntries((response.data.memoryStates??[]).map(item=>[item.id,{status:item.status,confirmed:item.confirmed}]))}));dispatch({type:'loaded',detail:response.data});setNotice(null);}
       else setNotice(failure(response.code));
     }).finally(()=>{if(!cancelled&&live.current)setLoadingHistory(false);});
     return ()=>{cancelled=true;};
   },[active.id,active.remote,active.loaded,historyRequest]);
-  async function flushDraft(id:string){
-    const chat=latest.current.conversations.find(item=>item.id===id);
-    if(!chat||deleting.current.has(id)||chat.pending||chat.remote&&!chat.loaded||draftSaving.current.has(id)||chat.draft===(savedDrafts.current.get(id)??'')||failedDrafts.current.get(id)===chat.draft)return;
-    draftSaving.current.add(id);try{const response=await persistWorkspace(id,{draft:chat.draft});if(live.current&&!response.ok){failedDrafts.current.set(id,chat.draft);setNotice(failure(response.code));}else failedDrafts.current.delete(id);}finally{draftSaving.current.delete(id);if(live.current)setDraftTick(value=>value+1);}
-  }
-  useEffect(()=>{const timer=setTimeout(()=>void flushDraft(active.id),800);return()=>clearTimeout(timer);},[active.id,active.draft,active.pending,active.loaded,draftTick]);
   const signal=(id:string,requestId:string,cue:'reply'|'error')=>{
     play(cue);
     if(id!==latest.current.activeId||!visibleNow.current)return;
@@ -299,7 +291,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
       await writes.current.get(id)?.catch(()=>{});if(pending)pending.submitted=true;
       const response=await nav.submit({conversationId:id,requestId,message,...(intent?{purpose:intent}:{}),...(documents?.length?{documentIds:documents.map(item=>item.id)}:{})});
       if(!live.current)return;
-      if(response.ok){outgoing.current.delete(requestId);savedDrafts.current.set(id,'');setConnection('Conectado');setNotice(null);receive(id,response.data);}
+      if(response.ok){outgoing.current.delete(requestId);setConnection('Conectado');setNotice(null);receive(id,response.data);}
       else throw new Error(response.code);
     }catch{if(live.current){dispatch({type:'error',id,error:MESSAGE_FAILURE});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}}
     finally{submitting.current.delete(id);uploadingRef.current.delete(id);if(live.current)setUploading(new Set(uploadingRef.current));}
@@ -399,7 +391,7 @@ export function NavWorkspace({ profile, visible, children }: { profile: UserProf
         {notice&&<div className="nav-history-notice" role="alert"><span>{notice}</span><Button variant="text" onClick={()=>{setNotice(null);void loadList();setHistoryRequest(current=>current+1);}}>Tente novamente</Button></div>}
         {deletingChats.has(active.id)&&<div className="nav-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="nav-deleting-spinner"/></span></div>}
       </div>
-      <div className="nav-writing-area"><NavComposer attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>{setComposerFocused(false);void flushDraft(active.id);}} />
+      <div className="nav-writing-area"><NavComposer attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
 
       </div>
     </div>

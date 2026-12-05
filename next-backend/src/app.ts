@@ -170,7 +170,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   const workspace=()=>{if(!services.workspace)throw new ServiceError('unavailable');return services.workspace;};
   const pageQuery=z.object({after:z.string().max(300).optional()}).strict();
   const folderInput=z.object({id:z.uuid(),name:z.string().trim().min(1).max(60)}).strict();
-  const workspaceInput=z.object({folderId:z.uuid().nullable().optional(),draft:z.string().max(12000).optional(),previousDraft:z.string().max(12000).optional()}).strict().refine(value=>value.draft===undefined||value.previousDraft!==undefined);
+  const workspaceInput=z.object({folderId:z.uuid().nullable().optional()}).strict();
   const memoryInput=z.object({id:z.uuid(),content:z.string().trim().min(1).max(32000),scope:z.enum(['personal','organization']).optional(),sourceConversationId:z.uuid().nullable().optional(),previousContent:z.string().max(32000).optional()}).strict();
   const parse=<T>(schema:z.ZodType<T>,value:unknown):T=>{const result=schema.safeParse(value);if(!result.success)throw new ServiceError('invalid_request',400);return result.data;};
   const recordId=(params:unknown)=>parse(z.object({id:z.uuid()}).strict(),params).id;

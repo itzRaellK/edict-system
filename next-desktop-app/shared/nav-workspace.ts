@@ -52,7 +52,7 @@ export function navReducer(state: NavSession, action: NavAction): NavSession {
       return {...state,conversations};
     }
     case 'loaded': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.detail.id?chat:{
-      ...chat,remote:true,loaded:true,title:action.detail.title,folderId:action.detail.folderId??chat.folderId,draft:chat.loaded||chat.draft?chat.draft:action.detail.draft??'',beforeTurn:action.detail.beforeTurn,
+      ...chat,remote:true,loaded:true,title:action.detail.title,folderId:action.detail.folderId??chat.folderId,beforeTurn:action.detail.beforeTurn,
       pending:action.older?chat.pending:action.detail.activeRequestId,
       messages:action.older?[...action.detail.messages,...chat.messages.filter(message=>!action.detail.messages.some(old=>old.id===message.id))]:action.detail.messages,
     })};

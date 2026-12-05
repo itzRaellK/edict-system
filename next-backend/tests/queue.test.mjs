@@ -21,7 +21,7 @@ test('Redis: isolated ownership, duplicate IDs, capacity, worker concurrency and
   await assert.rejects(runs.get(b,request.requestId),/run_not_found/);
   await assert.rejects(runs.submit(a,{...request,message:'Different content'}),/request_conflict/);
 
-  // 200 fictional users/jobs; not a benchmark of the model or the VPS.
+  // 200 fictional users/jobs; not a benchmark of the model or the host.
   const batch=Array.from({length:200},()=>({actor:actor(),input:input()}));
   for(const item of batch)await runs.submit(item.actor,item.input);
   let active=0,peak=0;

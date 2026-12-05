@@ -41,27 +41,27 @@ test('missing or invalid session files never release backend requests, and closi
  await publish(file,'connecting');connection=new BackendConnection(file,500,5);
  const waiting=connection.wait();connection.close();await assert.rejects(waiting);
 }));
-test('desktop starts while SSH is pending and cleans only the resources it owns',async()=>fixture(async directory=>{
+test('desktop starts while the local backend is pending and cleans only the resources it owns',async()=>fixture(async directory=>{
  const statusDirectory=join(directory,'.cache/backend-connections');await mkdir(statusDirectory,{recursive:true});
  const other=join(statusDirectory,'other-session.json');await writeFile(other,'preserve');
- let release,closed,ownedClosed=0,localClosed=0,killed=0,sessionFile;
- const connecting=new Promise(resolve=>{release=resolve;});
+ let report,watchSignal,localClosed=0,killed=0,sessionFile;
  const child=new EventEmitter();child.stdout=new PassThrough();child.exitCode=null;child.signalCode=null;
  child.kill=()=>{killed++;child.signalCode='SIGTERM';queueMicrotask(()=>{child.emit('exit',null);child.emit('close');});return true;};
  const launcher=await launchDesktop({directory,prepare:async()=>({close:async()=>{localClosed++;}})},{
-  startTunnel:()=>connecting,finish:()=>{},
+  watchBackend:({signal,onState})=>{report=onState;watchSignal=signal;return {done:new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}))};},
+  finish:()=>{},
   spawn:(_binary,args,options)=>{
    assert.equal(options.windowsHide,false);
    const id=args.find(arg=>arg.startsWith('--next-backend-session=')).split('=')[1];
    sessionFile=join(statusDirectory,id+'.json');return child;
   },
  });
- assert.ok(sessionFile);assert.equal(JSON.parse(await readFile(sessionFile,'utf8')).state,'connecting');
- const ended=new Promise(resolve=>{closed=resolve;});
- release({close:async()=>{ownedClosed++;closed({expected:true});},closed:ended});
- const deadline=Date.now()+2500;
- while(JSON.parse(await readFile(sessionFile,'utf8')).state!=='ready'&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));
- assert.equal(JSON.parse(await readFile(sessionFile,'utf8')).state,'ready');
- await launcher.close();assert.equal(killed,1);assert.equal(localClosed,1);assert.equal(ownedClosed,1);
+ const state=async()=>JSON.parse(await readFile(sessionFile,'utf8')).state;
+ const until=async expected=>{const deadline=Date.now()+2500;while(await state()!==expected&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));assert.equal(await state(),expected);};
+ assert.ok(sessionFile);assert.equal(await state(),'connecting');
+ report('ready');await until('ready');
+ report('unavailable');await until('unavailable');
+ report('ready');await until('ready');
+ await launcher.close();assert.equal(killed,1);assert.equal(localClosed,1);assert.equal(watchSignal.aborted,true);
  await assert.rejects(readFile(sessionFile),'Session metadata must be removed');assert.equal(await readFile(other,'utf8'),'preserve');
 }));

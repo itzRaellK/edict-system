@@ -4,7 +4,7 @@ Recorte autorizado em 03/12/2026: persistir organização no Supabase e iniciar 
 
 ## Responsabilidades
 
-Supabase será fonte durável de pastas, vínculos, conversas, mensagens, rascunhos, resumos e memórias. Backend comum serve as três plataformas; não replicar todo o histórico em SQLite. Cache e estado visual temporário não substituem persistência. Operação offline durável exige desenho próprio.
+Supabase é a fonte durável de pastas, vínculos, conversas, mensagens enviadas, resumos e memórias. Decisão de 04/12/2026: rascunhos não são persistidos; o texto em digitação vive só na janela. Backend comum serve as três plataformas; não replicar todo o histórico em SQLite. Cache e estado visual temporário não substituem persistência. Operação offline durável exige desenho próprio.
 
 Contexto de trabalho continua limitado: persona, mensagens recentes, resumo, fatos atuais e memórias selecionadas. Preservar oito turnos/24 mil caracteres e busca nos originais da própria conversa. Histórico persistido não significa enviar tudo ao modelo. Resumo não se transforma automaticamente em memória global.
 
@@ -17,12 +17,12 @@ Todas as tabelas novas seguem status active/inactive e created_at/by, updated_at
 | Objeto | Colunas específicas |
 | --- | --- |
 | folders | id UUID, owner_id FK users.users, name varchar(60). Nome único entre pastas ativas do dono, sem distinguir caixa. |
-| conversations, extensão | folder_id FK opcional e draft text até 12 mil caracteres. Pasta e conversa do mesmo dono. |
+| conversations, extensão | folder_id FK opcional. Pasta e conversa do mesmo dono. A coluna draft foi removida em 04/12/2026. |
 | memories | id UUID, owner_id FK, content text até 2 mil caracteres, source_conversation_id FK opcional, confirmed_at/by opcionais. Sem confirmação é sugestão e não entra no contexto. |
 
 Excluir pasta também apaga fisicamente suas conversas e mensagens, inclusive as não carregadas, em transação com locks e recusa de pedidos em andamento. Não mover para recentes. Operações/IDs idempotentes e verificação do dono no backend. Memória confirmada é independente da conversa de origem e permanece até ser esquecida pelo dono.
 
-Rascunho sincroniza com debounce e comparação do texto anterior confirmado, sem escrever por tecla nem sobrescrever silenciosamente outra edição. Erro conserva texto local e informa falha. Fechar antes da confirmação de rede pode perder a última edição; não prometer suporte offline nesta etapa.
+Rascunho não é sincronizado. Até 04/12/2026 ele era salvo com debounce e comparação do texto anterior; isso gerava requisições a cada pausa e conflitos (draft_conflict) exibidos como falha de envio, e foi removido. O texto em digitação fica no estado da janela, por conversa, e se perde ao sair ou fechar o app.
 
 ## Recuperação
 
@@ -58,7 +58,7 @@ Banco atual: dezoito verificações finais de dono, confirmação, conflitos, pa
 
 Release 20261203-nav-memory-eeb7c6165296 compilada por manifest de 32 arquivos, sem enviar .env. Somente API/worker do Next atualizados; saúde, banco, fila, views/grant de save_workspace e recusa de sessão ausente conferidos. Redis, 19 containers alheios e suas imagens/redes/volumes preservados. Configuração privada continua modo 600 e API em loopback, sem DNS/domínio/proxy novos. Artefato transitório de envio removido. Desktop precisa reiniciar por causa do preload/IPC; instâncias anteriores recebem orientação para reabrir em vez de chamar métodos ausentes.
 
-Cache não é réplica durável offline. Rascunho só está persistido após confirmação do servidor; perder conexão ou fechar antes dela pode perder a última edição. Não há atualização em tempo real de duas janelas abertas simultaneamente; dados reaparecem ao carregar uma sessão/conversa, e conflitos de edição são recusados. Esquecer uma memória não reescreve mensagens antigas que já a mencionaram. Expansão de pastas é estado visual local. Web/mobile poderão consumir a mesma API, mas suas aplicações ainda não estão implementadas.
+Cache não é réplica durável offline. Rascunho nunca é persistido. Não há atualização em tempo real de duas janelas abertas simultaneamente; dados reaparecem ao carregar uma sessão/conversa, e conflitos de edição são recusados. Esquecer uma memória não reescreve mensagens antigas que já a mencionaram. Expansão de pastas é estado visual local. Web/mobile poderão consumir a mesma API, mas suas aplicações ainda não estão implementadas.
 
 
 ## Exclusão física de chats — correção autorizada em 03/12/2026

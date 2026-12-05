@@ -24,7 +24,7 @@ test.beforeEach(async()=>{
   globalThis.fetch=(input,init)=>{
    const url=typeof input==='string'?input:input instanceof URL?input.toString():input.url;
    if(url.startsWith('https://viacep.com.br/'))return Promise.resolve(new Response(JSON.stringify({cep:'01001-000',logradouro:'Rua Exemplo',bairro:'Centro',ibge:'3550308',uf:'SP'}),{status:200,headers:{'content-type':'application/json'}}));
-   return nativeFetch(url.startsWith('http://127.0.0.1:13100/')?url.replace('http://127.0.0.1:13100',endpoint):input,init);
+   return nativeFetch(url.startsWith('http://127.0.0.1:3100/')?url.replace('http://127.0.0.1:3100',endpoint):input,init);
   };
  },address);
  page=await app.firstWindow();

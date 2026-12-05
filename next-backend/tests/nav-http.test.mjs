@@ -84,7 +84,7 @@ test('workspace routes use the authenticated owner and reject caller approval, o
   for(const payload of [{id,name:'Folder',ownerId:randomUUID()},{id,name:'x'.repeat(61)}])assert.equal((await app.inject({method:'POST',url:'/v1/nav/folders',headers,payload})).statusCode,400);
   assert.equal((await app.inject({method:'POST',url:'/v1/nav/folders',headers,payload:{id,name:'Folder'}})).statusCode,200);
   assert.equal(seen.at(-1)[0].id,actor.id);
-  assert.equal((await app.inject({method:'POST',url:'/v1/nav/conversations/'+id+'/workspace',headers,payload:{draft:'unsafe without previous'}})).statusCode,400);
+  assert.equal((await app.inject({method:'POST',url:'/v1/nav/conversations/'+id+'/workspace',headers,payload:{draft:'drafts are not persisted'}})).statusCode,400);
   assert.equal((await app.inject({method:'POST',url:'/v1/nav/memories',headers,payload:{id,content:'Preference',confirmed:false}})).statusCode,400);
   assert.equal((await app.inject({method:'POST',url:'/v1/nav/memories',headers,payload:{id,content:'Preference'}})).statusCode,200);
   assert.equal(seen.at(-1)[0].id,actor.id);assert.equal(seen.at(-1)[2],true);

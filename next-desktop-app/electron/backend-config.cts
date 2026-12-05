@@ -1,2 +1,2 @@
-/** Public destination only; no SSH configuration or integration credentials. */
+/** Public destination only; local Docker backend, no integration credentials. */
 export {backendAddress} from '../shared/backend.js';

@@ -9,7 +9,7 @@ Todas as tabelas têm id UUID, status active/inactive e created_at/by, updated_a
 | Tabela | Colunas específicas |
 | --- | --- |
 | folders | owner_id FK users.users; name varchar(60). Nome único entre pastas ativas do dono, normalizado por lower/btrim. |
-| conversations | owner_id; title varchar(120); folder_id opcional; draft text até 12000; summary text; summarized_through_turn integer; active_request_id e active_request_until opcionais. |
+| conversations | owner_id; title varchar(120); folder_id opcional; summary text; summarized_through_turn integer; active_request_id e active_request_until opcionais. |
 | messages | conversation_id; request_id; turn_index; role user/assistant; content text até 12000; response jsonb na mensagem assistant. Únicos por conversa/pedido/papel e conversa/turno/papel. |
 | memories | owner_id; scope personal/organization; content text até 32000; source_conversation_id opcional; confirmed_at/by opcionais. Pessoal confirma pelo dono; escritório publica por admin/nav.train. |
 
@@ -25,7 +25,7 @@ Uma sugestão é uma memória ativa com confirmed_at/by nulos e NÃO entra no co
 
 folders_overview e memories_overview são views security_invoker, privadas ao backend. Listas retornam até 100; opções de pastas retornam 20 com busca. Mensagens carregam por demanda, até 20, preservando pares de turnos. API valida sessão e dono; não expõe nav diretamente a anon/authenticated/service_role, nem permite escolher owner pela requisição.
 
-register_run, prepare_run, finish_run, fail_run, get_run_result e save_run_summary agrupam o ciclo de resposta. save_workspace sincroniza pasta/rascunho em uma única chamada transacional, com comparação do rascunho conhecido, idempotência e nenhuma atualização/audit quando nada mudou. Autoriza e registra autoria dentro da chamada, sem transação aberta enquanto a pessoa digita.
+register_run, prepare_run, finish_run, fail_run, get_run_result e save_run_summary agrupam o ciclo de resposta. save_workspace cria a conversa e grava o vínculo de pasta em uma única chamada transacional, com idempotência e nenhuma atualização/audit quando nada mudou. Autoriza e registra autoria dentro da chamada. Rascunhos não são persistidos (coluna draft removida em 04/12/2026).
 
 Excluir pasta bloqueia a pasta e suas conversas em ordem, recusa execução pendente e apaga fisicamente pasta, conversas e mensagens, inclusive as não carregadas e as já inativas vinculadas. Não mover para recentes. Pessoais são gerenciadas pelo dono; do escritório, por treinadores. Todos podem enviar sugestões compartilhadas. Ainda não há entrega de mensagens entre usuários; encaminhamentos continuam rascunhos não enviados.
 

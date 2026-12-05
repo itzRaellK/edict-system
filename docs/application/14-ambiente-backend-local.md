@@ -1,30 +1,33 @@
-# Ambiente do backend na VPS
+# Ambiente do backend local em Docker
 
-Implantado e conferido em 01/12/2026. Escopo aprovado: somente next-backend, sem alterar domínio, DNS, proxy, firewall ou recursos existentes de outros projetos.
+Decisão de 04/12/2026: o backend deixou de rodar na VPS. O next-backend roda no Docker local da estação, com o mesmo Compose (API, worker e Redis). O túnel SSH e o perfil ~/.ssh/next-backend.conf foram removidos do desktop. As seções datadas a partir do diagnóstico de latência registram releases publicadas na antiga VPS e ficam como histórico.
 
-## Instalação privada
+## Execução local
 
-Diretório: /opt/next-backend. O apontamento current identifica a release 0bd1fd24c47c em releases/. Imagem next-backend:0bd1fd24c47c, também identificada como next-backend:local.
+Projeto Compose next-backend, com os serviços api, worker e redis. Rede própria next-backend_default; volumes next-backend_documents e next-backend_redis-data. Redis e worker não publicam portas. A API publica somente em 127.0.0.1:3100, sem domínio ou acesso externo.
 
-Projeto Compose next-backend, com next-backend-api-1, next-backend-worker-1 e next-backend-redis-1. Rede própria next-backend_default; volumes next-backend_documents e next-backend_redis-data.
+O Compose lê o .env.local da raiz do repositório, que fica fora do Git e contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. O mesmo arquivo fornece ao desktop a URL e a chave pública. O build do desktop recusa credenciais privadas nos artefatos. Credenciais das integrações continuam no Vault.
 
-API publicada somente em 127.0.0.1:3100. Redis e worker sem portas publicadas. Não há labels Traefik, conexão às redes dos outros projetos ou URL pública. O serviço executa integrações/filas sem domínio. O desktop desta estação foi conectado à VPS por um túnel SSH local: 127.0.0.1:13100 encaminha para 127.0.0.1:3100 da VPS. npm run dev/npm start gerenciam o túnel em paralelo à abertura do Electron. Chamadas da Nav aguardam a confirmação de disponibilidade antes de enviar a sessão. O Docker local na porta 3100 permanece independente.
-
-O arquivo privado current/.env.local tem permissão 600 e contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. A conexão usa o papel técnico restrito; a conexão administrativa do desenvolvimento não foi transferida. Credenciais não entram na imagem, artefato de código ou Git.
+A conexão usa o papel técnico restrito next_backend, pelo pooler do Supabase (usuário next_backend.<ref do projeto>). A senha foi rotacionada em 04/12/2026 para a execução local, o que invalidou a credencial da antiga VPS. Não usar a conexão administrativa no backend.
 
 ## Operação
 
-Usar explicitamente o projeto e o arquivo do Next:
+Na pasta next-backend:
 
-```sh
-docker compose --project-name next-backend -f /opt/next-backend/current/compose.yaml ps
-docker compose --project-name next-backend -f /opt/next-backend/current/compose.yaml logs --tail 80 api worker
-curl --fail http://127.0.0.1:3100/health/live
+```powershell
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail 80 api worker
+curl.exe --fail http://127.0.0.1:3100/health/live
 ```
 
-Atualizações devem verificar o projeto/porta, preparar imagem própria e preservar volumes. Não usar prune global, reiniciar o Docker ou executar comandos Compose dos outros projetos.
+Depois de alterar o código do backend, executar `docker compose up -d --build`. Não executar `down -v`, porque os volumes guardam o estado persistente do Redis e dos documentos. ops/compose.redis.yaml sobe somente o Redis, para executar a API pelo Node fora do Docker.
 
-ops/compose.redis.yaml permite iniciar apenas a infraestrutura sem credenciais. A implantação completa usa compose.yaml; a entrada no Compose completo preservou o container Redis já criado. Não executar down -v: os volumes contêm estado persistente.
+## Desktop
+
+O destino comum fica em next-desktop-app/shared/backend.ts: http://127.0.0.1:3100. Os inicializadores (npm run dev e npm start) usam scripts/backend-local.mjs. Se a API não responder, o script executa `docker compose up -d` em next-backend uma vez e acompanha /health/live a cada dois segundos.
+
+O marcador da sessão fica em connecting durante a subida, ready quando a API está saudável e unavailable quando ela cai ou o Compose falha. As chamadas da Nav aguardam enquanto o estado é connecting, seguem em ready e falham em unavailable. O estado volta a ready sozinho quando a API se recupera, sem reiniciar o Next. Ao fechar o Next, os containers continuam em execução, porque o Docker é dono deles. `npm run backend:watch` acompanha somente a saúde, para diagnóstico.
 
 ## Papel técnico no Supabase
 
@@ -48,7 +51,7 @@ Confirmado que o executor não tem hard delete, SELECT/UPDATE/DELETE de audit ou
 
 Os SQLs por schema refletem políticas e grants conferidos. Pré-requisito para base nova: provisionar o papel next_backend antes de aplicar as categorias de RLS/grants de users, integrations, audit e nav. Senha e habilitação de LOGIN são provisionamento privado, não reference data ou SQL com credenciais.
 
-## Evidências
+## Evidências da VPS (histórico, 01/12/2026)
 
 - Imagem compilada na própria VPS e módulos carregados como usuário sem privilégios; nenhuma variável/arquivo de credenciais embutido.
 - API com health/live 200 e acesso sem sessão recusado com 401.
@@ -61,20 +64,11 @@ Os SQLs por schema refletem políticas e grants conferidos. Pré-requisito para 
 O login real pelo desktop e a leitura autenticada de conversas foram validados pelo túnel, sem mensagens fictícias no banco. Tokens não apareceram no armazenamento do renderer. O inicializador start abriu o SSH e o Electron e encerrou seus processos corretamente no Windows. Não houve benchmark para 200 usuários ou exposição pública da API.
 
 
-## Tunel do desktop nesta estacao
-
-O destino comum fica em next-desktop-app/shared/backend.ts. Os inicializadores usam scripts/backend-tunnel.mjs; o perfil externo ~/.ssh/next-backend.conf referencia a chave existente, sem alterar a configuracao SSH global. Exemplo sem credenciais em scripts/backend-tunnel.ssh.example.
-
-Conexao exclusiva por inicializador: porta 13100 ocupada gera erro e preserva o processo existente. SSH usa BatchMode, StrictHostKeyChecking e ExitOnForwardFailure. Falha/aborto fecha somente o processo criado; o encerramento espera o evento close, inclusive no Windows. Nao ha fallback ao Docker local. Em queda posterior do SSH, reiniciar o Next restabelece o tunel.
-
-O modo dev prepara compilacao/Vite e SSH em paralelo, abrindo a janela sem aguardar a rede. Falha local encerra os recursos criados; falha no SSH mantem a interface aberta e impede chamadas da Nav. Um marcador por execucao em .cache/backend-connections confirma health/live ao processo principal, sem credenciais; estado invalido/ausente/interrompido ou espera superior a 15 segundos recusa a chamada. O encerramento remove apenas seu marcador e seus processos. Uma instancia de desenvolvimento ja aberta foi preservada quando a porta 1420 estava ocupada. Reabrir a instancia e necessario para usar a nova ponte compilada.
-
-Build e 36 testes de nucleo passaram; tres cenarios Electron confirmaram login, conversas e recuperacao de historico com transporte simulado. Separadamente, o tunel e o login/leitura de conversas reais pela VPS foram validados. Nenhuma senha ou token foi impresso, e nenhum chat diagnostico foi criado nessa verificacao do desktop.
+## Inicialização do Electron
 
 Revisao de desempenho de 01/12/2026: Vite bundledDev habilitado apenas em desenvolvimento. A medicao de aproximadamente 1,4 segundo correspondia a renderizacao (ready-to-show), sem confirmar visibilidade nativa; o backend conectou em cerca de 2 segundos em paralelo. O teste de desenvolvimento confirmou estilos e Fast Refresh preservando o texto digitado. Nenhuma configuracao da VPS foi alterada nessa otimizacao.
 
 Correcao de 02/12/2026: Electron interativo usa windowsHide: false; a opcao true estava ocultando a janela ja renderizada no Windows. Teste do inicializador real confirma IsWindowVisible com perfil temporario, sem acessar o banco. Logs de rotina da inicializacao foram removidos; permanecem erros. Helpers SSH continuam ocultos e o acesso privado da VPS permanece igual.
-
 
 ## Diagnostico de latencia - 02/12/2026
 

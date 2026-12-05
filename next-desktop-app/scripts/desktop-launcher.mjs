@@ -4,14 +4,14 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import electron from 'electron';
-import {startBackendTunnel} from './backend-tunnel.mjs';
+import {watchLocalBackend} from './backend-local.mjs';
 
-/** Local UI preparation and the private backend connection have independent lifecycles. */
+/** Local UI preparation and the local backend health watch have independent lifecycles. */
 export async function launchDesktop({directory,prepare=async()=>({})},dependencies={}) {
   const controller=new AbortController();
   const sessionId=randomUUID(),statusDirectory=join(directory,'.cache/backend-connections');
   const statusFile=join(statusDirectory,sessionId+'.json'),temporary=statusFile+'.tmp';
-  let local,tunnel,child,closing=false,childClosed=Promise.resolve();
+  let local,child,closing=false,childClosed=Promise.resolve();
   let preparing=Promise.resolve(),connecting=Promise.resolve();
   let updates=mkdir(statusDirectory,{recursive:true});
   const publish=state=>{
@@ -36,23 +36,18 @@ export async function launchDesktop({directory,prepare=async()=>({})},dependenci
     closing=true;controller.abort();
     if(child&&child.exitCode===null&&child.signalCode===null)child.kill();
     await Promise.allSettled([preparing,connecting]);
-    await Promise.allSettled([local?.close?.(),tunnel?.close(),childClosed,updates]);
+    await Promise.allSettled([local?.close?.(),childClosed,updates]);
     await Promise.all([rm(statusFile,{force:true}),rm(temporary,{force:true})]);
     for(const signal of ['SIGINT','SIGTERM'])process.removeListener(signal,interrupt);
     if(dependencies.finish)dependencies.finish(code);else process.exitCode=code;
   }
   const interrupt=()=>{void close();};
   for(const signal of ['SIGINT','SIGTERM'])process.once(signal,interrupt);
-  connecting=(dependencies.startTunnel??startBackendTunnel)({signal:controller.signal}).then(async connection=>{
-    tunnel=connection;
-    if(closing)return connection.close();
-    await publish('ready');
-    void connection.closed.then(result=>{
-      if(!result.expected&&!closing){void publish('unavailable');console.error('A conexão com o backend foi interrompida. Reinicie o Next para restabelecê-la.');}
-    });
-  }).catch(async error=>{
-    if(!closing){await publish('unavailable');console.error('Backend indisponível: '+error.message);}
-  });
+  // The local Docker backend outlives this launcher; only its health watch is owned here.
+  connecting=(dependencies.watchBackend??watchLocalBackend)({
+    signal:controller.signal,
+    onState:state=>{if(!closing)void publish(state);},
+  }).done.catch(()=>{});
   try {
     preparing=prepare(controller.signal);
     local=await preparing;

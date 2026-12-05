@@ -32,6 +32,6 @@ Proposta: centralizar os conceitos, validações e contratos que precisam ser co
 
 Dados locais não se tornam compartilhados apenas por existirem no SQLite. Definir quais conversas, notas ou rascunhos devem ser sincronizados, quem pode acessá-los e como tratar alterações concorrentes. A base comum não é uma réplica integral de todos os dados em cada dispositivo.
 
-O processamento documental e a consulta dos agentes podem usar serviços comuns; automações locais do desktop ficam isoladas das rotinas de câmera e áudio do mobile e da interface web. A divisão aprovada em 01/12/2026 usa o backend na VPS para integrações, Nav, workers e agendamentos; navegação automatizada continua no desktop. Veja [backend de execução](../../application/12-backend-de-execucao.md).
+O processamento documental e a consulta dos agentes podem usar serviços comuns; automações locais do desktop ficam isoladas das rotinas de câmera e áudio do mobile e da interface web. A divisão aprovada em 01/12/2026 usa o backend (hoje no Docker local) para integrações, Nav, workers e agendamentos; navegação automatizada continua no desktop. Veja [backend de execução](../../application/12-backend-de-execucao.md).
 
 As contribuições por etapa e a separação entre cadastro global e cada demanda ou processo estão em [contexto e encaminhamentos](../../flows/contexto-e-encaminhamentos.md). O [mapa operacional](../../flows/readme.md) mantém o fluxo informado pelo usuário e os retornos para complementação.

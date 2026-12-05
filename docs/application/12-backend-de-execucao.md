@@ -14,7 +14,7 @@ Desktop consome a API pelo processo principal Electron. Sessão e chaves privada
 
 Encaminhamentos são rascunhos explícitos neste incremento. Entrega e notificação precisam de implementação própria; Nav não afirma envio.
 
-A base está executando localmente em Docker e foi validada com chamadas reais Terra via Vault. O deploy privado na VPS foi concluído com credencial dedicada, API em loopback, worker e Redis isolados. Domínio, DNS, proxy e outros projetos foram preservados. O desktop desta estação já usa túnel SSH gerenciado pelos inicializadores; acesso público e demais plataformas continuam separados; não houve benchmark para 200 usuários. Veja [ambiente implantado](14-ambiente-backend-vps.md).
+A base está executando localmente em Docker e foi validada com chamadas reais Terra via Vault. Em 04/12/2026 a VPS foi desativada: API, worker e Redis rodam somente no Docker local, com a API em loopback. Os inicializadores do desktop sobem o Compose e acompanham a saúde da API; acesso público e demais plataformas continuam separados; não houve benchmark para 200 usuários. Veja [ambiente local](14-ambiente-backend-local.md).
 
 [Operação, limites e evidências](../../next-backend/readme.md). [Persona e memória](13-nav-persona-e-contexto.md).
 

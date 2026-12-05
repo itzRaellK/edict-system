@@ -119,9 +119,9 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
   folderFixtures.delete(parts[4]);response.writeHead(204).end();return;
  }
  if(parts[3]==='conversations'&&parts[5]==='workspace'){
-  const input=await body();let chat=navFixtures.get(parts[4]);if(!chat){chat={id:parts[4],title:'Nova conversa',messages:[],activeRequestId:null,beforeTurn:null,folderId:null,draft:'',updatedAt:new Date().toISOString()};navFixtures.set(chat.id,chat);}
-  if(input.draft!==undefined&&chat.draft!==input.previousDraft&&chat.draft!==input.draft){response.writeHead(409).end(JSON.stringify({error:'draft_conflict'}));return;}
-  if('folderId' in input)chat.folderId=input.folderId;if('draft' in input)chat.draft=input.draft;chat.updatedAt=new Date().toISOString();response.end(JSON.stringify(chat));return;
+  const input=await body();let chat=navFixtures.get(parts[4]);if(!chat){chat={id:parts[4],title:'Nova conversa',messages:[],activeRequestId:null,beforeTurn:null,folderId:null,updatedAt:new Date().toISOString()};navFixtures.set(chat.id,chat);}
+  if(Object.keys(input).some(key=>key!=='folderId')){response.writeHead(400).end(JSON.stringify({error:'invalid_request'}));return;}
+  if('folderId' in input)chat.folderId=input.folderId;chat.updatedAt=new Date().toISOString();response.end(JSON.stringify(chat));return;
  }
  const canSee=(item:any)=>((item.scope??'personal')==='personal'?(!item.ownerId||item.ownerId==='test-profile'):(item.confirmed||!item.ownerId||item.ownerId==='test-profile'||trainerFixture));
  const memoryValue=(item:any)=>({...item,scope:item.scope??'personal',ownerId:item.ownerId??'test-profile'});
@@ -165,7 +165,7 @@ export async function serveNavFixture(request:IncomingMessage,response:ServerRes
   if(!chat){chat={id:input.conversationId,title:(input.message||documentFixtures.get(input.documentIds?.[0])?.name||'Documento').replace(/\s+/g,' ').slice(0,120),updatedAt:new Date().toISOString(),messages:[],activeRequestId:null,beforeTurn:null};navFixtures.set(chat.id,chat);}
   const old=chat.messages.find((message:any)=>message.requestId===input.requestId&&message.role==='assistant');
   if(old){response.end(JSON.stringify({requestId:input.requestId,status:'completed',result:{text:old.text,reply:old.reply}}));return;}
-  if(!chat.messages.length)chat.title=(input.message||documentFixtures.get(input.documentIds?.[0])?.name||'Documento').replace(/\s+/g,' ').slice(0,120);chat.draft='';
+  if(!chat.messages.length)chat.title=(input.message||documentFixtures.get(input.documentIds?.[0])?.name||'Documento').replace(/\s+/g,' ').slice(0,120);
   const turn=chat.messages.filter((item:any)=>item.role==='user').length+1;
   chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'user',text:input.message,documents:input.documentIds?.map((id:string)=>{const {data,...item}=documentFixtures.get(id);return item;}),createdAt:new Date().toISOString(),reply:null});
   chat.activeRequestId=input.requestId;

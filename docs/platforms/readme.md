@@ -27,4 +27,4 @@ Preparar separações entre regras do negócio, interface e recursos da platafor
 
 ## Backend de execução aprovado em 01/12/2026
 
-[next-backend](../../next-backend/readme.md) concentra integrações, processamento documental por APIs externas, Nav/subfluxos com LangGraph, workers e agendamentos na VPS. Redis mantém a fila com persistência em disco. Cadastros e funcionalidades comuns continuam nos componentes atuais. O contrato HTTP serve às três plataformas; a conexão das interfaces e o deploy ainda não foram feitos. Navegação automatizada permanece local ao desktop. [Decisão e escopo](../application/12-backend-de-execucao.md).
+[next-backend](../../next-backend/readme.md) concentra integrações, processamento documental por APIs externas, Nav/subfluxos com LangGraph, workers e agendamentos no Docker local. Redis mantém a fila com persistência em disco. Cadastros e funcionalidades comuns continuam nos componentes atuais. O contrato HTTP serve às três plataformas; a conexão das interfaces e o deploy ainda não foram feitos. Navegação automatizada permanece local ao desktop. [Decisão e escopo](../application/12-backend-de-execucao.md).

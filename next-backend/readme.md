@@ -11,13 +11,13 @@ docker compose up -d --build
 docker compose ps
 ```
 
-API: 127.0.0.1:3100. Worker separado na mesma imagem. Redis privado, sem porta publicada. next-backend/.env.local contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. Valores fora do Git, imagem e clientes.
+API: 127.0.0.1:3100. Worker separado na mesma imagem. Redis privado, sem porta publicada. O Compose lê o .env.local da raiz do repositório, que contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. Valores fora do Git, imagem e clientes.
 
 Em Node local, o carregador lê o .env.local da raiz e depois o do backend; credenciais do processo prevalecem. SUPABASE_URL normaliza /rest/v1/. SUPABASE_DATABASE_URL é apenas alias legado de leitura. Modelos, host/porta, concorrência e limites ficam em src/settings.ts; alterar exige rebuild/reinício. NODE_ENV=production é definido pela imagem.
 
 Para Node fora do Docker, fornecer Redis no endereço local de settings e executar npm run build, npm start e npm run worker. dev/dev:worker observam dist; fontes TypeScript precisam ser recompiladas.
 
-O desktop usa shared/backend.ts, reexportado por electron/backend-config.cts: 127.0.0.1:13100 é o túnel local para 127.0.0.1:3100 da VPS. As ferramentas npm run dev/npm start do desktop gerenciam esse SSH apenas nesta estação de desenvolvimento, em paralelo à abertura da janela. Chamadas da Nav aguardam a disponibilidade do túnel no processo principal. Tokens ficam no processo principal, e o perfil/chave SSH ficam fora do aplicativo. Reinicie a instância após mudanças em main/preload.
+O desktop usa shared/backend.ts, reexportado por electron/backend-config.cts: 127.0.0.1:3100, a API deste Compose. npm run dev/npm start do desktop sobem o Compose quando a API não responde e acompanham /health/live em paralelo à abertura da janela. Chamadas da Nav aguardam a disponibilidade no processo principal. Tokens ficam no processo principal. Reinicie a instância após mudanças em main/preload.
 
 ## Nav e conversas
 
@@ -61,9 +61,9 @@ Desktop usa espera HTTP por evento de conclusão de até oito segundos e renova 
 
 Uploads são infraestrutura temporária independente, removida pelo cron após 24h. Não há anexo no contrato da Nav, OCR local, drive ou navegador no backend.
 
-## Docker e VPS
+## Docker
 
-Compose publica somente loopback. O deploy privado na VPS foi concluído em 01/12/2026, sem domínio/DNS/proxy. A API continua em loopback e pode ser acessada por túnel SSH. HTTPS e acesso publico pelos demais clientes ficam separados. A VPS utiliza next_backend, papel técnico criado com autorização explícita e privilégios limitados de autorização/Vault/nav e INSERT de audit. A conexão administrativa local não foi transferida. [Ambiente e evidências](../docs/application/14-ambiente-backend-vps.md).
+Compose publica somente loopback. Desde 04/12/2026 o backend roda apenas no Docker local; a VPS foi desativada. HTTPS e acesso público pelos demais clientes ficam separados. O papel técnico next_backend (privilégios limitados de autorização/Vault/nav e INSERT de audit) continua sendo o recomendado para a conexão. [Ambiente e evidências](../docs/application/14-ambiente-backend-local.md).
 
 Redis usa AOF everysec, snapshot horário quando há alterações, volume redis-data, noeviction e 256 MB para dados; falha abrupta pode perder o último segundo. Backups/monitoramento são necessários à operação.
 
@@ -92,7 +92,7 @@ nav.register_run/prepare_run/finish_run/fail_run/get_run_result/save_run_summary
 
 O subagente nao e uma RPC nem uma persona de atendimento: recebe um objetivo, seleciona ferramentas, consulta evidencias e conclui para a Nav. Ferramentas podem ter contrato de entrada tipado e até três rodadas de consulta/raciocínio no especialista organizacional; a última decisão conclui sem novas consultas. Consultas idênticas compartilham resultado somente no turno atual. Fontes sao obrigatorias apos uma consulta, inclusive para ausencia de liderancas. Tokens das chamadas do subagente integram uso/auditoria da execucao.
 
-Validacao final em 02/12/2026: funcoes aplicadas, backend e3851cc25a33 implantado na VPS, respostas organizacionais Terra e execucao real Sol confirmadas. Diagnosticos foram revertidos. Fluxo interno curto passou de 31 para cinco viagens ao banco e de 7,74 s para 2,19 s medios (tres amostras novas, sem incluir autenticacao HTTP/transporte/pintura; tamanhos de saida variaram). Conferencias detalhadas em docs/application/14-ambiente-backend-vps.md.
+Validacao final em 02/12/2026: funcoes aplicadas, backend e3851cc25a33 implantado na VPS, respostas organizacionais Terra e execucao real Sol confirmadas. Diagnosticos foram revertidos. Fluxo interno curto passou de 31 para cinco viagens ao banco e de 7,74 s para 2,19 s medios (tres amostras novas, sem incluir autenticacao HTTP/transporte/pintura; tamanhos de saida variaram). Conferencias detalhadas em docs/application/14-ambiente-backend-local.md.
 
 ## Pesquisa organizacional
 
@@ -137,4 +137,4 @@ Release atual `20261203-nav-contract-5b94018a147c`. Anexos comuns são transitó
 
 Ensinar/corrigir ocorre pelo chat em nav.trainings/nav.skills; publicação exige aprovação expressa e nav.train/admin. Nav, organização e trained_task compartilham ferramentas de leitura com escopo autorizado. execution-contract.ts permite execução por código sem depender da interface; isso não cria agendamentos ou entregas autônomas.
 
-Validações: 61 testes backend aprovados e um Redis externo não executado, 36 verificações transacionais, 28 funções canônicas comparadas. No worker publicado, análise/arquivamento e correção de ensinamento com provedores reais passaram com fontes sintéticas, rollback e limpeza exclusiva dos objetos criados. API/worker saudáveis; Redis e recursos dos 19 containers alheios preservados. [Ambiente](../docs/application/14-ambiente-backend-vps.md), [contrato](../docs/application/21-contrato-de-subagentes.md), [diagnóstico](../docs/application/22-diagnostico-de-organizacao.md).
+Validações: 61 testes backend aprovados e um Redis externo não executado, 36 verificações transacionais, 28 funções canônicas comparadas. No worker publicado, análise/arquivamento e correção de ensinamento com provedores reais passaram com fontes sintéticas, rollback e limpeza exclusiva dos objetos criados. API/worker saudáveis; Redis e recursos dos 19 containers alheios preservados. [Ambiente](../docs/application/14-ambiente-backend-local.md), [contrato](../docs/application/21-contrato-de-subagentes.md), [diagnóstico](../docs/application/22-diagnostico-de-organizacao.md).

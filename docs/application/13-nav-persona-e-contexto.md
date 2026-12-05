@@ -34,7 +34,7 @@ Originais permanecem salvos. O modelo recebe resumo incremental e janela recente
 
 Um chat tem uma resposta pendente; outros chats podem progredir. IDs idempotentes recuperam resultados gravados sem gerar novamente após timeout de rede. Histórico fica no Supabase; jobs no Redis. Não existe checkpointer durável ou retomada automática de uma chamada paga interrompida.
 
-Até 100 conversas e até 20 mensagens por página. Conversas, mensagens, rascunhos, pastas e vínculos persistem no Supabase; o cache visual fica local. O histórico carrega automaticamente ao rolar para cima, mantendo a posição de leitura.
+Até 100 conversas e até 20 mensagens por página. Conversas, mensagens enviadas, pastas e vínculos persistem no Supabase; o cache visual e o rascunho em digitação ficam só na janela. O histórico carrega automaticamente ao rolar para cima, mantendo a posição de leitura.
 
 Todas as tabelas seguem status active/inactive, datas/autores de criação, atualização e inativação. Movimentos geram audit imutável. Excluir conversa faz inativação; não há hard delete na interface.
 
@@ -48,9 +48,9 @@ Entrega futura precisa resolver o destinatário real, preservar autoria/escopo, 
 
 ## Execução
 
-Chave OpenAI permanece no Vault e é lida somente no backend. Electron guarda a sessão no processo principal e expõe operações específicas pelo preload. Destino do desktop: 127.0.0.1:13100, via túnel SSH local gerenciado pelos inicializadores. A API da VPS continua em 127.0.0.1:3100, sem domínio ou acesso público. O perfil e a chave SSH são ferramentas desta estação e ficam fora do pacote do aplicativo.
+Chave OpenAI permanece no Vault e é lida somente no backend. Electron guarda a sessão no processo principal e expõe operações específicas pelo preload. Destino do desktop: 127.0.0.1:3100, a API do backend no Docker local, sem domínio ou acesso público.
 
-Compose operacional next-backend: API, worker e Redis. Deploy privado concluído: [ambiente da VPS](14-ambiente-backend-vps.md). [Operação e validação](../../next-backend/readme.md), [estrutura SQL](../database/supabase/nav/readme.md).
+Compose operacional next-backend: API, worker e Redis. Execução local: [ambiente do backend](14-ambiente-backend-local.md). [Operação e validação](../../next-backend/readme.md), [estrutura SQL](../database/supabase/nav/readme.md).
 
 
 ## Contexto organizacional e primeiro subagente - 02/12/2026

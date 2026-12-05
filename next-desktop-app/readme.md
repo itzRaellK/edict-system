@@ -1,17 +1,12 @@
 # Next Desktop
 
-## Acesso privado da estacao a VPS
+## Backend local em Docker
 
-O perfil SSH exclusivo fica em ~/.ssh/next-backend.conf, fora do repositorio. Ha um modelo em scripts/backend-tunnel.ssh.example. A chave existente e a identidade do host ja estavam cadastradas nesta estacao. Usar somente uma instancia gerenciadora do tunel por vez.
+O backend roda no Docker local, projeto Compose next-backend, com a API em 127.0.0.1:3100. Com o Docker Desktop aberto, npm run dev e npm start conferem /health/live e, se a API não responder, executam docker compose up -d em ../next-backend. A primeira subida compila a imagem e pode levar alguns minutos.
 
-npm run dev prepara o Vite/Electron e o SSH em paralelo. npm start usa o build existente e abre o mesmo tunel. npm run backend:tunnel permite abrir somente a conexao para diagnostico; encerre-a antes de usar um inicializador, pois eles recusam a porta 13100 ocupada. A identidade do host e conferida estritamente; nao ha senha, chave privada, permissao root ou conexao privilegiada de banco embutida no Electron.
+A janela abre sem esperar o backend. As chamadas da Nav aguardam durante a subida, seguem quando a API fica saudável e falham enquanto ela estiver fora. Quando a API volta, a conexão se restabelece sozinha. Ao fechar o Next, os containers continuam em execução. npm run backend:watch acompanha somente a saúde, para diagnóstico.
 
-O tunel escuta somente em 127.0.0.1:13100 e encaminha para 127.0.0.1:3100 da VPS. A janela abre sem aguardar SSH/health. As chamadas da Nav aguardam a conexao privada estar pronta; falhas aparecem no terminal e mantem o backend indisponivel, sem impedir o login. Queda posterior informa interrupcao; reiniciar o Next restabelece a conexao. Nao ha fallback silencioso para o Docker local. Ao fechar a instancia ou interromper seu inicializador, somente seus processos sao encerrados, aguardando o fechamento dos handles no Windows.
-
-Essa e uma conexao da estacao de desenvolvimento. A configuracao SSH nao e distribuida a colaboradores e nao muda a forma futura de acesso das plataformas web/mobile. Nenhum dominio, DNS, proxy ou container da VPS foi alterado nesta atualizacao.
-
-Validacao: build, 36 testes de nucleo e tres cenarios Electron direcionados passaram. O tunel real respondeu; um login real com a memoria protegida do aplicativo consultou conversas na VPS sem tokens no renderer. O inicializador start foi exercitado com abertura/encerramento completos. O modo dev detectou a instancia preexistente na porta 1420 e liberou seu proprio tunel sem encerrar o processo existente. A instancia aberta precisa ser reiniciada para carregar a nova ponte do Electron.
-
+A URL e a chave pública do Supabase vêm do .env.local da raiz, o mesmo arquivo usado pelo Compose. Não há senha, chave privada ou conexão privilegiada de banco no Electron.
 
 ## Nav conectada ao backend
 
@@ -21,7 +16,7 @@ A ponte nav expõe list/get/submit/status/inactivate, com argumentos limitados e
 
 Conversas/mensagens persistem no Supabase. Pastas, vínculos de pasta e rascunhos persistem no Supabase; o estado visual permanece local. O painel carrega até 100 conversas; a leitura busca até 20 mensagens por vez, carregando as anteriores automaticamente ao rolar para cima e preservando a posição de leitura. Uma resposta pendente não se mistura ao chat que o usuário selecionar depois.
 
-Persona, contrato, resumos e especialistas estão em [Nav: persona e contexto](../docs/application/13-nav-persona-e-contexto.md). Encaminhamento a outro colaborador ainda é um rascunho marcado como não enviado. A implantação privada na VPS está descrita em [Ambiente do backend](../docs/application/14-ambiente-backend-vps.md); a entrega de notificações permanece pendente.
+Persona, contrato, resumos e especialistas estão em [Nav: persona e contexto](../docs/application/13-nav-persona-e-contexto.md). Encaminhamento a outro colaborador ainda é um rascunho marcado como não enviado. A implantação privada na VPS está descrita em [Ambiente do backend](../docs/application/14-ambiente-backend-local.md); a entrega de notificações permanece pendente.
 
 Validação da base anterior: build sem credenciais privadas nos artefatos, 29 testes de núcleo e cinco cenários direcionados Electron passaram. A UI usa transporte simulado nos testes; separadamente, três chamadas reais Terra via Vault confirmaram persistência e isolamento dos contextos no backend, revertendo as escritas diagnósticas. [Operação e verificação](../next-backend/readme.md).
 
