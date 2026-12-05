@@ -27,16 +27,18 @@ function fakeStorage(){
 
 test('client keys follow clients/{client}/{folder}/{masked document - title} and nothing else',()=>{
  const client=randomUUID(),matter=randomUUID();
- for(const folder of ['pessoais','escritorio','financeiro',`processos/${matter}`])assert.equal(clientKey(`clients/${client}/${folder}/123.456.789-00 - RG (2).pdf`),true);
- assert.equal(clientKey(`clients/${client}/outros/123.456.789-00 - RG.pdf`),false);
- assert.equal(clientKey(`clients/${client}/pessoais/sub/RG.pdf`),false);
+ for(const folder of ['personal','office','financial',`lawsuits/${matter}`])assert.equal(clientKey(`clients/${client}/${folder}/123.456.789-00 - RG (2).pdf`),true);
+ assert.equal(clientKey(`clients/${client}/pessoais/123.456.789-00 - RG.pdf`),false);
+ assert.equal(clientKey(`clients/${client}/personal/sub/RG.pdf`),false);
+ assert.equal(clientKey(`clients/${client}/cases/${matter}/RG.pdf`),false);
+ assert.equal(clientKey(`clients/${client}/thumbnails/${matter}.jpg`),true);
  assert.equal(clientKey(`ai/materials/${client}/original.pdf`),false);
  assert.deepEqual(clientFileType('Vídeo da perícia.MP4'),{extension:'mp4',mime:'video/mp4'});
  assert.equal(clientFileType('instalador.exe'),null);
 });
 
 test('small files use one upload and large files go in parts through the B2 large file API',async()=>{
- const key=`clients/${randomUUID()}/pessoais/123.456.789-00 - Vídeo.mp4`;
+ const key=`clients/${randomUUID()}/personal/123.456.789-00 - Vídeo.mp4`;
  const small=fakeStorage();
  const one=await small.store.putStream(key,Readable.from([Buffer.from('pequeno')]),'video/mp4');
  assert.equal(one.id,'small-file');assert.equal(one.bytes,7);assert.equal(one.sha256,createHash('sha256').update('pequeno').digest('hex'));
@@ -55,7 +57,7 @@ test('small files use one upload and large files go in parts through the B2 larg
 
 test('a failed database record removes the stored file, and unknown types are refused before storage',async()=>{
  const actor={id:randomUUID(),authId:randomUUID(),isAdmin:false,permissions:[]},client=randomUUID(),removed=[];
- const key=`clients/${client}/pessoais/123.456.789-00 - RG.pdf`;
+ const key=`clients/${client}/personal/123.456.789-00 - RG.pdf`;
  const database={query:async sql=>{
   if(sql.includes('plan_client_document'))return {rows:[{data:{id:randomUUID(),name:'123.456.789-00 - RG.pdf',key,title:'RG'}}]};
   throw Object.assign(new Error('duplicate'),{code:'23505'});
@@ -83,4 +85,48 @@ test('client folder routes need an active person but not the Sophia permission',
   // Sophia materials keep their own permission.
   assert.equal((await app.inject({method:'POST',url:'/v1/documents/by-cpf',headers:{authorization:'Bearer fixture','content-type':'application/json'},payload:'{"cpf":"12345678900"}'})).statusCode,403);
  }finally{await app.close();}
+});
+
+test('rename or move copies inside the bucket, applies the record and only then removes the old file',async()=>{
+ const actor={id:randomUUID(),authId:randomUUID(),isAdmin:false,permissions:[]},client=randomUUID(),id=randomUUID(),steps=[];
+ const old=`clients/${client}/personal/123.456.789-00 - RG.pdf`,next=`clients/${client}/office/123.456.789-00 - RG frente e verso.pdf`;
+ let failApply=false;
+ const database={query:async(sql,args)=>{
+  if(sql.includes('plan_client_document_change')){steps.push('plan');return {rows:[{data:{key:next,name:'123.456.789-00 - RG frente e verso.pdf',title:'RG frente e verso',old_key:old,file_id:'source-file'}}]};}
+  if(sql.includes('apply_client_document_change')){steps.push('apply:'+args[9]);if(failApply)throw Object.assign(new Error('document_conflict'),{code:'P0001'});return {rows:[{data:{id,name:'123.456.789-00 - RG frente e verso.pdf'}}]};}
+  throw new Error('unexpected '+sql);
+ }};
+ const storage={copyClientObject:async(source,key)=>{steps.push('copy:'+source+'>'+key.split('/').at(-2));return 'copied-file';},removeClientObject:async key=>{steps.push('remove:'+key.split('/').at(-2));},putStream:async()=>null,stream:async()=>null};
+ const documents=new ClientDocuments(database,storage);
+ const row=await documents.change(actor,id,{category:'office',caseId:null,title:'RG frente e verso'});
+ assert.equal(row.name,'123.456.789-00 - RG frente e verso.pdf');
+ assert.deepEqual(steps,['plan','copy:source-file>office','apply:copied-file','remove:personal']);
+ steps.length=0;failApply=true;
+ await assert.rejects(documents.change(actor,id,{category:'office',caseId:null,title:'RG frente e verso'}),/document_conflict/);
+ // The copy is discarded and the original file is kept.
+ assert.deepEqual(steps,['plan','copy:source-file>office','apply:copied-file','remove:office']);
+});
+
+test('uploads keep a local copy only to draw the thumbnail, store it next to the client folder and clean up',async()=>{
+ const {mkdtemp,readdir}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const actor={id:randomUUID(),authId:randomUUID(),isAdmin:true,permissions:[]},client=randomUUID(),id=randomUUID(),stored=[],calls=[];
+ const temp=await mkdtemp(join(tmpdir(),'edict-thumb-'));
+ const database={query:async(sql,args)=>{
+  if(sql.includes('plan_client_document'))return {rows:[{data:{id,name:'123.456.789-00 - Foto.jpg',key:`clients/${client}/personal/123.456.789-00 - Foto.jpg`,title:'Foto'}}]};
+  if(sql.includes('save_client_document'))return {rows:[{data:{id,has_thumbnail:false}}]};
+  if(sql.includes('set_client_document_thumbnail')){calls.push(args[3]);return {rows:[{data:null}]};}
+  throw new Error(sql);
+ }};
+ const storage={putStream:async(key,source)=>{let size=0;for await(const chunk of source)size+=chunk.length;stored.push([key.split('/').slice(2).join('/'),size]);return {id:'f',key,bytes:size,sha256:'a'.repeat(64)};},removeClientObject:async()=>{},stream:async()=>null,copyClientObject:async()=>null};
+ let drew='';
+ const documents=new ClientDocuments(database,storage,temp,async(path,kind)=>{const {readFile}=await import('node:fs/promises');drew=kind+':'+(await readFile(path)).toString();return Buffer.from('jpeg');});
+ const row=await documents.upload(actor,client,{category:'personal',title:'Foto',fileName:'foto.jpg'},Readable.from([Buffer.from('ima'),Buffer.from('gem')]));
+ assert.equal(row.has_thumbnail,true);assert.equal(drew,'image:imagem');
+ assert.deepEqual(stored,[['personal/123.456.789-00 - Foto.jpg',6],[`thumbnails/${id}.jpg`,4]]);
+ assert.deepEqual(calls,[`clients/${client}/thumbnails/${id}.jpg`]);
+ assert.deepEqual(await readdir(join(temp,'thumbnails')),[]);
+ // Files without a visual preview skip the local copy entirely.
+ stored.length=0;drew='';
+ await documents.upload(actor,client,{category:'personal',title:'Áudio',fileName:'audio.mp3'},Readable.from([Buffer.from('som')]));
+ assert.equal(drew,'');assert.equal(stored.length,1);
 });

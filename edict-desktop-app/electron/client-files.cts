@@ -13,10 +13,11 @@ const MAX_FILE_BYTES=2*1024*1024*1024;
 /** Previews load into memory; bigger files are downloaded to disk instead. */
 const MAX_PREVIEW_BYTES=50*1024*1024;
 const TOKEN_TTL_MS=60*60*1000;
+const THUMBNAIL_BYTES=3*1024*1024;
 
 function failure(code:unknown):DocumentFailure {
  return code==='document_too_large'||code==='request_too_large'?'too_large':code==='unsupported_file_type'?'unsupported':code==='access_denied'?'denied'
-  :code==='client_not_found'||code==='document_not_found'?'not_found':code==='duplicate_record'?'conflict':code==='invalid_request'?'validation':'unavailable';
+  :code==='client_not_found'||code==='document_not_found'?'not_found':code==='duplicate_record'||code==='document_conflict'?'conflict':code==='invalid_request'?'validation':'unavailable';
 }
 async function backendError(response:Response):Promise<DocumentResult<never>> {
  const body=await response.json().catch(()=>({})) as {error?:string};
@@ -83,6 +84,17 @@ export class ClientFiles {
   }catch{return {ok:false,code:'unavailable'};}
  }
 
+ async thumbnail(input:unknown):Promise<DocumentResult<Uint8Array>> {
+  const id=(input as {id?:unknown})?.id;if(!uuid(id))return {ok:false,code:'validation'};
+  try{
+   const response=await this.auth.backendFetch(`/v1/clients/documents/${id}/thumbnail`,{signal:AbortSignal.timeout(60000)});
+   if(!response)return {ok:false,code:'denied'};
+   if(!response.ok)return backendError(response);
+   const bytes=new Uint8Array(await response.arrayBuffer());
+   return bytes.length<=THUMBNAIL_BYTES?{ok:true,data:bytes}:{ok:false,code:'too_large'};
+  }catch{return {ok:false,code:'unavailable'};}
+ }
+
  /** Downloads straight to the file the person chooses, for any size. */
  async save(input:unknown):Promise<DocumentResult<{saved:boolean}>> {
   const id=(input as {id?:unknown})?.id;if(!uuid(id))return {ok:false,code:'validation'};
@@ -96,6 +108,20 @@ export class ClientFiles {
    if(target.canceled||!target.filePath){await response.body?.cancel();return {ok:true,data:{saved:false}};}
    await pipeline(Readable.fromWeb(response.body as never),createWriteStream(target.filePath));
    return {ok:true,data:{saved:true}};
+  }catch{return {ok:false,code:'unavailable'};}
+ }
+
+ async change(input:unknown):Promise<DocumentResult<unknown>> {
+  const value=(input&&typeof input==='object'?input:{}) as Record<string,unknown>;
+  if(!uuid(value.id)||!['personal','office','financial','process'].includes(value.category as string)||(value.category==='process')!==uuid(value.caseId)
+   ||value.caseId!==null&&!uuid(value.caseId)||typeof value.title!=='string'||!value.title.trim()||value.title.length>120)return {ok:false,code:'validation'};
+  try{
+   const response=await this.auth.backendFetch(`/v1/clients/documents/${value.id}/change`,{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({category:value.category,caseId:value.caseId,title:value.title.trim()}),signal:AbortSignal.timeout(15*60*1000)});
+   if(!response)return {ok:false,code:'denied'};
+   if(!response.ok)return backendError(response);
+   const row=clientDocument(await response.json());
+   return row?{ok:true,data:row}:{ok:false,code:'failed'};
   }catch{return {ok:false,code:'unavailable'};}
  }
 

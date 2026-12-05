@@ -63,8 +63,10 @@ contextBridge.exposeInMainWorld('edict', {
     choose: () => ipcRenderer.invoke('client-documents:choose'),
     upload: input => ipcRenderer.invoke('client-documents:upload',input),
     preview: input => ipcRenderer.invoke('client-documents:preview',input),
+    thumbnail: input => ipcRenderer.invoke('client-documents:thumbnail',input),
     save: input => ipcRenderer.invoke('client-documents:save',input),
     remove: input => ipcRenderer.invoke('client-documents:remove',input),
+    change: input => ipcRenderer.invoke('client-documents:change',input),
   },
   clients: {
     list: input => ipcRenderer.invoke('clients:list',input),

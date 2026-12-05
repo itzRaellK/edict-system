@@ -26,11 +26,13 @@ CREATE TABLE documents.documents (
   processing_until timestamptz,
   error_code varchar(64),
   storage_purged_at timestamptz,
-  -- Documento de cliente: pasta clients/{cliente}/{pessoais|escritorio|financeiro|processos/{processo}}/{CPF/CNPJ com mascara} - {titulo}.{ext}
+  -- Documento de cliente: pasta clients/{cliente}/{personal|office|financial|lawsuits/{processo}}/{CPF/CNPJ com mascara} - {titulo}.{ext}
   client_id uuid REFERENCES customers.clients(id) ON DELETE RESTRICT,
   category text CHECK(category IN ('personal','office','process','financial')),
   case_id uuid REFERENCES matters.cases(id) ON DELETE RESTRICT,
   title varchar(160) CHECK(btrim(title)<>''),
+  -- Miniatura JPEG (ate 320 px): clients/{cliente}/thumbnails/{documento}.jpg; nao muda ao renomear/mover.
+  thumbnail_key text CHECK(thumbnail_key IS NULL OR area='client'),
   status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,

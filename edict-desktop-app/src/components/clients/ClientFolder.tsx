@@ -22,31 +22,32 @@ interface Pending {file:ChosenFile;title:string;target:string;state:'ready'|'sen
 const titleFrom=(name:string)=>name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').trim().slice(0,120)||'Documento';
 const targetLabel=(target:string,cases:ClientCase[])=>target.startsWith('case:')?'Processo · '+(cases.find(item=>'case:'+item.id===target)?.name??''):documentCategories.find(item=>item.id===target)?.label??'';
 
-/** Thumbnails load lazily and only for images; other files show their type. */
+/** Small stored previews (images, PDFs, videos) load lazily when the card appears; other files show their type. */
 function Thumbnail({document:item}:{document:ClientDocument}){
  const kind=documentKind(item.mime_type),[url,setUrl]=useState<string|null>(null),box=useRef<HTMLDivElement>(null);
  useEffect(()=>{
-  if(kind!=='image'||item.byte_size>10*1024*1024||!box.current)return;
+  if(!item.has_thumbnail||!box.current)return;
   let active=true,created:string|null=null;
   const observer=new IntersectionObserver(entries=>{
    if(!entries.some(entry=>entry.isIntersecting))return;observer.disconnect();
-   void window.edict?.clientDocuments.preview({id:item.id}).then(result=>{
-    if(!active||!result.ok)return;created=URL.createObjectURL(new Blob([Uint8Array.from(result.data.bytes)],{type:result.data.mimeType}));setUrl(created);
+   void window.edict?.clientDocuments.thumbnail({id:item.id}).then(result=>{
+    if(!active||!result.ok)return;created=URL.createObjectURL(new Blob([Uint8Array.from(result.data)],{type:'image/jpeg'}));setUrl(created);
    });
   });
   observer.observe(box.current);
   return()=>{active=false;observer.disconnect();if(created)URL.revokeObjectURL(created);};
- },[item.id,kind,item.byte_size]);
+ },[item.id,item.has_thumbnail]);
  const extension=/\.([^.]+)$/.exec(item.name)?.[1]?.toUpperCase()??'';
  return <div className="folder-thumb" ref={box} data-kind={kind}>
   {url?<img src={url} alt=""/>:<><Icon name="document"/><span>{extension}</span></>}
  </div>;
 }
 
-function DocumentItems({items,view,admin,busy,onOpen,onSave,onInactivate,onDelete,onUnlink}:{items:ClientDocument[];view:'grid'|'list';admin:boolean;busy:boolean;
- onOpen(item:ClientDocument):void;onSave(item:ClientDocument):void;onInactivate(item:ClientDocument):void;onDelete(item:ClientDocument):void;onUnlink?(item:ClientDocument):void}){
+function DocumentItems({items,view,admin,busy,onOpen,onSave,onEdit,onInactivate,onDelete,onUnlink}:{items:ClientDocument[];view:'grid'|'list';admin:boolean;busy:boolean;
+ onOpen(item:ClientDocument):void;onSave(item:ClientDocument):void;onEdit(item:ClientDocument):void;onInactivate(item:ClientDocument):void;onDelete(item:ClientDocument):void;onUnlink?(item:ClientDocument):void}){
  const actions=(item:ClientDocument)=><div className="folder-item-actions">
   <IconButton size="xs" label={`Baixar ${item.name}`} icon="download" variant="blue-hover" disabled={busy} onClick={()=>onSave(item)}/>
+  {!onUnlink&&<IconButton size="xs" label={`Editar ${item.name}`} icon="edit" variant="blue-hover" disabled={busy||item.status!=='active'} onClick={()=>onEdit(item)}/>}
   {onUnlink?<IconButton size="xs" label={`Remover referência de ${item.name}`} icon="close" variant="danger-hover" disabled={busy} onClick={()=>onUnlink(item)}/>
    :<IconButton size="xs" label={`Inativar ${item.name}`} icon="pause" variant="danger-hover" disabled={busy||item.status!=='active'} onClick={()=>onInactivate(item)}/>}
   {admin&&!onUnlink&&<IconButton size="xs" label={`Excluir ${item.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>onDelete(item)}/>}
@@ -72,6 +73,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  const [preview,setPreview]=useState<{item:ClientDocument;file:PreviewFile|null;url:string|null;error:string}|null>(null);
  const [uploads,setUploads]=useState<Pending[]|null>(null),[caseEditor,setCaseEditor]=useState<string|null>(null),[deleting,setDeleting]=useState<ClientDocument|null>(null);
  const [linking,setLinking]=useState<{selected:Set<string>;options:ClientDocument[]}|null>(null);
+ const [editing,setEditing]=useState<{item:ClientDocument;title:string;target:string}|null>(null);
  const generation=useRef(0);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const bridge=window.edict?.clientDocuments;
@@ -178,7 +180,18 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
    if(result?.ok){setNotice('Referência removida. O documento continua na pasta de origem.');await load();}else fail(result?.code??'unavailable');}
   finally{if(alive.current)setBusy(false);}
  }
- const itemProps={view,admin:profile.isAdmin,busy,onOpen:(item:ClientDocument)=>void open(item),onSave:(item:ClientDocument)=>void save(item),onInactivate:(item:ClientDocument)=>void inactivate(item),onDelete:(item:ClientDocument)=>setDeleting(item)};
+ /** Rename and move share one action: the file is copied inside storage under the new name or folder. */
+ async function change(){
+  if(!editing||busy||!editing.title.trim())return;setBusy(true);setError('');play('submit');
+  const caseId=editing.target.startsWith('case:')?editing.target.slice(5):null;
+  try{
+   const result=await bridge?.change({id:editing.item.id,title:editing.title,category:caseId?'process':editing.target as DocumentCategory,caseId});
+   if(!alive.current)return;
+   if(result?.ok){setEditing(null);setNotice('Documento atualizado.');play('success');await load();}else fail(result?.code??'unavailable');
+  }finally{if(alive.current)setBusy(false);}
+ }
+ const itemProps={view,admin:profile.isAdmin,busy,onOpen:(item:ClientDocument)=>void open(item),onSave:(item:ClientDocument)=>void save(item),
+  onEdit:(item:ClientDocument)=>{setEditing({item,title:item.title,target:item.category==='process'&&item.case_id?'case:'+item.case_id:item.category});play('tap');},onInactivate:(item:ClientDocument)=>void inactivate(item),onDelete:(item:ClientDocument)=>setDeleting(item)};
  const sections=useMemo(()=>place.case
   ?[{id:'process',label:'Documentos do processo',items:documents.process??[]},{id:'references',label:'Documentos referenciados',items:documents.references??[],references:true}]
   :documentCategories.filter(category=>category.id!=='process').map(category=>({id:category.id,label:category.label,items:documents[category.id]??[]})),[place.case,documents]);
@@ -268,6 +281,19 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
      {item.name}<small>{documentCategories.find(category=>category.id===item.category)?.label}</small>
     </label>)}
    </div>}
+  </Modal>
+
+  <Modal open={!!editing} title="Editar documento" size="fields" busy={busy} onClose={()=>setEditing(null)}
+   footer={<><Button variant="text" disabled={busy} onClick={()=>setEditing(null)}>Cancelar</Button><Button disabled={busy||!editing?.title.trim()} onClick={()=>void change()}>{busy?'Salvando…':'Salvar'}</Button></>}>
+   {editing&&<form className="modal-form" onSubmit={event=>{event.preventDefault();void change();}}>
+    <FormInput label="Título do documento" autoFocus data-modal-autofocus="" maxLength={120} value={editing.title} disabled={busy} autoComplete="off" onChange={event=>setEditing({...editing,title:event.target.value})}/>
+    <label className="folder-upload-target"><span className="sr-only">Pasta do documento</span>
+     <select value={editing.target} disabled={busy} onChange={event=>setEditing({...editing,target:event.target.value})}>
+      {tabTargets.map(option=><option key={option.value} value={option.value}>{option.label}</option>)}
+      {place.case&&!tabTargets.some(option=>option.value==='case:'+place.case!.id)&&<option value={'case:'+place.case.id}>{targetLabel('case:'+place.case.id,[place.case])}</option>}
+     </select>
+    </label>
+   </form>}
   </Modal>
 
   <Modal open={!!deleting} size="confirm" title="Excluir documento?" busy={busy} onClose={()=>setDeleting(null)}

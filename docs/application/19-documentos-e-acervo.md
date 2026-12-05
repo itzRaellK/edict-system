@@ -23,10 +23,11 @@ Esse é o caminho dos arquivos gravados pelo fluxo anterior. A busca e o downloa
 
 ```
 clients/{id_do_cliente}/
-  pessoais/      {CPF/CNPJ com máscara} - {título}.{ext}
-  escritorio/    contratos, procurações, declarações
-  financeiro/    boletos, comprovantes
-  processos/{id_do_processo}/   documentos que nascem no processo
+  personal/      {CPF/CNPJ com máscara} - {título}.{ext}   (documentos pessoais)
+  office/        contratos, procurações, declarações
+  financial/     boletos, comprovantes
+  lawsuits/{id_do_processo}/   documentos que nascem no processo
+  thumbnails/{id_do_documento}.jpg   miniatura pequena (até 320 px)
 ```
 
 **Nome do arquivo:**
@@ -57,6 +58,20 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 - Seções Pessoais, Escritório, Financeiro e Processos.
 - Envio de vários arquivos com título e pasta, pastas de processo e referências.
 - Pré-visualização de PDF, imagem, vídeo e áudio até 50 MB; download de qualquer tamanho direto para o disco.
+
+**Renomear e trocar de pasta.** A ação Editar do documento muda o título e a pasta. O backend copia o arquivo no próprio Backblaze (`b2_copy_file`, sem download), aplica a mudança no banco conferindo que o caminho não mudou nesse meio-tempo, e só então apaga o arquivo antigo. Em qualquer falha, a cópia é descartada e o original permanece. Ao entrar na pasta de um processo, o documento deixa de ser referência em outros processos.
+
+**Por que renomear copia e apaga.** O Backblaze B2, como todo armazenamento de objetos (S3 e similares), não tem pastas nem uma operação de renomear ou mover. Cada arquivo é um objeto imutável cujo nome completo inclui a "pasta" (`clients/.../personal/...`). A forma documentada pelo próprio B2 de renomear é copiar no servidor (`b2_copy_file`, sem download) e apagar o original. O nome no bucket leva o CPF e o título por decisão do projeto, então renomear ou trocar de pasta sempre passa por essa cópia.
+
+**`lawsuits`.** A pasta dos processos se chama `lawsuits/{id}`, nome do futuro schema de processos. A tabela atual `matters.cases` é provisória até esse schema ser desenhado.
+
+**Miniaturas.**
+- No envio, imagens, vídeos e PDFs ganham uma miniatura JPEG de até 320 px e no máximo 3 MB (na prática, poucos KB), gerada pelo backend com ffmpeg (imagens e um quadro do vídeo) e poppler (primeira página do PDF).
+- Ela fica em `clients/{cliente}/thumbnails/{id}.jpg` e não muda ao renomear ou mover.
+- A tela carrega só a miniatura, nunca o arquivo inteiro.
+- Documentos do Office, áudios e outros tipos mostram o ícone do tipo. Gerar miniatura de documentos do Office exigiria o LibreOffice no container (cerca de 400 MB).
+
+**Órfãos.** Os 6 registros do bucket antigo, cujos arquivos não existiam mais, foram excluídos com autorização em 05/12/2026.
 
 **Próxima etapa.** A Sophia deve enviar os documentos de clientes preparados no chat para `clients/`, nunca para `ai/materials/`.
 

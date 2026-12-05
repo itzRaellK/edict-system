@@ -21,8 +21,9 @@
   .folder-card { display:flex; flex-direction:column; min-width:0; border:1px solid var(--color-border); border-radius:var(--radius-md); overflow:hidden; background:var(--color-surface-solid); }
   .folder-card[data-status="inactive"], .folder-list-row[data-status="inactive"], .folder-case[data-status="inactive"] { opacity:.55; }
   .folder-card-open { display:flex; flex-direction:column; gap:8px; border:0; background:none; padding:0 0 8px; color:var(--color-text); text-align:left; cursor:pointer; font:inherit; }
-  .folder-thumb { position:relative; display:grid; place-items:center; height:104px; background:var(--color-background); color:var(--color-text-secondary); }
-  .folder-thumb img { width:100%; height:100%; object-fit:cover; }
+  .folder-thumb { position:relative; display:grid; place-items:center; height:104px; overflow:hidden; background:var(--color-background); color:var(--color-text-secondary); }
+  /* The preview stays inside its frame so it never covers the card actions. */
+  .folder-thumb img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
   .folder-thumb svg { width:30px; height:30px; }
   .folder-thumb span { position:absolute; bottom:8px; font-size:var(--font-caption); letter-spacing:.04em; }
   .folder-name { padding:0 10px; font-size:var(--font-small); line-height:1.4; overflow-wrap:anywhere; }

@@ -3,6 +3,12 @@ import {z} from 'zod';
 import type {Actor} from './contracts.js';
 import {ServiceError,publicError} from './errors.js';
 import type {Backblaze} from './integrations/backblaze.js';
+import {createWriteStream} from 'node:fs';
+import {mkdir,rm} from 'node:fs/promises';
+import {once} from 'node:events';
+import {finished} from 'node:stream/promises';
+import {join} from 'node:path';
+import {createThumbnail,thumbnailKind,type ThumbnailKind} from './thumbnails.js';
 
 /** Accepted file types for client folders: documents, images, audio and video. Executables are never stored. */
 const types:Record<string,string>={
@@ -23,17 +29,23 @@ export const ClientUploadQuery=z.object({
  title:z.string().trim().min(1).max(120),fileName:z.string().min(1).max(255),
 }).strict().refine(value=>(value.category==='process')===(value.caseId!==undefined));
 export type ClientUpload=z.infer<typeof ClientUploadQuery>;
-type Storage=Pick<Backblaze,'putStream'|'stream'|'removeClientObject'>;
+type Storage=Pick<Backblaze,'putStream'|'stream'|'removeClientObject'|'copyClientObject'>;
+export const ClientChangeBody=z.object({
+ category:z.enum(['personal','office','process','financial']),caseId:z.uuid().nullable(),title:z.string().trim().min(1).max(120),
+}).strict().refine(value=>(value.category==='process')===(value.caseId!==null));
+export type ClientChange=z.infer<typeof ClientChangeBody>;
 
 function failure(error:unknown):ServiceError{
  const driver=error as {code?:string;message?:string}|null;
  if(driver?.code==='P0002')return new ServiceError(driver.message==='client_not_found'?'client_not_found':'document_not_found',404);
  if(driver?.code==='22023')return new ServiceError('invalid_request',400);
+ if(driver?.code==='P0001'&&driver.message==='document_conflict')return new ServiceError('document_conflict',409);
  return publicError(error);
 }
 
 export class ClientDocuments {
- constructor(private readonly database:Pick<pg.Pool,'query'>,private readonly storage:Storage){}
+ /** tempDirectory holds a short-lived local copy used only to draw the thumbnail. */
+ constructor(private readonly database:Pick<pg.Pool,'query'>,private readonly storage:Storage,private readonly tempDirectory?:string,private readonly thumbnail:typeof createThumbnail=createThumbnail){}
  private async call(name:string,args:unknown[]){
   try{return (await this.database.query(`SELECT documents.${name}(${args.map((_,i)=>'$'+(i+1)).join(',')}) AS data`,args)).rows[0].data;}
   catch(error){throw failure(error);}
@@ -43,23 +55,70 @@ export class ClientDocuments {
   const type=clientFileType(input.fileName);
   if(!type)throw new ServiceError('unsupported_file_type',415);
   const plan=await this.call('plan_client_document',[actor.authId,actor.id,clientId,input.category,input.caseId??null,input.title,type.extension]) as {id:string;name:string;key:string;title:string};
-  const stored=await this.storage.putStream(plan.key,source,type.mime);
+  const kind=this.tempDirectory?thumbnailKind(type.mime):null,local=kind?join(this.tempDirectory!,'thumbnails',plan.id+'.'+type.extension):null;
   try{
-   return await this.call('save_client_document',[actor.authId,actor.id,plan.id,clientId,input.category,input.caseId??null,plan.title,plan.name,plan.key,type.mime,stored.bytes,stored.sha256,stored.id]);
-  }catch(error){
-   // Without a database record the stored file would be unreachable: remove it before reporting.
-   await this.storage.removeClientObject(plan.key,AbortSignal.timeout(60000)).catch(()=>{});
-   throw error;
-  }
+   if(local)await mkdir(join(this.tempDirectory!,'thumbnails'),{recursive:true});
+   const stored=await this.storage.putStream(plan.key,local?copyTo(source,local):source,type.mime);
+   let row:Record<string,unknown>;
+   try{
+    row=await this.call('save_client_document',[actor.authId,actor.id,plan.id,clientId,input.category,input.caseId??null,plan.title,plan.name,plan.key,type.mime,stored.bytes,stored.sha256,stored.id]);
+   }catch(error){
+    // Without a database record the stored file would be unreachable: remove it before reporting.
+    await this.storage.removeClientObject(plan.key,AbortSignal.timeout(60000)).catch(()=>{});
+    throw error;
+   }
+   if(local&&kind&&await this.storeThumbnail(actor,clientId,plan.id,local,kind))row={...row,has_thumbnail:true};
+   return row;
+  }finally{if(local)await rm(local,{force:true});}
+ }
+ /** A missing thumbnail never fails the upload: the page shows the file type instead. */
+ private async storeThumbnail(actor:Actor,clientId:string,id:string,local:string,kind:ThumbnailKind){
+  try{
+   const image=await this.thumbnail(local,kind);if(!image)return false;
+   const key=`clients/${clientId}/thumbnails/${id}.jpg`;
+   await this.storage.putStream(key,(async function*(){yield image;})(),'image/jpeg');
+   await this.call('set_client_document_thumbnail',[actor.authId,actor.id,id,key]);
+   return true;
+  }catch{return false;}
+ }
+ async thumbnailOf(actor:Actor,id:string){
+  const file=await this.call('client_document_file',[actor.authId,actor.id,id]) as {thumbnail_key:string|null};
+  if(!file.thumbnail_key)throw new ServiceError('document_not_found',404);
+  return this.storage.stream(file.thumbnail_key);
  }
  async download(actor:Actor,id:string){
   const file=await this.call('client_document_file',[actor.authId,actor.id,id]) as {key:string;name:string;mime_type:string;byte_size:number};
   return {...file,body:await this.storage.stream(file.key)};
  }
+ /**
+  * Rename or move: copy to the new path inside the bucket, update the record, then remove the old file.
+  * If the record update fails the copy is removed and the original stays untouched.
+  */
+ async change(actor:Actor,id:string,input:ClientChange){
+  const plan=await this.call('plan_client_document_change',[actor.authId,actor.id,id,input.category,input.caseId,input.title]) as {key:string;name:string;title:string;old_key:string;file_id:string|null};
+  const moved=plan.key!==plan.old_key;
+  if(moved&&!plan.file_id)throw new ServiceError('document_conflict',409);
+  const fileId=moved?await this.storage.copyClientObject(plan.file_id!,plan.key):null;
+  let row;
+  try{row=await this.call('apply_client_document_change',[actor.authId,actor.id,id,plan.old_key,plan.key,plan.name,input.category,input.caseId,input.title,fileId]);}
+  catch(error){if(moved)await this.storage.removeClientObject(plan.key,AbortSignal.timeout(60000)).catch(()=>{});throw error;}
+  if(moved)await this.storage.removeClientObject(plan.old_key,AbortSignal.timeout(60000)).catch(()=>{});
+  return row;
+ }
  /** Hard delete (admin): the record goes first; the file is removed right after. */
  async remove(actor:Actor,id:string){
   if(!actor.isAdmin)throw new ServiceError('access_denied',403);
-  const removed=await this.call('delete_client_document',[actor.authId,actor.id,id]) as {key:string};
+  const removed=await this.call('delete_client_document',[actor.authId,actor.id,id]) as {key:string;thumbnail_key:string|null};
   await this.storage.removeClientObject(removed.key,AbortSignal.timeout(60000));
+  if(removed.thumbnail_key)await this.storage.removeClientObject(removed.thumbnail_key,AbortSignal.timeout(60000)).catch(()=>{});
  }
+}
+
+/** Passes the upload through unchanged while writing the same bytes to a local file. */
+async function* copyTo(source:AsyncIterable<Uint8Array>,path:string){
+ const file=createWriteStream(path);
+ try{
+  for await(const chunk of source){if(!file.write(chunk))await once(file,'drain');yield chunk;}
+  file.end();await finished(file);
+ }catch(error){file.destroy();throw error;}
 }

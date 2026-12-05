@@ -29,7 +29,7 @@ async function main(){
     await runs.ready();
     const app=await createApp({
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
-      trainings:new Trainings(database,provider),clientDocuments:new ClientDocuments(database,storage),
+      trainings:new Trainings(database,provider),clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
     },config.settings.server.webOrigins);

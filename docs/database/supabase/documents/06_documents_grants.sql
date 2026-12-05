@@ -32,3 +32,14 @@ GRANT EXECUTE ON FUNCTION documents.plan_client_document(uuid,uuid,uuid,text,uui
   documents.save_client_document(uuid,uuid,uuid,uuid,text,uuid,text,text,text,text,bigint,text,text),
   documents.client_document_file(uuid,uuid,uuid), documents.delete_client_document(uuid,uuid,uuid) TO edict_backend;
 -- Exposto ao PostgREST: ALTER ROLE authenticator SET pgrst.db_schemas inclui documents.
+
+-- Renomear e trocar de pasta (05/12/2026).
+REVOKE ALL ON FUNCTION documents.client_document_key(uuid,text,uuid,text,text,uuid),
+  documents.plan_client_document_change(uuid,uuid,uuid,text,uuid,text),
+  documents.apply_client_document_change(uuid,uuid,uuid,text,text,text,text,uuid,text,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION documents.plan_client_document_change(uuid,uuid,uuid,text,uuid,text),
+  documents.apply_client_document_change(uuid,uuid,uuid,text,text,text,text,uuid,text,text) TO edict_backend;
+
+-- Miniaturas (05/12/2026).
+REVOKE ALL ON FUNCTION documents.set_client_document_thumbnail(uuid,uuid,uuid,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION documents.set_client_document_thumbnail(uuid,uuid,uuid,text) TO edict_backend;

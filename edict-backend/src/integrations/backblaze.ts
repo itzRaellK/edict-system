@@ -8,9 +8,9 @@ export interface StoredObject {id:string;key:string;bytes:number;sha1:string;cre
 export interface ObjectStore {put(key:string,bytes:Buffer,type:string,signal?:AbortSignal):Promise<StoredObject>;get(key:string,signal?:AbortSignal):Promise<Buffer>;remove?(object:StoredObject,signal?:AbortSignal):Promise<void>}
 type Authorization={token:string;apiUrl:string;downloadUrl:string;accountId:string;bucketId:string;fingerprint:string;until:number};
 const endpoint=(value:string)=>{const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||!['backblazeb2.com','backblaze.com'].some(domain=>url.hostname===domain||url.hostname.endsWith('.'+domain)))throw new ServiceError('storage_unavailable');return value.replace(/\/$/,'');};
-/** Client folder: clients/{client}/{pessoais|escritorio|financeiro|processos/{case}}/{file name with masked document}. */
+/** Client folder: clients/{client}/{personal|office|financial|lawsuits/{lawsuit}}/{file name with masked document}, plus thumbnails/{document}.jpg. */
 export function clientKey(key:string){
- return /^clients\/[0-9a-f-]{36}\/(?:pessoais|escritorio|financeiro|processos\/[0-9a-f-]{36})\/[^/\x00-\x1f]{1,200}$/i.test(key);
+ return /^clients\/[0-9a-f-]{36}\/(?:(?:personal|office|financial|lawsuits\/[0-9a-f-]{36})\/[^/\x00-\x1f]{1,200}|thumbnails\/[0-9a-f-]{36}\.jpg)$/i.test(key);
 }
 /** Storage limit for stored files; uploads above one part use the B2 large file API. */
 export const STORED_FILE_LIMIT=executionSettings.documents.maxStoredFileBytes;
@@ -140,6 +140,15 @@ export class Backblaze implements ObjectStore {
   const response=await this.request(auth.downloadUrl+'/file/'+encodeURIComponent(name)+'/'+key.split('/').map(encodeURIComponent).join('/'),{headers:{Authorization:auth.token},redirect:'error',signal});
   if(!response.ok||!response.body){if(response.status===401)this.authorization=null;throw new ServiceError(response.status===404?'document_not_found':'storage_unavailable',response.status===404?404:503);}
   return response.body;
+ }
+ /** Server-side copy inside the bucket (no download), used to rename or move a client file. */
+ async copyClientObject(sourceFileId:string,key:string,signal?:AbortSignal){
+  this.key(key);if(!clientKey(key)||!/^[\w-]{1,300}$/.test(sourceFileId))throw new ServiceError('invalid_request',400);
+  const auth=await this.authorized(signal);
+  const copied=await this.json(auth.apiUrl+'/b2api/v4/b2_copy_file',{method:'POST',headers:{Authorization:auth.token,'Content-Type':'application/json'},
+   body:JSON.stringify({sourceFileId,fileName:key,metadataDirective:'COPY'}),signal:signal??AbortSignal.timeout(10*60*1000)});
+  if(copied.fileName!==key||typeof copied.fileId!=='string')throw new ServiceError('storage_integrity_failed');
+  return copied.fileId as string;
  }
  /** Removes every version of a client file (hard delete by admin). */
  async removeClientObject(key:string,signal:AbortSignal){

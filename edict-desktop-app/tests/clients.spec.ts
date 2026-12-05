@@ -31,12 +31,19 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   let raw='';for await(const chunk of request)raw+=chunk;uploaded.push({query:q,body:raw});
   const row={id:uid(600+folderDocuments.length),client_id:url.pathname.split('/')[3],category:q.get('category'),case_id:q.get('caseId'),title:q.get('title'),
    name:'123.456.789-00 - '+q.get('title')+'.'+q.get('fileName')!.split('.').at(-1),mime_type:'application/pdf',byte_size:raw.length,status:'active',
-   created_at:'2026-12-05T12:00:00Z',updated_at:'2026-12-05T12:00:00Z',uploaded_by:{id:admin.id,name:admin.name}};
+   created_at:'2026-12-05T12:00:00Z',updated_at:'2026-12-05T12:00:00Z',uploaded_by:{id:admin.id,name:admin.name},has_thumbnail:true};
   folderDocuments.push(row);response.statusCode=201;return json(response,row);
+ }
+ if(/^\/v1\/clients\/documents\/[0-9a-f-]{36}\/thumbnail$/.test(url.pathname)){
+  // 1x1 JPEG standing in for the stored thumbnail.
+  response.setHeader('content-type','image/jpeg');
+  response.end(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==','base64'));return;
  }
  let body='';for await(const chunk of request)body+=chunk;
  calls.push({path:url.pathname+url.search,profile:(request.headers['accept-profile']??request.headers['content-profile']) as string|undefined,body:body?JSON.parse(body):undefined});
  if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(response,profile);
+ const change=/^\/v1\/clients\/documents\/([0-9a-f-]{36})\/change$/.exec(url.pathname);
+ if(change){const data=JSON.parse(body),row=folderDocuments.find(item=>item.id===change[1])!;Object.assign(row,{title:data.title,category:data.category,case_id:data.caseId,name:'123.456.789-00 - '+data.title+'.pdf'});return json(response,row);}
  if(url.pathname==='/rest/v1/clients_overview')return json(response,clients);
  if(url.pathname==='/rest/v1/client_options'||url.pathname==='/rest/v1/lead_options'){
   const field=eq('field')!,parent=eq('parent');
@@ -201,6 +208,9 @@ test('the folder icon opens the client folder, sends a file from disk and refere
  expect(uploaded[0].body).toBe('%PDF-1.4 conteúdo do RG');
  expect(Object.fromEntries(uploaded[0].query)).toEqual({category:'personal',title:'RG',fileName:'rg-maria.pdf'});
  await expect(folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG.pdf'})).toBeVisible();
+ // The card shows the small stored thumbnail, not the full file.
+ await expect(folder.locator('.folder-thumb img')).toHaveCount(1);
+ expect(calls.some(call=>call.path.includes('/content'))).toBe(false);
  await page.getByLabel('Pesquisar documentos').click();await page.screenshot({path:join(root,'.cache/screenshots/client-folder.png')});
  await page.getByRole('button',{name:'Nova pasta de processo',exact:true}).click();
  await page.getByLabel('Nome da pasta do processo').fill('Aposentadoria por idade');
@@ -214,6 +224,16 @@ test('the folder icon opens the client folder, sends a file from disk and refere
  expect(calls.find(call=>call.path==='/rest/v1/rpc/set_case_reference')!.body).toEqual({p_case:uid(700),p_document:uid(600),p_active:true});
  await expect(folder.getByRole('heading',{name:/Documentos referenciados/})).toContainText('1');
  await page.getByRole('button',{name:'Voltar à pasta do cliente'}).click();
+ // Rename and move in one action: title and folder.
+ await folder.getByRole('button',{name:'Editar 123.456.789-00 - RG.pdf'}).click();
+ const edit=page.getByRole('dialog',{name:'Editar documento'});
+ await edit.getByLabel('Título do documento').fill('RG frente e verso');
+ await edit.getByLabel('Pasta do documento').selectOption('office');
+ await edit.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(page.locator('.app-modal')).toHaveCount(0);
+ expect(calls.find(call=>call.path.endsWith('/change'))!.body).toEqual({category:'office',caseId:null,title:'RG frente e verso'});
+ await expect(folder.getByRole('heading',{name:/Escritório/})).toContainText('1');
+ await expect(folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG frente e verso.pdf'})).toBeVisible();
  await page.getByRole('button',{name:'Voltar aos clientes'}).click();
  await expect(page.getByRole('table',{name:'Clientes'})).toBeVisible();
 });

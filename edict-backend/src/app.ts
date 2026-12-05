@@ -11,7 +11,7 @@ import { RunInputSchema,type Actor } from './contracts.js';
 import { ServiceError,publicError } from './errors.js';
 import type { Runs } from './jobs.js';
 import type { Documents } from './documents.js';
-import {ClientUploadQuery,type ClientDocuments} from './client-documents.js';
+import {ClientUploadQuery,ClientChangeBody,type ClientDocuments} from './client-documents.js';
 import {canTrainSophia,type Workspace} from './workspace.js';
 import type {Conversations} from './conversations.js';
 import type {Trainings} from './trainings.js';
@@ -29,7 +29,7 @@ export interface AppServices {
   documents:Pick<Documents,'upload'|'assertAvailable'>;
   ready():Promise<void>;
   documentUploaded(actor:Actor,id:string):Promise<void>;
-  clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'>;
+  clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
 }
 export async function createApp(services:AppServices,origins:readonly string[]=[]) {
   const app=Fastify({
@@ -101,6 +101,17 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const file=await services.clientDocuments.download(request.actor!,id.data);
     return reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Content-Length',String(file.byte_size))
       .header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)).type(file.mime_type).send(file.body);
+  });
+  app.get('/v1/clients/documents/:id/thumbnail',async(request,reply)=>{
+    const id=z.uuid().safeParse((request.params as {id:string}).id);
+    if(!id.success||!services.clientDocuments)throw new ServiceError('document_not_found',404);
+    return reply.header('Cache-Control','private, max-age=300').header('X-Content-Type-Options','nosniff').type('image/jpeg').send(await services.clientDocuments.thumbnailOf(request.actor!,id.data));
+  });
+  app.post('/v1/clients/documents/:id/change',async request=>{
+    const id=z.uuid().safeParse((request.params as {id:string}).id),body=ClientChangeBody.safeParse(request.body);
+    if(!id.success||!body.success)throw new ServiceError('invalid_request',400);
+    if(!services.clientDocuments)throw new ServiceError('unavailable');
+    return services.clientDocuments.change(request.actor!,id.data,body.data);
   });
   app.post('/v1/clients/documents/:id/delete',async(request,reply)=>{
     const id=z.uuid().safeParse((request.params as {id:string}).id);

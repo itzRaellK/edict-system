@@ -15,6 +15,8 @@ export type RecordStatus='active'|'inactive';
 export interface ClientDocument {
  id:string;client_id:string;category:DocumentCategory;case_id:string|null;title:string;name:string;mime_type:string;byte_size:number;
  status:RecordStatus;created_at:string;updated_at:string;uploaded_by:ProfileReference|null;
+ /** A small JPEG preview exists (images, PDFs, videos); other files show their type. */
+ has_thumbnail:boolean;
 }
 export interface ClientCase {id:string;client_id:string;name:string;status:RecordStatus;updated_at:string;matter_type:ProfileReference|null;document_count:number}
 export interface DocumentPage {rows:ClientDocument[];nextCursor:string|null}
@@ -36,8 +38,12 @@ export interface ClientDocumentsBridge {
  choose():Promise<DocumentResult<ChosenFile[]>>;
  upload(input:{token:string;clientId:string;category:DocumentCategory;caseId:string|null;title:string}):Promise<DocumentResult<ClientDocument>>;
  preview(input:{id:string}):Promise<DocumentResult<PreviewFile>>;
+ /** Small JPEG preview (up to 3 MB, usually tens of KB). */
+ thumbnail(input:{id:string}):Promise<DocumentResult<Uint8Array>>;
  save(input:{id:string}):Promise<DocumentResult<{saved:boolean}>>;
  remove(input:{id:string}):Promise<DocumentResult<null>>;
+ /** Rename (title) or move to another folder; the file is copied inside storage and the old one removed. */
+ change(input:{id:string;title:string;category:DocumentCategory;caseId:string|null}):Promise<DocumentResult<ClientDocument>>;
 }
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -45,7 +51,7 @@ export const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0
 const text=(value:unknown,max=4096):value is string=>typeof value==='string'&&value.length<=max;
 const categories=['personal','office','financial','process'];
 const statuses=['active','inactive'];
-const columns='id,client_id,category,case_id,title,name,mime_type,byte_size,status,created_at,updated_at,uploaded_by';
+const columns='id,client_id,category,case_id,title,name,mime_type,byte_size,status,created_at,updated_at,uploaded_by,has_thumbnail';
 
 export function documentKind(mime:string):DocumentKind {
  return mime==='application/pdf'?'pdf':mime.startsWith('image/')?'image':mime.startsWith('video/')?'video':mime.startsWith('audio/')?'audio':'other';
@@ -80,10 +86,10 @@ function reference(value:unknown):ProfileReference|null|undefined {
 export function clientDocument(value:unknown):ClientDocument|null {
  if(!object(value)||!uuid(value.id)||!uuid(value.client_id)||!categories.includes(value.category as string)||value.case_id!==null&&!uuid(value.case_id)
   ||!text(value.title,160)||!text(value.name,300)||!text(value.mime_type,120)||typeof value.byte_size!=='number'||!statuses.includes(value.status as string)
-  ||!text(value.created_at,64)||!text(value.updated_at,64))return null;
+  ||!text(value.created_at,64)||!text(value.updated_at,64)||typeof value.has_thumbnail!=='boolean')return null;
  const by=reference(value.uploaded_by);if(by===undefined)return null;
  return {id:value.id,client_id:value.client_id,category:value.category as DocumentCategory,case_id:value.case_id as string|null,title:value.title,name:value.name,
-  mime_type:value.mime_type,byte_size:value.byte_size,status:value.status as RecordStatus,created_at:value.created_at,updated_at:value.updated_at,uploaded_by:by};
+  mime_type:value.mime_type,byte_size:value.byte_size,status:value.status as RecordStatus,created_at:value.created_at,updated_at:value.updated_at,uploaded_by:by,has_thumbnail:value.has_thumbnail};
 }
 export function clientCase(value:unknown):ClientCase|null {
  if(!object(value)||!uuid(value.id)||!uuid(value.client_id)||!text(value.name,160)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||typeof value.document_count!=='number')return null;

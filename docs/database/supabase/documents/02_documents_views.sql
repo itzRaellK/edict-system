@@ -7,7 +7,8 @@ CREATE VIEW documents.document_overview WITH(security_invoker=true) AS
 -- Pasta do cliente: somente clientes visiveis a sessao; inativos somente para admin.
 CREATE VIEW documents.client_documents WITH (security_invoker=false,security_barrier=true) AS
 SELECT d.id,d.client_id,d.category,d.case_id,d.title,d.name,d.mime_type,d.byte_size,d.status,d.created_at,d.updated_at,
-  CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('id',u.id,'name',u.name) END AS uploaded_by
+  CASE WHEN u.id IS NOT NULL THEN jsonb_build_object('id',u.id,'name',u.name) END AS uploaded_by,
+  d.thumbnail_key IS NOT NULL AS has_thumbnail
 FROM documents.documents d
 JOIN customers.clients_overview c ON c.id=d.client_id
 LEFT JOIN users.users u ON u.id=d.owner_id
@@ -15,7 +16,7 @@ WHERE d.area='client' AND (d.status='active' OR (SELECT allowed FROM users.admin
 
 -- Documentos referenciados em cada processo (o arquivo continua na pasta de origem).
 CREATE VIEW documents.case_references WITH (security_invoker=false,security_barrier=true) AS
-SELECT r.case_id,d.id,d.client_id,d.category,d.case_id AS document_case_id,d.title,d.name,d.mime_type,d.byte_size,d.status,d.created_at,d.updated_at,d.uploaded_by
+SELECT r.case_id,d.id,d.client_id,d.category,d.case_id AS document_case_id,d.title,d.name,d.mime_type,d.byte_size,d.status,d.created_at,d.updated_at,d.uploaded_by,d.has_thumbnail
 FROM documents.case_documents r
 JOIN documents.client_documents d ON d.id=r.document_id
 WHERE r.status='active';

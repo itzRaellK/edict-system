@@ -139,8 +139,9 @@
 - Clientes (05/12/2026): `customers.clients` (PF/PJ nas mesmas colunas, documento só com dígitos, RG só PF, CEP via ViaCEP com cidade por IBGE) e `customers.origins` (nome único, usuário opcional, descrição). Leads e clientes têm `origin_id`, e a conversão de lead copia os dados e as anotações, com `lead_id` único. Clientes são visíveis a qualquer usuário ativo; inativos e exclusão só para admin; Origens são geridas em Configurações → Origens (`settings.manage`/admin). A página Clientes é única, sem abas; os documentos serão acessados pela ação do próprio cliente. Avisos (toasts) somem em 5 s via `useTimedNotice`. Há 200 clientes fictícios (MG/BA) com `notes = 'Registro fictício para testes.'`. Consulte `docs/database/supabase/customers/readme.md`.
 
 - Pastas de clientes (05/12/2026, decisão do usuário):
-  - `ai/materials/` é exclusivo de material para memória, treinamento ou skill. Documentos de clientes, inclusive os preparados pela Sophia no chat, vão para `clients/{id_do_cliente}/{pessoais|escritorio|financeiro|processos/{id_do_processo}}/` com o nome `{CPF/CNPJ com máscara} - {título}.{ext}`; nunca `original.pdf`.
+  - `ai/materials/` é exclusivo de material para memória, treinamento ou skill. Documentos de clientes, inclusive os preparados pela Sophia no chat, vão para `clients/{id_do_cliente}/{personal|office|financial|lawsuits/{id_do_processo}}/` (nomes de pasta em inglês, padrão do projeto) com o nome `{CPF/CNPJ com máscara} - {título}.{ext}`; nunca `original.pdf`.
   - Processos referenciam documentos de outras pastas (`documents.case_documents`), sem duplicar arquivos.
   - Envio e download em fluxo, universais, até 2 GB, com a API de arquivos grandes do B2. Materiais lidos pela IA continuam com 10 MB.
   - A tela de documentos abre pelo ícone de pasta na coluna Ações do cliente.
+  - Renomear (título) e trocar de pasta usam cópia no próprio Backblaze (`b2_copy_file`), atualizam o registro e só então apagam o arquivo antigo; em falha, a cópia é descartada e o original permanece.
   - Ainda falta direcionar o preparo de documentos da Sophia para `clients/`. Consulte `docs/application/19-documentos-e-acervo.md`.
