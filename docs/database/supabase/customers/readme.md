@@ -47,10 +47,11 @@ O ADVBox serve de referência de cadastro completo de cliente. O Edict separa a 
 | `session_permissions`, `channel_access` | Views privadas com as permissões da sessão (admin recebe todas) e as abas acessíveis |
 | `leads_overview`, `lead_edit_details`, `lead_options`, `lead_filter_options` | Leitura de lista, formulário e opções; filtradas pelas abas acessíveis |
 | `guides_overview`, `lead_situations_overview` | Leitura dos auxiliares para quem tem `leads.manage` |
-| `save_lead`, `set_lead_record_status`, `delete_lead` | Escritas de leads |
-| `save_catalog`, `set_catalog_status`, `delete_catalog` | Escritas de guias e situações de leads |
+| `check_lead` | Trigger: o tipo de ação escolhido precisa ter área ativa |
 
-Todas as tabelas têm o bloco universal, metadados por `users.set_record_metadata`, eventos em `audit.events` sem dados pessoais e RLS sem políticas permissivas. Os clientes leem só pelas views protegidas e gravam só pelas funções.
+Todas as tabelas têm o bloco universal, metadados por `users.set_record_metadata` e eventos em `audit.events` sem dados pessoais. Os clientes leem pelas views protegidas.
+
+**Escrita direta (06/12/2026, decisão do usuário):** sem RPC de CRUD. Leads, clientes, origens, guias e situações de leads são `INSERT`/`UPDATE`/`DELETE` direto, por qualquer usuário logado e ativo (RLS com `users.current_actor_id()`), com grants por coluna. O canal do lead e o lead de origem do cliente são gravados só na criação (sem grant de UPDATE). Validações: CHECKs das tabelas (CPF/CNPJ, telefone, CEP, cidade por id ou texto, RG só PF) e triggers `users.require_active_references` (unidade, tipo de ação, situação, guia, cidade, estado, origem, lead e usuário escolhidos precisam estar ativos) e `customers.check_lead`. O app envia os textos já aparados e `NULL` nos vazios. FKs RESTRICT bloqueiam a exclusão de registros em uso. As funções antigas (`save_lead`, `save_client`, `save_origin`, `save_catalog` e as de status/exclusão) foram removidas.
 
 Para a ponte Electron consultar os schemas, `customers` e `matters` entram em `pgrst.db_schemas` do papel `authenticator`.
 

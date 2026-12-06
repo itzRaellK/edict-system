@@ -29,14 +29,13 @@ GRANT USAGE ON SCHEMA users TO edict_backend;
 GRANT SELECT (id,auth_user_id,name,role_id,status) ON users.users TO edict_backend;
 GRANT SELECT (id,code,status) ON users.roles TO edict_backend;
 GRANT EXECUTE ON FUNCTION users.current_actor_id(),users.set_record_metadata() TO edict_backend;
+-- Escrita direta nas tabelas: RLS e set_record_metadata identificam o usuario da sessao.
+GRANT EXECUTE ON FUNCTION users.current_actor_id() TO authenticated;
 
 -- BEGIN USER MANAGEMENT
--- Gestao de usuarios: sem SELECT nas tabelas; anon/service_role sem funcoes administrativas.
+-- Gestao de usuarios: leitura pelas views; escrita direta com grants por coluna (fim do arquivo).
 REVOKE ALL ON users.user_overview FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION users.require_session(),users.managed_user_row(uuid),
-  users.log_user_change() FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION users.save_user(uuid,jsonb),users.set_user_status(uuid,text),users.delete_user(uuid) FROM PUBLIC,anon,service_role;
-GRANT EXECUTE ON FUNCTION users.save_user(uuid,jsonb),users.set_user_status(uuid,text),users.delete_user(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION users.require_session(),users.log_user_change() FROM PUBLIC,anon,authenticated,service_role;
 
 REVOKE ALL ON FUNCTION users.resolve_postal_city(text,text) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION users.resolve_postal_city(text,text) TO authenticated;
@@ -47,9 +46,7 @@ REVOKE ALL ON FUNCTION users.resolve_sophia_actor(uuid,uuid),users.get_organizat
 GRANT EXECUTE ON FUNCTION users.resolve_sophia_actor(uuid,uuid),users.get_organizational_context(uuid) TO edict_backend;
 
 -- BEGIN CATALOG MANAGEMENT
-REVOKE ALL ON FUNCTION users.catalog_table(text),users.catalog_row(text,uuid),users.log_catalog_change() FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION users.save_catalog(text,uuid,jsonb),users.set_catalog_status(text,uuid,text),users.delete_catalog(text,uuid) FROM PUBLIC,anon,service_role;
-GRANT EXECUTE ON FUNCTION users.save_catalog(text,uuid,jsonb),users.set_catalog_status(text,uuid,text),users.delete_catalog(text,uuid) TO authenticated;
+REVOKE ALL ON FUNCTION users.log_catalog_change(),users.require_active_references(),users.check_user() FROM PUBLIC,anon,authenticated,service_role;
 
 -- Views expostas somente para SELECT autenticado, com autorizacao propria.
 REVOKE ALL ON users.sectors_overview,users.units_overview,users.job_positions_overview,
@@ -71,3 +68,11 @@ GRANT SELECT ON users.user_overview,
 REVOKE ALL ON users.organization_directory FROM PUBLIC,anon,authenticated,service_role,edict_backend;
 REVOKE ALL ON FUNCTION users.organization_search_key(text),users.organization_profile(uuid),users.query_organization(uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role,edict_backend;
 GRANT EXECUTE ON FUNCTION users.query_organization(uuid,jsonb) TO edict_backend;
+
+-- Escrita direta (06/12/2026): grants por coluna; campos universais pelo trigger set_record_metadata.
+GRANT SELECT (id),
+  INSERT (name,cpf,corporate_email,unit_id,sector_id,job_position_id,contract_type_id,role_id,is_unit_manager,is_sector_leader),
+  UPDATE (name,cpf,corporate_email,unit_id,sector_id,job_position_id,contract_type_id,role_id,is_unit_manager,is_sector_leader,status),
+  DELETE ON users.users TO authenticated;
+GRANT SELECT (id), INSERT (name,description), UPDATE (name,description,status), DELETE
+  ON users.sectors, users.units, users.job_positions, users.contract_types, users.roles TO authenticated;

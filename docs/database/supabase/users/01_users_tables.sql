@@ -251,3 +251,10 @@ CREATE INDEX pix_account_user_idx ON users.pix (bank_account_id, user_id);
 
 -- A FK users_city_id_fkey e criada por 01_geo_tables.sql, apos ambos os schemas.
 COMMENT ON COLUMN users.users.city_id IS 'Cidade vinculada a geo.cities; a relacao e criada por 01_geo_tables.sql.';
+
+-- Limites dos catalogos (06/12/2026), antes conferidos pelas funcoes.
+ALTER TABLE users.sectors ADD CONSTRAINT sectors_name_length CHECK (char_length(name)<=120), ADD CONSTRAINT sectors_description_length CHECK (char_length(description)<=4096);
+ALTER TABLE users.units ADD CONSTRAINT units_name_length CHECK (char_length(name)<=120), ADD CONSTRAINT units_description_length CHECK (char_length(description)<=4096);
+ALTER TABLE users.job_positions ADD CONSTRAINT job_positions_name_length CHECK (char_length(name)<=120), ADD CONSTRAINT job_positions_description_length CHECK (char_length(description)<=4096);
+ALTER TABLE users.contract_types ADD CONSTRAINT contract_types_name_length CHECK (char_length(name)<=120), ADD CONSTRAINT contract_types_description_length CHECK (char_length(description)<=4096);
+ALTER TABLE users.roles ADD CONSTRAINT roles_name_length CHECK (char_length(name)<=120), ADD CONSTRAINT roles_description_length CHECK (char_length(description)<=4096);

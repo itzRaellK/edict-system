@@ -107,14 +107,6 @@ AS $$
 
 $$;
 
--- Projecao interna usada somente apos autorizacao do chamador.
-CREATE FUNCTION users.managed_user_row(p_id uuid)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-
-  SELECT to_jsonb(v) FROM users.user_overview v WHERE v.id=p_id;
-
-$$;
-
 CREATE FUNCTION users.log_user_change()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE actor uuid:=users.current_actor_id(); kind text; target uuid;
@@ -130,100 +122,6 @@ BEGIN
     'Movimentacao de usuario: '||kind||'. Dados pessoais nao registrados.');
   IF TG_OP='DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
-END;
-$$;
-
-CREATE FUNCTION users.save_user(p_id uuid,p_data jsonb)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE
-  allowed text[]:=ARRAY['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id','is_unit_manager','is_sector_leader'];
-  entry record; previous users.users; data users.users; saved_id uuid;
-BEGIN
-  PERFORM users.require_session();
-  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM users.require_session(); -- Revalidar apos esperar por outra alteracao administrativa.
-  IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
-     OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_data) k WHERE NOT k=ANY(allowed)) THEN
-    RAISE EXCEPTION 'invalid_fields' USING ERRCODE='22023';
-  END IF;
-  FOR entry IN SELECT key,value FROM jsonb_each(p_data) LOOP
-    IF entry.key IN ('is_unit_manager','is_sector_leader') THEN
-      IF jsonb_typeof(entry.value)<>'boolean' THEN RAISE EXCEPTION 'invalid_boolean' USING ERRCODE='22023'; END IF;
-    ELSIF jsonb_typeof(entry.value) NOT IN ('string','null') OR char_length(entry.value#>>'{}')>4096 THEN
-      RAISE EXCEPTION 'invalid_text' USING ERRCODE='22023';
-    END IF;
-  END LOOP;
-  IF nullif(btrim(p_data->>'name'),'') IS NULL OR char_length(btrim(p_data->>'name'))>120 THEN
-    RAISE EXCEPTION 'invalid_name' USING ERRCODE='22023';
-  END IF;
-  FOR entry IN SELECT key,value FROM jsonb_each_text(p_data) WHERE key='corporate_email' LOOP
-    IF nullif(btrim(entry.value),'') IS NOT NULL AND (char_length(entry.value)>320 OR entry.value !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$') THEN
-      RAISE EXCEPTION 'invalid_email' USING ERRCODE='22023';
-    END IF;
-  END LOOP;
-  data:=jsonb_populate_record(NULL::users.users,p_data);
-  data.name:=btrim(data.name);
-  data.corporate_email:=nullif(btrim(data.corporate_email),'');
-  IF p_id IS NOT NULL THEN
-    SELECT * INTO previous FROM users.users u WHERE u.id=p_id FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-    IF previous.auth_user_id IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM auth.users a WHERE a.id=previous.auth_user_id AND lower(a.email)=lower(data.corporate_email)) THEN
-      RAISE EXCEPTION 'email_mismatch' USING ERRCODE='P0001';
-    END IF;
-  END IF;
-  IF (p_id IS NULL OR previous.status='active') AND (data.unit_id IS NULL OR data.sector_id IS NULL OR data.role_id IS NULL) THEN
-    RAISE EXCEPTION 'required_references' USING ERRCODE='22023';
-  END IF;
-  IF data.unit_id IS NOT NULL AND data.unit_id IS DISTINCT FROM previous.unit_id AND NOT EXISTS (SELECT 1 FROM users.units t WHERE t.id=data.unit_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_unit' USING ERRCODE='22023'; END IF;
-  IF data.sector_id IS NOT NULL AND data.sector_id IS DISTINCT FROM previous.sector_id AND NOT EXISTS (SELECT 1 FROM users.sectors t WHERE t.id=data.sector_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_sector' USING ERRCODE='22023'; END IF;
-  IF data.role_id IS NOT NULL AND data.role_id IS DISTINCT FROM previous.role_id AND NOT EXISTS (SELECT 1 FROM users.roles t WHERE t.id=data.role_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_role' USING ERRCODE='22023'; END IF;
-  IF data.job_position_id IS NOT NULL AND data.job_position_id IS DISTINCT FROM previous.job_position_id AND NOT EXISTS (SELECT 1 FROM users.job_positions t WHERE t.id=data.job_position_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_job_position_id' USING ERRCODE='22023'; END IF;
-  IF data.contract_type_id IS NOT NULL AND data.contract_type_id IS DISTINCT FROM previous.contract_type_id AND NOT EXISTS (SELECT 1 FROM users.contract_types t WHERE t.id=data.contract_type_id AND t.status='active') THEN RAISE EXCEPTION 'invalid_contract_type_id' USING ERRCODE='22023'; END IF;
-  IF p_id IS NULL THEN
-    INSERT INTO users.users(name,cpf,corporate_email,unit_id,sector_id,job_position_id,contract_type_id,role_id,is_unit_manager,is_sector_leader)
-    VALUES(data.name,data.cpf,data.corporate_email,data.unit_id,data.sector_id,data.job_position_id,data.contract_type_id,data.role_id,data.is_unit_manager,data.is_sector_leader)
-    RETURNING id INTO saved_id;
-  ELSE
-    -- Configuracoes administra o cadastro inicial; demais colunas pertencem ao fluxo de RH.
-    UPDATE users.users SET name=data.name,cpf=data.cpf,corporate_email=data.corporate_email,
-      unit_id=data.unit_id,sector_id=data.sector_id,job_position_id=data.job_position_id,contract_type_id=data.contract_type_id,role_id=data.role_id,
-      is_unit_manager=data.is_unit_manager,is_sector_leader=data.is_sector_leader
-    WHERE id=p_id RETURNING id INTO saved_id;
-  END IF;
-  RETURN users.managed_user_row(saved_id);
-END;
-$$;
-
-CREATE FUNCTION users.set_user_status(p_id uuid,p_status text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE previous users.users;
-BEGIN
-  PERFORM users.require_session();
-  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM users.require_session(); -- Revalidar apos esperar por outra alteracao administrativa.
-  IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
-  SELECT * INTO previous FROM users.users u WHERE u.id=p_id FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-  IF previous.status=p_status THEN RETURN users.managed_user_row(p_id); END IF;
-  IF p_status='active' AND NOT EXISTS (
-    SELECT 1 FROM users.units un JOIN users.sectors s ON s.id=previous.sector_id JOIN users.roles r ON r.id=previous.role_id
-    WHERE un.id=previous.unit_id AND un.status='active' AND s.status='active' AND r.status='active') THEN
-    RAISE EXCEPTION 'required_references' USING ERRCODE='22023';
-  END IF;
-  UPDATE users.users SET status=p_status WHERE id=p_id;
-  RETURN users.managed_user_row(p_id);
-END;
-$$;
-
-CREATE FUNCTION users.delete_user(p_id uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-BEGIN
-  PERFORM users.require_session();
-  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM users.require_session(); -- Revalidar apos esperar por outra alteracao administrativa.
-  DELETE FROM users.users WHERE id=p_id;
-  IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
 END;
 $$;
 
@@ -385,95 +283,6 @@ END;
 $$;
 -- END ORGANIZATION QUERY
 
--- BEGIN CATALOG MANAGEMENT
--- Catalogos existentes: consultas delimitadas, sem acesso direto a tabelas.
-CREATE FUNCTION users.catalog_table(p_catalog text)
-RETURNS name LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog AS $$
-
-BEGIN
-
-  IF p_catalog IS NULL OR p_catalog NOT IN ('sectors','units','job_positions','contract_types','roles') THEN
-
-    RAISE EXCEPTION 'invalid_catalog' USING ERRCODE='22023';
-
-  END IF;
-
-  RETURN p_catalog::name;
-
-END;
-
-$$;
-
-CREATE FUNCTION users.catalog_row(p_catalog text,p_id uuid)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-
-DECLARE result jsonb; target name; identity_column text;
-
-BEGIN
-
-  target:=(users.catalog_table(p_catalog)::text||'_overview')::name;identity_column:=CASE WHEN p_catalog='roles' THEN 'code' ELSE 'NULL::text' END;
-
-  EXECUTE format('SELECT to_jsonb(r) FROM (SELECT id,name,%s AS code,description,status,updated_at FROM users.%I WHERE id=$1) r',identity_column,target) INTO result USING p_id;
-
-  RETURN result;
-
-END;
-
-$$;
-
-CREATE FUNCTION users.save_catalog(p_catalog text,p_id uuid,p_data jsonb)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE target name; entry record; saved_id uuid; allowed text[];
-BEGIN
-  PERFORM users.require_session();target:=users.catalog_table(p_catalog);
-  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM users.require_session();
-  allowed:=ARRAY['name','description'];
-  IF p_data IS NULL OR jsonb_typeof(p_data)<>'object' OR NOT p_data ?& allowed
-    OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_data) k WHERE NOT k=ANY(allowed)) THEN RAISE EXCEPTION 'invalid_fields' USING ERRCODE='22023'; END IF;
-  FOR entry IN SELECT key,value FROM jsonb_each(p_data) LOOP
-    IF (entry.key IN ('name','code') AND (jsonb_typeof(entry.value)<>'string' OR nullif(btrim(entry.value#>>'{}'),'') IS NULL OR char_length(entry.value#>>'{}')>120))
-      OR (entry.key='description' AND (jsonb_typeof(entry.value) NOT IN ('string','null') OR char_length(entry.value#>>'{}')>4096)) THEN RAISE EXCEPTION 'invalid_fields' USING ERRCODE='22023'; END IF;
-  END LOOP;
-  IF p_id IS NULL THEN
-    EXECUTE format('INSERT INTO users.%I(name,description) VALUES($1,$2) RETURNING id',target) INTO saved_id USING btrim(p_data->>'name'),nullif(btrim(p_data->>'description'),'');
-  ELSE
-    EXECUTE format('UPDATE users.%I SET name=$1,description=$2 WHERE id=$3 RETURNING id',target) INTO saved_id USING btrim(p_data->>'name'),nullif(btrim(p_data->>'description'),''),p_id;
-  END IF;
-  IF saved_id IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-  RETURN users.catalog_row(p_catalog,saved_id);
-END;
-$$;
-
-CREATE FUNCTION users.set_catalog_status(p_catalog text,p_id uuid,p_status text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE target name; previous jsonb;
-BEGIN
-  PERFORM users.require_session();target:=users.catalog_table(p_catalog);
-  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM users.require_session();
-  IF p_status IS NULL OR p_status NOT IN ('active','inactive') THEN RAISE EXCEPTION 'invalid_status' USING ERRCODE='22023'; END IF;
-  previous:=users.catalog_row(p_catalog,p_id);
-  IF previous IS NULL THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-  IF previous->>'status'=p_status THEN RETURN previous; END IF;
-  EXECUTE format('UPDATE users.%I SET status=$1 WHERE id=$2',target) USING p_status,p_id;
-  RETURN users.catalog_row(p_catalog,p_id);
-END;
-$$;
-
-CREATE FUNCTION users.delete_catalog(p_catalog text,p_id uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE target name; changed integer;
-BEGIN
-  PERFORM users.require_session();target:=users.catalog_table(p_catalog);
-  PERFORM pg_advisory_xact_lock(hashtextextended('edict.users.management',0));
-  PERFORM users.require_session();
-  EXECUTE format('DELETE FROM users.%I WHERE id=$1',target) USING p_id;
-  GET DIAGNOSTICS changed=ROW_COUNT;
-  IF changed=0 THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-END;
-$$;
-
 CREATE FUNCTION users.log_catalog_change()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 
@@ -499,4 +308,44 @@ BEGIN
 
 END;
 
+$$;
+
+-- Sem RPC de CRUD (06/12/2026): escritas diretas nas tabelas; validacoes em triggers.
+CREATE FUNCTION users.require_active_references()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE pair text; col text; value text; previous text; ok boolean;
+BEGIN
+  FOREACH pair IN ARRAY TG_ARGV LOOP
+    col:=split_part(pair,':',1);
+    value:=to_jsonb(NEW)->>col;
+    previous:=CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD)->>col END;
+    IF value IS NOT NULL AND value IS DISTINCT FROM previous THEN
+      EXECUTE format('SELECT EXISTS(SELECT 1 FROM %s t WHERE t.id=$1::uuid AND t.status=''active'')',split_part(pair,':',2)::regclass) INTO ok USING value;
+      IF NOT ok THEN RAISE EXCEPTION 'invalid_%',col USING ERRCODE='22023'; END IF;
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END;
+$$;
+CREATE FUNCTION users.check_user()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  IF NEW.corporate_email IS NOT NULL AND (char_length(NEW.corporate_email)>320 OR NEW.corporate_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$') THEN
+    RAISE EXCEPTION 'invalid_email' USING ERRCODE='22023';
+  END IF;
+  IF TG_OP='UPDATE' THEN
+    -- Perfil com acesso: o e-mail corporativo é o da conta de login.
+    IF NEW.auth_user_id IS NOT NULL AND NEW.corporate_email IS DISTINCT FROM OLD.corporate_email
+       AND NOT EXISTS(SELECT 1 FROM auth.users a WHERE a.id=NEW.auth_user_id AND lower(a.email)=lower(NEW.corporate_email)) THEN
+      RAISE EXCEPTION 'email_mismatch' USING ERRCODE='P0001';
+    END IF;
+    -- Reativar exige unidade, setor e papel ativos.
+    IF OLD.status='inactive' AND NEW.status='active' AND NOT EXISTS(
+      SELECT 1 FROM users.units un JOIN users.sectors s ON s.id=NEW.sector_id JOIN users.roles r ON r.id=NEW.role_id
+      WHERE un.id=NEW.unit_id AND un.status='active' AND s.status='active' AND r.status='active') THEN
+      RAISE EXCEPTION 'required_references' USING ERRCODE='22023';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
 $$;

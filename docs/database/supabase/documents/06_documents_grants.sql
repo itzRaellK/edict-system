@@ -17,16 +17,13 @@ GRANT EXECUTE ON FUNCTION documents.claim_knowledge_cleanup(integer),documents.f
 -- Documentos de clientes e pastas de processos (05/12/2026).
 GRANT USAGE ON SCHEMA documents TO authenticated;
 REVOKE ALL ON documents.case_documents FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON matters.cases FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON documents.client_documents, documents.case_references, matters.client_cases FROM PUBLIC, anon, service_role;
 GRANT SELECT ON documents.client_documents, documents.case_references, matters.client_cases TO authenticated;
-REVOKE ALL ON FUNCTION documents.client_document_row(uuid), documents.set_case_reference(uuid,uuid,boolean),
-  matters.case_row(uuid), matters.save_case(uuid,jsonb), matters.set_case_status(uuid,text),
+REVOKE ALL ON FUNCTION documents.client_document_row(uuid), documents.check_case_document(),
+  matters.case_row(uuid),
   documents.client_actor(uuid,uuid), documents.plan_client_document(uuid,uuid,uuid,text,uuid,text,text),
   documents.save_client_document(uuid,uuid,uuid,uuid,text,uuid,text,text,text,text,bigint,text,text),
   documents.client_document_file(uuid,uuid,uuid), documents.delete_client_document(uuid,uuid,uuid) FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION documents.set_case_reference(uuid,uuid,boolean),
-  matters.save_case(uuid,jsonb), matters.set_case_status(uuid,text) TO authenticated;
 GRANT USAGE ON SCHEMA documents TO edict_backend;
 GRANT EXECUTE ON FUNCTION documents.plan_client_document(uuid,uuid,uuid,text,uuid,text,text),
   documents.save_client_document(uuid,uuid,uuid,uuid,text,uuid,text,text,text,text,bigint,text,text),
@@ -48,3 +45,7 @@ REVOKE ALL ON FUNCTION documents.find_client_by_document(uuid,uuid,text) FROM PU
 GRANT EXECUTE ON FUNCTION documents.find_client_by_document(uuid,uuid,text) TO edict_backend;
 REVOKE ALL ON FUNCTION documents.find_clients_by_name(uuid,uuid,text) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION documents.find_clients_by_name(uuid,uuid,text) TO edict_backend;
+
+-- Escrita direta do vinculo documento-processo (06/12/2026).
+GRANT USAGE ON SCHEMA documents TO authenticated;
+GRANT SELECT (id,case_id,document_id,status), INSERT (case_id,document_id), UPDATE (status) ON documents.case_documents TO authenticated;

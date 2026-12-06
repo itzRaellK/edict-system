@@ -195,26 +195,6 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
   SELECT to_jsonb(v) FROM documents.client_documents v WHERE v.id=p_id;
 $$;
 
--- Liga ou desliga um documento pessoal, do escritorio ou financeiro a um processo do mesmo cliente.
-CREATE FUNCTION documents.set_case_reference(p_case uuid,p_document uuid,p_active boolean)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE target_client uuid;
-BEGIN
-  PERFORM users.require_session();
-  SELECT client_id INTO target_client FROM matters.client_cases WHERE id=p_case AND status='active';
-  IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-  IF NOT EXISTS(SELECT 1 FROM documents.client_documents d WHERE d.id=p_document AND d.client_id=target_client AND d.category<>'process' AND d.status='active') THEN
-    RAISE EXCEPTION 'invalid_document' USING ERRCODE='22023';
-  END IF;
-  IF p_active THEN
-    INSERT INTO documents.case_documents(case_id,document_id) VALUES(p_case,p_document)
-    ON CONFLICT (case_id,document_id) DO UPDATE SET status='active' WHERE case_documents.status<>'active';
-  ELSE
-    UPDATE documents.case_documents SET status='inactive' WHERE case_id=p_case AND document_id=p_document AND status='active';
-  END IF;
-END;
-$$;
-
 -- ===== Executor do backend: envio, download e exclusao definitiva =====
 -- Confirma a pessoa ativa ligada a identidade Auth e prepara a sessao para metadados/autorizacao.
 CREATE FUNCTION documents.client_actor(p_auth uuid,p_actor uuid)
@@ -371,5 +351,20 @@ BEGIN
     WHERE v.status='active' AND NOT EXISTS (SELECT 1 FROM unnest(words) w
       WHERE strpos(translate(lower(v.name),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc'),w)=0)
     ORDER BY v.name LIMIT 11) x),'[]'::jsonb);
+END;
+$$;
+
+-- Vinculo de documento com processo: escrita direta em case_documents, validada aqui.
+CREATE FUNCTION documents.check_case_document()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  IF TG_OP='UPDATE' AND (NEW.case_id<>OLD.case_id OR NEW.document_id<>OLD.document_id) THEN RAISE EXCEPTION 'invalid_reference' USING ERRCODE='22023'; END IF;
+  -- Ao ativar: processo ativo e documento ativo do mesmo cliente, de outra pasta.
+  IF NEW.status='active' AND (TG_OP='INSERT' OR OLD.status<>'active') AND NOT EXISTS(
+    SELECT 1 FROM matters.cases c JOIN documents.documents d ON d.client_id=c.client_id
+    WHERE c.id=NEW.case_id AND c.status='active' AND d.id=NEW.document_id AND d.status='active' AND d.category<>'process') THEN
+    RAISE EXCEPTION 'invalid_document' USING ERRCODE='22023';
+  END IF;
+  RETURN NEW;
 END;
 $$;

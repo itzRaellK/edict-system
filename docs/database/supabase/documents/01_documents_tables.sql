@@ -98,7 +98,7 @@ CREATE INDEX documents_client_folder_idx ON documents.documents(client_id,catego
 -- Referencia de um documento do cliente dentro de um processo, sem copiar o arquivo.
 CREATE TABLE documents.case_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE RESTRICT,
+  case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE CASCADE,
   document_id uuid NOT NULL REFERENCES documents.documents (id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),

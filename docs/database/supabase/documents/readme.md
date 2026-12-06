@@ -38,3 +38,6 @@ Regra de produto em [documentos e acervo](../../../application/19-documentos-e-a
 
 **Removido.** O schema `workflows` (contexto de execução e job de qualidade, criados em 04/12/2026 e nunca usados).
 
+## Vínculo de documento com processo (escrita direta, 06/12/2026)
+
+`documents.case_documents` liga um documento de outra pasta do cliente a um processo, sem duplicar o arquivo. O app grava direto: reativa o vínculo existente (`UPDATE status`) ou cria (`INSERT case_id, document_id`); remover inativa. O trigger `documents.check_case_document` exige processo ativo e documento ativo do mesmo cliente, fora da pasta de processo. RLS: usuário logado e ativo; sem DELETE direto (o vínculo sai em cascata quando o processo é excluído). A antiga `set_case_reference` foi removida.

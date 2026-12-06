@@ -108,7 +108,6 @@ CREATE UNIQUE INDEX case_activities_order_key ON matters.case_activities (stage_
 CREATE TABLE matters.cases (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   client_id uuid NOT NULL REFERENCES customers.clients (id) ON DELETE RESTRICT,
-  name varchar(160) NOT NULL CHECK (btrim(name) <> ''),
   practice_area_id uuid NOT NULL REFERENCES matters.practice_areas (id) ON DELETE RESTRICT,
   matter_type_id uuid NOT NULL,
   responsible_user_id uuid NOT NULL REFERENCES users.users (id) ON DELETE RESTRICT,
@@ -132,13 +131,13 @@ CREATE TABLE matters.cases (
   FOREIGN KEY (matter_type_id, practice_area_id) REFERENCES matters.matter_types (id, practice_area_id) ON DELETE RESTRICT,
   FOREIGN KEY (activity_id, stage_id) REFERENCES matters.case_activities (id, stage_id) ON DELETE RESTRICT
 );
-CREATE UNIQUE INDEX cases_client_name_key ON matters.cases (client_id, lower(btrim(name)));
+CREATE INDEX cases_client_idx ON matters.cases (client_id);
 CREATE INDEX cases_responsible_idx ON matters.cases (responsible_user_id);
 
--- Tipos de acao secundarios e historico do fluxo.
+-- Tipos de acao secundarios e historico do fluxo; saem em cascata no hard delete do processo.
 CREATE TABLE matters.case_matter_types (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE RESTRICT,
+  case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE CASCADE,
   matter_type_id uuid NOT NULL REFERENCES matters.matter_types (id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -156,7 +155,7 @@ CREATE TABLE matters.case_matter_types (
 
 CREATE TABLE matters.case_progress (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE RESTRICT,
+  case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE CASCADE,
   kind text NOT NULL CHECK (kind IN ('started', 'activity_completed', 'situation_changed')),
   stage_id uuid NOT NULL REFERENCES matters.case_stages (id) ON DELETE RESTRICT,
   activity_id uuid REFERENCES matters.case_activities (id) ON DELETE RESTRICT,

@@ -57,3 +57,8 @@ CREATE TRIGGER audit_catalog_change AFTER INSERT OR UPDATE OR DELETE ON users.co
 FOR EACH ROW EXECUTE FUNCTION users.log_catalog_change();
 CREATE TRIGGER audit_catalog_change AFTER INSERT OR UPDATE OR DELETE ON users.roles
 FOR EACH ROW EXECUTE FUNCTION users.log_catalog_change();
+
+-- Validacoes das escritas diretas.
+CREATE TRIGGER check_user BEFORE INSERT OR UPDATE ON users.users FOR EACH ROW EXECUTE FUNCTION users.check_user();
+CREATE TRIGGER require_active_references BEFORE INSERT OR UPDATE ON users.users FOR EACH ROW EXECUTE FUNCTION users.require_active_references(
+  'unit_id:users.units','sector_id:users.sectors','role_id:users.roles','job_position_id:users.job_positions','contract_type_id:users.contract_types');

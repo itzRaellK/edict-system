@@ -11,19 +11,23 @@ SELECT t.id,t.name,t.sort_order,t.status,t.updated_at,
 FROM matters.matter_types t JOIN matters.practice_areas a ON a.id=t.practice_area_id
 WHERE (SELECT allowed FROM users.session_access);
 
--- Pastas de processos dos clientes visiveis a sessao. Requer documents/01.
+-- Pastas de processos dos clientes visiveis a sessao: o processo e a pasta, identificada pelo numero
+-- (CNJ com mascara, ou protocolo) e, sem numero, pelo tipo de acao principal. Requer documents/01.
 CREATE VIEW matters.client_cases WITH (security_invoker=false,security_barrier=true) AS
-SELECT k.id,k.client_id,k.name,k.status,k.updated_at,
-  CASE WHEN t.id IS NOT NULL THEN jsonb_build_object('id',t.id,'name',t.name) END AS matter_type,
+SELECT k.id,k.client_id,CASE WHEN k.lawsuit_number IS NOT NULL
+    THEN substr(k.lawsuit_number,1,7)||'-'||substr(k.lawsuit_number,8,2)||'.'||substr(k.lawsuit_number,10,4)||'.'||substr(k.lawsuit_number,14,1)||'.'||substr(k.lawsuit_number,15,2)||'.'||substr(k.lawsuit_number,17,4)
+    ELSE coalesce(k.protocol_number,t.name) END AS label,k.status,k.updated_at,
+  jsonb_build_object('id',t.id,'name',t.name) AS matter_type,
   (SELECT count(*) FROM documents.documents d WHERE d.case_id=k.id AND d.status='active')::int
    +(SELECT count(*) FROM documents.case_documents r WHERE r.case_id=k.id AND r.status='active')::int AS document_count
 FROM matters.cases k
 JOIN customers.clients_overview c ON c.id=k.client_id
-LEFT JOIN matters.matter_types t ON t.id=k.matter_type_id;
+JOIN matters.matter_types t ON t.id=k.matter_type_id;
 
 -- Processos (implementacao de teste, 06/12/2026).
+-- Busca unica da lista: numeros (sem mascara), cliente, CPF/CNPJ e tipo de acao principal.
 CREATE VIEW matters.cases_overview WITH (security_invoker=false,security_barrier=true) AS
-SELECT k.id,k.name,k.status,k.updated_at,k.protocol_number,k.lawsuit_number,
+SELECT k.id,k.status,k.updated_at,k.protocol_number,k.lawsuit_number,
   jsonb_build_object('id',c.id,'name',c.name,'document',c.document) AS client,
   jsonb_build_object('id',a.id,'name',a.name) AS practice_area,
   jsonb_build_object('id',t.id,'name',t.name) AS matter_type,
@@ -33,7 +37,8 @@ SELECT k.id,k.name,k.status,k.updated_at,k.protocol_number,k.lawsuit_number,
   jsonb_build_object('id',u.id,'name',u.name) AS responsible,
   jsonb_build_object('id',g.id,'name',g.name,'track',g.track) AS stage,
   jsonb_build_object('id',v.id,'name',v.name) AS activity,
-  jsonb_build_object('id',x.id,'name',x.name,'closes_case',x.closes_case) AS situation
+  jsonb_build_object('id',x.id,'name',x.name,'closes_case',x.closes_case) AS situation,
+  concat_ws(' ',c.name,c.document,t.name,k.protocol_number,regexp_replace(coalesce(k.protocol_number,''),'[^0-9]','','g'),k.lawsuit_number) AS search
 FROM matters.cases k
 JOIN customers.clients c ON c.id=k.client_id
 JOIN matters.practice_areas a ON a.id=k.practice_area_id
@@ -67,3 +72,19 @@ LEFT JOIN matters.case_activities v ON v.id=p.activity_id
 LEFT JOIN matters.case_situations x ON x.id=p.situation_id
 LEFT JOIN users.users u ON u.id=p.created_by
 WHERE p.status='active' AND (SELECT allowed FROM users.session_access);
+
+-- Opções dos seletores de processos (formulário e filtros): valor = id; parent = área do tipo de ação.
+CREATE VIEW matters.case_options WITH (security_invoker=false,security_barrier=true) AS
+SELECT o.field,o.value,o.label,o.parent,o.search FROM (
+  SELECT 'client'::text AS field,cl.id::text AS value,
+    cl.name::text||' · '||CASE WHEN cl.person_type='company'
+      THEN substr(cl.document,1,2)||'.'||substr(cl.document,3,3)||'.'||substr(cl.document,6,3)||'/'||substr(cl.document,9,4)||'-'||substr(cl.document,13,2)
+      ELSE substr(cl.document,1,3)||'.'||substr(cl.document,4,3)||'.'||substr(cl.document,7,3)||'-'||substr(cl.document,10,2) END AS label,
+    NULL::text AS parent,cl.name::text||' '||cl.document AS search
+  FROM customers.clients cl WHERE cl.status='active'
+  UNION ALL SELECT 'practice_area',id::text,name,NULL,name FROM matters.practice_areas WHERE status='active'
+  UNION ALL SELECT 'matter_type',id::text,name,practice_area_id::text,name FROM matters.matter_types WHERE status='active'
+  UNION ALL SELECT 'responsible',id::text,name,NULL,name FROM users.users WHERE status='active'
+  UNION ALL SELECT 'stage',id::text,name,track,name FROM matters.case_stages WHERE status='active'
+  UNION ALL SELECT 'situation',id::text,name,NULL,name FROM matters.case_situations WHERE status='active'
+) o WHERE (SELECT allowed FROM users.session_access);

@@ -10,3 +10,5 @@ CREATE TRIGGER log_movement AFTER INSERT OR UPDATE OR DELETE ON documents.messag
 CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON documents.case_documents FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON documents.case_documents FOR EACH ROW EXECUTE FUNCTION matters.log_change();
+
+CREATE TRIGGER check_case_document BEFORE INSERT OR UPDATE ON documents.case_documents FOR EACH ROW EXECUTE FUNCTION documents.check_case_document();
