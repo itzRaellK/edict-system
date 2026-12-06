@@ -1,5 +1,7 @@
 # Contexto de execução de fluxos
 
+> **Substituído (decisão de 05/12/2026):** o contexto de execução e o job `workflows.document-quality` nunca foram acionados (nenhum registro no banco) e serão removidos. O contexto passa a ser um só: o contexto documental do cliente, ligado a cada documento e ao cliente e reaproveitado pelas etapas de trabalho. Ver [documentos e acervo](../../../application/19-documentos-e-acervo.md#contexto-documental-do-cliente-decisão-de-05122026-a-implementar).
+
 Estrutura aplicada e conferida no Supabase em 04/12/2026.
 
 Uma linha de workflows.contexts pertence ao usuário e identifica a execução pelo UUID que o código atribui a ela. A coluna contributions é uma lista em ordem de gravação. Cada contribuição tem o ID da etapa executada, o identificador do subagente e itens curtos de fato, achado ou pendência. Cada item referencia uma fonte. Para documentos, registra a página quando conhecida e o hash do arquivo lido.

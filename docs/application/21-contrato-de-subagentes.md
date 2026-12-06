@@ -25,6 +25,6 @@ Hoje organização agrupa consultas profissionais e `trained_task` aplica crité
 
 ## Continuidade do contexto entre etapas
 
-Uma execução de fluxo tem um contexto próprio. O backend lê as contribuições existentes e entrega o contexto ao executor da próxima etapa. O resultado pode acrescentar fatos, achados de qualidade e pendências, cada um com sua fonte. O Controle de Qualidade Documental inclui a página e o hash do arquivo quando disponíveis.
+Decisão de 05/12/2026: há um único contexto, o contexto documental do cliente. Cada documento da pasta do cliente ganha uma anotação (o que é, de quem é, fatos com página, transcrição e qualidade), ligada ao documento e ao cliente. As etapas de trabalho leem essas anotações e as reaproveitam; não existe um contexto de execução ou de esteira separado. Ver [contexto documental do cliente](19-documentos-e-acervo.md#contexto-documental-do-cliente-decisão-de-05122026-a-implementar).
 
-O contrato distingue a apresentação em linguagem natural dos itens estruturados. A Sophia usa a apresentação na conversa. O executor do fluxo guarda os itens no Supabase, com o ID da etapa e do subagente. A persistência é idempotente por etapa e bloqueia acréscimos calculados sobre um contexto antigo. [Estrutura do contexto](../database/supabase/workflows/readme.md).
+O contrato continua distinguindo a apresentação em linguagem natural (a resposta na conversa) dos itens estruturados (fatos, achados e pendências com fonte, página e hash do arquivo). Os itens estruturados de um documento passam a ser guardados na anotação dele. O contexto de execução criado em 04/12/2026 (`workflows.contexts`) foi substituído por essa decisão e será removido.

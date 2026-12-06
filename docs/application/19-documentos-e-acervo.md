@@ -99,64 +99,93 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 - O cliente é localizado por `documents.find_client_by_document`, restrita ao backend.
 
 
+## Processamento de documentos: três finalidades que não se misturam
+
+| Finalidade | Para quê | Onde fica | Situação |
+|---|---|---|---|
+| Leitura do anexo no chat | A Sophia entender o arquivo e responder; a partir disso ela pode propor memória, treinamento ou skill, ou guardar o arquivo na pasta do cliente | Supabase, preso à conversa (`documents.documents` com `retention='chat'`); some com a exclusão da conversa | Implementado |
+| Material de IA | Base de memórias, treinamentos e skills | `ai/materials/` no Backblaze, com manifesto da extração, seções e índice de busca | Implementado; não muda |
+| Contexto documental do cliente | Registrar o que cada documento do cliente é e contém, para consulta e reuso | Ligado ao documento e ao cliente | Decisão de 05/12/2026, a implementar |
+
+## Contexto documental do cliente (decisão de 05/12/2026, a implementar)
+
+**Uma vertente só.** O contexto do trabalho com um cliente é o conjunto dos contextos dos documentos dele. Não haverá um contexto separado de esteira ou de processo: as etapas futuras (conferência, análises, requerimentos) leem os contextos documentais do cliente e os reaproveitam.
+
+**O que é.** Uma anotação sobre um documento da pasta do cliente, gerada pelo processamento do arquivo:
+- o que o documento é e de quem é (tipo, titular, números e datas relevantes);
+- os fatos lidos, com a página;
+- a transcrição integral, para leitura e busca;
+- a qualidade (legibilidade, páginas faltando, frente sem verso), que faz parte da anotação e não é um registro à parte.
+
+**Ligações.** Cada anotação aponta para o documento (ID e hash do arquivo lido) e para o cliente. Um documento referenciado num processo usa a mesma anotação; nada é lido nem anotado duas vezes.
+
+**Quando é gerado.**
+- Documento tratado ou guardado pela Sophia no chat: a leitura feita na conversa vira o contexto do documento guardado.
+- Documento enviado pela tela da pasta: não é processado no envio. Ele é lido na primeira vez que alguém pede algo sobre ele (trazer, consultar, analisar), e o contexto fica guardado.
+- Só é refeito se o arquivo mudar (hash diferente).
+
+**Quem usa.**
+- A Sophia, para localizar, trazer e responder sobre documentos da pasta do cliente.
+- As etapas futuras de trabalho com o cliente.
+
+**O que deixa de existir.** O contexto de execução (`workflows.contexts`) e o job `workflows.document-quality`, criados em 04/12/2026 e nunca acionados, são substituídos por esse contexto e serão removidos na implementação.
+
+**A definir na implementação:** tabelas e colunas no Supabase (documentadas antes do SQL, conforme o AGENTS.md) e se a transcrição integral fica no banco ou num manifesto ao lado do arquivo no Backblaze.
+
 ## Qualidade documental
 
-O mesmo subagente pode ser chamado no chat ou por uma etapa do fluxo. O chamador define o modo e fornece apenas documentos autorizados.
+O subagente de qualidade é chamado no chat. O chamador define o modo e fornece apenas documentos autorizados.
 
-- **Analisar.** Consulta os arquivos disponíveis, identifica tipo e fatos legíveis e aponta problemas por página. No chat, o resultado aparece na conversa. O modo não grava objetos no Backblaze.
-- **Preparar para salvar.** Identifica quais páginas pertencem ao mesmo documento, agrupa frente e verso, separa PDFs, corrige a rotação quando verificada e define o nome no momento da preparação. Cada PDF terá um registro próprio. Páginas com classificação ou agrupamento incerto ficam pendentes de revisão. O fluxo de envio decide quando persistir o resultado.
+- **Analisar.** Consulta os arquivos disponíveis, identifica tipo e fatos legíveis e aponta problemas por página. O resultado aparece na conversa. O modo não grava objetos no Backblaze.
+- **Preparar para salvar.** Identifica quais páginas pertencem ao mesmo documento, agrupa frente e verso, separa PDFs, corrige a rotação quando verificada e define o nome. Cada PDF tem um registro próprio. Páginas com classificação ou agrupamento incerto ficam pendentes de revisão.
 
-O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. A orientação e a rotação são tratadas no preparo para envio. Na Sophia, ele aparece na resposta e acompanha a vida da conversa. Ao executar uma etapa de um fluxo, a inspeção contribui com fatos, achados de qualidade e pendências curtas, com o ID e o hash do arquivo e a página quando disponível. O Supabase guarda somente essa contribuição no contexto da execução. Cada etapa lê o contexto acumulado e acrescenta seus resultados. A decisão de mérito pertence ao fluxo responsável.
+O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. Na conversa, ele aparece na resposta e acompanha a vida do chat. Quando o documento vai para a pasta do cliente, os achados de qualidade passam a fazer parte do contexto documental (a implementar).
 
-O subagente recebe PDFs e imagens autorizados para análise. O preparo recebe o PDF original e o CPF informado na conversa ou fornecido pelo fluxo responsável. Uma falha na extração automática de texto ainda permite usar o original no preparo. Se faltar o CPF, o original fica temporariamente disponível para continuar após a resposta. O código normaliza o CPF e aplica a máscara ao gerar o nome, como `000.000.000-00 - CNH.pdf`. Páginas legíveis podem seguir com ressalvas de qualidade. Páginas em branco, ilegíveis ou de orientação inconclusiva seguram o conjunto para revisão. PDFs com campos de formulário requerem conferência.
+O preparo recebe o PDF original e o CPF informado na conversa. Uma falha na extração automática de texto ainda permite usar o original no preparo. O código normaliza o CPF e aplica a máscara ao gerar o nome, como `000.000.000-00 - CNH.pdf`. Páginas legíveis podem seguir com ressalvas de qualidade. Páginas em branco, ilegíveis ou de orientação inconclusiva seguram o conjunto para revisão. PDFs com campos de formulário requerem conferência.
 
-Na Sophia, os PDFs preparados ficam temporariamente em volume privado por até 24 horas, com nome final e páginas de origem. A resposta lista os arquivos para conferência. A conversa pode continuar com o mesmo PDF enquanto o original estiver disponível. Excluir o chat ou a pasta remove os arquivos preparados temporários.
+Os PDFs preparados ficam temporariamente em volume privado por até 24 horas, com nome final e páginas de origem. A resposta lista os arquivos para conferência. Excluir o chat ou a pasta remove os arquivos preparados temporários.
 
-O cadastro de clientes e seu armazenamento ainda são etapas futuras. O executor de contexto do backend recebe o ID da execução, carrega as contribuições anteriores, executa o subagente e grava os itens estruturados da etapa. O armazenamento usa a chave estável descrita acima para o arquivo aprovado.
+Um pedido para criar memória, habilidade ou treinamento segue sua própria proposta de conteúdo e confirmação. A intenção vem do contexto, do que a pessoa pediu e do material indicado.
 
-A Sophia recebe anexos para trabalhar na conversa. Pedidos para salvar documentos de cliente dependem do vínculo e do armazenamento desse módulo. Um pedido para criar memória, habilidade ou treinamento segue sua própria proposta de conteúdo e confirmação. A intenção vem do contexto, do que a pessoa pediu e do material indicado.
+## Consulta de documentos pela Sophia
 
-## Consulta inicial em Clientes
+- `document_lookup_by_cpf` procura PDFs pelo CPF no nome, mas só no acervo pessoal antigo (`scope='personal'`). Os documentos da pasta do cliente (`area='client'`, `scope='organization'`) não entram nessa busca.
+- `document_search` e `document_read` trabalham sobre material já processado (acervo e anexos da conversa).
+- Hoje a Sophia guarda na pasta do cliente, mas não lista, não traz e não lê o que está nela. Isso passa a existir com o contexto documental do cliente (a implementar).
 
-A página Clientes busca os PDFs já guardados pela conta autenticada. O CPF é comparado com o prefixo completo do nome, aceitando a máscara e o formato anterior com 11 dígitos. Essa primeira consulta usa os documentos guardados pelo fluxo anterior. O vínculo definitivo entre arquivo e cliente depende do cadastro de clientes e do seu ID.
+## Envio e processamento dos anexos do chat
 
-O desktop pagina a lista em grupos de 100 e abre o PDF na própria página, com navegação e download. A Sophia usa a mesma busca quando o usuário pede para trazer um documento por CPF. O tipo pode restringir a consulta. Os downloads aparecem abaixo da resposta quando a consulta encontra um PDF guardado. A mensagem de preparo lista os nomes para conferência.
+O clipe do compositor aceita os tipos da pasta do cliente (lista em `edict-backend/src/file-types.ts`): até cinco arquivos por mensagem, até 2 GB por arquivo. Arquivos selecionados permanecem disponíveis para tentar novamente em caso de falha de envio; é possível enviar sem escrever texto. Cada upload tem um UUID estável por documento, hash SHA-256 do original e conferência de tamanho e hash pelo armazenamento.
 
-## Envio e processamento
+O preload obtém o caminho do arquivo no disco e o processo principal do Electron o envia em fluxo ao backend; conteúdo colado, sem caminho, vai em bytes até 10 MB. A interface não escolhe caminho, URL ou credencial. Redis recebe somente texto e IDs dos documentos, nunca os binários. Antes do modelo, o backend resolve os anexos do pedido e executa o leitor adequado. O orçamento de um turno com anexos é de dez minutos; estado e lease evitam processamento concorrente.
 
-O clipe do compositor aceita PDF, DOCX, XLSX, CSV, TXT, PNG, JPEG e WebP: até cinco arquivos por mensagem, até 10 MB por arquivo. Arquivos selecionados ficam na memória da interface e permanecem disponíveis para tentar novamente em caso de falha de envio; é possível enviar sem escrever texto. Cada upload tem um UUID estável por documento para repetição da operação, hash SHA-256 do original e conferência de tamanho/hash pelo armazenamento. Uma resposta de upload perdida pode ser recuperada sem duplicar o arquivo por tentativa cega.
-
-O processo principal do Electron envia o multipart autenticado ao backend. Não aceita caminho local arbitrário, URL ou credencial escolhida pela interface. Redis recebe somente texto e IDs dos documentos, nunca os binários. Antes do modelo, o backend resolve os anexos do pedido, lê o original e executa o leitor adequado. O orçamento de um turno com anexos é de dez minutos; estado/lease evitam processamento concorrente. A autorização é revalidada nas fronteiras de chamadas externas e ao concluir as escritas.
-
+A Sophia lê os tipos abaixo até 10 MB. Os demais (vídeo, áudio, outros tipos, arquivos maiores) ficam prontos com cobertura `none`, conhecidos pelo nome e pelo tipo.
 - PDF: todas as páginas; texto nativo e leitura visual por API. Páginas sem texto seguem OCR externo individualmente; números de página e divergências são preservados.
+- Imagens (PNG, JPEG, WebP): transcrição e descrição visual.
 - DOCX: corpo, tabelas, cabeçalhos, rodapés, notas, comentários e outros textos OOXML. Entidades externas/DTD são recusadas. Imagens/objetos sem extração textual geram indicação de cobertura parcial.
-- XLSX: todas as abas e células preenchidas, coordenadas, fórmulas e resultados armazenados; fórmulas/macros não são executadas. Gráficos e imagens não são anunciados como extraídos.
-- CSV/TXT: texto UTF-8, inclusive campos CSV com separadores e quebras de linha entre aspas. Não há execução de conteúdo.
+- XLSX: todas as abas e células preenchidas, coordenadas, fórmulas e resultados armazenados; fórmulas/macros não são executadas.
+- CSV/TXT: texto UTF-8. Não há execução de conteúdo.
 
-Arquivos Office têm inspeção do diretório ZIP antes da expansão, com até 64 MB expandidos. Extensão, assinatura e conteúdo são verificados. Falhas preservam o original e registram o estado failed; ready/full exige leitura válida. A Sophia recebe a cobertura e as limitações e não deve dizer que entendeu integralmente um conteúdo parcial.
+Arquivos Office têm inspeção do diretório ZIP antes da expansão, com até 64 MB expandidos. Falhas preservam o original e registram o estado failed. A Sophia recebe a cobertura e as limitações e não deve dizer que entendeu integralmente um conteúdo parcial.
 
-O entendimento usa Sol; OCR usa Luna; a Sophia mantém Terra. Cada parte necessária é lida, com consolidação limitada por lote quando o material é extenso. A análise e a extração integral são persistidas; um documento pronto não é analisada novamente só por abrir outra conversa. Não existe procedimento jurídico automático ou publicação de treinamento decorrente de um upload.
+O entendimento usa Sol; OCR usa Luna; a Sophia mantém Terra. Não existe procedimento jurídico automático ou publicação de treinamento decorrente de um upload.
 
 ## Persistência e consulta
 
-`documents.documents`, `sections` e `message_documents` seguem os metadados/status universais. Em anexos transitórios, Supabase guarda cadastro, estado/cobertura, entendimento e extração integral vinculados à conversa; original fica temporariamente no volume privado da VPS e é descartado ao concluir o turno. Não há índice vetorial desses anexos. Para documentos guardados, Supabase guarda metadados/estado/índice e Backblaze guarda original completo e manifesto com toda a extração e localizadores. Nenhum resumo substitui esses objetos. [SQLs e colunas](../database/supabase/documents/readme.md).
+`documents.documents`, `sections` e `message_documents` seguem os metadados e status universais. [SQLs e colunas](../database/supabase/documents/readme.md).
+- **Anexos do chat:** o Supabase guarda cadastro, estado, cobertura, entendimento e extração integral vinculados à conversa. O original fica no volume privado até ser preparado ou guardado na pasta do cliente, ou até a limpeza diária. Não há índice vetorial desses anexos.
+- **Material de IA (`ai/materials`):** o Supabase guarda metadados, estado e índice; o Backblaze guarda o original e o manifesto com toda a extração e localizadores. Todo o texto extraído é dividido em seções com sobreposição e embeddings `text-embedding-3-small` de 1536 dimensões, com índice HNSW.
+- **Pasta do cliente:** o Supabase guarda o registro e o Backblaze o arquivo. Ainda não há processamento nem contexto (a implementar).
 
-Quando um documento guardado é indexado, todo o texto extraído é dividido em seções com sobreposição e embeddings `text-embedding-3-small` de 1536 dimensões. O índice HNSW acelera localização; a busca limita resultados e aplica dono/escopo. Não indexa nem duplica cadastros de users.
+`document_search` localiza trechos e fontes; `document_read` percorre toda a extração com offset/nextOffset. Trechos não são apresentados como o documento completo.
 
-`document_search` e `document_read` são ferramentas comuns do runtime, reutilizáveis por futuros subagentes. A primeira localiza trechos e fontes; a segunda permite percorrer toda a extração com offset/nextOffset. Trechos não são apresentados como o documento completo. O manifesto lido pode ser reutilizado somente durante aquele turno; não há cache de documentos pessoais entre usuários.
-
-Os metadados dos anexos reaparecem no histórico. Anexos transitórios preservam a extração e as conclusões no chat, com download do original indisponível após o descarte. Os documentos guardados e os PDFs preparados oferecem download autenticado, com no-store e sem URL pública ou token do Backblaze. Exclusão física do chat/pasta apaga extrações e registros exclusivos transitórios e preserva documentos guardados, memórias e ensinamentos independentes. A limpeza legada de PDFs temporários não alcança o bucket.
-
-## Escopo desta entrega
-
-O fluxo implementado recebe anexos na Sophia. Pedidos de análise, preparo e ensino são entendidos pelo contexto do chat. Correções de ensinamentos atualizam os mesmos registros; publicação de skills exige aprovação expressa e sophia.train/admin. Biblioteca documental, upload vinculado a cliente/escritório, avaliação de resultados e executor jurídico são etapas distintas. A publicação de conhecimento compartilhado deverá respeitar sophia.train; não há endpoint nesta entrega que converta um anexo pessoal em documento público do escritório.
+Os documentos guardados e os PDFs preparados oferecem download autenticado, sem URL pública ou token do Backblaze. Exclusão física do chat ou da pasta apaga extrações e registros transitórios exclusivos e preserva documentos guardados, memórias e ensinamentos independentes.
 
 ## Verificação
 
-`node scripts/check-documents.mjs` usa fixtures sintéticas e sempre faz rollback, sem alterar Auth. `node scripts/check-document-integrations.mjs --live` chama Backblaze/OpenAI com PDF/CSV sintéticos, testa OCR externo, fontes integrais, RAG e histórico; reverte banco e remove somente os objetos que criou. Há testes de extração, ZIP/XML inválidos, idempotência após perda de conexão e autorização HTTP, além do cenário Electron de enviar sem texto, reabrir e baixar os mesmos bytes.
+`node scripts/check-documents.mjs` usa fixtures sintéticas e sempre faz rollback, sem alterar Auth. `node scripts/check-document-integrations.mjs --live` chama Backblaze/OpenAI com PDF/CSV sintéticos, testa OCR externo, fontes integrais, RAG e histórico; reverte banco e remove somente os objetos que criou.
 
-
-Erro de envio aparece sob a mensagem do usuário, em vermelho, com a frase “Não consegui enviar sua mensagem. Tente novamente.” e ação de nova tentativa. Os IDs do envio/anexo são preservados.
+Erro de envio aparece sob a mensagem do usuário, em vermelho, com a frase “Não consegui enviar sua mensagem. Tente novamente.” e ação de nova tentativa. Os IDs do envio e do anexo são preservados.
 
 ## Documentos de cliente enviados pelo chat (05/12/2026)
 
