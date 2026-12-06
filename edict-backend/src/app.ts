@@ -48,7 +48,11 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const status=(error as {statusCode?:number}).statusCode;
     const code=status===413?'request_too_large':status===429?'rate_limited':status===400||status===415?'invalid_request':known.code;
     const http=status===400||status===413||status===415||status===429?status:known.status;
-    request.log.warn({event:'request.failed',requestId:request.id,code,status:http});
+    // For unexpected failures, the kind and driver code of the original error (never its message or data) say where it broke.
+    const origin=code==='unavailable'&&!(error instanceof ServiceError)?{cause:(error as Error)?.constructor?.name??'unknown',causeCode:typeof (error as {code?:unknown})?.code==='string'?(error as {code:string}).code.slice(0,40):null,
+      // Errors without a code come from libraries (such as the multipart reader), whose messages carry no data.
+      ...(typeof (error as {code?:unknown})?.code!=='string'?{causeMessage:String((error as Error)?.message??'').slice(0,120)}:{})}:{};
+    request.log.warn({event:'request.failed',requestId:request.id,code,status:http,...origin});
     return reply.code(http).send({error:code,requestId:request.id});
   });
   app.addHook('onRequest',async request=>{

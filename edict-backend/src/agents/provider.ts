@@ -9,6 +9,8 @@ import { ServiceError } from '../errors.js';
 
 export interface ModelCall {
   schema?:z.ZodType;schemaName?:string;maxOutputTokens?:number;
+  /** Longer limit for one request, such as reading many document pages; the general request limit otherwise. */
+  timeoutMs?:number;
   model: OpenAIModelName; instructions: string; input: ResponseInputItem[]; signal: AbortSignal;
 }
 export interface ModelProvider { respond(call: ModelCall): Promise<RunResult> }
@@ -39,7 +41,7 @@ export class OpenAIProvider implements ModelProvider {
         model: models[call.model], instructions: call.instructions, input: call.input,
         store:false,max_output_tokens:call.maxOutputTokens??executionSettings.agents.maxOutputTokens,reasoning:{effort:'low'},
         ...(call.schema?{text:{format:zodTextFormat(call.schema,call.schemaName??'sophia_response')}}:{}),
-      }, { signal: call.signal });
+      }, { signal: call.signal, ...(call.timeoutMs?{timeout:call.timeoutMs}:{}) });
       if (response.status !== 'completed' || !response.output_text?.trim())
         throw new ServiceError('model_incomplete', 502);
       return {
@@ -49,6 +51,9 @@ export class OpenAIProvider implements ModelProvider {
     } catch (error) {
       if (error instanceof ServiceError) throw error;
       if (call.signal.aborted) throw new ServiceError('run_timeout', 504);
+      // Only the error kind and HTTP status: no prompt, document or credential reaches the log.
+      console.warn(JSON.stringify({event:'provider.failed',model:call.model,kind:error instanceof Error?error.constructor.name:'unknown',
+        status:error instanceof OpenAI.APIError?error.status??null:null}));
       if (error instanceof OpenAI.APIError) {
         if (error.status === 429) throw new ServiceError('provider_limit', 429);
         if (error.status === 401 || error.status === 403) throw new ServiceError('integration_unavailable');

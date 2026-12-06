@@ -10,7 +10,8 @@ import {leadRequest,leadPage,leadDetail,lead,type LeadOperation,type LeadFailure
 import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
 import { backendAddress } from './backend-config.cjs';
 import { sophiaRequest, type SophiaOperation, type SophiaResult } from '../shared/sophia.js';
-import { openAsBlob, readFileSync } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -22,6 +23,8 @@ import { integrationRequest, integrationPage, secretSummary, secretBatchSummary,
 interface PublicConfiguration { supabaseUrl: string; supabasePublishableKey: string }
 
 export class DesktopAuth {
+  /** Bytes of a chat attachment sent so far; the main window forwards them to the movements panel. */
+  documentProgress?:(documentId:string,sent:number,total:number)=>void;
   private client: SupabaseClient | null = null;
   private account: Account | null = null;
   private pending = false;
@@ -454,9 +457,24 @@ export class DesktopAuth {
       await this.waitForBackend();if(this.client!==client||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
       const {data,error}=await client.auth.getSession();if(error||!data.session||data.session.user.id!==account.id)return {ok:false,code:'unauthorized'};
       if(this.client!==client||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
-      let body:FormData|string|undefined,path:string;
+      let body:BodyInit|undefined,path:string,streamed=false;
       const headers:Record<string,string>={authorization:'Bearer '+data.session.access_token};
-      if(operation==='upload'){body=new FormData();body.append('file',typeof value.path==='string'?await openAsBlob(value.path):new Blob([Uint8Array.from(value.bytes as Uint8Array)]),value.name as string);path='/v1/documents?documentId='+value.documentId+'&mode='+value.mode+'&conversationId='+value.conversationId;}
+      if(operation==='upload'){
+        path='/v1/documents?documentId='+value.documentId+'&mode='+value.mode+'&conversationId='+value.conversationId;
+        // Multipart written as a stream (the file never sits in memory), counting the bytes sent for the movements panel.
+        const boundary='edict-'+crypto.randomUUID(),name=(value.name as string).replace(/"/g,'%22');
+        const head=Buffer.from('--'+boundary+'\r\nContent-Disposition: form-data; name="file"; filename="'+name+'"\r\nContent-Type: application/octet-stream\r\n\r\n'),
+          tail=Buffer.from('\r\n--'+boundary+'--\r\n');
+        const size=typeof value.path==='string'?(await stat(value.path)).size:(value.bytes as Uint8Array).length;
+        const id=value.documentId as string;let sent=0,reported=0;
+        const report=(force=false)=>{const now=Date.now();if(!force&&now-reported<120)return;reported=now;this.documentProgress?.(id,Math.min(sent,size),size);};
+        const counter=new Transform({transform(chunk:Buffer,_encoding,done){sent+=chunk.length;report();done(null,chunk);}});
+        const source=typeof value.path==='string'?createReadStream(value.path):Readable.from([Buffer.from(value.bytes as Uint8Array)]);
+        const parts=Readable.from((async function*(){yield head;for await(const chunk of source.pipe(counter))yield chunk;yield tail;})());
+        headers['content-type']='multipart/form-data; boundary='+boundary;headers['content-length']=String(head.length+size+tail.length);
+        body=Readable.toWeb(parts) as unknown as BodyInit;streamed=true;
+        report(true);
+      }
       else if(operation==='listByCpf'){
         path='/v1/documents/by-cpf';
         headers['Content-Type']='application/json';
@@ -464,7 +482,9 @@ export class DesktopAuth {
       }
       else if(prepared)path='/v1/documents/'+value.id+'/prepared?conversationId='+value.conversationId+'&requestId='+value.requestId;
       else path='/v1/documents/'+value.id+'/original';
-      const response=await fetch(backendAddress+path,{method:operation==='download'?'GET':'POST',redirect:'error',headers,body,signal:AbortSignal.timeout(120000)});
+      const response=await fetch(backendAddress+path,{method:operation==='download'?'GET':'POST',redirect:'error',headers,body,
+        // Large attachments may take long on a slow connection; other calls keep the short limit.
+        signal:AbortSignal.timeout(streamed?30*60*1000:120000),...(streamed?{duplex:'half'}:{})} as RequestInit);
       if(!response.ok){const result=await response.json() as {error?:string};return {ok:false,code:typeof result.error==='string'&&/^[a-z_]{1,80}$/.test(result.error)?result.error:'unavailable'};}
       let result:unknown;
       if(operation!=='download')result=await response.json();else{

@@ -9,7 +9,7 @@ import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilt
 import type {SelectedOption} from '../data/SearchableSelect';
 import {formatUpdatedAt} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
-import {useTimedNotice} from '../useTimedNotice';
+import {toast} from '../toast';
 import {CaseModal,caseMessages,editorFromCase,newCaseEditor,type CaseEditor} from './CaseModal';
 import {CaseProgressModal} from './CaseProgressModal';
 import {casesTableColumns} from './table-layouts';
@@ -43,7 +43,9 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
  const [editor,setEditor]=useState<CaseEditor|null>(null),[progress,setProgress]=useState<Case|null>(null),[deleting,setDeleting]=useState<Case|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const [notice,setNotice]=useTimedNotice();
+ // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const setNotice=(text:string)=>{if(text)toast.success(text);};
+ useEffect(()=>{if(error&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -109,8 +111,6 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
  };
  const columns=casesTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  {error&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}
-  {notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
   <DataTable label={client?`Processos de ${client.name}`:'Processos'} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhum processo encontrado para estes filtros.':client?'Nenhum processo deste cliente.':'Nenhum processo cadastrado.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/>

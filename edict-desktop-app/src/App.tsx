@@ -11,6 +11,7 @@ import { HomePage } from './components/HomePage';
 import { Sidebar } from './components/Sidebar';
 import { SettingsPage } from './components/settings/SettingsPage';
 import { UploadPanel } from './components/clients/UploadPanel';
+import { Toaster } from './components/Toaster';
 
 const ClientsPage=lazy(()=>import('./components/clients/ClientsPage'));
 const CasesPage=lazy(()=>import('./components/cases/CasesPage'));
@@ -161,6 +162,7 @@ export function App() {
       {page==='commercial' && <Suspense fallback={null}><CommercialPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='settings' && <SettingsPage key={account.id} profile={account.profile} />}
       <UploadPanel />
+      <Toaster />
     </div> : <main className="access-stage">
       <CubeBackdrop state={neuralState} className="access-backdrop" />
       <div className="access-layout">

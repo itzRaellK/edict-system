@@ -1,4 +1,4 @@
-import {useTimedNotice} from '../useTimedNotice';
+import {toast} from '../toast';
 import {usersTableColumns} from './table-layouts';
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {type UserProfile} from '../../../shared/profile';
@@ -44,7 +44,9 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  const editorRequest=useRef(0);
  const [editor,setEditor]=useState<UserEditor|null>(null),[deleting,setDeleting]=useState<ManagedUser|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const [notice,setNotice]=useTimedNotice();
+ // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const setNotice=(text:string)=>{if(text)toast.success(text);};
+ useEffect(()=>{if(error&&!editor&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),formId=useId(),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -117,8 +119,6 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  };
  const columns=usersTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-   {error&&!editor&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}
-   {notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
    <DataTable label="Usuários" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum usuário encontrado para estes filtros.':'Nenhum usuário cadastrado.'}
     actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo usuário" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>{setEditor({id:null,active:true,fields:emptyUserFields(),refs:{}});setError('');setNotice('');play('tap');}}/></>}/>
   <Modal open={!!editor||!!editorLoading} title="Usuário" size="user" busy={busy} loading={!!editorLoading} onClose={closeEditor} footer={<><Button variant="text" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||!!editorLoading}>{busy?'Salvando…':'Salvar'}</Button></>}>

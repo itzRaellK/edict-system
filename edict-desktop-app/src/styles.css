@@ -161,7 +161,6 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
 .workspace-sidebar .workspace-popover { left: calc(100% + 16px); right: auto; top: auto; bottom: 0; }
 .workspace-popover h2 { font-size: var(--font-subtitle); line-height: 1.5; letter-spacing: 0; margin: 0 0 8px; overflow-wrap: anywhere; }
 .workspace-popover p { font-size: var(--font-small); line-height: 1.65; color: var(--color-text-secondary); margin: 4px 0; overflow-wrap: anywhere; }
-.home-error { position: absolute; z-index: 5; top: 46px; left: 20px; right: 20px; max-width: 460px; }
 @media (max-width: 560px) {
   :root { --sidebar-inset:8px; --brand-mark-size:18px; }
   .window-actions .window-divider { margin-inline: 5px; }

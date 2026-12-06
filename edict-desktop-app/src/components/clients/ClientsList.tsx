@@ -9,7 +9,7 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
-import {useTimedNotice} from '../useTimedNotice';
+import {toast} from '../toast';
 import {ClientModal,clientMessages,editorFromClient,ownOrigin,type ClientEditor} from './ClientFields';
 
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
@@ -28,7 +28,9 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases}:{profile:
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
  const [editor,setEditor]=useState<ClientEditor|null>(null),[editorLoading,setEditorLoading]=useState<Client|null>(null),[deleting,setDeleting]=useState<Client|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const [notice,setNotice]=useTimedNotice();
+ // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const setNotice=(text:string)=>{if(text)toast.success(text);};
+ useEffect(()=>{if(error&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),editorRequest=useRef(0),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -104,8 +106,6 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases}:{profile:
  };
  const columns=clientsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  {error&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}
-  {notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
   <DataTable label="Clientes" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhum cliente encontrado para estes filtros.':'Nenhum cliente cadastrado.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo cliente" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>

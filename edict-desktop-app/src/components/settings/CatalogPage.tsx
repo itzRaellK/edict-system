@@ -1,4 +1,4 @@
-import {useTimedNotice} from '../useTimedNotice';
+import {toast} from '../toast';
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import type {CatalogKey,CatalogRow,CatalogFields,CatalogFailure,CatalogFilters} from '../../../shared/catalogs';
 import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
@@ -24,7 +24,9 @@ export default function CatalogPage({catalog}:{catalog:CatalogKey}){
  const label=labels[catalog],formId=useId(),alive=useRef(false),{play}=useExperience();
  const [filters,setFilters]=useState<FilterValues>({}),[editor,setEditor]=useState<Editor|null>(null),[deleting,setDeleting]=useState<CatalogRow|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const [notice,setNotice]=useTimedNotice();
+ // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const setNotice=(text:string)=>{if(text)toast.success(text);};
+ useEffect(()=>{if(error&&!editor&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
   const selected=Object.fromEntries(Object.entries(filters).flatMap(([key,option])=>option===undefined?[]:[[key,option.value]])) as CatalogFilters;
@@ -54,7 +56,6 @@ export default function CatalogPage({catalog}:{catalog:CatalogKey}){
  }};
  const columns=(catalog==='roles'?rolesTableColumns:catalogTableColumns).map(column=>({...column,render:renderers[column.key]}));
  return <>
-  {error&&!editor&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}{notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
   <DataTable label={label.plural} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(option=>option!==undefined)?'Nenhum registro encontrado para estes filtros.':'Nenhum registro cadastrado.'} actions={<><TableFilters filters={[{key:'name',kind:'text',label:'Nome',selected:filters.name},{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label={label.add} icon="plus" className="settings-add" disabled={busy} onClick={()=>edit()}/></>}/>
  <Modal open={!!editor} size="fields" title={label.singular} busy={busy} onClose={()=>{setEditor(null);setError('');}} footer={<><Button variant="text" disabled={busy} onClick={()=>{setEditor(null);setError('');}}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
  {editor&&<form id={formId} className="modal-form" aria-label={editor.id?`Editar ${label.singular}`:label.add} onSubmit={save}>

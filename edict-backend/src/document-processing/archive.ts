@@ -134,7 +134,7 @@ export class DocumentArchive {
    if(createHash('sha256').update(original).digest('hex')!==item.sha256||original.length!==Number(item.byte_size))throw new ServiceError('storage_integrity_failed');
    const extension=item.original_key.split('.').at(-1)!,extraction=await extract(original,extension,signal),notes:any[]=[];
    const ask=async<T extends z.ZodType>(input:any[],schema:T,instructions=rules,model=executionSettings.documents.model):Promise<z.output<T>>=>{
-    const response=await readWithRetry(this.provider,{model,instructions,input,schema,schemaName:'document_understanding',maxOutputTokens:8000,signal},authorize);
+    const response=await readWithRetry(this.provider,{model,instructions,input,schema,schemaName:'document_understanding',timeoutMs:executionSettings.documents.requestTimeoutMs,maxOutputTokens:8000,signal},authorize);
     usage.push({model:response.model,inputTokens:response.inputTokens,outputTokens:response.outputTokens});
     try{return schema.parse(JSON.parse(response.text));}catch{throw new ServiceError('invalid_model_response',502);}
    };

@@ -81,6 +81,8 @@ void app.whenReady().then(() => {
     if (!account) void workspace.close();
     if (window && !window.isDestroyed()) window.webContents.send('auth:account-changed', account);
   },loginMemory,()=>backendConnection.wait());
+  // Chat attachments report their progress on the same channel as the folder uploads (token = document id).
+  auth.documentProgress=(token,sent,total)=>{if(window&&!window.isDestroyed())window.webContents.send('client-documents:progress',{token,sent,total});};
   ipcMain.handle('clipboard:write-text', (event, value: unknown) => {
     assertTrusted(event);
     if (typeof value !== 'string') throw new Error('Texto inválido.');

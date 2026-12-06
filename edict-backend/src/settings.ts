@@ -32,8 +32,9 @@ export const executionSettings = {
   database: {
     caFile: fileURLToPath(new URL('../certs/supabase-ca.crt', import.meta.url)),
     poolSize: 5,
-    connectionTimeoutMs: 5000,
-    idleTimeoutMs: 30000,
+    // A slow connection can take seconds to open a new database session; idle ones are kept to avoid reopening.
+    connectionTimeoutMs: 15000,
+    idleTimeoutMs: 300000,
     statementTimeoutMs: 5000,
   },
   workers: {
@@ -62,6 +63,8 @@ export const executionSettings = {
     readCharacters:12000,
     analysisBatchCharacters:24000,
     pdfBatchPages:8,
+    /** One reading/inspection request of document pages can take minutes; chat requests keep the general limit. */
+    requestTimeoutMs:5*60*1000,
     retentionMs: 24 * 60 * 60 * 1000,
     cleanupCron: '0 0 * * * *',
     cleanupTimezone: 'UTC',

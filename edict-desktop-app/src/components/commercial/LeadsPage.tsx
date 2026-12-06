@@ -1,4 +1,4 @@
-import {useTimedNotice} from '../useTimedNotice';
+import {toast} from '../toast';
 import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
 import {leadsTableColumns} from './table-layouts';
 import {type CommercialChannel,type UserProfile} from '../../../shared/profile';
@@ -47,7 +47,9 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  const editorRequest=useRef(0);
  const [editor,setEditor]=useState<LeadEditor|null>(null),[deleting,setDeleting]=useState<Lead|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const [notice,setNotice]=useTimedNotice();
+ // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const setNotice=(text:string)=>{if(text)toast.success(text);};
+ useEffect(()=>{if(error&&!editor&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),formId=useId(),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -156,8 +158,6 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  };
  const columns=leadsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  {error&&!editor&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}
-  {notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
   <DataTable label="Leads" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum lead encontrado para estes filtros.':'Nenhum lead cadastrado.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo lead" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   <ClientModal editor={converting} loading={convertLoading} onChange={setConverting} onClose={()=>{setConverting(null);setConvertLoading(false);}}

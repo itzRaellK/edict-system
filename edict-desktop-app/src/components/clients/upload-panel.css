@@ -29,8 +29,6 @@
   .upload-ring[data-state="finishing"] .upload-ring-value { animation:upload-finishing 1.2s ease-in-out infinite; }
   @keyframes upload-finishing { 50% { opacity:.45; } }
   /* Confirmation notices sit above the panel instead of under it. */
-  body:has(.upload-panel[data-open="true"]) .settings-feedback { bottom:calc(5 * 56px + 72px); }
-  body:has(.upload-panel[data-open="false"]) .settings-feedback { bottom:64px; }
   @media (prefers-reduced-motion:reduce) {
     .upload-ring-value, .upload-panel-toggle svg { transition:none; }
     .upload-ring[data-state="finishing"] .upload-ring-value { animation:none; }

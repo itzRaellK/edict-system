@@ -15,6 +15,7 @@ import {TableFilters} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {SophiaKnowledge} from './SophiaKnowledge';
 import './memories.css';
+import {toast} from '../toast';
 
 const tabs=[
  {id:'personal',slug:'pessoais',label:'Pessoais'},
@@ -49,6 +50,8 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
   return()=>window.removeEventListener('hashchange',change);
  },[tab]);
  useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
+ // Page errors go to the global toaster; the editor modal keeps its own.
+ useEffect(()=>{if(error&&!editor)toast.error(error);},[error]);
  useEffect(()=>{generation.current++;setEditor(null);setRemoving(null);setDetailLoading(false);setError('');return()=>{generation.current++;};},[open,tab]);
  const loader=useCallback(async(after:string|null)=>{
   const result=await sophia.memories({scope,search:query,...(state?{state}:{}),...(after?{after}:{} )});
@@ -111,7 +114,6 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  return <><WorkspacePage title="Memórias" as="section" className="memory-page" actions={<IconButton label="Voltar para a conversa" icon="close" onClick={onClose}/>}
   navigation={<nav className="settings-sections" aria-label="Abas de memórias">{tabs.map(item=><a key={item.id} href={`#/inicio/memorias/${item.slug}`} aria-current={tab===item.id?'page':undefined} onClick={event=>{if(busy){event.preventDefault();return;}setTab(item.id);setSelected(undefined);}}>{item.label}</a>)}</nav>}>
   {catalog?<SophiaKnowledge key={tab} kind={tab==='trainings'?'training':'skill'} sophia={sophia} deletion={deletion}/>:<section className="settings-section-content memory-content" aria-label="Lista de memórias">
-   {error&&!editor&&<p role="alert" className="sophia-inline-error">{error}</p>}
    <DataTable label="Memórias cadastradas" columns={columns} rows={data.rows.filter(item=>deletion.states.get(item.id)!=='complete')} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
     actions={<><FormInput type="search" label="Pesquisar memórias" containerClassName="memory-search" value={search} onChange={event=>setSearch(event.target.value)}/><TableFilters filters={[{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>setSelected(values.state)} onClear={()=>setSelected(undefined)}/>{<IconButton className="settings-add" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
   </section>}

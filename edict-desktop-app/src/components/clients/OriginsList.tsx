@@ -9,7 +9,7 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
-import {useTimedNotice} from '../useTimedNotice';
+import {toast} from '../toast';
 
 const messages:Record<ClientFailure,string>={
  denied:'Seu papel não permite administrar origens.',validation:'Informe o nome da origem.',not_found:'Origem não encontrada. Atualize a lista.',
@@ -23,7 +23,9 @@ export default function OriginsList({profile}:{profile:UserProfile}){
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
  const [editor,setEditor]=useState<Editor|null>(null),[deleting,setDeleting]=useState<Origin|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const [notice,setNotice]=useTimedNotice();
+ // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const setNotice=(text:string)=>{if(text)toast.success(text);};
+ useEffect(()=>{if(error&&!editor&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),formId=useId(),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -86,8 +88,6 @@ export default function OriginsList({profile}:{profile:UserProfile}){
  };
  const columns=originsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  {error&&!editor&&!deleting&&<p className="settings-error settings-feedback" role="alert">{error}</p>}
-  {notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
   <DataTable label="Origens" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhuma origem encontrada para estes filtros.':'Nenhuma origem cadastrada.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Nova origem" icon="plus" className="settings-add" disabled={busy} onClick={()=>{setEditor({id:null,fields:{name:'',user_id:null,description:null},user:null});setError('');setNotice('');play('tap');}}/></>}/>

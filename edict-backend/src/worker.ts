@@ -73,7 +73,9 @@ async function main() {
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);
   worker.on('failed',job=>{
-    console.warn(JSON.stringify({event:'sophia.failed',requestId:job?.data.input.requestId}));
+    // Only internal codes (like agent_step_limit) are logged; other messages may carry data and stay out.
+    const reason=job?.failedReason&&/^[a-z_]{3,60}$/.test(job.failedReason)?job.failedReason:'other';
+    console.warn(JSON.stringify({event:'sophia.failed',requestId:job?.data.input.requestId,reason}));
     if(job)void conversations.fail({id:job.data.actorId,authId:job.data.authId},job.data.input).catch(()=>{});
   });
   await operations.upsertJobScheduler('documents.cleanup',{pattern:config.settings.documents.cleanupCron,tz:config.settings.documents.cleanupTimezone},{

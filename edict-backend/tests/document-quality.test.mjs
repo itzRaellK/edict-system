@@ -51,7 +51,11 @@ test('preparation rejects an inconsistent split and withholds uncertain or expir
     {documents:[{type:'CNH',pages:[1,2]},{type:'Conta de luz',pages:[3,4]}],reviewPages:[]}:reviewed)});
   const result=await uncertain.preparePdf(source,fakeCpf,scope());
   assert.equal(result.documents.length,1);
-  assert.deepEqual(result.reviewPages,[3,4]);
+  // A grouped document with a doubtful page is held with its reasons, for the person to confirm.
+  assert.deepEqual(result.reviewPages,[]);
+  assert.deepEqual(result.held.map(item=>item.pages),[[3,4]]);assert.ok(result.held[0].reasons.length);
+  const confirmed=await uncertain.preparePdf(source,fakeCpf,scope(),{acceptHeld:true});
+  assert.equal(confirmed.documents.length,2);assert.deepEqual(confirmed.held,[]);
   const expired=await quality.analyze({...source,bytes:undefined,extraction:{coverage:'full',issues:[],units:[{label:'Página 1',text:'Texto lido.'}]}},scope());
   assert.equal(expired.report.inspection,'extraction_only');
   assert.equal(expired.report.pages[0].rotationCorrection,null);
@@ -263,4 +267,24 @@ test('a filled PDF form in the batch is flattened and treated with the others in
     ?{documents:[{type:'Certidão',pages:[1]}],reviewPages:[]}:{pages:[page(1,'Certidão',0)]})},{...scope(),actor:{id:randomUUID(),authId:randomUUID()}},
     [{id:'document:'+filled.id,label:filled.name}],async()=>filled,stage,['CPF 000.000.000-00']);
   assert.equal((await alone.run(JSON.stringify({documentIds:[filled.id],cpf:fakeCpf,destination:'unspecified'}))).status,'completed');
+});
+
+// A form with an invisible signature field (no appearance), like certificates signed by notaries.
+async function invisibleSignaturePdf(signed){
+ const {PDFString}=await import('pdf-lib');
+ const pdf=await PDFDocument.create();const page=pdf.addPage([300,300]);page.drawText('Certidao',{x:20,y:250});
+ const form=pdf.getForm();
+ const field=pdf.context.obj({Type:'Annot',Subtype:'Widget',FT:'Sig',T:PDFString.of('Assinatura 1'),Rect:[0,0,0,0],P:page.ref,...(signed?{V:pdf.context.obj({Type:'Sig'})}:{})});
+ const ref=pdf.context.register(field);page.node.addAnnot(ref);form.acroForm.addField(ref);
+ return PDFDocument.load(await pdf.save(),{updateMetadata:false});
+}
+
+test('an invisible signature field no longer blocks the treatment, and a signed PDF is recognized to be kept as it is',async()=>{
+ const {flattenForm,isSigned}=await import('../dist/document-processing/quality.js');
+ const unsigned=await invisibleSignaturePdf(false);
+ assert.equal(isSigned(unsigned),false);
+ flattenForm(unsigned);
+ assert.equal(unsigned.getForm().getFields().length,0);assert.equal(unsigned.getPage(0).node.Annots()?.size()??0,0);
+ const signed=await invisibleSignaturePdf(true);
+ assert.equal(isSigned(signed),true);
 });

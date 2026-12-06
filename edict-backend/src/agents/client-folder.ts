@@ -6,14 +6,31 @@ import type {DocumentArchive} from '../document-processing/archive.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {Specialist} from './sophia-contract.js';
 
+/** Part of a CPF/CNPJ, enough for the person to tell homonyms apart without the model seeing the whole number. */
+export function maskDocument(document:string){
+  return document.length===11?'***.'+document.slice(3,6)+'.'+document.slice(6,9)+'-**':'**.'+document.slice(2,5)+'.'+document.slice(5,8)+'/****-**';
+}
+export type ClientLookup=(actor:AgentExecutionScope['actor'],name:string)=>Promise<{name:string;document:string}[]>;
+/**
+ * The client by the name the person wrote: one active client gives its CPF/CNPJ; none, many or homonyms give the note
+ * the model shows to the person (homonyms with part of the document, to choose).
+ */
+export async function resolveClientByName(lookup:ClientLookup,actor:AgentExecutionScope['actor'],name:string):Promise<{document:string;name:string}|{note:Record<string,unknown>}>{
+  const clients=await lookup(actor,name);
+  if(clients.length===1)return {document:clients[0]!.document,name:clients[0]!.name};
+  return {note:!clients.length?{client:null,note:'Nenhum cliente ativo com esse nome. Peça o CPF ou CNPJ ou o nome completo.'}
+    :clients.length>10?{client:null,note:'Muitos clientes com esse nome. Peça o nome completo ou o CPF ou CNPJ.'}
+    :{client:null,candidates:clients.map(item=>({name:item.name,document:maskDocument(item.document)})),note:'Mais de um cliente com esse nome. Pergunte qual deles, mostrando os nomes e o trecho do documento, ou peça o CPF ou CNPJ.'}};
+}
+
 /**
  * Saves chat attachments, as they are, to the client's folder: images, Word, Excel, text, audio, video and any other
  * type the folder accepts. A requested treatment (PDFs and images grouped, rotated and converted) goes through the preparation.
- * The CPF/CNPJ must have been typed by the person; the stored name is "{CPF/CNPJ} - {title}.{ext}".
+ * The client comes from the CPF/CNPJ the person typed or, without it, from the client's name; the stored name is "{CPF/CNPJ} - {title}.{ext}".
  */
 export function clientFolderSave(
   archive:Pick<DocumentArchive,'openOriginal'|'discardOriginal'>,
-  folders:Pick<ClientDocuments,'deliver'>,
+  folders:Pick<ClientDocuments,'deliver'|'clientsByName'|'find'>,
   scope:AgentExecutionScope&{conversationId:string},
   attachments:readonly {id:string;name:string}[],
   userMessages:readonly string[],
@@ -21,10 +38,11 @@ export function clientFolderSave(
   link:(delivered:DeliveredDocuments)=>Promise<void>,
 ):Specialist|null{
   const documents=findPersonDocuments(userMessages).slice(0,20);
-  if(!documents.length||!attachments.length)return null;
+  if(!attachments.length)return null;
   const ids=attachments.map(item=>item.id);
   const schema=z.object({
-    cpf:z.enum(documents as [string,...string[]]).describe('CPF ou CNPJ do cliente, como a pessoa informou, só dígitos.'),
+    cpf:(documents.length?z.enum(documents as [string,...string[]]).nullable():z.null()).describe('CPF ou CNPJ do cliente, como a pessoa informou, só dígitos; null quando ela informou só o nome.'),
+    client:z.string().trim().min(2).max(120).nullable().optional().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF ou CNPJ; null quando houver CPF ou CNPJ.'),
     files:z.array(z.object({
       documentId:z.enum(ids as [string,...string[]]),
       title:z.string().trim().min(1).max(120).describe('Título do documento, sem CPF e sem extensão: o que ele é, como "CNH frente e verso", "Planilha de cálculos" ou "Provas do trabalho".'),
@@ -33,7 +51,7 @@ export function clientFolderSave(
   }).strict();
   return {
     id:'client_folder_save',kind:'tool',requestSchema:schema,
-    description:'Guardar na pasta do cliente, do jeito que vieram e sem tratamento, arquivos anexados nesta conversa: imagens, Word, Excel, texto, áudio, vídeo e outros. Só use para PDFs e imagens quando a pessoa pedir para salvar sem tratar. Informe o CPF ou CNPJ que a pessoa digitou e, para cada arquivo, um título que identifique o documento e a pasta. Quando a pessoa pedir para tratar documentos (separar, girar, juntar frente e verso ou converter imagens em PDF), use o preparo de documentos com destino na pasta do cliente.',
+    description:'Guardar na pasta do cliente, do jeito que vieram e sem tratamento, arquivos anexados nesta conversa: imagens, Word, Excel, texto, áudio, vídeo e outros. Só use para PDFs e imagens quando a pessoa pedir para salvar sem tratar. Informe o CPF ou CNPJ que a pessoa digitou ou, sem ele, o nome do cliente e, para cada arquivo, um título que identifique o documento e a pasta. Quando a pessoa pedir para tratar documentos (separar, girar, juntar frente e verso ou converter imagens em PDF), use o preparo de documentos com destino na pasta do cliente.',
     async run(request){
       let value:unknown;
       try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
@@ -41,6 +59,13 @@ export function clientFolderSave(
       if(!input.success)throw new ServiceError('invalid_request',400);
       scope.signal.throwIfAborted();
       await scope.authorize();
+      let cpf=input.data.cpf;
+      if(!cpf){
+        if(!input.data.client)throw new ServiceError('invalid_request',400);
+        const found=await resolveClientByName((actor,name)=>folders.clientsByName(actor,name),scope.actor,input.data.client);
+        if('note' in found)return {specialistId:'client_folder_save',sources:[],text:JSON.stringify({...found.note,saved:[]})};
+        cpf=found.document;
+      }
       const unavailable:string[]=[],deliveries:{id:string;ref:string;fileName:string;title:string;category:'personal'|'office'|'financial';open:()=>Promise<AsyncIterable<Uint8Array>>}[]=[];
       for(const file of input.data.files){
         try{
@@ -55,18 +80,29 @@ export function clientFolderSave(
       let result:DeliveredDocuments={client:null,saved:[],failed:[]};
       if(deliveries.length){
         await scope.authorize();
-        result=await folders.deliver(scope.actor,input.data.cpf,deliveries);
+        result=await folders.deliver(scope.actor,cpf,deliveries);
         await link(result);
       }
       for(const delivery of deliveries){
         if(result.client&&!result.failed.includes(delivery.fileName)){saved(delivery.id);await archive.discardOriginal(scope.actor,delivery.id).catch(()=>{});}
       }
       const folder={personal:'Pessoais',office:'Escritório',financial:'Financeiro'} as const;
+      // An attachment without its original was usually already treated or saved (the original is removed then):
+      // the folder contents show what is there, so nothing already saved is asked again.
+      let inFolder:{client:string|null;documents:string[]}|undefined;
+      if(unavailable.length){
+        const page=await folders.find(scope.actor,cpf,{}).catch(()=>null);
+        if(page?.client)inFolder={client:page.client.name,documents:page.items.map(item=>item.title)};
+      }
+      const unavailableNote=inFolder
+        ?'Esses anexos não têm mais o original nesta conversa: em geral já foram tratados ou guardados antes, e o original é apagado depois disso. Confira em folderDocuments o que já está na pasta do cliente; diga o que já foi guardado e só peça para anexar de novo o que não estiver lá.'
+        :'Arquivos indisponíveis expiraram ou não pertencem a esta conversa; peça para anexar de novo.';
       return {
         specialistId:'client_folder_save',
         text:JSON.stringify(result.client||!deliveries.length
           ?{client:result.client?.name??null,saved:result.saved.map(item=>({name:item.name,folder:folder[item.category as keyof typeof folder]??item.category})),
-            failed:result.failed,unavailable,...(unavailable.length?{note:'Arquivos indisponíveis expiraram ou não pertencem a esta conversa; peça para anexar de novo.'}:{})}
+            failed:result.failed,unavailable,...(unavailable.length?{note:unavailableNote,...(inFolder?{folderDocuments:inFolder.documents}:{})}:{})}
+          :inFolder?{client:inFolder.client,saved:[],unavailable,note:unavailableNote,folderDocuments:inFolder.documents}
           :{client:null,note:'Nenhum cliente cadastrado com este CPF/CNPJ; nada foi guardado. Cadastre o cliente para guardar os arquivos na pasta dele.',unavailable}),
         sources:result.client?deliveries.map(item=>({id:'document:'+item.id,label:item.fileName})):[],
       };
@@ -82,11 +118,6 @@ const states={ready:'contexto pronto',stored:'ainda sem contexto',processing:'co
  * Finds documents in the client's folder and opens one: the first time a document is opened its context is built
  * (transcription, what it is, reading issues) and kept for every later use. The person gets a download below the reply.
  */
-/** Part of a CPF/CNPJ, enough for the person to tell homonyms apart without the model seeing the whole number. */
-function maskDocument(document:string){
-  return document.length===11?'***.'+document.slice(3,6)+'.'+document.slice(6,9)+'-**':'**.'+document.slice(2,5)+'.'+document.slice(5,8)+'/****-**';
-}
-
 export function clientFolderConsult(
   folders_:Pick<ClientDocuments,'find'|'clientsByName'>,
   archive:Pick<DocumentArchive,'clientContext'>,
@@ -119,12 +150,9 @@ export function clientFolderConsult(
       if(!cpf){
         if(!input.client)throw new ServiceError('invalid_request',400);
         // By name: one active client goes on; homonyms are listed with part of the document for the person to choose.
-        const clients=await folders_.clientsByName(scope.actor,input.client);
-        if(clients.length!==1)return {specialistId:'client_folder_find',sources:[],
-          text:JSON.stringify(!clients.length?{client:null,note:'Nenhum cliente ativo com esse nome. Peça o CPF ou CNPJ ou o nome completo.'}
-            :clients.length>10?{client:null,note:'Muitos clientes com esse nome. Peça o nome completo ou o CPF ou CNPJ.'}
-            :{client:null,candidates:clients.map(item=>({name:item.name,document:maskDocument(item.document)})),note:'Mais de um cliente com esse nome. Pergunte qual deles, mostrando os nomes e o trecho do documento, ou peça o CPF ou CNPJ.'})};
-        cpf=clients[0]!.document;
+        const found=await resolveClientByName((actor,name)=>folders_.clientsByName(actor,name),scope.actor,input.client);
+        if('note' in found)return {specialistId:'client_folder_find',sources:[],text:JSON.stringify(found.note)};
+        cpf=found.document;
       }
       const search=input.search?.trim()??'',category=input.category??undefined;
       // Up to three attempts before saying nothing was found: the whole term, each of its words, then the whole folder.

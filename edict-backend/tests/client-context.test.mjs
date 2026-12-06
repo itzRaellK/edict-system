@@ -109,3 +109,14 @@ test('without the CPF the Sophia finds the client by name, and homonyms come bac
   // A CPF the person did not type is never accepted.
   await assert.rejects(find.run(JSON.stringify({cpf:'12345678900',client:null,search:null,category:null})),/invalid_request/);
 });
+
+test('saving and treating by the client name: one client gives the CPF, homonyms come back to choose',async()=>{
+ const {resolveClientByName}=await import('../dist/agents/client-folder.js');
+ const actor={id:'a',authId:'b'};
+ const one=await resolveClientByName(async()=>[{name:'Israel Kessler Ramos',document:'12501803680'}],actor,'israel kessler ramos');
+ assert.deepEqual(one,{document:'12501803680',name:'Israel Kessler Ramos'});
+ const many=await resolveClientByName(async()=>[{name:'Ana Souza',document:'52998224725'},{name:'Ana Souza Lima',document:'11144477735'}],actor,'ana souza');
+ assert.equal(many.note.candidates.length,2);assert.equal(many.note.candidates[0].document,'***.982.247-**');
+ const none=await resolveClientByName(async()=>[],actor,'ninguém');
+ assert.equal(none.note.client,null);
+});

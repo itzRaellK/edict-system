@@ -5,6 +5,7 @@ import { IconButton } from '../../design-system/primitives';
 import { useExperience } from '../../feedback/ExperienceProvider';
 import { DocumentThumbnail } from '../clients/DocumentThumbnail';
 import './sophia-document-cards.css';
+import {toast} from '../toast';
 
 const FileViewer = lazy(async () => ({ default: (await import('../viewer/FileViewer')).FileViewer }));
 
@@ -15,17 +16,17 @@ const FileViewer = lazy(async () => ({ default: (await import('../viewer/FileVie
 export function SophiaDocumentCards({ files }: { files: SophiaDocument[] }) {
   const { play } = useExperience();
   const [viewing, setViewing] = useState<number | null>(null), [lastViewed, setLastViewed] = useState<number | null>(null);
-  const [busy, setBusy] = useState<string | null>(null), [error, setError] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => { if (viewing !== null) setLastViewed(viewing); }, [viewing]);
   const items = files.map(file => ({ id: file.id, name: file.name, mime_type: file.mimeType, byte_size: file.bytes }));
   async function save(id: string) {
     if (busy) return;
-    setBusy(id); setError('');
+    setBusy(id);
     try {
       const result = await window.edict?.clientDocuments?.save({ id });
       if (!result?.ok) throw new Error(result?.code ?? 'unavailable');
       if (result.data.saved) play('success');
-    } catch { setError('Não consegui baixar o arquivo. Tente novamente.'); play('error'); }
+    } catch { toast.error('Não consegui baixar o arquivo. Tente novamente.'); play('error'); }
     finally { setBusy(null); }
   }
   return <>
@@ -40,7 +41,6 @@ export function SophiaDocumentCards({ files }: { files: SophiaDocument[] }) {
           className={'sophia-document-save' + (busy === file.id ? ' sophia-download-pending' : '')} disabled={busy !== null} onClick={() => void save(file.id)} />
       </li>)}
     </ul>
-    {error && <div className="sophia-prepared-error" role="alert">{error}</div>}
     {lastViewed !== null && <Suspense fallback={null}><FileViewer open={viewing !== null} items={items} index={viewing ?? lastViewed} onIndex={setViewing} onClose={() => setViewing(null)}
       onDownload={item => void save(item.id)}
       load={async item => {

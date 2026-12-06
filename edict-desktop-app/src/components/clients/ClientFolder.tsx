@@ -9,10 +9,10 @@ import {Icon} from '../Icon';
 import {DocumentThumbnail} from './DocumentThumbnail';
 import {Modal} from '../Modal';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
-import {useTimedNotice} from '../useTimedNotice';
 import {SearchableSelect} from '../data/SearchableSelect';
-import {uploads} from './upload-queue';
+import {uploads,useUploads} from './upload-queue';
 import './client-folder.css';
+import {toast} from '../toast';
 
 const FileViewer=lazy(async()=>({default:(await import('../viewer/FileViewer')).FileViewer}));
 const messages:Record<DocumentFailure,string>={
@@ -26,21 +26,28 @@ const folderLabels:Record<Exclude<Folder,'all'>,string>={personal:'Pessoais',off
 const initials=(name:string)=>name.split(/\s+/).filter(Boolean).map(part=>part[0]).filter((_,index,list)=>index===0||index===list.length-1).join('').toUpperCase();
 const targetLabel=(target:string,cases:ClientCase[])=>target.startsWith('case:')?'Processo · '+(cases.find(item=>'case:'+item.id===target)?.label??''):documentCategories.find(item=>item.id===target)?.label??'';
 
-function DocumentItems({items,view,busy,onOpen,onSave,onEdit,onDelete,onUnlink}:{items:ClientDocument[];view:'grid'|'list';busy:boolean;
+/** Explorer-like: a click selects (Ctrl/⌘ adds or removes, Shift selects a range), a double click or Enter opens. */
+function DocumentItems({items,view,busy,selected,onSelect,onOpen,onSave,onEdit,onDelete,onUnlink}:{items:ClientDocument[];view:'grid'|'list';busy:boolean;
+ selected:ReadonlySet<string>;onSelect(item:ClientDocument,event:React.MouseEvent|React.KeyboardEvent):void;
  onOpen(item:ClientDocument):void;onSave(item:ClientDocument):void;onEdit(item:ClientDocument):void;onDelete(item:ClientDocument):void;onUnlink?(item:ClientDocument):void}){
+ // References of a process open with one click: they are documents of other folders, outside the selection.
+ const pick=(item:ClientDocument)=>onUnlink?{onClick:()=>onOpen(item)}:{
+  'aria-pressed':selected.has(item.id),onClick:(event:React.MouseEvent)=>onSelect(item,event),onDoubleClick:()=>onOpen(item),
+  onKeyDown:(event:React.KeyboardEvent)=>{if(event.key==='Enter'){event.preventDefault();onOpen(item);}},
+ };
  const actions=(item:ClientDocument)=><div className="folder-item-actions">
   <IconButton size="xs" label={`Baixar ${item.name}`} icon="download" variant="blue-hover" disabled={busy} onClick={()=>onSave(item)}/>
   {!onUnlink&&<IconButton size="xs" label={`Editar ${item.name}`} icon="edit" variant="blue-hover" disabled={busy||item.status!=='active'} onClick={()=>onEdit(item)}/>}
   {onUnlink&&<IconButton size="xs" label={`Remover referência de ${item.name}`} icon="close" variant="danger-hover" disabled={busy} onClick={()=>onUnlink(item)}/>}
   {!onUnlink&&<IconButton size="xs" label={`Excluir ${item.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>onDelete(item)}/>}
  </div>;
- if(view==='list')return <div className="folder-list" role="list">{items.map(item=><div key={item.id} role="listitem" className="folder-list-row" data-status={item.status}>
-  <button type="button" className="folder-list-open" onClick={()=>onOpen(item)}><Icon name="document"/><span className="folder-name">{item.name}</span></button>
+ if(view==='list')return <div className="folder-list" role="list">{items.map(item=><div key={item.id} role="listitem" className="folder-list-row" data-status={item.status} data-selected={selected.has(item.id)||undefined} data-select-id={onUnlink?undefined:item.id}>
+  <button type="button" className="folder-list-open" {...pick(item)}><Icon name="document"/><span className="folder-name">{item.name}</span></button>
   <span>{documentKinds.find(kind=>kind.id===documentKind(item.mime_type))?.label}</span><span>{formatBytes(item.byte_size)}</span>
   <span>{new Date(item.created_at).toLocaleDateString('pt-BR')}</span><span>{item.uploaded_by?.name??'—'}</span>{actions(item)}
  </div>)}</div>;
- return <div className="folder-grid" role="list">{items.map(item=><div key={item.id} role="listitem" className="folder-card" data-status={item.status}>
-  <button type="button" className="folder-card-open" onClick={()=>onOpen(item)} aria-label={`Abrir ${item.name}`}><DocumentThumbnail id={item.id} name={item.name} mimeType={item.mime_type} hasThumbnail={item.has_thumbnail}/><span className="folder-name">{item.name}</span></button>
+ return <div className="folder-grid" role="list">{items.map(item=><div key={item.id} role="listitem" className="folder-card" data-status={item.status} data-selected={selected.has(item.id)||undefined} data-select-id={onUnlink?undefined:item.id}>
+  <button type="button" className="folder-card-open" {...pick(item)} aria-label={onUnlink?`Abrir ${item.name}`:item.name}><DocumentThumbnail id={item.id} name={item.name} mimeType={item.mime_type} hasThumbnail={item.has_thumbnail}/><span className="folder-name">{item.name}</span></button>
   <div className="folder-card-meta"><span>{formatBytes(item.byte_size)}</span>{actions(item)}</div>
  </div>)}</div>;
 }
@@ -50,12 +57,18 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  const [place,setPlace]=useState<Place>({case:null});
  const [view,setView]=useState<'grid'|'list'>('grid'),[search,setSearch]=useState(''),[kind,setKind]=useState<DocumentKind|''>('');
  const [documents,setDocuments]=useState<Record<string,ClientDocument[]>>({}),[cases,setCases]=useState<ClientCase[]>([]);
- const [loading,setLoading]=useState(true),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const [notice,setNotice]=useTimedNotice();
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
+ // Messages go to the global toaster, over the page, never inside its layout.
+ const setError=(text:string)=>{if(text)toast.error(text);},setNotice=(text:string)=>{if(text)toast.success(text);};
  // Index of the open file within the files currently shown; the viewer moves between them.
  const [viewing,setViewing]=useState<number|null>(null),[lastViewed,setLastViewed]=useState<number|null>(null);
  useEffect(()=>{if(viewing!==null)setLastViewed(viewing);},[viewing]);
- const [caseEditor,setCaseEditor]=useState<CaseEditor|null>(null),[deleting,setDeleting]=useState<ClientDocument|null>(null);
+ const [caseEditor,setCaseEditor]=useState<CaseEditor|null>(null),[deleting,setDeleting]=useState<ClientDocument[]|null>(null);
+ const [selected,setSelected]=useState<Set<string>>(new Set()),anchor=useRef<string|null>(null);
+ const movements=useUploads();
+ // Selection box (click on an empty area and drag): the documents it touches are selected; Ctrl/⌘ adds to the selection.
+ const [box,setBox]=useState<{x:number;y:number;width:number;height:number}|null>(null);
+ const marquee=useRef<{x:number;y:number;base:Set<string>;moved:boolean}|null>(null),body=useRef<HTMLDivElement>(null);
  const [folder,setFolder]=useState<Folder>('all'),[dropTarget,setDropTarget]=useState<string|null>(null);
  const dragDepth=useRef(0);
  const [linking,setLinking]=useState<{selected:Set<string>;options:ClientDocument[]}|null>(null);
@@ -82,10 +95,11 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
     if(request===generation.current)setCases(folders.data);
    }
    if(alive.current&&request===generation.current)setDocuments(sections);
-  }catch(reason){if(alive.current&&request===generation.current)setError(messages[(reason as Error).message as DocumentFailure]??messages.unavailable);}
+  }catch(reason){if(alive.current&&request===generation.current)toast.error(messages[(reason as Error).message as DocumentFailure]??messages.unavailable,{label:'Tentar de novo',run:()=>void load()});}
   finally{if(alive.current&&request===generation.current)setLoading(false);}
  },[bridge,client.id,place.case,search,kind]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),search?250:0);return()=>clearTimeout(timer);},[load,search]);
+ useEffect(()=>{setSelected(new Set());anchor.current=null;},[place.case,folder,search,kind]);
  function fail(code:DocumentFailure){setError(messages[code]);play('error');}
 
  function open(item:ClientDocument){const index=visibleFiles.findIndex(entry=>entry.id===item.id);setViewing(index<0?null:index);play('tap');}
@@ -94,11 +108,13 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
   if(!alive.current)return;
   if(result?.ok){if(result.data.saved){setNotice('Documento salvo no computador.');play('success');}}else fail(result?.code??'unavailable');
  }
- async function remove(){
-  if(!deleting||busy)return;setBusy(true);setError('');
-  try{const result=await bridge?.remove({id:deleting.id});if(!alive.current)return;
-   if(result?.ok){setDeleting(null);setNotice('Documento excluído.');play('success');await load();}else fail(result?.code??'unavailable');}
-  finally{if(alive.current)setBusy(false);}
+ /** Deletions run in the global movements panel: the modal closes at once and the folder refreshes as each one ends. */
+ function remove(){
+  if(!deleting?.length)return;
+  uploads.remove(deleting,{id:client.id,name:client.name});
+  const ids=new Set(deleting.map(item=>item.id));
+  setSelected(current=>new Set([...current].filter(id=>!ids.has(id))));
+  setDeleting(null);play('tap');
  }
  /** Where a new file goes: the open process, the folder being shown or, from Todos, Pessoais. */
  function targetFor(section?:string){
@@ -164,7 +180,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
   }finally{if(alive.current)setBusy(false);}
  }
  const itemProps={view,busy,onOpen:(item:ClientDocument)=>void open(item),onSave:(item:ClientDocument)=>void save(item),
-  onEdit:(item:ClientDocument)=>{setEditing({item,title:item.title,target:item.category==='process'&&item.case_id?'case:'+item.case_id:item.category});play('tap');},onDelete:(item:ClientDocument)=>setDeleting(item)};
+  onEdit:(item:ClientDocument)=>{setEditing({item,title:item.title,target:item.category==='process'&&item.case_id?'case:'+item.case_id:item.category});play('tap');},onDelete:(item:ClientDocument)=>setDeleting([item]),selected,onSelect:select};
  const sections=useMemo(()=>place.case
   ?[{id:'process',label:'Documentos do processo',items:documents.process??[]},{id:'references',label:'Documentos referenciados',items:documents.references??[],references:true}]
   :documentCategories.filter(category=>category.id!=='process').map(category=>({id:category.id,label:category.label,items:documents[category.id]??[]})),[place.case,documents]);
@@ -173,8 +189,31 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  const folderOptions=[...tabTargets,...(place.case&&!tabTargets.some(option=>option.value==='case:'+place.case!.id)?[{value:'case:'+place.case.id,label:targetLabel('case:'+place.case.id,[place.case])}]:[])];
 
  const counts={personal:(documents.personal??[]).length,office:(documents.office??[]).length,financial:(documents.financial??[]).length,process:cases.length};
- const shown=folder==='all'?sections:sections.filter(section=>section.id===folder);
+ // Documents waiting or being deleted leave the view at once; a failed deletion brings them back.
+ const removing=new Set(movements.filter(item=>item.kind==='delete'&&item.state!=='failed'&&item.clientId===client.id).map(item=>item.document!.id));
+ const shown=(folder==='all'?sections:sections.filter(section=>section.id===folder)).map(section=>removing.size?{...section,items:section.items.filter(item=>!removing.has(item.id))}:section);
  const visibleFiles=shown.flatMap(section=>section.items);
+ // Selectable documents in screen order (references of a process stay out), for Shift ranges and Ctrl+A.
+ const selectable=shown.filter(section=>!('references' in section)).flatMap(section=>section.items);
+ const chosen=selectable.filter(item=>selected.has(item.id));
+ function select(item:ClientDocument,event:React.MouseEvent|React.KeyboardEvent){
+  const ids=selectable.map(entry=>entry.id);
+  if(event.shiftKey&&anchor.current&&ids.includes(anchor.current)){
+   const [from,to]=[ids.indexOf(anchor.current),ids.indexOf(item.id)].sort((a,b)=>a-b);
+   const range=ids.slice(from,to+1);
+   setSelected(current=>new Set([...(event.ctrlKey||event.metaKey?current:[]),...range]));
+   return;
+  }
+  anchor.current=item.id;
+  if(event.ctrlKey||event.metaKey)setSelected(current=>{const next=new Set(current);if(next.has(item.id))next.delete(item.id);else next.add(item.id);return next;});
+  else setSelected(new Set([item.id]));
+ }
+ function keys(event:React.KeyboardEvent){
+  if((event.target as HTMLElement).closest('input,textarea,[role="combobox"],dialog'))return;
+  if(event.key==='Escape'&&selected.size){setSelected(new Set());return;}
+  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='a'&&selectable.length){event.preventDefault();setSelected(new Set(selectable.map(item=>item.id)));return;}
+  if(event.key==='Delete'&&chosen.length&&!busy){event.preventDefault();setDeleting(chosen);}
+ }
  return <section className="client-folder" aria-label={`Documentos de ${client.name}`} {...dragProps()}
   onDragEnter={event=>{if(event.dataTransfer.types.includes('Files'))dragDepth.current++;}}
   onDragLeave={()=>{dragDepth.current=Math.max(0,dragDepth.current-1);if(!dragDepth.current)setDropTarget(null);}}>
@@ -201,6 +240,11 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
     {documentKinds.map(item=><button key={item.id} type="button" aria-pressed={kind===item.id} onClick={()=>setKind(kind===item.id?'':item.id)}>{item.label}</button>)}
    </div>
    <div className="client-folder-actions">
+    {chosen.length>0&&<div className="folder-selection" role="status">
+     <span>{chosen.length} {chosen.length===1?'selecionado':'selecionados'}</span>
+     <IconButton label={chosen.length===1?'Excluir o documento selecionado':`Excluir ${chosen.length} documentos selecionados`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(chosen)}/>
+     <IconButton label="Limpar seleção" icon="close" disabled={busy} onClick={()=>setSelected(new Set())}/>
+    </div>}
     <IconButton label="Ver em miniaturas" icon="grid" aria-pressed={view==='grid'} onClick={()=>setView('grid')}/>
     <IconButton label="Ver em lista" icon="list" aria-pressed={view==='list'} onClick={()=>setView('list')}/>
     {!place.case&&<IconButton label="Novo processo" icon="folder-plus" disabled={busy} onClick={()=>{const editor=newCaseEditor({id:profile.id,name:profile.name});
@@ -209,9 +253,33 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
     <IconButton label="Enviar documentos" icon="plus" className="settings-add" disabled={busy} onClick={()=>void choose()}/>
    </div>
   </div>
-  {error&&<p className="settings-error" role="alert">{error}</p>}
-  {notice&&<p className="settings-notice settings-feedback" role="status">{notice}</p>}
-  <div className="client-folder-body" aria-busy={loading}>
+  <div className="client-folder-body" ref={body} aria-busy={loading} onKeyDown={keys}
+   onPointerDown={event=>{
+    if(event.button!==0||(event.target as HTMLElement).closest('.folder-card,.folder-list-row,button,a,input'))return;
+    marquee.current={x:event.clientX,y:event.clientY,base:event.ctrlKey||event.metaKey?new Set(selected):new Set(),moved:false};
+    event.currentTarget.setPointerCapture(event.pointerId);
+   }}
+   onPointerMove={event=>{
+    const start=marquee.current;if(!start)return;
+    if(!start.moved&&Math.hypot(event.clientX-start.x,event.clientY-start.y)<4)return;
+    start.moved=true;
+    const left=Math.min(start.x,event.clientX),top=Math.min(start.y,event.clientY),right=Math.max(start.x,event.clientX),bottom=Math.max(start.y,event.clientY);
+    setBox({x:left,y:top,width:right-left,height:bottom-top});
+    const next=new Set(start.base);
+    for(const element of body.current?.querySelectorAll<HTMLElement>('[data-select-id]')??[]){
+     const rect=element.getBoundingClientRect();
+     if(rect.left<right&&rect.right>left&&rect.top<bottom&&rect.bottom>top)next.add(element.dataset.selectId!);
+    }
+    setSelected(next);
+   }}
+   onPointerUp={event=>{
+    const start=marquee.current;marquee.current=null;setBox(null);
+    if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
+    // A click without dragging on an empty area clears the selection.
+    if(start&&!start.moved&&!start.base.size)setSelected(new Set());
+   }}
+   onPointerCancel={()=>{marquee.current=null;setBox(null);}}>
+   {box&&<div className="folder-marquee" aria-hidden="true" style={{left:box.x,top:box.y,width:box.width,height:box.height}}/>}
    {dropTarget&&<div className="folder-drop-hint" role="status">Solte para enviar para {dropTarget}</div>}
    {loading&&!Object.keys(documents).length?<SkeletonGroup label="Carregando documentos" className="folder-skeleton">{[0,1,2].map(index=><Skeleton key={index} height="96px"/>)}</SkeletonGroup>:<>
     {shown.map(section=><section key={section.id} className="folder-section" aria-labelledby={`folder-${section.id}`} {...(section.id==='references'?{}:dragProps(section.id))}>
@@ -258,9 +326,9 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
    </form>}
   </Modal>
 
-  <Modal open={!!deleting} size="confirm" title="Excluir documento?" busy={busy} onClose={()=>setDeleting(null)}
-   footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
-   <p>{deleting?.name}</p><p>O arquivo será apagado do armazenamento e de todos os processos que o referenciam.</p>
+  <Modal open={!!deleting} size="confirm" title={deleting&&deleting.length>1?`Excluir ${deleting.length} documentos?`:'Excluir documento?'} busy={busy} onClose={()=>setDeleting(null)}
+   footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={remove}>Excluir definitivamente</Button></>}>
+   <p>{deleting?.length===1?deleting[0]!.name:`${deleting?.length??0} documentos selecionados`}</p><p>{deleting&&deleting.length>1?'Os arquivos serão apagados':'O arquivo será apagado'} do armazenamento e de todos os processos que {deleting&&deleting.length>1?'os':'o'} referenciam.</p>
   </Modal>
  </section>;
 }

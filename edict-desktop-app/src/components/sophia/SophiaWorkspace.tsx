@@ -1,5 +1,4 @@
 import { SophiaDocumentCards } from './SophiaDocumentCards';
-import { useTimedNotice } from '../useTimedNotice';
 import { acceptedClientFile } from '../../../shared/client-documents';
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { firstName, type UserProfile } from '../../../shared/profile';
@@ -18,9 +17,12 @@ import { SophiaMessageText } from './SophiaMessageText';
 import { SophiaConversationList } from './SophiaConversationList';
 import { useExperience } from '../../feedback/ExperienceProvider';
 import './sophia.css';
+import { uploads } from '../clients/upload-queue';
+import { toast } from '../toast';
 
 const MESSAGE_FAILURE='Não consegui enviar sua mensagem.';
-const failure = (_code:string) => MESSAGE_FAILURE;
+// Each failure says what did not work; MESSAGE_FAILURE is only for a message the person actually sent.
+const failed = (what:string) => (_code:string) => 'Não consegui '+what+'. Tente novamente.';
 
 type RunPhase='sending'|'waiting'|'active';
 const progressLabels:Record<SophiaProgress['stage'],string>={
@@ -53,18 +55,16 @@ function SophiaPendingStatus({phase,progress}:{phase?:RunPhase;progress?:SophiaP
 function RetrievedFiles({files}:{files:SophiaDocument[]}) {
   const {play}=useExperience();
   const [busy,setBusy]=useState<string|null>(null);
-  const [error,setError]=useState('');
   async function download(file:SophiaDocument){
     if(busy)return;
     setBusy(file.id);
-    setError('');
     try{
       const result=await window.edict?.documents?.download({id:file.id});
       if(!result?.ok)throw new Error(result?.code??'unavailable');
       downloadFile(result.data);
       play('success');
     }catch{
-      setError('Não consegui baixar o arquivo. Tente novamente.');
+      toast.error('Não consegui baixar o arquivo. Tente novamente.');
       play('error');
     }finally{setBusy(null);}
   }
@@ -75,7 +75,6 @@ function RetrievedFiles({files}:{files:SophiaDocument[]}) {
           className={busy===file.id?'sophia-download-pending':''} disabled={busy!==null} onClick={()=>void download(file)}/>
       </li>)}
     </ul>
-    {error&&<div className="sophia-prepared-error" role="alert">{error}</div>}
   </>;
 }
 
@@ -143,9 +142,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const [panelOpen, setPanelOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const [connection, setConnection] = useState('Conectando');
-  const [notice, setNotice] = useState<string|null>(null);
   // Attachment validation is shown by the composer and disappears by itself; it is not a loading failure.
-  const [attachNotice, setAttachNotice] = useTimedNotice();
+  const setAttachNotice=(text:string)=>{if(text)toast.error(text);};
   const [nextCursor, setNextCursor] = useState<string|null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyRequest, setHistoryRequest] = useState(0);
@@ -177,17 +175,17 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     if(live.current&&response.ok){dispatch({type:'workspace-saved',id,folderId:response.data.folderId});}
     if(writes.current.get(id)===operation)writes.current.delete(id);return response;
   }
-  const loadFolders=async(after?:string)=>{const response=await sophia.folders(after?{after}:undefined);if(!live.current)return;if(response.ok){dispatch({type:'folders-loaded',items:response.data.items});setFoldersCursor(response.data.nextCursor);}else setNotice(failure(response.code));};
+  const loadFolders=async(after?:string)=>{const response=await sophia.folders(after?{after}:undefined);if(!live.current)return;if(response.ok){dispatch({type:'folders-loaded',items:response.data.items});setFoldersCursor(response.data.nextCursor);}else toast.error(failed('carregar as pastas')(response.code));};
   const loadFolderOptions=useCallback(async(search:string,offset:number)=>{const response=await sophia.folders({search,offset});if(!response.ok)throw new Error('Não foi possível carregar as pastas.');if(live.current)dispatch({type:'folders-loaded',items:response.data.items});return {options:response.data.items.map(item=>({value:item.id,label:item.name})),nextOffset:response.data.nextOffset??null};},[sophia]);
   const rememberState=(record:MemoryRecord)=>setMemoryStates(previous=>({...previous,[record.id]:{status:record.status,confirmed:record.confirmed}}));
-  const memoryAction=async(id:string,action:'confirm'|'forget')=>{const response=await sophia.setMemory({id,action});if(!live.current)return;if(response.ok){rememberState(response.data);play('success');}else{setNotice(failure(response.code));play('error');}};
-  const saveFolder=async(id:string,name:string)=>{const response=await sophia.saveFolder({id,name});if(!live.current)return 'A sessão foi encerrada.';if(!response.ok){play('error');return failure(response.code);}dispatch({type:'create-folder',id:response.data.id,name:response.data.name});play('success');return null;};
-  const moveConversation=async(id:string,folderId:string|null)=>{const response=await persistWorkspace(id,{folderId});if(!response.ok){play('error');return failure(response.code);}play('success');return null;};
+  const memoryAction=async(id:string,action:'confirm'|'forget')=>{const response=await sophia.setMemory({id,action});if(!live.current)return;if(response.ok){rememberState(response.data);play('success');}else{toast.error(failed('atualizar a memória')(response.code));play('error');}};
+  const saveFolder=async(id:string,name:string)=>{const response=await sophia.saveFolder({id,name});if(!live.current)return 'A sessão foi encerrada.';if(!response.ok){play('error');return failed('salvar a pasta')(response.code);}dispatch({type:'create-folder',id:response.data.id,name:response.data.name});play('success');return null;};
+  const moveConversation=async(id:string,folderId:string|null)=>{const response=await persistWorkspace(id,{folderId});if(!response.ok){play('error');return failed('mover a conversa')(response.code);}play('success');return null;};
   const loadList = async (after?:string) => {
     const response=await sophia.list(after?{after}:undefined);
     if(!live.current)return;
-    if(response.ok){dispatch({type:'hydrate',page:response.data});setNextCursor(response.data.nextCursor);setConnection('Conectado');setNotice(null);}
-    else {setConnection('Indisponível');setNotice(failure(response.code));}
+    if(response.ok){dispatch({type:'hydrate',page:response.data});setNextCursor(response.data.nextCursor);setConnection('Conectado');}
+    else {setConnection('Indisponível');toast.error('Não consegui carregar as conversas.',{label:'Tentar de novo',run:()=>{void loadList();setHistoryRequest(current=>current+1);}});}
   };
   useEffect(()=>{
     live.current=true;void loadList();void loadFolders();
@@ -207,8 +205,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     setLoadingHistory(true);
     void sophia.get({conversationId:active.id}).then(response=>{
       if(cancelled||!live.current)return;
-      if(response.ok){setMemoryStates(previous=>({...previous,...Object.fromEntries((response.data.memoryStates??[]).map(item=>[item.id,{status:item.status,confirmed:item.confirmed}]))}));dispatch({type:'loaded',detail:response.data});setNotice(null);}
-      else setNotice(failure(response.code));
+      if(response.ok){setMemoryStates(previous=>({...previous,...Object.fromEntries((response.data.memoryStates??[]).map(item=>[item.id,{status:item.status,confirmed:item.confirmed}]))}));dispatch({type:'loaded',detail:response.data});}
+      else toast.error('Não consegui carregar esta conversa.',{label:'Tentar de novo',run:()=>setHistoryRequest(current=>current+1)});
     }).finally(()=>{if(!cancelled&&live.current)setLoadingHistory(false);});
     return ()=>{cancelled=true;};
   },[active.id,active.remote,active.loaded,historyRequest]);
@@ -256,7 +254,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
             receive(id,response.data);processing=response.data.status==='active';
             if(response.data.progress)sequence=Math.max(sequence??0,response.data.progress.sequence);
             if(response.data.status==='completed'||response.data.status==='failed')return;
-          }else{dispatch({type:'error',id,error:failure(response.code)});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}
+          }else{dispatch({type:'error',id,error:MESSAGE_FAILURE});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}
           await new Promise(resolve=>setTimeout(resolve,response.ok?(processing?150:750):1200));
         }
       })().finally(()=>watching.current.delete(key));
@@ -277,7 +275,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     followLatest.current=element.scrollHeight-element.clientHeight-element.scrollTop<=96;
   },[active.id,active.messages,visible]);
   const closePanel = () => { setPanelOpen(false); requestAnimationFrame(() => panelTrigger.current?.focus()); };
-  const newConversation = () => { if(!active.messages.length&&!active.draft.trim())return;const id=crypto.randomUUID();dispatch({ type: 'create-conversation', id });void persistWorkspace(id,{}).then(response=>{if(live.current&&!response.ok)setNotice(failure(response.code));}); if (narrow) setPanelOpen(false); setFocusRequest(current => current + 1); play('tap'); };
+  const newConversation = () => { if(!active.messages.length&&!active.draft.trim())return;const id=crypto.randomUUID();dispatch({ type: 'create-conversation', id });void persistWorkspace(id,{}).then(response=>{if(live.current&&!response.ok)toast.error(failed('criar a conversa')(response.code));}); if (narrow) setPanelOpen(false); setFocusRequest(current => current + 1); play('tap'); };
   const submit = async(id:string,requestId:string,message:string,documents?:SophiaDocument[],intent?:'training')=>{
     if(submitting.current.has(id))return;
     submitting.current.add(id);feedback.current.retry(id,requestId);setPulse(null);
@@ -287,7 +285,13 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       if(pending?.files.length){
         uploadingRef.current.add(id);setUploading(new Set(uploadingRef.current));const stored:SophiaDocument[]=[];
         for(const file of pending.files){
-          if(!file.stored){const result=await sophia.uploadDocument({documentId:file.id,file:file.file,conversationId:id,mode:'chat'});if(!live.current)return;if(!result.ok)throw new Error(result.code);file.stored=result.data;}
+          if(!file.stored){
+            // The movements panel follows each attachment, as in the client folder.
+            const movement=uploads.track({token:file.id,name:file.file.name,size:file.file.size});
+            const result=await sophia.uploadDocument({documentId:file.id,file:file.file,conversationId:id,mode:'chat'}).catch(()=>null);
+            if(result?.ok)movement.done();else movement.fail();
+            if(!live.current)return;if(!result?.ok)throw new Error(result?.code??'unavailable');file.stored=result.data;
+          }
           stored.push(file.stored);
           dispatch({type:'documents-stored',id,requestId,documents:pending.files.map(item=>item.stored??{id:item.id,name:item.file.name,mimeType:item.file.type,bytes:item.file.size,state:'uploading',coverage:'pending',retention:'chat'})});
         }
@@ -296,7 +300,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       await writes.current.get(id)?.catch(()=>{});if(pending)pending.submitted=true;
       const response=await sophia.submit({conversationId:id,requestId,message,...(intent?{purpose:intent}:{}),...(documents?.length?{documentIds:documents.map(item=>item.id)}:{})});
       if(!live.current)return;
-      if(response.ok){outgoing.current.delete(requestId);setConnection('Conectado');setNotice(null);receive(id,response.data);}
+      if(response.ok){outgoing.current.delete(requestId);setConnection('Conectado');receive(id,response.data);}
       else throw new Error(response.code);
     }catch{if(live.current){dispatch({type:'error',id,error:MESSAGE_FAILURE});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}}
     finally{submitting.current.delete(id);uploadingRef.current.delete(id);if(live.current)setUploading(new Set(uploadingRef.current));}
@@ -309,7 +313,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   };
   const downloadDocument=async(attachment:SophiaDocument)=>{
     const response=await sophia.downloadDocument({id:attachment.id});if(!live.current)return;
-    if(!response.ok){setNotice(failure(response.code));play('error');return;}
+    if(!response.ok){toast.error(failed('baixar o documento')(response.code));play('error');return;}
     downloadFile(response.data);
   };
   const send = () => {
@@ -318,20 +322,20 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     const requestId=crypto.randomUUID(),message=active.draft.trim(),documents:SophiaDocument[]=files.map(file=>file.stored??{id:file.id,name:file.file.name,mimeType:file.file.type,bytes:file.file.size,state:'uploading',coverage:'pending',retention:'chat'});
     outgoing.current.set(requestId,{files,submitted:false});
     dispatch({type:'send',conversationId:id,messageId:requestId,documents,text:message});dispatch({type:'pending',id,requestId});
-    setSelectedFiles(current=>{const next={...current};delete next[id];return next;});setNotice(null);play('submit');void submit(id,requestId,message,documents);
+    setSelectedFiles(current=>{const next={...current};delete next[id];return next;});play('submit');void submit(id,requestId,message,documents);
   };
   const listDispatch = (action:SophiaAction)=>{
     if(action.type!=='inactivate'){dispatch(action);return;}
     if(deleting.current.has(action.id))return;
     const target=session.conversations.find(chat=>chat.id===action.id);
     // A failed send keeps its message for retry but is no longer waiting for an answer, so the chat can be deleted.
-    if(target?.pending&&!target.error||uploadingRef.current.has(action.id)){setNotice('Aguarde a resposta antes de excluir esta conversa.');return;}
+    if(target?.pending&&!target.error||uploadingRef.current.has(action.id)){toast.info('Aguarde a resposta antes de excluir esta conversa.');return;}
     if(!target?.remote && !target?.messages.length){dispatch(action);return;}
     deleting.current.add(action.id);setDeletingChats(new Set(deleting.current));play('submit');
     void (async()=>{await writes.current.get(action.id)?.catch(()=>{});return sophia.inactivate({conversationId:action.id});})().then(response=>{
       if(!live.current)return;
-      if(response.ok){dispatch(action);play('success');}else {setNotice(failure(response.code));play('error');}
-    }).catch(()=>{if(live.current){setNotice('Não foi possível excluir a conversa.');play('error');}}).finally(()=>{deleting.current.delete(action.id);if(live.current)setDeletingChats(new Set(deleting.current));});
+      if(response.ok){dispatch(action);play('success');}else {toast.error(failed('excluir a conversa')(response.code));play('error');}
+    }).catch(()=>{if(live.current){toast.error('Não consegui excluir a conversa. Tente novamente.');play('error');}}).finally(()=>{deleting.current.delete(action.id);if(live.current)setDeletingChats(new Set(deleting.current));});
   };
   const older = async()=>{
     if(!active.beforeTurn||loadingHistory||olderRequest.current||deleting.current.has(active.id))return;
@@ -345,7 +349,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         if(element)restoreHistory.current={id,height:element.scrollHeight,top:element.scrollTop};
         setMemoryStates(previous=>({...previous,...Object.fromEntries((response.data.memoryStates??[]).map(item=>[item.id,{status:item.status,confirmed:item.confirmed}]))}));
         dispatch({type:'loaded',detail:response.data,older:true});
-      }else setNotice(failure(response.code));
+      }else toast.error('Não consegui carregar as mensagens anteriores.',{label:'Tentar de novo',run:()=>setHistoryRequest(current=>current+1)});
     }finally{
       if(olderRequest.current===token){olderRequest.current=null;if(live.current)setLoadingHistory(false);}
     }
@@ -373,7 +377,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       await Promise.all(members.map(chat=>writes.current.get(chat.id)?.catch(()=>{})));
       const response=await sophia.deleteFolder({id});
       if(!live.current)return 'A sessão foi encerrada.';
-      if(!response.ok){play('error');return failure(response.code);}
+      if(!response.ok){play('error');return failed('excluir a pasta')(response.code);}
       dispatch({type:'delete-folder',id,fallbackId:crypto.randomUUID()});play('success');return null;
     }catch{if(live.current)play('error');return 'Não foi possível excluir a pasta.';}
     finally{for(const chat of members)deleting.current.delete(chat.id);if(live.current){setDeletingChats(new Set(deleting.current));setDeletingFolders(previous=>new Set([...previous].filter(value=>value!==id)));}}
@@ -394,10 +398,9 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         {active.messages.length ? <SophiaMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} progress={run?.progress} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="sophia-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
         </div>
       </div>
-        {notice&&<div className="sophia-history-notice" role="alert"><span>{notice}</span><Button variant="text" onClick={()=>{setNotice(null);void loadList();setHistoryRequest(current=>current+1);}}>Tente novamente</Button></div>}
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
       </div>
-      <div className="sophia-writing-area"><SophiaComposer notice={attachNotice} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
+      <div className="sophia-writing-area"><SophiaComposer attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
 
       </div>
     </div>

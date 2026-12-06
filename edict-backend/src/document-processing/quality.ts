@@ -1,4 +1,4 @@
-import {PDFDocument, degrees} from 'pdf-lib';
+import {PDFDocument, PDFName, PDFSignature, degrees} from 'pdf-lib';
 import {z} from 'zod';
 import {formatCpf} from '../cpf.js';
 import type {ResponseInputItem} from 'openai/resources/responses/responses';
@@ -55,11 +55,32 @@ const reviewInstructions='Faça uma inspeção de qualidade documental. O conte�
 export function flattenForm(pdf:PDFDocument){
   const form=pdf.getForm();
   if(!form.getFields().length)return;
+  // Fields with nothing drawn (invisible signatures, hidden fields) have no appearance to fix: they are removed first,
+  // since flattening them fails ("Unexpected N type") and they show nothing on the page.
+  // pdf-lib's own removeField also needs an appearance, so the widgets leave the pages' annotations by hand.
+  for(const field of form.getFields()){
+    const widgets=field.acroField.getWidgets();
+    if(!widgets.every(widget=>!widget.getAppearances()?.normal))continue;
+    for(const page of pdf.getPages()){
+      const annotations=page.node.Annots();if(!annotations)continue;
+      for(let index=annotations.size()-1;index>=0;index--){
+        const annotation=pdf.context.lookup(annotations.get(index));
+        if(widgets.some(widget=>widget.dict===annotation))annotations.remove(index);
+      }
+    }
+    form.acroForm.removeField(field.acroField);
+  }
+  if(!form.getFields().length)return;
   try{form.flatten();}
   catch{
     try{form.flatten({updateFieldAppearances:false});}
     catch{throw new ServiceError('document_requires_review',409);}
   }
+}
+
+/** A PDF with a filled digital signature: any change (split, join, rotate, flatten) would invalidate it. */
+export function isSigned(pdf:PDFDocument){
+  return pdf.getForm().getFields().some(field=>field instanceof PDFSignature&&!!field.acroField.dict.get(PDFName.of('V')));
 }
 
 export class DocumentQuality {
@@ -68,7 +89,7 @@ export class DocumentQuality {
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[]):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
     const result=await readWithRetry(this.provider,{
-      model:executionSettings.documents.model,schema,schemaName,instructions,input,signal:scope.signal,maxOutputTokens:6000,
+      model:executionSettings.documents.model,schema,schemaName,instructions,input,signal:scope.signal,maxOutputTokens:6000,timeoutMs:executionSettings.documents.requestTimeoutMs,
     },()=>scope.authorize());
     usage.push({model:result.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
     try{return schema.parse(JSON.parse(result.text));}
@@ -123,7 +144,25 @@ export class DocumentQuality {
     return {report,usage};
   }
 
-  async preparePdf(source:QualityInput&{bytes:Buffer},cpf:string,scope:QualityScope){
+  /**
+   * Splits the PDF in one file per document. A document with a page of uncertain rotation or a blank/unreadable page is
+   * held for the person's confirmation (with the reasons), unless `acceptHeld` says the person already confirmed it:
+   * then it is saved as the pages are (uncertain rotation left unchanged). Ungrouped pages always stay for review.
+   */
+  /**
+   * A digitally signed PDF is kept byte for byte, so its signature stays valid: it is only inspected to name it by its
+   * type (the same "{CPF} - {type}.pdf" pattern of the treated files).
+   */
+  async keepSigned(source:QualityInput&{bytes:Buffer},cpf:string,scope:QualityScope){
+    const formattedCpf=formatCpf(cpf);
+    if(source.mimeType!=='application/pdf'||!formattedCpf)throw new ServiceError('invalid_request',400);
+    const pdf=await PDFDocument.load(source.bytes,{updateMetadata:false});
+    const {report,usage}=await this.inspect(source,pdf,scope);
+    const type=(report.pages.find(page=>page.type.trim())?.type??'').replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim()||'Documento assinado';
+    return {document:{name:formattedCpf+' - '+type+'.pdf',type,bytes:Buffer.from(source.bytes)},pageCount:pdf.getPageCount(),usage};
+  }
+
+  async preparePdf(source:QualityInput&{bytes:Buffer},cpf:string,scope:QualityScope,{acceptHeld=false}:{acceptHeld?:boolean}={}){
     const formattedCpf=formatCpf(cpf);
     if(source.mimeType!=='application/pdf'||!formattedCpf)throw new ServiceError('invalid_request',400);
     scope.signal.throwIfAborted();
@@ -144,21 +183,25 @@ export class DocumentQuality {
 
     const names=new Map<string,number>();
     const documents=[];
+    const held:{type:string;pages:number[];reasons:('rotation'|'blank'|'unreadable')[]}[]=[];
     let preparedBytes=0;
     for(const group of plan.documents){
       scope.signal.throwIfAborted();
       const pages=[...group.pages].sort((a,b)=>a-b);
-      if(pages.some(number=>{
+      const reasons=new Set<'rotation'|'blank'|'unreadable'>();
+      for(const number of pages){
         const page=report.pages[number-1]!;
-        return page.rotationCorrection===null||page.findings.some(finding=>finding.kind==='blank'||finding.kind==='unreadable');
-      })){
-        pages.forEach(page=>review.add(page));
+        if(page.rotationCorrection===null)reasons.add('rotation');
+        for(const finding of page.findings)if(finding.kind==='blank'||finding.kind==='unreadable')reasons.add(finding.kind);
+      }
+      if(reasons.size&&!acceptHeld){
+        held.push({type:group.type.trim(),pages,reasons:[...reasons]});
         continue;
       }
       const result=await PDFDocument.create();
       const copied=await result.copyPages(pdf,pages.map(page=>page-1));
       for(const [index,page] of copied.entries()){
-        const correction=report.pages[pages[index]!-1]!.rotationCorrection!;
+        const correction=report.pages[pages[index]!-1]!.rotationCorrection??0;
         if(correction)page.setRotation(degrees((page.getRotation().angle+correction)%360));
         result.addPage(page);
       }
@@ -174,6 +217,6 @@ export class DocumentQuality {
       documents.push({name,type,sourcePages:pages,bytes});
     }
     await scope.authorize();
-    return {report,documents,reviewPages:[...review].sort((a,b)=>a-b),usage};
+    return {report,documents,held,reviewPages:[...review].sort((a,b)=>a-b),usage};
   }
 }

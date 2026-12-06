@@ -1,4 +1,4 @@
-import {useTimedNotice} from '../useTimedNotice';
+import {toast} from '../toast';
 import {integrationsTableColumns} from './table-layouts';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {type UserProfile} from '../../../shared/profile';
@@ -23,9 +23,11 @@ const errors: Record<IntegrationFailure,string> = {
 export default function IntegrationsPage({profile}:{profile:UserProfile}) {
   const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
   const [busy,setBusy]=useState(false), [error,setError]=useState('');
-  const [notice,setNotice]=useTimedNotice();
+  // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const setNotice=(text:string)=>{if(text)toast.success(text);};
   const [editor,setEditor]=useState<SecretEditor|null>(null);
   const [deleting,setDeleting]=useState<SecretSummary|null>(null);
+  useEffect(()=>{if(error&&!editor)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
   const formId=useId();
   const alive=useRef(false);
   const {play}=useExperience();
@@ -107,8 +109,6 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
  };
  const columns=integrationsTableColumns.map(column=>({...column,render:renderers[column.key]}));
   return <>
-      {error && !editor && <p className="settings-error settings-feedback" role="alert">{error}</p>}
-      {notice && <p className="settings-notice settings-feedback" role="status">{notice}</p>}
       <Modal open={!!editor} size={editing?'short':'default'} className={editing?'':'secret-batch-modal'} title="Secrets" busy={busy} onClose={()=>setEditor(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
       {editor&&<form id={formId} className="modal-form" onSubmit={save} aria-label={editing?'Editar secret':'Nova secret'}>
         {editor.mode==='create'?<SecretBatchFields draft={editor.batch} busy={busy} onChange={batch=>setEditor({mode:'create',batch})} />:<>

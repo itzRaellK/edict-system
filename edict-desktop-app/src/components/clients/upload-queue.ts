@@ -1,10 +1,14 @@
 import {useSyncExternalStore} from 'react';
 import type {ChosenFile,ClientDocument,DocumentCategory,DocumentFailure} from '../../../shared/client-documents';
 
-/** Uploads keep running when the person leaves the client folder; the panel lives at the application level. */
+/**
+ * Movements of documents (folder uploads, chat attachments and deletions) keep running when the person leaves the
+ * page; the panel lives at the application level and shows each one until it ends, so the screen never waits for them.
+ */
 export type UploadState='queued'|'sending'|'finishing'|'done'|'failed';
+export type MovementKind='upload'|'attachment'|'delete';
 export interface UploadItem {
- token:string;name:string;size:number;sent:number;state:UploadState;error?:DocumentFailure;
+ token:string;kind:MovementKind;name:string;size:number;sent:number;state:UploadState;error?:DocumentFailure;
  clientId:string;clientName:string;folderLabel:string;category:DocumentCategory;caseId:string|null;title:string;document?:ClientDocument;
 }
 export interface UploadTarget {clientId:string;clientName:string;category:DocumentCategory;caseId:string|null;folderLabel:string}
@@ -23,7 +27,7 @@ function listenProgress(){
  if(unsubscribeProgress||!window.edict?.clientDocuments)return;
  unsubscribeProgress=window.edict.clientDocuments.onProgress(({token,sent,total})=>{
   const item=items.find(entry=>entry.token===token);
-  if(!item||item.state!=='sending')return;
+  if(!item||item.state!=='sending'||item.kind==='delete')return;
   // Every byte has left the computer: the server is finishing (storage, thumbnail, record).
   update(token,{sent:Math.min(sent,total),state:sent>=total?'finishing':'sending'});
  });
@@ -34,7 +38,10 @@ async function pump(){
  while(items.filter(item=>item.state==='sending'||item.state==='finishing').length<PARALLEL_UPLOADS){
   const next=items.find(item=>item.state==='queued');if(!next)return;
   update(next.token,{state:'sending',sent:0});
-  void bridge.upload({token:next.token,clientId:next.clientId,category:next.category,caseId:next.caseId,title:next.title}).then(result=>{
+  const run=next.kind==='delete'
+   ?bridge.remove({id:next.document!.id}).then(result=>result.ok?{ok:true as const,data:next.document!}:result)
+   :bridge.upload({token:next.token,clientId:next.clientId,category:next.category,caseId:next.caseId,title:next.title});
+  void run.then(result=>{
    if(result.ok){update(next.token,{state:'done',sent:next.size,document:result.data});const done=items.find(item=>item.token===next.token)!;for(const callback of completed)callback(done);}
    else update(next.token,{state:'failed',error:result.code});
   },()=>update(next.token,{state:'failed',error:'unavailable'})).finally(()=>void pump());
@@ -46,10 +53,30 @@ export const uploads={
   if(!files.length)return;
   listenProgress();
   // Newest uploads appear first, like a sent-items list.
-  items=[...files.map(file=>({token:file.token,name:file.name,size:file.size,sent:0,state:'queued' as const,...target,title:titleFrom(file.name)})),...items];
+  items=[...files.map(file=>({token:file.token,kind:'upload' as const,name:file.name,size:file.size,sent:0,state:'queued' as const,...target,title:titleFrom(file.name)})),...items];
   emit();void pump();
  },
- retry(token:string){update(token,{state:'queued',sent:0,error:undefined});void pump();},
+ /** Hard deletes run in line like the uploads; the folder refreshes when each one ends. */
+ remove(documents:ClientDocument[],client:{id:string;name:string}){
+  if(!documents.length)return;
+  items=[...documents.map(document=>({token:crypto.randomUUID(),kind:'delete' as const,name:document.name,size:document.byte_size,sent:0,state:'queued' as const,
+   clientId:client.id,clientName:client.name,folderLabel:'',category:document.category,caseId:document.case_id??null,title:document.title,document})),...items];
+  emit();void pump();
+ },
+ /**
+  * A chat attachment sent by the chat itself: the panel follows its real progress (same channel as the folder uploads,
+  * keyed by the document id) and the chat reports the end.
+  */
+ track(input:{token:string;name:string;size:number}){
+  listenProgress();
+  items=[{token:input.token,kind:'attachment',name:input.name,size:input.size,sent:0,state:'sending',clientId:'',clientName:'',folderLabel:'Chat da Sophia',category:'personal',caseId:null,title:input.name},...items];
+  emit();
+  return {
+   done:()=>update(input.token,{state:'done',sent:input.size}),
+   fail:(error:DocumentFailure='unavailable')=>update(input.token,{state:'failed',error}),
+  };
+ },
+ retry(token:string){const item=items.find(entry=>entry.token===token);if(!item||item.kind==='attachment')return;update(token,{state:'queued',sent:0,error:undefined});void pump();},
  /** Clears finished and failed rows; uploads still running stay. */
  clear(){items=items.filter(item=>item.state==='queued'||item.state==='sending'||item.state==='finishing');emit();},
  onCompleted(callback:(item:UploadItem)=>void){completed.add(callback);return()=>{completed.delete(callback);};},
