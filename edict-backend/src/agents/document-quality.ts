@@ -2,7 +2,9 @@ import {z} from 'zod';
 import {createHash} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
 import {findCpfs} from '../cpf.js';
-import {resolveClientByName,type ClientLookup} from './client-folder.js';
+import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-folder.js';
+import {fileTypeOf,type FileType} from '../file-types.js';
+import {imageToPng} from '../document-processing/convert.js';
 import {readingUnavailable} from '../document-processing/reading.js';
 import {DocumentQuality,flattenForm,isSigned,type QualityInput,type QualityReport} from '../document-processing/quality.js';
 import type {AgentExecutionScope} from './execution-contract.js';
@@ -71,7 +73,10 @@ interface SourcePage {sourceId:string;name:string;page:number}
 /** One file sent to the client folder, with the attachments and pages it was made from, to link their reading as its context. */
 export interface PreparedDelivery {name:string;bytes:Buffer;type:string;parts:{sourceId:string;pages:number[]}[]}
 
-const treatable=new Set(['application/pdf','image/jpeg','image/png']);
+/** Title of a file kept as it is when the model gave none: its name without extension and separators. */
+const titleFromName=(name:string)=>name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120)||'Documento';
+/** Folder of a kept file when the model gave none: photos, audio and video of the person are personal; the rest is office work. */
+const defaultCategory=(type:FileType|null):'personal'|'office'|'financial'=>type&&['image','audio','video'].includes(type.family)?'personal':'office';
 
 /**
  * Joins the attachments of a treatment in one PDF, in the order given: images become pages (scaled to fit A4, with
@@ -119,12 +124,19 @@ export function documentPreparationAgent(
   deliver?:(actor:AgentExecutionScope['actor'],cpf:string,files:PreparedDelivery[])=>Promise<DeliveredDocuments>,
   /** Active clients by name, so the person can name the client instead of typing the CPF. */
   findClient?:ClientLookup,
+  /** Stores, as they are, the files that need no treatment (Word, Excel, audio, video...), in the same request. */
+  keepOriginals?:(actor:AgentExecutionScope['actor'],cpf:string,files:OriginalFile[])=>Promise<{client:{name:string}|null;saved:{name:string;category:string}[];failed:string[];unavailable:string[]}>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
   const cpfs=new Set(findCpfs(userMessages));
   const requestSchema=z.object({
-    documentIds:z.array(z.enum(ids as [string,...string[]])).min(1).max(20).describe('Anexos a tratar juntos, na ordem em que devem ser lidos: PDFs e imagens JPG ou PNG. Inclua todas as imagens de um mesmo lote, como frente e verso em fotos separadas.'),
+    documentIds:z.array(z.enum(ids as [string,...string[]])).min(1).max(20).describe('Todos os anexos do lote, de qualquer tipo, na ordem em que devem ser lidos. PDFs e imagens são tratados juntos (frente e verso em fotos separadas viram um PDF); Word, Excel, áudio, vídeo e os demais tipos são guardados como estão.'),
+    keepFiles:z.array(z.object({
+      documentId:z.enum(ids as [string,...string[]]),
+      title:z.string().trim().min(1).max(120).describe('Título sem CPF e sem extensão: o que o arquivo é, como "Planilha de cálculos" ou "Áudio do cliente".'),
+      category:z.enum(['personal','office','financial']),
+    }).strict()).max(20).nullable().optional().describe('Título e pasta de cada anexo que não é PDF nem imagem; sem isso, usa o nome do arquivo.'),
     cpf:z.string().regex(/^\d{11}$/).nullable(),
     client:z.string().trim().min(2).max(120).nullable().optional().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF; null quando houver CPF.'),
     acceptHeld:z.boolean().nullable().optional().describe('true só quando a pessoa confirmou, depois de um preparo anterior, salvar assim mesmo os documentos retidos para conferência; envie então apenas os anexos desses documentos.'),
@@ -135,7 +147,7 @@ export function documentPreparationAgent(
 
   return {
     id:'document_prepare',kind:'agent',requestSchema,
-    description:'Tratamento de documentos pelo agente de qualidade documental: junta PDFs e imagens (JPG ou PNG) do mesmo lote, identifica cada documento, agrupa frente e verso e páginas relacionadas, gira o que está torto e gera um PDF nomeado por documento. Use quando a pessoa pedir para tratar, separar, girar, juntar ou converter documentos em PDF. Informe todos os anexos do lote em documentIds e apenas um CPF declarado pela pessoa ou, sem ele, o nome do cliente em client; null nos dois se faltarem. No campo destination, use client_documents quando a pessoa pedir para tratar e enviar documentos de cliente: os PDFs são guardados na pasta do cliente com esse CPF (pessoais, escritório ou financeiro conforme o tipo), nunca nos materiais da IA; se não houver cliente com o CPF, ficam disponíveis para download e a pessoa deve cadastrar o cliente. Use unspecified para destino ainda aberto. Retorna os PDFs preparados, o resultado da pasta do cliente e as páginas pendentes de conferência.',
+    description:'Tratamento universal de documentos: recebe o lote inteiro, de qualquer tipo. Junta PDFs e imagens (JPG, PNG e, convertidos, WEBP, HEIC, TIFF, BMP, GIF, AVIF) do mesmo lote, identifica cada documento, agrupa frente e verso e páginas relacionadas, gira o que está torto e gera um PDF nomeado por documento. Word, Excel, áudio, vídeo e os demais tipos não são alterados: com destination=client_documents são guardados como estão, com o título e a pasta de keepFiles. PDFs assinados digitalmente ficam intactos. Use quando a pessoa pedir para tratar, separar, girar, juntar ou converter documentos em PDF. Informe todos os anexos do lote em documentIds e apenas um CPF declarado pela pessoa ou, sem ele, o nome do cliente em client; null nos dois se faltarem. No campo destination, use client_documents quando a pessoa pedir para tratar e enviar documentos de cliente: os PDFs são guardados na pasta do cliente com esse CPF (pessoais, escritório ou financeiro conforme o tipo), nunca nos materiais da IA; se não houver cliente com o CPF, ficam disponíveis para download e a pessoa deve cadastrar o cliente. Use unspecified para destino ainda aberto. Retorna os PDFs preparados, o resultado da pasta do cliente e as páginas pendentes de conferência.',
     async run(request){
       const parsed=requestSchema.parse(JSON.parse(request));
       const {documentIds,cpf:typed,client,destination}=parsed,acceptHeld=parsed.acceptHeld===true;
@@ -143,13 +155,26 @@ export function documentPreparationAgent(
       const sources=batch.map(id=>references.find(item=>item.id==='document:'+id)!);
       const base={contractVersion:1 as const,specialistId:'document_prepare',sources};
       const clarify=(text:string)=>({...base,status:'clarification' as const,text});
+      // Universal treatment: every attachment is classified by the file catalog. PDFs and images are treated (other image
+      // formats are converted to PNG first); everything else is kept as it is, so a mixed batch is never refused.
+      const classified=batch.map(id=>{const name=references.find(item=>item.id==='document:'+id)!.label;return {id,name,type:fileTypeOf(name)};});
+      const treated=classified.filter(item=>item.type?.handling==='treat'||item.type?.handling==='convert');
+      const keepIds=new Set(classified.filter(item=>!treated.includes(item)).map(item=>item.id));
+      const unconverted:string[]=[];
       const readAll=async()=>{
         scope.signal.throwIfAborted();
         await scope.authorize();
-        const inputs=[];
-        for(const id of batch)inputs.push(await read(id));
-        const unsupported=inputs.filter(input=>!treatable.has(input.mimeType));
-        if(unsupported.length)return {problem:clarify('O tratamento aceita PDF, JPG e PNG. '+unsupported.map(input=>input.name).join(', ')+(unsupported.length>1?' não podem':' não pode')+' ser convertido em PDF aqui; para guardar como está, use a pasta do cliente sem tratamento, ou peça o arquivo em JPG, PNG ou PDF.')};
+        const inputs:QualityInput[]=[];
+        for(const item of treated){
+          const input=await read(item.id);
+          if(item.type!.handling==='convert'&&input.bytes){
+            const png=await imageToPng(input.bytes,item.type!.extension);
+            // A format this server cannot decode is kept as it is instead of failing the batch.
+            if(!png){keepIds.add(item.id);if(!unconverted.includes(item.name))unconverted.push(item.name);continue;}
+            inputs.push({...input,mimeType:'image/png',bytes:png});continue;
+          }
+          inputs.push(input);
+        }
         const missing=inputs.filter(input=>!input.bytes);
         if(missing.length)return {problem:clarify('Reenvie '+missing.map(input=>input.name).join(', ')+' para que eu possa preparar os arquivos.')};
         // A PDF whose form fields cannot be fixed is named, so the rest can be treated without it.
@@ -186,6 +211,14 @@ export function documentPreparationAgent(
         const loaded=await readAll();
         if(loaded.problem)return loaded.problem;
         try {
+          // Files that need no treatment go to the client's folder as they are, with the title the model gave or the file name.
+          let keptAsIs:Awaited<ReturnType<NonNullable<typeof keepOriginals>>>|undefined;
+          const keep=classified.filter(item=>keepIds.has(item.id));
+          if(keep.length&&destination==='client_documents'&&keepOriginals){
+            await scope.authorize();
+            keptAsIs=await keepOriginals(scope.actor,cpf!,keep.map(item=>parsed.keepFiles?.find(file=>file.documentId===item.id)
+              ??{documentId:item.id,title:titleFromName(item.name),category:defaultCategory(item.type)}));
+          }
           const single=loaded.inputs.length===1;
           // Treatable files go through the preparation; signed PDFs are only named and kept byte for byte, after them.
           const rest=loaded.inputs.filter(input=>!loaded.signed.has(input.id)),kept=loaded.inputs.filter(input=>loaded.signed.has(input.id));
@@ -202,17 +235,17 @@ export function documentPreparationAgent(
             result.documents=[...result.documents,{...signed.document,sourcePages:numbers}];
             result.usage=[...result.usage,...signed.usage];
           }
-          const prepared=await stage(scope.actor,result.documents,scope.signal);
+          const prepared=result.documents.length?await stage(scope.actor,result.documents,scope.signal):[];
           const used=new Set(result.documents.flatMap(document=>document.sourcePages.map(page=>pages[page-1]!.sourceId)));
           // An attachment with a page held for confirmation keeps its original, to be prepared again if the person confirms.
           const heldSources=new Set(result.held.flatMap(item=>item.pages.map(page=>pages[page-1]!.sourceId)));
-          batch.forEach(id=>used.has(id)&&!heldSources.has(id)?originals?.prepared(id):originals?.retain(id));
+          batch.forEach(id=>keepIds.has(id)?undefined:used.has(id)&&!heldSources.has(id)?originals?.prepared(id):originals?.retain(id));
           const preparedPages=new Set(result.documents.flatMap(document=>document.sourcePages));
           const rotated=result.report.pages.filter(page=>preparedPages.has(page.page)&&page.rotationCorrection).map(page=>page.page);
           const types=[...new Set(result.documents.map(document=>document.type))];
           // Client documentation goes to the client's folder (never ai/materials) through the same upload as the page.
           let delivery:DeliveredDocuments|undefined;
-          if(destination==='client_documents'&&deliver){
+          if(destination==='client_documents'&&deliver&&result.documents.length){
             await scope.authorize();
             delivery=await deliver(scope.actor,cpf!,result.documents.map(document=>{
               const parts=new Map<string,number[]>();
@@ -229,6 +262,9 @@ export function documentPreparationAgent(
             documentIds:[...new Set(item.pages.map(number=>pages[number-1]!.sourceId))]}));
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,
             text:JSON.stringify({count:prepared.length,types,rotatedPages:describePages(rotated,pages,single),reviewPages:describePages(result.reviewPages,pages,single),destination,...(clientFolder?{clientFolder}:{}),
+              ...(keptAsIs?{keptAsIs:{saved:keptAsIs.saved.map(item=>item.name),failed:keptAsIs.failed,unavailable:keptAsIs.unavailable},keptNote:'Arquivos que não são PDF nem imagem foram guardados como estão, sem tratamento.'}
+                :keep.length?{notTreated:keep.map(item=>item.name),notTreatedNote:'Estes arquivos não são tratados; para guardá-los na pasta do cliente, use destination=client_documents.'}:{}),
+              ...(unconverted.length?{unconverted,unconvertedNote:'Estas imagens não puderam ser convertidas para tratamento e foram guardadas como estão.'}:{}),
               ...(kept.length?{keptSigned:kept.map(input=>input.name),signedNote:'PDFs assinados digitalmente foram guardados sem alteração, para a assinatura continuar válida; só receberam o nome padrão.'}:{}),
               ...(heldDocuments.length?{heldDocuments,note:'Diga quais documentos ficaram retidos e por quê, e pergunte se a pessoa quer salvar assim mesmo. Com a confirmação, chame document_prepare de novo só com os documentIds desses documentos e acceptHeld=true.'}:{})})};
         } catch(error) {

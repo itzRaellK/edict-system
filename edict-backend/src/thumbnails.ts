@@ -13,15 +13,15 @@ export function thumbnailKind(mime:string):ThumbnailKind|null {
  return null;
 }
 
-export type Runner=(command:string,args:string[],timeoutMs:number)=>Promise<Buffer>;
+export type Runner=(command:string,args:string[],timeoutMs:number,limitBytes?:number)=>Promise<Buffer>;
 /** Runs a converter and returns its stdout; any failure, timeout or oversized output rejects. */
-export const runTool:Runner=(command,args,timeoutMs)=>new Promise((resolve,reject)=>{
+export const runTool:Runner=(command,args,timeoutMs,limitBytes=THUMBNAIL_LIMIT_BYTES)=>new Promise((resolve,reject)=>{
  const child=spawn(command,args,{stdio:['ignore','pipe','ignore']});
  const chunks:Buffer[]=[];let size=0;
  const timer=setTimeout(()=>child.kill('SIGKILL'),timeoutMs);
- child.stdout.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size>THUMBNAIL_LIMIT_BYTES){child.kill('SIGKILL');return;}chunks.push(chunk);});
+ child.stdout.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size>limitBytes){child.kill('SIGKILL');return;}chunks.push(chunk);});
  child.on('error',error=>{clearTimeout(timer);reject(error);});
- child.on('close',code=>{clearTimeout(timer);if(code===0&&size>0&&size<=THUMBNAIL_LIMIT_BYTES)resolve(Buffer.concat(chunks));else reject(new Error('thumbnail_failed'));});
+ child.on('close',code=>{clearTimeout(timer);if(code===0&&size>0&&size<=limitBytes)resolve(Buffer.concat(chunks));else reject(new Error('tool_failed'));});
 });
 
 const scale=`scale='min(${THUMBNAIL_WIDTH},iw)':-2`;

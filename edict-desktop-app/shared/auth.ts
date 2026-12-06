@@ -10,6 +10,7 @@ import type { UserProfile } from './profile.js';
 import type { WindowBridge } from './window.js';
 import type { WorkspaceBridge } from './workspace.js';
 import type { IntegrationsBridge } from './integrations.js';
+import type { VoiceBridge } from './voice.js';
 
 export interface Account {
   id: string;
@@ -27,6 +28,7 @@ export interface DesktopBridge {
   leads: LeadsBridge;
   clients: ClientsBridge;
   cases: CasesBridge;
+  voice?: VoiceBridge;
   clientDocuments: ClientDocumentsBridge;
   origins: OriginsBridge;
   catalogs: CatalogBridge;

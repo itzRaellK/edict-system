@@ -67,9 +67,9 @@ export const uploads={
   * A chat attachment sent by the chat itself: the panel follows its real progress (same channel as the folder uploads,
   * keyed by the document id) and the chat reports the end.
   */
- track(input:{token:string;name:string;size:number}){
+ track(input:{token:string;name:string;size:number;label?:string}){
   listenProgress();
-  items=[{token:input.token,kind:'attachment',name:input.name,size:input.size,sent:0,state:'sending',clientId:'',clientName:'',folderLabel:'Chat da Sophia',category:'personal',caseId:null,title:input.name},...items];
+  items=[{token:input.token,kind:'attachment',name:input.name,size:input.size,sent:0,state:'sending',clientId:'',clientName:'',folderLabel:input.label??'Chat da Sophia',category:'personal',caseId:null,title:input.name},...items];
   emit();
   return {
    done:()=>update(input.token,{state:'done',sent:input.size}),

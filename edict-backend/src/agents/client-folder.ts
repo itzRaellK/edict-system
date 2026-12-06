@@ -23,6 +23,45 @@ export async function resolveClientByName(lookup:ClientLookup,actor:AgentExecuti
     :{client:null,candidates:clients.map(item=>({name:item.name,document:maskDocument(item.document)})),note:'Mais de um cliente com esse nome. Pergunte qual deles, mostrando os nomes e o trecho do documento, ou peça o CPF ou CNPJ.'}};
 }
 
+export interface OriginalFile {documentId:string;title:string;category:'personal'|'office'|'financial'}
+/**
+ * Stores chat attachments, as they are, in the client's folder ("{CPF/CNPJ} - {title}.{ext}"): shared by the save tool
+ * and by the treatment, for the files that need no treatment. Originals that expired are told back as unavailable;
+ * each saved original is removed from the chat storage.
+ */
+export async function saveOriginals(
+  archive:Pick<DocumentArchive,'openOriginal'|'discardOriginal'>,
+  folders:Pick<ClientDocuments,'deliver'>,
+  scope:AgentExecutionScope&{conversationId:string},
+  attachments:readonly {id:string;name:string}[],
+  files:readonly OriginalFile[],
+  cpf:string,
+  saved:(id:string)=>void,
+  link:(delivered:DeliveredDocuments)=>Promise<void>,
+){
+  const unavailable:string[]=[],deliveries:{id:string;ref:string;fileName:string;title:string;category:'personal'|'office'|'financial';open:()=>Promise<AsyncIterable<Uint8Array>>}[]=[];
+  for(const file of files){
+    try{
+      const original=await archive.openOriginal(scope.actor,scope.conversationId,file.documentId);
+      deliveries.push({id:file.documentId,ref:file.documentId,fileName:original.name,title:file.title,category:file.category,open:original.open});
+    }catch(error){
+      const code=publicError(error).code;
+      if(code!=='document_expired'&&code!=='document_not_found'&&code!=='storage_integrity_failed')throw error;
+      unavailable.push(attachments.find(item=>item.id===file.documentId)?.name??file.documentId);
+    }
+  }
+  let result:DeliveredDocuments={client:null,saved:[],failed:[]};
+  if(deliveries.length){
+    await scope.authorize();
+    result=await folders.deliver(scope.actor,cpf,deliveries);
+    await link(result);
+  }
+  for(const delivery of deliveries){
+    if(result.client&&!result.failed.includes(delivery.fileName)){saved(delivery.id);await archive.discardOriginal(scope.actor,delivery.id).catch(()=>{});}
+  }
+  return {result,unavailable,deliveries};
+}
+
 /**
  * Saves chat attachments, as they are, to the client's folder: images, Word, Excel, text, audio, video and any other
  * type the folder accepts. A requested treatment (PDFs and images grouped, rotated and converted) goes through the preparation.
@@ -66,26 +105,7 @@ export function clientFolderSave(
         if('note' in found)return {specialistId:'client_folder_save',sources:[],text:JSON.stringify({...found.note,saved:[]})};
         cpf=found.document;
       }
-      const unavailable:string[]=[],deliveries:{id:string;ref:string;fileName:string;title:string;category:'personal'|'office'|'financial';open:()=>Promise<AsyncIterable<Uint8Array>>}[]=[];
-      for(const file of input.data.files){
-        try{
-          const original=await archive.openOriginal(scope.actor,scope.conversationId,file.documentId);
-          deliveries.push({id:file.documentId,ref:file.documentId,fileName:original.name,title:file.title,category:file.category,open:original.open});
-        }catch(error){
-          const code=publicError(error).code;
-          if(code!=='document_expired'&&code!=='document_not_found'&&code!=='storage_integrity_failed')throw error;
-          unavailable.push(attachments.find(item=>item.id===file.documentId)?.name??file.documentId);
-        }
-      }
-      let result:DeliveredDocuments={client:null,saved:[],failed:[]};
-      if(deliveries.length){
-        await scope.authorize();
-        result=await folders.deliver(scope.actor,cpf,deliveries);
-        await link(result);
-      }
-      for(const delivery of deliveries){
-        if(result.client&&!result.failed.includes(delivery.fileName)){saved(delivery.id);await archive.discardOriginal(scope.actor,delivery.id).catch(()=>{});}
-      }
+      const {result,unavailable,deliveries}=await saveOriginals(archive,folders,scope,attachments,input.data.files,cpf,saved,link);
       const folder={personal:'Pessoais',office:'Escritório',financial:'Financeiro'} as const;
       // An attachment without its original was usually already treated or saved (the original is removed then):
       // the folder contents show what is there, so nothing already saved is asked again.

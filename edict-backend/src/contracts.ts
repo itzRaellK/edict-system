@@ -3,7 +3,8 @@ import { executionSettings } from './settings.js';
 import type { SophiaReply } from './agents/sophia-contract.js';
 
 export const RunInputSchema = z.object({
-  purpose:z.enum(['training']).optional(),
+  // voice: the reply will be spoken in a voice conversation (short, natural, without formatting).
+  purpose:z.enum(['training','voice']).optional(),
   requestId:z.uuid(), conversationId:z.uuid(),
   message:z.string().trim().max(executionSettings.agents.maxMessageCharacters),
   documentIds:z.array(z.uuid()).min(1).max(executionSettings.documents.maxAttachments).optional(),

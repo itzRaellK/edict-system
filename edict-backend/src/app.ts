@@ -15,6 +15,7 @@ import {type Workspace} from './workspace.js';
 import type {Conversations} from './conversations.js';
 import type {Trainings} from './trainings.js';
 import { executionSettings } from './settings.js';
+import type { Voice } from './voice.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
@@ -29,6 +30,7 @@ export interface AppServices {
   ready():Promise<void>;
   documentUploaded(actor:Actor,id:string):Promise<void>;
   clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
+  voice?:Pick<Voice,'transcriptionToken'|'speech'>;
 }
 export async function createApp(services:AppServices,origins:readonly string[]=[]) {
   const app=Fastify({
@@ -114,6 +116,19 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     if(!id.success||!body.success)throw new ServiceError('invalid_request',400);
     if(!services.clientDocuments)throw new ServiceError('unavailable');
     return services.clientDocuments.change(request.actor!,id.data,body.data);
+  });
+  // Voice of the Sophia: a single-use token for the desktop's realtime transcription, and the speech of a reply.
+  app.post('/v1/voice/transcription-token',{config:{rateLimit:{max:executionSettings.voice.requestsPerMinute,timeWindow:'1 minute'}}},async()=>{
+    if(!services.voice)throw new ServiceError('voice_unavailable',503);
+    return services.voice.transcriptionToken();
+  });
+  app.post('/v1/voice/speech',{config:{rateLimit:{max:executionSettings.voice.requestsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
+    if(!services.voice)throw new ServiceError('voice_unavailable',503);
+    const body=z.object({text:z.string().min(1).max(executionSettings.voice.maxSpeechCharacters),voice:z.enum(Object.keys(executionSettings.voice.voices) as [string,...string[]]).optional(),
+      previous:z.string().max(executionSettings.voice.maxSpeechCharacters).optional(),next:z.string().max(executionSettings.voice.maxSpeechCharacters).optional()}).strict().safeParse(request.body);
+    if(!body.success)throw new ServiceError('invalid_request',400);
+    const audio=await services.voice.speech(body.data.text,body.data.voice,{previous:body.data.previous,next:body.data.next});
+    return reply.header('content-type','audio/mpeg').header('cache-control','no-store').send(audio);
   });
   app.post('/v1/clients/documents/:id/delete',async(request,reply)=>{
     const id=z.uuid().safeParse((request.params as {id:string}).id);

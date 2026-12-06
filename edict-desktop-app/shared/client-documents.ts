@@ -110,10 +110,30 @@ export function formatBytes(size:number){
  return value.toLocaleString('pt-BR',{maximumFractionDigits:value<10?1:0})+' '+units[index];
 }
 
-/** File types accepted by client folders and chat attachments; mirrors edict-backend/src/file-types.ts. */
-export const CLIENT_FILE_EXTENSIONS=['pdf','jpg','jpeg','png','webp','gif','heic','heif','tif','tiff','bmp','mp4','mov','webm','avi','mkv','3gp','mp3','m4a','wav','ogg','opus','aac','amr','doc','docx','xls','xlsx','ppt','pptx','odt','ods','rtf','txt','csv','xml','zip','rar','7z','eml'] as const;
+/**
+ * File types accepted by client folders and chat attachments: the universal catalog of edict-backend/src/file-types.ts
+ * (same extensions). Executables, scripts, macro-enabled Office files, web pages, SVG and private keys stay out.
+ */
+export const CLIENT_FILE_EXTENSIONS=[
+ 'pdf','jpg','jpeg','jfif','png','webp','heic','heif','avif','tif','tiff','bmp','gif','dng','cr2','nef','arw','psd','ai','eps','cdr','dwg','dxf',
+ 'doc','docx','dot','dotx','odt','ott','rtf','pages','wpd','xps','oxps','epub',
+ 'xls','xlsx','xlsb','xltx','ods','numbers','csv','tsv','ppt','pptx','pps','ppsx','odp','key',
+ 'txt','md','log','json','xml','ofx','ics','vcf','eml','msg','p7s','p7m','cer','crt',
+ 'mp3','m4a','wav','ogg','oga','opus','aac','amr','wma','flac','aif','aiff','caf','3ga',
+ 'mp4','m4v','mov','webm','avi','mkv','3gp','wmv','flv','mpg','mpeg','mts','m2ts','ts',
+ 'zip','rar','7z','tar','gz','tgz','bz2','xz',
+] as const;
 /** Largest file stored in a client folder or sent in the chat (2 GB). */
 export const CLIENT_FILE_MAX_BYTES=2*1024*1024*1024;
+/** Why a file cannot be sent, naming it; null when it is accepted. */
+export function clientFileProblem(name:string,size:number):string|null{
+ const extension=/\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase();
+ if(!extension)return `${name} não tem extensão, e o tipo não pode ser identificado.`;
+ if(!(CLIENT_FILE_EXTENSIONS as readonly string[]).includes(extension))return `O tipo .${extension} (${name}) não está na lista de arquivos aceitos.`;
+ if(!size)return `${name} está vazio.`;
+ if(size>CLIENT_FILE_MAX_BYTES)return `${name} passa de 2 GB.`;
+ return null;
+}
 export function acceptedClientFile(name:string,size:number){
  const extension=/\.([a-z0-9]{1,8})$/i.exec(name)?.[1]?.toLowerCase();
  return !!extension&&(CLIENT_FILE_EXTENSIONS as readonly string[]).includes(extension)&&size>0&&size<=CLIENT_FILE_MAX_BYTES;

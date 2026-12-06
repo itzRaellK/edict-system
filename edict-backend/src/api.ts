@@ -15,6 +15,7 @@ import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
 import {Trainings} from './trainings.js';
 import {ClientDocuments} from './client-documents.js';
+import {Voice} from './voice.js';
 
 async function main(){
   const config=readConfig(),database=createDatabase(config);
@@ -29,7 +30,7 @@ async function main(){
     await runs.ready();
     const app=await createApp({
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
-      trainings:new Trainings(database,provider),clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),
+      trainings:new Trainings(database,provider),clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),voice:new Voice(vault),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
     },config.settings.server.webOrigins);

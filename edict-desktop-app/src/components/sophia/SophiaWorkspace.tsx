@@ -1,5 +1,5 @@
 import { SophiaDocumentCards } from './SophiaDocumentCards';
-import { acceptedClientFile } from '../../../shared/client-documents';
+import { clientFileProblem } from '../../../shared/client-documents';
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { firstName, type UserProfile } from '../../../shared/profile';
 import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument } from '../../../shared/sophia';
@@ -19,6 +19,10 @@ import { useExperience } from '../../feedback/ExperienceProvider';
 import './sophia.css';
 import { uploads } from '../clients/upload-queue';
 import { toast } from '../toast';
+import { useVoiceConversation } from '../voice/useVoiceConversation';
+import { VoiceCube } from '../voice/VoiceCube';
+import { Modal } from '../Modal';
+import { releaseWakeModel, useWakeWord } from '../voice/wakeWord';
 
 const MESSAGE_FAILURE='Não consegui enviar sua mensagem.';
 // Each failure says what did not work; MESSAGE_FAILURE is only for a message the person actually sent.
@@ -276,7 +280,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   },[active.id,active.messages,visible]);
   const closePanel = () => { setPanelOpen(false); requestAnimationFrame(() => panelTrigger.current?.focus()); };
   const newConversation = () => { if(!active.messages.length&&!active.draft.trim())return;const id=crypto.randomUUID();dispatch({ type: 'create-conversation', id });void persistWorkspace(id,{}).then(response=>{if(live.current&&!response.ok)toast.error(failed('criar a conversa')(response.code));}); if (narrow) setPanelOpen(false); setFocusRequest(current => current + 1); play('tap'); };
-  const submit = async(id:string,requestId:string,message:string,documents?:SophiaDocument[],intent?:'training')=>{
+  const submit = async(id:string,requestId:string,message:string,documents?:SophiaDocument[],intent?:'training'|'voice')=>{
     if(submitting.current.has(id))return;
     submitting.current.add(id);feedback.current.retry(id,requestId);setPulse(null);
     setPhases(previous=>({...previous,[id]:{requestId,phase:'sending'}}));dispatch({type:'error',id,error:null});
@@ -308,7 +312,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const selectFiles=(files:File[])=>{
     const existing=selectedFiles[active.id]??[];
     if(existing.length+files.length>20){setAttachNotice('Você pode anexar até 20 documentos por mensagem.');play('error');return;}
-    if(files.some(file=>!acceptedClientFile(file.name,file.size))){setAttachNotice('Este tipo de arquivo não é aceito ou passa de 2 GB.');play('error');return;}
+    const problem=files.map(file=>clientFileProblem(file.name,file.size)).find(Boolean);
+    if(problem){setAttachNotice(problem);play('error');return;}
     setAttachNotice('');setSelectedFiles(current=>({...current,[active.id]:[...existing,...files.map(file=>({id:crypto.randomUUID(),file}))]}));play('tap');
   };
   const downloadDocument=async(attachment:SophiaDocument)=>{
@@ -385,6 +390,46 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const run=phases[active.id]?.requestId===active.pending?phases[active.id]:undefined;
   const phase=run?.phase;
   const currentPulse=pulse?.id===active.id?pulse:null;
+  // Voice conversation: each one starts a new chat (or uses the empty one on screen); the transcribed speech goes
+  // through the same path as a typed message, and the reply is spoken by the voice hook.
+  const openVoiceConversation=()=>{
+    const current=latest.current.conversations.find(chat=>chat.id===latest.current.activeId);
+    if(current&&!current.messages.length&&!current.pending&&current.status==='active')return current.id;
+    const id=crypto.randomUUID();dispatch({type:'create-conversation',id});
+    void persistWorkspace(id,{}).then(response=>{if(live.current&&!response.ok)toast.error(failed('criar a conversa')(response.code));});
+    return id;
+  };
+  const sendVoiceText=(id:string,text:string)=>{
+    const chat=latest.current.conversations.find(item=>item.id===id);
+    if(!chat||chat.pending&&!chat.error||submitting.current.has(id)||deleting.current.has(id))return null;
+    const requestId=crypto.randomUUID();
+    outgoing.current.set(requestId,{files:[],submitted:false});
+    dispatch({type:'send',conversationId:id,messageId:requestId,documents:[],text});dispatch({type:'pending',id,requestId});
+    // Marked as voice: the Sophia answers short and spoken, without lists or formatting.
+    play('submit');void submit(id,requestId,text,[],'voice');
+    return requestId;
+  };
+  const voice=useVoiceConversation({openConversation:openVoiceConversation,sendText:sendVoiceText,conversation:id=>session.conversations.find(chat=>chat.id===id)});
+  // Activation by voice ("Sophia", "Ei Sophia"...): a local preference of this computer; listens only while no voice
+  // conversation is open and the Início is visible.
+  // Activation by voice ("Sophia", "Ei Sophia"...): asked on the Início after each login until it is allowed; once
+  // allowed it stays on for this computer. "Agora não" lasts until the next login (this workspace remounts per login).
+  // The composer button only silences it for this session, like muting a call.
+  const [wakeConsent,setWakeConsent]=useState<'on'|'off'|null>(()=>localStorage.getItem('edict.voice.wake')==='on'?'on':null);
+  const [wakeMuted,setWakeMuted]=useState(false);
+  const decideWake=(value:'on'|'off')=>{setWakeConsent(value);if(value==='on')localStorage.setItem('edict.voice.wake','on');else localStorage.removeItem('edict.voice.wake');setWakeMuted(false);if(value==='off')releaseWakeModel();play('tap');};
+  const toggleWake=()=>{
+    if(wakeConsent!=='on'){decideWake('on');toast.info('Ativação por voz ligada: diga "Sophia" ou "Ei Sophia".');return;}
+    const next=!wakeMuted;setWakeMuted(next);if(next)releaseWakeModel();play('tap');
+  };
+  const wakeOn=wakeConsent==='on'&&!wakeMuted;
+  // Listens on every page (not only the chat): the voice conversation and its cube are universal.
+  useWakeWord({enabled:wakeOn&&voice.available&&voice.phase==='off',onWake:recent=>{play('tap');void voice.start(recent);},
+    onUnavailable:code=>{
+      if(code==='NotAllowedError'){decideWake('off');toast.error('Permita o uso do microfone nas configurações de privacidade do Windows para a ativação por voz.');return;}
+      setWakeMuted(true);
+      toast.error(code==='model_unavailable'?'Não consegui baixar o modelo de ativação por voz. Confira a internet e tente de novo.':'Não consegui ligar a ativação por voz.');
+    }});
   const cubeState=currentPulse?.state??(active.pending&&!active.error?(phase==='active'?'thinking':'attentive'):composerFocused?'attentive':'idle');
   const panelToggle=<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="sophia-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
   return <><section className={`sophia-workspace ${panelOpen ? 'has-conversations' : ''}`} hidden={!visible||memoriesOpen} aria-label="Sophia">
@@ -400,7 +445,12 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       </div>
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
       </div>
-      <div className="sophia-writing-area"><SophiaComposer attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
+      <VoiceCube phase={voice.phase} onStop={voice.stop}/>
+      <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}
+        footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
+        <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>
+      </Modal>
+      <div className="sophia-writing-area"><SophiaComposer wakeOn={wakeOn} onWakeToggle={voice.available?toggleWake:undefined} voiceActive={voice.phase!=='off'} onVoice={voice.available?()=>{if(voice.phase==='off')void voice.start();else voice.stop();}:undefined} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
 
       </div>
     </div>

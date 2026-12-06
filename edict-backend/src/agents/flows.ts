@@ -10,6 +10,9 @@ import { SOPHIA_PERSONA } from './sophia-persona.js';
 import { SophiaDecisionSchema,type SophiaDecision,type SophiaReply,type PreparedDestination,type ConversationContext,type Specialist,type SpecialistResult,type ContextEvidence } from './sophia-contract.js';
 import { compactContext } from './memory.js';
 
+/** Voice conversation: the reply is spoken, so it should sound like talking, not like a written text read aloud. */
+const VOICE_MODE='\nEsta conversa é por voz: sua resposta será falada em voz alta. Responda como numa conversa falada, em português natural e caloroso, com frases curtas e ritmo de fala. Vá direto ao ponto em uma a três frases; se o assunto pedir mais, resuma e ofereça detalhar. Não use listas, tópicos, títulos, tabelas, negrito, emojis, links nem símbolos. Escreva números, datas e valores como devem ser ditos, por exemplo "dezenove de novembro" e "setenta e cinco reais". Ao executar algo demorado, diga em uma frase o que está fazendo.';
+
 export interface FlowContext {
   actor:Actor;input:RunInput;context:ConversationContext;signal:AbortSignal;
   authorize():Promise<void>;
@@ -56,7 +59,7 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
         await context.progress?.({stage:'responding'});
         const output=await provider.respond({
           model:executionSettings.agents.sophiaModel,schema,schemaName:'sophia_response',
-          instructions:SOPHIA_PERSONA+'\nNome do colaborador autenticado: '+JSON.stringify(context.actor.name)+
+          instructions:SOPHIA_PERSONA+(context.input.purpose==='voice'?VOICE_MODE:'')+'\nNome do colaborador autenticado: '+JSON.stringify(context.actor.name)+
             '\nCapacidades disponíveis (agentes e ferramentas): '+JSON.stringify(context.specialists.map(s=>({id:s.id,kind:s.kind??'tool',description:s.description}))),
           input,signal:context.signal,
         });

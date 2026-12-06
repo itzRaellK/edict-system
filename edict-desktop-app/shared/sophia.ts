@@ -63,7 +63,7 @@ export interface SophiaBridge {
   deleteSkill(input:{id:string}):Promise<SophiaResult<null>>;
   list(input?:{after?:string}):Promise<SophiaResult<ConversationPage>>;
   get(input:{conversationId:string;beforeTurn?:number}):Promise<SophiaResult<ConversationDetail>>;
-  submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'}):Promise<SophiaResult<SophiaRun>>;
+  submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'|'voice'}):Promise<SophiaResult<SophiaRun>>;
   status(input:{conversationId:string;requestId:string;wait?:boolean;after?:number}):Promise<SophiaResult<SophiaRun>>;
   /** Historical bridge name; permanently deletes the owner’s chats. */
   inactivate(input:{conversationId:string}|{conversationIds:string[]}):Promise<SophiaResult<null>>;
@@ -140,7 +140,7 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
     return {path:'/v1/sophia/runs/'+value.requestId+'?conversationId='+value.conversationId
       +(value.wait===false?'':'&wait=true')+(after===undefined?'':'&after='+after),method:'GET'};
   }
-  if(value.purpose!==undefined&&value.purpose!=='training')return null;
+  if(value.purpose!==undefined&&value.purpose!=='training'&&value.purpose!=='voice')return null;
   if(value.documentIds!==undefined&&(!Array.isArray(value.documentIds)||!value.documentIds.length||value.documentIds.length>20||value.documentIds.some(id=>!uuid(id))||new Set(value.documentIds).size!==value.documentIds.length))return null;
   if(typeof value.message!=='string' || !value.message.trim()&&!value.documentIds || value.message.trim().length>12000)return null;
   return {path:'/v1/sophia/runs',method:'POST',body:JSON.stringify({...value,message:value.message.trim()})};

@@ -237,12 +237,21 @@ test('a requested treatment joins photos of the front and back in one rotated PD
   assert.equal(rg.getPage(0).getRotation().angle,90);
   assert.deepEqual(JSON.parse(result.text).rotatedPages,['frente.png']);
   assert.deepEqual(prepared.sort(),[front.id,back.id,contract.id].sort());
-  // Other types are not converted by the treatment: they go to the folder as they are.
-  const video={id:randomUUID(),name:'provas.mp4',mimeType:'video/mp4',sha256:'d'.repeat(64),bytes:Buffer.from('x')};
-  const other=documentPreparationAgent(provider,execution,[{id:'document:'+video.id,label:video.name}],async()=>video,stage,['CPF 000.000.000-00'],undefined,undefined,deliver);
-  const refused=await other.run(JSON.stringify({documentIds:[video.id],cpf:fakeCpf,destination:'client_documents'}));
-  assert.equal(refused.status,'clarification');
-  assert.match(refused.text,/provas\.mp4/);
+  // Universal treatment: a mixed batch is never refused. The photo is treated; the video is kept as it is, without
+  // being read; an image format that cannot be converted is kept as it is too.
+  const video={id:randomUUID(),name:'provas.mp4'},broken={id:randomUUID(),name:'foto.webp'};
+  const mixedRefs=[{id:'document:'+front.id,label:front.name},{id:'document:'+video.id,label:video.name},{id:'document:'+broken.id,label:broken.name}];
+  const read=[],kept=[];
+  const mixed=documentPreparationAgent({respond:async call=>output(call.schemaName==='document_quality_grouping'?{documents:[{type:'RG',pages:[1]}],reviewPages:[]}:{pages:[page(1,'RG',0)]})},
+   execution,mixedRefs,async id=>{read.push(id);return id===broken.id?{id,name:broken.name,mimeType:'image/webp',sha256:'e'.repeat(64),bytes:Buffer.from('not an image')}:inputs.get(id);},
+   stage,['CPF 000.000.000-00'],undefined,undefined,deliver,undefined,async(_who,_cpf,files)=>{kept.push(...files);return {client:{name:'Maria'},saved:files.map(file=>({name:file.title,category:file.category})),failed:[],unavailable:[]};});
+  const result2=await mixed.run(JSON.stringify({documentIds:[front.id,video.id,broken.id],cpf:fakeCpf,destination:'client_documents',
+   keepFiles:[{documentId:video.id,title:'Provas do trabalho',category:'office'}]}));
+  assert.equal(result2.status,'completed');
+  assert.equal(read.includes(video.id),false);
+  assert.deepEqual(kept,[{documentId:video.id,title:'Provas do trabalho',category:'office'},{documentId:broken.id,title:'foto',category:'personal'}]);
+  const text=JSON.parse(result2.text);
+  assert.deepEqual(text.unconverted,['foto.webp']);assert.deepEqual(text.keptAsIs.saved,['Provas do trabalho','foto']);
 });
 
 test('a filled PDF form in the batch is flattened and treated with the others instead of blocking the treatment',async()=>{

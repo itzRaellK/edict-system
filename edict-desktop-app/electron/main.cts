@@ -7,6 +7,11 @@ import { LoginMemory } from './login-memory.cjs';
 import { DesktopAuth } from './auth.cjs';
 import { ClientFiles } from './client-files.cjs';
 import { WorkspaceStore } from './database/workspace-store.cjs';
+import { VoiceBridge } from './voice.cjs';
+import { WakeHost } from './wake.cjs';
+import { WakeModel } from './wake-model.cjs';
+import { appendFile } from 'node:fs/promises';
+import { WAKE_PHRASES } from '../shared/voice.js';
 
 const appDirectory = app.getAppPath();
 if (!app.isPackaged) {
@@ -74,8 +79,17 @@ function createWindow() {
 void app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   workspace = new WorkspaceStore(app.getPath('userData'), join(appDirectory, '.generated/sqlite-schema.sql'));
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  const wake=new WakeHost(appDirectory);
+  // Only the microphone (audio, no camera) for the app's own page, used by the Sophia voice conversation.
+  const trustedPage=(url:string|undefined)=>{if(!url)return false;try{const page=new URL(url);page.hash='';return developmentUrl?page.origin===developmentUrl:page.href===pathToFileURL(entryFile).href;}catch{return false;}};
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    const media=details as {mediaTypes?:string[];requestingUrl?:string};
+    const audioOnly=!!media.mediaTypes?.length&&media.mediaTypes.every(type=>type==='audio');
+    // The main page (voice conversation) and the isolated activation window, microphone only.
+    callback(permission==='media'&&audioOnly&&(contents===window?.webContents&&trustedPage(media.requestingUrl)||wake.owns(contents)&&media.requestingUrl===wake.page));
+  });
+  session.defaultSession.setPermissionCheckHandler((contents, permission, origin, details) =>
+    permission==='media'&&(details as {mediaType?:string}).mediaType==='audio'&&(contents===window?.webContents&&(developmentUrl?origin===developmentUrl:origin==='file://'||trustedPage(origin))||wake.owns(contents)));
   const loginMemory=new LoginMemory(app.getPath('userData'));
   auth = new DesktopAuth(appDirectory, (account) => {
     if (!account) void workspace.close();
@@ -106,6 +120,38 @@ void app.whenReady().then(() => {
     ipcMain.handle('client-documents:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClientDocuments(operation,input);});
   }
   const clientFiles=new ClientFiles(auth,()=>window);
+  const voice=new VoiceBridge(auth,()=>window);
+  const wakeModel=new WakeModel(appDirectory);
+  // Activation by voice: the isolated window hears the phrases; only "heard" (with recent audio) reaches the main page.
+  ipcMain.handle('voice:wake-start',async event=>{
+    assertTrusted(event);
+    // The first time, the model is downloaded; its progress goes to the movements panel (same channel as uploads).
+    const model=await wakeModel.load(event=>{
+      voice.emit({type:'model',...event});
+      if(event.phase==='progress'&&window&&!window.isDestroyed())window.webContents.send('client-documents:progress',{token:'voice-model',sent:event.received??0,total:event.total});
+    });
+    if(!model)return {ok:false,code:'model_unavailable'};
+    await wake.start(model,[...new Set(WAKE_PHRASES.map(phrase=>phrase.grammar)),'[unk]']);
+    return {ok:true,data:null};
+  });
+  ipcMain.handle('voice:wake-stop',(event,release:unknown)=>{assertTrusted(event);if(release===true)wake.release();else wake.stop();});
+  ipcMain.on('wake:ready',event=>wake.loaded(event.sender));
+  // Development only: the words the recognizer heard around the name, to tune the activation rule with a real voice.
+  ipcMain.on('wake:debug',(event,words:unknown)=>{
+    if(!developmentUrl||!wake.owns(event.sender)||!Array.isArray(words))return;
+    void appendFile(join(appDirectory,'.cache','voice','wake-debug.log'),new Date().toISOString()+' '+JSON.stringify(words).slice(0,2000)+String.fromCharCode(10)).catch(()=>{});
+  });
+  ipcMain.on('wake:heard',(event,audio:unknown)=>{
+    if(!wake.owns(event.sender)||!Array.isArray(audio)||audio.length>200)return;
+    const chunks=audio.filter((chunk):chunk is ArrayBuffer=>chunk instanceof ArrayBuffer&&chunk.byteLength<=64*1024);
+    voice.emit({type:'wake',audio:chunks});
+  });
+  ipcMain.on('wake:failed',(event,code:unknown)=>{if(wake.owns(event.sender))voice.emit({type:'wake-error',code:typeof code==='string'?code.slice(0,40):'unavailable'});});
+  ipcMain.handle('voice:start',event=>{assertTrusted(event);return voice.start();});
+  ipcMain.handle('voice:stop',event=>{assertTrusted(event);voice.stop();});
+  ipcMain.handle('voice:speak',(event,input:unknown)=>{assertTrusted(event);return voice.speak(input);});
+  // Microphone audio arrives many times per second: a one-way message, checked like the others.
+  ipcMain.on('voice:audio',(event,chunk:unknown)=>{try{assertTrusted(event as unknown as IpcMainInvokeEvent);}catch{return;}voice.audio(chunk);});
   ipcMain.handle('client-documents:choose',event=>{assertTrusted(event);return clientFiles.choose();});
   ipcMain.handle('client-documents:dropped',(event,paths:unknown)=>{assertTrusted(event);return clientFiles.dropped(paths);});
   ipcMain.handle('client-documents:upload',(event,input:unknown)=>{assertTrusted(event);return clientFiles.upload(input);});

@@ -24,6 +24,15 @@ contextBridge.exposeInMainWorld('edict', {
     setStatus: input => ipcRenderer.invoke('users:setStatus',input),
     remove: input => ipcRenderer.invoke('users:remove',input),
   },
+  voice: {
+    start: () => ipcRenderer.invoke('voice:start'),
+    stop: () => ipcRenderer.invoke('voice:stop'),
+    speak: input => ipcRenderer.invoke('voice:speak',input),
+    wakeStart: () => ipcRenderer.invoke('voice:wake-start'),
+    wakeStop: release => ipcRenderer.invoke('voice:wake-stop', release === true),
+    audio: chunk => ipcRenderer.send('voice:audio',chunk),
+    onEvent: callback => { const listener=(_event,value)=>callback(value); ipcRenderer.on('voice:event',listener); return () => ipcRenderer.removeListener('voice:event',listener); },
+  },
   sophia: {
     // A file on disk is sent by its path and streamed by the main process; pasted content has no path and goes as bytes.
     uploadDocument: async input => {

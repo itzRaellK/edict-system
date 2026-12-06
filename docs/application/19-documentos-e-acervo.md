@@ -209,3 +209,18 @@ Erro de envio aparece sob a mensagem do usuário, em vermelho, com a frase “N�
 - **Original:** fica no volume privado até ser preparado ou guardado na pasta, ou até a limpeza diária, para que a pessoa possa informar o CPF numa mensagem seguinte.
 
 **Limpeza para recomeçar do zero (05/12/2026).** Com autorização do usuário, sem backup: 201 clientes (200 fictícios), 1 lead, 8 origens e os 24 documentos das pastas foram apagados do banco, e as 47 versões de arquivos sob `clients/` foram removidas do Backblaze. Os documentos fictícios citados acima não existem mais.
+
+## Tratamento universal de arquivos (06/12/2026)
+
+O catálogo de tipos aceitos é único (`edict-backend/src/file-types.ts`) e vale para a pasta do cliente e para o chat. Cada tipo diz o que é e como o tratamento o recebe:
+
+| Tratamento | Tipos | O que acontece |
+| --- | --- | --- |
+| `treat` | PDF, JPG/JPEG/JFIF, PNG | Junta, separa, gira e nomeia como PDF por documento |
+| `convert` | WEBP, HEIC, HEIF, AVIF, TIFF, BMP, GIF | Vira PNG (ffmpeg; HEIC pelo heif-convert) e segue como foto; se não converter, vai como está |
+| `keep` | Word, Excel, apresentações, textos e dados (TXT, CSV, JSON, XML, OFX), e-mails (EML, MSG), assinaturas e certificados públicos, áudio, vídeo, compactados, fotos RAW, design e CAD | Guardado como está, com título e pasta |
+
+- O preparo recebe o lote inteiro: não recusa por tipo e não lê arquivos que não precisam de tratamento.
+- PDF assinado digitalmente nunca é alterado, para a assinatura continuar válida; só recebe o nome padrão.
+- Campos de formulário sem aparência (assinaturas invisíveis, campos ocultos) são retirados antes de fixar o formulário.
+- Tipo fora do catálogo é recusado no envio, com aviso que nomeia a extensão. Executáveis, scripts, Office com macro, HTML, SVG e chaves privadas ficam fora de propósito.

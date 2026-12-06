@@ -1,0 +1,42 @@
+import {Readable} from 'node:stream';
+import type {ReadableStream as WebReadableStream} from 'node:stream/web';
+import {ServiceError} from './errors.js';
+import {executionSettings} from './settings.js';
+import type {VaultSecrets} from './integrations/vault.js';
+
+/**
+ * Voice of the Sophia through ElevenLabs. The API key stays here: the desktop receives only a single-use token for the
+ * realtime transcription and the synthesized audio, never the key.
+ */
+export class Voice {
+ constructor(private readonly vault:Pick<VaultSecrets,'elevenLabs'>,private readonly request:typeof fetch=fetch){}
+
+ /** Single-use token for one realtime transcription session (expires in 15 minutes, closes the session at the limit). */
+ async transcriptionToken(){
+  const settings=executionSettings.voice;
+  const response=await this.request(`${settings.apiUrl}/v1/single-use-token/realtime_scribe?max_session_duration_seconds=${settings.sessionSeconds}`,{
+   method:'POST',headers:{'xi-api-key':await this.vault.elevenLabs()},signal:AbortSignal.timeout(15000),
+  }).catch(()=>null);
+  if(!response?.ok)throw new ServiceError('voice_unavailable',502);
+  const body=await response.json().catch(()=>null) as {token?:unknown}|null;
+  if(typeof body?.token!=='string'||!body.token)throw new ServiceError('voice_unavailable',502);
+  return {token:body.token,model:settings.transcriptionModel,language:settings.language,sampleRate:settings.sampleRate,url:settings.realtimeUrl};
+ }
+
+ /** Speech of a short text with the chosen voice, streamed as MP3 while ElevenLabs produces it. */
+ /** `previous` and `next` are the neighbouring parts, so the intonation flows across parts instead of restarting. */
+ async speech(text:string,voiceName?:string,context:{previous?:string;next?:string}={}){
+  const settings=executionSettings.voice;
+  const content=text.trim();
+  if(!content||content.length>settings.maxSpeechCharacters)throw new ServiceError('invalid_request',400);
+  const voiceId=settings.voices[(voiceName??settings.defaultVoice) as keyof typeof settings.voices];
+  if(!voiceId)throw new ServiceError('invalid_request',400);
+  const response=await this.request(`${settings.apiUrl}/v1/text-to-speech/${voiceId}/stream?output_format=${settings.outputFormat}`,{
+   method:'POST',headers:{'xi-api-key':await this.vault.elevenLabs(),'content-type':'application/json'},
+   body:JSON.stringify({text:content,model_id:settings.speechModel,language_code:settings.language,voice_settings:settings.speechSettings,
+    ...(context.previous?.trim()?{previous_text:context.previous.trim().slice(-1000)}:{}),...(context.next?.trim()?{next_text:context.next.trim().slice(0,1000)}:{})}),signal:AbortSignal.timeout(60000),
+  }).catch(()=>null);
+  if(!response?.ok||!response.body)throw new ServiceError('voice_unavailable',502);
+  return Readable.fromWeb(response.body as unknown as WebReadableStream<Uint8Array>);
+ }
+}

@@ -13,8 +13,9 @@ COPY --from=build --chown=node:node /app/package*.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node certs ./certs
-# ffmpeg (images and video frames) and poppler (first PDF page) draw small document thumbnails.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg poppler-utils && rm -rf /var/lib/apt/lists/*
+# ffmpeg (images and video frames) and poppler (first PDF page) draw small document thumbnails;
+# ffmpeg and heif-convert (iPhone HEIC photos) turn other image formats into PNG for the document treatment.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg poppler-utils libheif-examples && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /app/data/documents && chown -R node:node /app/data
 USER node
 EXPOSE 3100

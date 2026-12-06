@@ -82,6 +82,28 @@ export const executionSettings = {
     maxOutputTokens: 2400,
     maxMessageCharacters: 12000,
   },
+  /**
+   * Voice of the Sophia (ElevenLabs): realtime transcription (Scribe) and streamed speech. Voice ids are not secrets;
+   * the API key is the ELEVENLABS_KEY secret in the Vault. Chosen voice and models are code settings, like the others.
+   */
+  voice: {
+    secretName:'ELEVENLABS_KEY',
+    apiUrl:'https://api.elevenlabs.io',
+    realtimeUrl:'wss://api.elevenlabs.io/v1/speech-to-text/realtime',
+    transcriptionModel:'scribe_v2_realtime',
+    // Multilingual v2: more natural intonation in Portuguese than Flash, still fast for short parts (about 1 s).
+    speechModel:'eleven_multilingual_v2',
+    // Steadier delivery: lower stability and any style made the voice stumble and mispronounce words in Portuguese.
+    speechSettings:{stability:0.55,similarity_boost:0.75,style:0,use_speaker_boost:true,speed:1.0},
+    outputFormat:'mp3_44100_128',
+    language:'pt',
+    sampleRate:16000,
+    sessionSeconds:900,
+    maxSpeechCharacters:2500,
+    voices:{mayla:'NS7yU4WmAouJsg84X3Mg',roberta:'ohZOfA9iwlZ5nOsoY7LB',marianne:'PZMcMFpToj1IIYF0QDwX',carla:'x8FWrDHAK5xiFTJLpnHq'},
+    defaultVoice:'roberta',
+    requestsPerMinute:60,
+  },
   integrations: {
     openAISecretName: 'OPENAI_KEY',
     backblaze:{bucketName:'edict-system-backend',keyIdSecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_KEY_ID',applicationKeySecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_APPLICATION_KEY'},

@@ -1,0 +1,28 @@
+import {createPortal} from 'react-dom';
+import {NeuralField} from '../NeuralField';
+import {Tooltip} from '../Tooltip';
+import type {NeuralState} from '../../ambient/NeuralRenderer';
+import type {VoicePhase} from './useVoiceConversation';
+import './voice.css';
+
+const states:Record<Exclude<VoicePhase,'off'>,{cube:NeuralState;label:string}>={
+ connecting:{cube:'idle',label:'Conectando'},listening:{cube:'attentive',label:'Ouvindo'},
+ thinking:{cube:'thinking',label:'Pensando'},speaking:{cube:'acting',label:'Falando'},
+};
+/**
+ * The cube of the voice conversation: icon-sized, in the lower right corner, with no blur, no veil and no text. The
+ * state shows only in the cube's motion and in a soft glow behind it in the state color; the state is announced to
+ * screen readers. A click ends the conversation. It is drawn on the document body, so it stays on every page while
+ * the voice conversation goes on (the chat page itself may be hidden).
+ */
+export function VoiceCube({phase,onStop}:{phase:VoicePhase;onStop():void}){
+ if(phase==='off')return null;
+ const state=states[phase];
+ return createPortal(<Tooltip content={'Sophia: '+state.label.toLocaleLowerCase('pt-BR')+'. Clique para encerrar.'}>
+  <button type="button" className="voice-cube" data-phase={phase} aria-label={'Encerrar conversa por voz (Sophia: '+state.label.toLocaleLowerCase('pt-BR')+')'} onClick={onStop}>
+   <span className="voice-cube-glow" aria-hidden="true"/>
+   <NeuralField state={state.cube}/>
+   <span className="sr-only" role="status">{state.label}</span>
+  </button>
+ </Tooltip>,document.body);
+}

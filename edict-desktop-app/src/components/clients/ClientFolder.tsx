@@ -1,6 +1,6 @@
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {formatDocument,type Client} from '../../../shared/clients';
-import {documentCategories,documentKind,documentKinds,formatBytes,type ChosenFile,type ClientCase,type ClientDocument,type DocumentCategory,type DocumentFailure,type DocumentKind,type PreviewFile} from '../../../shared/client-documents';
+import {documentCategories,documentKind,documentKinds,formatBytes,type ChosenFile,type ClientCase,type ClientDocument,type DocumentCategory,type DocumentFailure,type DocumentKind,type PreviewFile,clientFileProblem} from '../../../shared/client-documents';
 import type {UserProfile} from '../../../shared/profile';
 import {CaseModal,newCaseEditor,type CaseEditor} from '../cases/CaseModal';
 import {Button,FormInput,IconButton} from '../../design-system/primitives';
@@ -122,7 +122,12 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
   const category=(section&&section!=='process'?section:folder==='all'||folder==='process'?'personal':folder) as Exclude<DocumentCategory,'process'>;
   return {category,caseId:null,folderLabel:folderLabels[category]};
  }
- function enqueue(files:ChosenFile[],section?:string){
+ function enqueue(chosen:ChosenFile[],section?:string){
+  // Types outside the catalog are named in a toast and left out; the others go on.
+  const problems=chosen.map(file=>clientFileProblem(file.name,file.size)).filter((text):text is string=>!!text);
+  for(const text of problems.slice(0,3))toast.error(text);
+  if(problems.length>3)toast.error(`Outros ${problems.length-3} arquivos não são aceitos.`);
+  const files=chosen.filter(file=>!clientFileProblem(file.name,file.size));
   if(!files.length)return;
   uploads.enqueue(files,{clientId:client.id,clientName:client.name,...targetFor(section)});play('tap');
  }

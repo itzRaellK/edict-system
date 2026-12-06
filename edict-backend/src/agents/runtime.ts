@@ -10,7 +10,7 @@ import type {Conversations} from '../conversations.js';
 import {executionSettings} from '../settings.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalAgent} from './organization.js';
-import {clientFolderConsult,clientFolderSave} from './client-folder.js';
+import {clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
 import type {DeliveredDocuments} from '../client-documents.js';
 
 import {documentPreparationAgent,documentQualityAgent} from './document-quality.js';
@@ -130,7 +130,13 @@ export class AgentRuntime {
        await linkContexts(delivered,ref=>{const file=files[Number(ref)];return file&&{parts:file.parts,kind:file.type};});
        return delivered;
       }:undefined,
-      this.services.clientDocuments?(owner,name)=>this.services.clientDocuments!.clientsByName(owner,name):undefined):null;
+      this.services.clientDocuments?(owner,name)=>this.services.clientDocuments!.clientsByName(owner,name):undefined,
+      // Files of the batch that need no treatment are stored as they are, like the save tool does.
+      archive?.openOriginal&&archive.discardOriginal&&this.services.clientDocuments?async(_owner,cpf,files)=>{
+       const {result,unavailable}=await saveOriginals({openOriginal:archive.openOriginal!.bind(archive),discardOriginal:archive.discardOriginal!.bind(archive)},this.services.clientDocuments!,
+        {...documentScope,conversationId:task.input.conversationId},attachments,files,cpf,id=>savedOriginals.add(id),delivered=>linkContexts(delivered,ref=>({parts:[{sourceId:ref}]})));
+       return {client:result.client,saved:result.saved,failed:result.failed,unavailable};
+      }:undefined):null;
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
     facts:[organizationFacts(organization),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
