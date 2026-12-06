@@ -30,8 +30,8 @@
   --cube-node: #b5b8b6;
   /* Cube behind the login and the chat: one size, blur, transparency and veil. */
   --cube-backdrop-size: min(110vw, 980px, 130vh);
-  --cube-backdrop-blur: 40px;
-  --cube-backdrop-opacity: .1;
+  --cube-backdrop-blur: 20px;
+  --cube-backdrop-opacity: .14;
   --cube-backdrop-veil: rgb(0 0 0 / 12%);
   --duration-fast: 160ms;
   --duration-normal: 320ms;
@@ -131,7 +131,7 @@
 }
 
 :root[data-theme='light'] {
-  --cube-backdrop-opacity: .035;
+  --cube-backdrop-opacity: .05;
   --cube-backdrop-veil: rgb(0 0 0 / 2%);
   color-scheme: light;
   --color-background: #fafafa;

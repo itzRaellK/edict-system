@@ -1485,7 +1485,7 @@ test('apresenta mensagens em lados distintos, fontes internas ocultas e espera a
   expect(user!.x).toBeGreaterThan(assistant!.x+100);expect(Math.abs(user!.x+user!.width-list!.x-list!.width)).toBeLessThanOrEqual(4);
   expect(Math.abs(assistant!.x-list!.x)).toBeLessThanOrEqual(4);
   await expect(page.locator('.sophia-message-text').first()).toHaveCSS('font-size','10px');
-  await expect(page.locator('.cube-backdrop-cube')).toHaveCSS('opacity',theme==='light'?'0.035':'0.1');
+  await expect(page.locator('.cube-backdrop-cube')).toHaveCSS('opacity',theme==='light'?'0.05':'0.14');
   await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-chat-aligned-${theme}.png`)});
  }
  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
