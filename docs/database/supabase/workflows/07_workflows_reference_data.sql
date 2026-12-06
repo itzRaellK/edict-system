@@ -1,1 +1,0 @@
--- Contextos são criados ao iniciar a execução de um fluxo.

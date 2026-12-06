@@ -32,7 +32,7 @@ BEGIN
   PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
   SELECT * INTO item FROM documents.documents
-    WHERE id=p_document AND owner_id=p_actor AND status='active' AND original_file_id IS NOT NULL FOR UPDATE;
+    WHERE id=p_document AND (owner_id=p_actor OR area='client') AND status='active' AND original_file_id IS NOT NULL FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
   PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   IF item.processing_state='ready' THEN RETURN to_jsonb(item); END IF;
@@ -51,7 +51,7 @@ BEGIN
   PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
   SELECT * INTO item FROM documents.documents
-    WHERE id=p_document AND owner_id=p_actor AND status='active' FOR UPDATE;
+    WHERE id=p_document AND (owner_id=p_actor OR area='client') AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
   PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   IF item.processing_state<>'processing' OR item.processing_request_id IS DISTINCT FROM p_request OR item.processing_until<clock_timestamp() THEN
@@ -61,7 +61,7 @@ BEGIN
     RETURN;
   END IF;
   is_chat:=item.retention='chat';
-  IF (NOT is_chat AND p_data->>'key' IS DISTINCT FROM regexp_replace(item.original_key,'original[.][^/]+$','extracted.json')) OR (is_chat AND jsonb_typeof(p_data->'extraction') IS DISTINCT FROM 'object')
+  IF (NOT is_chat AND p_data->>'key' IS DISTINCT FROM CASE WHEN item.area='client' THEN 'clients/'||item.client_id||'/contexts/'||item.id||'.json' ELSE regexp_replace(item.original_key,'original[.][^/]+$','extracted.json') END) OR (is_chat AND jsonb_typeof(p_data->'extraction') IS DISTINCT FROM 'object')
     OR p_data->>'coverage' NOT IN ('full','partial','none') OR jsonb_typeof(p_data->'analysis') IS DISTINCT FROM 'object'
     OR jsonb_typeof(p_sections) IS DISTINCT FROM 'array' OR jsonb_array_length(p_sections)>40000
     THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
@@ -329,8 +329,9 @@ BEGIN
   SELECT * INTO item FROM documents.documents WHERE id=p_id AND area='client' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0002'; END IF;
   DELETE FROM documents.case_documents WHERE document_id=p_id;
+  DELETE FROM documents.sections WHERE document_id=p_id;
   DELETE FROM documents.documents WHERE id=p_id;
-  RETURN jsonb_build_object('key',item.original_key,'file_id',item.original_file_id,'thumbnail_key',item.thumbnail_key);
+  RETURN jsonb_build_object('key',item.original_key,'file_id',item.original_file_id,'thumbnail_key',item.thumbnail_key,'context_key',item.extracted_key);
 END;
 $$;
 

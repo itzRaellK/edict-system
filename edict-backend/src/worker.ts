@@ -17,15 +17,8 @@ import {OrganizationDirectory} from './organization-directory.js';
 import { AgentRuntime } from './agents/runtime.js';
 import { queueNames,redisConnection } from './jobs.js';
 import type { RunTask,RunResult,ReportRunProgress } from './contracts.js';
-import { publicError,ServiceError } from './errors.js';
-import {z} from 'zod';
-import {WorkflowContexts,executeWorkflowStep} from './workflow-context.js';
-import {documentQualityAgent} from './agents/document-quality.js';
+import { publicError } from './errors.js';
 import {ClientDocuments} from './client-documents.js';
-
-const QualityStepSchema=z.object({
-  actorId:z.uuid(),authId:z.uuid(),executionId:z.uuid(),stepId:z.uuid(),documentId:z.uuid(),
-}).strict();
 
 async function main() {
   const config=readConfig(),database=createDatabase(config);
@@ -37,7 +30,6 @@ async function main() {
   const preparedFiles=new TemporaryDocuments(config.settings.documentsDirectory,'prepared');
   const preparedDocuments=new PreparedDocuments(database,preparedFiles);
   const conversations=new Conversations(database);
-  const contexts=new WorkflowContexts(database);
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
@@ -56,28 +48,6 @@ async function main() {
   },{connection,concurrency:config.settings.workers.concurrency,maxStalledCount:0});
   const operations=new Queue(queueNames.operations,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
-    if(job.name==='workflows.document-quality'){
-      const input=QualityStepSchema.safeParse(job.data);
-      if(!input.success)throw new ServiceError('invalid_agent_task',400);
-      const {actorId,authId,executionId,stepId,documentId}=input.data;
-      const resolveActor=async()=>{
-        const actor=await identity.profile(authId);
-        if(actor.id!==actorId)throw new ServiceError('access_denied',403);
-        return actor;
-      };
-      const actor=await resolveActor(),signal=AbortSignal.timeout(config.settings.documents.processingTimeoutMs);
-      const authorize=async()=>{signal.throwIfAborted();await resolveActor();};
-      const document=await archive.get(actor,documentId);
-      if(document.retention!=='archive')throw new ServiceError('document_not_found',404);
-      await contexts.open(actor,executionId);
-      const scope={actor,signal,authorize,requestId:stepId};
-      const reference={id:'document:'+documentId,label:document.name};
-      const agent=documentQualityAgent(provider,scope,[reference],id=>archive.qualityInput(actor,undefined,id,signal));
-      if(!agent)throw new ServiceError('invalid_agent_task',400);
-      const outcome=await executeWorkflowStep(contexts,scope,
-        {executionId,stepId,objective:JSON.stringify({documentId})},()=>agent);
-      return {executionId,stepId,status:outcome.result?.status??'completed'};
-    }
     if(job.name==='documents.knowledge-cleanup'){
       const {rows}=await database.query<{id:string;original_key:string;extracted_key:string|null}>('SELECT * FROM documents.claim_knowledge_cleanup(10)');
       let removed=0;

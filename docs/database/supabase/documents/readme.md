@@ -15,3 +15,26 @@ Uma referência a arquivo em chat, treinamento ou skill usa o UUID do documento.
 A view `documents.document_overview` reúne os documentos ativos para leitura pelo backend. Funções privadas validam dono, conversa, pedido e integridade. RLS e grants restringem a Data API. Triggers mantêm os metadados universais e registram as movimentações no audit.
 
 A criação deste schema requer `users.users`, `sophia.conversations`, `sophia.messages`, `audit.events`, `extensions.vector` e o papel `edict_backend`. A função `sophia.register_document_run` e as funções da Sophia que consultam os documentos são instaladas após as tabelas documentais.
+
+## Contexto documental do cliente (decisão de 05/12/2026)
+
+Regra de produto em [documentos e acervo](../../../application/19-documentos-e-acervo.md#contexto-documental-do-cliente-decisão-de-05122026-implementada). Não há tabela nova: o contexto de um documento da pasta do cliente usa as mesmas colunas de processamento de `documents.documents`, já usadas pelos anexos do chat e pelo material de IA.
+
+| Coluna | No documento do cliente (`area='client'`) |
+|---|---|
+| `processing_state` | `stored` até o contexto existir; `processing` enquanto é montado; `ready` com contexto; `failed` se a leitura falhar |
+| `coverage` | `full` ou `partial` conforme a leitura; `none` para arquivos guardados sem leitura (vídeo, áudio, outros tipos ou acima de 10 MB) |
+| `analysis` | o que o documento é (`kind`), resumo, pontos, incertezas e `quality` (achados de qualidade por página) |
+| `extracted_key` | manifesto com a transcrição integral e os localizadores, em `clients/{cliente}/contexts/{documento}.json` no Backblaze |
+| `unit_count`, `processed_units` | unidades lidas (páginas, abas, blocos) |
+| `documents.sections` | trechos da transcrição com embeddings, para a busca semântica; o escopo `organization` do documento do cliente já o inclui na busca |
+
+**Ligação.** O documento já aponta para o cliente (`client_id`) e guarda o hash do arquivo (`sha256`); o contexto vale para esse arquivo. O manifesto usa o ID do documento, então renomear ou trocar de pasta não muda o contexto.
+
+**Funções.**
+- `claim_processing` aceita documentos da pasta do cliente para qualquer usuário ativo, além dos próprios documentos do usuário.
+- `finish_processing` exige, para documentos do cliente, o manifesto em `clients/{cliente}/contexts/{documento}.json`.
+- `delete_client_document` apaga também as seções e devolve o manifesto para remoção no Backblaze.
+
+**Removido.** O schema `workflows` (contexto de execução e job de qualidade, criados em 04/12/2026 e nunca usados).
+

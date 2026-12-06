@@ -67,7 +67,8 @@ export function documentPreparationAgent(
   read:(id:string)=>Promise<QualityInput>,stage:PreparedDocuments['stage'],
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},
-  deliver?:(actor:AgentExecutionScope['actor'],cpf:string,files:{name:string;bytes:Buffer}[])=>Promise<DeliveredDocuments>,
+  /** Sends the prepared PDFs to the client's folder; each file carries its source document, pages and type to link the context. */
+  deliver?:(actor:AgentExecutionScope['actor'],cpf:string,files:{name:string;bytes:Buffer;sourceId:string;pages:number[];type:string}[])=>Promise<DeliveredDocuments>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
@@ -114,7 +115,7 @@ export function documentPreparationAgent(
           let delivery:DeliveredDocuments|undefined;
           if(destination==='client_documents'&&deliver){
             await scope.authorize();
-            delivery=await deliver(scope.actor,cpf,result.documents.map(document=>({name:document.name,bytes:document.bytes})));
+            delivery=await deliver(scope.actor,cpf,result.documents.map(document=>({name:document.name,bytes:document.bytes,sourceId:documentId,pages:document.sourcePages,type:document.type})));
           }
           const clientFolder=delivery&&(delivery.client
             ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.category})),failed:delivery.failed}

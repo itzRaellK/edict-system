@@ -1,0 +1,78 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+
+const {clientKey}=await import('../dist/integrations/backblaze.js');
+const {DocumentArchive}=await import('../dist/document-processing/archive.js');
+const {clientFolderConsult,clientFolderSave}=await import('../dist/agents/client-folder.js');
+
+const actor={id:randomUUID(),authId:randomUUID()};
+const scope=()=>({actor,requestId:randomUUID(),signal:new AbortController().signal,authorize:async()=>{}});
+
+test('the document context manifest lives next to the client folder and nowhere else',()=>{
+  const client=randomUUID(),document=randomUUID();
+  assert.equal(clientKey(`clients/${client}/contexts/${document}.json`),true);
+  assert.equal(clientKey(`clients/${client}/contexts/${document}.txt`),false);
+  assert.equal(clientKey(`clients/${client}/contexts/../${document}.json`),false);
+});
+
+test('a reading made in the chat becomes the context of the saved document, limited to its own pages',async()=>{
+  const client=randomUUID(),id=randomUUID(),calls=[],stored=[];
+  const row={id,client_id:client,area:'client',processing_state:'processing',sha256:'a'.repeat(64),title:'CNH',name:'123.456.789-00 - CNH.pdf'};
+  const database={query:async(sql,args)=>{
+    calls.push({sql,args});
+    if(sql.includes('claim_processing'))return {rows:[{data:row}]};
+    if(sql.includes('finish_processing'))return {rows:[{data:null}]};
+    throw new Error('unexpected '+sql);
+  }};
+  const store={put:async(key,bytes)=>{stored.push({key,manifest:JSON.parse(bytes.toString())});return {id:'file',key};}};
+  const provider={embed:async texts=>({model:'embedding',inputTokens:1,vectors:texts.map(()=>Array(1536).fill(0))})};
+  const archive=new DocumentArchive(database,store,provider);
+  const extraction={units:[{label:'Página 1',text:'Contrato'},{label:'Página 2',text:'CNH frente'},{label:'Página 3',text:'CNH verso'}],coverage:'partial',issues:['OCR incompleto na página 1','OCR incompleto na página 3']};
+  await archive.linkClientContext(actor,id,{extraction,analysis:{kind:'CNH',summary:'CNH preparada.',points:[],uncertainties:[]}},new AbortController().signal,undefined,[2,3]);
+  assert.equal(stored.length,1);
+  assert.equal(stored[0].key,`clients/${client}/contexts/${id}.json`);
+  assert.deepEqual(stored[0].manifest.units.map(unit=>unit.label),['Página 2','Página 3']);
+  assert.deepEqual(stored[0].manifest.issues,['OCR incompleto na página 3']);
+  const finish=calls.find(call=>call.sql.includes('finish_processing'));
+  const data=JSON.parse(finish.args[4]);
+  assert.equal(data.key,`clients/${client}/contexts/${id}.json`);
+  assert.equal(data.units,2);assert.equal(data.analysis.kind,'CNH');
+  assert.equal(JSON.parse(finish.args[5]).length>0,true);
+});
+
+test('a document that already has a context is not read again',async()=>{
+  const id=randomUUID();let puts=0;
+  const database={query:async sql=>{if(sql.includes('claim_processing'))return {rows:[{data:{id,area:'client',processing_state:'ready'}}]};throw new Error('unexpected '+sql);}};
+  const archive=new DocumentArchive(database,{put:async()=>{puts++;}},{});
+  assert.deepEqual(await archive.linkClientContext(actor,id,{extraction:{units:[],coverage:'full',issues:[]},analysis:{}},new AbortController().signal),[]);
+  assert.equal(puts,0);
+});
+
+test('the Sophia finds client folder documents by the CPF the person typed and opens one with its context',async()=>{
+  const id=randomUUID(),contextCalls=[];
+  const folders={find:async(_actor,cpf,options)=>{
+    assert.equal(cpf,'12345678900');assert.equal(options.search,'cnh');
+    return {client:{id:randomUUID(),name:'Maria'},hasMore:false,items:[{id,name:'123.456.789-00 - CNH.pdf',title:'CNH',category:'personal',mime_type:'application/pdf',byte_size:1200,processing_state:'stored',coverage:'pending',kind:null}]};
+  }};
+  const archive={clientContext:async(_actor,documentId)=>{contextCalls.push(documentId);
+    return {item:{id:documentId,name:'123.456.789-00 - CNH.pdf',processing_state:'ready',coverage:'full',analysis:{kind:'CNH',summary:'Habilitação de Maria.',points:['Validade 2030'],uncertainties:[],issues:[]}},usage:[]};}};
+  assert.deepEqual(clientFolderConsult(folders,archive,scope(),['Traga a CNH da cliente']),[]);
+  const [find,open]=clientFolderConsult(folders,archive,scope(),['Traga a CNH da cliente 123.456.789-00']);
+  const found=JSON.parse((await find.run(JSON.stringify({cpf:'12345678900',search:'cnh',category:null}))).text);
+  assert.equal(found.client,'Maria');assert.equal(found.documents[0].folder,'Pessoais');assert.equal(found.documents[0].context,'ainda sem contexto');
+  await assert.rejects(find.run(JSON.stringify({cpf:'99999999999',search:null,category:null})),/invalid_request/);
+  const opened=await open.run(JSON.stringify({documentId:id}));
+  assert.deepEqual(contextCalls,[id]);
+  assert.equal(JSON.parse(opened.text).analysis.kind,'CNH');
+  assert.equal(opened.retrievedDocuments[0].area,'client');assert.equal(opened.retrievedDocuments[0].id,id);
+});
+
+test('saving chat attachments to the client folder links their reading as the document context',async()=>{
+  const attachment=randomUUID(),saved=randomUUID(),linked=[];
+  const archive={openOriginal:async()=>({name:'foto.jpg',open:async()=>(async function*(){yield Buffer.from('x');})()}),discardOriginal:async()=>{}};
+  const folders={deliver:async(_actor,_cpf,files)=>({client:{id:randomUUID(),name:'Maria'},saved:files.map(file=>({id:saved,name:'123.456.789-00 - RG.jpg',category:'personal',ref:file.ref})),failed:[]})};
+  const tool=clientFolderSave(archive,folders,{...scope(),conversationId:randomUUID()},[{id:attachment,name:'foto.jpg'}],['RG da cliente 123.456.789-00'],()=>{},async delivered=>{linked.push(...delivered.saved);});
+  await tool.run(JSON.stringify({cpf:'12345678900',files:[{documentId:attachment,title:'RG',category:'personal'}]}));
+  assert.deepEqual(linked.map(item=>[item.id,item.ref]),[[saved,attachment]]);
+});

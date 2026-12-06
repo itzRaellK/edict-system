@@ -105,9 +105,9 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 |---|---|---|---|
 | Leitura do anexo no chat | A Sophia entender o arquivo e responder; a partir disso ela pode propor memória, treinamento ou skill, ou guardar o arquivo na pasta do cliente | Supabase, preso à conversa (`documents.documents` com `retention='chat'`); some com a exclusão da conversa | Implementado |
 | Material de IA | Base de memórias, treinamentos e skills | `ai/materials/` no Backblaze, com manifesto da extração, seções e índice de busca | Implementado; não muda |
-| Contexto documental do cliente | Registrar o que cada documento do cliente é e contém, para consulta e reuso | Ligado ao documento e ao cliente | Decisão de 05/12/2026, a implementar |
+| Contexto documental do cliente | Registrar o que cada documento do cliente é e contém, para consulta e reuso | Ligado ao documento e ao cliente | Implementado em 05/12/2026 |
 
-## Contexto documental do cliente (decisão de 05/12/2026, a implementar)
+## Contexto documental do cliente (decisão de 05/12/2026, implementada)
 
 **Uma vertente só.** O contexto do trabalho com um cliente é o conjunto dos contextos dos documentos dele. Não haverá um contexto separado de esteira ou de processo: as etapas futuras (conferência, análises, requerimentos) leem os contextos documentais do cliente e os reaproveitam.
 
@@ -115,7 +115,8 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 - o que o documento é e de quem é (tipo, titular, números e datas relevantes);
 - os fatos lidos, com a página;
 - a transcrição integral, para leitura e busca;
-- a qualidade (legibilidade, páginas faltando, frente sem verso), que faz parte da anotação e não é um registro à parte.
+- os problemas de leitura por página (por exemplo, OCR incompleto), que fazem parte da anotação e não são um registro à parte.
+- Pendente: o parecer visual do subagente de qualidade (legibilidade, frente sem verso, rotação) ainda fica só na resposta do chat; ele deve passar a integrar a anotação.
 
 **Ligações.** Cada anotação aponta para o documento (ID e hash do arquivo lido) e para o cliente. Um documento referenciado num processo usa a mesma anotação; nada é lido nem anotado duas vezes.
 
@@ -128,9 +129,14 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 - A Sophia, para localizar, trazer e responder sobre documentos da pasta do cliente.
 - As etapas futuras de trabalho com o cliente.
 
-**O que deixa de existir.** O contexto de execução (`workflows.contexts`) e o job `workflows.document-quality`, criados em 04/12/2026 e nunca acionados, são substituídos por esse contexto e serão removidos na implementação.
+**O que deixou de existir.** O contexto de execução (`workflows.contexts`) e o job `workflows.document-quality`, criados em 04/12/2026 e nunca acionados, foram removidos (schema e código).
 
-**A definir na implementação:** tabelas e colunas no Supabase (documentadas antes do SQL, conforme o AGENTS.md) e se a transcrição integral fica no banco ou num manifesto ao lado do arquivo no Backblaze.
+**Como foi implementado.**
+- **Banco:** sem tabela nova; usa as colunas de processamento de `documents.documents` e as seções com embeddings. Detalhes em [documents](../database/supabase/documents/readme.md#contexto-documental-do-cliente-decisão-de-05122026).
+- **Transcrição integral:** manifesto em `clients/{cliente}/contexts/{documento}.json` no Backblaze, ao lado do arquivo; apagado junto com o documento.
+- **Ligação no chat:** ao guardar pela `client_folder_save`, a leitura do anexo vira o contexto do documento guardado. No preparo de PDF, cada documento gerado recebe a leitura das suas páginas de origem, com o tipo identificado. Nenhum arquivo é lido duas vezes.
+- **Sob demanda:** `client_folder_find` localiza documentos da pasta pelo CPF ou CNPJ digitado e por termo; `client_folder_open` monta o contexto na primeira abertura (lendo o arquivo) e o reaproveita depois. A Sophia lê o texto integral com `document_read`, e o arquivo aparece para download abaixo da resposta, pelo download em fluxo da pasta.
+- **Busca:** os documentos do cliente com contexto entram na busca semântica (`document_search`), que já inclui documentos do escritório.
 
 ## Qualidade documental
 
@@ -139,7 +145,7 @@ O subagente de qualidade é chamado no chat. O chamador define o modo e fornece 
 - **Analisar.** Consulta os arquivos disponíveis, identifica tipo e fatos legíveis e aponta problemas por página. O resultado aparece na conversa. O modo não grava objetos no Backblaze.
 - **Preparar para salvar.** Identifica quais páginas pertencem ao mesmo documento, agrupa frente e verso, separa PDFs, corrige a rotação quando verificada e define o nome. Cada PDF tem um registro próprio. Páginas com classificação ou agrupamento incerto ficam pendentes de revisão.
 
-O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. Na conversa, ele aparece na resposta e acompanha a vida do chat. Quando o documento vai para a pasta do cliente, os achados de qualidade passam a fazer parte do contexto documental (a implementar).
+O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. Na conversa, ele aparece na resposta e acompanha a vida do chat. Os problemas de leitura por página já fazem parte do contexto documental; o parecer visual de qualidade ainda não (pendente).
 
 O preparo recebe o PDF original e o CPF informado na conversa. Uma falha na extração automática de texto ainda permite usar o original no preparo. O código normaliza o CPF e aplica a máscara ao gerar o nome, como `000.000.000-00 - CNH.pdf`. Páginas legíveis podem seguir com ressalvas de qualidade. Páginas em branco, ilegíveis ou de orientação inconclusiva seguram o conjunto para revisão. PDFs com campos de formulário requerem conferência.
 
@@ -149,9 +155,9 @@ Um pedido para criar memória, habilidade ou treinamento segue sua própria prop
 
 ## Consulta de documentos pela Sophia
 
-- `document_lookup_by_cpf` procura PDFs pelo CPF no nome, mas só no acervo pessoal antigo (`scope='personal'`). Os documentos da pasta do cliente (`area='client'`, `scope='organization'`) não entram nessa busca.
+- A ferramenta antiga `document_lookup_by_cpf`, que procurava PDFs pelo CPF só no acervo pessoal antigo, saiu do catálogo da Sophia em 05/12/2026. A rota HTTP do acervo antigo continua disponível.
 - `document_search` e `document_read` trabalham sobre material já processado (acervo e anexos da conversa).
-- Hoje a Sophia guarda na pasta do cliente, mas não lista, não traz e não lê o que está nela. Isso passa a existir com o contexto documental do cliente (a implementar).
+- A pasta do cliente é consultada por `client_folder_find` e `client_folder_open`, descritas no contexto documental do cliente.
 
 ## Envio e processamento dos anexos do chat
 
@@ -175,7 +181,7 @@ O entendimento usa Sol; OCR usa Luna; a Sophia mantém Terra. Não existe proced
 `documents.documents`, `sections` e `message_documents` seguem os metadados e status universais. [SQLs e colunas](../database/supabase/documents/readme.md).
 - **Anexos do chat:** o Supabase guarda cadastro, estado, cobertura, entendimento e extração integral vinculados à conversa. O original fica no volume privado até ser preparado ou guardado na pasta do cliente, ou até a limpeza diária. Não há índice vetorial desses anexos.
 - **Material de IA (`ai/materials`):** o Supabase guarda metadados, estado e índice; o Backblaze guarda o original e o manifesto com toda a extração e localizadores. Todo o texto extraído é dividido em seções com sobreposição e embeddings `text-embedding-3-small` de 1536 dimensões, com índice HNSW.
-- **Pasta do cliente:** o Supabase guarda o registro e o Backblaze o arquivo. Ainda não há processamento nem contexto (a implementar).
+- **Pasta do cliente:** o Supabase guarda o registro, o estado do contexto e as seções; o Backblaze guarda o arquivo e o manifesto do contexto.
 
 `document_search` localiza trechos e fontes; `document_read` percorre toda a extração com offset/nextOffset. Trechos não são apresentados como o documento completo.
 
@@ -198,3 +204,5 @@ Erro de envio aparece sob a mensagem do usuário, em vermelho, com a frase “N�
 - **Nome:** `{CPF/CNPJ com máscara} - {título}.{ext}`, pelo mesmo envio da tela da pasta (`ClientDocuments.deliver`).
 - **Cliente:** o CPF ou CNPJ precisa ter sido digitado pela pessoa na conversa. Sem cliente cadastrado, nada é guardado.
 - **Original:** fica no volume privado até ser preparado ou guardado na pasta, ou até a limpeza diária, para que a pessoa possa informar o CPF numa mensagem seguinte.
+
+**Limpeza para recomeçar do zero (05/12/2026).** Com autorização do usuário, sem backup: 201 clientes (200 fictícios), 1 lead, 8 origens e os 24 documentos das pastas foram apagados do banco, e as 47 versões de arquivos sob `clients/` foram removidas do Backblaze. Os documentos fictícios citados acima não existem mais.

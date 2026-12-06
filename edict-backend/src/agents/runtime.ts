@@ -10,8 +10,8 @@ import type {Conversations} from '../conversations.js';
 import {executionSettings} from '../settings.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalAgent} from './organization.js';
-import {clientFolderSave} from './client-folder.js';
-import {documentLookup} from './document-lookup.js';
+import {clientFolderConsult,clientFolderSave} from './client-folder.js';
+import type {DeliveredDocuments} from '../client-documents.js';
 
 import {documentPreparationAgent,documentQualityAgent} from './document-quality.js';
 import type {OrganizationReader} from '../organization-directory.js';
@@ -20,10 +20,10 @@ import type {ModelProvider} from './provider.js';
 import type {ClientDocuments} from '../client-documents.js';
 
 export interface RuntimeServices {
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
- clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'>;
+ clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'>;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -80,12 +80,27 @@ export class AgentRuntime {
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
-   const lookup=archive?.listByCpf?documentLookup({listByCpf:archive.listByCpf.bind(archive)},documentScope,userMessages):null;
+   // Client folder: find documents by the CPF/CNPJ the person typed and open one (its context is built once and kept).
+   const consult=archive?.clientContext&&this.services.clientDocuments?clientFolderConsult(this.services.clientDocuments,{clientContext:archive.clientContext.bind(archive)},documentScope,userMessages):[];
+   // A reading already made in this chat becomes the context of the client document saved from it (no second reading).
+   const linkContexts=async(delivered:DeliveredDocuments,origin:(ref:string)=>{sourceId:string;pages?:number[];kind?:string}|undefined)=>{
+    if(!archive?.get||!archive.linkClientContext)return;
+    for(const saved of delivered.saved){
+     const source=saved.ref?origin(saved.ref):undefined;if(!source)continue;
+     try{
+      const item=await archive.get(actor,source.sourceId);
+      if(item.processing_state!=='ready'||!item.extraction)continue;
+      const analysis=source.kind?{kind:source.kind,summary:source.kind+' preparado a partir de '+item.name+'.',points:[],uncertainties:[]}:item.analysis;
+      await archive.linkClientContext(actor,saved.id,{extraction:item.extraction,analysis},signal,authorize,source.pages);
+     }catch{ /* The context is built later, the first time someone asks about the document. */ }
+    }
+   };
    // Attachments of this conversation (any type) can be saved as they are to the client's folder.
    const attachments=documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>({id:source.id.slice(9),name:source.label}));
    const folderSave=archive?.openOriginal&&archive.discardOriginal&&this.services.clientDocuments
     ?clientFolderSave({openOriginal:archive.openOriginal.bind(archive),discardOriginal:archive.discardOriginal.bind(archive)},this.services.clientDocuments,
-      {...documentScope,conversationId:task.input.conversationId},attachments,userMessages,id=>savedOriginals.add(id)):null;
+      {...documentScope,conversationId:task.input.conversationId},attachments,userMessages,id=>savedOriginals.add(id),
+      delivered=>linkContexts(delivered,ref=>({sourceId:ref}))):null;
    const readDocument=(id:string)=>archive!.qualityInput(actor,task.input.conversationId,id,signal);
    const quality=this.provider&&archive?.qualityInput
     ?documentQualityAgent(this.provider,documentScope,documentReferences,readDocument,progress):null;
@@ -94,7 +109,12 @@ export class AgentRuntime {
     ?documentPreparationAgent(this.provider,documentScope,documentReferences,readDocument,
       (...args)=>preparedDocuments.stage(...args),userMessages,progress,
       {retain:id=>retainedOriginals.add(id),prepared:id=>preparedOriginals.add(id)},
-      this.services.clientDocuments?(owner,cpf,files)=>this.services.clientDocuments!.deliverPrepared(owner,cpf,files):undefined):null;
+      this.services.clientDocuments?async(owner,cpf,files)=>{
+       const delivered=await this.services.clientDocuments!.deliverPrepared(owner,cpf,files.map((file,index)=>({name:file.name,bytes:file.bytes,ref:String(index)})));
+       // The reading of the original PDF becomes the context of each prepared document, only with its own pages.
+       await linkContexts(delivered,ref=>{const file=files[Number(ref)];return file&&{sourceId:file.sourceId,pages:file.pages,kind:file.type};});
+       return delivered;
+      }:undefined):null;
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
     facts:[organizationFacts(organization),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
@@ -102,7 +122,7 @@ export class AgentRuntime {
      ...knowledge.tools(),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
-     ...(lookup?[lookup]:[]),
+     ...consult,
      ...(folderSave?[folderSave]:[]),
      ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,{documents:documents.facts},shared)]:[]),
      ...shared.forSophia(),

@@ -1,6 +1,6 @@
 # Contexto de execução de fluxos
 
-> **Substituído (decisão de 05/12/2026):** o contexto de execução e o job `workflows.document-quality` nunca foram acionados (nenhum registro no banco) e serão removidos. O contexto passa a ser um só: o contexto documental do cliente, ligado a cada documento e ao cliente e reaproveitado pelas etapas de trabalho. Ver [documentos e acervo](../../../application/19-documentos-e-acervo.md#contexto-documental-do-cliente-decisão-de-05122026-a-implementar).
+> **Removido em 05/12/2026:** o schema `workflows`, o contexto de execução e o job `workflows.document-quality` nunca foram acionados (nenhum registro no banco) e foram apagados do Supabase e do código; os SQLs saíram do repositório. Este arquivo fica como registro histórico. O contexto passa a ser um só: o contexto documental do cliente, ligado a cada documento e ao cliente e reaproveitado pelas etapas de trabalho. Ver [documentos e acervo](../../../application/19-documentos-e-acervo.md#contexto-documental-do-cliente-decisão-de-05122026-implementada).
 
 Estrutura aplicada e conferida no Supabase em 04/12/2026.
 

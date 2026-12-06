@@ -53,22 +53,28 @@ function RetrievedFiles({files}:{files:SophiaDocument[]}) {
   const [busy,setBusy]=useState<string|null>(null);
   const [error,setError]=useState('');
   async function download(file:SophiaDocument){
-    const service=window.edict?.documents;
-    if(!service||busy)return;
+    if(busy)return;
     setBusy(file.id);
     setError('');
     try{
-      const result=await service.download({id:file.id});
-      if(!result.ok)throw new Error(result.code);
+      if(file.area==='client'){
+        // Client folder documents use the folder's download, streamed straight to disk at any size.
+        const result=await window.edict?.clientDocuments?.save({id:file.id});
+        if(!result?.ok)throw new Error(result?.code??'unavailable');
+        if(result.data.saved)play('success');
+        return;
+      }
+      const result=await window.edict?.documents?.download({id:file.id});
+      if(!result?.ok)throw new Error(result?.code??'unavailable');
       downloadFile(result.data);
       play('success');
     }catch{
-      setError('Não consegui baixar o PDF. Tente novamente.');
+      setError('Não consegui baixar o arquivo. Tente novamente.');
       play('error');
     }finally{setBusy(null);}
   }
   return <>
-    <ul className="sophia-prepared-files sophia-retrieved-files" aria-label="PDFs guardados">
+    <ul className="sophia-prepared-files sophia-retrieved-files" aria-label="Documentos encontrados">
       {files.map(file=><li key={file.id}><span>{file.name}</span>
         <IconButton label={'Baixar '+file.name} icon={busy===file.id?'refresh':'download'} size="xs"
           className={busy===file.id?'sophia-download-pending':''} disabled={busy!==null} onClick={()=>void download(file)}/>

@@ -41,9 +41,9 @@ export function preparedCategory(title:string):'personal'|'office'|'financial'{
  if(/boleto|comprovante de pagamento|comprovante de transferencia|pix|recibo|nota fiscal|fatura|extrato/.test(text))return 'financial';
  return 'personal';
 }
-export interface DeliveredDocuments {client:{id:string;name:string}|null;saved:{id:string;name:string;category:string}[];failed:string[]}
+export interface DeliveredDocuments {client:{id:string;name:string}|null;saved:{id:string;name:string;category:string;ref?:string}[];failed:string[]}
 /** A file the Sophia sends to a client folder: its original name (for the extension), title, folder and content. */
-export interface FolderDelivery {fileName:string;title:string;category?:'personal'|'office'|'financial';open():Promise<AsyncIterable<Uint8Array>>}
+export interface FolderDelivery {fileName:string;title:string;category?:'personal'|'office'|'financial';ref?:string;open():Promise<AsyncIterable<Uint8Array>>}
 
 export class ClientDocuments {
  /** tempDirectory holds a short-lived local copy used only to draw the thumbnail. */
@@ -101,14 +101,30 @@ export class ClientDocuments {
    const title=file.title.trim().slice(0,120),category=file.category??preparedCategory(title);
    try{
     const row=await this.upload(actor,client.id,{category,title,fileName:file.fileName},await file.open()) as {id:string;name:string};
-    result.saved.push({id:row.id,name:row.name,category});
+    result.saved.push({id:row.id,name:row.name,category,...(file.ref?{ref:file.ref}:{})});
    }catch{result.failed.push(file.fileName);}
   }
   return result;
  }
+ /**
+  * Documents of a client folder for the Sophia, found by the CPF/CNPJ the person typed; an optional term matches the
+  * title or the identified kind, without accents. Up to 50 documents.
+  */
+ async find(actor:Actor,cpf:string,{search='',category}:{search?:string;category?:'personal'|'office'|'financial'|'process'}={}){
+  const client=await this.call('find_client_by_document',[actor.authId,actor.id,cpf]) as {id:string;name:string}|null;
+  if(!client)return {client:null,items:[],hasMore:false};
+  const term=search.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'');
+  const {rows}=await this.database.query(`
+   SELECT id,name,title,category,mime_type,byte_size,processing_state,coverage,analysis->>'kind' AS kind
+   FROM documents.documents
+   WHERE area='client' AND client_id=$1 AND status='active' AND ($3::text IS NULL OR category=$3)
+     AND ($2='' OR strpos(translate(lower(title||' '||coalesce(analysis->>'kind','')),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc'),$2)>0)
+   ORDER BY category,title,id LIMIT 51`,[client.id,term,category??null]);
+  return {client,items:rows.slice(0,50),hasMore:rows.length>50};
+ }
  /** PDFs prepared by the Sophia, named "{CPF} - {type}.pdf"; the folder follows the document type. */
- async deliverPrepared(actor:Actor,cpf:string,files:readonly {name:string;bytes:Buffer}[]):Promise<DeliveredDocuments>{
-  return this.deliver(actor,cpf,files.map(file=>({fileName:file.name,
+ async deliverPrepared(actor:Actor,cpf:string,files:readonly {name:string;bytes:Buffer;ref?:string}[]):Promise<DeliveredDocuments>{
+  return this.deliver(actor,cpf,files.map(file=>({fileName:file.name,ref:file.ref,
    title:file.name.replace(/\.[^.]+$/,'').split(' - ').slice(1).join(' - ').trim()||file.name.replace(/\.[^.]+$/,''),
    open:async()=>(async function*(){yield file.bytes;})()})));
  }
@@ -133,9 +149,9 @@ export class ClientDocuments {
  }
  /** Hard delete: the record goes first; the file is removed right after. */
  async remove(actor:Actor,id:string){
-  const removed=await this.call('delete_client_document',[actor.authId,actor.id,id]) as {key:string;thumbnail_key:string|null};
+  const removed=await this.call('delete_client_document',[actor.authId,actor.id,id]) as {key:string;thumbnail_key:string|null;context_key:string|null};
   await this.storage.removeClientObject(removed.key,AbortSignal.timeout(60000));
-  if(removed.thumbnail_key)await this.storage.removeClientObject(removed.thumbnail_key,AbortSignal.timeout(60000)).catch(()=>{});
+  for(const key of [removed.thumbnail_key,removed.context_key])if(key)await this.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>{});
  }
 }
 

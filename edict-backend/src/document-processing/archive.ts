@@ -14,7 +14,7 @@ import {ServiceError,publicError} from '../errors.js';
 import {extract,fileTypes,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
 import {readingUnavailable,readWithRetry} from './reading.js';
-export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive'}
+export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client'}
 const dto=(row:any):Attachment=>({id:row.id,name:row.name,mimeType:row.mime_type,bytes:Number(row.byte_size),state:row.processing_state,coverage:row.coverage,retention:row.retention??'archive'});
 const analysisSchema=z.object({kind:z.string().max(160),summary:z.string().max(6000),points:z.array(z.string().max(600)).max(16),uncertainties:z.array(z.string().max(500)).max(12)}).strict();
 const pdfSchema=analysisSchema.extend({pages:z.array(z.object({number:z.number().int(),text:z.string().max(18000),visualDescription:z.string().max(6000),empty:z.boolean(),complete:z.boolean()}).strict()).max(8)}).strict();
@@ -111,25 +111,26 @@ export class DocumentArchive {
  }
  async process(actor:Actor,id:string,signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress):Promise<Usage[]>{
   await progress?.({stage:'opening_document'});
-  const info=await this.get(actor,id),isChat=info.retention==='chat';
+  const info=await this.get(actor,id),isChat=info.retention==='chat',isClient=info.area==='client';
   const claim=randomUUID(),item=await this.rpc('claim_processing',[actor.authId,actor.id,id,claim]);
   if(item.processing_state==='ready')return [];
   const usage:Usage[]=[];
   try{
    const extensionOf=item.original_key.split('.').at(-1)!;
-   if(isChat&&(!fileTypes[extensionOf]||Number(item.byte_size)>executionSettings.documents.maxFileBytes)){
+   if((isChat||isClient)&&(!fileTypes[extensionOf]||Number(item.byte_size)>executionSettings.documents.maxFileBytes)){
     // Video, audio, other types or files above the reading limit are stored as they are: the Sophia knows the
     // file by its name and type and can save it to a client folder, but does not read its content.
     const kind=item.mime_type.startsWith('video/')?'Vídeo':item.mime_type.startsWith('audio/')?'Áudio':item.mime_type.startsWith('image/')?'Imagem':'Arquivo';
     const issue=fileTypes[extensionOf]?'Conteúdo não lido: o arquivo passa do limite de leitura.':'Conteúdo não lido: este tipo de arquivo é guardado sem leitura.';
     const analysis={kind,summary:kind+' recebido e guardado sem leitura do conteúdo. Use o nome do arquivo para identificá-lo.',points:[],uncertainties:[]};
+    if(isClient)return this.storeContext(actor,item,claim,{units:[],coverage:'none',issues:[issue]},analysis,[],usage,signal,authorize);
     const manifest={version:1,documentId:id,units:[],coverage:'none',issues:[issue],analysis,readingNotes:[]};
     await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({key:null,extraction:manifest,units:0,processed:0,coverage:'none',analysis:{...analysis,issues:[issue],usage:[]}}),'[]']);
     return usage;
    }
    const original=isChat?await this.temporary!.get(item.original_key):await this.store.get(item.original_key,signal);
-   // Readable chat files are fully checked (Office archives, text encoding) before any reading.
-   if(isChat)inspectFile(info.name,original);
+   // Readable chat and client files are fully checked (Office archives, text encoding) before any reading.
+   if(isChat||isClient)inspectFile(info.name,original);
    if(createHash('sha256').update(original).digest('hex')!==item.sha256||original.length!==Number(item.byte_size))throw new ServiceError('storage_integrity_failed');
    const extension=item.original_key.split('.').at(-1)!,extraction=await extract(original,extension,signal),notes:any[]=[];
    const ask=async<T extends z.ZodType>(input:any[],schema:T,instructions=rules,model=executionSettings.documents.model):Promise<z.output<T>>=>{
@@ -178,6 +179,7 @@ export class DocumentArchive {
    // Bounded, hierarchical consolidation preserves original and full extraction for subsequent reads.
    let consolidated=notes;while(JSON.stringify(consolidated).length>24000&&consolidated.length>1){const next:any[]=[];let batch:any[]=[],length=0;for(const note of consolidated){const size=JSON.stringify(note).length;if(batch.length&&length+size>18000){next.push(await ask([{role:'user',content:JSON.stringify(batch)}],analysisSchema));batch=[];length=0;}batch.push(note);length+=size;}if(batch.length)next.push(await ask([{role:'user',content:JSON.stringify(batch)}],analysisSchema));if(next.length>=consolidated.length)throw new ServiceError('document_too_large',413);consolidated=next;}
    const analysis=consolidated.length===1?analysisSchema.parse(Object.fromEntries(['kind','summary','points','uncertainties'].map(key=>[key,consolidated[0][key]]))):await ask([{role:'user',content:'Consolide o entendimento de todas as partes do mesmo documento, preservando divergências e limitações: '+JSON.stringify(consolidated)}],analysisSchema);
+   if(isClient)return this.storeContext(actor,item,claim,extraction,analysis,notes,usage,signal,authorize);
    const chunks=isChat?[]:sections(extraction.units),indexed:any[]=[];
    for(let start=0;start<chunks.length;start+=32){signal.throwIfAborted();const batch=chunks.slice(start,start+32);await authorize?.();const embedded=await this.provider.embed(batch.map(item=>item.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,index)=>({...chunk,embedding:embedded.vectors[index]})));}
    const key=item.original_key.replace(/original\.[^/]+$/,'extracted.json'),manifest={version:1,documentId:id,...extraction,analysis,readingNotes:notes};
@@ -186,6 +188,41 @@ export class DocumentArchive {
    await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({key:isChat?null:key,...(isChat?{extraction:manifest}:{}),units:extraction.units.length,processed:extraction.units.filter(unit=>!!unit.text).length,coverage:extraction.coverage,analysis:{...analysis,issues:extraction.issues,usage}}),JSON.stringify(indexed)]);
    return usage;
   }catch(error){try{await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({error:publicError(error).code}),'[]']);}catch{}throw error;}
+ }
+ /**
+  * Client document context: manifest with the full transcription next to the file (clients/{client}/contexts/{id}.json),
+  * searchable sections and the analysis (what it is, summary, points, uncertainties and reading issues by page).
+  */
+ private async storeContext(actor:Actor,item:any,claim:string,extraction:Extraction,analysis:z.output<typeof analysisSchema>,notes:any[],usage:Usage[],signal:AbortSignal,authorize?:()=>Promise<void>){
+  try{
+   const chunks=sections(extraction.units),indexed:any[]=[];
+   for(let start=0;start<chunks.length;start+=32){signal.throwIfAborted();const batch=chunks.slice(start,start+32);await authorize?.();const embedded=await this.provider.embed(batch.map(entry=>entry.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,index)=>({...chunk,embedding:embedded.vectors[index]})));}
+   const key='clients/'+item.client_id+'/contexts/'+item.id+'.json',manifest={version:1,documentId:item.id,sha256:item.sha256,...extraction,analysis,readingNotes:notes};
+   const bytes=Buffer.from(JSON.stringify(manifest));if(bytes.length>executionSettings.documents.maxExpandedBytes)throw new ServiceError('document_too_large',413);
+   await this.store.put(key,bytes,'application/json',signal);
+   await this.rpc('finish_processing',[actor.authId,actor.id,item.id,claim,JSON.stringify({key,units:extraction.units.length,processed:extraction.units.filter(unit=>!!unit.text).length,coverage:extraction.coverage,analysis:{...analysis,issues:extraction.issues,usage}}),JSON.stringify(indexed)]);
+   return usage;
+  }catch(error){try{await this.rpc('finish_processing',[actor.authId,actor.id,item.id,claim,JSON.stringify({error:publicError(error).code}),'[]']);}catch{}throw error;}
+ }
+ /** Context of a client folder document: built once, the first time someone needs it, and reused afterwards. */
+ async clientContext(actor:Actor,id:string,signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress){
+  const item=await this.get(actor,id);
+  if(item.area!=='client')throw new ServiceError('document_not_found',404);
+  const usage=item.processing_state==='ready'?[]:await this.process(actor,id,signal,authorize,progress);
+  return {item:await this.get(actor,id),usage};
+ }
+ /**
+  * Links a reading already made in the chat to the client document saved from it, so the file is not read again.
+  * pages selects the source pages of a document prepared from a larger PDF.
+  */
+ async linkClientContext(actor:Actor,clientDocumentId:string,source:{extraction:Extraction;analysis:any},signal:AbortSignal,authorize?:()=>Promise<void>,pages?:readonly number[]){
+  const claim=randomUUID(),item=await this.rpc('claim_processing',[actor.authId,actor.id,clientDocumentId,claim]);
+  if(item.processing_state==='ready'||item.area!=='client')return [];
+  const units=pages?.length?pages.flatMap(page=>source.extraction.units[page-1]?[source.extraction.units[page-1]]:[]):source.extraction.units;
+  const issues=pages?.length?source.extraction.issues.filter(issue=>!/página\s+(\d+)/i.test(issue)||pages.includes(Number(/página\s+(\d+)/i.exec(issue)![1]))):source.extraction.issues;
+  const extraction:Extraction={units,coverage:source.extraction.coverage,issues};
+  const analysis=analysisSchema.parse(Object.fromEntries(['kind','summary','points','uncertainties'].map(key=>[key,source.analysis?.[key]??(key==='kind'||key==='summary'?item.title??item.name:[])])));
+  return this.storeContext(actor,item,claim,extraction,analysis,[],[],signal,authorize);
  }
  async discardProcessed(actor:Actor,ids:readonly string[]){if(!this.temporary)return;for(const id of ids){const item=await this.get(actor,id);if(item.retention==='chat'&&item.processing_state==='ready')await this.temporary.remove(item.original_key);}}
  async archive(actor:Actor,id:string,conversationId:string,requestId:string,signal:AbortSignal,authorize:()=>Promise<void>){
