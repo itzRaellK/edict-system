@@ -1,5 +1,7 @@
 import {viewQuery,optionsQuery,where,searchable} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
+import {rowQuery,saveWrite,type TableWrite} from './table-write.js';
+const catalogSelect=(catalog:string)=>catalog==='roles'?'id,name,code,description,status,updated_at':'id,name,description,status,updated_at';
 export const catalogKeys=['sectors','units','job_positions','contract_types','roles'] as const;
 export type CatalogKey=typeof catalogKeys[number];
 export type CatalogStatus='active'|'inactive';
@@ -32,7 +34,7 @@ export function catalogRequest(operation:CatalogOperation,input:unknown){
   if(input.after!==undefined&&input.after!==null&&!uuid(input.after))return null;
   const filters=input.filters??{};if(!object(filters))return null;
   for(const [key,value] of Object.entries(filters))if(!filterFields.includes(key)||value!==null&&(!text(value,120)||key==='status'&&!statuses.includes(value)))return null;
-  const query=viewQuery('users',p_catalog+'_overview',p_catalog==='roles'?'id,name,code,description,status,updated_at':'id,name,description,status,updated_at');
+  const query=viewQuery('users',p_catalog+'_overview',catalogSelect(p_catalog));
   if(input.after)where(query,'id',input.after as string,'gt');
   // Name is a typed search; Status is a chosen option.
   for(const [key,value]of Object.entries(filters)){if(key==='name'){if(!(value as string|null)?.trim())return null;searchable(query,(value as string).trim(),['name']);}else where(query,key,value as string|null);}
@@ -47,11 +49,11 @@ export function catalogRequest(operation:CatalogOperation,input:unknown){
   const fields=input.fields;
   const allowed=['name','description'];
   if(Object.keys(fields).length!==allowed.length||Object.keys(fields).some(key=>!allowed.includes(key))||!text(fields.name,120)||!fields.name.trim()||fields.description!==null&&!text(fields.description,4096))return null;
-  return {rpc:'save_catalog',args:{p_catalog,p_id:input.id,p_data:{name:fields.name.trim(),description:fields.description?.trim()||null}}};
+  return saveWrite('users',p_catalog,input.id as string|null,{name:fields.name.trim(),description:fields.description?.trim()||null},rowQuery('users',p_catalog+'_overview',catalogSelect(p_catalog)));
  }
  if(!uuid(input.id))return null;
- if(operation==='remove')return {rpc:'delete_catalog',args:{p_catalog,p_id:input.id}};
- if(operation==='setStatus'&&statuses.includes(input.status as string))return {rpc:'set_catalog_status',args:{p_catalog,p_id:input.id,p_status:input.status}};
+ if(operation==='remove'){const remove:TableWrite={write:'delete',schema:'users',table:p_catalog,id:input.id};return remove;}
+ if(operation==='setStatus'&&statuses.includes(input.status as string))return saveWrite('users',p_catalog,input.id,{status:input.status},rowQuery('users',p_catalog+'_overview',catalogSelect(p_catalog)));
  return null;
 }
 export function catalogRow(value:unknown):CatalogRow|null{

@@ -6,6 +6,8 @@
   --font-small: 12px;
   --font-caption: 11px;
   --font-counter: 9px;
+  /* Compact chips (chosen items in a form): one step below the surrounding text in both densities. */
+  --font-chip-compact: 11px;
   --font-control: 14px;
   --font-window-brand: 16px;
   --font-surface-title: var(--font-title);
@@ -53,6 +55,7 @@
   --filter-option-padding-y: 8px;
   --action-glyph-size: 17px;
   --action-glyph-small-size: 14px;
+  --action-glyph-tiny-size: 11px;
 }
 
 /* Either constrained dimension enables the same compact scale in every theme. */
@@ -64,6 +67,7 @@
     --font-small: var(--font-body);
     --font-caption: var(--font-body);
     --font-counter: var(--font-body);
+    --font-chip-compact: 9px;
     --font-control: var(--font-body);
     --font-window-brand: var(--font-subtitle);
     --font-surface-title: var(--font-title);
@@ -74,6 +78,7 @@
     --titlebar-height: 40px;
     --sidebar-width: 40px;
     --action-size-xs: 24px;
+    --action-size-xxs: 16px;
     --action-size-sm: 28px;
     --action-size-md: 32px;
     --control-height: 36px;
@@ -110,6 +115,7 @@
     --filter-option-padding-y: 6px;
     --action-glyph-size: 15px;
     --action-glyph-small-size: 12px;
+    --action-glyph-tiny-size: 9px;
   }
 }
 

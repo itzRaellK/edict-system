@@ -18,10 +18,14 @@ test('users requests distinguish absent and NULL filters, bound pages and whitel
  const fields={...emptyUserFields(),name:'Pessoa',unit_id:id(200),sector_id:id(201),role_id:id(202)};
  assert.ok(userRequest('save',{id:null,fields}));assert.ok(userRequest('save',{id:null,fields:{...fields,job_position_id:id(204),contract_type_id:id(205)}}));
  for(const key of ['auth_user_id','status','created_by','updated_at','salary','personal_email','phone','address','birth_date','city_id'])assert.equal(userRequest('save',{id:null,fields:{...fields,[key]:'forged'}}),null);
- assert.deepEqual(Object.keys(userRequest('save',{id:null,fields}).args.p_data).sort(),['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id','is_unit_manager','is_sector_leader'].sort());
+ assert.deepEqual(Object.keys(userRequest('save',{id:null,fields}).values).sort(),['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id','is_unit_manager','is_sector_leader'].sort());
  assert.equal(userRequest('save',{id:null,fields:{...fields,corporate_email:'invalid'}}),null);
  assert.equal(userRequest('save',{id:null,fields:{...fields,is_sector_leader:true,sector_id:null}}),null);
  assert.equal(userRequest('setStatus',{id:id(1),status:'deleted'}),null);
+ // Direct writes to users.users, read back from user_overview.
+ const created=userRequest('save',{id:null,fields});assert.equal(created.write,'insert');assert.equal(created.table,'users');assert.equal(created.row.view,'user_overview');
+ assert.deepEqual(userRequest('setStatus',{id:id(1),status:'inactive'}).values,{status:'inactive'});
+ assert.deepEqual(userRequest('remove',{id:id(1)}),{write:'delete',schema:'users',table:'users',id:id(1)});
 });
 test('users responses strip unexpected personal/auth fields and reject incoherent details or pagination',()=>{
  const source=row(1),parsed=managedUser({...source,auth_user_id:id(99),cpf:'private',password:'must-not-cross'});

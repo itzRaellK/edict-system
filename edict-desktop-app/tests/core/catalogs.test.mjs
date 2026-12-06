@@ -13,11 +13,11 @@ test('catalog view/write contract whitelists tables and fields',()=>{
  assert.equal(catalogRequest('options',{catalog:'units',field:'description'}),null);
  assert.equal(catalogRequest('options',{catalog:'units',field:'name',offset:-1}),null);
  const payload={catalog:'roles',id:null,fields:{name:' Papel ',description:null}};
- assert.equal(catalogRequest('save',payload).args.p_data.name,'Papel');
- assert.equal('code' in catalogRequest('save',payload).args.p_data,false);
+ assert.equal(catalogRequest('save',payload).values.name,'Papel');
+ assert.equal('code' in catalogRequest('save',payload).values,false);
  assert.equal(catalogRequest('save',{...payload,fields:{...payload.fields,code:'forged'}}),null);
  assert.equal('p_permissions' in catalogRequest('save',payload).args,false);
- assert.equal(catalogRequest('save',{...payload,catalog:'units'}).args.p_data.name,'Papel');
+ assert.equal(catalogRequest('save',{...payload,catalog:'units'}).values.name,'Papel');
  assert.equal(catalogRequest('save',{...payload,fields:{...payload.fields,status:'inactive'}}),null);
  assert.equal(catalogRequest('permissions',{roleId:null,mode:'available'}),null);
 });

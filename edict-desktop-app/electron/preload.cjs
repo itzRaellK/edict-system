@@ -61,8 +61,6 @@ contextBridge.exposeInMainWorld('edict', {
     list: input => ipcRenderer.invoke('client-documents:list',input),
     references: input => ipcRenderer.invoke('client-documents:references',input),
     cases: input => ipcRenderer.invoke('client-documents:cases',input),
-    saveCase: input => ipcRenderer.invoke('client-documents:saveCase',input),
-    setCaseStatus: input => ipcRenderer.invoke('client-documents:setCaseStatus',input),
     setReference: input => ipcRenderer.invoke('client-documents:setReference',input),
     choose: () => ipcRenderer.invoke('client-documents:choose'),
     // Only real dropped files resolve to a path; the page never sees or sends paths itself.
@@ -78,6 +76,16 @@ contextBridge.exposeInMainWorld('edict', {
     save: input => ipcRenderer.invoke('client-documents:save',input),
     remove: input => ipcRenderer.invoke('client-documents:remove',input),
     change: input => ipcRenderer.invoke('client-documents:change',input),
+  },
+  cases: {
+    list: input => ipcRenderer.invoke('cases:list',input),
+    options: input => ipcRenderer.invoke('cases:options',input),
+    progress: input => ipcRenderer.invoke('cases:progress',input),
+    save: input => ipcRenderer.invoke('cases:save',input),
+    advance: input => ipcRenderer.invoke('cases:advance',input),
+    setSituation: input => ipcRenderer.invoke('cases:setSituation',input),
+    setStatus: input => ipcRenderer.invoke('cases:setStatus',input),
+    remove: input => ipcRenderer.invoke('cases:remove',input),
   },
   clients: {
     list: input => ipcRenderer.invoke('clients:list',input),

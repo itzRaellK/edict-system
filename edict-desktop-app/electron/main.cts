@@ -100,7 +100,7 @@ void app.whenReady().then(() => {
   for(const operation of ['list','options','save','setStatus','remove'] as const) {
     ipcMain.handle('catalogs:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCatalogs(operation,input);});
   }
-  for(const operation of ['list','references','cases','saveCase','setCaseStatus','setReference'] as const) {
+  for(const operation of ['list','references','cases','setReference'] as const) {
     ipcMain.handle('client-documents:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClientDocuments(operation,input);});
   }
   const clientFiles=new ClientFiles(auth,()=>window);
@@ -119,6 +119,9 @@ void app.whenReady().then(() => {
     if(operation!=='get')ipcMain.handle('origins:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageOrigins(operation,input);});
     ipcMain.handle('leads:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageLeads(operation,input);});
     ipcMain.handle('users:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageUsers(operation,input);});
+  }
+  for(const operation of ['list','options','progress','save','advance','setSituation','setStatus','remove'] as const) {
+    ipcMain.handle('cases:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCases(operation,input);});
   }
   ipcMain.handle('integrations:list', (event,input: unknown) => { assertTrusted(event); return auth.integration('list',input); });
   ipcMain.handle('integrations:options', (event,input: unknown) => { assertTrusted(event); return auth.integration('options',input); });

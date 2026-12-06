@@ -4,6 +4,8 @@ import {lookupPostalAddress} from './postal-code.cjs';
 import {postalDigits,type PostalResult} from '../shared/postal-code.js';
 import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult} from '../shared/client-documents.js';
 import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
+import {caseRequest,caseResponse,caseRowQuery,caseValues,firstStage,firstStageQuery,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields,type CaseTrack} from '../shared/cases.js';
+import {applyWrite,writeTable} from './write-table.cjs';
 import {leadRequest,leadPage,leadDetail,lead,type LeadOperation,type LeadFailure,type LeadResult,type Lead,type LeadDetail,type LeadPage,type LeadOptionPage} from '../shared/leads.js';
 import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
 import { backendAddress } from './backend-config.cjs';
@@ -152,7 +154,7 @@ export class DesktopAuth {
       // Profile is reused locally; view authorization and write functions enforce access in PostgreSQL.
       const account=this.account;
       if(!account||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
-      const {data,error}='view' in request?await readView(client,request):await client.schema('users').rpc(request.rpc,request.args);
+      const {data,error}='view' in request?await readView(client,request):await applyWrite(client,request);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error) {
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* The RPC already denied access. */ }}
@@ -183,7 +185,7 @@ export class DesktopAuth {
     const version=this.sessionVersion,client=this.client,account=this.account;
     if(!account||!client)return {ok:false,code:'denied'};
     try {
-      const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
+      const {data,error}='view' in request?await readView(client,request):await applyWrite(client,request);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}
@@ -214,7 +216,7 @@ export class DesktopAuth {
     const version=this.sessionVersion,client=this.client,account=this.account;
     if(!account||!client)return {ok:false,code:'denied'};
     try {
-      const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
+      const {data,error}='view' in request?await readView(client,request):await applyWrite(client,request);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error)return {ok:false,code:this.failure(error)};
       if(operation==='remove')return {ok:true,data:null};
@@ -232,7 +234,7 @@ export class DesktopAuth {
     const version=this.sessionVersion,client=this.client,account=this.account;
     if(!account||!client)return {ok:false,code:'denied'};
     try {
-      const {data,error}='view' in request?await readView(client,request):await client.schema('customers').rpc(request.rpc,request.args);
+      const {data,error}='view' in request?await readView(client,request):await applyWrite(client,request);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error)return {ok:false,code:this.failure(error)};
       if(operation==='remove')return {ok:true,data:null};
@@ -240,6 +242,82 @@ export class DesktopAuth {
       const result=operation==='list'||operation==='options'?originPage(operation,data,input):originRow(data);
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
     } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  /** Processos (matters.cases): any active profile; reads use the views, writes go straight to the tables (RLS, triggers). */
+  async manageCases(operation:CaseOperation,input?:unknown):Promise<CaseResult<unknown>> {
+    const request=caseRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    const current=()=>version===this.sessionVersion&&client===this.client&&this.account?.id===account.id;
+    const failure=(error:{code?:string;message?:string}):CaseFailure=>{
+      const known:Record<string,CaseFailure>={stale_activity:'stale',case_closed:'closed',case_inactive:'closed',flow_finished:'finished'};
+      if(known[error.message??''])return known[error.message!];
+      if(error.code==='23503')return operation==='remove'?'has_documents':'validation';
+      return this.failure(error) as CaseFailure;
+    };
+    try {
+      let id:string;
+      if('view' in request){
+        const {data,error}=await readView(client,request);
+        if(!current())return {ok:false,code:'denied'};
+        if(error)return {ok:false,code:failure(error)};
+        const result=caseResponse(operation,data,input);
+        return result?{ok:true,data:result}:{ok:false,code:'failed'};
+      }
+      if('save' in request){
+        const saved=await this.saveCase(client,request.id,request.fields,request.startTrack);
+        if(!current())return {ok:false,code:'denied'};
+        if('error' in saved)return {ok:false,code:saved.error?failure(saved.error):'not_found'};
+        id=saved.id;
+      } else if('write' in request){
+        const {data,error}=await writeTable(client,request);
+        if(!current())return {ok:false,code:'denied'};
+        if(error)return {ok:false,code:failure(error)};
+        if(!data)return {ok:false,code:'not_found'};
+        if(operation==='remove')return {ok:true,data:null};
+        id=data.id as string;
+      } else {
+        // Flow: completing an activity stays a database function (it locks the current activity).
+        const {data,error}=await client.schema('matters').rpc(request.rpc,request.args);
+        if(!current())return {ok:false,code:'denied'};
+        if(error)return {ok:false,code:failure(error)};
+        const row=caseResponse(operation,data,input);
+        return row?{ok:true,data:row}:{ok:false,code:'failed'};
+      }
+      const {data,error}=await readView(client,caseRowQuery(id));
+      if(!current())return {ok:false,code:'denied'};
+      if(error)return {ok:false,code:failure(error)};
+      if(data===null&&operation==='setStatus')return {ok:true,data:null};
+      const row=caseResponse(operation,data,input);
+      return row?{ok:true,data:row}:{ok:false,code:'failed'};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  /** Writes the process and then its secondary action types; each step is checked by the database. */
+  private async saveCase(client:SupabaseClient,id:string|null,fields:CaseFields,track?:CaseTrack):Promise<{id:string}|{error:{code?:string;message?:string}|null}> {
+    let saved=id;
+    if(saved===null){
+      const flow=await readView(client,firstStageQuery(track!));
+      if(flow.error)return {error:flow.error};
+      const stage=firstStage(flow.data);if(!stage)return {error:{code:'22023'}};
+      const {data,error}=await writeTable(client,{write:'insert',schema:'matters',table:'cases',values:caseValues(fields,stage)});
+      if(error||!data)return {error};
+      saved=data.id as string;
+    } else {
+      const {data,error}=await writeTable(client,{write:'update',schema:'matters',table:'cases',id:saved,values:caseValues(fields)});
+      if(error||!data)return {error};
+    }
+    const links=client.schema('matters').from('case_matter_types');
+    const existing=await links.select('id,matter_type_id,status').eq('case_id',saved).limit(200);
+    if(existing.error)return {error:existing.error};
+    const delta=secondaryDelta(existing.data,fields.secondary_matter_type_ids);
+    // Inactivate first, so the limit of active secondary types is checked against the final set.
+    if(delta.inactivate.length){const {error}=await links.update({status:'inactive'}).in('id',delta.inactivate);if(error)return {error};}
+    if(delta.reactivate.length){const {error}=await links.update({status:'active'}).in('id',delta.reactivate);if(error)return {error};}
+    if(delta.insert.length){const {error}=await links.insert(delta.insert.map(type=>({case_id:saved,matter_type_id:type})));if(error)return {error};}
+    return {id:saved};
   }
 
   /** Authenticated call to the local backend with the current session; null when the session changed. */
@@ -252,27 +330,42 @@ export class DesktopAuth {
     return fetch(backendAddress+path,{...init,headers,redirect:'error'});
   }
 
-  /** Client folder reads (views) and writes (RPCs); files themselves go through the backend. */
-  async manageClientDocuments(operation:'list'|'references'|'cases'|'saveCase'|'setCaseStatus'|'setReference',input:unknown):Promise<DocumentResult<unknown>> {
+  /** A document of another folder referenced by a process: reactivates the link or creates it; deactivating only inactivates. */
+  private async setCaseReference(client:SupabaseClient,caseId:string,documentId:string,active:boolean){
+    const links=client.schema('documents').from('case_documents');
+    const updated=await links.update({status:active?'active':'inactive'}).eq('case_id',caseId).eq('document_id',documentId).eq('status',active?'inactive':'active').select('id');
+    if(updated.error)return updated.error;
+    if(!active||updated.data.length)return null;
+    const inserted=await links.insert({case_id:caseId,document_id:documentId});
+    // Already active (another window or a repeated click): nothing to change.
+    return inserted.error?.code==='23505'?null:inserted.error;
+  }
+
+  /** Client folder reads (views); the process reference is a direct write; files themselves go through the backend. */
+  async manageClientDocuments(operation:'list'|'references'|'cases'|'setReference',input:unknown):Promise<DocumentResult<unknown>> {
     const value=(input&&typeof input==='object'&&!Array.isArray(input)?input:{}) as Record<string,unknown>;
-    let request:ReturnType<typeof documentListRequest>|{schema:'documents'|'matters';rpc:string;args:Record<string,unknown>}|null=null;
+    let request:ReturnType<typeof documentListRequest>=null;
     if(operation==='list')request=documentListRequest(input);
     else if(operation==='references')request=referencesRequest(input);
     else if(operation==='cases'){request=casesRequest(input);if(request)request.limit=200;}
-    else if(operation==='saveCase'&&(value.id===null||isUuid(value.id))&&isUuid(value.clientId)&&typeof value.name==='string'&&value.name.trim()&&value.name.length<=160&&(value.matterTypeId===null||isUuid(value.matterTypeId)))
-      request={schema:'matters',rpc:'save_case',args:{p_id:value.id,p_data:{client_id:value.clientId,name:value.name.trim(),matter_type_id:value.matterTypeId}}};
-    else if(operation==='setCaseStatus'&&isUuid(value.id)&&['active','inactive'].includes(value.status as string))request={schema:'matters',rpc:'set_case_status',args:{p_id:value.id,p_status:value.status}};
-    else if(operation==='setReference'&&isUuid(value.caseId)&&isUuid(value.documentId)&&typeof value.active==='boolean')request={schema:'documents',rpc:'set_case_reference',args:{p_case:value.caseId,p_document:value.documentId,p_active:value.active}};
+    else if(operation==='setReference'&&isUuid(value.caseId)&&isUuid(value.documentId)&&typeof value.active==='boolean'){
+      const client=this.client;if(!client||!this.account)return {ok:false,code:'denied'};
+      try{
+        const error=await this.setCaseReference(client,value.caseId,value.documentId,value.active);
+        if(!error)return {ok:true,data:null};
+        const code:DocumentFailure=error.code==='42501'?'denied':['22023','23514','23503'].includes(error.code??'')?'validation':'unavailable';
+        return {ok:false,code};
+      }catch{return {ok:false,code:'unavailable'};}
+    }
     if(!request)return {ok:false,code:'validation'};
     const version=this.sessionVersion,client=this.client,account=this.account;
     if(!account||!client)return {ok:false,code:'denied'};
     try {
-      const {data,error}='view' in request?await readView(client,request):await client.schema(request.schema).rpc(request.rpc,request.args);
+      const {data,error}=await readView(client,request);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){const code:DocumentFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';return {ok:false,code};}
       if(operation==='list'||operation==='references'){const page=documentPage(data);return page?{ok:true,data:page}:{ok:false,code:'failed'};}
       if(operation==='cases'){if(!Array.isArray(data))return {ok:false,code:'failed'};const rows=data.map(clientCase);return rows.every(Boolean)?{ok:true,data:rows}:{ok:false,code:'failed'};}
-      if(operation==='setReference')return {ok:true,data:null};
       if(data===null)return {ok:true,data:null};
       const row=clientCase(data);
       return row?{ok:true,data:row}:{ok:false,code:'failed'};
@@ -284,7 +377,7 @@ export class DesktopAuth {
     const client=this.client,account=this.account,version=this.sessionVersion;
     if(!client||!account)return {ok:false,code:'denied'};
     try {
-      const {data,error}='view' in request?await readView(client,request):await client.schema('users').rpc(request.rpc,request.args);
+      const {data,error}='view' in request?await readView(client,request):await applyWrite(client,request);
       if(client!==this.client||version!==this.sessionVersion||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}

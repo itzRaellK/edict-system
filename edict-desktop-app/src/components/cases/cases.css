@@ -1,0 +1,18 @@
+@layer components {
+  /* Processos: secondary action types as chips, the current point of the flow and its history. */
+  .case-secondary-types { display:flex; flex-wrap:wrap; gap:6px; }
+  .case-current { display:grid; gap:8px; margin:0; }
+  .case-current div { display:grid; gap:2px; }
+  .case-current dt { font-size:var(--font-caption); color:var(--color-text-secondary); }
+  .case-current dd { margin:0; font-size:var(--font-body); color:var(--color-text); }
+  .case-closed-note { margin:0; font-size:var(--font-caption); color:var(--color-text-secondary); }
+  .case-history { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+  .case-history li { display:grid; gap:2px; }
+  .case-history-text { font-size:var(--font-body); color:var(--color-text); }
+  .case-history-meta { font-size:var(--font-caption); color:var(--color-text-secondary); }
+}
+@layer components {
+  /* Número column: process (CNJ) and protocol numbers, one per line. */
+  .case-numbers { display:grid; gap:2px; }
+  .case-number-empty { color:var(--color-text-secondary); }
+}

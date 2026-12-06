@@ -1,6 +1,8 @@
 import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 import type {ProfileReference,CommercialChannel} from './profile.js';
+import {rowQuery,saveWrite,type TableWrite} from './table-write.js';
+const leadSelect='id,channel,name,cpf,phone,status,updated_at,city,unit,matter_type,guide,situation,client_id';
 
 export const leadTextFields=['name','cpf','phone','address','neighborhood','city_name','notes'] as const;
 export const leadReferenceFields=['city_id','unit_id','matter_type_id','guide_id','situation_id','origin_id'] as const;
@@ -50,7 +52,7 @@ const ordered:LeadOptionField[]=['situation','practice_area','matter_type'];
 export function emptyLeadFields(unitId:string|null=null):LeadFields {
  return Object.fromEntries([...leadTextFields.map(key=>[key,key==='name'?'':null]),...leadReferenceFields.map(key=>[key,key==='unit_id'?unitId:null])]) as LeadFields;
 }
-/** Mirrors customers.save_lead: CPF and phone travel as digits only; city is IBGE id or free text, never both. */
+/** Fields written to customers.leads: CPF and phone travel as digits only; city is IBGE id or free text, never both. */
 export function leadFields(value:unknown):LeadFields|null {
  if(!object(value)||Object.keys(value).some(key=>![...leadTextFields,...leadReferenceFields].includes(key as never)))return null;
  const result=emptyLeadFields();
@@ -72,7 +74,7 @@ export function leadRequest(operation:LeadOperation,input:unknown={}) {
  if(operation==='list'){
   if(!channels.includes(input.channel as string)||input.after!==undefined&&input.after!==null&&!uuid(input.after))return null;
   const selected=input.filters??{};if(!object(selected))return null;
-  const query=viewQuery('customers','leads_overview','id,channel,name,cpf,phone,status,updated_at,city,unit,matter_type,guide,situation,client_id');
+  const query=viewQuery('customers','leads_overview',leadSelect);
   where(query,'channel',input.channel as string);
   if(input.after)where(query,'id',input.after as string,'gt');
   for(const [key,value] of Object.entries(selected)){
@@ -103,12 +105,14 @@ export function leadRequest(operation:LeadOperation,input:unknown={}) {
  }
  if(operation==='save'){
   if(input.id!==null&&!uuid(input.id)||!channels.includes(input.channel as string))return null;
-  const data=leadFields(input.fields);return data?{rpc:'save_lead',args:{p_id:input.id,p_channel:input.channel,p_data:data}}:null;
+  const data=leadFields(input.fields);if(!data)return null;
+  // The channel (page) is fixed on creation; the database refuses changing it.
+  return saveWrite('customers','leads',input.id as string|null,input.id===null?{...data,channel:input.channel}:data,rowQuery('customers','leads_overview',leadSelect));
  }
  if(!uuid(input.id))return null;
  if(operation==='get'){const query=viewQuery('customers','lead_edit_details','row,fields,labels',1);where(query,'id',input.id);query.single=true;return query;}
- if(operation==='remove')return {rpc:'delete_lead',args:{p_id:input.id}};
- if(operation==='setStatus'&&['active','inactive'].includes(input.status as string))return {rpc:'set_lead_record_status',args:{p_id:input.id,p_status:input.status}};
+ if(operation==='remove'){const remove:TableWrite={write:'delete',schema:'customers',table:'leads',id:input.id};return remove;}
+ if(operation==='setStatus'&&['active','inactive'].includes(input.status as string))return saveWrite('customers','leads',input.id,{status:input.status},rowQuery('customers','leads_overview',leadSelect));
  return null;
 }
 function reference(value:unknown):ProfileReference|undefined {

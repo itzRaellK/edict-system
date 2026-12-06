@@ -2,6 +2,7 @@ import type {CatalogBridge} from './catalogs.js';
 import type { UsersBridge } from './users.js';
 import type { LeadsBridge } from './leads.js';
 import type { ClientsBridge, OriginsBridge } from './clients.js';
+import type { CasesBridge } from './cases.js';
 import type { ClientDocumentsBridge } from './client-documents.js';
 import type {DocumentsBridge} from './documents.js';
 import type { SophiaBridge } from './sophia.js';
@@ -25,6 +26,7 @@ export interface DesktopBridge {
   users: UsersBridge;
   leads: LeadsBridge;
   clients: ClientsBridge;
+  cases: CasesBridge;
   clientDocuments: ClientDocumentsBridge;
   origins: OriginsBridge;
   catalogs: CatalogBridge;

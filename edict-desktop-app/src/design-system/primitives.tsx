@@ -7,7 +7,7 @@ export function Button({ variant = 'primary', className = '', ...props }: Button
   return <button className={`button inline-flex items-center justify-center rounded-pill button-${variant} ${className}`} {...props} />;
 }
 
-export type IconButtonSize = 'xs' | 'sm' | 'md';
+export type IconButtonSize = 'xxs' | 'xs' | 'sm' | 'md';
 interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   label: string; icon: IconName; size?: IconButtonSize;
   variant?: 'default' | 'danger' | 'danger-hover' | 'blue-hover'; badge?: ReactNode;

@@ -7,7 +7,7 @@ export const clientsTableColumns=[
  {key:'neighborhood',title:'Bairro',grow:1.1},
  {key:'city',title:'Cidade',grow:1.3},
  {key:'origin',title:'Origem',grow:1.2},
- {key:'actions',title:'Ações',kind:'actions',actions:4,className:'data-actions-column'},
+ {key:'actions',title:'Ações',kind:'actions',actions:5,className:'data-actions-column'},
 ] as const satisfies readonly TableColumnLayout[];
 
 export const originsTableColumns=[

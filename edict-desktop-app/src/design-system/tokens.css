@@ -13,6 +13,7 @@
   --space-10: 40px;
   --radius-full: 9999px;
   --action-size-xs: 28px;
+  --action-size-xxs: 20px;
   --action-size-sm: 32px;
   --action-size-md: 36px;
   --action-size-touch: 40px;
@@ -131,7 +132,7 @@
 }
 
 :root[data-theme='light'] {
-  --cube-backdrop-opacity: .05;
+  --cube-backdrop-opacity: .2;
   --cube-backdrop-veil: rgb(0 0 0 / 2%);
   color-scheme: light;
   --color-background: #fafafa;

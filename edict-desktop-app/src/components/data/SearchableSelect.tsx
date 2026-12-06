@@ -2,15 +2,18 @@ import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type 
 import { createPortal } from 'react-dom';
 import {OptionsSkeleton} from './DataSkeleton';
 import { IconButton } from '../../design-system/primitives';
+import { Icon } from '../Icon';
 import { FILTER_BATCH_SIZE } from '../../../shared/pagination';
 import { usePresence } from '../usePresence';
 import './data.css';
 
 export interface SelectedOption { value: string | null; label: string }
 export interface OptionPage { options: {value:string;label:string}[]; nextOffset:number|null }
-/** onFreeText: text typed without choosing an option is kept when the field closes (blur, Tab or outside click). */
-interface Props { disabled?:boolean; label:string; selected?:SelectedOption; onChange(value:SelectedOption|undefined):void; loadOptions(search:string,offset:number,limit:typeof FILTER_BATCH_SIZE):Promise<OptionPage>; onFreeText?(text:string):void }
-export function SearchableSelect({label,selected,onChange,loadOptions,disabled=false,onFreeText}:Props) {
+/** onFreeText: text typed without choosing an option is kept when the field closes (blur, Tab or outside click).
+ *  multiple: the list stays open after each choice, `checked` marks the chosen values and the parent toggles them on onChange.
+ *  emptyOption: offers Vazio (NULL); off where an empty choice means nothing, such as adding items to a list. */
+interface Props { disabled?:boolean; label:string; selected?:SelectedOption; onChange(value:SelectedOption|undefined):void; loadOptions(search:string,offset:number,limit:typeof FILTER_BATCH_SIZE):Promise<OptionPage>; onFreeText?(text:string):void; multiple?:boolean; checked?:readonly string[]; emptyOption?:boolean }
+export function SearchableSelect({label,selected,onChange,loadOptions,disabled=false,onFreeText,multiple=false,checked,emptyOption=true}:Props) {
   const id=useId(), listId=id+'-list';
   const [open,setOpen]=useState(false), [search,setSearch]=useState('');
   const expanded=open&&!disabled;
@@ -45,7 +48,8 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
   },[present]);
   const request=useRef({generation:0,pending:false,search:'',offset:null as number|null});
   const typed=search.trim();
-  const choices:SelectedOption[]=[{value:null,label:'Vazio'},...options];
+  const choices:SelectedOption[]=emptyOption?[{value:null,label:'Vazio'},...options]:options;
+  const isChecked=(option:SelectedOption)=>multiple?option.value!==null&&!!checked?.includes(option.value):selected?.value===option.value;
   const chosen=useRef(false);
   // Closing without a choice keeps the typed text when free text is allowed; Escape still cancels.
   function dismiss(){if(onFreeText&&open&&!chosen.current&&typed)onFreeText(typed);setOpen(false);}
@@ -79,7 +83,7 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
     return ()=>document.removeEventListener('pointerdown',outside);
   },[open,typed]);
   function show() { if(!open) {chosen.current=false;setSearch('');setActive(0);setOpen(true);} }
-  function choose(option:SelectedOption) {chosen.current=true;onChange(option);setOpen(false);input.current?.focus();}
+  function choose(option:SelectedOption|undefined) {if(!option)return;chosen.current=true;onChange(option);if(!multiple)setOpen(false);input.current?.focus();}
   function key(event:KeyboardEvent<HTMLInputElement>) {
     if (event.key==='Escape' && open) {event.preventDefault();event.stopPropagation();setOpen(false);return;}
     if (event.key==='ArrowDown' || event.key==='ArrowUp') {
@@ -95,12 +99,12 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
   }
   return <div className="searchable-select" ref={root} onBlur={event=>{if(event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)&&!list.current?.contains(event.relatedTarget as Node)) dismiss();}}>
     <label className="sr-only" htmlFor={id}>{label}</label>
-    <div className="searchable-input"><input ref={input} id={id} role="combobox" aria-autocomplete="list" aria-expanded={expanded} aria-controls={listId} aria-activedescendant={open?listId+'-'+Math.min(active,choices.length-1):undefined} autoComplete="off" maxLength={120} placeholder={label} disabled={disabled} value={open?search:selected?.label ?? ''} onClick={show} onKeyDown={key} onChange={event=>{setSearch(event.target.value);setOpen(true);}} />
-      {selected!==undefined && <IconButton size="xs" label={`Limpar ${label}`} icon="close" onClick={()=>{onChange(undefined);setSearch('');}} />}
+    <div className="searchable-input"><input ref={input} id={id} role="combobox" aria-autocomplete="list" aria-expanded={expanded} aria-controls={listId} aria-activedescendant={open?listId+'-'+Math.min(active,choices.length-1):undefined} autoComplete="off" maxLength={120} placeholder={label} disabled={disabled} value={open?search:multiple?'':selected?.label ?? ''} onClick={show} onKeyDown={key} onChange={event=>{setSearch(event.target.value);setOpen(true);}} />
+      {!multiple && selected!==undefined && <IconButton size="xs" label={`Limpar ${label}`} icon="close" onClick={()=>{onChange(undefined);setSearch('');}} />}
       <IconButton size="xs" label={`Opções de ${label}`} icon="chevron-down" aria-expanded={expanded} onClick={()=>{if(open)dismiss();else {show();input.current?.focus();}}} />
     </div>
     {present && createPortal(<div data-state={expanded?'open':'closed'} inert={!expanded} className="searchable-options" popover="manual" data-search-options="" style={position} onPointerDown={event=>event.stopPropagation()} ref={list} onScroll={event=>{const el=event.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<48 && next!==null && !loading && !error) void load(search,next,false);}}>
-      <div role="listbox" id={listId} aria-label={`Opções de ${label}`} aria-busy={loading}>{choices.map((option,index)=><div key={option.value ?? '__null'} id={listId+'-'+index} role="option" aria-selected={selected?.value===option.value} className={active===index?'option-active':''} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(option)}>{option.label}</div>)}</div>
+      <div role="listbox" id={listId} aria-label={`Opções de ${label}`} aria-busy={loading} aria-multiselectable={multiple||undefined}>{choices.map((option,index)=><div key={option.value ?? '__null'} id={listId+'-'+index} role="option" aria-selected={isChecked(option)} className={active===index?'option-active':''} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(option)}><span className="searchable-option-label">{option.label}</span>{isChecked(option)&&<Icon name="check" className="searchable-option-check"/>}</div>)}</div>
       {loading && <OptionsSkeleton label={`Carregando opções de ${label}`} rows={options.length?3:5}/>}
       {!loading && !error && !options.length && <p>Nenhuma opção encontrada.</p>}
       {error && <div role="alert"><p>{error}</p><button type="button" onClick={()=>void load(search,request.current.offset ?? 0,request.current.offset===null)}>Tentar novamente</button></div>}

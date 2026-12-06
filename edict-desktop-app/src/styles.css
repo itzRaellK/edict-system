@@ -179,6 +179,8 @@ h1, h2 { letter-spacing: 0; }
   .access-help { margin-top: 8px; }
 }
 /* Geometry and interaction states belong to IconButton, not page layouts. */
+.icon-button[data-size="xxs"] { --icon-button-size: var(--action-size-xxs); }
+.icon-button[data-size="xxs"] > svg { width: var(--action-glyph-tiny-size); height: var(--action-glyph-tiny-size); }
 .icon-button[data-size="xs"] { --icon-button-size: var(--action-size-xs); }
 .icon-button[data-size="sm"] { --icon-button-size: var(--action-size-sm); }
 .icon-button[data-size="xs"] > svg, .icon-button[data-size="sm"] > svg { width: var(--action-glyph-small-size); height: var(--action-glyph-small-size); }

@@ -7,13 +7,16 @@ import {clientsTableColumns} from './table-layouts';
 
 const ClientsList=lazy(()=>import('./ClientsList'));
 const ClientFolder=lazy(()=>import('./ClientFolder'));
-/** Clientes is a single page; the folder icon opens the client's documents inside it, with a back button. */
+const ClientCases=lazy(()=>import('./ClientCases'));
+/** Clientes is a single page; the folder and process icons open the client's documents or processes inside it, with a back button. */
 export default function ClientsPage({profile}:{profile:UserProfile}){
- const [folder,setFolder]=useState<Client|null>(null);
+ const [open,setOpen]=useState<{view:'folder'|'cases';client:Client}|null>(null);
  return <WorkspacePage title="Clientes">
   <section className="settings-section-content">
    <Suspense fallback={<PageSkeleton label="Carregando clientes" columns={clientsTableColumns}/>}>
-    {folder?<ClientFolder key={folder.id} client={folder} onBack={()=>setFolder(null)}/>:<ClientsList profile={profile} onOpenFolder={setFolder}/>}
+    {open?.view==='folder'?<ClientFolder key={open.client.id} client={open.client} profile={profile} onBack={()=>setOpen(null)}/>
+     :open?.view==='cases'?<ClientCases key={open.client.id} client={open.client} profile={profile} onBack={()=>setOpen(null)}/>
+     :<ClientsList profile={profile} onOpenFolder={client=>setOpen({view:'folder',client})} onOpenCases={client=>setOpen({view:'cases',client})}/>}
    </Suspense>
   </section>
  </WorkspacePage>;

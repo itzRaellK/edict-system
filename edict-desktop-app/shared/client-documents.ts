@@ -18,7 +18,7 @@ export interface ClientDocument {
  /** A small JPEG preview exists (images, PDFs, videos); other files show their type. */
  has_thumbnail:boolean;
 }
-export interface ClientCase {id:string;client_id:string;name:string;status:RecordStatus;updated_at:string;matter_type:ProfileReference|null;document_count:number}
+export interface ClientCase {id:string;client_id:string;label:string;status:RecordStatus;updated_at:string;matter_type:ProfileReference|null;document_count:number}
 export interface DocumentPage {rows:ClientDocument[];nextCursor:string|null}
 export interface DocumentFilters {category?:DocumentCategory;caseId?:string;kind?:DocumentKind;search?:string}
 export type DocumentFailure='denied'|'validation'|'not_found'|'conflict'|'too_large'|'unsupported'|'unavailable'|'failed';
@@ -30,8 +30,6 @@ export interface ClientDocumentsBridge {
  /** Documents referenced inside one case folder; the files stay in their original folder. */
  references(input:{caseId:string}):Promise<DocumentResult<DocumentPage>>;
  cases(input:{clientId:string}):Promise<DocumentResult<ClientCase[]>>;
- saveCase(input:{id:string|null;clientId:string;name:string;matterTypeId:string|null}):Promise<DocumentResult<ClientCase>>;
- setCaseStatus(input:{id:string;status:RecordStatus}):Promise<DocumentResult<ClientCase|null>>;
  setReference(input:{caseId:string;documentId:string;active:boolean}):Promise<DocumentResult<null>>;
  /** Opens the native file picker in the main process; the page only receives opaque tokens. */
  choose():Promise<DocumentResult<ChosenFile[]>>;
@@ -80,7 +78,7 @@ export function referencesRequest(input:unknown){
 }
 export function casesRequest(input:unknown){
  if(!object(input)||!uuid(input.clientId))return null;
- const query=viewQuery('matters','client_cases','id,client_id,name,status,updated_at,matter_type,document_count');where(query,'client_id',input.clientId);query.order=['name','id'];return query;
+ const query=viewQuery('matters','client_cases','id,client_id,label,status,updated_at,matter_type,document_count');where(query,'client_id',input.clientId);query.order=['updated_at','id'];return query;
 }
 function reference(value:unknown):ProfileReference|null|undefined {
  if(value===null)return null;
@@ -95,9 +93,9 @@ export function clientDocument(value:unknown):ClientDocument|null {
   mime_type:value.mime_type,byte_size:value.byte_size,status:value.status as RecordStatus,created_at:value.created_at,updated_at:value.updated_at,uploaded_by:by,has_thumbnail:value.has_thumbnail};
 }
 export function clientCase(value:unknown):ClientCase|null {
- if(!object(value)||!uuid(value.id)||!uuid(value.client_id)||!text(value.name,160)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||typeof value.document_count!=='number')return null;
+ if(!object(value)||!uuid(value.id)||!uuid(value.client_id)||!text(value.label,200)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||typeof value.document_count!=='number')return null;
  const type=reference(value.matter_type);if(type===undefined)return null;
- return {id:value.id,client_id:value.client_id,name:value.name,status:value.status as RecordStatus,updated_at:value.updated_at,matter_type:type,document_count:value.document_count};
+ return {id:value.id,client_id:value.client_id,label:value.label,status:value.status as RecordStatus,updated_at:value.updated_at,matter_type:type,document_count:value.document_count};
 }
 export function documentPage(value:unknown,limit=TABLE_BATCH_SIZE):DocumentPage|null {
  if(!Array.isArray(value)||value.length>limit)return null;

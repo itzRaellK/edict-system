@@ -24,7 +24,7 @@ function matches(row:Client,selected:Record<string,SelectedOption|undefined>){
  return Object.entries(selected).every(([key,option])=>option===undefined||(key==='search'?searchMatches(row,option.value??''):(key==='origin'?row.origin?.id??null:key==='status'?row.status:row[key as 'neighborhood'|'city'])===option.value));
 }
 
-export default function ClientsList({profile,onOpenFolder}:{profile:UserProfile;onOpenFolder(client:Client):void}){
+export default function ClientsList({profile,onOpenFolder,onOpenCases}:{profile:UserProfile;onOpenFolder(client:Client):void;onOpenCases(client:Client):void}){
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
  const [editor,setEditor]=useState<ClientEditor|null>(null),[editorLoading,setEditorLoading]=useState<Client|null>(null),[deleting,setDeleting]=useState<Client|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -96,6 +96,7 @@ export default function ClientsList({profile,onOpenFolder}:{profile:UserProfile;
   city:row=>row.city??'—',origin:row=>row.origin?.name??'—',
   actions:row=><TableRowActions>
    <IconButton size="sm" label={`Documentos de ${row.name}`} icon="folder" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenFolder(row)}/>
+   <IconButton size="sm" label={`Processos de ${row.name}`} icon="scale" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenCases(row)}/>
    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
    <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
    {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}

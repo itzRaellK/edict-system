@@ -1,6 +1,8 @@
 import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 import type {ProfileReference} from './profile.js';
+import {rowQuery,saveWrite,type TableWrite} from './table-write.js';
+const clientSelect='id,person_type,name,document,neighborhood,city,origin,lead_id,status,updated_at',originSelect='id,name,description,user,status,updated_at';
 
 export type PersonType='individual'|'company';
 export const clientTextFields=['name','document','identity_number','phone','postal_code','address','neighborhood','city_name','notes'] as const;
@@ -67,7 +69,7 @@ export function formatPostalCode(value:string|null|undefined){const d=postalCode
 export function emptyClientFields(unitId:string|null=null):ClientFields {
  return {person_type:'individual',...Object.fromEntries([...clientTextFields.map(key=>[key,key==='name'?'':null]),...clientReferenceFields.map(key=>[key,key==='unit_id'?unitId:null])])} as ClientFields;
 }
-/** Mirrors customers.save_client. */
+/** Fields written to customers.clients; the database repeats every check. */
 export function clientFields(value:unknown):ClientFields|null {
  if(!object(value)||Object.keys(value).some(key=>!['person_type',...clientTextFields,...clientReferenceFields].includes(key)))return null;
  if(value.person_type!=='individual'&&value.person_type!=='company')return null;
@@ -93,7 +95,7 @@ export function clientRequest(operation:ClientOperation,input:unknown={}) {
  if(operation==='list'){
   if(input.after!==undefined&&input.after!==null&&!uuid(input.after))return null;
   const selected=input.filters??{};if(!object(selected))return null;
-  const query=viewQuery('customers','clients_overview','id,person_type,name,document,neighborhood,city,origin,lead_id,status,updated_at');
+  const query=viewQuery('customers','clients_overview',clientSelect);
   if(input.after)where(query,'id',input.after as string,'gt');
   for(const [key,value] of Object.entries(selected)){
    if(value===null||key==='status'&&!statuses.includes(value as string)||key==='origin'&&!uuid(value)||(key==='neighborhood'||key==='city')&&!text(value,200)||key==='search'&&(!text(value,160)||!value.trim())||!['search','neighborhood','city','origin','status'].includes(key))return null;
@@ -116,12 +118,15 @@ export function clientRequest(operation:ClientOperation,input:unknown={}) {
  }
  if(operation==='save'){
   if(input.id!==null&&!uuid(input.id))return null;
-  const data=clientFields(input.fields);return data?{rpc:'save_client',args:{p_id:input.id,p_data:data}}:null;
+  const data=clientFields(input.fields);if(!data)return null;
+  // The source lead is set only on creation (conversion); the database refuses changing it.
+  const {lead_id,...editable}=data;
+  return saveWrite('customers','clients',input.id as string|null,input.id===null?{...editable,lead_id}:editable,rowQuery('customers','clients_overview',clientSelect));
  }
  if(!uuid(input.id))return null;
  if(operation==='get'){const query=viewQuery('customers','client_edit_details','row,fields,labels',1);where(query,'id',input.id);query.single=true;return query;}
- if(operation==='remove')return {rpc:'delete_client',args:{p_id:input.id}};
- if(operation==='setStatus'&&statuses.includes(input.status as string))return {rpc:'set_client_status',args:{p_id:input.id,p_status:input.status}};
+ if(operation==='remove'){const remove:TableWrite={write:'delete',schema:'customers',table:'clients',id:input.id};return remove;}
+ if(operation==='setStatus'&&statuses.includes(input.status as string))return saveWrite('customers','clients',input.id,{status:input.status},rowQuery('customers','clients_overview',clientSelect));
  return null;
 }
 function reference(value:unknown):ProfileReference|undefined {
@@ -162,7 +167,7 @@ export function originRequest(operation:OriginOperation,input:unknown={}) {
  if(operation==='list'){
   if(input.after!==undefined&&input.after!==null&&!uuid(input.after))return null;
   const selected=input.filters??{};if(!object(selected))return null;
-  const query=viewQuery('customers','origins_overview','id,name,description,user,status,updated_at');
+  const query=viewQuery('customers','origins_overview',originSelect);
   if(input.after)where(query,'id',input.after as string,'gt');
   for(const [key,value] of Object.entries(selected)){
    // Name is a typed search; the linked user is a chosen option (Vazio = no user); Status is a chosen option.
@@ -183,11 +188,11 @@ export function originRequest(operation:OriginOperation,input:unknown={}) {
   const fields=input.fields;
   if(Object.keys(fields).some(key=>!['name','user_id','description'].includes(key))||!text(fields.name,120)||!fields.name.trim()
    ||fields.user_id!==null&&!uuid(fields.user_id)||fields.description!==null&&!text(fields.description,3000))return null;
-  return {rpc:'save_origin',args:{p_id:input.id,p_data:{name:fields.name.trim(),user_id:fields.user_id,description:typeof fields.description==='string'&&fields.description.trim()||null}}};
+  return saveWrite('customers','origins',input.id as string|null,{name:fields.name.trim(),user_id:fields.user_id,description:typeof fields.description==='string'&&fields.description.trim()||null},rowQuery('customers','origins_overview',originSelect));
  }
  if(!uuid(input.id))return null;
- if(operation==='remove')return {rpc:'delete_origin',args:{p_id:input.id}};
- if(operation==='setStatus'&&statuses.includes(input.status as string))return {rpc:'set_origin_status',args:{p_id:input.id,p_status:input.status}};
+ if(operation==='remove'){const remove:TableWrite={write:'delete',schema:'customers',table:'origins',id:input.id};return remove;}
+ if(operation==='setStatus'&&statuses.includes(input.status as string))return saveWrite('customers','origins',input.id,{status:input.status},rowQuery('customers','origins_overview',originSelect));
  return null;
 }
 export function origin(value:unknown):Origin|null {

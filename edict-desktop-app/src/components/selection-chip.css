@@ -3,5 +3,8 @@
 .selection-chip-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--font-body); line-height:1.6; }
 .selection-chip > .selection-chip-check { width:var(--action-glyph-small-size); height:var(--action-glyph-small-size); flex-shrink:0; color:var(--color-accent); }
 .selection-chip-lock { display:grid; place-items:center; flex-shrink:0; width:var(--action-size-xs); height:var(--action-size-xs); color:var(--color-text-secondary); }
+.selection-chip-compact { gap:4px; padding:2px 3px 2px 8px; }
+.selection-chip-compact .selection-chip-label { font-size:var(--font-chip-compact); line-height:1.4; }
+.selection-chip-compact > .selection-chip-check { width:var(--action-glyph-tiny-size); height:var(--action-glyph-tiny-size); }
 .selection-chip-lock > svg { width:var(--action-glyph-small-size); height:var(--action-glyph-small-size); }
 }

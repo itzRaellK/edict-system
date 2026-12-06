@@ -1,6 +1,8 @@
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {formatDocument,type Client} from '../../../shared/clients';
 import {documentCategories,documentKind,documentKinds,formatBytes,type ChosenFile,type ClientCase,type ClientDocument,type DocumentCategory,type DocumentFailure,type DocumentKind,type PreviewFile} from '../../../shared/client-documents';
+import type {UserProfile} from '../../../shared/profile';
+import {CaseModal,newCaseEditor,type CaseEditor} from '../cases/CaseModal';
 import {Button,FormInput,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Icon} from '../Icon';
@@ -22,7 +24,7 @@ type Place={case:ClientCase|null};
 type Folder='all'|'personal'|'office'|'financial'|'process';
 const folderLabels:Record<Exclude<Folder,'all'>,string>={personal:'Pessoais',office:'Escritório',financial:'Financeiro',process:'Processos'};
 const initials=(name:string)=>name.split(/\s+/).filter(Boolean).map(part=>part[0]).filter((_,index,list)=>index===0||index===list.length-1).join('').toUpperCase();
-const targetLabel=(target:string,cases:ClientCase[])=>target.startsWith('case:')?'Processo · '+(cases.find(item=>'case:'+item.id===target)?.name??''):documentCategories.find(item=>item.id===target)?.label??'';
+const targetLabel=(target:string,cases:ClientCase[])=>target.startsWith('case:')?'Processo · '+(cases.find(item=>'case:'+item.id===target)?.label??''):documentCategories.find(item=>item.id===target)?.label??'';
 
 function DocumentItems({items,view,busy,onOpen,onSave,onEdit,onDelete,onUnlink}:{items:ClientDocument[];view:'grid'|'list';busy:boolean;
  onOpen(item:ClientDocument):void;onSave(item:ClientDocument):void;onEdit(item:ClientDocument):void;onDelete(item:ClientDocument):void;onUnlink?(item:ClientDocument):void}){
@@ -43,7 +45,7 @@ function DocumentItems({items,view,busy,onOpen,onSave,onEdit,onDelete,onUnlink}:
  </div>)}</div>;
 }
 
-export default function ClientFolder({client,onBack}:{client:Client;onBack():void}){
+export default function ClientFolder({client,profile,onBack}:{client:Client;profile:UserProfile;onBack():void}){
  const {play}=useExperience(),alive=useRef(false);
  const [place,setPlace]=useState<Place>({case:null});
  const [view,setView]=useState<'grid'|'list'>('grid'),[search,setSearch]=useState(''),[kind,setKind]=useState<DocumentKind|''>('');
@@ -53,7 +55,7 @@ export default function ClientFolder({client,onBack}:{client:Client;onBack():voi
  // Index of the open file within the files currently shown; the viewer moves between them.
  const [viewing,setViewing]=useState<number|null>(null),[lastViewed,setLastViewed]=useState<number|null>(null);
  useEffect(()=>{if(viewing!==null)setLastViewed(viewing);},[viewing]);
- const [caseEditor,setCaseEditor]=useState<string|null>(null),[deleting,setDeleting]=useState<ClientDocument|null>(null);
+ const [caseEditor,setCaseEditor]=useState<CaseEditor|null>(null),[deleting,setDeleting]=useState<ClientDocument|null>(null);
  const [folder,setFolder]=useState<Folder>('all'),[dropTarget,setDropTarget]=useState<string|null>(null);
  const dragDepth=useRef(0);
  const [linking,setLinking]=useState<{selected:Set<string>;options:ClientDocument[]}|null>(null);
@@ -100,7 +102,7 @@ export default function ClientFolder({client,onBack}:{client:Client;onBack():voi
  }
  /** Where a new file goes: the open process, the folder being shown or, from Todos, Pessoais. */
  function targetFor(section?:string){
-  if(place.case)return {category:'process' as const,caseId:place.case.id,folderLabel:'Processo · '+place.case.name};
+  if(place.case)return {category:'process' as const,caseId:place.case.id,folderLabel:'Processo · '+place.case.label};
   const category=(section&&section!=='process'?section:folder==='all'||folder==='process'?'personal':folder) as Exclude<DocumentCategory,'process'>;
   return {category,caseId:null,folderLabel:folderLabels[category]};
  }
@@ -129,12 +131,6 @@ export default function ClientFolder({client,onBack}:{client:Client;onBack():voi
  });
  // Finished uploads of this client refresh the folder.
  useEffect(()=>uploads.onCompleted(item=>{if(item.clientId===client.id&&alive.current)void load();}),[client.id,load]);
- async function saveCase(name:string){
-  if(busy||!name.trim())return;setBusy(true);setError('');
-  try{const result=await bridge?.saveCase({id:null,clientId:client.id,name,matterTypeId:null});if(!alive.current)return;
-   if(result?.ok){setCaseEditor(null);setNotice('Pasta de processo criada.');play('success');await load();}else fail(result?.code??'unavailable');}
-  finally{if(alive.current)setBusy(false);}
- }
  async function openLinking(){
   if(!place.case||!bridge)return;
   const all=await Promise.all((['personal','office','financial'] as const).map(category=>bridge.list({clientId:client.id,filters:{category}})));
@@ -173,7 +169,7 @@ export default function ClientFolder({client,onBack}:{client:Client;onBack():voi
   ?[{id:'process',label:'Documentos do processo',items:documents.process??[]},{id:'references',label:'Documentos referenciados',items:documents.references??[],references:true}]
   :documentCategories.filter(category=>category.id!=='process').map(category=>({id:category.id,label:category.label,items:documents[category.id]??[]})),[place.case,documents]);
  const empty=search||kind?'Nenhum documento encontrado para estes filtros.':'Nenhum documento nesta pasta.';
- const tabTargets=[...documentCategories.filter(item=>item.id!=='process').map(item=>({value:item.id as string,label:item.label})),...cases.filter(item=>item.status==='active').map(item=>({value:'case:'+item.id,label:'Processo · '+item.name}))];
+ const tabTargets=[...documentCategories.filter(item=>item.id!=='process').map(item=>({value:item.id as string,label:item.label})),...cases.filter(item=>item.status==='active').map(item=>({value:'case:'+item.id,label:'Processo · '+item.label}))];
  const folderOptions=[...tabTargets,...(place.case&&!tabTargets.some(option=>option.value==='case:'+place.case!.id)?[{value:'case:'+place.case.id,label:targetLabel('case:'+place.case.id,[place.case])}]:[])];
 
  const counts={personal:(documents.personal??[]).length,office:(documents.office??[]).length,financial:(documents.financial??[]).length,process:cases.length};
@@ -189,7 +185,7 @@ export default function ClientFolder({client,onBack}:{client:Client;onBack():voi
     <div><h2>{client.name}</h2><p>{formatDocument(client.document,client.person_type)}{client.city?' · '+client.city:''}</p></div>
    </div>
    {place.case&&<nav aria-label="Local na pasta" className="client-folder-path">
-    <button type="button" onClick={()=>setPlace({case:null})}>Documentos</button><span aria-hidden="true">/</span><span>Processos</span><span aria-hidden="true">/</span><span aria-current="page">{place.case.name}</span>
+    <button type="button" onClick={()=>setPlace({case:null})}>Documentos</button><span aria-hidden="true">/</span><span>Processos</span><span aria-hidden="true">/</span><span aria-current="page">{place.case.label}</span>
    </nav>}
   </header>
   {!place.case&&<nav className="folder-tabs" aria-label="Pastas do cliente">
@@ -207,7 +203,8 @@ export default function ClientFolder({client,onBack}:{client:Client;onBack():voi
    <div className="client-folder-actions">
     <IconButton label="Ver em miniaturas" icon="grid" aria-pressed={view==='grid'} onClick={()=>setView('grid')}/>
     <IconButton label="Ver em lista" icon="list" aria-pressed={view==='list'} onClick={()=>setView('list')}/>
-    {!place.case&&<IconButton label="Nova pasta de processo" icon="folder-plus" disabled={busy} onClick={()=>setCaseEditor('')}/>}
+    {!place.case&&<IconButton label="Novo processo" icon="folder-plus" disabled={busy} onClick={()=>{const editor=newCaseEditor({id:profile.id,name:profile.name});
+     setCaseEditor({...editor,clientFixed:true,fields:{...editor.fields,client_id:client.id},refs:{...editor.refs,client:{id:client.id,name:client.name}}});play('tap');}}/>}
     {place.case&&<IconButton label="Referenciar documentos" icon="paperclip" disabled={busy} onClick={()=>void openLinking()}/>}
     <IconButton label="Enviar documentos" icon="plus" className="settings-add" disabled={busy} onClick={()=>void choose()}/>
    </div>
@@ -226,7 +223,7 @@ export default function ClientFolder({client,onBack}:{client:Client;onBack():voi
     {!place.case&&(folder==='all'||folder==='process')&&<section className="folder-section" aria-labelledby="folder-process">
      <h2 id="folder-process">Processos<span>{cases.length}</span></h2>
      {cases.length?<div className="folder-cases" role="list">{cases.map(item=><button key={item.id} type="button" role="listitem" className="folder-case" data-status={item.status} onClick={()=>setPlace({case:item})}>
-      <Icon name="folder"/><span className="folder-name">{item.name}</span><span className="folder-case-count">{item.document_count} {item.document_count===1?'documento':'documentos'}</span>
+      <Icon name="folder"/><span className="folder-name">{item.label}</span><span className="folder-case-count">{item.document_count} {item.document_count===1?'documento':'documentos'}</span>
      </button>)}</div>:<p className="folder-empty">Nenhuma pasta de processo. Crie uma para reunir os documentos de cada processo.</p>}
     </section>}
    </>}
@@ -236,12 +233,9 @@ export default function ClientFolder({client,onBack}:{client:Client;onBack():voi
    onDownload={item=>void save(item as ClientDocument)}
    load={async item=>{const result=await bridge!.preview({id:item.id});return result.ok?result:{ok:false,message:result.code==='too_large'?'Arquivo grande demais para visualizar no aplicativo (acima de 50 MB). Baixe para abrir no computador.':messages[result.code]};}}/></Suspense>}
 
-  <Modal open={caseEditor!==null} title="Nova pasta de processo" size="fields" busy={busy} onClose={()=>setCaseEditor(null)}
-   footer={<><Button variant="text" disabled={busy} onClick={()=>setCaseEditor(null)}>Cancelar</Button><Button disabled={busy||!caseEditor?.trim()} onClick={()=>void saveCase(caseEditor??'')}>{busy?'Criando…':'Criar'}</Button></>}>
-   <form className="modal-form" onSubmit={event=>{event.preventDefault();void saveCase(caseEditor??'');}}>
-    <FormInput label="Nome da pasta do processo" autoFocus data-modal-autofocus="" maxLength={160} value={caseEditor??''} disabled={busy} autoComplete="off" onChange={event=>setCaseEditor(event.target.value)}/>
-   </form>
-  </Modal>
+  {/* A process is its own folder: creating it here is the same as in Processos, with this client chosen. */}
+  <CaseModal editor={caseEditor} onChange={next=>setCaseEditor(current=>current&&current.id===next.id?next:current)} onClose={()=>setCaseEditor(null)}
+   onSaved={()=>{setCaseEditor(null);setNotice('Processo criado; a pasta dele já está disponível.');void load();}}/>
 
   <Modal open={!!linking} title="Referenciar documentos" size="text" busy={busy} onClose={()=>setLinking(null)}
    footer={<><Button variant="text" disabled={busy} onClick={()=>setLinking(null)}>Cancelar</Button><Button disabled={busy} onClick={()=>void saveLinks()}>{busy?'Salvando…':'Salvar referências'}</Button></>}>

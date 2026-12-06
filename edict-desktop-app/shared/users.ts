@@ -2,6 +2,8 @@ import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 import type {PostalResult} from './postal-code.js';
 import type {ProfileReference} from './profile.js';
+import {rowQuery,saveWrite,type TableWrite} from './table-write.js';
+const userSelect='id,name,corporate_email,cpf,status,updated_at,has_access,unit,sector,role,contract_type,job_position';
 
 export const userTextFields=['name','cpf','corporate_email'] as const;
 export const userReferenceFields=['unit_id','sector_id','job_position_id','contract_type_id','role_id'] as const;
@@ -70,7 +72,7 @@ export function userRequest(operation:UserOperation,input:unknown={}) {
    if(!filterFields.includes(key)||value!==null&&(!text(value,320)||key==='status'&&!['active','inactive'].includes(value)||!['search','status'].includes(key)&&!uuid(value))||key==='search'&&!value?.trim())return null;
    filters[key as UserFilterKey]=value as string|null;
   }
-  const query=viewQuery('users','user_overview','id,name,corporate_email,cpf,status,updated_at,has_access,unit,sector,role,contract_type,job_position');
+  const query=viewQuery('users','user_overview',userSelect);
   if(input.after)where(query,'id',input.after as string,'gt');
   // Name, CPF or e-mail is one typed search; the other filters are chosen options.
   for(const [key,value]of Object.entries(filters)){if(key==='search')searchable(query,...userSearch(value!));else where(query,['unit','sector','role'].includes(key)&&value!==null?key+'->>id':key,value!);}
@@ -86,12 +88,12 @@ export function userRequest(operation:UserOperation,input:unknown={}) {
  }
  if(operation==='save'){
   if(input.id!==null&&!uuid(input.id))return null;
-  const data=fields(input.fields);return data?{rpc:'save_user',args:{p_id:input.id,p_data:data}}:null;
+  const data=fields(input.fields);return data?saveWrite('users','users',input.id as string|null,data,rowQuery('users','user_overview',userSelect)):null;
  }
  if(!uuid(input.id))return null;
  if(operation==='get'){const query=viewQuery('users','user_edit_details','row,fields',1);where(query,'id',input.id);query.single=true;return query;}
- if(operation==='remove')return {rpc:'delete_user',args:{p_id:input.id}};
- if(operation==='setStatus'&&['active','inactive'].includes(input.status as string))return {rpc:'set_user_status',args:{p_id:input.id,p_status:input.status}};
+ if(operation==='remove'){const remove:TableWrite={write:'delete',schema:'users',table:'users',id:input.id};return remove;}
+ if(operation==='setStatus'&&['active','inactive'].includes(input.status as string))return saveWrite('users','users',input.id,{status:input.status},rowQuery('users','user_overview',userSelect));
  return null;
 }
 function reference(value:unknown):ProfileReference|null|undefined {
