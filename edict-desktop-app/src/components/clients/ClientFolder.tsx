@@ -4,6 +4,7 @@ import {documentCategories,documentKind,documentKinds,formatBytes,type ChosenFil
 import {Button,FormInput,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Icon} from '../Icon';
+import {DocumentThumbnail} from './DocumentThumbnail';
 import {Modal} from '../Modal';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {useTimedNotice} from '../useTimedNotice';
@@ -23,27 +24,6 @@ const folderLabels:Record<Exclude<Folder,'all'>,string>={personal:'Pessoais',off
 const initials=(name:string)=>name.split(/\s+/).filter(Boolean).map(part=>part[0]).filter((_,index,list)=>index===0||index===list.length-1).join('').toUpperCase();
 const targetLabel=(target:string,cases:ClientCase[])=>target.startsWith('case:')?'Processo · '+(cases.find(item=>'case:'+item.id===target)?.name??''):documentCategories.find(item=>item.id===target)?.label??'';
 
-/** Small stored previews (images, PDFs, videos) load lazily when the card appears; other files show their type. */
-function Thumbnail({document:item}:{document:ClientDocument}){
- const kind=documentKind(item.mime_type),[url,setUrl]=useState<string|null>(null),box=useRef<HTMLDivElement>(null);
- useEffect(()=>{
-  if(!item.has_thumbnail||!box.current)return;
-  let active=true,created:string|null=null;
-  const observer=new IntersectionObserver(entries=>{
-   if(!entries.some(entry=>entry.isIntersecting))return;observer.disconnect();
-   void window.edict?.clientDocuments.thumbnail({id:item.id}).then(result=>{
-    if(!active||!result.ok)return;created=URL.createObjectURL(new Blob([Uint8Array.from(result.data)],{type:'image/jpeg'}));setUrl(created);
-   });
-  });
-  observer.observe(box.current);
-  return()=>{active=false;observer.disconnect();if(created)URL.revokeObjectURL(created);};
- },[item.id,item.has_thumbnail]);
- const extension=/\.([^.]+)$/.exec(item.name)?.[1]?.toUpperCase()??'';
- return <div className="folder-thumb" ref={box} data-kind={kind}>
-  {url?<img src={url} alt=""/>:<><Icon name="document"/><span>{extension}</span></>}
- </div>;
-}
-
 function DocumentItems({items,view,busy,onOpen,onSave,onEdit,onDelete,onUnlink}:{items:ClientDocument[];view:'grid'|'list';busy:boolean;
  onOpen(item:ClientDocument):void;onSave(item:ClientDocument):void;onEdit(item:ClientDocument):void;onDelete(item:ClientDocument):void;onUnlink?(item:ClientDocument):void}){
  const actions=(item:ClientDocument)=><div className="folder-item-actions">
@@ -58,7 +38,7 @@ function DocumentItems({items,view,busy,onOpen,onSave,onEdit,onDelete,onUnlink}:
   <span>{new Date(item.created_at).toLocaleDateString('pt-BR')}</span><span>{item.uploaded_by?.name??'—'}</span>{actions(item)}
  </div>)}</div>;
  return <div className="folder-grid" role="list">{items.map(item=><div key={item.id} role="listitem" className="folder-card" data-status={item.status}>
-  <button type="button" className="folder-card-open" onClick={()=>onOpen(item)} aria-label={`Abrir ${item.name}`}><Thumbnail document={item}/><span className="folder-name">{item.name}</span></button>
+  <button type="button" className="folder-card-open" onClick={()=>onOpen(item)} aria-label={`Abrir ${item.name}`}><DocumentThumbnail id={item.id} name={item.name} mimeType={item.mime_type} hasThumbnail={item.has_thumbnail}/><span className="folder-name">{item.name}</span></button>
   <div className="folder-card-meta"><span>{formatBytes(item.byte_size)}</span>{actions(item)}</div>
  </div>)}</div>;
 }

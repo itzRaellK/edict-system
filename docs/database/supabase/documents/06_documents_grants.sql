@@ -46,3 +46,5 @@ GRANT EXECUTE ON FUNCTION documents.set_client_document_thumbnail(uuid,uuid,uuid
 
 REVOKE ALL ON FUNCTION documents.find_client_by_document(uuid,uuid,text) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION documents.find_client_by_document(uuid,uuid,text) TO edict_backend;
+REVOKE ALL ON FUNCTION documents.find_clients_by_name(uuid,uuid,text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION documents.find_clients_by_name(uuid,uuid,text) TO edict_backend;

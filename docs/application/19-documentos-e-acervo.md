@@ -93,10 +93,10 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 
 **Órfãos.** Os 6 registros do bucket antigo, cujos arquivos não existiam mais, foram excluídos com autorização em 05/12/2026.
 
-**Sophia e a pasta do cliente.** A habilidade de preparo existente (girar, separar, nomear "CPF - Tipo.pdf") continua igual. Quando a pessoa pede para tratar e enviar documentos de cliente (`preparedDestination='client_documents'`), os PDFs preparados vão para a pasta do cliente com aquele CPF pelo mesmo envio da tela (`ClientDocuments.upload`), com miniatura e nome padronizado, nunca para `ai/materials/`.
+**Sophia e a pasta do cliente.** A habilidade de preparo (girar, separar, juntar, converter imagens em PDF e nomear "CPF - Tipo.pdf") recebe PDFs e imagens JPG/PNG do mesmo lote numa única chamada. Quando a pessoa pede para tratar e enviar documentos de cliente (`preparedDestination='client_documents'`), os PDFs preparados vão para a pasta do cliente com aquele CPF pelo mesmo envio da tela (`ClientDocuments.upload`), com miniatura e nome padronizado, nunca para `ai/materials/`.
 - A pasta é escolhida pelo tipo: contratos, procurações e declarações vão para `office`; boletos e comprovantes de pagamento para `financial`; o restante para `personal`. Depois do envio, a pasta pode ser corrigida pela ação Editar.
 - Sem cliente cadastrado com o CPF, nada é guardado: os PDFs ficam para download e a Sophia orienta a cadastrar o cliente.
-- O cliente é localizado por `documents.find_client_by_document`, restrita ao backend.
+- O cliente é localizado por `documents.find_client_by_document`, restrita ao backend. Na consulta da pasta pela Sophia, sem CPF/CNPJ digitado, o cliente também pode ser localizado pelo nome com `documents.find_clients_by_name` (cada palavra digitada, sem acento ou caixa, até 11 resultados ativos). Com homônimos, a Sophia mostra os nomes com trecho mascarado do documento (`***.018.036-**`) e pergunta qual; o número completo não vai ao modelo. Salvar e tratar continuam exigindo o CPF/CNPJ digitado.
 
 
 ## Processamento de documentos: três finalidades que não se misturam
@@ -134,7 +134,7 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 **Como foi implementado.**
 - **Banco:** sem tabela nova; usa as colunas de processamento de `documents.documents` e as seções com embeddings. Detalhes em [documents](../database/supabase/documents/readme.md#contexto-documental-do-cliente-decisão-de-05122026).
 - **Transcrição integral:** manifesto em `clients/{cliente}/contexts/{documento}.json` no Backblaze, ao lado do arquivo; apagado junto com o documento.
-- **Ligação no chat:** ao guardar pela `client_folder_save`, a leitura do anexo vira o contexto do documento guardado. No preparo de PDF, cada documento gerado recebe a leitura das suas páginas de origem, com o tipo identificado. Nenhum arquivo é lido duas vezes.
+- **Ligação no chat:** ao guardar pela `client_folder_save`, a leitura do anexo vira o contexto do documento guardado. No preparo, cada documento gerado recebe a leitura das suas páginas de origem, de um ou mais anexos (por exemplo, a foto da frente e a do verso), com o tipo identificado. Nenhum arquivo é lido duas vezes.
 - **Sob demanda:** `client_folder_find` localiza documentos da pasta pelo CPF ou CNPJ digitado e por termo; `client_folder_open` monta o contexto na primeira abertura (lendo o arquivo) e o reaproveita depois. A Sophia lê o texto integral com `document_read`, e o arquivo aparece para download abaixo da resposta, pelo download em fluxo da pasta.
 - **Busca:** os documentos do cliente com contexto entram na busca semântica (`document_search`), que já inclui documentos do escritório.
 
@@ -147,7 +147,7 @@ O subagente de qualidade é chamado no chat. O chamador define o modo e fornece 
 
 O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. Na conversa, ele aparece na resposta e acompanha a vida do chat. Os problemas de leitura por página já fazem parte do contexto documental; o parecer visual de qualidade ainda não (pendente).
 
-O preparo recebe o PDF original e o CPF informado na conversa. Uma falha na extração automática de texto ainda permite usar o original no preparo. O código normaliza o CPF e aplica a máscara ao gerar o nome, como `000.000.000-00 - CNH.pdf`. Páginas legíveis podem seguir com ressalvas de qualidade. Páginas em branco, ilegíveis ou de orientação inconclusiva seguram o conjunto para revisão. PDFs com campos de formulário requerem conferência.
+O preparo recebe os originais do lote (PDFs e imagens JPG ou PNG, até 20) e o CPF informado na conversa. Os anexos são juntados num único PDF de trabalho, na ordem informada: cada imagem vira uma página (ajustada ao tamanho A4, com a resolução original) e as páginas dos PDFs são copiadas. A inspeção visual e o agrupamento correm sobre esse conjunto, de modo que frente e verso em fotos separadas formam um só PDF; cada página guarda o anexo e a página de origem. Outros tipos (WEBP, HEIC, Office, áudio, vídeo) não são convertidos pelo preparo: a Sophia pede o arquivo em JPG, PNG ou PDF, ou guarda como está. Uma falha na extração automática de texto ainda permite usar o original no preparo. O código normaliza o CPF e aplica a máscara ao gerar o nome, como `000.000.000-00 - CNH.pdf`. Páginas legíveis podem seguir com ressalvas de qualidade. Páginas em branco, ilegíveis ou de orientação inconclusiva seguram o conjunto para revisão. Em PDFs com campos de formulário, os valores preenchidos são fixados no conteúdo da página antes do preparo, e o lote segue normalmente; só um formulário que não pode ser fixado vai para conferência, e os demais anexos podem ser tratados sem ele.
 
 Os PDFs preparados ficam temporariamente em volume privado por até 24 horas, com nome final e páginas de origem. A resposta lista os arquivos para conferência. Excluir o chat ou a pasta remove os arquivos preparados temporários.
 
@@ -158,12 +158,14 @@ Um pedido para criar memória, habilidade ou treinamento segue sua própria prop
 - A ferramenta antiga `document_lookup_by_cpf`, que procurava PDFs pelo CPF só no acervo pessoal antigo, saiu do catálogo da Sophia em 05/12/2026. A rota HTTP do acervo antigo continua disponível.
 - `document_search` e `document_read` trabalham sobre material já processado (acervo e anexos da conversa).
 - A pasta do cliente é consultada por `client_folder_find` e `client_folder_open`, descritas no contexto documental do cliente.
+- A busca tenta três vezes antes de a Sophia dizer que não encontrou: o termo inteiro, cada palavra relevante dele e, por fim, a pasta inteira, para ela escolher pelo título e pelo tipo (identidade pode estar como RG ou Carteira de Identidade). Partes guardadas em arquivos separados, como frente e verso, são abertas juntas.
+- Pedido de tratar segue sempre pelo preparo; uma recusa ou falha anterior do preparo não autoriza guardar PDFs ou imagens como estão. Se o preparo falhar, a Sophia diz o que falhou e pergunta se a pessoa quer guardar sem tratamento.
 
 ## Envio e processamento dos anexos do chat
 
-O clipe do compositor aceita os tipos da pasta do cliente (lista em `edict-backend/src/file-types.ts`): até cinco arquivos por mensagem, até 2 GB por arquivo. Arquivos selecionados permanecem disponíveis para tentar novamente em caso de falha de envio; é possível enviar sem escrever texto. Cada upload tem um UUID estável por documento, hash SHA-256 do original e conferência de tamanho e hash pelo armazenamento.
+O clipe do compositor aceita os tipos da pasta do cliente (lista em `edict-backend/src/file-types.ts`): até 20 arquivos por mensagem, até 2 GB por arquivo. Arquivos selecionados permanecem disponíveis para tentar novamente em caso de falha de envio; é possível enviar sem escrever texto. Cada upload tem um UUID estável por documento, hash SHA-256 do original e conferência de tamanho e hash pelo armazenamento.
 
-O preload obtém o caminho do arquivo no disco e o processo principal do Electron o envia em fluxo ao backend; conteúdo colado, sem caminho, vai em bytes até 10 MB. A interface não escolhe caminho, URL ou credencial. Redis recebe somente texto e IDs dos documentos, nunca os binários. Antes do modelo, o backend resolve os anexos do pedido e executa o leitor adequado. O orçamento de um turno com anexos é de dez minutos; estado e lease evitam processamento concorrente.
+O preload obtém o caminho do arquivo no disco e o processo principal do Electron o envia em fluxo ao backend; conteúdo colado, sem caminho, vai em bytes até 10 MB. A interface não escolhe caminho, URL ou credencial. Redis recebe somente texto e IDs dos documentos, nunca os binários. Antes do modelo, o backend resolve os anexos do pedido e executa o leitor adequado. O orçamento de um turno com anexos é de 30 minutos (até 20 arquivos lidos um por vez); estado e lease evitam processamento concorrente.
 
 A Sophia lê os tipos abaixo até 10 MB. Os demais (vídeo, áudio, outros tipos, arquivos maiores) ficam prontos com cobertura `none`, conhecidos pelo nome e pelo tipo.
 - PDF: todas as páginas; texto nativo e leitura visual por API. Páginas sem texto seguem OCR externo individualmente; números de página e divergências são preservados.
@@ -198,8 +200,9 @@ Erro de envio aparece sob a mensagem do usuário, em vermelho, com a frase “N�
 - **Anexo:** aceita os mesmos tipos da pasta do cliente, até 2 GB. O desktop envia o arquivo em fluxo a partir do disco; conteúdo colado, sem caminho, vai em bytes até 10 MB.
 - **Leitura:** a Sophia lê PDF, imagens, Word, Excel, CSV e TXT até 10 MB. Vídeo, áudio, outros tipos e arquivos maiores ficam prontos com cobertura `none`: ela conhece o arquivo pelo nome e pelo tipo, sem ler o conteúdo.
 - **Tratamento por tipo:**
-  - PDF com vários documentos, páginas tortas ou frente e verso separados: preparo (separa, gira, junta e nomeia) e envio para a pasta.
-  - Imagens, Word, Excel, textos, áudio, vídeo e demais arquivos, ou um PDF que já é um único documento: guardados como estão pela ação `client_folder_save`, com título pelo que foi lido ou pelo nome do arquivo.
+  - Tratamento pedido pela pessoa: PDFs e imagens JPG/PNG do lote passam juntos pelo preparo, que identifica cada documento, junta frente e verso e páginas do mesmo documento (inclusive de fotos separadas), gira, converte em PDF, nomeia e envia para a pasta.
+  - Envio direto para a pasta, sem pedido de tratamento: os arquivos vão como estão pela ação `client_folder_save`, inclusive imagens, com título pelo que foi lido ou pelo nome do arquivo.
+  - Word, Excel, textos, áudio, vídeo e demais tipos sempre vão como estão.
   - A pasta (Pessoais, Escritório, Financeiro) segue o tipo do documento.
 - **Nome:** `{CPF/CNPJ com máscara} - {título}.{ext}`, pelo mesmo envio da tela da pasta (`ClientDocuments.deliver`).
 - **Cliente:** o CPF ou CNPJ precisa ter sido digitado pela pessoa na conversa. Sem cliente cadastrado, nada é guardado.

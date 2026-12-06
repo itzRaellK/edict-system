@@ -23,7 +23,7 @@ export type KnowledgeProposal=KnowledgeChange&{id:string;preview:string;question
 export type KnowledgeEvent={kind:'proposal';proposal:KnowledgeProposal}|{kind:'confirm'|'discard';id:string};
 
 const memoryRequest=z.object({scope:z.enum(['personal','organization']),content:z.string().trim().min(1).max(32000)}).strict();
-const teachingRequest=z.object({type:z.enum(['training','skill']),documentIds:z.array(z.uuid()).max(5),messageIds:z.array(z.uuid()).max(20),useCurrentMessage:z.boolean()}).strict();
+const teachingRequest=z.object({type:z.enum(['training','skill']),documentIds:z.array(z.uuid()).max(20),messageIds:z.array(z.uuid()).max(20),useCurrentMessage:z.boolean()}).strict();
 const sections=(skills:readonly {name:string;content:string}[])=>skills.map(item=>item.name+'\n'+item.content).join('\n\n');
 const questions=(values:readonly string[])=>values.length?'\n\nPontos a esclarecer\n'+values.map(value=>'- '+value).join('\n'):'';
 

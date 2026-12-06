@@ -14,7 +14,7 @@ import {ServiceError,publicError} from '../errors.js';
 import {extract,fileTypes,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
 import {readingUnavailable,readWithRetry} from './reading.js';
-export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client'}
+export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
 const dto=(row:any):Attachment=>({id:row.id,name:row.name,mimeType:row.mime_type,bytes:Number(row.byte_size),state:row.processing_state,coverage:row.coverage,retention:row.retention??'archive'});
 const analysisSchema=z.object({kind:z.string().max(160),summary:z.string().max(6000),points:z.array(z.string().max(600)).max(16),uncertainties:z.array(z.string().max(500)).max(12)}).strict();
 const pdfSchema=analysisSchema.extend({pages:z.array(z.object({number:z.number().int(),text:z.string().max(18000),visualDescription:z.string().max(6000),empty:z.boolean(),complete:z.boolean()}).strict()).max(8)}).strict();

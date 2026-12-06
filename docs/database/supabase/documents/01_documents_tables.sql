@@ -77,7 +77,7 @@ CREATE TABLE documents.message_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   message_id uuid REFERENCES sophia.messages(id) ON DELETE SET NULL,
   document_id uuid NOT NULL REFERENCES documents.documents(id) ON DELETE RESTRICT,
-  position integer NOT NULL CHECK(position BETWEEN 0 AND 4),
+  position integer NOT NULL CHECK(position BETWEEN 0 AND 19),
   status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,

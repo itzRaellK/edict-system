@@ -192,6 +192,7 @@
 
 @layer components {
  .sophia-composer-group { min-width:0; }
+.sophia-composer-notice { margin:0 0 6px; font-size:var(--font-small); color:var(--color-danger); }
  .sophia-attachments { display:flex;flex-wrap:wrap;gap:6px; }
  .sophia-attachments:empty { display:none; }
  .sophia-attachment { display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--color-border);border-radius:var(--radius-full);padding:4px 10px;background:var(--color-surface);color:var(--color-text-secondary);font-size:var(--font-small); }

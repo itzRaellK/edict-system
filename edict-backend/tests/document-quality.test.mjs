@@ -109,7 +109,7 @@ test('Sophia prepares imperfect readable PDFs, withholds review pages and return
     if(call.schemaName==='document_quality_pages')return output(reviewed);
     if(call.schemaName==='document_quality_grouping')return output(grouping);
     if(calls++===0)return output({kind:'delegate',text:'',sourceIds:[],handoff:null,
-      delegations:[{specialistId:'document_prepare',request:{documentId:source.id,cpf:fakeCpf,destination:'client_documents'}}]});
+      delegations:[{specialistId:'document_prepare',request:{documentIds:[source.id],cpf:fakeCpf,destination:'client_documents'}}]});
     const evidence=call.input.at(-1).content;
     assert.match(evidence,/reviewPages.{0,6}\[4\]/);
     assert.match(evidence,/rotatedPages.{0,6}\[1\]/);
@@ -121,7 +121,7 @@ test('Sophia prepares imperfect readable PDFs, withholds review pages and return
     staged=files;
     return files.map(file=>({id:randomUUID(),name:file.name,bytes:file.bytes.length,sourcePages:file.sourcePages,sha256:'a'.repeat(64)}));
   },[input.message]);
-  const declined=await agent.run(JSON.stringify({documentId:source.id,cpf:'11111111111',destination:'client_documents'}));
+  const declined=await agent.run(JSON.stringify({documentIds:[source.id],cpf:'11111111111',destination:'client_documents'}));
   assert.equal(declined.status,'clarification');
   assert.equal(staged.length,0);
   const result=await sophiaFlow(provider).run({...execution,input,context:{summary:'',summarizedThroughTurn:0,
@@ -164,13 +164,13 @@ test('an OCR failure leaves the PDF available to prepare after asking for the CP
   };
   const originals={retain:id=>retained.push(id),prepared:id=>prepared.push(id)};
   const first=documentPreparationAgent(provider,execution,[ref],read,stage,['preparar para enviar'],undefined,originals);
-  const missing=await first.run(JSON.stringify({documentId:source.id,cpf:null,destination:'client_documents'}));
+  const missing=await first.run(JSON.stringify({documentIds:[source.id],cpf:null,destination:'client_documents'}));
   assert.match(missing.text,/Qual CPF/);
   assert.equal(calls,0);
   assert.deepEqual(retained,[source.id]);
 
   const resumed=documentPreparationAgent(provider,execution,[ref],read,stage,['000.000.000-00'],undefined,originals);
-  const result=await resumed.run(JSON.stringify({documentId:source.id,cpf:fakeCpf,destination:'client_documents'}));
+  const result=await resumed.run(JSON.stringify({documentIds:[source.id],cpf:fakeCpf,destination:'client_documents'}));
   assert.equal(result.status,'completed');
   assert.equal(calls,3);
   assert.equal(documents.length,2);
@@ -190,7 +190,7 @@ test('documents prepared for a client go to the client folder through the regula
   const deliver=async(who,cpf,files)=>{delivered.push({who:who.id,cpf,names:files.map(file=>file.name),sizes:files.map(file=>file.bytes.length)});
     return {client:{id:randomUUID(),name:'Maria Souza'},saved:files.map(file=>({id:randomUUID(),name:file.name,category:'personal'})),failed:[]};};
   const agent=documentPreparationAgent(provider,execution,[ref],async()=>source,stage,[input.message],undefined,undefined,deliver);
-  const result=await agent.run(JSON.stringify({documentId:source.id,cpf:fakeCpf,destination:'client_documents'}));
+  const result=await agent.run(JSON.stringify({documentIds:[source.id],cpf:fakeCpf,destination:'client_documents'}));
   assert.equal(result.status,'completed');
   assert.deepEqual(delivered.map(item=>[item.who,item.cpf,item.names]),[[actor.id,fakeCpf,['000.000.000-00 - CNH.pdf',result.preparedDocuments[1].name]]]);
   assert.ok(delivered[0].sizes.every(size=>size>0));
@@ -198,11 +198,69 @@ test('documents prepared for a client go to the client folder through the regula
   // Without a destination for client documents nothing is delivered.
   delivered.length=0;
   const other=documentPreparationAgent(provider,execution,[ref],async()=>source,stage,[input.message],undefined,undefined,deliver);
-  await other.run(JSON.stringify({documentId:source.id,cpf:fakeCpf,destination:'unspecified'}));
+  await other.run(JSON.stringify({documentIds:[source.id],cpf:fakeCpf,destination:'unspecified'}));
   assert.equal(delivered.length,0);
   // No client with this CPF: the files stay prepared for download and Sophia is told to register the client.
   const missing=documentPreparationAgent(provider,execution,[ref],async()=>source,stage,[input.message],undefined,undefined,async()=>({client:null,saved:[],failed:[]}));
-  const unsaved=await missing.run(JSON.stringify({documentId:source.id,cpf:fakeCpf,destination:'client_documents'}));
+  const unsaved=await missing.run(JSON.stringify({documentIds:[source.id],cpf:fakeCpf,destination:'client_documents'}));
   assert.equal(JSON.parse(unsaved.text).clientFolder.client,null);
   assert.equal(unsaved.preparedDocuments.length,2);
+});
+
+test('a requested treatment joins photos of the front and back in one rotated PDF and keeps where each page came from',async()=>{
+  // 1×1 PNG pixel: enough for pdf-lib to embed a real image.
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==','base64');
+  const front={id:randomUUID(),name:'frente.png',mimeType:'image/png',sha256:'b'.repeat(64),bytes:png};
+  const back={id:randomUUID(),name:'verso.png',mimeType:'image/png',sha256:'c'.repeat(64),bytes:png};
+  const contract=await pdfInput();
+  const inputs=new Map([[front.id,front],[back.id,back],[contract.id,contract]]);
+  const refs=[...inputs.values()].map(item=>({id:'document:'+item.id,label:item.name}));
+  const photos={pages:[page(1,'RG',90),page(2,'RG',0),page(3,'Contrato',0),page(4,'Contrato',0),page(5,'Contrato',0),page(6,'Contrato',0)]};
+  const provider={respond:async call=>output(call.schemaName==='document_quality_grouping'
+    ?{documents:[{type:'RG',pages:[1,2]},{type:'Contrato',pages:[3,4,5,6]}],reviewPages:[]}:photos)};
+  const stage=async(_who,files)=>files.map(file=>({id:randomUUID(),name:file.name,bytes:file.bytes.length,sourcePages:file.sourcePages,sha256:'a'.repeat(64)}));
+  const delivered=[],prepared=[];
+  const deliver=async(_who,_cpf,files)=>{delivered.push(...files);return {client:{id:randomUUID(),name:'Maria'},saved:files.map((file,index)=>({id:randomUUID(),name:file.name,category:'personal',ref:String(index)})),failed:[]};};
+  const execution={...scope(),actor:{id:randomUUID(),authId:randomUUID()}};
+  const agent=documentPreparationAgent(provider,execution,refs,async id=>inputs.get(id),stage,['Trate os documentos, CPF 000.000.000-00'],undefined,{retain:()=>{},prepared:id=>prepared.push(id)},deliver);
+  const result=await agent.run(JSON.stringify({documentIds:[front.id,back.id,contract.id],cpf:fakeCpf,destination:'client_documents'}));
+  assert.equal(result.status,'completed');
+  assert.deepEqual(delivered.map(file=>file.name),['000.000.000-00 - RG.pdf','000.000.000-00 - Contrato.pdf']);
+  assert.deepEqual(delivered[0].parts,[{sourceId:front.id,pages:[1]},{sourceId:back.id,pages:[1]}]);
+  assert.deepEqual(delivered[1].parts,[{sourceId:contract.id,pages:[1,2,3,4]}]);
+  const rg=await PDFDocument.load(delivered[0].bytes);
+  assert.equal(rg.getPageCount(),2);
+  assert.equal(rg.getPage(0).getRotation().angle,90);
+  assert.deepEqual(JSON.parse(result.text).rotatedPages,['frente.png']);
+  assert.deepEqual(prepared.sort(),[front.id,back.id,contract.id].sort());
+  // Other types are not converted by the treatment: they go to the folder as they are.
+  const video={id:randomUUID(),name:'provas.mp4',mimeType:'video/mp4',sha256:'d'.repeat(64),bytes:Buffer.from('x')};
+  const other=documentPreparationAgent(provider,execution,[{id:'document:'+video.id,label:video.name}],async()=>video,stage,['CPF 000.000.000-00'],undefined,undefined,deliver);
+  const refused=await other.run(JSON.stringify({documentIds:[video.id],cpf:fakeCpf,destination:'client_documents'}));
+  assert.equal(refused.status,'clarification');
+  assert.match(refused.text,/provas\.mp4/);
+});
+
+test('a filled PDF form in the batch is flattened and treated with the others instead of blocking the treatment',async()=>{
+  const form=await PDFDocument.create();
+  const sheet=form.addPage([595,842]);
+  const field=form.getForm().createTextField('nome');
+  field.setText('Maria Souza');field.addToPage(sheet,{x:50,y:700,width:200,height:20});
+  const filled={id:randomUUID(),name:'certidao.pdf',mimeType:'application/pdf',sha256:'e'.repeat(64),bytes:Buffer.from(await form.save())};
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==','base64');
+  const photo={id:randomUUID(),name:'rg.png',mimeType:'image/png',sha256:'f'.repeat(64),bytes:png};
+  const inputs=new Map([[filled.id,filled],[photo.id,photo]]);
+  const provider={respond:async call=>output(call.schemaName==='document_quality_grouping'
+    ?{documents:[{type:'Certidão',pages:[1]},{type:'RG',pages:[2]}],reviewPages:[]}:{pages:[page(1,'Certidão',0),page(2,'RG',0)]})};
+  const stage=async(_who,files)=>files.map(file=>({id:randomUUID(),name:file.name,bytes:file.bytes.length,sourcePages:file.sourcePages,sha256:'a'.repeat(64)}));
+  const agent=documentPreparationAgent(provider,{...scope(),actor:{id:randomUUID(),authId:randomUUID()}},
+    [...inputs.values()].map(item=>({id:'document:'+item.id,label:item.name})),async id=>inputs.get(id),stage,['CPF 000.000.000-00']);
+  const result=await agent.run(JSON.stringify({documentIds:[filled.id,photo.id],cpf:fakeCpf,destination:'unspecified'}));
+  assert.equal(result.status,'completed');
+  assert.deepEqual(result.preparedDocuments.map(file=>file.name),['000.000.000-00 - Certidão.pdf','000.000.000-00 - RG.pdf']);
+  // The single-PDF path flattens too.
+  const alone=documentPreparationAgent({respond:async call=>output(call.schemaName==='document_quality_grouping'
+    ?{documents:[{type:'Certidão',pages:[1]}],reviewPages:[]}:{pages:[page(1,'Certidão',0)]})},{...scope(),actor:{id:randomUUID(),authId:randomUUID()}},
+    [{id:'document:'+filled.id,label:filled.name}],async()=>filled,stage,['CPF 000.000.000-00']);
+  assert.equal((await alone.run(JSON.stringify({documentIds:[filled.id],cpf:fakeCpf,destination:'unspecified'}))).status,'completed');
 });

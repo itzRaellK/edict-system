@@ -85,7 +85,7 @@ DECLARE actor jsonb; conversation sophia.conversations; position integer; record
 BEGIN
   actor:=users.resolve_sophia_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
-  IF p_timeout_ms IS NULL OR p_timeout_ms NOT BETWEEN 1 AND 600000 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  IF p_timeout_ms IS NULL OR p_timeout_ms NOT BETWEEN 1 AND 1800000 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   SELECT * INTO conversation FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
   IF conversation.active_request_id IS DISTINCT FROM p_request_id THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
@@ -325,7 +325,7 @@ DECLARE conversation sophia.conversations; previous text; position integer; prev
 BEGIN
   PERFORM users.resolve_sophia_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
-  IF p_conversation_id IS NULL OR p_request_id IS NULL OR p_message IS NULL OR length(p_message)>12000 OR p_documents IS NULL OR array_position(p_documents,NULL) IS NOT NULL OR cardinality(p_documents) NOT BETWEEN 1 AND 5 THEN
+  IF p_conversation_id IS NULL OR p_request_id IS NULL OR p_message IS NULL OR length(p_message)>12000 OR p_documents IS NULL OR array_position(p_documents,NULL) IS NOT NULL OR cardinality(p_documents) NOT BETWEEN 1 AND 20 THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
   END IF;
   IF cardinality(p_documents)<>(SELECT count(DISTINCT id) FROM unnest(p_documents) AS id) OR

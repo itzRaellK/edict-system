@@ -44,11 +44,6 @@
   .folder-card:hover .folder-item-actions, .folder-card:focus-within .folder-item-actions { opacity:1; }
   .folder-card[data-status="inactive"], .folder-list-row[data-status="inactive"], .folder-case[data-status="inactive"] { opacity:.55; }
   .folder-card-open { display:flex; flex-direction:column; gap:8px; border:0; background:none; padding:0 0 8px; color:var(--color-text); text-align:left; cursor:pointer; font:inherit; }
-  .folder-thumb { position:relative; display:grid; place-items:center; height:120px; overflow:hidden; background:var(--color-background); color:var(--color-text-secondary); }
-  /* The preview stays inside its frame so it never covers the card actions. */
-  .folder-thumb img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
-  .folder-thumb svg { width:30px; height:30px; }
-  .folder-thumb span { position:absolute; bottom:8px; font-size:var(--font-caption); letter-spacing:.04em; }
   .folder-name { padding:0 10px; font-size:var(--font-small); line-height:1.4; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .folder-card-meta { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:0 6px 6px 10px; font-size:var(--font-caption); color:var(--color-text-secondary); }
   .folder-item-actions { display:flex; align-items:center; gap:2px; }

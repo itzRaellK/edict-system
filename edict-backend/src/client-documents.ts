@@ -110,12 +110,16 @@ export class ClientDocuments {
   * Documents of a client folder for the Sophia, found by the CPF/CNPJ the person typed; an optional term matches the
   * title or the identified kind, without accents. Up to 50 documents.
   */
+ /** Active clients whose name has every word typed (accents and case ignored); up to 11, to tell when there are too many. */
+ async clientsByName(actor:Actor,name:string){
+  return (await this.call('find_clients_by_name',[actor.authId,actor.id,name]) ?? []) as {id:string;name:string;document:string}[];
+ }
  async find(actor:Actor,cpf:string,{search='',category}:{search?:string;category?:'personal'|'office'|'financial'|'process'}={}){
   const client=await this.call('find_client_by_document',[actor.authId,actor.id,cpf]) as {id:string;name:string}|null;
   if(!client)return {client:null,items:[],hasMore:false};
   const term=search.trim().toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu,'');
   const {rows}=await this.database.query(`
-   SELECT id,name,title,category,mime_type,byte_size,processing_state,coverage,analysis->>'kind' AS kind
+   SELECT id,name,title,category,mime_type,byte_size,processing_state,coverage,analysis->>'kind' AS kind,thumbnail_key IS NOT NULL AS has_thumbnail
    FROM documents.documents
    WHERE area='client' AND client_id=$1 AND status='active' AND ($3::text IS NULL OR category=$3)
      AND ($2='' OR strpos(translate(lower(title||' '||coalesce(analysis->>'kind','')),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc'),$2)>0)

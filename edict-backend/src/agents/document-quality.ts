@@ -1,13 +1,16 @@
 import {z} from 'zod';
+import {createHash} from 'node:crypto';
+import {PDFDocument} from 'pdf-lib';
 import {findCpfs} from '../cpf.js';
 import {readingUnavailable} from '../document-processing/reading.js';
-import {DocumentQuality,type QualityInput,type QualityReport} from '../document-processing/quality.js';
+import {DocumentQuality,flattenForm,type QualityInput,type QualityReport} from '../document-processing/quality.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {ModelProvider} from './provider.js';
 import {PreparedDestinationSchema,type SourceReference,type Specialist,type SpecialistResult} from './sophia-contract.js';
 import type {ReportRunProgress} from '../contracts.js';
 import type {PreparedDocuments} from '../document-processing/prepared.js';
 import {ServiceError} from '../errors.js';
+import {executionSettings} from '../settings.js';
 import type {DeliveredDocuments} from '../client-documents.js';
 import type {ContextItem} from './context-contribution.js';
 
@@ -62,52 +65,108 @@ export function documentQualityAgent(provider:ModelProvider,scope:AgentExecution
   };
 }
 
+/** A merged page and where it came from: the attachment and its own page number. */
+interface SourcePage {sourceId:string;name:string;page:number}
+/** One file sent to the client folder, with the attachments and pages it was made from, to link their reading as its context. */
+export interface PreparedDelivery {name:string;bytes:Buffer;type:string;parts:{sourceId:string;pages:number[]}[]}
+
+const treatable=new Set(['application/pdf','image/jpeg','image/png']);
+
+/**
+ * Joins the attachments of a treatment in one PDF, in the order given: images become pages (scaled to fit A4, with
+ * their full resolution) and PDF pages are copied. Each merged page remembers its attachment and original page.
+ */
+async function mergeSources(inputs:(QualityInput&{bytes:Buffer})[]){
+  if(inputs.length===1&&inputs[0]!.mimeType==='application/pdf'){
+    const only=inputs[0]!,count=(await PDFDocument.load(only.bytes,{updateMetadata:false})).getPageCount();
+    return {input:only,pages:Array.from({length:count},(_,index)=>({sourceId:only.id,name:only.name,page:index+1}))};
+  }
+  const merged=await PDFDocument.create(),pages:SourcePage[]=[];
+  for(const input of inputs){
+    if(input.mimeType==='application/pdf'){
+      const pdf=await PDFDocument.load(input.bytes,{updateMetadata:false});
+      flattenForm(pdf);
+      for(const [index,page] of (await merged.copyPages(pdf,pdf.getPageIndices())).entries()){
+        merged.addPage(page);pages.push({sourceId:input.id,name:input.name,page:index+1});
+      }
+      continue;
+    }
+    const image=input.mimeType==='image/png'?await merged.embedPng(input.bytes):await merged.embedJpg(input.bytes);
+    const scale=Math.min(1,842/Math.max(image.width,image.height));
+    const width=image.width*scale,height=image.height*scale;
+    merged.addPage([width,height]).drawImage(image,{x:0,y:0,width,height});
+    pages.push({sourceId:input.id,name:input.name,page:1});
+  }
+  const bytes=Buffer.from(await merged.save());
+  if(bytes.length>executionSettings.documents.maxExpandedBytes)throw new ServiceError('document_too_large',413);
+  return {pages,input:{id:inputs[0]!.id,name:inputs.map(input=>input.name).join(', ').slice(0,240),mimeType:'application/pdf',
+    sha256:createHash('sha256').update(bytes).digest('hex'),bytes}};
+}
+
+/** Merged page numbers told back as "file, page n" (or just the file for images and single-page files). */
+function describePages(numbers:readonly number[],pages:readonly SourcePage[],single:boolean){
+  if(single)return numbers;
+  return numbers.map(number=>{const page=pages[number-1]!;return page.page>1||pages.filter(item=>item.sourceId===page.sourceId).length>1?page.name+', página '+page.page:page.name;});
+}
+
 export function documentPreparationAgent(
   provider:ModelProvider,scope:AgentExecutionScope,references:readonly SourceReference[],
   read:(id:string)=>Promise<QualityInput>,stage:PreparedDocuments['stage'],
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},
-  /** Sends the prepared PDFs to the client's folder; each file carries its source document, pages and type to link the context. */
-  deliver?:(actor:AgentExecutionScope['actor'],cpf:string,files:{name:string;bytes:Buffer;sourceId:string;pages:number[];type:string}[])=>Promise<DeliveredDocuments>,
+  /** Sends the prepared PDFs to the client's folder; each file carries the attachments, pages and type it came from to link the context. */
+  deliver?:(actor:AgentExecutionScope['actor'],cpf:string,files:PreparedDelivery[])=>Promise<DeliveredDocuments>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
   const cpfs=new Set(findCpfs(userMessages));
-  const requestSchema=z.object({documentId:z.enum(ids as [string,...string[]]),cpf:z.string().regex(/^\d{11}$/).nullable(),destination:PreparedDestinationSchema}).strict();
+  const requestSchema=z.object({
+    documentIds:z.array(z.enum(ids as [string,...string[]])).min(1).max(20).describe('Anexos a tratar juntos, na ordem em que devem ser lidos: PDFs e imagens JPG ou PNG. Inclua todas as imagens de um mesmo lote, como frente e verso em fotos separadas.'),
+    cpf:z.string().regex(/^\d{11}$/).nullable(),destination:PreparedDestinationSchema,
+  }).strict();
   const quality=new DocumentQuality(provider);
   const pending=new Map<string,Promise<SpecialistResult>>();
 
   return {
     id:'document_prepare',kind:'agent',requestSchema,
-    description:'Operação de preparo do agente de qualidade documental. Use quando a pessoa pedir PDFs separados, girados e nomeados para envio. Informe apenas um CPF declarado pela pessoa para esse lote ou null se faltar. No campo destination, use client_documents quando a pessoa pedir para tratar e enviar documentos de cliente: os PDFs preparados são guardados na pasta do cliente com esse CPF (pessoais, escritório ou financeiro conforme o tipo), nunca nos materiais da IA; se não houver cliente com o CPF, ficam disponíveis para download e a pessoa deve cadastrar o cliente. Use unspecified para destino ainda aberto. Retorna os PDFs preparados, o resultado da pasta do cliente e páginas pendentes.',
+    description:'Tratamento de documentos pelo agente de qualidade documental: junta PDFs e imagens (JPG ou PNG) do mesmo lote, identifica cada documento, agrupa frente e verso e páginas relacionadas, gira o que está torto e gera um PDF nomeado por documento. Use quando a pessoa pedir para tratar, separar, girar, juntar ou converter documentos em PDF. Informe todos os anexos do lote em documentIds e apenas um CPF declarado pela pessoa, ou null se faltar. No campo destination, use client_documents quando a pessoa pedir para tratar e enviar documentos de cliente: os PDFs são guardados na pasta do cliente com esse CPF (pessoais, escritório ou financeiro conforme o tipo), nunca nos materiais da IA; se não houver cliente com o CPF, ficam disponíveis para download e a pessoa deve cadastrar o cliente. Use unspecified para destino ainda aberto. Retorna os PDFs preparados, o resultado da pasta do cliente e as páginas pendentes de conferência.',
     async run(request){
-      const {documentId,cpf,destination}=requestSchema.parse(JSON.parse(request));
-      const source=references.find(item=>item.id==='document:'+documentId)!;
-      const base={contractVersion:1 as const,specialistId:'document_prepare',sources:[source]};
+      const {documentIds,cpf,destination}=requestSchema.parse(JSON.parse(request));
+      const batch=[...new Set(documentIds)];
+      const sources=batch.map(id=>references.find(item=>item.id==='document:'+id)!);
+      const base={contractVersion:1 as const,specialistId:'document_prepare',sources};
       const clarify=(text:string)=>({...base,status:'clarification' as const,text});
-      if(!cpf||!cpfs.has(cpf)){
+      const readAll=async()=>{
         scope.signal.throwIfAborted();
         await scope.authorize();
-        const input=await read(documentId);
-        if(input.mimeType!=='application/pdf')return clarify('Para separar este lote, envie o arquivo em PDF.');
-        if(!input.bytes)return clarify('Reenvie o PDF original e informe o CPF para o nome dos arquivos.');
-        originals?.retain(documentId);
+        const inputs=[];
+        for(const id of batch)inputs.push(await read(id));
+        const unsupported=inputs.filter(input=>!treatable.has(input.mimeType));
+        if(unsupported.length)return {problem:clarify('O tratamento aceita PDF, JPG e PNG. '+unsupported.map(input=>input.name).join(', ')+(unsupported.length>1?' não podem':' não pode')+' ser convertido em PDF aqui; para guardar como está, use a pasta do cliente sem tratamento, ou peça o arquivo em JPG, PNG ou PDF.')};
+        const missing=inputs.filter(input=>!input.bytes);
+        if(missing.length)return {problem:clarify('Reenvie '+missing.map(input=>input.name).join(', ')+' para que eu possa preparar os arquivos.')};
+        return {inputs:inputs as (QualityInput&{bytes:Buffer})[]};
+      };
+      if(!cpf||!cpfs.has(cpf)){
+        const loaded=await readAll();
+        if(loaded.problem)return loaded.problem;
+        batch.forEach(id=>originals?.retain(id));
         return clarify('Qual CPF devo usar no nome dos PDFs?');
       }
-      const previous=pending.get(documentId);
+      const key=[...batch].sort().join(',');
+      const previous=pending.get(key);
       if(previous)return previous;
 
       const preparation=(async()=>{
-        scope.signal.throwIfAborted();
-        await scope.authorize();
-        const input=await read(documentId);
-        if(input.mimeType!=='application/pdf')return clarify('Para separar este lote, envie o arquivo em PDF.');
-        if(!input.bytes)return clarify('Reenvie o PDF original para que eu possa preparar os arquivos.');
-
+        const loaded=await readAll();
+        if(loaded.problem)return loaded.problem;
         try {
-          const result=await quality.preparePdf({...input,bytes:input.bytes},cpf,{...scope,progress});
+          const {input,pages}=await mergeSources(loaded.inputs);
+          const single=loaded.inputs.length===1;
+          const result=await quality.preparePdf(input,cpf,{...scope,progress});
           const prepared=await stage(scope.actor,result.documents,scope.signal);
-          originals?.prepared(documentId);
+          const used=new Set(result.documents.flatMap(document=>document.sourcePages.map(page=>pages[page-1]!.sourceId)));
+          batch.forEach(id=>used.has(id)?originals?.prepared(id):originals?.retain(id));
           const preparedPages=new Set(result.documents.flatMap(document=>document.sourcePages));
           const rotated=result.report.pages.filter(page=>preparedPages.has(page.page)&&page.rotationCorrection).map(page=>page.page);
           const types=[...new Set(result.documents.map(document=>document.type))];
@@ -115,24 +174,28 @@ export function documentPreparationAgent(
           let delivery:DeliveredDocuments|undefined;
           if(destination==='client_documents'&&deliver){
             await scope.authorize();
-            delivery=await deliver(scope.actor,cpf,result.documents.map(document=>({name:document.name,bytes:document.bytes,sourceId:documentId,pages:document.sourcePages,type:document.type})));
+            delivery=await deliver(scope.actor,cpf,result.documents.map(document=>{
+              const parts=new Map<string,number[]>();
+              for(const number of document.sourcePages){const page=pages[number-1]!;parts.set(page.sourceId,[...parts.get(page.sourceId)??[],page.page]);}
+              return {name:document.name,bytes:document.bytes,type:document.type,parts:[...parts].map(([sourceId,pages])=>({sourceId,pages}))};
+            }));
           }
           const clientFolder=delivery&&(delivery.client
             ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.category})),failed:delivery.failed}
             :{client:null,note:'Nenhum cliente cadastrado com este CPF; os PDFs ficaram disponíveis para download. Cadastre o cliente para guardá-los na pasta dele.'});
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,
-            text:JSON.stringify({count:prepared.length,types,rotatedPages:rotated,reviewPages:result.reviewPages,destination,...(clientFolder?{clientFolder}:{})})};
+            text:JSON.stringify({count:prepared.length,types,rotatedPages:describePages(rotated,pages,single),reviewPages:describePages(result.reviewPages,pages,single),destination,...(clientFolder?{clientFolder}:{})})};
         } catch(error) {
           if(error instanceof ServiceError&&error.code==='document_requires_review')
-            return clarify('Este PDF contém campos de formulário. Ele precisa de conferência antes da separação.');
+            return clarify('Não consegui fixar os campos de formulário de '+(loaded.inputs.length===1?loaded.inputs[0]!.name:'um dos PDFs')+'. Trate os demais anexos sem ele e guarde esse PDF como está, sem tratamento.');
           if(readingUnavailable(error)){
-            originals?.retain(documentId);
-            return clarify('A leitura visual do PDF falhou. Posso tentar preparar o mesmo arquivo novamente.');
+            batch.forEach(id=>originals?.retain(id));
+            return clarify('A leitura visual dos arquivos falhou. Posso tentar preparar os mesmos arquivos novamente.');
           }
           throw error;
         }
       })();
-      pending.set(documentId,preparation);
+      pending.set(key,preparation);
       return preparation;
     },
   };

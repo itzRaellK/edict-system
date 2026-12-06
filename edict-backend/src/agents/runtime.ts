@@ -23,7 +23,7 @@ export interface RuntimeServices {
  documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
- clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'>;
+ clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'>;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -83,15 +83,30 @@ export class AgentRuntime {
    // Client folder: find documents by the CPF/CNPJ the person typed and open one (its context is built once and kept).
    const consult=archive?.clientContext&&this.services.clientDocuments?clientFolderConsult(this.services.clientDocuments,{clientContext:archive.clientContext.bind(archive)},documentScope,userMessages):[];
    // A reading already made in this chat becomes the context of the client document saved from it (no second reading).
-   const linkContexts=async(delivered:DeliveredDocuments,origin:(ref:string)=>{sourceId:string;pages?:number[];kind?:string}|undefined)=>{
+   const linkContexts=async(delivered:DeliveredDocuments,origin:(ref:string)=>{parts:{sourceId:string;pages?:number[]}[];kind?:string}|undefined)=>{
     if(!archive?.get||!archive.linkClientContext)return;
     for(const saved of delivered.saved){
-     const source=saved.ref?origin(saved.ref):undefined;if(!source)continue;
+     const source=saved.ref?origin(saved.ref):undefined;if(!source?.parts.length)continue;
      try{
-      const item=await archive.get(actor,source.sourceId);
-      if(item.processing_state!=='ready'||!item.extraction)continue;
-      const analysis=source.kind?{kind:source.kind,summary:source.kind+' preparado a partir de '+item.name+'.',points:[],uncertainties:[]}:item.analysis;
-      await archive.linkClientContext(actor,saved.id,{extraction:item.extraction,analysis},signal,authorize,source.pages);
+      // Each part is an attachment read in this chat; only its own pages enter the context of the saved document.
+      const read=[];
+      for(const part of source.parts){
+       const item=await archive.get(actor,part.sourceId);
+       if(item.processing_state!=='ready'||!item.extraction){read.length=0;break;}
+       read.push({item,pages:part.pages});
+      }
+      if(!read.length)continue;
+      const units=[],issues=[];
+      for(const {item,pages} of read){
+       const own=pages?.length?pages.flatMap(page=>item.extraction.units[page-1]?[item.extraction.units[page-1]]:[]):item.extraction.units;
+       const label=read.length>1?item.name+' — ':'';
+       units.push(...own.map((unit:{label:string;text:string})=>({...unit,label:label+unit.label})));
+       issues.push(...(item.extraction.issues as string[]).filter(issue=>!pages?.length||!/página\s+(\d+)/i.test(issue)||pages.includes(Number(/página\s+(\d+)/i.exec(issue)![1]))).map(issue=>label+issue));
+      }
+      const coverage=read.every(({item})=>item.extraction.coverage==='full')?'full':'partial';
+      const single=read.length===1?read[0]!.item:undefined;
+      const analysis=source.kind?{kind:source.kind,summary:source.kind+' preparado a partir de '+read.map(({item})=>item.name).join(', ')+'.',points:[],uncertainties:[]}:single?.analysis;
+      await archive.linkClientContext(actor,saved.id,{extraction:{units,coverage,issues},analysis},signal,authorize);
      }catch{ /* The context is built later, the first time someone asks about the document. */ }
     }
    };
@@ -100,7 +115,7 @@ export class AgentRuntime {
    const folderSave=archive?.openOriginal&&archive.discardOriginal&&this.services.clientDocuments
     ?clientFolderSave({openOriginal:archive.openOriginal.bind(archive),discardOriginal:archive.discardOriginal.bind(archive)},this.services.clientDocuments,
       {...documentScope,conversationId:task.input.conversationId},attachments,userMessages,id=>savedOriginals.add(id),
-      delivered=>linkContexts(delivered,ref=>({sourceId:ref}))):null;
+      delivered=>linkContexts(delivered,ref=>({parts:[{sourceId:ref}]}))):null;
    const readDocument=(id:string)=>archive!.qualityInput(actor,task.input.conversationId,id,signal);
    const quality=this.provider&&archive?.qualityInput
     ?documentQualityAgent(this.provider,documentScope,documentReferences,readDocument,progress):null;
@@ -111,8 +126,8 @@ export class AgentRuntime {
       {retain:id=>retainedOriginals.add(id),prepared:id=>preparedOriginals.add(id)},
       this.services.clientDocuments?async(owner,cpf,files)=>{
        const delivered=await this.services.clientDocuments!.deliverPrepared(owner,cpf,files.map((file,index)=>({name:file.name,bytes:file.bytes,ref:String(index)})));
-       // The reading of the original PDF becomes the context of each prepared document, only with its own pages.
-       await linkContexts(delivered,ref=>{const file=files[Number(ref)];return file&&{sourceId:file.sourceId,pages:file.pages,kind:file.type};});
+       // The reading of the attachments becomes the context of each prepared document, only with its own pages.
+       await linkContexts(delivered,ref=>{const file=files[Number(ref)];return file&&{parts:file.parts,kind:file.type};});
        return delivered;
       }:undefined):null;
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,

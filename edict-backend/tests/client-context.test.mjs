@@ -57,11 +57,10 @@ test('the Sophia finds client folder documents by the CPF the person typed and o
   }};
   const archive={clientContext:async(_actor,documentId)=>{contextCalls.push(documentId);
     return {item:{id:documentId,name:'123.456.789-00 - CNH.pdf',processing_state:'ready',coverage:'full',analysis:{kind:'CNH',summary:'Habilitação de Maria.',points:['Validade 2030'],uncertainties:[],issues:[]}},usage:[]};}};
-  assert.deepEqual(clientFolderConsult(folders,archive,scope(),['Traga a CNH da cliente']),[]);
   const [find,open]=clientFolderConsult(folders,archive,scope(),['Traga a CNH da cliente 123.456.789-00']);
-  const found=JSON.parse((await find.run(JSON.stringify({cpf:'12345678900',search:'cnh',category:null}))).text);
+  const found=JSON.parse((await find.run(JSON.stringify({cpf:'12345678900',client:null,search:'cnh',category:null}))).text);
   assert.equal(found.client,'Maria');assert.equal(found.documents[0].folder,'Pessoais');assert.equal(found.documents[0].context,'ainda sem contexto');
-  await assert.rejects(find.run(JSON.stringify({cpf:'99999999999',search:null,category:null})),/invalid_request/);
+  await assert.rejects(find.run(JSON.stringify({cpf:'99999999999',client:null,search:null,category:null})),/invalid_request/);
   const opened=await open.run(JSON.stringify({documentId:id}));
   assert.deepEqual(contextCalls,[id]);
   assert.equal(JSON.parse(opened.text).analysis.kind,'CNH');
@@ -75,4 +74,38 @@ test('saving chat attachments to the client folder links their reading as the do
   const tool=clientFolderSave(archive,folders,{...scope(),conversationId:randomUUID()},[{id:attachment,name:'foto.jpg'}],['RG da cliente 123.456.789-00'],()=>{},async delivered=>{linked.push(...delivered.saved);});
   await tool.run(JSON.stringify({cpf:'12345678900',files:[{documentId:attachment,title:'RG',category:'personal'}]}));
   assert.deepEqual(linked.map(item=>[item.id,item.ref]),[[saved,attachment]]);
+});
+
+test('the folder search tries the term, then its words, then the whole folder before saying nothing was found',async()=>{
+  const rg={id:randomUUID(),name:'123.456.789-00 - Carteira de Identidade frente.jpeg',title:'Carteira de Identidade frente',category:'personal',mime_type:'image/jpeg',byte_size:10,processing_state:'stored',coverage:'pending',kind:null};
+  const cnh={...rg,id:randomUUID(),title:'CNH',name:'123.456.789-00 - CNH.pdf'};
+  const searches=[];
+  const folders={find:async(_actor,_cpf,{search})=>{
+    searches.push(search);
+    const items=[rg,cnh].filter(item=>!search||item.title.toLowerCase().includes(search));
+    return {client:{id:randomUUID(),name:'Maria'},items,hasMore:false};
+  }};
+  const [find]=clientFolderConsult(folders,{clientContext:async()=>{}},scope(),['Traga a identidade da cliente 123.456.789-00']);
+  const words=JSON.parse((await find.run(JSON.stringify({cpf:'12345678900',client:null,search:'documento de identidade',category:null}))).text);
+  assert.deepEqual(words.documents.map(item=>item.id),[rg.id]);
+  assert.deepEqual(searches,['documento de identidade','identidade']);
+  const all=JSON.parse((await find.run(JSON.stringify({cpf:'12345678900',client:null,search:'registro geral',category:null}))).text);
+  assert.equal(all.documents.length,2);assert.match(all.note,/pasta inteira/);
+});
+
+test('without the CPF the Sophia finds the client by name, and homonyms come back for the person to choose',async()=>{
+  const maria={id:randomUUID(),name:'Maria Souza',document:'12345678900'},other={id:randomUUID(),name:'Maria Souza Lima',document:'98765432100'};
+  let clients=[maria];const cpfs=[];
+  const folders={clientsByName:async(_actor,name)=>{assert.equal(name,'Maria Souza');return clients;},
+    find:async(_actor,cpf)=>{cpfs.push(cpf);return {client:{id:maria.id,name:maria.name},items:[],hasMore:false};}};
+  const [find]=clientFolderConsult(folders,{clientContext:async()=>{}},scope(),['Traga a identidade da Maria Souza']);
+  const request=JSON.stringify({cpf:null,client:'Maria Souza',search:null,category:null});
+  assert.equal(JSON.parse((await find.run(request)).text).client,'Maria Souza');
+  assert.deepEqual(cpfs,['12345678900']);
+  clients=[maria,other];
+  const ambiguous=JSON.parse((await find.run(request)).text);
+  assert.deepEqual(ambiguous.candidates,[{name:'Maria Souza',document:'***.456.789-**'},{name:'Maria Souza Lima',document:'***.654.321-**'}]);
+  assert.doesNotMatch(JSON.stringify(ambiguous),/12345678900|98765432100/);
+  // A CPF the person did not type is never accepted.
+  await assert.rejects(find.run(JSON.stringify({cpf:'12345678900',client:null,search:null,category:null})),/invalid_request/);
 });

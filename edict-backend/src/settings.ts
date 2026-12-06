@@ -19,7 +19,8 @@ export const executionSettings = {
     connectionTimeoutMs: 30000,
     bodyLimitBytes: 256 * 1024,
     requestsPerMinute: 240,
-    uploadsPerMinute: 10,
+    // Chat attachments: up to 20 per message, with room for retries.
+    uploadsPerMinute: 120,
     // Client folders accept many files at once (drag and drop); the page sends at most three in parallel.
     clientUploadsPerMinute: 300,
     runsPerMinute: 20,
@@ -48,8 +49,9 @@ export const executionSettings = {
     // Stored files (client folders) accept up to 2 GB; above one part the upload uses the B2 large file API.
     maxStoredFileBytes: 2 * 1024 * 1024 * 1024,
     uploadPartBytes: 32 * 1024 * 1024,
-    maxAttachments:5,
-    processingTimeoutMs:10*60*1000,
+    maxAttachments:20,
+    // A reply with attachments reads up to 20 files, one at a time.
+    processingTimeoutMs:30*60*1000,
     maxExpandedBytes:64*1024*1024,
     model:'sol' as OpenAIModelName,
     extractionModel:'luna' as OpenAIModelName,

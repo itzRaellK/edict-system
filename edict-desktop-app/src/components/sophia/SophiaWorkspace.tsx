@@ -1,3 +1,5 @@
+import { SophiaDocumentCards } from './SophiaDocumentCards';
+import { useTimedNotice } from '../useTimedNotice';
 import { acceptedClientFile } from '../../../shared/client-documents';
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { firstName, type UserProfile } from '../../../shared/profile';
@@ -57,13 +59,6 @@ function RetrievedFiles({files}:{files:SophiaDocument[]}) {
     setBusy(file.id);
     setError('');
     try{
-      if(file.area==='client'){
-        // Client folder documents use the folder's download, streamed straight to disk at any size.
-        const result=await window.edict?.clientDocuments?.save({id:file.id});
-        if(!result?.ok)throw new Error(result?.code??'unavailable');
-        if(result.data.saved)play('success');
-        return;
-      }
       const result=await window.edict?.documents?.download({id:file.id});
       if(!result?.ok)throw new Error(result?.code??'unavailable');
       downloadFile(result.data);
@@ -116,7 +111,8 @@ export function SophiaMessages({ messages, pending = false, phase, progress, fre
   return <div className="sophia-message-list">{messages.map(message => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
     <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3><div className="sophia-attachments">{message.documents?.map(document=><button type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
     {message.reply?.preparedDocuments?.length ? <PreparedFiles files={message.reply.preparedDocuments} /> : null}
-    {message.reply?.retrievedDocuments?.length ? <RetrievedFiles files={message.reply.retrievedDocuments} /> : null}
+    {message.reply?.retrievedDocuments?.some(file=>file.area==='client') ? <SophiaDocumentCards files={message.reply.retrievedDocuments.filter(file=>file.area==='client')} /> : null}
+    {message.reply?.retrievedDocuments?.some(file=>file.area!=='client') ? <RetrievedFiles files={message.reply.retrievedDocuments.filter(file=>file.area!=='client')} /> : null}
     {message.text.trim() && <CopyMessage text={message.text} />}
     {message.role==='user'&&message.requestId===failedRequestId&&<div className="sophia-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="sophia-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><SophiaMessageText text={message.reply.handoff.summary} formatted /></details>}
@@ -148,6 +144,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const [focusRequest, setFocusRequest] = useState(0);
   const [connection, setConnection] = useState('Conectando');
   const [notice, setNotice] = useState<string|null>(null);
+  // Attachment validation is shown by the composer and disappears by itself; it is not a loading failure.
+  const [attachNotice, setAttachNotice] = useTimedNotice();
   const [nextCursor, setNextCursor] = useState<string|null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyRequest, setHistoryRequest] = useState(0);
@@ -305,9 +303,9 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   };
   const selectFiles=(files:File[])=>{
     const existing=selectedFiles[active.id]??[];
-    if(existing.length+files.length>5){setNotice('Você pode anexar até 5 documentos por mensagem.');play('error');return;}
-    if(files.some(file=>!acceptedClientFile(file.name,file.size))){setNotice('Este tipo de arquivo não é aceito ou passa de 2 GB.');play('error');return;}
-    setNotice(null);setSelectedFiles(current=>({...current,[active.id]:[...existing,...files.map(file=>({id:crypto.randomUUID(),file}))]}));play('tap');
+    if(existing.length+files.length>20){setAttachNotice('Você pode anexar até 20 documentos por mensagem.');play('error');return;}
+    if(files.some(file=>!acceptedClientFile(file.name,file.size))){setAttachNotice('Este tipo de arquivo não é aceito ou passa de 2 GB.');play('error');return;}
+    setAttachNotice('');setSelectedFiles(current=>({...current,[active.id]:[...existing,...files.map(file=>({id:crypto.randomUUID(),file}))]}));play('tap');
   };
   const downloadDocument=async(attachment:SophiaDocument)=>{
     const response=await sophia.downloadDocument({id:attachment.id});if(!live.current)return;
@@ -326,7 +324,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     if(action.type!=='inactivate'){dispatch(action);return;}
     if(deleting.current.has(action.id))return;
     const target=session.conversations.find(chat=>chat.id===action.id);
-    if(target?.pending||uploadingRef.current.has(action.id)){setNotice('Aguarde a resposta antes de excluir esta conversa.');return;}
+    // A failed send keeps its message for retry but is no longer waiting for an answer, so the chat can be deleted.
+    if(target?.pending&&!target.error||uploadingRef.current.has(action.id)){setNotice('Aguarde a resposta antes de excluir esta conversa.');return;}
     if(!target?.remote && !target?.messages.length){dispatch(action);return;}
     deleting.current.add(action.id);setDeletingChats(new Set(deleting.current));play('submit');
     void (async()=>{await writes.current.get(action.id)?.catch(()=>{});return sophia.inactivate({conversationId:action.id});})().then(response=>{
@@ -398,7 +397,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         {notice&&<div className="sophia-history-notice" role="alert"><span>{notice}</span><Button variant="text" onClick={()=>{setNotice(null);void loadList();setHistoryRequest(current=>current+1);}}>Tente novamente</Button></div>}
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
       </div>
-      <div className="sophia-writing-area"><SophiaComposer attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
+      <div className="sophia-writing-area"><SophiaComposer notice={attachNotice} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
 
       </div>
     </div>

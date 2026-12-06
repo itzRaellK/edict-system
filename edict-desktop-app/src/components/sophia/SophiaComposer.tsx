@@ -2,7 +2,8 @@ import { CLIENT_FILE_EXTENSIONS } from '../../../shared/client-documents';
 import { useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { IconButton } from '../../design-system/primitives';
 
-export function SophiaComposer({ value, onChange, onSend, focusRequest, busy = false, onFocus, onBlur, attachments = [], onAttach, onRemove }: {
+export function SophiaComposer({ value, onChange, onSend, focusRequest, busy = false, onFocus, onBlur, attachments = [], onAttach, onRemove, notice = '' }: {
+  notice?:string;
   attachments?:{id:string;name:string;uploading?:boolean}[];onAttach?(files:File[]):void;onRemove?(id:string):void;
   value: string; onChange(value: string): void; onSend(): void; focusRequest: number; busy?:boolean; onFocus?():void; onBlur?():void;
 }) {
@@ -32,7 +33,7 @@ export function SophiaComposer({ value, onChange, onSend, focusRequest, busy = f
       event.preventDefault(); if (!busy && (value.trim()||attachments.length)) onSend();
     }
   };
-  return <div className="sophia-composer-group">{attachments.length>0&&<div className="sophia-attachments" aria-label="Arquivos selecionados">{attachments.map(item=><div className="sophia-attachment" key={item.id}><span>{item.name}</span><IconButton size="xs" icon={item.uploading?'refresh':'close'} label={item.uploading?'Enviando '+item.name:'Remover '+item.name} className={item.uploading?'is-uploading':''} disabled={busy} onClick={()=>onRemove?.(item.id)}/></div>)}</div>}<form className="sophia-composer" aria-label="Escrever para a Sophia" onSubmit={submit}>
+  return <div className="sophia-composer-group">{notice&&<p className="sophia-composer-notice" role="alert">{notice}</p>}{attachments.length>0&&<div className="sophia-attachments" aria-label="Arquivos selecionados">{attachments.map(item=><div className="sophia-attachment" key={item.id}><span>{item.name}</span><IconButton size="xs" icon={item.uploading?'refresh':'close'} label={item.uploading?'Enviando '+item.name:'Remover '+item.name} className={item.uploading?'is-uploading':''} disabled={busy} onClick={()=>onRemove?.(item.id)}/></div>)}</div>}<form className="sophia-composer" aria-label="Escrever para a Sophia" onSubmit={submit}>
     <input ref={files} className="sr-only" tabIndex={-1} type="file" multiple accept={CLIENT_FILE_EXTENSIONS.map(extension=>"."+extension).join(",")} aria-label="Selecionar documentos" onChange={event=>{onAttach?.(Array.from(event.target.files??[]));event.target.value='';}}/>
     <IconButton size="sm" icon="paperclip" label="Anexar documentos" disabled={busy} onClick={()=>files.current?.click()}/>
     <textarea maxLength={12000} ref={field} rows={1} value={value} aria-label="Mensagem para a Sophia" placeholder="Converse com a Sophia…" onChange={event => onChange(event.target.value)} onKeyDown={keyDown} onFocus={onFocus} onBlur={onBlur} />

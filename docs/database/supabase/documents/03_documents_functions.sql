@@ -358,3 +358,18 @@ BEGIN
   RETURN found;
 END;
 $$;
+
+CREATE FUNCTION documents.find_clients_by_name(p_auth uuid,p_actor uuid,p_name text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE words text[];
+BEGIN
+  PERFORM documents.client_actor(p_auth,p_actor);
+  words:=array(SELECT w FROM regexp_split_to_table(translate(lower(coalesce(p_name,'')),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc'),'[^a-z0-9]+') w WHERE length(w)>=2);
+  IF coalesce(array_length(words,1),0)=0 OR length(p_name)>120 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'document',x.document) ORDER BY x.name) FROM (
+    SELECT v.id,v.name,v.document FROM customers.clients_overview v
+    WHERE v.status='active' AND NOT EXISTS (SELECT 1 FROM unnest(words) w
+      WHERE strpos(translate(lower(v.name),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc'),w)=0)
+    ORDER BY v.name LIMIT 11) x),'[]'::jsonb);
+END;
+$$;

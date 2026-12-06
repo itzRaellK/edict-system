@@ -8,7 +8,7 @@ import type {Specialist} from './sophia-contract.js';
 
 /**
  * Saves chat attachments, as they are, to the client's folder: images, Word, Excel, text, audio, video and any other
- * type the folder accepts. PDFs that need separating, rotating or joining go through the preparation instead.
+ * type the folder accepts. A requested treatment (PDFs and images grouped, rotated and converted) goes through the preparation.
  * The CPF/CNPJ must have been typed by the person; the stored name is "{CPF/CNPJ} - {title}.{ext}".
  */
 export function clientFolderSave(
@@ -33,7 +33,7 @@ export function clientFolderSave(
   }).strict();
   return {
     id:'client_folder_save',kind:'tool',requestSchema:schema,
-    description:'Guardar na pasta do cliente, do jeito que vieram, arquivos anexados nesta conversa: imagens, Word, Excel, texto, áudio, vídeo e outros. Informe o CPF ou CNPJ que a pessoa digitou e, para cada arquivo, um título que identifique o documento e a pasta. Para PDFs que precisam ser separados, girados ou juntados, use o preparo de documentos com destino na pasta do cliente.',
+    description:'Guardar na pasta do cliente, do jeito que vieram e sem tratamento, arquivos anexados nesta conversa: imagens, Word, Excel, texto, áudio, vídeo e outros. Só use para PDFs e imagens quando a pessoa pedir para salvar sem tratar. Informe o CPF ou CNPJ que a pessoa digitou e, para cada arquivo, um título que identifique o documento e a pasta. Quando a pessoa pedir para tratar documentos (separar, girar, juntar frente e verso ou converter imagens em PDF), use o preparo de documentos com destino na pasta do cliente.',
     async run(request){
       let value:unknown;
       try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
@@ -75,23 +75,29 @@ export function clientFolderSave(
 }
 
 const folders={personal:'Pessoais',office:'Escritório',financial:'Financeiro',process:'Processos'} as const;
+const stopwords=new Set(['de','da','do','das','dos','documento','documentos','arquivo','arquivos','cliente','para','com','sem','uma','um']);
 const states={ready:'contexto pronto',stored:'ainda sem contexto',processing:'contexto em montagem',failed:'leitura falhou'} as const;
 
 /**
  * Finds documents in the client's folder and opens one: the first time a document is opened its context is built
  * (transcription, what it is, reading issues) and kept for every later use. The person gets a download below the reply.
  */
+/** Part of a CPF/CNPJ, enough for the person to tell homonyms apart without the model seeing the whole number. */
+function maskDocument(document:string){
+  return document.length===11?'***.'+document.slice(3,6)+'.'+document.slice(6,9)+'-**':'**.'+document.slice(2,5)+'.'+document.slice(5,8)+'/****-**';
+}
+
 export function clientFolderConsult(
-  folders_:Pick<ClientDocuments,'find'>,
+  folders_:Pick<ClientDocuments,'find'|'clientsByName'>,
   archive:Pick<DocumentArchive,'clientContext'>,
   scope:AgentExecutionScope,
   userMessages:readonly string[],
 ):Specialist[]{
   const documents=findPersonDocuments(userMessages).slice(0,20);
-  if(!documents.length)return [];
-  const known=new Map<string,{name:string;mime_type:string;byte_size:number}>();
+  const known=new Map<string,{name:string;mime_type:string;byte_size:number;has_thumbnail?:boolean}>();
   const findSchema=z.object({
-    cpf:z.enum(documents as [string,...string[]]).describe('CPF ou CNPJ do cliente, como a pessoa informou, só dígitos.'),
+    cpf:(documents.length?z.enum(documents as [string,...string[]]).nullable():z.null()).describe('CPF ou CNPJ do cliente, como a pessoa informou, só dígitos; null quando ela informou só o nome.'),
+    client:z.string().trim().min(2).max(120).nullable().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF ou CNPJ; null quando houver CPF ou CNPJ.'),
     search:z.string().trim().max(80).nullable().describe('Termo para o título ou o tipo do documento, como "CNH" ou "contrato"; null para listar tudo.'),
     category:z.enum(['personal','office','financial','process']).nullable(),
   }).strict();
@@ -100,19 +106,40 @@ export function clientFolderConsult(
     let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
     const input=schema.safeParse(value);if(!input.success)throw new ServiceError('invalid_request',400);return input.data;
   };
-  const attachment=(id:string,item:{name:string;mime_type:string;byte_size:number;processing_state?:string;coverage?:string})=>({
-    id,name:item.name,mimeType:item.mime_type,bytes:Number(item.byte_size),state:item.processing_state??'stored',coverage:item.coverage??'pending',area:'client' as const,
+  const attachment=(id:string,item:{name:string;mime_type:string;byte_size:number;processing_state?:string;coverage?:string;has_thumbnail?:boolean})=>({
+    id,name:item.name,mimeType:item.mime_type,bytes:Number(item.byte_size),state:item.processing_state??'stored',coverage:item.coverage??'pending',area:'client' as const,thumbnail:!!item.has_thumbnail,
   });
   return [{
     id:'client_folder_find',kind:'tool',requestSchema:findSchema,
-    description:'Localizar documentos guardados na pasta do cliente pelo CPF ou CNPJ que a pessoa digitou, com termo opcional para o título ou o tipo. Retorna título, pasta, tipo identificado e se o contexto já existe. Use antes de client_folder_open.',
+    description:'Localizar documentos guardados na pasta do cliente pelo CPF ou CNPJ que a pessoa digitou ou, sem ele, pelo nome do cliente, com termo opcional para o título ou o tipo. Com homônimos, devolve os candidatos para a pessoa escolher. Retorna título, pasta, tipo identificado e se o contexto já existe. Use antes de client_folder_open.',
     async run(request){
       const input=parse(findSchema,request);
       await scope.authorize();
-      const page=await folders_.find(scope.actor,input.cpf,{search:input.search??'',category:input.category??undefined});
+      let cpf=input.cpf;
+      if(!cpf){
+        if(!input.client)throw new ServiceError('invalid_request',400);
+        // By name: one active client goes on; homonyms are listed with part of the document for the person to choose.
+        const clients=await folders_.clientsByName(scope.actor,input.client);
+        if(clients.length!==1)return {specialistId:'client_folder_find',sources:[],
+          text:JSON.stringify(!clients.length?{client:null,note:'Nenhum cliente ativo com esse nome. Peça o CPF ou CNPJ ou o nome completo.'}
+            :clients.length>10?{client:null,note:'Muitos clientes com esse nome. Peça o nome completo ou o CPF ou CNPJ.'}
+            :{client:null,candidates:clients.map(item=>({name:item.name,document:maskDocument(item.document)})),note:'Mais de um cliente com esse nome. Pergunte qual deles, mostrando os nomes e o trecho do documento, ou peça o CPF ou CNPJ.'})};
+        cpf=clients[0]!.document;
+      }
+      const search=input.search?.trim()??'',category=input.category??undefined;
+      // Up to three attempts before saying nothing was found: the whole term, each of its words, then the whole folder.
+      let page=await folders_.find(scope.actor,cpf,{search,category}),match:'term'|'words'|'all'='term';
+      if(page.client&&!page.items.length&&search){
+        const words=[...new Set(search.toLocaleLowerCase('pt-BR').split(/[^\p{L}\p{N}]+/u).filter(word=>word.length>=3&&!stopwords.has(word)))];
+        const found=new Map<string,typeof page.items[number]>();
+        for(const word of words.slice(0,5))for(const item of (await folders_.find(scope.actor,cpf,{search:word,category})).items)found.set(item.id,item);
+        if(found.size){page={...page,items:[...found.values()],hasMore:false};match='words';}
+        else{page=await folders_.find(scope.actor,cpf,{search:'',category});match='all';}
+      }
       for(const item of page.items)known.set(item.id,item);
+      const notes={term:undefined,words:'Nenhum título tem o termo inteiro; estes têm parte dele.',all:'Nenhum título tem o termo; esta é a pasta inteira. Escolha pelo título e pelo tipo o que corresponde ao pedido antes de dizer que não existe.'};
       return {specialistId:'client_folder_find',
-        text:JSON.stringify(page.client?{client:page.client.name,documents:page.items.map(item=>({id:item.id,title:item.title,folder:folders[item.category as keyof typeof folders],kind:item.kind,type:item.mime_type,context:states[item.processing_state as keyof typeof states]??item.processing_state})),hasMore:page.hasMore}
+        text:JSON.stringify(page.client?{client:page.client.name,documents:page.items.map(item=>({id:item.id,title:item.title,folder:folders[item.category as keyof typeof folders],kind:item.kind,type:item.mime_type,context:states[item.processing_state as keyof typeof states]??item.processing_state})),hasMore:page.hasMore,...(notes[match]?{note:notes[match]}:{})}
           :{client:null,note:'Nenhum cliente cadastrado com este CPF ou CNPJ.'}),
         sources:page.items.map(item=>({id:'document:'+item.id,label:item.title}))};
     },

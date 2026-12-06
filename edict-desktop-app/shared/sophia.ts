@@ -12,7 +12,7 @@ export interface SophiaReply {
   handoff: {status:'draft';recipientName:string;summary:string;sourceMessageIds:string[]}|null;
 }
 /** area 'client': a document of a client folder, downloaded through the folder's streaming download. */
-export interface SophiaDocument {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client'}
+export interface SophiaDocument {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
 export interface PreparedSophiaDocument {id:string;name:string;sourcePages:number[];saved?:boolean}
 export interface PreparedBatchLocator {conversationId:string;requestId:string}
 export interface PreparedLocator extends PreparedBatchLocator {id:string}
@@ -141,7 +141,7 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
       +(value.wait===false?'':'&wait=true')+(after===undefined?'':'&after='+after),method:'GET'};
   }
   if(value.purpose!==undefined&&value.purpose!=='training')return null;
-  if(value.documentIds!==undefined&&(!Array.isArray(value.documentIds)||!value.documentIds.length||value.documentIds.length>5||value.documentIds.some(id=>!uuid(id))||new Set(value.documentIds).size!==value.documentIds.length))return null;
+  if(value.documentIds!==undefined&&(!Array.isArray(value.documentIds)||!value.documentIds.length||value.documentIds.length>20||value.documentIds.some(id=>!uuid(id))||new Set(value.documentIds).size!==value.documentIds.length))return null;
   if(typeof value.message!=='string' || !value.message.trim()&&!value.documentIds || value.message.trim().length>12000)return null;
   return {path:'/v1/sophia/runs',method:'POST',body:JSON.stringify({...value,message:value.message.trim()})};
 }
