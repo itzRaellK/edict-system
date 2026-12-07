@@ -11,6 +11,7 @@ export type VoiceEvent=
  |{type:'wake-error';code:string}
  |{type:'model';phase:'start'|'progress'|'done'|'failed';received?:number;total:number};
 type Result<T>={ok:true;data:T}|{ok:false;code:string};
+type TranscriptionSession={token?:unknown;model?:unknown;language?:unknown;sampleRate?:unknown;url?:unknown};
 
 const MAX_SPEECH_BYTES=12*1024*1024;
 /** Seconds of silence that end a sentence; long enough for a pause to think without cutting the person off. */
@@ -29,14 +30,30 @@ export class VoiceBridge {
 
  emit(event:VoiceEvent){const owner=this.window();if(owner&&!owner.isDestroyed())owner.webContents.send('voice:event',event);}
 
+ private ready:{session:Promise<TranscriptionSession|null>;until:number}|null=null;
+ /** A single-use transcription token (valid 15 minutes) requested in advance, so a call by name connects sooner. */
+ prepare(){
+  if(this.ready&&Date.now()<this.ready.until)return;
+  const session=this.requestSession();
+  this.ready={session,until:Date.now()+12*60*1000};
+  void session.then(value=>{if(!value&&this.ready?.session===session)this.ready=null;});
+ }
+ private async requestSession():Promise<TranscriptionSession|null>{
+  try{
+   const response=await this.auth.backendFetch('/v1/voice/transcription-token',{method:'POST'});
+   if(!response?.ok)return null;
+   return await response.json() as TranscriptionSession;
+  }catch{return null;}
+ }
+
  async start():Promise<Result<null>>{
   this.stop();
   const generation=++this.generation;
   try{
-   const response=await this.auth.backendFetch('/v1/voice/transcription-token',{method:'POST'});
-   if(!response)return {ok:false,code:'denied'};
-   if(!response.ok)return {ok:false,code:'unavailable'};
-   const session=await response.json() as {token?:unknown;model?:unknown;language?:unknown;sampleRate?:unknown;url?:unknown};
+   // A prepared token is used once; otherwise one is requested now.
+   const prepared=this.ready&&Date.now()<this.ready.until?this.ready.session:null;this.ready=null;
+   const session=(prepared?await prepared:null)??await this.requestSession();
+   if(!session)return {ok:false,code:'unavailable'};
    if(typeof session.token!=='string'||typeof session.model!=='string'||typeof session.language!=='string'||typeof session.url!=='string'
     ||!session.url.startsWith('wss://api.elevenlabs.io/')||!Number.isInteger(session.sampleRate))return {ok:false,code:'unavailable'};
    if(generation!==this.generation)return {ok:false,code:'cancelled'};
@@ -80,12 +97,12 @@ export class VoiceBridge {
 
  /** The audio of one reply (or one part of it), as MP3 bytes. */
  async speak(input:unknown):Promise<Result<Uint8Array>>{
-  const value=(input&&typeof input==='object'?input:{}) as {text?:unknown;voice?:unknown;previous?:unknown;next?:unknown};
+  const value=(input&&typeof input==='object'?input:{}) as {text?:unknown;voice?:unknown;previous?:unknown;next?:unknown;expressive?:unknown};
   const neighbour=(item:unknown)=>item===undefined||typeof item==='string'&&item.length<=2500;
-  if(typeof value.text!=='string'||!value.text.trim()||value.text.length>2500||value.voice!==undefined&&(typeof value.voice!=='string'||!/^[a-z]{2,20}$/.test(value.voice))||!neighbour(value.previous)||!neighbour(value.next))return {ok:false,code:'validation'};
+  if(typeof value.text!=='string'||!value.text.trim()||value.text.length>2500||value.voice!==undefined&&(typeof value.voice!=='string'||!/^[a-z]{2,20}$/.test(value.voice))||!neighbour(value.previous)||!neighbour(value.next)||value.expressive!==undefined&&typeof value.expressive!=='boolean')return {ok:false,code:'validation'};
   try{
    const response=await this.auth.backendFetch('/v1/voice/speech',{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({text:value.text,...(value.voice?{voice:value.voice}:{}),...(value.previous?{previous:value.previous}:{}),...(value.next?{next:value.next}:{})}),signal:AbortSignal.timeout(60000)});
+    body:JSON.stringify({text:value.text,...(value.voice?{voice:value.voice}:{}),...(value.previous?{previous:value.previous}:{}),...(value.next?{next:value.next}:{}),...(value.expressive?{expressive:true}:{})}),signal:AbortSignal.timeout(60000)});
    if(!response)return {ok:false,code:'denied'};
    if(!response.ok||!response.body)return {ok:false,code:'unavailable'};
    const chunks:Uint8Array[]=[];let size=0;

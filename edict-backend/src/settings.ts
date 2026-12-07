@@ -95,13 +95,21 @@ export const executionSettings = {
     speechModel:'eleven_multilingual_v2',
     // Steadier delivery: lower stability and any style made the voice stumble and mispronounce words in Portuguese.
     speechSettings:{stability:0.55,similarity_boost:0.75,style:0,use_speaker_boost:true,speed:1.0},
+    /**
+     * Eleven v3, the most expressive model: the spoken replies (short in voice mode, whole so the intonation does not
+     * restart between parts) and the short phrases made once and kept ("Oi, pode falar", "Um segundo, vou conferir").
+     * Its extra latency is covered by the waiting phrase.
+     */
+    expressiveModel:'eleven_v3',
+    expressiveMaxCharacters:1500,
+    expressiveSettings:{stability:0.5},
     outputFormat:'mp3_44100_128',
     language:'pt',
     sampleRate:16000,
     sessionSeconds:900,
     maxSpeechCharacters:2500,
     voices:{mayla:'NS7yU4WmAouJsg84X3Mg',roberta:'ohZOfA9iwlZ5nOsoY7LB',marianne:'PZMcMFpToj1IIYF0QDwX',carla:'x8FWrDHAK5xiFTJLpnHq'},
-    defaultVoice:'roberta',
+    defaultVoice:'marianne',
     requestsPerMinute:60,
   },
   integrations: {

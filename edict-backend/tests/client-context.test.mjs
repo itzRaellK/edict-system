@@ -117,6 +117,11 @@ test('saving and treating by the client name: one client gives the CPF, homonyms
  assert.deepEqual(one,{document:'12501803680',name:'Israel Kessler Ramos'});
  const many=await resolveClientByName(async()=>[{name:'Ana Souza',document:'52998224725'},{name:'Ana Souza Lima',document:'11144477735'}],actor,'ana souza');
  assert.equal(many.note.candidates.length,2);assert.equal(many.note.candidates[0].document,'***.982.247-**');
+ // A misheard name: no exact match, the close names are offered to confirm.
+ const clients=[{name:'Israel Kessler Ramos',document:'12501803680'},{name:'Isabela Costa',document:'52998224725'}];
+ const lookup=async(_actor,term)=>clients.filter(item=>term.split(' ').every(word=>item.name.toLowerCase().includes(word)));
+ const close=await resolveClientByName(lookup,actor,'israel kesler ramos');
+ assert.deepEqual(close.note.candidates.map(item=>item.name),['Israel Kessler Ramos']);
  const none=await resolveClientByName(async()=>[],actor,'ninguém');
  assert.equal(none.note.client,null);
 });

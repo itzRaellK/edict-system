@@ -1,6 +1,6 @@
 import { SophiaDocumentCards } from './SophiaDocumentCards';
 import { clientFileProblem } from '../../../shared/client-documents';
-import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, lazy, Suspense, type ReactNode } from 'react';
 import { firstName, type UserProfile } from '../../../shared/profile';
 import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument } from '../../../shared/sophia';
 import { SophiaFeedbackTracker } from '../../../shared/sophia-feedback';
@@ -19,8 +19,9 @@ import { useExperience } from '../../feedback/ExperienceProvider';
 import './sophia.css';
 import { uploads } from '../clients/upload-queue';
 import { toast } from '../toast';
-import { useVoiceConversation } from '../voice/useVoiceConversation';
+import { useVoiceConversation, warmVoice } from '../voice/useVoiceConversation';
 import { VoiceCube } from '../voice/VoiceCube';
+import type { ViewerItem } from '../viewer/FileViewer';
 import { Modal } from '../Modal';
 import { releaseWakeModel, useWakeWord } from '../voice/wakeWord';
 
@@ -126,6 +127,16 @@ export function SophiaMessages({ messages, pending = false, phase, progress, fre
 function MemorySuggestion({item,state,onAction}:{item:{id:string;content:string;scope?:'personal'|'organization'};state?:{status:string;confirmed:boolean};onAction?(id:string,action:'confirm'|'forget'):Promise<void>}){
  const [busy,setBusy]=useState(false);if(state?.status==='inactive')return null;
  return <div className="sophia-memory-suggestion"><p>{item.content}</p>{state?.confirmed?<small>Memória guardada</small>:<div><Button className="w-auto whitespace-nowrap" disabled={busy} onClick={()=>{setBusy(true);void onAction?.(item.id,'confirm').finally(()=>setBusy(false));}}>{item.scope==='organization'?'Publicar':'Guardar na memória'}</Button><Button className="w-auto whitespace-nowrap" variant="text" disabled={busy} onClick={()=>{setBusy(true);void onAction?.(item.id,'forget').finally(()=>setBusy(false));}}>Descartar</Button></div>}</div>;
+}
+
+const FileViewer=lazy(async()=>({default:(await import('../viewer/FileViewer')).FileViewer}));
+/** Documents the Sophia brought in a voice conversation, in the global viewer (client folder preview and download). */
+function VoiceDocuments({items,onClose}:{items:ViewerItem[];onClose():void}){
+  const [index,setIndex]=useState(0);
+  const folder=window.edict?.clientDocuments;
+  return <FileViewer open items={items} index={Math.min(index,items.length-1)} onIndex={setIndex} onClose={onClose}
+    onDownload={item=>{void folder?.save({id:item.id}).then(result=>{if(result.ok&&result.data.saved)toast.success('Documento salvo no computador.');else if(!result.ok)toast.error('Não consegui baixar o documento. Tente novamente.');});}}
+    load={async item=>{const result=await folder?.preview({id:item.id});return result?.ok?result:{ok:false,message:result?.code==='too_large'?'Arquivo grande demais para visualizar no aplicativo. Baixe para abrir no computador.':'Não consegui abrir o documento.'};}}/>;
 }
 
 export function SophiaWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
@@ -390,26 +401,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const run=phases[active.id]?.requestId===active.pending?phases[active.id]:undefined;
   const phase=run?.phase;
   const currentPulse=pulse?.id===active.id?pulse:null;
-  // Voice conversation: each one starts a new chat (or uses the empty one on screen); the transcribed speech goes
-  // through the same path as a typed message, and the reply is spoken by the voice hook.
-  const openVoiceConversation=()=>{
-    const current=latest.current.conversations.find(chat=>chat.id===latest.current.activeId);
-    if(current&&!current.messages.length&&!current.pending&&current.status==='active')return current.id;
-    const id=crypto.randomUUID();dispatch({type:'create-conversation',id});
-    void persistWorkspace(id,{}).then(response=>{if(live.current&&!response.ok)toast.error(failed('criar a conversa')(response.code));});
-    return id;
-  };
-  const sendVoiceText=(id:string,text:string)=>{
-    const chat=latest.current.conversations.find(item=>item.id===id);
-    if(!chat||chat.pending&&!chat.error||submitting.current.has(id)||deleting.current.has(id))return null;
-    const requestId=crypto.randomUUID();
-    outgoing.current.set(requestId,{files:[],submitted:false});
-    dispatch({type:'send',conversationId:id,messageId:requestId,documents:[],text});dispatch({type:'pending',id,requestId});
-    // Marked as voice: the Sophia answers short and spoken, without lists or formatting.
-    play('submit');void submit(id,requestId,text,[],'voice');
-    return requestId;
-  };
-  const voice=useVoiceConversation({openConversation:openVoiceConversation,sendText:sendVoiceText,conversation:id=>session.conversations.find(chat=>chat.id===id)});
+  // Voice conversation: temporary, outside the chat list, and deleted when it ends (see useVoiceConversation).
+  const voice=useVoiceConversation();
   // Activation by voice ("Sophia", "Ei Sophia"...): a local preference of this computer; listens only while no voice
   // conversation is open and the Início is visible.
   // Activation by voice ("Sophia", "Ei Sophia"...): asked on the Início after each login until it is allowed; once
@@ -424,7 +417,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   };
   const wakeOn=wakeConsent==='on'&&!wakeMuted;
   // Listens on every page (not only the chat): the voice conversation and its cube are universal.
-  useWakeWord({enabled:wakeOn&&voice.available&&voice.phase==='off',onWake:recent=>{play('tap');void voice.start(recent);},
+  useEffect(()=>{if(wakeOn&&voice.available)warmVoice();},[wakeOn,voice.available]);
+  useWakeWord({enabled:wakeOn&&voice.available&&voice.phase==='off',onWake:recent=>{play('wake');void voice.start(recent);},
     onUnavailable:code=>{
       if(code==='NotAllowedError'){decideWake('off');toast.error('Permita o uso do microfone nas configurações de privacidade do Windows para a ativação por voz.');return;}
       setWakeMuted(true);
@@ -446,6 +440,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
       </div>
       <VoiceCube phase={voice.phase} onStop={voice.stop}/>
+      {voice.documents.length>0&&<Suspense fallback={null}><VoiceDocuments items={voice.documents} onClose={voice.closeDocuments}/></Suspense>}
       <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}
         footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
         <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>

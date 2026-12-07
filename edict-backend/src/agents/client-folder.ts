@@ -10,6 +10,33 @@ import type {Specialist} from './sophia-contract.js';
 export function maskDocument(document:string){
   return document.length===11?'***.'+document.slice(3,6)+'.'+document.slice(6,9)+'-**':'**.'+document.slice(2,5)+'.'+document.slice(5,8)+'/****-**';
 }
+const plain=(text:string)=>text.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu,'');
+const wordsOf=(text:string)=>plain(text).split(/[^\p{L}\p{N}]+/u).filter(word=>word.length>=3);
+/** Similarity of two words, 0 to 1, by edit distance. */
+function wordSimilarity(a:string,b:string){
+  if(a===b)return 1;
+  let previous=Array.from({length:b.length+1},(_,index)=>index);
+  for(let i=1;i<=a.length;i++){
+    const row=[i];
+    for(let j=1;j<=b.length;j++)row[j]=Math.min(previous[j]!+1,row[j-1]!+1,previous[j-1]!+(a[i-1]===b[j-1]?0:1));
+    previous=row;
+  }
+  return 1-previous[b.length]!/Math.max(a.length,b.length);
+}
+/**
+ * Clients with a name close to the one given: each word (and its first three letters) is looked up alone, and the
+ * results are ranked by how close every given word is to a word of the name. Up to five, the closest first.
+ */
+async function similarClients(lookup:ClientLookup,actor:AgentExecutionScope['actor'],name:string){
+  const words=[...new Set(wordsOf(name))].slice(0,4);
+  if(!words.length)return [];
+  const terms=[...new Set(words.flatMap(word=>[word,word.slice(0,3)]))];
+  const found=new Map<string,{name:string;document:string}>();
+  for(const results of await Promise.all(terms.map(term=>lookup(actor,term).catch(()=>[]))))for(const item of results)found.set(item.document,item);
+  return [...found.values()]
+    .map(item=>{const own=wordsOf(item.name);return {item,score:words.reduce((sum,word)=>sum+Math.max(0,...own.map(other=>wordSimilarity(word,other))),0)/words.length};})
+    .filter(entry=>entry.score>=0.6).sort((a,b)=>b.score-a.score).slice(0,5).map(entry=>entry.item);
+}
 export type ClientLookup=(actor:AgentExecutionScope['actor'],name:string)=>Promise<{name:string;document:string}[]>;
 /**
  * The client by the name the person wrote: one active client gives its CPF/CNPJ; none, many or homonyms give the note
@@ -18,6 +45,12 @@ export type ClientLookup=(actor:AgentExecutionScope['actor'],name:string)=>Promi
 export async function resolveClientByName(lookup:ClientLookup,actor:AgentExecutionScope['actor'],name:string):Promise<{document:string;name:string}|{note:Record<string,unknown>}>{
   const clients=await lookup(actor,name);
   if(clients.length===1)return {document:clients[0]!.document,name:clients[0]!.name};
+  if(!clients.length){
+    // No exact match: the name may have been misheard (voice) or misspelled. Similar names are offered to confirm.
+    const similar=await similarClients(lookup,actor,name);
+    if(similar.length)return {note:{client:null,candidates:similar.map(item=>({name:item.name,document:maskDocument(item.document)})),
+      note:'Nenhum cliente com esse nome exato; estes têm nome parecido (o nome pode ter sido digitado ou ouvido errado). Pergunte se é um deles, pelo nome, antes de continuar; não diga que o cliente não existe.'}};
+  }
   return {note:!clients.length?{client:null,note:'Nenhum cliente ativo com esse nome. Peça o CPF ou CNPJ ou o nome completo.'}
     :clients.length>10?{client:null,note:'Muitos clientes com esse nome. Peça o nome completo ou o CPF ou CNPJ.'}
     :{client:null,candidates:clients.map(item=>({name:item.name,document:maskDocument(item.document)})),note:'Mais de um cliente com esse nome. Pergunte qual deles, mostrando os nomes e o trecho do documento, ou peça o CPF ou CNPJ.'}};
@@ -136,7 +169,7 @@ const states={ready:'contexto pronto',stored:'ainda sem contexto',processing:'co
 
 /**
  * Finds documents in the client's folder and opens one: the first time a document is opened its context is built
- * (transcription, what it is, reading issues) and kept for every later use. The person gets a download below the reply.
+ * (transcription, what it is, reading issues) and kept for every later use. The document is shown to the person below the reply.
  */
 export function clientFolderConsult(
   folders_:Pick<ClientDocuments,'find'|'clientsByName'>,
@@ -186,14 +219,19 @@ export function clientFolderConsult(
       }
       for(const item of page.items)known.set(item.id,item);
       const notes={term:undefined,words:'Nenhum título tem o termo inteiro; estes têm parte dele.',all:'Nenhum título tem o termo; esta é a pasta inteira. Escolha pelo título e pelo tipo o que corresponde ao pedido antes de dizer que não existe.'};
+      // A single document matching the whole term is already shown to the person (below the reply, or on screen by voice):
+      // asking to see it needs no other step; client_folder_open is only for its content.
+      const single=match==='term'&&search&&page.items.length===1?page.items[0]!:null;
+      const shown=single?{note:'Este é o único documento com o termo e já aparece para a pessoa. Para só mostrar ou entregar, responda sem abri-lo; use client_folder_open apenas se precisar do conteúdo.'}:{};
       return {specialistId:'client_folder_find',
-        text:JSON.stringify(page.client?{client:page.client.name,documents:page.items.map(item=>({id:item.id,title:item.title,folder:folders[item.category as keyof typeof folders],kind:item.kind,type:item.mime_type,context:states[item.processing_state as keyof typeof states]??item.processing_state})),hasMore:page.hasMore,...(notes[match]?{note:notes[match]}:{})}
+        text:JSON.stringify(page.client?{client:page.client.name,documents:page.items.map(item=>({id:item.id,title:item.title,folder:folders[item.category as keyof typeof folders],kind:item.kind,type:item.mime_type,context:states[item.processing_state as keyof typeof states]??item.processing_state})),hasMore:page.hasMore,...(notes[match]?{note:notes[match]}:{}),...shown}
           :{client:null,note:'Nenhum cliente cadastrado com este CPF ou CNPJ.'}),
-        sources:page.items.map(item=>({id:'document:'+item.id,label:item.title}))};
+        sources:page.items.map(item=>({id:'document:'+item.id,label:item.title})),
+        ...(single?{retrievedDocuments:[attachment(single.id,single)]}:{})};
     },
   },{
     id:'client_folder_open',kind:'tool',requestSchema:openSchema,
-    description:'Abrir um documento da pasta do cliente para responder sobre ele ou entregá-lo à pessoa. Na primeira vez monta o contexto do documento (transcrição, o que é, problemas de leitura) e o guarda; depois reaproveita. Retorna o entendimento; para o texto integral use document_read com o mesmo ID. O documento aparece para download abaixo da resposta.',
+    description:'Abrir um documento da pasta do cliente para responder sobre ele ou entregá-lo à pessoa. Na primeira vez monta o contexto do documento (transcrição, o que é, problemas de leitura) e o guarda; depois reaproveita. Retorna o entendimento; para o texto integral use document_read com o mesmo ID. O documento fica à vista da pessoa abaixo da resposta (por voz, na tela).',
     async run(request){
       const input=parse(openSchema,request);
       await scope.authorize();

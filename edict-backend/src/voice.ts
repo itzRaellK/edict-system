@@ -25,16 +25,18 @@ export class Voice {
 
  /** Speech of a short text with the chosen voice, streamed as MP3 while ElevenLabs produces it. */
  /** `previous` and `next` are the neighbouring parts, so the intonation flows across parts instead of restarting. */
- async speech(text:string,voiceName?:string,context:{previous?:string;next?:string}={}){
+ /** `expressive` uses the most expressive model (Eleven v3, no streaming nor neighbours): the spoken replies and the kept short phrases. */
+ async speech(text:string,voiceName?:string,context:{previous?:string;next?:string;expressive?:boolean}={}){
   const settings=executionSettings.voice;
   const content=text.trim();
   if(!content||content.length>settings.maxSpeechCharacters)throw new ServiceError('invalid_request',400);
   const voiceId=settings.voices[(voiceName??settings.defaultVoice) as keyof typeof settings.voices];
   if(!voiceId)throw new ServiceError('invalid_request',400);
-  const response=await this.request(`${settings.apiUrl}/v1/text-to-speech/${voiceId}/stream?output_format=${settings.outputFormat}`,{
+  const expressive=context.expressive===true&&content.length<=settings.expressiveMaxCharacters;
+  const response=await this.request(`${settings.apiUrl}/v1/text-to-speech/${voiceId}${expressive?'':'/stream'}?output_format=${settings.outputFormat}`,{
    method:'POST',headers:{'xi-api-key':await this.vault.elevenLabs(),'content-type':'application/json'},
-   body:JSON.stringify({text:content,model_id:settings.speechModel,language_code:settings.language,voice_settings:settings.speechSettings,
-    ...(context.previous?.trim()?{previous_text:context.previous.trim().slice(-1000)}:{}),...(context.next?.trim()?{next_text:context.next.trim().slice(0,1000)}:{})}),signal:AbortSignal.timeout(60000),
+   body:JSON.stringify({text:content,model_id:expressive?settings.expressiveModel:settings.speechModel,language_code:settings.language,voice_settings:expressive?settings.expressiveSettings:settings.speechSettings,
+    ...(!expressive&&context.previous?.trim()?{previous_text:context.previous.trim().slice(-1000)}:{}),...(!expressive&&context.next?.trim()?{next_text:context.next.trim().slice(0,1000)}:{})}),signal:AbortSignal.timeout(60000),
   }).catch(()=>null);
   if(!response?.ok||!response.body)throw new ServiceError('voice_unavailable',502);
   return Readable.fromWeb(response.body as unknown as WebReadableStream<Uint8Array>);

@@ -11,7 +11,7 @@ import { SophiaDecisionSchema,type SophiaDecision,type SophiaReply,type Prepared
 import { compactContext } from './memory.js';
 
 /** Voice conversation: the reply is spoken, so it should sound like talking, not like a written text read aloud. */
-const VOICE_MODE='\nEsta conversa é por voz: sua resposta será falada em voz alta. Responda como numa conversa falada, em português natural e caloroso, com frases curtas e ritmo de fala. Vá direto ao ponto em uma a três frases; se o assunto pedir mais, resuma e ofereça detalhar. Não use listas, tópicos, títulos, tabelas, negrito, emojis, links nem símbolos. Escreva números, datas e valores como devem ser ditos, por exemplo "dezenove de novembro" e "setenta e cinco reais". Ao executar algo demorado, diga em uma frase o que está fazendo.';
+const VOICE_MODE='\nEsta conversa é por voz: sua resposta será falada em voz alta. Responda como numa conversa falada, em português natural e caloroso, com frases curtas e ritmo de fala. Vá direto ao ponto em uma a três frases; se o assunto pedir mais, resuma e ofereça detalhar. Não use listas, tópicos, títulos, tabelas, negrito, emojis, links nem símbolos. Escreva números, datas e valores como devem ser ditos, por exemplo "dezenove de novembro" e "setenta e cinco reais". Ao executar algo demorado, diga em uma frase o que está fazendo. Você tem as mesmas capacidades do chat escrito (cadastro, equipe, pasta do cliente, documentos); documentos que você trouxer da pasta do cliente abrem na tela da pessoa, então diga em uma frase o que está ali para ela ver, sem ler o conteúdo inteiro e sem falar em baixar ou download. Quando a pessoa se despedir, a conversa por voz se encerra sozinha.';
 
 export interface FlowContext {
   actor:Actor;input:RunInput;context:ConversationContext;signal:AbortSignal;
@@ -78,7 +78,9 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
           const specialist=registry.get(delegation.specialistId);
           if(!specialist)throw new ServiceError('specialist_unavailable',503);
           const request=typeof delegation.request==='string'?delegation.request:JSON.stringify(delegation.request);
+          const started=performance.now();
           const result=specialist.kind==='agent'?await executeAgentTask(specialist,{objective:request},{signal:context.signal,authorize:context.authorize}):await specialist.run(request);
+          console.info(JSON.stringify({event:'specialist.completed',id:specialist.id,ms:Math.round(performance.now()-started)}));
           if(result.specialistId!==specialist.id)throw new ServiceError('invalid_specialist_result',502);
           const {contextItems:_,preparedDocuments:files,preparedDestination,retrievedDocuments:retrieved,...evidence}=result;
           for(const document of retrieved??[])retrievedDocuments.set(document.id,document);

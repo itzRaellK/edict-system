@@ -1,4 +1,4 @@
-export type Cue = 'submit' | 'success' | 'reply' | 'error' | 'tap' | 'exit';
+export type Cue = 'submit' | 'success' | 'reply' | 'error' | 'tap' | 'exit' | 'wake';
 type Note = [frequency: number, delay: number, duration: number];
 const notes: Record<Cue, Note[]> = {
   tap: [[620, 0, .09]],
@@ -7,6 +7,8 @@ const notes: Record<Cue, Note[]> = {
   reply: [[587.33, 0, .11], [783.99, .085, .17]],
   error: [[293.66, 0, .15], [246.94, .1, .2]],
   exit: [[523.25, 0, .12], [392, .09, .17]],
+  // Heard by name: a short bright rise, before any connection, so the person knows the Sophia is coming.
+  wake: [[659.25, 0, .1], [987.77, .06, .18]],
 };
 
 // Quiet synthesized cues: no files, network calls, microphone or autoplay.

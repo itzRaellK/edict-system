@@ -125,9 +125,10 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   app.post('/v1/voice/speech',{config:{rateLimit:{max:executionSettings.voice.requestsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     if(!services.voice)throw new ServiceError('voice_unavailable',503);
     const body=z.object({text:z.string().min(1).max(executionSettings.voice.maxSpeechCharacters),voice:z.enum(Object.keys(executionSettings.voice.voices) as [string,...string[]]).optional(),
-      previous:z.string().max(executionSettings.voice.maxSpeechCharacters).optional(),next:z.string().max(executionSettings.voice.maxSpeechCharacters).optional()}).strict().safeParse(request.body);
+      previous:z.string().max(executionSettings.voice.maxSpeechCharacters).optional(),next:z.string().max(executionSettings.voice.maxSpeechCharacters).optional(),
+      expressive:z.boolean().optional()}).strict().safeParse(request.body);
     if(!body.success)throw new ServiceError('invalid_request',400);
-    const audio=await services.voice.speech(body.data.text,body.data.voice,{previous:body.data.previous,next:body.data.next});
+    const audio=await services.voice.speech(body.data.text,body.data.voice,{previous:body.data.previous,next:body.data.next,expressive:body.data.expressive});
     return reply.header('content-type','audio/mpeg').header('cache-control','no-store').send(audio);
   });
   app.post('/v1/clients/documents/:id/delete',async(request,reply)=>{

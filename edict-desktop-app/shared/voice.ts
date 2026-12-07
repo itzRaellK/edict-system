@@ -18,7 +18,8 @@ export interface VoiceBridge {
  /** 16-bit mono PCM at 16 kHz from the microphone. */
  audio(chunk:ArrayBuffer):void;
  /** MP3 audio of one part of a reply. */
- speak(input:{text:string;voice?:string;previous?:string;next?:string}):Promise<VoiceResult<Uint8Array>>;
+ /** `expressive`: most expressive model, for short phrases made once and kept (such as "Oi! Pode falar."). */
+ speak(input:{text:string;voice?:string;previous?:string;next?:string;expressive?:boolean}):Promise<VoiceResult<Uint8Array>>;
  onEvent(callback:(event:VoiceEvent)=>void):()=>void;
  /** Starts the local activation by voice, in an isolated window of the main process. */
  wakeStart():Promise<VoiceResult<null>>;
@@ -44,4 +45,28 @@ export function withoutWakePhrase(text:string){
  const plain=[...original].map(character=>character.normalize('NFD')[0]!.toLowerCase()).join('');
  const match=/^\s*(?:(?:ei|hei|oi|ola|o|e ai|ai|hey|opa)[\s,!.]*)?(?:sophia|sofia)\b[\s,!.?…-]*/.exec(plain);
  return (match?[...original].slice([...match[0]].length).join(''):original).trim();
+}
+/**
+ * What was said after the name, anywhere in the text ("isso, o que? Oi Sofia, me mostra o RG" gives "me mostra o RG"),
+ * or null without the name. Used for the audio heard around the activation, which may carry speech said before it.
+ */
+export function afterWakePhrase(text:string):string|null{
+ const original=text.normalize('NFC');
+ const plain=[...original].map(character=>character.normalize('NFD')[0]!.toLowerCase()).join('');
+ const match=/(?:sophia|sofia)\b[\s,!.?…-]*/.exec(plain);
+ return match?[...original].slice([...plain.slice(0,match.index)].length+[...match[0]].length).join('').trim():null;
+}
+/** Words that only say goodbye or thank; a farewell has at least one of the strong ones and nothing else. */
+const FAREWELL_STRONG=/\b(tchau|tchauzinho|ate mais|ate logo|ate depois|ate a proxima|ate amanha|falou|flw|era so isso|e so isso|so isso|pode encerrar|pode desligar|encerra|encerrar|desliga|obrigad[oa]|brigad[oa]|valeu|agradecid[oa])\b/g;
+const FAREWELL_SOFT=/\b(ok|okay|beleza|blz|certo|ta bom|ta|entao|muito|mesmo|sophia|sofia|por enquanto|por hoje|boa noite|bom dia|boa tarde|bom trabalho|ate|e|entao ta)\b/g;
+/**
+ * Whether what was said is only a goodbye ("tchau", "ok, obrigado", "valeu, até mais", "era só isso"): the voice
+ * conversation then ends. A thank you followed by a request ("obrigado, agora me mostra o RG") is not one.
+ */
+export function farewellKind(text:string):'thanks'|'goodbye'|null{
+ const plain=text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/[^\p{L}\s]+/gu,' ').replace(/\s+/g,' ').trim();
+ if(!plain||!FAREWELL_STRONG.test(plain))return null;
+ FAREWELL_STRONG.lastIndex=0;
+ if(plain.replace(FAREWELL_STRONG,' ').replace(FAREWELL_SOFT,' ').trim())return null;
+ return /obrigad|brigad|valeu|agradecid/.test(plain)&&!/tchau|ate |falou|flw/.test(plain+' ')?'thanks':'goodbye';
 }

@@ -25,7 +25,7 @@ test('speech uses the chosen voice, the natural model and its settings, and refu
  assert.match(calls[0].url,/\/v1\/text-to-speech\/x8FWrDHAK5xiFTJLpnHq\/stream\?output_format=mp3_44100_128$/);
  assert.equal(calls[0].body.text,'Olá, tudo bem?');assert.equal(calls[0].body.model_id,'eleven_multilingual_v2');assert.equal(calls[0].body.language_code,'pt');
  assert.equal(typeof calls[0].body.voice_settings.stability,'number');
- await voice.speech('Bom dia');assert.match(calls[1].url,/ohZOfA9iwlZ5nOsoY7LB/);
+ await voice.speech('Bom dia');assert.match(calls[1].url,/PZMcMFpToj1IIYF0QDwX/);
  await assert.rejects(voice.speech('   '),/invalid_request/);
  await assert.rejects(voice.speech('a'.repeat(2501)),/invalid_request/);
  await assert.rejects(voice.speech('Oi','desconhecida'),/invalid_request/);
@@ -37,4 +37,15 @@ test('each part of a reply carries its neighbours, so the intonation flows acros
  await voice.speech('Segunda frase.',undefined,{previous:'Primeira frase.',next:'Terceira frase.'});
  assert.equal(calls[0].previous_text,'Primeira frase.');assert.equal(calls[0].next_text,'Terceira frase.');
  await voice.speech('Sozinha.');assert.equal('previous_text' in calls[1],false);
+});
+
+test('replies and kept phrases use the expressive model, whole, without streaming nor neighbours',async()=>{
+ const calls=[];
+ const voice=new Voice(vault,async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return new Response(new Uint8Array([1]),{status:200});});
+ await voice.speech('Oi! Pode falar.',undefined,{expressive:true});
+ assert.equal(calls[0].body.model_id,'eleven_v3');assert.doesNotMatch(calls[0].url,/\/stream\?/);
+ await voice.speech('a'.repeat(400),undefined,{expressive:true,previous:'Antes.'});
+ assert.equal(calls[1].body.model_id,'eleven_v3');assert.equal('previous_text' in calls[1].body,false);
+ await voice.speech('a'.repeat(1600),undefined,{expressive:true});
+ assert.equal(calls[2].body.model_id,'eleven_multilingual_v2');
 });

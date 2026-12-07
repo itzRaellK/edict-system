@@ -36,6 +36,7 @@ export class OpenAIProvider implements ModelProvider {
     const models = executionSettings.agents.models;
     if (!Object.hasOwn(models, call.model)) throw new ServiceError('model_not_configured');
     const client = this.createClient(await this.vault.openAI());
+    const started=performance.now();
     try {
       const response = await client.responses.create({
         model: models[call.model], instructions: call.instructions, input: call.input,
@@ -44,6 +45,9 @@ export class OpenAIProvider implements ModelProvider {
       }, { signal: call.signal, ...(call.timeoutMs?{timeout:call.timeoutMs}:{}) });
       if (response.status !== 'completed' || !response.output_text?.trim())
         throw new ServiceError('model_incomplete', 502);
+      // Duration and size only, to follow the speed of the runs: no prompt or content reaches the log.
+      console.info(JSON.stringify({event:'provider.completed',model:call.model,ms:Math.round(performance.now()-started),
+        inputTokens:response.usage?.input_tokens??0,outputTokens:response.usage?.output_tokens??0}));
       return {
         text: response.output_text, model: response.model,
         inputTokens: response.usage?.input_tokens ?? 0, outputTokens: response.usage?.output_tokens ?? 0,

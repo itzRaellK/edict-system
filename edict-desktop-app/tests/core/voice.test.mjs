@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {withoutWakePhrase}=require('../../dist-electron/shared/voice.js');
+const {withoutWakePhrase,afterWakePhrase,farewellKind}=require('../../dist-electron/shared/voice.js');
 const {speechParts,speechText}=require('../../dist-electron/shared/voice-text.js');
 
 test('the activation phrase is removed with or without accents; the request after it is kept as said',()=>{
@@ -10,6 +10,12 @@ test('the activation phrase is removed with or without accents; the request afte
  assert.equal(withoutWakePhrase('Ei Sofia, quais documentos o Israel tem?'),'quais documentos o Israel tem?');
  assert.equal(withoutWakePhrase('Olá, Sofía, você está aí?'),'você está aí?');
  assert.equal(withoutWakePhrase('Quais documentos a Sofia tem?'),'Quais documentos a Sofia tem?');
+ assert.equal(afterWakePhrase('Isso, o que? Oi Sofia, me mostra o RG.'),'me mostra o RG.');
+ assert.equal(afterWakePhrase('Oi, Sofía.'),'');
+ assert.equal(afterWakePhrase('Isso, o que?'),null);
+ for(const said of ['Tchau.','Ok, obrigado, tchau!','Até mais, Sofia.','Valeu, até logo.','Era só isso.','Beleza, tchau tchau.'])assert.equal(farewellKind(said),'goodbye',said);
+ for(const said of ['Obrigado!','Ok, obrigada.','Valeu mesmo.'])assert.equal(farewellKind(said),'thanks',said);
+ for(const said of ['Obrigado, agora me mostra o RG.','Tchau para o cliente?','Mostra o documento','Ok'])assert.equal(farewellKind(said),null,said);
 });
 
 test('replies are spoken without formatting and cut only at real sentence ends',()=>{

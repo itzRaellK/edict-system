@@ -131,6 +131,8 @@ void app.whenReady().then(() => {
       if(event.phase==='progress'&&window&&!window.isDestroyed())window.webContents.send('client-documents:progress',{token:'voice-model',sent:event.received??0,total:event.total});
     });
     if(!model)return {ok:false,code:'model_unavailable'};
+    // While it listens for the name, a transcription token is kept ready for a faster start.
+    voice.prepare();
     await wake.start(model,[...new Set(WAKE_PHRASES.map(phrase=>phrase.grammar)),'[unk]']);
     return {ok:true,data:null};
   });
