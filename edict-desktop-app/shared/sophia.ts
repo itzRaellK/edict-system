@@ -33,7 +33,7 @@ export interface SkillDetail {id:string;name:string;content:string;revision:stri
 export type KnowledgeEdit={id:string;revision:string;name?:string;content?:string};
 type KnowledgeQuery={offset?:number;search?:string;state?:'confirmed'|'pending'};
 export interface SophiaFolderRecord {id:string;name:string;updatedAt:string}
-export interface ConversationDetail {folderId?:string|null;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;messages:StoredSophiaMessage[];beforeTurn:number|null}
+export interface ConversationDetail {folderId?:string|null;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;activeRequestIds?:string[];messages:StoredSophiaMessage[];beforeTurn:number|null}
 export interface SophiaProgress {
   sequence:number;
   stage:'preparing'|'opening_document'|'reading_document'|'checking_document'|'consolidating'|'saving_documents'|'consulting'|'responding'|'finishing';

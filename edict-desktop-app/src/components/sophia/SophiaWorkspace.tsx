@@ -114,9 +114,15 @@ function CopyMessage({text}: {text: string}) {
   </div>;
 }
 
-export function SophiaMessages({ messages, pending = false, phase, progress, freshRequestId, memoryStates={}, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:SophiaMessage):void;onDocument?(document:SophiaDocument):void; messages: readonly SophiaMessage[]; pending?: boolean; phase?:RunPhase; progress?:SophiaProgress; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
-  return <div className="sophia-message-list">{messages.map(message => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
-    <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3><div className="sophia-attachments">{message.documents?.map(document=><button type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
+/**
+ * The conversation. Requests may run in parallel: a reply that arrives after newer messages shows the request it answers,
+ * and each request still in progress has its own waiting line at the end.
+ */
+export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memoryStates={}, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:SophiaMessage):void;onDocument?(document:SophiaDocument):void; messages: readonly SophiaMessage[]; pendingRuns?:readonly {requestId:string;phase?:RunPhase;progress?:SophiaProgress}[]; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
+  const asked=(requestId?:string)=>messages.find(item=>item.role==='user'&&item.requestId===requestId);
+  const quote=(text:string)=>'“'+(text.length>80?text.slice(0,77)+'…':text)+'”';
+  return <div className="sophia-message-list">{messages.map((message,index) => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
+    <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3>{message.role==='assistant'&&messages[index-1]?.requestId!==message.requestId&&asked(message.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(message.requestId)!.text)}</p>}<div className="sophia-attachments">{message.documents?.map(document=><button type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
     {message.reply?.preparedDocuments?.length ? <PreparedFiles files={message.reply.preparedDocuments} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area==='client') ? <SophiaDocumentCards files={message.reply.retrievedDocuments.filter(file=>file.area==='client')} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area!=='client') ? <RetrievedFiles files={message.reply.retrievedDocuments.filter(file=>file.area!=='client')} /> : null}
@@ -124,7 +130,7 @@ export function SophiaMessages({ messages, pending = false, phase, progress, fre
     {message.role==='user'&&message.requestId===failedRequestId&&<div className="sophia-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="sophia-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><SophiaMessageText text={message.reply.handoff.summary} formatted /></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} onAction={onMemory}/>)}
-  </article>)}{pending && <article className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3><SophiaPendingStatus phase={phase} progress={progress}/></article>}</div>;
+  </article>)}{pendingRuns.map(run=><article key={'pending:'+run.requestId} className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3>{pendingRuns.length>1&&asked(run.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(run.requestId)!.text)}</p>}<SophiaPendingStatus phase={run.phase} progress={run.progress}/></article>)}</div>;
 }
 
 function MemorySuggestion({item,state,onAction}:{item:{id:string;content:string;scope?:'personal'|'organization'};state?:{status:string;confirmed:boolean};onAction?(id:string,action:'confirm'|'forget'):Promise<void>}){
@@ -182,7 +188,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const restoreHistory=useRef<{id:string;height:number;top:number}|null>(null);
   const latest = useRef(session); latest.current=session;
   const live = useRef(true);
-  const submitting = useRef(new Set<string>());
+  /** Conversation → request being sent now (upload and submission); one send at a time per conversation. */
+  const submitting = useRef(new Map<string,string>());
   const watching = useRef(new Set<string>());
   useEffect(()=>{const update=()=>setMemoriesOpen(location.hash.startsWith('#/inicio/memorias'));window.addEventListener('hashchange',update);return()=>window.removeEventListener('hashchange',update);},[]);
   const active = session.conversations.find(chat => chat.id === session.activeId)!;
@@ -243,41 +250,46 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   useEffect(()=>{setPulse(null);if(pulseTimer.current)clearTimeout(pulseTimer.current);},[active.id,visible]);
   const receive = (id:string,run:SophiaRun) => {
     const chat=latest.current.conversations.find(item=>item.id===id);
-    if(!chat||chat.status!=='active'||chat.pending!==run.requestId)return;
+    if(!chat||chat.status!=='active'||!(chat.running??[]).includes(run.requestId))return;
     if(run.status!=='completed'&&run.status!=='failed'){
+      // Phases are kept per request: several requests of one conversation may run at once.
       if(run.status==='waiting'||run.status==='active')setPhases(previous=>{
-        const current=previous[id]?.requestId===run.requestId?previous[id]:undefined;
+        const current=previous[run.requestId];
         const phase=run.status==='active'||current?.phase==='active'?'active':'waiting';
         const progress=run.progress&&(run.progress.sequence>(current?.progress?.sequence??0))?run.progress:current?.progress;
-        return current?.phase===phase&&current?.progress===progress?previous:{...previous,[id]:{requestId:run.requestId,phase,progress}};
+        return current?.phase===phase&&current?.progress===progress?previous:{...previous,[run.requestId]:{requestId:run.requestId,phase,progress}};
       });
-      dispatch({type:'error',id,error:null});return;
+      if(chat.pending===run.requestId)dispatch({type:'error',id,error:null});return;
     }
-    const cue=feedback.current.completion(chat,run);
-    setPhases(previous=>{const next={...previous};delete next[id];return next;});
+    const cue=feedback.current.completion({...chat,pending:run.requestId},run);
+    setPhases(previous=>{const next={...previous};delete next[run.requestId];return next;});
     if(run.result)dispatch({type:'received',id,requestId:run.requestId,text:run.result.text,reply:run.result.reply});
-    else dispatch({type:'pending',id,requestId:null,error:'Não consegui concluir esta resposta. Você pode enviar uma nova mensagem.'});
+    else{dispatch({type:'settled',id,requestId:run.requestId});toast.error('Não consegui concluir uma resposta. Você pode enviar a mensagem de novo.');}
     setConnection('Conectado');if(cue)signal(id,run.requestId,cue);
   };
-  const pendingKey=session.conversations.filter(chat=>chat.pending&&chat.status==='active').map(chat=>chat.id+':'+chat.pending).join('|');
+  const pendingKey=session.conversations.filter(chat=>chat.running?.length&&chat.status==='active').flatMap(chat=>chat.running!.map(requestId=>chat.id+':'+requestId)).join('|');
   useEffect(()=>{
-    for(const chat of latest.current.conversations.filter(item=>item.pending&&item.status==='active')){
-      const id=chat.id,requestId=chat.pending!,key=id+':'+requestId;
+    // Each request in progress is followed on its own: a conversation may have several at once.
+    for(const [id,requestId] of latest.current.conversations.filter(item=>item.status==='active').flatMap(chat=>(chat.running??[]).map(requestId=>[chat.id,requestId] as const))){
+      const key=id+':'+requestId;
       if(watching.current.has(key))continue;
       watching.current.add(key);
       void (async()=>{
         // Read a real active snapshot before switching to the completion wait.
         let processing=false,sequence:number|undefined;
-        while(live.current&&latest.current.conversations.some(item=>item.id===id&&item.pending===requestId&&item.status==='active')){
-          if(submitting.current.has(id)){await new Promise(resolve=>setTimeout(resolve,100));continue;}
-          if(latest.current.conversations.find(item=>item.id===id)?.error){await new Promise(resolve=>setTimeout(resolve,500));continue;}
+        const still=()=>latest.current.conversations.some(item=>item.id===id&&item.status==='active'&&(item.running??[]).includes(requestId));
+        while(live.current&&still()){
+          if(submitting.current.get(id)===requestId){await new Promise(resolve=>setTimeout(resolve,100));continue;}
+          const chat=latest.current.conversations.find(item=>item.id===id);
+          if(chat?.error&&chat.pending===requestId){await new Promise(resolve=>setTimeout(resolve,500));continue;}
           const response=await sophia.status({conversationId:id,requestId,wait:processing,...(processing&&sequence!==undefined?{after:sequence}:{})});
-          if(!live.current||latest.current.conversations.find(item=>item.id===id)?.pending!==requestId)return;
+          if(!live.current||!still())return;
           if(response.ok){
             receive(id,response.data);processing=response.data.status==='active';
             if(response.data.progress)sequence=Math.max(sequence??0,response.data.progress.sequence);
             if(response.data.status==='completed'||response.data.status==='failed')return;
-          }else{dispatch({type:'error',id,error:MESSAGE_FAILURE});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}
+          // The message was sent: a failure to follow it is a connection problem, retried here (not "could not send").
+          }else{setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}
           await new Promise(resolve=>setTimeout(resolve,response.ok?(processing?150:750):1200));
         }
       })().finally(()=>watching.current.delete(key));
@@ -301,8 +313,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const newConversation = () => { if(!active.messages.length&&!active.draft.trim())return;const id=crypto.randomUUID();dispatch({ type: 'create-conversation', id });void persistWorkspace(id,{}).then(response=>{if(live.current&&!response.ok)toast.error(failed('criar a conversa')(response.code));}); if (narrow) setPanelOpen(false); setFocusRequest(current => current + 1); play('tap'); };
   const submit = async(id:string,requestId:string,message:string,documents?:SophiaDocument[],intent?:'training'|'voice')=>{
     if(submitting.current.has(id))return;
-    submitting.current.add(id);feedback.current.retry(id,requestId);setPulse(null);
-    setPhases(previous=>({...previous,[id]:{requestId,phase:'sending'}}));dispatch({type:'error',id,error:null});
+    submitting.current.set(id,requestId);feedback.current.retry(id,requestId);setPulse(null);
+    setPhases(previous=>({...previous,[requestId]:{requestId,phase:'sending'}}));dispatch({type:'error',id,error:null});
     try{
       const pending=outgoing.current.get(requestId);
       if(pending?.files.length){
@@ -342,7 +354,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   };
   const send = () => {
     const id=active.id,files=selectedFiles[id]??[];
-    if(!active.draft.trim()&&!files.length||active.pending||submitting.current.has(id)||loadingHistory||deleting.current.has(id))return;
+    // Up to three requests run at once in a conversation; a failed send waits for its retry first.
+    if(!active.draft.trim()&&!files.length||(active.running?.length??0)>=3||active.error&&active.pending||submitting.current.has(id)||loadingHistory||deleting.current.has(id))return;
     const requestId=crypto.randomUUID(),message=active.draft.trim(),documents:SophiaDocument[]=files.map(file=>file.stored??{id:file.id,name:file.file.name,mimeType:file.file.type,bytes:file.file.size,state:'uploading',coverage:'pending',retention:'chat'});
     outgoing.current.set(requestId,{files,submitted:false});
     dispatch({type:'send',conversationId:id,messageId:requestId,documents,text:message});dispatch({type:'pending',id,requestId});
@@ -406,8 +419,9 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     }catch{if(live.current)play('error');return 'Não foi possível excluir a pasta.';}
     finally{for(const chat of members)deleting.current.delete(chat.id);if(live.current){setDeletingChats(new Set(deleting.current));setDeletingFolders(previous=>new Set([...previous].filter(value=>value!==id)));}}
   };
-  const run=phases[active.id]?.requestId===active.pending?phases[active.id]:undefined;
+  const run=active.pending?phases[active.pending]:undefined;
   const phase=run?.phase;
+  const pendingRuns=(active.error?(active.running??[]).filter(id=>id!==active.pending):active.running??[]).map(requestId=>({requestId,phase:phases[requestId]?.phase,progress:phases[requestId]?.progress}));
   const currentPulse=pulse?.id===active.id?pulse:null;
   // Voice conversation: temporary, outside the chat list, and deleted when it ends (see useVoiceConversation).
   const voice=useVoiceConversation();
@@ -442,7 +456,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       <div className="sophia-conversation-body" ref={history} onScroll={historyScroll} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory||deletingChats.has(active.id)} data-deleting={deletingChats.has(active.id)||undefined}>
         <div className="sophia-history-content" inert={deletingChats.has(active.id)}>
         {loadingHistory&&active.messages.length>0&&<div className="sophia-history-loading"><SkeletonGroup label="Carregando mensagens anteriores"><Skeleton width="28%"/><Skeleton width="42%"/></SkeletonGroup></div>}
-        {active.messages.length ? <SophiaMessages messages={active.messages} pending={!!active.pending&&!active.error} phase={phase} progress={run?.progress} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="sophia-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
+        {active.messages.length ? <SophiaMessages messages={active.messages} pendingRuns={pendingRuns} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="sophia-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
         </div>
       </div>
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
@@ -454,7 +468,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
         <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>
       </Modal>
-      <div className="sophia-writing-area"><SophiaComposer wakeOn={wakeOn} onWakeToggle={voice.available?toggleWake:undefined} voiceActive={voice.phase!=='off'} onVoice={voice.available?()=>{if(voice.phase==='off')void voice.start();else voice.stop();}:undefined} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={!!active.pending||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
+      <div className="sophia-writing-area"><SophiaComposer wakeOn={wakeOn} onWakeToggle={voice.available?toggleWake:undefined} voiceActive={voice.phase!=='off'} onVoice={voice.available?()=>{if(voice.phase==='off')void voice.start();else voice.stop();}:undefined} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={(active.running?.length??0)>=3||!!(active.error&&active.pending)||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
 
       </div>
     </div>

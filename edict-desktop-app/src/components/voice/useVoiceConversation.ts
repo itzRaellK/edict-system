@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {afterWakePhrase,farewellKind,withoutWakePhrase,type VoiceEvent} from '../../../shared/voice';
+import {afterWakePhrase,farewellKind,isEcho,withoutWakePhrase,type VoiceEvent} from '../../../shared/voice';
 import type {VoiceFileRequest} from '../../../shared/sophia';
 import {toast} from '../toast';
 import {uploads} from '../clients/upload-queue';
@@ -43,6 +43,8 @@ const STAGES:Partial<Record<string,readonly string[]>>={
 /** Said when the files of the window arrive: she confirms she received them and what comes next. */
 const RECEIVED={treat:['Recebi os arquivos, vou tratar agora.','Recebi, já vou começar o tratamento.'],store:['Recebi os arquivos, vou guardar na pasta.','Recebi, já vou guardar.']};
 const STILL=['Ainda estou nisso, só mais um pouco.','Continuo trabalhando, já termino.'];
+/** Only asking her to stop talking: the speech stops and nothing is sent as a request. */
+const HUSH=/^\s*(?:(?:ok|tá|ta|tudo bem)[\s,.!]*)?(?:para|pare|parar|pode parar|chega|espera|espere|peraí|pera aí|pera|silêncio|silencio|calma|shh+)[\s,.!]*(?:sophia|sofia|por favor)?[\s,.!]*$/i;
 /** Said when a request goes on in the background: she keeps working and listens again. */
 const BACKGROUND=['Vou continuando aqui. Pode falar se precisar de mais alguma coisa.','Sigo trabalhando nisso e te aviso. Pode falar.'];
 const ABOUT_DOCUMENTS=/document|arquivo|pasta|\b(rg|cnh|cpf|cnpj)\b|identidade|certid|contrato|comprovante|procura[çc]|holerite|extrato|laudo|peti[çc]/i;
@@ -101,7 +103,7 @@ interface QueuedReply {text:string;requestFiles:VoiceFileRequest|null}
  * Requests run in parallel (up to three per conversation): a request stays in the foreground for a few seconds, with the
  * waiting phrase and the narration of its stages; if it takes longer (or it is the treatment of files), she says she goes
  * on working and listens again. Replies that arrive later are spoken at the next quiet moment, one at a time. The
- * microphone is open while she listens and closed while she speaks (no echo; interrupting comes later).
+ * microphone stays open while she speaks: what is not her own voice (echo) interrupts her, and "para" only silences her.
  */
 export function useVoiceConversation(){
  const bridge=window.edict?.voice,sophia=window.edict?.sophia;
@@ -118,6 +120,8 @@ export function useVoiceConversation(){
  /** Whether the temporary conversation was created (it is created while the voice starts). */
  const created=useRef<Promise<boolean>>(Promise.resolve(false));
  const reconnecting=useRef(false);
+ /** What she is saying (or just said, until `until`): what the microphone hears of it is echo, not the person. */
+ const spoken=useRef({text:'',until:0});
  const setPhase=(next:VoicePhase)=>{phaseRef.current=next;setPhaseState(next);};
  const track=()=>setWorking(inflight.current.size);
 
@@ -178,10 +182,12 @@ export function useVoiceConversation(){
   const parts=speechParts(speechText(item.text),1400);
   if(!parts.length||!bridge||phaseRef.current==='off'){if(phaseRef.current!=='off')setPhase('listening');return;}
   const audio=parts.map(part=>speech(part));
-  setPhase('speaking');
+  setPhase('speaking');spoken.current={text:item.text,until:Infinity};
   const current=playSpeech(parts,async part=>await audio[parts.indexOf(part)]??null);
   playback.current=current;
   await current.done;
+  // Her last words may still reach the transcription a moment after she stops.
+  if(spoken.current.text===item.text)spoken.current={text:item.text,until:Date.now()+3000};
   if(playback.current!==current)return;
   playback.current=null;
   if((phaseRef.current as VoicePhase)!=='speaking')return;
@@ -201,6 +207,14 @@ export function useVoiceConversation(){
   void speakNow(queue.current.shift()!);
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
+
+ /** The person interrupted her: the speech stops at once and she listens (the interrupted reply is not repeated). */
+ const interrupt=()=>{
+  const current=playback.current;if(!current)return;
+  playback.current=null;current.stop();
+  spoken.current={text:spoken.current.text,until:Date.now()+3000};
+  setPhase(foreground.current?'thinking':'listening');
+ };
 
  /** A reply that arrived: the foreground one right after the waiting phrase, the others at the next quiet moment. */
  const deliver=useCallback(async(requestId:string,item:QueuedReply)=>{
@@ -313,8 +327,9 @@ export function useVoiceConversation(){
    bridge.start(),
    // Not while the greeting plays or she thinks or speaks: her own audio would be transcribed as a request. Silence goes
    // instead, so the transcription keeps its connection open during long tasks.
+   // While she speaks the microphone stays open (with echo cancellation), so the person can interrupt her.
    startMicrophone(chunk=>{
-    if(phaseRef.current==='listening'&&!greeting.current)bridge.audio(chunk);
+    if(phaseRef.current==='listening'&&!greeting.current||phaseRef.current==='speaking')bridge.audio(chunk);
     else if(phaseRef.current!=='off'&&phaseRef.current!=='connecting')bridge.audio(new ArrayBuffer(chunk.byteLength));
    }).catch(()=>null),
   ]);
@@ -332,9 +347,20 @@ export function useVoiceConversation(){
  useEffect(()=>bridge?.onEvent((event:VoiceEvent)=>{
   if(phaseRef.current==='off')return;
   // The person is talking: replies that arrived meanwhile wait for a quiet moment.
-  if(event.type==='partial'){if(event.text.trim())lastHeard.current=Date.now();return;}
-  if(event.type==='committed'){
+  const echo=(text:string)=>(phaseRef.current==='speaking'||Date.now()<spoken.current.until)&&isEcho(text,spoken.current.text);
+  if(event.type==='partial'){
+   if(!event.text.trim()||echo(event.text))return;
    lastHeard.current=Date.now();
+   // The person started talking over her (a few words that are not her own): she stops and listens.
+   if(phaseRef.current==='speaking'&&event.text.trim().split(/\s+/).length>=2)interrupt();
+   return;
+  }
+  if(event.type==='committed'){
+   if(echo(event.text))return;
+   lastHeard.current=Date.now();
+   if(phaseRef.current==='speaking')interrupt();
+   // "Para", "espera": only to stop her talking.
+   if(HUSH.test(event.text))return;
    if(phaseRef.current!=='listening')return;
    // Right after the activation, the audio heard around the name may carry earlier speech: only what follows the name
    // counts, until the name itself is transcribed or the person speaks after the greeting.

@@ -8,7 +8,9 @@ export interface SophiaConversation {
   status: 'active' | 'inactive';
   draft: string;
   messages: SophiaMessage[];
-  remote?: boolean; loaded?: boolean; beforeTurn?:number|null; pending?:string|null; error?:string|null;
+  remote?: boolean; loaded?: boolean; beforeTurn?:number|null; error?:string|null;
+  /** Requests in progress, oldest first (up to three run at once); `pending` is the newest of them. */
+  running?:string[]; pending?:string|null;
 }
 export interface SophiaFolder { id: string; name: string; collapsed: boolean }
 export interface SophiaSession { conversations: SophiaConversation[]; folders: SophiaFolder[]; activeId: string }
@@ -16,6 +18,8 @@ export type SophiaAction =
   | { type:'hydrate'; page:ConversationPage }
   | { type:'loaded'; detail:ConversationDetail; older?:boolean }
   | { type:'pending'; id:string; requestId:string|null; error?:string|null }
+  /** One request ended without a reply to show (the toaster tells it); the others go on. */
+  | { type:'settled'; id:string; requestId:string }
   | {type:'documents-stored';id:string;requestId:string;documents:SophiaDocument[]}
   | { type:'received'; id:string; requestId:string; text:string; reply?:SophiaReply }
   | { type:'error'; id:string; error:string|null }
@@ -32,6 +36,8 @@ export type SophiaAction =
   | { type: 'delete-folder'; id: string; fallbackId:string }
   | { type: 'move'; id: string; folderId: string | null };
 
+/** The requests in progress and the newest of them, kept together. */
+const running=(ids:string[])=>({running:ids,pending:ids.at(-1)??null});
 const emptyConversation = (id: string): SophiaConversation => ({ id, title: 'Nova conversa', folderId: null, status: 'active', draft: '', messages: [], loaded:true });
 export const createSophiaSession = (id: string): SophiaSession => ({ conversations: [emptyConversation(id)], folders: [], activeId: id });
 
@@ -53,11 +59,13 @@ export function sophiaReducer(state: SophiaSession, action: SophiaAction): Sophi
     }
     case 'loaded': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.detail.id?chat:{
       ...chat,remote:true,loaded:true,title:action.detail.title,folderId:action.detail.folderId??chat.folderId,beforeTurn:action.detail.beforeTurn,
-      pending:action.older?chat.pending:action.detail.activeRequestId,
+      ...(action.older?{}:running(action.detail.activeRequestIds??(action.detail.activeRequestId?[action.detail.activeRequestId]:[]))),
       messages:action.older?[...action.detail.messages,...chat.messages.filter(message=>!action.detail.messages.some(old=>old.id===message.id))]:action.detail.messages,
     })};
     case 'documents-stored': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,messages:chat.messages.map(message=>message.role==='user'&&message.requestId===action.requestId?{...message,documents:action.documents}:message)})};
-    case 'pending': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,pending:action.requestId,error:action.error??null})};
+    case 'pending': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,error:action.error??null,
+      ...running(action.requestId?[...(chat.running??[]).filter(id=>id!==action.requestId),action.requestId]:(chat.running??[]).filter(id=>id!==chat.pending))})};
+    case 'settled': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,...running((chat.running??[]).filter(id=>id!==action.requestId))})};
     case 'error': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,error:action.error})};
     case 'received': {
       const updatedDocuments=new Map(action.reply?.documents?.map(document=>[document.id,document]));
@@ -65,8 +73,9 @@ export function sophiaReducer(state: SophiaSession, action: SophiaAction): Sophi
         if(chat.id!==action.id)return chat;
         const messages=chat.messages.some(message=>message.role==='assistant'&&message.requestId===action.requestId)
           ?chat.messages:[...chat.messages,{id:action.requestId+'-assistant',requestId:action.requestId,role:'assistant' as const,text:action.text,reply:action.reply}];
+        const rest=(chat.running??[]).filter(id=>id!==action.requestId);
         return {
-          ...chat,remote:true,loaded:true,pending:chat.pending===action.requestId?null:chat.pending,error:chat.pending&&chat.pending!==action.requestId?chat.error:null,
+          ...chat,remote:true,loaded:true,...running(rest),error:chat.pending&&chat.pending!==action.requestId?chat.error:null,
           messages:messages.map(message=>{
             if(message.documents?.some(document=>updatedDocuments.has(document.id)))
               return {...message,documents:message.documents.map(document=>updatedDocuments.get(document.id)??document)};

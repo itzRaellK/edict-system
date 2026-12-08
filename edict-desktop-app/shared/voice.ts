@@ -71,3 +71,13 @@ export function farewellKind(text:string):'thanks'|'goodbye'|null{
  if(plain.replace(FAREWELL_STRONG,' ').replace(FAREWELL_SOFT,' ').trim())return null;
  return /obrigad|brigad|valeu|agradecid/.test(plain)&&!/tchau|ate |falou|flw/.test(plain+' ')?'thanks':'goodbye';
 }
+/**
+ * Whether a transcription is the Sophia's own voice picked up by the microphone while she speaks (or just after): most of
+ * its words are in what she is saying. Used to let the person interrupt her without her interrupting herself.
+ */
+export function isEcho(heard:string,spoken:string){
+ const words=(text:string)=>text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word=>word.length>=2);
+ const said=new Set(words(spoken)),own=words(heard);
+ if(!own.length)return true;
+ return own.filter(word=>said.has(word)).length/own.length>=0.6;
+}

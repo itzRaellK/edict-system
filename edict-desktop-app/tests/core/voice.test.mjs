@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {withoutWakePhrase,afterWakePhrase,farewellKind}=require('../../dist-electron/shared/voice.js');
+const {withoutWakePhrase,afterWakePhrase,farewellKind,isEcho}=require('../../dist-electron/shared/voice.js');
 const {speechParts,speechText}=require('../../dist-electron/shared/voice-text.js');
 
 test('the activation phrase is removed with or without accents; the request after it is kept as said',()=>{
@@ -13,6 +13,12 @@ test('the activation phrase is removed with or without accents; the request afte
  assert.equal(afterWakePhrase('Isso, o que? Oi Sofia, me mostra o RG.'),'me mostra o RG.');
  assert.equal(afterWakePhrase('Oi, Sofía.'),'');
  assert.equal(afterWakePhrase('Isso, o que?'),null);
+ // Her own voice picked up while she speaks is not an interruption; something else the person says is.
+ const spoken='Achei o RG do Israel Kessler Ramos e já deixei aberto na sua tela.';
+ assert.equal(isEcho('deixei aberto na sua tela',spoken),true);
+ assert.equal(isEcho('Achei o RG do Israel',spoken),true);
+ assert.equal(isEcho('espera, não é esse cliente',spoken),false);
+ assert.equal(isEcho('para',spoken),false);
  // The name as the transcription may write it counts as the call, not as a request.
  for(const said of ['Sofie.','Oi, Sophie!','Ei Sofi','Zofia.'])assert.equal(withoutWakePhrase(said),'',said);
  assert.equal(afterWakePhrase('Sofie, me mostra o RG.'),'me mostra o RG.');

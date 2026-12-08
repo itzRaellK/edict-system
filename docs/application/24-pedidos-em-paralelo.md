@@ -2,7 +2,7 @@
 
 Decisão do usuário em 07/12/2026: a Sophia continua conversando enquanto trabalha. Um pedido longo, como tratar documentos, segue em andamento. A pessoa faz outras perguntas, pede outras tarefas, consulta o andamento, cancela ou pede algo que depende do primeiro, sem parar o que está em curso. O primeiro uso é a voz; o backend vale para o chat escrito também.
 
-Estado: implementado em 07/12/2026 (banco, backend e voz). O chat escrito continua com a interface sequencial (um envio por vez na tela) até uma revisão própria.
+Estado: implementado em 07/12/2026 no banco, no backend, na voz e no chat escrito.
 
 ## Modelo
 
@@ -23,8 +23,23 @@ Estado: implementado em 07/12/2026 (banco, backend e voz). O chat escrito contin
 - **Primeiro plano curto:** depois de um pedido, a Sophia diz a frase de espera e acompanha a execução. Se a resposta não chega em poucos segundos, ela avisa que continua trabalhando e volta a ouvir. O pedido segue em segundo plano, e a pessoa pode falar outra coisa.
 - **Arquivos:** depois de "Recebi os arquivos…", o tratamento segue em segundo plano e a escuta volta na hora.
 - **Respostas que chegam depois:** entram numa fila de fala. Ela só fala quando não está falando e a pessoa não está falando (sem transcrição parcial recente). As falas não se sobrepõem.
-- **Microfone:** aberto enquanto ela trabalha, fechado só enquanto ela fala (eco). Interromper a fala continua proposta.
+- **Microfone:** aberto enquanto ela trabalha e também enquanto fala, para a pessoa poder interromper (ver Interromper).
 - **Encerrar com pedidos em andamento:** a conversa temporária só é excluída quando eles terminam. O resultado aparece num aviso do toaster.
+
+## Chat escrito
+
+- A pessoa envia uma nova mensagem enquanto outras estão em andamento, até três por conversa. O botão de enviar só trava com três em andamento ou com um envio que falhou e espera "Tentar novamente".
+- Cada pedido em andamento tem a própria linha de espera no fim da conversa, com etapa e andamento. Com mais de um, cada linha mostra a qual pedido responde.
+- A resposta entra na conversa quando chega. Quando chega depois de mensagens mais novas, mostra "Sobre “…”" com o pedido que responde. Ao recarregar, o histórico segue a ordem dos turnos.
+- Uma falha ao acompanhar um pedido já enviado é tratada como problema de conexão e tentada de novo. "Não consegui enviar sua mensagem" fica só para envio que falhou.
+- `ConversationDetail.activeRequestIds` traz todos os pedidos em andamento (`activeRequestId` continua com o mais novo, para pontes antigas). O estado guarda `running` (todos) e `pending` (o mais novo).
+
+## Interromper
+
+- Enquanto ela fala, o microfone continua aberto, com o cancelamento de eco do navegador. A transcrição é comparada com o que ela está dizendo (`isEcho`, em `shared/voice.ts`): se a maior parte das palavras está na fala dela, é eco e é ignorada, inclusive até 3 s depois de ela terminar.
+- Duas ou mais palavras que não são eco interrompem na hora: a fala para, a resposta interrompida não é repetida e ela ouve o que a pessoa diz, que vira o próximo pedido.
+- "Para", "espera", "chega", "pera aí" e similares só a calam, sem virar pedido.
+- O cancelamento de eco depende do Windows e do dispositivo. Com caixas de som altas, o filtro de eco evita que ela interrompa a si mesma, mas uma fala dela mal transcrita pode passar. Com fone, não há eco.
 
 ## Limites
 

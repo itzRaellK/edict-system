@@ -211,3 +211,5 @@
   .sophia-download-pending > svg { animation:sophia-deleting-spin 1s linear infinite; }
   @media(prefers-reduced-motion:reduce){.sophia-download-pending > svg {animation:none;}}
 }
+/* Parallel requests: a reply after newer messages (and each waiting line, when several) shows the request it answers. */
+@layer components { .sophia-message-answers { margin:0 0 4px; color:var(--color-text-secondary); font-size:var(--font-small); overflow-wrap:anywhere; } }

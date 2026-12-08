@@ -36,10 +36,10 @@ export class Conversations {
       nextCursor:result.rows.length>100&&last?Buffer.from(JSON.stringify({updatedAt:last.cursor_time,id:last.id})).toString('base64url'):null};
   }
   async get(actor:Actor,id:string,before?:number) {
-    // The newest request still without a reply (several may run at once; the chat shows one).
-    const found=await this.database.query(`SELECT c.*,(SELECT u.request_id FROM sophia.messages u WHERE u.conversation_id=c.id AND u.role='user' AND u.status='active'
-      AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant')
-      ORDER BY u.turn_index DESC LIMIT 1) AS active_request_id FROM sophia.conversations c WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'`,[id,actor.id]);
+    // Requests still without a reply, oldest first (up to three run at once); the newest is kept apart for older clients.
+    const found=await this.database.query(`SELECT c.*,coalesce((SELECT jsonb_agg(u.request_id ORDER BY u.turn_index) FROM sophia.messages u WHERE u.conversation_id=c.id AND u.role='user' AND u.status='active'
+      AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant')),'[]'::jsonb) AS active_request_ids
+      FROM sophia.conversations c WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'`,[id,actor.id]);
     const conversation=found.rows[0];
     if(!conversation)throw new ServiceError('conversation_not_found',404);
     const result=await this.database.query(
@@ -66,7 +66,8 @@ export class Conversations {
     const suggestionIds=rows.flatMap(row=>row.response?.reply?.memorySuggestions?.map((item:{id:string})=>item.id)??[]);
     const states=suggestionIds.length?(await this.database.query(`SELECT id,status,confirmed_at FROM sophia.memories WHERE id=ANY($2::uuid[]) AND (owner_id=$1 OR scope='organization')`,[actor.id,suggestionIds])).rows:[];
     return {id,title:conversation.title,folderId:conversation.folder_id,memoryStates:states.map(row=>({id:row.id,status:row.status,confirmed:!!row.confirmed_at})),updatedAt:new Date(conversation.updated_at).toISOString(),
-      activeRequestId:conversation.active_request_id as string|null,
+      activeRequestId:(conversation.active_request_ids??[]).at(-1)??conversation.active_request_id??null as string|null,
+      activeRequestIds:(conversation.active_request_ids??(conversation.active_request_id?[conversation.active_request_id]:[])) as string[],
       messages:rows.map(message),beforeTurn:result.rows.length>rows.length?rows[0].turn_index:null};
   }
   private async rpc<T>(name:string,args:unknown[]):Promise<T>{

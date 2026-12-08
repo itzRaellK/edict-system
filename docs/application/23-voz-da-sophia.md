@@ -151,3 +151,4 @@ A conversa por voz continua enquanto a Sophia trabalha. Desenho e limites em [pe
 - **Respostas tardias:** fila de fala. Só tocam com ela ouvindo e 1,5 s sem fala da pessoa, e nunca se sobrepõem.
 - **Cubo:** com pedidos em segundo plano, o brilho muda e pulsa mais devagar, e o tooltip diz quantos pedidos estão em andamento.
 - **Encerrar:** pedidos em andamento terminam, o resultado aparece no toaster e a conversa temporária é excluída depois.
+- **Interromper (07/12/2026):** o microfone fica aberto enquanto ela fala. O que não for eco da própria fala (`isEcho`) a interrompe, e "para" ou "espera" só a calam. Detalhes no documento 24.
