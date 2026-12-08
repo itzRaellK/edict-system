@@ -160,7 +160,9 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   cpf:row=>row.same_cpf_count?<span className="lead-cpf">{formatCpf(row.cpf)}<RepeatedCpf row={row} onFilter={()=>setFilters({search:{value:formatCpf(row.cpf),label:formatCpf(row.cpf)}})}/></span>:formatCpf(row.cpf),matter_type:row=>row.matter_type.name,city:row=>row.city??'—',unit:row=>row.unit.name,
   situation:row=>row.situation.name,
   actions:row=><TableRowActions>
-   {!row.client_id&&row.status==='active'&&<IconButton size="sm" label={`Converter ${row.name} em cliente`} icon="people" variant="blue-hover" disabled={busy||!!editorLoading||convertLoading} onClick={()=>void convert(row)}/>}
+   {!row.client_id&&row.status==='active'?<IconButton size="sm" label={`Converter ${row.name} em cliente`} icon="people" variant="blue-hover" disabled={busy||!!editorLoading||convertLoading} onClick={()=>void convert(row)}/>
+    // Already a client (or inactive): the place of the action stays, so the other actions keep their columns.
+    :<span aria-hidden="true" className="inline-block size-8 shrink-0"/>}
    <IconButton size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading}
     onClick={()=>setContext(current=>current?.document===row.cpf?null:{name:row.name,document:row.cpf})}/>
    {<IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>}
@@ -175,7 +177,9 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo lead" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   </ContextSplit>
   <ClientModal editor={converting} loading={convertLoading} onChange={setConverting} onClose={()=>{setConverting(null);setConvertLoading(false);}}
-   onSaved={client=>{const lead=data.rows.find(row=>row.id===client.lead_id);if(lead)data.upsert([{...lead,client_id:client.id}]);setConverting(null);setNotice('Lead convertido em cliente.');}}/>
+   onSaved={client=>{const lead=data.rows.find(row=>row.id===client.lead_id);
+    // The database marks the converted lead as "Documentação completa" (trigger clients_lead_situation); shown at once.
+    if(lead)data.upsert([{...lead,client_id:client.id,situation:{...lead.situation,name:'Documentação completa',sort_order:1}}]);setConverting(null);setNotice('Lead convertido em cliente.');}}/>
   <Modal open={!!editor||!!editorLoading} title="Lead" size="user" busy={busy} loading={!!editorLoading} onClose={closeEditor} footer={<><Button variant="text" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||!!editorLoading}>{busy?'Salvando…':'Salvar'}</Button></>}>
    {editorLoading&&<LeadFormSkeleton/>}
    {editor&&<form id={formId} className="modal-form user-form" aria-label={editor.id?'Editar lead':'Novo lead'} onSubmit={save}>

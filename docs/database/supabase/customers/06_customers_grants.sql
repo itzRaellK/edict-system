@@ -43,3 +43,5 @@ GRANT SELECT (id,status,updated_at),
   INSERT (channel,name,cpf,phone,address,neighborhood,city_id,city_name,unit_id,matter_type_id,guide_id,origin_id,situation_id,notes),
   UPDATE (name,cpf,phone,address,neighborhood,city_id,city_name,unit_id,matter_type_id,guide_id,origin_id,situation_id,notes,status),
   DELETE ON customers.leads TO edict_backend;
+
+REVOKE ALL ON FUNCTION customers.complete_converted_lead() FROM PUBLIC,anon,authenticated,service_role;

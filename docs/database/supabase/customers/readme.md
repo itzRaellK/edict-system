@@ -145,3 +145,7 @@ Aplicado com autorização numa transação, após ensaio com ROLLBACK:
 - `street` e `street_number` viraram `address` (200).
 - As views foram recriadas, as funções atualizadas e os grants reaplicados.
 - Não havia leads cadastrados.
+
+## Situação do lead ao virar cliente (08/12/2026)
+
+Decisão do usuário: promover um lead a cliente significa que a documentação ficou completa. Quando um cliente é criado (ou passa a apontar) para um lead (`customers.clients.lead_id`), o trigger `clients_lead_situation` atualiza a situação desse lead para **Documentação completa**. O catálogo `customers.lead_situations` é procurado pelo nome, só entre os ativos; se não houver uma situação ativa com esse nome, nada muda. Vale para todas as portas de entrada: tela de Comercial, Sophia e escrita direta. A função é `SECURITY DEFINER`, para o backend não precisar de UPDATE em `customers.leads`. A autoria e o audit da alteração seguem os triggers do lead. Os leads já convertidos antes dessa regra foram atualizados uma única vez, na aplicação.

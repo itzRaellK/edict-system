@@ -45,3 +45,16 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- Lead promovido a cliente: a documentacao ficou completa (situacao pelo nome, entre as ativas).
+CREATE FUNCTION customers.complete_converted_lead()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  IF NEW.lead_id IS NOT NULL AND (TG_OP='INSERT' OR NEW.lead_id IS DISTINCT FROM OLD.lead_id) THEN
+    UPDATE customers.leads l SET situation_id=s.id
+      FROM customers.lead_situations s
+      WHERE l.id=NEW.lead_id AND s.status='active' AND lower(s.name)=lower('Documentação completa') AND l.situation_id IS DISTINCT FROM s.id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
