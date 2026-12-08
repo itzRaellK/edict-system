@@ -3,6 +3,7 @@ import type {Attachment} from '../document-processing/archive.js';
 import { z } from 'zod';
 import type {Usage} from '../contracts.js';
 import type {ContextItem} from './context-contribution.js';
+import type {RecordChange} from '../record-management.js';
 
 export const HandoffDraftSchema = z.object({
   recipientName: z.string().max(120),
@@ -24,6 +25,7 @@ export const PreparedDestinationSchema=z.enum(['client_documents','unspecified']
 export type PreparedDestination=z.infer<typeof PreparedDestinationSchema>;
 
 export interface SophiaReply {
+  recordChange?:RecordChange;
   documents?:Attachment[];
   retrievedDocuments?:Attachment[];
   preparedDocuments?:PreparedDocument[];

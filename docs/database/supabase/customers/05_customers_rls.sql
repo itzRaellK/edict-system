@@ -1,5 +1,5 @@
 -- Edict | schema customers | rls
--- Sem politicas permissivas: leituras pelas views protegidas e escritas pelas funcoes.
+-- Leituras pelas views protegidas e escritas diretas com sessao ativa.
 ALTER TABLE customers.lead_situations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE customers.guides ENABLE ROW LEVEL SECURITY;
 ALTER TABLE customers.leads ENABLE ROW LEVEL SECURITY;
@@ -15,6 +15,12 @@ CREATE POLICY session_select ON customers.clients FOR SELECT TO authenticated US
 CREATE POLICY session_insert ON customers.clients FOR INSERT TO authenticated WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_update ON customers.clients FOR UPDATE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_delete ON customers.clients FOR DELETE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL);
+
+-- Alteracoes de cliente pela Sophia. O backend informa a identidade da sessao somente na transacao confirmada.
+CREATE POLICY sophia_client_select ON customers.clients FOR SELECT TO edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL);
+CREATE POLICY sophia_client_insert ON customers.clients FOR INSERT TO edict_backend WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
+CREATE POLICY sophia_client_update ON customers.clients FOR UPDATE TO edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
+CREATE POLICY sophia_client_delete ON customers.clients FOR DELETE TO edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_select ON customers.origins FOR SELECT TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_insert ON customers.origins FOR INSERT TO authenticated WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_update ON customers.origins FOR UPDATE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);

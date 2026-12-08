@@ -36,7 +36,7 @@ Falhas com rollback precisam de registro independente da transação revertida. 
 
 O requisito já registrado para o histórico é texto legível, sem FKs, JSON/JSONB/BLOB ou segredos. A base mínima de eventos de secrets foi implementada; evoluções para os demais usos serão revisadas antes de novos SQLs. Não usar o audit como fonte operacional para calcular salário atual ou estado de sincronização.
 
-O [contrato de exclusão e auditoria](../../exclusao-e-log-de-movimentacoes.md) reúne o contexto e a proposta inicial de eventos.
+O [contrato de exclusão e auditoria](../../../plans/exclusao-e-log-de-movimentacoes.md) reúne o contexto e a proposta inicial de eventos.
 
 ## Base necessária ao cadastro de secrets — 01/12/2026
 

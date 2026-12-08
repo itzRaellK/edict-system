@@ -28,3 +28,11 @@ GRANT SELECT (id),
 GRANT SELECT (id), INSERT (name,user_id,description), UPDATE (name,user_id,description,status), DELETE ON customers.origins TO authenticated;
 GRANT SELECT (id), INSERT (name,notes), UPDATE (name,notes,status), DELETE ON customers.guides TO authenticated;
 GRANT SELECT (id), INSERT (name,sort_order), UPDATE (name,sort_order,status), DELETE ON customers.lead_situations TO authenticated;
+
+-- Executor da Sophia: cadastro de clientes, checagem de versao e opcoes de referencias.
+GRANT USAGE ON SCHEMA customers TO edict_backend;
+GRANT SELECT ON customers.clients_overview, customers.client_edit_details, customers.client_options TO edict_backend;
+GRANT SELECT (id,status,updated_at),
+  INSERT (person_type,name,document,identity_number,phone,postal_code,address,neighborhood,city_id,city_name,state_id,unit_id,origin_id,notes),
+  UPDATE (person_type,name,document,identity_number,phone,postal_code,address,neighborhood,city_id,city_name,state_id,unit_id,origin_id,notes,status),
+  DELETE ON customers.clients TO edict_backend;

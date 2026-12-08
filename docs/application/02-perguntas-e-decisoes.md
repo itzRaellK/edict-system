@@ -18,7 +18,7 @@ Em 30/11/2026, após revisar o descritivo, o usuário autorizou excluir e recons
 - CEP: consulta sob demanda pelo ViaCEP, correspondência por `ibge` e conferência de UF; sem tabela global de CEPs. Guardar apenas o CEP/endereço do cadastro. A consulta de exemplo foi validada, mas interface, exposição de geo na Data API e sincronização periódica permanecem futuras.
 - SQLs permanentes são scripts de criação legíveis nas sete categorias, sem dumps brutos ou migrations. Após a revisão e autorização, o conjunto inicial foi gerado. Nenhum dado de referência foi inventado; acesso de clientes começa fechado e hard delete fica bloqueado até integrar audit. A implantação posterior de geo concluiu a FK do campo de cidade. A referência pública do IBGE foi explicitamente autorizada e incluída em `07_geo_reference_data.sql`.
 
-A [proposta de `users`](../database/supabase/users/readme.md) descreve as colunas revisadas e os pontos ainda pendentes, incluindo unicidade de CPF e chaves Pix, quantidade de contas/chaves ativas, operações por papel e integração de CEP com a base de [geo](../database/supabase/geo/readme.md). O alcance local da liderança e o padrão universal de estado/autoria estão confirmados. O [padrão de exclusão e auditoria](../database/exclusao-e-log-de-movimentacoes.md) substitui a preferência antiga por hard delete comum. Decisões anteriores abaixo são contexto histórico quando divergirem desta seção.
+A [proposta de `users`](../database/supabase/users/readme.md) descreve as colunas revisadas e os pontos ainda pendentes, incluindo unicidade de CPF e chaves Pix, quantidade de contas/chaves ativas, operações por papel e integração de CEP com a base de [geo](../database/supabase/geo/readme.md). O alcance local da liderança e o padrão universal de estado/autoria estão confirmados. O [padrão de exclusão e auditoria](../plans/exclusao-e-log-de-movimentacoes.md) substitui a preferência antiga por hard delete comum. Decisões anteriores abaixo são contexto histórico quando divergirem desta seção.
 
 ## Checkpoint anterior
 
@@ -132,7 +132,7 @@ As APIs do Drive documentam criação de pastas, uploads e suporte a Drives comp
 
 Em 27/11/2026, o usuário propôs Backblaze para os arquivos da nova arquitetura e perguntou sobre disponibilidade no Brasil. O produto em avaliação é B2 Cloud Storage. A documentação regional consultada lista US East, US West, EU Central e Canada East, sem localização no Brasil ou na América do Sul. Uso a partir do Brasil e localização física dos arquivos são questões distintas.
 
-O usuário posteriormente confirmou a tríade Backblaze B2 para arquivos, Supabase para dados centrais e SQLite local e informou já possuir chaves para o bucket. A configuração, a região e a validade dos acessos não foram verificadas. Não houve integração ou migração executada nesta fase. O papel futuro do Drive continua em aberto. Fontes e detalhes em [armazenamento de arquivos](../database/armazenamento-de-arquivos.md).
+O usuário posteriormente confirmou a tríade Backblaze B2 para arquivos, Supabase para dados centrais e SQLite local e informou já possuir chaves para o bucket. A configuração, a região e a validade dos acessos não foram verificadas. Não houve integração ou migração executada nesta fase. O papel futuro do Drive continua em aberto. Fontes e detalhes em [armazenamento de arquivos](../plans/armazenamento-de-arquivos.md).
 
 ## Plataformas e sequência de desenvolvimento
 

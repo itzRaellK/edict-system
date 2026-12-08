@@ -8,13 +8,13 @@ O usuário esclareceu que [audit](../database/supabase/audit/readme.md) é um sc
 
 A exclusão lógica preserva a linha, passa o estado para `inactive`, registra data e autor da inativação e atualiza os campos de última alteração. Reativação limpa os campos de inativação, mantendo os eventos anteriores no audit. Os campos de criação são preservados. Hard delete é exclusivo de admin.
 
-Não omitir, substituir ou inventar outras exceções a esse conjunto por iniciativa da implementação; o regime de audit foi definido explicitamente pelo usuário. O [contrato de exclusão e autoria](../database/exclusao-e-log-de-movimentacoes.md) detalha a regra. A decisão orienta a modelagem daqui para frente. Em 30/11/2026, `users` foi recriado no Supabase com a estrutura inicial conferida; a integração operacional de permissões e auditoria continua pendente, conforme o descritivo do schema.
+Não omitir, substituir ou inventar outras exceções a esse conjunto por iniciativa da implementação; o regime de audit foi definido explicitamente pelo usuário. O [contrato de exclusão e autoria](../plans/exclusao-e-log-de-movimentacoes.md) detalha a regra. A decisão orienta a modelagem daqui para frente. Em 30/11/2026, `users` foi recriado no Supabase com a estrutura inicial conferida; a integração operacional de permissões e auditoria continua pendente, conforme o descritivo do schema.
 
 ## Contexto da arquitetura
 
 Direção definida pelo usuário em 27/11/2026: desktop, web e mobile sobre uma base comum, com Supabase, SQLite local e Backblaze B2. O desktop vem primeiro, com Electron, TypeScript e interface React, começando pelo login. Vault permanece na proposta de segredos de integrações. A revisão de 01/12/2026 definiu o edict-backend, hoje executado no Docker local (VPS desativada em 04/12/2026): API Fastify/TypeScript, Sophia/subfluxos com LangGraph e workers com Redis em Docker. O serviço atende integrações e processamento, sem substituir todos os cadastros da aplicação. As stacks das interfaces web e mobile continuam reservadas. Veja [backend de execução](12-backend-de-execucao.md). Ver [plataformas e prioridades](../platforms/readme.md).
 
-Backblaze B2 foi escolhido para o conteúdo dos arquivos da nova arquitetura, com referências e permissões no Supabase. O usuário informou já possuir chaves para o bucket. Não há região brasileira na lista oficial consultada; a configuração concreta não foi verificada. O papel futuro do Drive e a migração ainda não foram definidos. Ver [arquivos e Backblaze B2](../database/armazenamento-de-arquivos.md).
+Backblaze B2 foi escolhido para o conteúdo dos arquivos da nova arquitetura, com referências e permissões no Supabase. O usuário informou já possuir chaves para o bucket. Não há região brasileira na lista oficial consultada; a configuração concreta não foi verificada. O papel futuro do Drive e a migração ainda não foram definidos. Ver [arquivos e Backblaze B2](../plans/armazenamento-de-arquivos.md).
 
 ## Distribuição das responsabilidades
 
@@ -43,7 +43,7 @@ O desktop cuida da interface e dos dados locais propostos, como conversas, texto
 
 A base comum reúne domínio, dados, permissões e continuidade, com adaptações por plataforma. O desktop poderá executar automação local Chromium/Selenium; o mobile priorizará captura em campo; a web terá as funções pertinentes ao próprio aplicativo. O armazenamento local web não está escolhido, e não se presume acesso direto ao SQLite de outros dispositivos. A documentação específica está em [desktop](../platforms/desktop/readme.md), [web](../platforms/web/readme.md) e [mobile](../platforms/mobile/readme.md).
 
-Supabase é a opção proposta pelo usuário para perfis, setores, unidades e demais dados centrais. Após autenticação, a aplicação deve resolver os vínculos autorizados e fornecer ao agente o contexto necessário à tarefa. Ver [organização e acessos](../database/organizacao-e-acessos.md) e [divisão dos dados](../database/readme.md). A camada que executa integrações usará os segredos necessários sem incluí-los nas mensagens ao modelo.
+Supabase é a opção proposta pelo usuário para perfis, setores, unidades e demais dados centrais. Após autenticação, a aplicação deve resolver os vínculos autorizados e fornecer ao agente o contexto necessário à tarefa. Ver [organização e acessos](../plans/organizacao-e-acessos.md) e [divisão dos dados](../database/readme.md). A camada que executa integrações usará os segredos necessários sem incluí-los nas mensagens ao modelo.
 
 O serviço pode funcionar na infraestrutura do escritório ou em nuvem. Usar um servidor interno não impede que trechos de dados sejam enviados ao provedor de IA; esse fluxo depende do modelo e da configuração escolhidos.
 

@@ -8,7 +8,7 @@ Decisão de 04/12/2026: o backend deixou de rodar na VPS. O edict-backend roda n
 
 Projeto Compose edict-backend, com os serviços api, worker e redis. Rede própria edict-backend_default; volumes edict-backend_documents e edict-backend_redis-data. Redis e worker não publicam portas. A API publica somente em 127.0.0.1:3100, sem domínio ou acesso externo.
 
-O Compose lê o .env.local da raiz do repositório, que fica fora do Git e contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. O mesmo arquivo fornece ao desktop a URL e a chave pública. O build do desktop recusa credenciais privadas nos artefatos. Credenciais das integrações continuam no Vault.
+O Compose lê edict-backend/.env.local, que fica fora do Git e contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY, com a conexão do papel edict_backend. O .env.local da raiz guarda a conexão administrativa (postgres.<ref do projeto>), usada somente para aplicar DDL e pelos scripts de verificação; dele o desktop lê apenas a URL e a chave pública. Regra do usuário de 08/12/2026: API e worker nunca usam a conexão administrativa, e SQL de estrutura é aplicado pela conexão da raiz e conferido como edict_backend. O build do desktop recusa credenciais privadas nos artefatos. Credenciais das integrações continuam no Vault.
 
 A conexão usa o papel técnico restrito edict_backend, pelo pooler do Supabase (usuário edict_backend.<ref do projeto>). A senha foi rotacionada em 04/12/2026 para a execução local, o que invalidou a credencial da antiga VPS. Não usar a conexão administrativa no backend.
 
@@ -27,7 +27,7 @@ Depois de alterar o código do backend, executar `docker compose up -d --build`.
 
 ## Renomeação para Edict — 05/12/2026
 
-O projeto Compose passou de next-backend para edict-backend, com imagem edict-backend:local. O volume de documentos foi copiado para edict-backend_documents (estava vazio); o Redis começou em volume novo, porque as filas também foram renomeadas. Os volumes antigos next-backend_documents e next-backend_redis-data e a imagem next-backend:local foram mantidos, sem uso, até o usuário decidir removê-los. O papel técnico foi renomeado para edict_backend, preservando a senha. O usuário do pooler no .env.local da raiz é edict_backend.<projeto>.
+O projeto Compose passou de next-backend para edict-backend, com imagem edict-backend:local. O volume de documentos foi copiado para edict-backend_documents (estava vazio); o Redis começou em volume novo, porque as filas também foram renomeadas. Os volumes antigos next-backend_documents e next-backend_redis-data e a imagem next-backend:local foram mantidos, sem uso, até o usuário decidir removê-los. O papel técnico foi renomeado para edict_backend, preservando a senha. O usuário do pooler em edict-backend/.env.local é edict_backend.<projeto>; a raiz usa postgres.<projeto> desde 08/12/2026.
 
 ## Desktop
 

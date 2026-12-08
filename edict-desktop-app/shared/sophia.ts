@@ -1,5 +1,6 @@
 /** Public transport contract. Credentials remain in Electron's main process. */
 export interface SophiaReply {
+  recordChange?:RecordChange;
   documents?:SophiaDocument[];
   retrievedDocuments?:SophiaDocument[];
   preparedDocuments?:PreparedSophiaDocument[];
@@ -15,6 +16,14 @@ export interface SophiaReply {
   text: string; sources: {id:string;label:string}[];
   handoff: {status:'draft';recipientName:string;summary:string;sourceMessageIds:string[]}|null;
 }
+export interface RecordChange {
+  entity:string;
+  operation:'create'|'update'|'inactivate'|'delete';
+  title:string;
+  details:{label:string;value:string}[];
+  state:'pending'|'applied'|'discarded';
+}
+export interface RecordChangeDecision {conversationId:string;requestId:string;decision:'apply'|'discard'}
 export interface VoiceFileRequest {client:string;action:'treat'|'store'}
 /** area 'client': a document of a client folder, downloaded through the folder's streaming download. */
 export interface SophiaDocument {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
@@ -72,6 +81,7 @@ export interface SophiaBridge {
   get(input:{conversationId:string;beforeTurn?:number}):Promise<SophiaResult<ConversationDetail>>;
   submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'|'voice';documentAction?:'treat'|'store'}):Promise<SophiaResult<SophiaRun>>;
   status(input:{conversationId:string;requestId:string;wait?:boolean;after?:number}):Promise<SophiaResult<SophiaRun>>;
+  decideRecordChange(input:RecordChangeDecision):Promise<SophiaResult<{change:RecordChange}>>;
   /** Historical bridge name; permanently deletes the owner’s chats. */
   inactivate(input:{conversationId:string}|{conversationIds:string[]}):Promise<SophiaResult<null>>;
 }
@@ -80,7 +90,12 @@ const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-
 export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
-  const allowed:Record<SophiaOperation,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction'],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
+  if(operation==='decideRecordChange'){
+    const {conversationId,requestId,decision}=value;
+    if(!uuid(conversationId)||!uuid(requestId)||decision!=='apply'&&decision!=='discard'||Object.keys(value).length!==3)return null;
+    return {method:'POST',path:`/v1/sophia/conversations/${conversationId}/record-changes/${requestId}`,body:JSON.stringify({decision})};
+  }
+  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction'],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
   const catalog=operation==='trainings'||operation==='skills';

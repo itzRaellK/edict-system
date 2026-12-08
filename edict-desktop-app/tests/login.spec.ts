@@ -2,6 +2,7 @@ import {viewRead} from './view-fixture';
 import {resetSophiaFixture,serveSophiaFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,sophiaCalls,sophiaStatusCalls,sophiaProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,memoryListCalls,sophiaHistoryCalls,sophiaHistoryDelivered,holdNextHistoryFixture,delaySophiaFixture,sophiaFixtures,failSophiaBatchOnce,failSophiaReplyOnce,suggestMemoryOnce,documentFixtures,folderFixtures,memoryFixtures,trainingFixtures} from './sophia-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { mkdir,readFile,stat } from 'node:fs/promises';
@@ -1882,6 +1883,33 @@ test('movimentações acompanham a densidade e recolhem a lista ao concluir com 
  await panel.getByRole('button',{name:'Mostrar movimentações'}).click();
  await expect(panel.getByRole('listitem')).toContainText('minuta-teste.txt');
  await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
+});
+
+test('confirma uma alteração cadastral e mantém a exclusão bloqueada disponível para descarte',async()=>{
+ const conversationId=randomUUID(),createdAt=new Date().toISOString();
+ const messages=['update','delete'].flatMap((operation,index)=>{
+  const requestId=randomUUID(),turn=index+1,text='Confira a alteração proposta.';
+  return [
+   {id:randomUUID(),requestId,turn,role:'user',text:'Revise o cadastro de Cliente Fictício.',createdAt,reply:null},
+   {id:randomUUID(),requestId,turn,role:'assistant',text,createdAt,reply:{version:1,kind:'reply',text,sources:[],handoff:null,conversationId,requestId,
+    recordChange:{entity:'client',operation,title:'Cliente Fictício',details:[{label:'Cadastro',value:'Cliente Fictício · documento final 0000'}],state:'pending'}}},
+  ];
+ });
+ sophiaFixtures.set(conversationId,{id:conversationId,title:'Cadastro de teste',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages});
+ await enterSophia();
+ const proposals=page.getByRole('region',{name:'Proposta de alteração de cadastro'});
+ const update=proposals.filter({hasText:'Salvar alterações'}),remove=proposals.filter({hasText:'Excluir definitivamente'});
+ await expect(update).toContainText('Cliente Fictício · documento final 0000');
+ await update.getByRole('button',{name:'Salvar alterações'}).click();
+ await expect(update.getByRole('status')).toHaveText('Cadastro atualizado.');
+ await remove.getByRole('button',{name:'Excluir definitivamente'}).click();
+ await expect(remove.getByRole('alert')).toContainText('O cadastro está vinculado a outros registros.');
+ await remove.getByRole('button',{name:'Descartar'}).click();
+ await expect(remove.getByRole('status')).toHaveText('Proposta descartada.');
+ await page.reload();
+ await expect(update.getByRole('status')).toHaveText('Cadastro atualizado.');
+ await expect(remove.getByRole('status')).toHaveText('Proposta descartada.');
+ await expect(proposals.getByRole('button')).toHaveCount(0);
 });
 
 test('mostra páginas lidas e muda a esfera com o andamento real da Sophia',async()=>{

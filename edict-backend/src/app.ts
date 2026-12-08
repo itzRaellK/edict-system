@@ -16,6 +16,7 @@ import type {Conversations} from './conversations.js';
 import type {Trainings} from './trainings.js';
 import { executionSettings } from './settings.js';
 import type { Voice } from './voice.js';
+import {RecordDecisionSchema,type RecordManagement} from './record-management.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
@@ -31,6 +32,7 @@ export interface AppServices {
   documentUploaded(actor:Actor,id:string):Promise<void>;
   clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
+  records?:Pick<RecordManagement,'decide'>;
 }
 export async function createApp(services:AppServices,origins:readonly string[]=[]) {
   const app=Fastify({
@@ -152,6 +154,14 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
       result=await services.archive.upload(request.actor!,part,ids.data.versionId??ids.data.documentId,{mode:ids.data.mode,conversationId:ids.data.conversationId});
     }else{result=await services.documents.upload(request.actor!.id,part);await services.documentUploaded(request.actor!,result.id);}
     return reply.code(201).send(result);
+  });
+  app.post('/v1/sophia/conversations/:conversationId/record-changes/:requestId',async(request,reply)=>{
+    const params=z.object({conversationId:z.uuid(),requestId:z.uuid()}).strict().safeParse(request.params);
+    const body=z.object({decision:RecordDecisionSchema}).strict().safeParse(request.body);
+    if(!params.success||!body.success)throw new ServiceError('invalid_request',400);
+    if(!services.records)throw new ServiceError('unavailable',503);
+    const result=await services.records.decide(request.actor!,params.data.conversationId,params.data.requestId,body.data.decision);
+    return reply.header('Cache-Control','private, no-store').send(result);
   });
   app.post('/v1/sophia/runs',{config:{rateLimit:{max:executionSettings.server.runsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     const parsed=RunInputSchema.safeParse(request.body);

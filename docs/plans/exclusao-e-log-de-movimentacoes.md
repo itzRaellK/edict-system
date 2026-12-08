@@ -59,7 +59,7 @@ Excluir cadastro, conta Auth e arquivo externo são operações distintas. Log n
 
 ## Eventos no schema `audit`
 
-O schema `audit` possui [documentação própria](supabase/audit/readme.md). Os eventos são gerados pelos schemas, tabelas e componentes que executam ou observam cada operação. Não existe formulário ou RPC de CRUD livre para criar, editar, inativar, reativar ou excluir um evento, inclusive para admin. A gravação automática de novos eventos continua necessária para registrar os fatos.
+O schema `audit` possui [documentação própria](../database/supabase/audit/readme.md). Os eventos são gerados pelos schemas, tabelas e componentes que executam ou observam cada operação. Não existe formulário ou RPC de CRUD livre para criar, editar, inativar, reativar ou excluir um evento, inclusive para admin. A gravação automática de novos eventos continua necessária para registrar os fatos.
 
 Uma tabela inicial `audit.events` permanece como proposta, sem SQL ou estrutura aplicada. A distribuição física dos eventos e dos dados de gastos será revisada antes da implementação.
 
@@ -124,7 +124,7 @@ Consultas, login, downloads, ações externas e falhas de autorização não sã
 
 ## Próximo passo
 
-Validar primeiro o [schema `users`](supabase/users/readme.md), incluindo duplicidades, campos e papéis. Depois detalhar SQLs e dependências de `audit`, sem executar estruturas novas antes da autorização correspondente.
+Validar primeiro o [schema `users`](../database/supabase/users/readme.md), incluindo duplicidades, campos e papéis. Depois detalhar SQLs e dependências de `audit`, sem executar estruturas novas antes da autorização correspondente.
 
 
 ## Exceção explícita: chats da Sophia — 03/12/2026

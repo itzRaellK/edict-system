@@ -19,6 +19,7 @@ import { queueNames,redisConnection } from './jobs.js';
 import type { RunTask,RunResult,ReportRunProgress } from './contracts.js';
 import { publicError } from './errors.js';
 import {ClientDocuments} from './client-documents.js';
+import {RecordManagement} from './record-management.js';
 
 async function main() {
   const config=readConfig(),database=createDatabase(config);
@@ -33,6 +34,7 @@ async function main() {
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
+    records:new RecordManagement(database),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'sophia'>(queueNames.sophia,async job=>{

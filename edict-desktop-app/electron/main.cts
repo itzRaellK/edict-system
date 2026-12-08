@@ -110,7 +110,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('sophia:upload-document',(event,input:unknown)=>{assertTrusted(event);return auth.document('upload',input);});
   ipcMain.handle('documents:list-by-cpf',(event,input:unknown)=>{assertTrusted(event);return auth.document('listByCpf',input);});
   ipcMain.handle('sophia:download-document',(event,input:unknown)=>{assertTrusted(event);return auth.document('download',input);});
-  for(const operation of ['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill'] as const) {
+  for(const operation of ['list','get','submit','status','decideRecordChange','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill'] as const) {
     ipcMain.handle('sophia:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.sophia(operation,input);});
   }
   for(const operation of ['list','options','save','setStatus','remove'] as const) {

@@ -11,7 +11,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-API: 127.0.0.1:3100. Worker separado na mesma imagem. Redis privado, sem porta publicada. O Compose lê o .env.local da raiz do repositório, que contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. Valores fora do Git, imagem e clientes.
+API: 127.0.0.1:3100. Worker separado na mesma imagem. Redis privado, sem porta publicada. O Compose lê edict-backend/.env.local (papel edict_backend; a raiz guarda a conexão administrativa, só para DDL), que contém somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. Valores fora do Git, imagem e clientes.
 
 Em Node local, o carregador lê o .env.local da raiz e depois o do backend; credenciais do processo prevalecem. SUPABASE_URL normaliza /rest/v1/. SUPABASE_DATABASE_URL é apenas alias legado de leitura. Modelos, host/porta, concorrência e limites ficam em src/settings.ts; alterar exige rebuild/reinício. NODE_ENV=production é definido pela imagem.
 

@@ -210,6 +210,16 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
  if(parts[3]==='conversations'){
   const chat=sophiaFixtures.get(parts[4]);
   if(!chat){response.writeHead(404).end('{}');return;}
+  if(parts[5]==='record-changes'&&request.method==='POST'){
+   const input=await body();
+   const change=chat.messages.find((message:any)=>message.role==='assistant'&&message.requestId===parts[6])?.reply?.recordChange;
+   if(!change){response.writeHead(404).end(JSON.stringify({error:'record_proposal_not_found'}));return;}
+   if(change.state==='pending'&&input.decision==='apply'&&change.operation==='delete'){
+    response.writeHead(409).end(JSON.stringify({error:'record_in_use'}));return;
+   }
+   if(change.state==='pending')change.state=input.decision==='apply'?'applied':'discarded';
+   response.end(JSON.stringify({change}));return;
+  }
   if(['inactivate','delete'].includes(parts[5])){await deletionGate();if(failBatch){failBatch=false;response.writeHead(503).end(JSON.stringify({error:'unavailable'}));return;}sophiaFixtures.delete(chat.id);for(const item of memoryFixtures.values())if(item.sourceConversationId===chat.id)item.sourceConversationId=null;response.writeHead(204).end();return;}
   const before=url.searchParams.has('beforeTurn')?Number(url.searchParams.get('beforeTurn')):null;
   sophiaHistoryCalls.push({id:chat.id,beforeTurn:before});

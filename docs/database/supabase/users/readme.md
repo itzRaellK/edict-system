@@ -93,7 +93,7 @@ O schema [geo](../geo/readme.md) está implantado com a base oficial de UFs/cida
 
 Proposta: nomes físicos em inglês, `snake_case`; descrições de interface em português. Usar `uuid` para identidades, `timestamptz` para instantes e `date` para datas civis. CPF, CEP, telefone, agência e conta são texto, preservando zeros. Valores monetários usam decimal exato, nunca ponto flutuante.
 
-Todas as tabelas de negócio da aplicação compartilham os sete campos obrigatórios de estado, criação, atualização e inativação, incluindo todas as tabelas de `users`, salários, contas bancárias, associações de permissões e referências geográficas. O [contrato universal de arquitetura](../../exclusao-e-log-de-movimentacoes.md#padrão-universal-de-estado-autoria-e-exclusão-lógica) está confirmado. O schema [audit](../audit/readme.md) tem regras próprias de eventos imutáveis e não recebe esse bloco de CRUD. A tabela abaixo inclui também a identificação do registro, com tipos físicos propostos:
+Todas as tabelas de negócio da aplicação compartilham os sete campos obrigatórios de estado, criação, atualização e inativação, incluindo todas as tabelas de `users`, salários, contas bancárias, associações de permissões e referências geográficas. O [contrato universal de arquitetura](../../../plans/exclusao-e-log-de-movimentacoes.md#padrão-universal-de-estado-autoria-e-exclusão-lógica) está confirmado. O schema [audit](../audit/readme.md) tem regras próprias de eventos imutáveis e não recebe esse bloco de CRUD. A tabela abaixo inclui também a identificação do registro, com tipos físicos propostos:
 
 | Coluna           | Tipo proposto           | Regra e finalidade                                              |
 | ---------------- | ----------------------- | --------------------------------------------------------------- |
@@ -272,7 +272,7 @@ As operações devem conferir o papel, os campos permitidos e a unidade aplicáv
 
 ## Soft delete, duplicidades e relacionamentos
 
-Padrão geral em [exclusão e auditoria](../../exclusao-e-log-de-movimentacoes.md).
+Padrão geral em [exclusão e auditoria](../../../plans/exclusao-e-log-de-movimentacoes.md).
 
 - Usuário comum com permissão pode inativar dentro de seu escopo; isso não autoriza inativar qualquer registro.
 - Consultas operacionais listam ativos. Ver inativos e reativar exige permissão própria.

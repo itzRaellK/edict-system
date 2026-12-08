@@ -110,7 +110,7 @@ Conceitualmente, pastas organizam conversas e cada conversa reúne mensagens ind
 
 A titularidade deve ser resolvida pelo serviço a partir da sessão autenticada, sem aceitar que o cliente escolha livremente o usuário dono. Isso atende ao pedido de cada pessoa enxergar seus chats sem criar um catálogo manual de permissões por conversa. Escopos administrativos ainda precisam de definição explícita; não presumir que papel admin implica leitura irrestrita das conversas pessoais.
 
-Manter anexos fora do texto do banco, seguindo a escolha anterior de [Backblaze B2](../database/armazenamento-de-arquivos.md), com referências e autorização na aplicação. Não gravar imagens, áudio ou vídeo em base64 nas mensagens. O provedor de anexos não foi conectado.
+Manter anexos fora do texto do banco, seguindo a escolha anterior de [Backblaze B2](../plans/armazenamento-de-arquivos.md), com referências e autorização na aplicação. Não gravar imagens, áudio ou vídeo em base64 nas mensagens. O provedor de anexos não foi conectado.
 
 O tamanho deve ser estimado pelo volume de usuários, mensagens e tamanho médio do texto, somados a índices e metadados. Acesso paginado e cache limitado controlam o volume carregado, mas não reduzem o histórico total armazenado. A política de retenção continua aberta; não definir descarte automático sem decisão do usuário. Na integração com IA, contexto enviado ao modelo precisa de estratégia própria, pois guardar todo o histórico não exige reenviar todas as mensagens a cada resposta.
 

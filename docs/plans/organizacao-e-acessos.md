@@ -1,6 +1,6 @@
 # Ramos de atuação e contexto do colaborador
 
-> Revisão em 30/11/2026: a modelagem foi reiniciada pelo [schema `users`](supabase/users/readme.md). Papéis configuráveis recebem permissões; usuário referencia papel, setor e unidade independentes, com flags de liderança. Admin possui todas as permissões e é o único papel que autoriza hard delete. O restante desta página preserva o contexto anterior; concessões individuais temporárias e a gestão por Admin/TI serão reavaliadas, não implementadas automaticamente. Pertencer ao setor TI não equivale a ter papel admin.
+> Revisão em 30/11/2026: a modelagem foi reiniciada pelo [schema `users`](../database/supabase/users/readme.md). Papéis configuráveis recebem permissões; usuário referencia papel, setor e unidade independentes, com flags de liderança. Admin possui todas as permissões e é o único papel que autoriza hard delete. O restante desta página preserva o contexto anterior; concessões individuais temporárias e a gestão por Admin/TI serão reavaliadas, não implementadas automaticamente. Pertencer ao setor TI não equivale a ter papel admin.
 
 Contexto confirmado em 26/11/2026: ramos classificam os tipos de processos em que o escritório atua, inicialmente previdenciário, consumidor e trabalhista. Setores são divisões da organização e do trabalho dos colaboradores. O produto deve permitir adicionar e retirar ramos com facilidade. Dados pessoais dos colaboradores, setores e unidades serão cadastrados no Supabase, e o agente receberá as informações pertinentes ao perfil autenticado.
 

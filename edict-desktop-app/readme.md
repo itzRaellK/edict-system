@@ -6,7 +6,7 @@ O backend roda no Docker local, projeto Compose edict-backend, com a API em 127.
 
 A janela abre sem esperar o backend. As chamadas da Sophia aguardam durante a subida, seguem quando a API fica saudável e falham enquanto ela estiver fora. Quando a API volta, a conexão se restabelece sozinha. Ao fechar o Edict, os containers continuam em execução. npm run backend:watch acompanha somente a saúde, para diagnóstico.
 
-A URL e a chave pública do Supabase vêm do .env.local da raiz, o mesmo arquivo usado pelo Compose. Não há senha, chave privada ou conexão privilegiada de banco no Electron.
+A URL e a chave pública do Supabase vêm do .env.local da raiz. A conexão de banco desse arquivo é administrativa, usada só para DDL e verificações; o Compose usa edict-backend/.env.local. Não há senha, chave privada ou conexão privilegiada de banco no Electron.
 
 ## Sophia conectada ao backend
 

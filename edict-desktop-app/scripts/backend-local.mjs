@@ -76,7 +76,7 @@ export function watchLocalBackend(options={},dependencies={}) {
         const started=await (dependencies.startCompose??startCompose)(settings.composeDirectory,dependencies);
         if(!started) {
           starting=false;
-          console.error('Não foi possível iniciar o Docker Compose. Confira se o Docker Desktop está aberto e se existe o .env.local na raiz.');
+          console.error('Não foi possível iniciar o Docker Compose. Confira se o Docker Desktop está aberto e se existe o edict-backend/.env.local.');
         }
         continue;
       }

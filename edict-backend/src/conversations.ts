@@ -13,6 +13,12 @@ const message = (row:Record<string,any>):StoredMessage => ({
   id:row.id,requestId:row.request_id,turn:row.turn_index,role:row.role,text:row.content,
   ...(row.documents?.length?{documents:row.documents}:{}),createdAt:new Date(row.created_at).toISOString(),reply:row.response?.reply??null,
 });
+type StoredRun={result:(RunResult&{recordCommand?:unknown})|null;activeUntil:number|null};
+function publicResult<T extends StoredRun>(run:T):T {
+  if(!run.result||!Object.hasOwn(run.result,'recordCommand'))return run;
+  const {recordCommand:_,...result}=run.result;
+  return {...run,result};
+}
 export class Conversations {
   constructor(private readonly database:pg.Pool) {}
   private async owned(client:Pick<pg.Pool,'query'>,actor:Actor,id:string,lock=false) {
@@ -78,8 +84,8 @@ export class Conversations {
     catch(error){throw publicError(error);}
   }
   async register(actor:Actor,input:RunInput){
-    return this.rpc<{created:boolean;result:RunResult|null;activeUntil:number|null}>(input.documentIds?.length?'register_document_run':'register_run',
-      [actor.authId,actor.id,input.conversationId,input.requestId,input.message,...(input.documentIds?.length?[input.documentIds]:[])]);
+    return publicResult(await this.rpc<StoredRun&{created:boolean}>(input.documentIds?.length?'register_document_run':'register_run',
+      [actor.authId,actor.id,input.conversationId,input.requestId,input.message,...(input.documentIds?.length?[input.documentIds]:[])]));
   }
   async prepare(task:RunTask){
     const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;pendingRequests?:PendingRequest[];pendingKnowledge?:KnowledgeProposal|null;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
@@ -90,9 +96,9 @@ export class Conversations {
   async saveSummary(actor:Actor,id:string,text:string,through:number,previous:number){
     await this.rpc('save_run_summary',[actor.authId,actor.id,id,text,through,previous]);
   }
-  async finish(actor:Actor,input:RunInput,result:RunResult,knowledgeEvent?:KnowledgeEvent){
+  async finish(actor:Actor,input:RunInput,result:RunResult,knowledgeEvent?:KnowledgeEvent,recordCommand?:Record<string,unknown>){
     await this.rpc(knowledgeEvent?'finish_knowledge_run':'finish_run',
-      [actor.authId,actor.id,input.conversationId,input.requestId,result,...(knowledgeEvent?[knowledgeEvent]:[])]);
+      [actor.authId,actor.id,input.conversationId,input.requestId,recordCommand?{...result,recordCommand}:result,...(knowledgeEvent?[knowledgeEvent]:[])]);
     return result;
   }
   async fail(actor:Pick<Actor,'id'|'authId'>,input:RunInput){
@@ -121,7 +127,7 @@ export class Conversations {
     }
   }
   async storedResult(actor:Actor,id:string,requestId:string){
-    return this.rpc<{result:RunResult|null;activeUntil:number|null}>('get_run_result',[actor.authId,actor.id,id,requestId]);
+    return publicResult(await this.rpc<StoredRun>('get_run_result',[actor.authId,actor.id,id,requestId]));
   }
   // Kept for installed bridge compatibility; these operations now delete physically.
   async inactivate(actor:Actor,id:string) {return this.inactivateMany(actor,[id]);}

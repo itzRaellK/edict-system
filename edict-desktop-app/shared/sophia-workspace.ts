@@ -1,4 +1,4 @@
-import type { ConversationDetail, ConversationPage, SophiaReply, SophiaDocument } from './sophia.js';
+import type { ConversationDetail, ConversationPage, SophiaReply, SophiaDocument, RecordChange } from './sophia.js';
 /** Durable workspace is hydrated through the backend; UI edits remain local until acknowledged. */
 export interface SophiaMessage { documents?:SophiaDocument[]; id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: SophiaReply | null }
 export interface SophiaConversation {
@@ -21,6 +21,7 @@ export type SophiaAction =
   /** One request ended without a reply to show (the toaster tells it); the others go on. */
   | { type:'settled'; id:string; requestId:string }
   | {type:'documents-stored';id:string;requestId:string;documents:SophiaDocument[]}
+  | {type:'record-decided';id:string;requestId:string;change:RecordChange}
   | { type:'received'; id:string; requestId:string; text:string; reply?:SophiaReply }
   | { type:'error'; id:string; error:string|null }
 
@@ -41,6 +42,14 @@ const running=(ids:string[])=>({running:ids,pending:ids.at(-1)??null});
 const emptyConversation = (id: string): SophiaConversation => ({ id, title: 'Nova conversa', folderId: null, status: 'active', draft: '', messages: [], loaded:true });
 export const createSophiaSession = (id: string): SophiaSession => ({ conversations: [emptyConversation(id)], folders: [], activeId: id });
 
+function mergeRecordDecisions(messages:ConversationDetail['messages'],current:readonly SophiaMessage[]):SophiaMessage[]{
+  return messages.map(message=>{
+    if(message.reply?.recordChange?.state!=='pending')return message;
+    const established=current.find(item=>item.role==='assistant'&&item.requestId===message.requestId)?.reply?.recordChange;
+    return established&&established.state!=='pending'?{...message,reply:{...message.reply,recordChange:established}}:message;
+  });
+}
+
 export function sophiaReducer(state: SophiaSession, action: SophiaAction): SophiaSession {
   const active = state.conversations.find(chat => chat.id === state.activeId && chat.status === 'active');
   switch (action.type) {
@@ -60,9 +69,11 @@ export function sophiaReducer(state: SophiaSession, action: SophiaAction): Sophi
     case 'loaded': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.detail.id?chat:{
       ...chat,remote:true,loaded:true,title:action.detail.title,folderId:action.detail.folderId??chat.folderId,beforeTurn:action.detail.beforeTurn,
       ...(action.older?{}:running(action.detail.activeRequestIds??(action.detail.activeRequestId?[action.detail.activeRequestId]:[]))),
-      messages:action.older?[...action.detail.messages,...chat.messages.filter(message=>!action.detail.messages.some(old=>old.id===message.id))]:action.detail.messages,
+      messages:action.older?[...mergeRecordDecisions(action.detail.messages,chat.messages),...chat.messages.filter(message=>!action.detail.messages.some(old=>old.id===message.id))]:mergeRecordDecisions(action.detail.messages,chat.messages),
     })};
     case 'documents-stored': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,messages:chat.messages.map(message=>message.role==='user'&&message.requestId===action.requestId?{...message,documents:action.documents}:message)})};
+    case 'record-decided': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,messages:chat.messages.map(message=>
+      message.role==='assistant'&&message.requestId===action.requestId&&message.reply?.recordChange?{...message,reply:{...message.reply,recordChange:action.change}}:message)})};
     case 'pending': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,error:action.error??null,
       ...running(action.requestId?[...(chat.running??[]).filter(id=>id!==action.requestId),action.requestId]:(chat.running??[]).filter(id=>id!==chat.pending))})};
     case 'settled': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,...running((chat.running??[]).filter(id=>id!==action.requestId))})};

@@ -19,12 +19,16 @@ import type {OrganizationReader} from '../organization-directory.js';
 import type {PreparedDocuments} from '../document-processing/prepared.js';
 import type {ModelProvider} from './provider.js';
 import type {ClientDocuments} from '../client-documents.js';
+import {clientRecordAdapter} from '../client-records.js';
+import type {RecordManagement} from '../record-management.js';
+import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
  documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'>;
+ records?:Pick<RecordManagement,'prepare'>;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -82,6 +86,7 @@ export class AgentRuntime {
    ]);
    const archive=this.services.documents;
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
+   const records=this.services.records&&this.provider&&task.input.purpose!=='voice'?new RecordManagementTurn(this.services.records,documentScope):undefined;
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
     ?task.input.message:undefined;
@@ -158,6 +163,7 @@ export class AgentRuntime {
     specialists:[
      ...requestTools,
      ...knowledge.tools(),
+     ...(records&&this.provider?[records.agent(this.provider,[clientRecordAdapter(organization.unit)])]:[]),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
      ...consult,
@@ -173,14 +179,15 @@ export class AgentRuntime {
       }},
     ],
    });
-   const result=knowledge.complete(answer);
+   const knowledgeResult=knowledge.complete(answer);
+   const result=knowledge.event?knowledgeResult:records?.complete(knowledgeResult)??knowledgeResult;
    result.usage=[...documents.usage,...result.usage??[]];
    result.inputTokens+=documents.usage.reduce((total,item)=>total+item.inputTokens,0);result.outputTokens+=documents.usage.reduce((total,item)=>total+item.outputTokens,0);
    signal.throwIfAborted();
    // finish revalidates access and writes the reply and execution audit in the same transaction.
    try{
     await progress?.({stage:'finishing'});
-    await this.services.conversations.finish(actor,task.input,result,knowledge.event);
+    await this.services.conversations.finish(actor,task.input,result,knowledge.event,result.reply?.recordChange?records?.proposal?.data:undefined);
     return result;
    }catch(error){
     const code=publicError(error).code;

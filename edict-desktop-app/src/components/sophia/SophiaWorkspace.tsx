@@ -2,7 +2,7 @@ import { SophiaDocumentCards } from './SophiaDocumentCards';
 import { clientFileProblem } from '../../../shared/client-documents';
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, lazy, Suspense, type ReactNode } from 'react';
 import { firstName, type UserProfile } from '../../../shared/profile';
-import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument } from '../../../shared/sophia';
+import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument, RecordChangeDecision } from '../../../shared/sophia';
 import { SophiaFeedbackTracker } from '../../../shared/sophia-feedback';
 import { createSophiaSession, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
 import { OrbBackdrop } from '../OrbBackdrop';
@@ -15,6 +15,7 @@ import { PreparedFiles } from './PreparedFiles';
 import { downloadFile } from '../documents/download';
 import { SophiaComposer } from './SophiaComposer';
 import { SophiaMessageText } from './SophiaMessageText';
+import { RecordChangeCard } from './RecordChangeCard';
 import { SophiaConversationList } from './SophiaConversationList';
 import { useExperience } from '../../feedback/ExperienceProvider';
 import './sophia.css';
@@ -46,7 +47,7 @@ const progressLabels:Record<SophiaProgress['stage'],string>={
 };
 
 function SophiaPendingStatus({phase,progress}:{phase?:RunPhase;progress?:SophiaProgress}){
-  const label=(progress&&progressLabels[progress.stage])||
+  const label=(progress?.stage==='consulting'&&progress.activity==='record_management'?'Preparando alteração de cadastro…':progress&&progressLabels[progress.stage])||
     (phase==='sending'?'Enviando mensagem…':phase==='waiting'?'Na fila…':phase==='active'?'Preparando a resposta…':'Aguardando resposta…');
   const pages=progress?.pages,files=progress?.files;
   const pageStatus=pages&&pages.total>0
@@ -119,7 +120,7 @@ function CopyMessage({text}: {text: string}) {
  * The conversation. Requests may run in parallel: a reply that arrives after newer messages shows the request it answers,
  * and each request still in progress has its own waiting line at the end.
  */
-export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memoryStates={}, onMemory, onDocument, failedRequestId, onRetry }: {failedRequestId?:string|null;onRetry?(message:SophiaMessage):void;onDocument?(document:SophiaDocument):void; messages: readonly SophiaMessage[]; pendingRuns?:readonly {requestId:string;phase?:RunPhase;progress?:SophiaProgress}[]; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;onMemory?(id:string,action:'confirm'|'forget'):Promise<void> }) {
+export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memoryStates={}, onMemory, onDocument, failedRequestId, onRetry,onRecordDecision }: {failedRequestId?:string|null;onRetry?(message:SophiaMessage):void;onDocument?(document:SophiaDocument):void; messages: readonly SophiaMessage[]; pendingRuns?:readonly {requestId:string;phase?:RunPhase;progress?:SophiaProgress}[]; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;onMemory?(id:string,action:'confirm'|'forget'):Promise<void>;onRecordDecision?(input:RecordChangeDecision):Promise<string|null> }) {
   const asked=(requestId?:string)=>messages.find(item=>item.role==='user'&&item.requestId===requestId);
   const quote=(text:string)=>'“'+(text.length>80?text.slice(0,77)+'…':text)+'”';
   return <div className="sophia-message-list">{messages.map((message,index) => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
@@ -131,6 +132,7 @@ export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memor
     {message.role==='user'&&message.requestId===failedRequestId&&<div className="sophia-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="sophia-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><SophiaMessageText text={message.reply.handoff.summary} formatted /></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} onAction={onMemory}/>)}
+    {message.reply?.recordChange&&onRecordDecision&&<RecordChangeCard change={message.reply.recordChange} onDecision={decision=>onRecordDecision({conversationId:message.reply!.conversationId,requestId:message.reply!.requestId,decision})}/>}
   </article>)}{pendingRuns.map(run=><article key={'pending:'+run.requestId} className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3>{pendingRuns.length>1&&asked(run.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(run.requestId)!.text)}</p>}<SophiaPendingStatus phase={run.phase} progress={run.progress}/></article>)}</div>;
 }
 
@@ -150,7 +152,7 @@ function VoiceDocuments({items,onClose}:{items:ViewerItem[];onClose():void}){
 }
 
 export function SophiaWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
-  const sophia=useMemo<SophiaBridge>(()=>{const unavailable=async()=>({ok:false as const,code:window.edict?.sophia?'update_required':'unavailable'});return {uploadDocument:unavailable,downloadDocument:unavailable,list:unavailable,get:unavailable,submit:unavailable,status:unavailable,inactivate:unavailable,folders:unavailable,saveFolder:unavailable,deleteFolder:unavailable,saveWorkspace:unavailable,memories:unavailable,saveMemory:unavailable,setMemory:unavailable,getMemory:unavailable,trainings:unavailable,getTraining:unavailable,saveTraining:unavailable,skills:unavailable,getSkill:unavailable,saveSkill:unavailable,createTraining:unavailable,createSkill:unavailable,deleteTraining:unavailable,deleteSkill:unavailable,...window.edict?.sophia};},[]);
+  const sophia=useMemo<SophiaBridge>(()=>{const unavailable=async()=>({ok:false as const,code:window.edict?.sophia?'update_required':'unavailable'});return {uploadDocument:unavailable,downloadDocument:unavailable,list:unavailable,get:unavailable,submit:unavailable,status:unavailable,decideRecordChange:unavailable,inactivate:unavailable,folders:unavailable,saveFolder:unavailable,deleteFolder:unavailable,saveWorkspace:unavailable,memories:unavailable,saveMemory:unavailable,setMemory:unavailable,getMemory:unavailable,trainings:unavailable,getTraining:unavailable,saveTraining:unavailable,skills:unavailable,getSkill:unavailable,saveSkill:unavailable,createTraining:unavailable,createSkill:unavailable,deleteTraining:unavailable,deleteSkill:unavailable,...window.edict?.sophia};},[]);
   type PendingDocument={id:string;file:File;stored?:SophiaDocument};
   const outgoing=useRef(new Map<string,{files:PendingDocument[];submitted:boolean}>());
   const [selectedFiles,setSelectedFiles]=useState<Record<string,PendingDocument[]>>({});
@@ -205,6 +207,22 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const loadFolderOptions=useCallback(async(search:string,offset:number)=>{const response=await sophia.folders({search,offset});if(!response.ok)throw new Error('Não foi possível carregar as pastas.');if(live.current)dispatch({type:'folders-loaded',items:response.data.items});return {options:response.data.items.map(item=>({value:item.id,label:item.name})),nextOffset:response.data.nextOffset??null};},[sophia]);
   const rememberState=(record:MemoryRecord)=>setMemoryStates(previous=>({...previous,[record.id]:{status:record.status,confirmed:record.confirmed}}));
   const memoryAction=async(id:string,action:'confirm'|'forget')=>{const response=await sophia.setMemory({id,action});if(!live.current)return;if(response.ok){rememberState(response.data);play('success');}else{toast.error(failed('atualizar a memória')(response.code));play('error');}};
+  const decideRecord=async(input:RecordChangeDecision)=>{
+    const response=await sophia.decideRecordChange(input);
+    if(!live.current)return null;
+    if(response.ok){dispatch({type:'record-decided',id:input.conversationId,requestId:input.requestId,change:response.data.change});play('success');return null;}
+    play('error');
+    switch(response.code){
+      case 'record_in_use':return 'O cadastro está vinculado a outros registros. Confira os vínculos na página Clientes.';
+      case 'record_changed':return 'O cadastro foi alterado ou excluído. Peça uma nova proposta para conferir o estado atual.';
+      case 'invalid_record_reference':return 'Uma referência do cadastro já não está disponível. Peça uma nova proposta.';
+      case 'invalid_record_data':return 'Confira os dados do cadastro e peça a correção da proposta.';
+      case 'access_denied':case 'unauthorized':return 'A sessão não pôde ser validada.';
+      case 'record_proposal_not_found':return 'Essa proposta não está mais disponível.';
+      case 'update_required':return 'Reabra o Edict para carregar a nova versão.';
+      default:return 'Não consegui conferir o resultado da operação. Você pode tentar novamente.';
+    }
+  };
   const saveFolder=async(id:string,name:string)=>{const response=await sophia.saveFolder({id,name});if(!live.current)return 'A sessão foi encerrada.';if(!response.ok){play('error');return failed('salvar a pasta')(response.code);}dispatch({type:'create-folder',id:response.data.id,name:response.data.name});play('success');return null;};
   const moveConversation=async(id:string,folderId:string|null)=>{const response=await persistWorkspace(id,{folderId});if(!response.ok){play('error');return failed('mover a conversa')(response.code);}play('success');return null;};
   const loadList = async (after?:string) => {
@@ -458,7 +476,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       <div className="sophia-conversation-body" ref={history} onScroll={historyScroll} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory||deletingChats.has(active.id)} data-deleting={deletingChats.has(active.id)||undefined}>
         <div className="sophia-history-content" inert={deletingChats.has(active.id)}>
         {loadingHistory&&active.messages.length>0&&<div className="sophia-history-loading"><SkeletonGroup label="Carregando mensagens anteriores"><Skeleton width="28%"/><Skeleton width="42%"/></SkeletonGroup></div>}
-        {active.messages.length ? <SophiaMessages messages={active.messages} pendingRuns={pendingRuns} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="sophia-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
+        {active.messages.length ? <SophiaMessages messages={active.messages} pendingRuns={pendingRuns} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} onRecordDecision={decideRecord} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="sophia-empty"><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
         </div>
       </div>
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}

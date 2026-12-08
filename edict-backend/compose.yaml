@@ -4,7 +4,7 @@ x-backend: &backend
   build: .
   init: true
   restart: unless-stopped
-  env_file: ../.env.local
+  env_file: ./.env.local
   volumes:
     - documents:/app/data/documents
   depends_on:

@@ -6,7 +6,7 @@ O usuário destacou a importância do desktop para automatizar tarefas diretamen
 
 Um trigger de banco pode registrar uma alteração para auditoria. Um evento de negócio representa um fato do trabalho, como documento recebido, atendimento concluído ou resultado administrativo identificado. Um webhook informa uma mudança em um sistema externo. Uma execução agendada, se vier a ser configurada, consulta algo na periodicidade definida.
 
-Esses mecanismos podem se relacionar, mas têm responsabilidades diferentes. O [log textual](../database/exclusao-e-log-de-movimentacoes.md) conserva as movimentações; não deve ser a fila de execução nem exigir interpretar suas notas para decidir o próximo trabalho.
+Esses mecanismos podem se relacionar, mas têm responsabilidades diferentes. O [log textual](../plans/exclusao-e-log-de-movimentacoes.md) conserva as movimentações; não deve ser a fila de execução nem exigir interpretar suas notas para decidir o próximo trabalho.
 
 Como proposta, registrar o evento e criar ou encaminhar uma tarefa, com processamento em segundo plano. Transcrição, chamadas de IA e navegação em tribunal não devem manter aberta a transação que gravou o cadastro ou seu log de auditoria. O mecanismo técnico ainda será escolhido.
 

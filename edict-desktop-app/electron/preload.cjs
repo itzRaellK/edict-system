@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld('edict', {
     get: input => ipcRenderer.invoke('sophia:get',input),
     submit: input => ipcRenderer.invoke('sophia:submit',input),
     status: input => ipcRenderer.invoke('sophia:status',input),
+    decideRecordChange: input => ipcRenderer.invoke('sophia:decideRecordChange',input),
     inactivate: input => ipcRenderer.invoke('sophia:inactivate',input),
   },
   clientDocuments: {

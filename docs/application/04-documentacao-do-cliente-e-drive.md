@@ -4,7 +4,7 @@ O usuário informou que, após a captação, são recebidos documentos, contrato
 
 O objetivo desta etapa é conhecer e documentar o fluxo existente e a automação desejada. Em 27/11/2026, o usuário detalhou identificação e organização automáticas dos materiais recebidos na visita, criação da pasta do cliente quando necessário e envio ao destino da unidade. Esta etapa envolve apenas documentação local.
 
-Na evolução da arquitetura, o usuário definiu Backblaze B2 para os arquivos, na tríade com Supabase e SQLite local. O Drive permanece como descrição da rotina atual; sua substituição ou coexistência com o B2 não está definida. Ver [armazenamento de arquivos](../database/armazenamento-de-arquivos.md). Identificação, organização por unidade e contexto documental continuam necessários em qualquer opção.
+Na evolução da arquitetura, o usuário definiu Backblaze B2 para os arquivos, na tríade com Supabase e SQLite local. O Drive permanece como descrição da rotina atual; sua substituição ou coexistência com o B2 não está definida. Ver [armazenamento de arquivos](../plans/armazenamento-de-arquivos.md). Identificação, organização por unidade e contexto documental continuam necessários em qualquer opção.
 
 ## Informações já conhecidas
 
