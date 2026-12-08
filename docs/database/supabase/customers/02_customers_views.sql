@@ -8,7 +8,9 @@ SELECT l.id,l.channel,l.name,l.cpf,l.phone,l.status,l.updated_at,
   jsonb_build_object('id',mt.id,'name',mt.name,'area',jsonb_build_object('id',pa.id,'name',pa.name)) AS matter_type,
   CASE WHEN g.id IS NOT NULL THEN jsonb_build_object('id',g.id,'name',g.name) END AS guide,
   jsonb_build_object('id',ls.id,'name',ls.name,'sort_order',ls.sort_order) AS situation,
-  cl.id AS client_id
+  cl.id AS client_id,
+  -- Outros leads com o mesmo CPF, em qualquer canal e status (lead pode repetir; a tela sinaliza).
+  (SELECT count(*)::int FROM customers.leads d WHERE d.cpf=l.cpf AND d.id<>l.id) AS same_cpf_count
 FROM customers.leads l
 JOIN users.units un ON un.id=l.unit_id
 JOIN matters.matter_types mt ON mt.id=l.matter_type_id

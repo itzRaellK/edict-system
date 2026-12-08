@@ -31,23 +31,27 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  calls.push({path:url.pathname+url.search,profile:schema,body:body?JSON.parse(body):undefined});
  if(url.pathname==='/rest/v1/rpc/get_my_profile'){response.end(JSON.stringify(profile));return;}
  if(url.pathname==='/rest/v1/leads_overview'){
-  const channel=url.searchParams.get('channel')?.slice(3);
-  response.end(JSON.stringify(leads.filter(row=>row.channel===channel)));return;
+  const channel=url.searchParams.get('channel')?.slice(3),id=url.searchParams.get('id')?.slice(3);
+  const rows=leads.filter(row=>id?row.id===id:row.channel===channel);
+  // Reading back one written row (.single()) expects the object itself.
+  response.end(JSON.stringify(id?rows[0]:rows));return;
  }
  if(url.pathname==='/rest/v1/lead_options'){
   const field=url.searchParams.get('field')!.slice(3),parent=url.searchParams.get('parent')?.slice(3);
   response.end(JSON.stringify((options[field]??[]).filter(option=>!parent||option.parent===parent).map(({value,label})=>({value,label}))));return;
  }
- if(url.pathname==='/rest/v1/rpc/save_lead'){
-  const {p_channel:channel,p_data:data}=JSON.parse(body);
+ if(url.pathname==='/rest/v1/leads'&&request.method==='POST'){
+  const data=JSON.parse(body),channel=data.channel;
+  // check_lead refuses a lead whose CPF is already a client.
+  if(data.cpf==='00000000000'){response.writeHead(409).end(JSON.stringify({code:'23505',message:'lead_client_exists',details:null,hint:null}));return;}
   const label=(field:string,value:string|null)=>options[field].find(option=>option.value===value)?.label;
   const type=options.matter_type.find(option=>option.value===data.matter_type_id)!;
   const row={id:uid(500+leads.length),channel,name:data.name,cpf:data.cpf,phone:data.phone,status:'active',updated_at:'2026-12-05T12:00:00Z',
    city:data.city_id?label('city',data.city_id):data.city_name,unit:{id:data.unit_id,name:label('unit',data.unit_id)},
    matter_type:{id:type.value,name:type.label,area:{id:type.parent,name:label('practice_area',type.parent!)}},
    guide:data.guide_id?{id:data.guide_id,name:label('guide',data.guide_id)}:null,
-   situation:{id:data.situation_id,name:label('situation',data.situation_id),sort_order:1},client_id:null};
-  leads.push(row);response.end(JSON.stringify(row));return;
+   situation:{id:data.situation_id,name:label('situation',data.situation_id),sort_order:1},client_id:null,same_cpf_count:0};
+  leads.push(row);response.writeHead(201).end(JSON.stringify({id:row.id}));return;
  }
  response.writeHead(404).end('{}');
 }
@@ -82,6 +86,7 @@ async function login(){
  await page.getByLabel('Senha',{exact:true}).fill('fixture-password');
  await page.getByRole('button',{name:'Entrar',exact:true}).click();
  await expect(page.getByRole('button',{name:'Configurações',exact:true})).toBeVisible();
+ await page.getByRole('dialog',{name:'Chamar a Sophia pela voz?'}).getByRole('button',{name:'Agora não'}).click();
 }
 async function choose(label:string,name:string){
  await page.getByRole('combobox',{name:label,exact:true}).click();
@@ -114,10 +119,10 @@ test('admin opens both Commercial pages and registers a lead with digits-only CP
  await page.screenshot({path:join(root,'.cache/screenshots/commercial-lead-form.png')});
  await page.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(page.locator('.app-modal')).toHaveCount(0);
- const saved=calls.find(call=>call.path==='/rest/v1/rpc/save_lead')!;
+ const saved=calls.find(call=>call.path.startsWith('/rest/v1/leads?'))!;
  expect(saved.profile).toBe('customers');
- expect(saved.body).toMatchObject({p_id:null,p_channel:'external',p_data:{name:'Maria da Silva',cpf:'12345678901',phone:'33999998888',
-  address:'Rua Israel Pinheiro, 120',neighborhood:'Centro',city_id:uid(40),city_name:null,unit_id:unit.id,matter_type_id:uid(20),guide_id:uid(30),situation_id:uid(4),notes:null}});
+ expect(saved.body).toMatchObject({channel:'external',name:'Maria da Silva',cpf:'12345678901',phone:'33999998888',
+  address:'Rua Israel Pinheiro, 120',neighborhood:'Centro',city_id:uid(40),city_name:null,unit_id:unit.id,matter_type_id:uid(20),guide_id:uid(30),situation_id:uid(4),notes:null});
  const row=page.getByRole('table',{name:'Leads'}).locator('tbody tr:not(.skeleton-table-row)');
  await expect(row).toHaveCount(1);
  await page.screenshot({path:join(root,'.cache/screenshots/commercial-leads.png')});
@@ -146,13 +151,15 @@ test('admin opens both Commercial pages and registers a lead with digits-only CP
  await page.keyboard.press('Escape');
  await tabs.getByRole('link',{name:'Comercial online'}).click();
  await expect(page.getByText('Nenhum lead cadastrado.')).toBeVisible();
- expect(calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')).map(call=>new URL(call.path,'http://x').searchParams.get('channel'))).toEqual(['eq.external','eq.online']);
+ // Each tab lists only its channel; reading back a written row goes by id, without a channel.
+ const channels=calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')).map(call=>new URL(call.path,'http://x').searchParams.get('channel')).filter(Boolean);
+ expect([...new Set(channels)]).toEqual(['eq.external','eq.online']);
 });
 
 test('free-text place replaces the IBGE city and every person uses both Commercial pages',async()=>{
  profile={...admin,role:{id:uid(904),name:'Comercial online',code:'online'}};
  leads=[{id:uid(700),channel:'online',name:'João Souza',cpf:'98765432100',phone:null,status:'active',updated_at:'2026-12-05T12:00:00Z',city:'Distrito de Baguari',
-  unit:{id:unit.id,name:unit.name},matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(1),name:'Documentação completa',sort_order:1},client_id:null}];
+  unit:{id:unit.id,name:unit.name},matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(1),name:'Documentação completa',sort_order:1},client_id:null,same_cpf_count:0}];
  await login();
  await page.getByRole('button',{name:'Comercial',exact:true}).click();
  await expect(page.getByRole('navigation',{name:'Abas do Comercial'}).getByRole('link')).toHaveText(['Comercial externo','Comercial online']);
@@ -164,7 +171,9 @@ test('free-text place replaces the IBGE city and every person uses both Commerci
  await expect.poll(()=>page.locator('.data-viewport').evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(0);
  await expect(page.getByRole('columnheader',{name:'Status'})).toHaveCount(0);
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
- await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox')).toHaveCount(8);
+ // Nome ou CPF is one search box; the other six filters are option lists.
+ await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('searchbox',{name:'Nome ou CPF'})).toBeVisible();
+ await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox')).toHaveCount(6);
  await expect(page.getByRole('combobox',{name:'Status',exact:true})).toBeVisible();
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Novo lead',exact:true}).click();
@@ -184,5 +193,28 @@ test('free-text place replaces the IBGE city and every person uses both Commerci
  await choose('Área','Trabalhista');await choose('Tipo de processo','Reclamação trabalhista');await choose('Situação','Pendente');
  await page.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(page.locator('.app-modal')).toHaveCount(0);
- expect(calls.find(call=>call.path==='/rest/v1/rpc/save_lead')!.body).toMatchObject({p_channel:'online',p_data:{city_id:null,city_name:'Córrego Novo',cpf:'11122233344'}});
+ expect(calls.find(call=>call.path.startsWith('/rest/v1/leads?'))!.body).toMatchObject({channel:'online',city_id:null,city_name:'Córrego Novo',cpf:'11122233344'});
+});
+
+test('CPF repetido em outros leads mostra o "!" que filtra pelo CPF, e CPF de cliente é recusado',async()=>{
+ const base={channel:'external',phone:null,status:'active',updated_at:'2026-12-05T12:00:00Z',city:null,unit:{id:unit.id,name:unit.name},
+  matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(4),name:'Pendente',sort_order:3},client_id:null};
+ leads=[{...base,id:uid(701),name:'Rita Alves',cpf:'55566677788',same_cpf_count:2},{...base,id:uid(702),name:'Paulo Reis',cpf:'12312312312',same_cpf_count:0}];
+ await login();
+ await page.getByRole('button',{name:'Comercial',exact:true}).click();
+ const table=page.getByRole('table',{name:'Leads'});
+ await expect(table).toContainText('Rita Alves');
+ const badges=table.getByRole('button',{name:/^CPF em mais/});
+ await expect(badges).toHaveCount(1);
+ await badges.hover();
+ await expect(page.getByRole('tooltip')).toHaveText('CPF em mais 2 leads. Clique para ver todos.');
+ await badges.click();
+ await expect.poll(()=>decodeURIComponent(calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')).at(-1)!.path)).toContain('cpf.imatch."55566677788"');
+ await page.getByRole('button',{name:'Novo lead',exact:true}).click();
+ const dialog=page.getByRole('dialog',{name:'Lead'});
+ await dialog.getByLabel('Nome',{exact:true}).fill('Cliente Antigo');
+ await dialog.getByLabel('CPF',{exact:true}).fill('000.000.000-00');
+ await choose('Área','Trabalhista');await choose('Tipo de processo','Reclamação trabalhista');await choose('Situação','Pendente');
+ await page.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(dialog).toContainText('Este CPF já é de um cliente: o cadastro completo está na página Clientes.');
 });

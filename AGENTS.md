@@ -39,6 +39,13 @@
 
 - Backend aprovado em 01/12/2026: `edict-backend` atende processamento de integrações/documentos, Sophia com LangGraph, workers e crons para web/desktop/mobile. Não mover todos os cadastros para o serviço nem criar um pacote shared por rotina. Redis foi aprovado para a fila, com persistência AOF e volume; documentos ficam fora da fila. OCR/análise é por API externa; navegador automatizado é exclusivo do desktop. O executor servidor pode ler o Vault por conexão privada validada, sem endpoint de retorno de credenciais; a gestão de secrets nos clientes continua retornando somente metadados. Consulte `docs/application/12-backend-de-execucao.md` e `edict-backend/readme.md`.
 
+- Leads e clientes pela Sophia (decisões do usuário em 08/12/2026):
+  - Leads podem repetir CPF. `leads_overview.same_cpf_count` é calculado na leitura, sem coluna gravada, e a tabela mostra um "!" com tooltip que filtra pelo CPF.
+  - Lead para um CPF que já é cliente é recusado por `check_lead` (`lead_client_exists`).
+  - Clientes não podem ser duplicados por CPF/CNPJ. Essa trava é a próxima etapa.
+  - A Sophia cria leads em lote (até 50) no chat, com um cartão por lead, itens removíveis antes da confirmação e resultado por item.
+  - Canal (Comercial externo/online) e tipo de ação vêm da pessoa; na dúvida, ela confirma. Situação padrão Pendente; unidade padrão do perfil.
+  - Voz e edição/exclusão de leads pela Sophia ainda não foram implementadas. Consulte `docs/database/supabase/customers/readme.md` e `docs/application/21-contrato-de-subagentes.md`.
 - Conexões de banco (regra do usuário em 08/12/2026): o `.env.local` da raiz guarda a conexão administrativa (`postgres.<projeto>`) e serve para aplicar DDL (tabelas, policies, grants, funções) e para os scripts de verificação. `edict-backend/.env.local` guarda a conexão do papel `edict_backend` e é o único lido pelo Compose; API e worker nunca rodam como `postgres`. Para aplicar SQL, use a conexão da raiz; depois, confira o resultado conectado como `edict_backend`. `permission denied`/`must be owner` com a string do backend indica falta de privilégio de DDL, não string errada. Não trocar uma pela outra.
 - Configuração do backend revisada em 01/12/2026: os arquivos .env.local mantêm somente SUPABASE_URL, SUPABASE_DATABASE_CONNECTION_STRING e SUPABASE_PUBLISHABLE_KEY. Preservar valores já preenchidos e nunca versionar esses arquivos. Modelos, host/porta, concorrência, limites e endereços operacionais ficam em edict-backend/src/settings.ts; não reintroduzir parâmetros de ambiente para eles. Catálogo GPT-5.6 Luna/Sol/Terra, seleção por fluxo no código. A credencial OpenAI é localizada no Vault pela referência OPENAI_KEY, sem UUID ou valor OpenAI no .env.local.
 

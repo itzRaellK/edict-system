@@ -192,7 +192,8 @@ export class DesktopAuth {
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}
-        const code:LeadFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':
+        // lead_client_exists: check_lead refuses a lead for a CPF that is already a client.
+        const code:LeadFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?(error.message==='lead_client_exists'?'client_exists':'conflict'):error.code==='23503'?'in_use':
           ['22023','22P02','22001','23514','23502'].includes(error.code)?'validation':'unavailable';
         return {ok:false,code};
       }

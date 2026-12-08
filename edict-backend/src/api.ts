@@ -18,6 +18,7 @@ import {ClientDocuments} from './client-documents.js';
 import {Voice} from './voice.js';
 import {RecordManagement} from './record-management.js';
 import {clientRecordAdapter} from './client-records.js';
+import {leadRecordAdapter} from './lead-records.js';
 
 async function main(){
   const config=readConfig(),database=createDatabase(config);
@@ -33,7 +34,7 @@ async function main(){
     const app=await createApp({
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
       trainings:new Trainings(database,provider),clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),voice:new Voice(vault),
-      records:new RecordManagement(database,[clientRecordAdapter()]),
+      records:new RecordManagement(database,[clientRecordAdapter(),leadRecordAdapter()]),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
     },config.settings.server.webOrigins);

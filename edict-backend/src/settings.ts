@@ -80,6 +80,8 @@ export const executionSettings = {
     maxSpecialistContextCharacters:32000,
     requestTimeoutMs: 90000,
     maxOutputTokens: 2400,
+    /** Record proposals carry every person of a list (up to 50 leads) in one structured call. */
+    recordOutputTokens: 16000,
     maxMessageCharacters: 12000,
   },
   /**

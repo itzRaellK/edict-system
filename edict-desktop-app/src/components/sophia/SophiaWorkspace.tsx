@@ -132,7 +132,7 @@ export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memor
     {message.role==='user'&&message.requestId===failedRequestId&&<div className="sophia-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="sophia-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><SophiaMessageText text={message.reply.handoff.summary} formatted /></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} onAction={onMemory}/>)}
-    {message.reply?.recordChange&&onRecordDecision&&<RecordChangeCard change={message.reply.recordChange} onDecision={decision=>onRecordDecision({conversationId:message.reply!.conversationId,requestId:message.reply!.requestId,decision})}/>}
+    {message.reply?.recordChange&&onRecordDecision&&<RecordChangeCard change={message.reply.recordChange} onDecision={(decision,skip)=>onRecordDecision({conversationId:message.reply!.conversationId,requestId:message.reply!.requestId,decision,...(skip?.length?{skip}:{})})}/>}
   </article>)}{pendingRuns.map(run=><article key={'pending:'+run.requestId} className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3>{pendingRuns.length>1&&asked(run.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(run.requestId)!.text)}</p>}<SophiaPendingStatus phase={run.phase} progress={run.progress}/></article>)}</div>;
 }
 
@@ -210,7 +210,13 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const decideRecord=async(input:RecordChangeDecision)=>{
     const response=await sophia.decideRecordChange(input);
     if(!live.current)return null;
-    if(response.ok){dispatch({type:'record-decided',id:input.conversationId,requestId:input.requestId,change:response.data.change});play('success');return null;}
+    if(response.ok){
+      const {change}=response.data;
+      dispatch({type:'record-decided',id:input.conversationId,requestId:input.requestId,change});
+      // A batch where nothing was written sounds as an error; the card shows the reason of each item.
+      play(change.items&&change.state==='applied'&&!change.items.some(item=>item.result==='applied')?'error':'success');
+      return null;
+    }
     play('error');
     switch(response.code){
       case 'record_in_use':return 'O cadastro está vinculado a outros registros. Confira os vínculos na página Clientes.';
@@ -219,6 +225,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       case 'invalid_record_data':return 'Confira os dados do cadastro e peça a correção da proposta.';
       case 'access_denied':case 'unauthorized':return 'A sessão não pôde ser validada.';
       case 'record_proposal_not_found':return 'Essa proposta não está mais disponível.';
+      case 'invalid_request':return 'Escolha ao menos um item para criar.';
       case 'update_required':return 'Reabra o Edict para carregar a nova versão.';
       default:return 'Não consegui conferir o resultado da operação. Você pode tentar novamente.';
     }

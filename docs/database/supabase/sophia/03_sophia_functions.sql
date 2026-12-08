@@ -29,7 +29,7 @@ $$;
 
 CREATE FUNCTION sophia.fail_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE failure jsonb; note text:='Nao consegui concluir esta resposta. Voce pode tentar novamente.';
+DECLARE failure jsonb; note text:='Não consegui concluir esta resposta. Você pode tentar novamente.';
 BEGIN
   -- Cleanup may close a revoked user's pending run; it never returns conversation content.
   IF NOT EXISTS(SELECT 1 FROM users.users WHERE id=p_actor_id AND auth_user_id=p_auth_id) THEN

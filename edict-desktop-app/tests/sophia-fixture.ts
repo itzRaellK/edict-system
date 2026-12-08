@@ -217,6 +217,13 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
    if(change.state==='pending'&&input.decision==='apply'&&change.operation==='delete'){
     response.writeHead(409).end(JSON.stringify({error:'record_in_use'}));return;
    }
+   // Batches: taken-out items are skipped; an item titled "Recusado" fails as the database would refuse it.
+   if(change.state==='pending'&&input.decision==='apply'&&change.items)for(const item of change.items){
+    if(item.blocked)continue;
+    if(input.skip?.includes(item.key))Object.assign(item,{result:'skipped',error:null});
+    else if(item.title.startsWith('Recusado'))Object.assign(item,{result:'failed',error:'Já é cliente: o cadastro completo está na página Clientes.'});
+    else Object.assign(item,{result:'applied',error:null});
+   }
    if(change.state==='pending')change.state=input.decision==='apply'?'applied':'discarded';
    response.end(JSON.stringify({change}));return;
   }

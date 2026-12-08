@@ -55,6 +55,20 @@ Todas as tabelas têm o bloco universal, metadados por `users.set_record_metadat
 
 **Gerenciamento pela Sophia (08/12/2026).** A implementação usa as mesmas views, validações e triggers no cadastro de clientes. As políticas `sophia_client_*` e os grants correspondentes dão ao papel técnico `edict_backend` o acesso necessário para verificar a proposta e aplicá-la sob a identidade do usuário ativo. A sessão é limitada à transação. A leitura direta da tabela pelo executor se restringe a `id`, `status` e `updated_at`. Os dados de revisão e opções vêm das views autorizadas. Os blocos Sophia dos arquivos 05 e 06 foram aplicados no Supabase em 08/12/2026 pela conexão administrativa da raiz e conferidos como `edict_backend`. Os arquivos completos são espelhos para criação de schema novo. O fluxo e o estado de ativação estão em [Gerenciamento de registros pela Sophia](../../../application/21-contrato-de-subagentes.md#gerenciamento-de-registros-pela-sophia).
 
+**Leads pela Sophia e repetição de CPF (decisões do usuário em 08/12/2026; aplicado no Supabase no mesmo dia pela conexão administrativa e conferido como `edict_backend`, com testes em ROLLBACK).**
+
+- **Lead pode repetir CPF.** A repetição é sinalizada internamente, sem campo editável. `leads_overview.same_cpf_count` conta os **outros** leads com o mesmo CPF, em qualquer canal e status. A contagem é calculada na leitura, sem coluna gravada, e se ajusta sozinha quando um lead é excluído ou tem o CPF corrigido. O índice `leads_cpf_idx` sustenta a contagem e a busca por CPF. Na tabela do Comercial, o "!" ao lado do CPF indica a repetição. O tooltip informa a quantidade, e o clique filtra por aquele CPF.
+- **Lead não é criado para quem já é cliente.** `check_lead` recusa o `INSERT` (ou a troca de CPF) quando há cliente, ativo ou inativo, com esse CPF em `clients.document`. A recusa usa a mensagem `lead_client_exists` (SQLSTATE `23505`). A tela e a Sophia informam que o cliente já tem cadastro completo na página Clientes. A conversão de lead em cliente não é afetada.
+- **Criação pela Sophia, em lote, no chat.** O lote tem até 50 leads, com um cartão por lead. Os dados vêm só do que a pessoa informou.
+  - **Canal:** informado pela pessoa (Comercial externo ou online); na dúvida, a Sophia confirma antes de preparar. Como o canal não muda depois de criado, nunca é suposto.
+  - **Situação:** "Pendente" quando não informada.
+  - **Unidade:** a do perfil quando não informada.
+  - **Tipo de ação:** obrigatório e informado pela pessoa; na dúvida, ela pergunta.
+  - **Itens bloqueados:** aparecem no cartão com o motivo e nunca são gravados (CPF de cliente existente, dado inválido ou referência não encontrada). O CPF repetido em outros leads só gera aviso.
+  - **Confirmação:** a pessoa pode tirar itens antes de confirmar. Cada lead é gravado num savepoint próprio da mesma transação: a falha de um não desfaz os outros, e o cartão mostra o resultado de cada um.
+  - **Acesso de `edict_backend`:** políticas `sophia_lead_select`/`sophia_lead_insert` e grants de leitura de `leads_overview` e `lead_options`, `SELECT (id)` e `INSERT` das colunas do formulário em `leads`. Edição, inativação e exclusão de leads pela Sophia ficam para etapa posterior, assim como a confirmação por voz.
+- **Clientes não podem ser duplicados** (CPF/CNPJ em `document`). A trava (índice único e checagem da Sophia, com oferta de reativar o inativo) é a etapa seguinte.
+
 Para a ponte Electron consultar os schemas, `customers` e `matters` entram em `pgrst.db_schemas` do papel `authenticator`.
 
 ## Página Comercial no desktop

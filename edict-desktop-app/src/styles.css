@@ -1,5 +1,10 @@
 @reference "./design-system/tailwind.css";
 @layer components {
+/* "!" of a repeated CPF, shared by the Sophia card and the leads table (a button there, filtering by the CPF). */
+.record-repeat-badge { display:inline-grid; place-items:center; width:16px; height:16px; flex-shrink:0; padding:0; border:0; border-radius:var(--radius-full); background:var(--color-danger-surface); color:var(--color-danger); font-size:var(--font-caption); font-weight:700; line-height:1; }
+button.record-repeat-badge { cursor:pointer; }
+.lead-cpf { display:inline-flex; align-items:center; gap:var(--space-1); }
+button.record-repeat-badge:focus-visible { outline:2px solid var(--color-focus-ring); outline-offset:2px; }
 :root { font-family: var(--font-sans); font-size: var(--font-body); color: var(--color-text); background: var(--color-background); font-synthesis: none; font-style: normal; font-weight: 400; font-optical-sizing: none; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; margin: 0; }

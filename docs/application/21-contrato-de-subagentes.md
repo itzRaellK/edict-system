@@ -35,6 +35,16 @@ O contrato continua distinguindo a apresentação em linguagem natural (a respos
 
 O modelo prepara a proposta com ferramentas tipadas. A decisão chega em uma chamada autenticada com o identificador do turno e a ação escolhida. O executor lê o comando guardado pelo servidor, confere o dono do chat e a sessão ativa, trava a proposta e valida a versão do cadastro. A escrita direta e o encerramento do cartão são atômicos. Confirmar de novo devolve o resultado existente. As FKs impedem excluir cliente com processos ou documentos. As movimentações continuam no audit do cadastro com autoria da sessão.
 
-Cada tipo de registro acrescenta seu contrato e adaptador de dados ao mesmo subagente e ao mesmo executor de confirmação. Clientes é o primeiro adaptador. Leads, processos e a interface de confirmação por voz ficam para etapas posteriores. A ativação no Supabase existente depende dos blocos específicos do executor nos [espelhos de `customers`](../database/supabase/customers/readme.md), seguida da reconstrução da API e do worker no Docker local.
+Cada tipo de registro acrescenta seu contrato e adaptador de dados ao mesmo subagente e ao mesmo executor de confirmação. Clientes foi o primeiro adaptador. Leads é o segundo, com criação em lote desde 08/12/2026 ([regras](../database/supabase/customers/readme.md)):
+
+- **Proposta:** `prepare_lead_change` recebe o canal, os dados comuns (`shared`) e um item por lead, até 50.
+- **Canal:** vale só quando a pessoa o informou. Sem ele, a Sophia pede confirmação.
+- **Padrões:** a situação é Pendente e a unidade é a do perfil quando não são informadas.
+- **Cartão:** o cartão em lote (`items`) mostra cada lead com os próprios dados. Os itens bloqueados exibem o motivo e nunca são gravados, por exemplo um CPF de cliente existente ou um dado ausente ou inválido. O CPF repetido em outros leads gera só aviso.
+- **Confirmação:** a pessoa pode tirar itens antes de confirmar. A decisão envia `skip` com as chaves retiradas.
+- **Gravação:** cada lead é gravado em savepoint próprio, na mesma transação que encerra o cartão. O resultado de cada item (criado, não criado com motivo, fora do lote) fica gravado no próprio cartão.
+- **Contexto:** a Sophia recebe só um resumo dos cartões (título, motivo e resultado de cada item).
+
+Edição, inativação e exclusão de leads pela Sophia, a trava de clientes duplicados, processos e a confirmação por voz ficam para etapas posteriores. A ativação no Supabase existente depende dos blocos específicos do executor nos [espelhos de `customers`](../database/supabase/customers/readme.md), seguida da reconstrução da API e do worker no Docker local.
 
 Verificação de 08/12/2026. O PostgreSQL 17 isolado conferiu as quatro operações, autoria, rejeição de propostas desatualizadas, confirmações concorrentes, acesso por dono da conversa e bloqueio por FKs. Em 08/12/2026, os blocos foram aplicados no Supabase pela conexão administrativa da raiz e conferidos como `edict_backend`: quatro políticas `sophia_client_*`, acesso às views e grants por coluna, sem leitura de linhas fora de uma sessão.

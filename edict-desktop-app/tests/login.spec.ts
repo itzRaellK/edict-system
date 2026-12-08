@@ -2088,3 +2088,31 @@ test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o
  await expect(panel.getByRole('status')).toHaveText('1 movimentação concluída');
  await expect(panel.getByRole('button',{name:'Mostrar movimentações'})).toBeVisible();
 });
+
+test('lote de leads: tira um item, bloqueia cliente existente e mostra o resultado de cada lead',async()=>{
+ const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString(),text='Preparei 4 leads para revisão.';
+ const item=(key:string,title:string,extra:object={})=>({key,title,details:[{label:'CPF',value:`${key}${key}${key}.000.000-00`}],blocked:null,notice:null,result:null,error:null,...extra});
+ const recordChange={entity:'lead',operation:'create',title:'4 leads',details:[{label:'Canal',value:'Comercial externo'},{label:'Situação',value:'Pendente'}],state:'pending',items:[
+  item('1','Ana Fictícia',{notice:'CPF já está em 2 leads.'}),item('2','Bruno Fictício'),item('3','Cliente Fictício',{blocked:'Já é cliente: o cadastro completo está na página Clientes.'}),item('4','Recusado Fictício')]};
+ sophiaFixtures.set(conversationId,{id:conversationId,title:'Leads de teste',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages:[
+  {id:randomUUID(),requestId,turn:1,role:'user',text:'Cadastre estes leads no externo.',createdAt,reply:null},
+  {id:randomUUID(),requestId,turn:1,role:'assistant',text,createdAt,reply:{version:1,kind:'reply',text,sources:[],handoff:null,conversationId,requestId,recordChange}}]});
+ await enterSophia();
+ const card=page.getByRole('region',{name:'Proposta de criação em lote'});
+ await expect(card).toContainText('Comercial externo');
+ await expect(card.locator('.sophia-record-item')).toHaveCount(4);
+ await expect(card.locator('.sophia-record-item').nth(0)).toContainText('CPF já está em 2 leads.');
+ await expect(card.locator('.sophia-record-item').nth(2)).toContainText('Já é cliente');
+ await expect(card.getByRole('button',{name:'Tirar Cliente Fictício do lote'})).toHaveCount(0);
+ await expect(card.getByRole('button',{name:'Criar 3 leads'})).toBeVisible();
+ await card.getByRole('button',{name:'Tirar Bruno Fictício do lote'}).click();
+ await expect(card.locator('.sophia-record-item').nth(1)).toContainText('Fora do lote');
+ await card.getByRole('button',{name:'Criar 2 leads'}).click();
+ await expect(card.locator('.sophia-record-item').nth(0)).toContainText('Criado');
+ await expect(card.locator('.sophia-record-item').nth(1)).toContainText('Fora do lote');
+ await expect(card.locator('.sophia-record-item').nth(3)).toContainText('Não criado.');
+ await expect(card.getByRole('status').last()).toHaveText('1 lead criado, 1 não criado.');
+ await expect(card.getByRole('button')).toHaveCount(0);
+ await page.reload();
+ await expect(card.locator('.sophia-record-item').nth(0)).toContainText('Criado');
+});

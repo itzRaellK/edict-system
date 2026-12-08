@@ -7,6 +7,7 @@ import {formatCpf} from '../../../shared/cpf';
 import {Button,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
+import {Tooltip} from '../Tooltip';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
@@ -19,10 +20,16 @@ const messages:Record<LeadFailure,string>={
  denied:'Seu papel não permite esta ação nos leads.',
  validation:'Confira os campos: nome, CPF com 11 dígitos, tipo de processo, unidade e situação são obrigatórios.',
  not_found:'Lead não encontrado. Atualize a lista.',conflict:'Já existe um registro igual.',
+ client_exists:'Este CPF já é de um cliente: o cadastro completo está na página Clientes.',
  in_use:'Este lead possui registros vinculados. Inative o cadastro para preservar esses vínculos.',
  unavailable:'Não foi possível acessar os leads. Tente novamente.',failed:'Não foi possível concluir a operação.',
 };
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
+/** "!" of a CPF repeated in other leads: the tooltip gives the count and the click filters by that CPF. */
+function RepeatedCpf({row,onFilter}:{row:Lead;onFilter():void}){
+ const text=`CPF em mais ${row.same_cpf_count} lead${row.same_cpf_count===1?'':'s'}. Clique para ver todos.`;
+ return <Tooltip content={text}><button type="button" className="record-repeat-badge" aria-label={text} onClick={onFilter}>!</button></Tooltip>;
+}
 function readFilters(selected:Record<string,SelectedOption|undefined>):LeadFilters {
  return Object.fromEntries(Object.entries(selected).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value]));
 }
@@ -147,7 +154,8 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   finally{if(alive.current)setBusy(false);}
  }
  const renderers:Record<typeof leadsTableColumns[number]['key'],TableColumn<Lead>['render']>={
-  name:row=>row.name,cpf:row=>formatCpf(row.cpf),matter_type:row=>row.matter_type.name,city:row=>row.city??'—',unit:row=>row.unit.name,
+  name:row=>row.name,
+  cpf:row=>row.same_cpf_count?<span className="lead-cpf">{formatCpf(row.cpf)}<RepeatedCpf row={row} onFilter={()=>setFilters({search:{value:formatCpf(row.cpf),label:formatCpf(row.cpf)}})}/></span>:formatCpf(row.cpf),matter_type:row=>row.matter_type.name,city:row=>row.city??'—',unit:row=>row.unit.name,
   situation:row=>row.situation.name,
   actions:row=><TableRowActions>
    {!row.client_id&&row.status==='active'&&<IconButton size="sm" label={`Converter ${row.name} em cliente`} icon="people" variant="blue-hover" disabled={busy||!!editorLoading||convertLoading} onClick={()=>void convert(row)}/>}

@@ -10,6 +10,18 @@
 .sophia-record-change dd { margin:0; white-space:pre-wrap; }
 .sophia-record-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); }
 .sophia-record-change .sophia-record-error { display:block; margin-top:var(--space-2); color:var(--color-danger); }
+/* Batch: one card per record, inner scroll so long lists keep the chat readable. */
+.sophia-record-items { display:grid; gap:var(--space-2); max-height:min(420px,50vh); overflow-y:auto; margin:var(--space-2) 0 var(--space-3); padding:0; list-style:none; }
+.sophia-record-item { padding:var(--space-2) var(--space-3); border:1px solid var(--color-border); border-radius:var(--radius-md); background:var(--color-surface); transition:opacity 160ms ease; }
+.sophia-record-item[data-state="skipped"], .sophia-record-item[data-state="blocked"] { opacity:.62; }
+.sophia-record-item-head { display:flex; align-items:center; gap:var(--space-2); min-height:28px; }
+.sophia-record-item-head > span { flex:1; font-weight:600; }
+.sophia-record-item dl { margin:var(--space-1) 0 0; }
+.sophia-record-item p { display:flex; align-items:center; gap:var(--space-1); margin:var(--space-1) 0 0; color:var(--color-text-secondary); }
+.sophia-record-item p svg { width:14px; height:14px; flex-shrink:0; }
+.sophia-record-item .sophia-record-item-reason { color:var(--color-danger); }
+.sophia-record-item .sophia-record-item-done { color:var(--color-success); }
+@media(prefers-reduced-motion:reduce) { .sophia-record-item { transition:none; } }
 /* Decoration stays behind independently scrollable text and writing. */
 .home-workspace { position: relative; overflow: hidden; }
 .sophia-workspace { position: relative; isolation: isolate; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 280ms var(--ease-out); --sophia-panel-width: clamp(208px, 18vw, 248px); --sophia-copy-size: var(--font-control); }

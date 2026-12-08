@@ -20,6 +20,7 @@ import type {PreparedDocuments} from '../document-processing/prepared.js';
 import type {ModelProvider} from './provider.js';
 import type {ClientDocuments} from '../client-documents.js';
 import {clientRecordAdapter} from '../client-records.js';
+import {leadRecordAdapter} from '../lead-records.js';
 import type {RecordManagement} from '../record-management.js';
 import {RecordManagementTurn} from './record-management.js';
 
@@ -86,7 +87,7 @@ export class AgentRuntime {
    ]);
    const archive=this.services.documents;
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
-   const records=this.services.records&&this.provider&&task.input.purpose!=='voice'?new RecordManagementTurn(this.services.records,documentScope):undefined;
+   const records=this.services.records&&this.provider&&task.input.purpose!=='voice'?new RecordManagementTurn(this.services.records,documentScope,task.input.message,documents.facts.map(fact=>fact.text).join('\n\n').slice(0,executionSettings.agents.maxSpecialistContextCharacters/2)):undefined;
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
     ?task.input.message:undefined;
@@ -163,7 +164,7 @@ export class AgentRuntime {
     specialists:[
      ...requestTools,
      ...knowledge.tools(),
-     ...(records&&this.provider?[records.agent(this.provider,[clientRecordAdapter(organization.unit)])]:[]),
+     ...(records&&this.provider?[records.agent(this.provider,[clientRecordAdapter(organization.unit),leadRecordAdapter(organization.unit)])]:[]),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
      ...consult,

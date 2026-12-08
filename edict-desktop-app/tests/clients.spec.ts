@@ -219,7 +219,7 @@ test('without permissions every person sees the Status filter and the delete act
 test('a lead is sent to Clientes with its data, origin and notes',async()=>{
  profile=admin;
  leads=[{id:uid(800),channel:'external',name:'José Pereira',cpf:'98765432100',phone:'33988887777',status:'active',updated_at:'2026-12-05T12:00:00Z',city:city.name,
-  unit,matter_type:{id:uid(20),name:'Pensão por morte',area:{id:uid(10),name:'Previdenciário'}},guide:null,situation:{id:uid(1),name:'Pendente',sort_order:3},client_id:null}];
+  unit,matter_type:{id:uid(20),name:'Pensão por morte',area:{id:uid(10),name:'Previdenciário'}},guide:null,situation:{id:uid(1),name:'Pendente',sort_order:3},client_id:null,same_cpf_count:0}];
  await login();
  await page.getByRole('button',{name:'Comercial',exact:true}).click();
  await page.getByRole('button',{name:'Converter José Pereira em cliente'}).click();

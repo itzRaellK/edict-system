@@ -38,6 +38,10 @@ BEGIN
     WHERE t.id=NEW.matter_type_id AND a.status='active') THEN
     RAISE EXCEPTION 'invalid_matter_type' USING ERRCODE='22023';
   END IF;
+  -- Quem ja e cliente (ativo ou inativo) nao recebe novo lead.
+  IF (TG_OP='INSERT' OR NEW.cpf<>OLD.cpf) AND EXISTS(SELECT 1 FROM customers.clients c WHERE c.document=NEW.cpf) THEN
+    RAISE EXCEPTION 'lead_client_exists' USING ERRCODE='23505';
+  END IF;
   RETURN NEW;
 END;
 $$;

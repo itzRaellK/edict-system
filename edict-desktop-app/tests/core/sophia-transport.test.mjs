@@ -71,3 +71,13 @@ test('transporte aceita anexo sem texto, limita IDs e preserva o contrato de tex
  for(const documentIds of [[],[input.documentIds[0],input.documentIds[0]],['https://example.org/private'],Array.from({length:6},randomUUID)])assert.equal(sophiaRequest('submit',{...input,documentIds}),null);
  assert.equal(sophiaRequest('submit',{...input,documentIds:undefined}),null);const old=JSON.parse(sophiaRequest('submit',{requestId:input.requestId,conversationId:input.conversationId,message:'Olá'}).body);assert.equal(Object.hasOwn(old,'documentIds'),false);
 });
+
+test('decisão de cadastro aceita a lista de itens retirados do lote, limitada e sem campos extras',()=>{
+ const ids={conversationId:randomUUID(),requestId:randomUUID()};
+ const path=`/v1/sophia/conversations/${ids.conversationId}/record-changes/${ids.requestId}`;
+ assert.deepEqual(sophiaRequest('decideRecordChange',{...ids,decision:'apply'}),{method:'POST',path,body:'{"decision":"apply"}'});
+ assert.deepEqual(sophiaRequest('decideRecordChange',{...ids,decision:'apply',skip:['2','4']}),{method:'POST',path,body:'{"decision":"apply","skip":["2","4"]}'});
+ assert.equal(sophiaRequest('decideRecordChange',{...ids,decision:'apply',skip:['x']}),null);
+ assert.equal(sophiaRequest('decideRecordChange',{...ids,decision:'apply',skip:Array.from({length:51},(_,index)=>String(index+1))}),null);
+ assert.equal(sophiaRequest('decideRecordChange',{...ids,decision:'apply',actorId:randomUUID()}),null);
+});

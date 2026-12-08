@@ -43,8 +43,12 @@ export class OpenAIProvider implements ModelProvider {
         store:false,max_output_tokens:call.maxOutputTokens??executionSettings.agents.maxOutputTokens,reasoning:{effort:'low'},
         ...(call.schema?{text:{format:zodTextFormat(call.schema,call.schemaName??'sophia_response')}}:{}),
       }, { signal: call.signal, ...(call.timeoutMs?{timeout:call.timeoutMs}:{}) });
-      if (response.status !== 'completed' || !response.output_text?.trim())
+      if (response.status !== 'completed' || !response.output_text?.trim()) {
+        // Status and reason only (for example max_output_tokens), never content.
+        console.warn(JSON.stringify({event:'provider.incomplete',model:call.model,status:response.status,reason:response.incomplete_details?.reason??null,
+          outputTokens:response.usage?.output_tokens??null,reasoningTokens:response.usage?.output_tokens_details?.reasoning_tokens??null,limit:call.maxOutputTokens??executionSettings.agents.maxOutputTokens}));
         throw new ServiceError('model_incomplete', 502);
+      }
       // Duration and size only, to follow the speed of the runs: no prompt or content reaches the log.
       console.info(JSON.stringify({event:'provider.completed',model:call.model,ms:Math.round(performance.now()-started),
         inputTokens:response.usage?.input_tokens??0,outputTokens:response.usage?.output_tokens??0}));

@@ -2,7 +2,7 @@ import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 import type {ProfileReference,CommercialChannel} from './profile.js';
 import {rowQuery,saveWrite,type TableWrite} from './table-write.js';
-const leadSelect='id,channel,name,cpf,phone,status,updated_at,city,unit,matter_type,guide,situation,client_id';
+const leadSelect='id,channel,name,cpf,phone,status,updated_at,city,unit,matter_type,guide,situation,client_id,same_cpf_count';
 
 export const leadTextFields=['name','cpf','phone','address','neighborhood','city_name','notes'] as const;
 export const leadReferenceFields=['city_id','unit_id','matter_type_id','guide_id','situation_id','origin_id'] as const;
@@ -14,6 +14,8 @@ export interface Lead {
  unit:ProfileReference;matter_type:ProfileReference&{area:ProfileReference};guide:ProfileReference|null;situation:ProfileReference&{sort_order:number};
  /** Client created from this lead, if it was already converted. */
  client_id:string|null;
+ /** Other leads with the same CPF, in any channel and status (computed by the view; leads may repeat a CPF). */
+ same_cpf_count:number;
 }
 export interface LeadLabels {practice_area_id:string;practice_area:string;matter_type:string;unit:string;guide:string|null;situation:string;city:string|null;origin:string|null}
 export interface LeadDetail {row:Lead;fields:LeadFields;labels:LeadLabels}
@@ -22,7 +24,7 @@ export type LeadFilters=Partial<Record<LeadFilterKey,string|null>>;
 export type LeadOptionField='situation'|'guide'|'unit'|'practice_area'|'matter_type'|'city'|'origin';
 export type LeadFilterOptionField='cpf'|'name'|'city';
 export type LeadOperation='list'|'get'|'options'|'save'|'setStatus'|'remove';
-export type LeadFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'unavailable'|'failed';
+export type LeadFailure='denied'|'validation'|'not_found'|'conflict'|'client_exists'|'in_use'|'unavailable'|'failed';
 export type LeadResult<T>={ok:true;data:T}|{ok:false;code:LeadFailure};
 export interface LeadPage {rows:Lead[];nextCursor:string|null}
 export interface LeadOptionPage {options:{value:string;label:string}[];nextOffset:number|null}
@@ -121,13 +123,15 @@ function reference(value:unknown):ProfileReference|undefined {
 export function lead(value:unknown):Lead|null {
  if(!object(value)||!uuid(value.id)||!channels.includes(value.channel as string)||!text(value.name,120)||!value.name.trim()||!text(value.cpf,11)||!/^\d{11}$/.test(value.cpf)
   ||value.phone!==null&&!(text(value.phone,13)&&/^\d{10,13}$/.test(value.phone))||!['active','inactive'].includes(value.status as string)
-  ||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at))||value.city!==null&&!text(value.city,200)||value.client_id!==null&&!uuid(value.client_id))return null;
+  ||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at))||value.city!==null&&!text(value.city,200)||value.client_id!==null&&!uuid(value.client_id)
+  ||!Number.isSafeInteger(value.same_cpf_count)||(value.same_cpf_count as number)<0)return null;
  const unit=reference(value.unit),type=reference(value.matter_type),area=object(value.matter_type)?reference(value.matter_type.area):undefined;
  const guide=value.guide===null?null:reference(value.guide),situation=reference(value.situation);
  const order=object(value.situation)?value.situation.sort_order:undefined;
  if(!unit||!type||!area||guide===undefined||!situation||typeof order!=='number')return null;
  return {id:value.id,channel:value.channel as CommercialChannel,name:value.name,cpf:value.cpf,phone:value.phone as string|null,status:value.status as LeadStatus,
-  updated_at:value.updated_at,city:value.city as string|null,unit,matter_type:{...type,area},guide,situation:{...situation,sort_order:order},client_id:value.client_id as string|null};
+  updated_at:value.updated_at,city:value.city as string|null,unit,matter_type:{...type,area},guide,situation:{...situation,sort_order:order},client_id:value.client_id as string|null,
+  same_cpf_count:value.same_cpf_count as number};
 }
 export function leadDetail(value:unknown):LeadDetail|null {
  if(!object(value)||!object(value.labels))return null;

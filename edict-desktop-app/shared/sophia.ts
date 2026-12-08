@@ -21,9 +21,16 @@ export interface RecordChange {
   operation:'create'|'update'|'inactivate'|'delete';
   title:string;
   details:{label:string;value:string}[];
+  /** Batch: one card per record. blocked is never written; notice is informative; result arrives after the decision. */
+  items?:RecordChangeItem[];
   state:'pending'|'applied'|'discarded';
 }
-export interface RecordChangeDecision {conversationId:string;requestId:string;decision:'apply'|'discard'}
+export interface RecordChangeItem {
+  key:string;title:string;details:{label:string;value:string}[];
+  blocked:string|null;notice:string|null;result:'applied'|'failed'|'skipped'|null;error:string|null;
+}
+/** skip: keys of batch items the person took out before confirming. */
+export interface RecordChangeDecision {conversationId:string;requestId:string;decision:'apply'|'discard';skip?:string[]}
 export interface VoiceFileRequest {client:string;action:'treat'|'store'}
 /** area 'client': a document of a client folder, downloaded through the folder's streaming download. */
 export interface SophiaDocument {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
@@ -91,9 +98,11 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
   if(operation==='decideRecordChange'){
-    const {conversationId,requestId,decision}=value;
-    if(!uuid(conversationId)||!uuid(requestId)||decision!=='apply'&&decision!=='discard'||Object.keys(value).length!==3)return null;
-    return {method:'POST',path:`/v1/sophia/conversations/${conversationId}/record-changes/${requestId}`,body:JSON.stringify({decision})};
+    const {conversationId,requestId,decision,skip}=value;
+    const keys=Object.keys(value);
+    if(!uuid(conversationId)||!uuid(requestId)||decision!=='apply'&&decision!=='discard'||keys.some(key=>!['conversationId','requestId','decision','skip'].includes(key)))return null;
+    if(skip!==undefined&&(!Array.isArray(skip)||skip.length>50||skip.some(key=>typeof key!=='string'||!/^\d{1,8}$/.test(key))))return null;
+    return {method:'POST',path:`/v1/sophia/conversations/${conversationId}/record-changes/${requestId}`,body:JSON.stringify(skip?.length?{decision,skip}:{decision})};
   }
   const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction'],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;

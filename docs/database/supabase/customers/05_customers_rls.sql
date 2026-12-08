@@ -11,6 +11,10 @@ CREATE POLICY session_select ON customers.leads FOR SELECT TO authenticated USIN
 CREATE POLICY session_insert ON customers.leads FOR INSERT TO authenticated WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_update ON customers.leads FOR UPDATE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_delete ON customers.leads FOR DELETE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL);
+
+-- Criacao de leads pela Sophia, sob a identidade da sessao informada pelo backend na transacao confirmada.
+CREATE POLICY sophia_lead_select ON customers.leads FOR SELECT TO edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL);
+CREATE POLICY sophia_lead_insert ON customers.leads FOR INSERT TO edict_backend WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_select ON customers.clients FOR SELECT TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_insert ON customers.clients FOR INSERT TO authenticated WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_update ON customers.clients FOR UPDATE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
