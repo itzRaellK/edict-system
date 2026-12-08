@@ -279,6 +279,22 @@ export class DocumentArchive {
   return {usage,facts};
  }
  /** Opens a chat attachment of this conversation as a stream, for saving it as it is to a client folder. */
+ /**
+  * Full extracted text of attachments of this conversation (a spreadsheet of people, for example), for an executor that
+  * needs the data itself rather than the analysis. Same access rules as document_read; at most `limit` characters in all.
+  */
+ async extractedText(actor:Actor,conversationId:string,ids:readonly string[],signal:AbortSignal,limit:number){
+  const parts:string[]=[];let total=0;
+  for(const id of ids){
+   const item=await this.get(actor,id);
+   if(item.retention==='chat'&&item.conversation_id!==conversationId||item.processing_state!=='ready')continue;
+   const manifest=(item.retention==='chat'?item.extraction:JSON.parse((await this.store.get(item.extracted_key,signal)).toString())) as Extraction;
+   const text='['+item.name+']\n'+manifest.units.map(unit=>'['+unit.label+']\n'+unit.text).join('\n\n');
+   parts.push(text.slice(0,limit-total));total+=Math.min(text.length,limit-total);
+   if(total>=limit)break;
+  }
+  return parts.join('\n\n');
+ }
  async openOriginal(actor:Actor,conversationId:string,id:string){
   const item=await this.get(actor,id);
   if(item.retention!=='chat'||item.conversation_id!==conversationId||item.owner_id!==actor.id||!this.temporary)throw new ServiceError('document_not_found',404);

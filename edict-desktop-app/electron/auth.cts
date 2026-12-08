@@ -424,7 +424,8 @@ export class DesktopAuth {
       const response=await fetch(backendAddress+request.path,{
         method:request.method,redirect:'error',
         headers:{authorization:'Bearer '+data.session.access_token,...(request.body?{'content-type':'application/json'}:{})},
-        body:request.body,signal:AbortSignal.timeout(15000),
+        // Confirming a record card writes the whole batch; it gets more time than the reads.
+        body:request.body,signal:AbortSignal.timeout(operation==='decideRecordChange'?60000:15000),
       });
       if(this.client!==client||this.sessionVersion!==version||this.account?.id!==account.id)return {ok:false,code:'unauthorized'};
       if(response.status===204)return {ok:true,data:null};

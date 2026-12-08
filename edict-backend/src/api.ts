@@ -5,7 +5,7 @@ import {OpenAIProvider} from './agents/provider.js';
 import {PreparedDocuments} from './document-processing/prepared.js';
 import {DocumentArchive} from './document-processing/archive.js';
 import { readConfig } from './config.js';
-import { createDatabase } from './database.js';
+import { createDatabase,keepDatabaseWarm } from './database.js';
 import { Identity } from './auth.js';
 import { Audit } from './audit.js';
 import { Documents } from './documents.js';
@@ -19,9 +19,10 @@ import {Voice} from './voice.js';
 import {RecordManagement} from './record-management.js';
 import {clientRecordAdapter} from './client-records.js';
 import {leadRecordAdapter} from './lead-records.js';
+import {demandRecordAdapter,interactionRecordAdapter} from './context-records.js';
 
 async function main(){
-  const config=readConfig(),database=createDatabase(config);
+  const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   const identity=new Identity(config,database),audit=new Audit(database);
   const documents=new Documents(config.settings.documentsDirectory),vault=new VaultSecrets(database);
   const provider=new OpenAIProvider(vault);
@@ -34,7 +35,7 @@ async function main(){
     const app=await createApp({
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
       trainings:new Trainings(database,provider),clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),voice:new Voice(vault),
-      records:new RecordManagement(database,[clientRecordAdapter(),leadRecordAdapter()]),
+      records:new RecordManagement(database,[clientRecordAdapter(),leadRecordAdapter(),interactionRecordAdapter(),demandRecordAdapter()]),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
     },config.settings.server.webOrigins);

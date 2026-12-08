@@ -34,12 +34,15 @@ svg { width: 20px; height: 20px; flex-shrink: 0; }
 .icon-button.icon-button-danger:hover:not(:disabled) { @apply bg-destructive text-on-destructive; opacity: .88; }
 .window-actions .theme-toggle { margin-right: 8px; }
 .window-divider { width: 1px; height: 14px; background: var(--color-border); margin-right: 8px; }
-.access-stage { height: calc(100% - var(--titlebar-height)); position: relative; isolation: isolate; }
+/* The orb and the brand line share one position, so the line stays at the center of the orb at any window size. */
+.access-stage { height: calc(100% - var(--titlebar-height)); position: relative; isolation: isolate; --login-orb-x: 31%; --login-orb-y: 50%; }
 .orb-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; user-select: none; }
 .orb-backdrop-sphere { position: absolute; left: var(--orb-backdrop-x, 50%); top: var(--orb-backdrop-y, 44%); width: var(--orb-backdrop-size); aspect-ratio: 1; transform: translate(-50%, -50%); filter: blur(var(--orb-backdrop-blur)); opacity: var(--orb-backdrop-opacity); transition: left 280ms var(--ease-out); }
 @media (prefers-reduced-motion: reduce) { .orb-backdrop-sphere { transition: none; } }
 @media (forced-colors: active) { .orb-backdrop { display: none; } }
-.access-backdrop { --orb-backdrop-x: 31%; --orb-backdrop-y: 50%; }
+.access-backdrop { --orb-backdrop-x: var(--login-orb-x); --orb-backdrop-y: var(--login-orb-y); }
+/* The login has no text over the orb besides the brand line: in Light it can be present (the chat keeps it attenuated). */
+:root[data-theme='light'] .access-backdrop { --orb-backdrop-opacity: .62; --orb-backdrop-blur: 3px; }
 .access-layout { position: relative; z-index: 2; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); align-items: safe center; gap: clamp(32px, 6vw, 120px); padding: clamp(20px, 4vh, 48px) max(32px, calc((100vw - 1450px) / 2)); overflow: auto; }
 .brand-panel { min-width: 0; width: 100%; max-width: 650px; justify-self: center; display: flex; align-items: center; flex-direction: column; }
 .neural-field { position: absolute; inset: 0; pointer-events: none; }
@@ -48,7 +51,10 @@ svg { width: 20px; height: 20px; flex-shrink: 0; }
 .orb-fallback > svg { width: 60%; height: 60%; }
 .brand-copy { position: relative; z-index: 2; text-align: center; margin-top: clamp(4px, 1.5vh, 20px); }
 h1, h2 { font-weight: var(--weight-medium); letter-spacing: -.8px; color: var(--color-text); }
-.brand-copy h2 { font-size: var(--font-brand-display); line-height: 1.22; font-weight: 400; letter-spacing: 0; margin: 0; }
+@media (min-width: 701px) {
+  .brand-copy { position: absolute; left: var(--login-orb-x); top: var(--login-orb-y); width: min(70%, calc(var(--orb-backdrop-size) * .62)); margin: 0; transform: translate(-50%, -50%); }
+}
+.brand-copy h2 { font-family: var(--font-brand); font-style: italic; font-size: var(--font-brand-display); line-height: 1.22; font-weight: 400; letter-spacing: 0; margin: 0; }
 .access-card { min-width: 0; width: 100%; max-width: var(--card-width); justify-self: center; position: relative; z-index: 2; }
 .panel-view { animation: panel-enter 360ms var(--ease-out) both; }
 .card-heading { margin-bottom: clamp(22px, 4vh, 40px); }
@@ -115,7 +121,7 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
   .access-help { margin-top: 10px; }
 }
 @media (max-width: 700px) {
-  .access-backdrop { --orb-backdrop-x: 50%; --orb-backdrop-y: 40%; }
+  .access-stage { --login-orb-x: 50%; --login-orb-y: 40%; }
   .access-layout { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 26px; padding: 20px 24px 28px; }
   .brand-panel { flex-shrink: 0; }
   .brand-copy { margin-top: 0; }
@@ -145,6 +151,8 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
 .workspace-sidebar .sidebar-selected { color: var(--color-accent); background: var(--color-hover); }
 .sidebar-account { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .sidebar-account .sidebar-sign-out, .sidebar-account .sidebar-sign-out:hover { @apply bg-destructive text-on-destructive; opacity: 1; }
+/* The exit arrow points left, out of the application. */
+.sidebar-sign-out svg { transform: scaleX(-1); }
 .workspace-stage { width: 100%; height: 100%; min-height: 0; min-width: 0; overflow: auto; }
 .workspace-stage.home-workspace { position: relative; overflow: hidden; outline: none; }
 .home-content { width: 100%; max-width: 1600px; margin-inline: auto; padding: clamp(20px, 3vh, 32px) clamp(20px, 3vw, 40px); padding-left: calc(var(--sidebar-width) + 30px); }

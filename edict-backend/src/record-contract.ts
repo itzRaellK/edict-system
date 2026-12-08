@@ -1,0 +1,440 @@
+import {z} from 'zod';
+import {ServiceError} from './errors.js';
+import {RECORD_BATCH_LIMIT,type RecordAdapter,type RecordChange,type RecordDatabase,type RecordItem,type RecordItemOutcome,type RecordPreparation} from './record-management.js';
+
+/**
+ * Universal record contract (docs/application/25-contrato-universal-de-cadastros.md): every entity declares its fields and
+ * rules; proposals, targets, batches, versions, writing and per-item results are the same for all of them.
+ */
+export const OPERATIONS=['create','update','inactivate','reactivate','delete'] as const;
+export type Operation=typeof OPERATIONS[number];
+
+export type FieldKind=
+  |{type:'text';limit:number}
+  |{type:'digits';pattern:RegExp;invalid:string;format?:(value:string)=>string}
+  |{type:'reference';option:string;labelKey:string;partial?:boolean}
+  |{type:'choice';choices:Record<string,string>}
+  /** A person by name or CPF/CNPJ: the client when there is one, otherwise the lead (columns client_id or lead_id). */
+  |{type:'person'}
+  |{type:'datetime'}
+  /** Resolved by the entity (resolveVirtual) and written after the record (afterCreate); never a column. */
+  |{type:'virtual'};
+export interface FieldDefinition {
+  key:string;label:string;column:string;kind:FieldKind;
+  required?:boolean;
+  /** Written only on creation (the database refuses changing it). */
+  createOnly?:boolean;
+  /** Never defaulted or supposed: without it the proposal asks the person. */
+  mustBeStated?:boolean;
+  /** Columns cleared when this field gets a value (IBGE city or free text, never both). */
+  clears?:string[];
+}
+export type Values=Record<string,string|null>;
+/** Columns of a person field. */
+export const PERSON_COLUMNS=['client_id','lead_id'] as const;
+export interface Target {id:string;name:string;document:string;status:'active'|'inactive';revision:string;fields:Record<string,unknown>;labels:Record<string,unknown>}
+export interface CheckItem {key:string;operation:Operation;values:Values;target:Target|null}
+export interface EntityDefinition {
+  entity:string;noun:[string,string];
+  table:string;overview:string;details:string;options:string;
+  document:{column:string;label:string;format:(value:string)=>string};
+  fields:FieldDefinition[];
+  /** Creation defaults when neither the shared data nor the item have the field (value and visible label). */
+  defaults?:(lookup:Lookup)=>Promise<Record<string,{value:string;label:string}|string>>;
+  /** Entity rules per item: a blocked reason or a notice. Runs on the proposal and again before writing. */
+  checks?:(db:RecordDatabase,items:CheckItem[])=>Promise<Map<string,{blocked?:string;notice?:string}>>;
+  /** Database refusals of one item translated to its reason (null: not an item problem, the batch fails). */
+  errors?:(error:{code?:string;message?:string})=>string|null;
+  /** Column with the visible name in the overview (targets by name and card titles); default name. */
+  nameColumn?:string;
+  /** Card title of a created item, from its details (default: the name given). */
+  itemTitle?:(details:RecordItem['details'])=>string|undefined;
+  /** Virtual fields: resolved with the other values of the item (stored under '@'+key) and written by afterCreate. */
+  resolveVirtual?:(db:RecordDatabase,field:FieldDefinition,raw:string,values:Values)=>Promise<{stored:string;shown:string}|string>;
+  afterCreate?:(db:RecordDatabase,id:string,values:Values)=>Promise<void>;
+  description:string;
+}
+export type Lookup=(field:FieldDefinition,label:string)=>Promise<{value:string;label:string}|string>;
+
+const plain=(sql:string)=>`translate(lower(${sql}),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')`;
+const brief=(value:string)=>value.length>160?value.slice(0,159)+'…':value;
+const digitsOf=(value:string)=>value.replace(/[\s.()/+-]/g,'');
+const verbs:Record<Operation,string>={create:'Criar',update:'Atualizar',inactivate:'Inativar',reactivate:'Reativar',delete:'Excluir definitivamente'};
+
+export function contractRequest(definition:EntityDefinition){
+  const keys=definition.fields.map(field=>field.key) as [string,...string[]];
+  const field=z.object({field:z.enum(keys),value:z.string().max(20000).nullable()}).strict();
+  const target=z.object({by:z.enum(['id','document','name']),value:z.string().trim().min(2).max(160)}).strict();
+  return z.object({
+    operation:z.enum(OPERATIONS),
+    shared:z.array(field).max(keys.length),
+    items:z.array(z.object({target:target.nullable(),fields:z.array(field).max(keys.length)}).strict()).min(1).max(RECORD_BATCH_LIMIT),
+  }).strict();
+}
+type Request=z.infer<ReturnType<typeof contractRequest>>;
+type FieldInput=Request['shared'][number];
+
+/** Catalog names of the whole batch in at most two queries: exact (accent/case-insensitive), then words in order. */
+export async function lookupFor(db:RecordDatabase,definition:Pick<EntityDefinition,'options'>,pairs:{field:FieldDefinition;label:string}[]):Promise<Lookup>{
+  const key=(option:string,label:string)=>option+'\u0000'+label.toLowerCase();
+  const references=pairs.filter(pair=>pair.field.kind.type==='reference');
+  const wanted=[...new Map(references.map(pair=>[key((pair.field.kind as {option:string}).option,pair.label),pair])).values()];
+  const found=new Map<string,{value:string;label:string}[]>();
+  const fetch=async(match:string,terms:typeof wanted,pattern:(label:string)=>string)=>{
+    if(!terms.length)return;
+    const {rows}=await db.query<{field:string;term:string;value:string;label:string}>(`SELECT field,term,value,label FROM (
+        SELECT t.field,t.label AS term,o.value,o.label,row_number() OVER (PARTITION BY t.field,t.label ORDER BY o.sort_order,o.label) AS position
+        FROM unnest($1::text[],$2::text[],$3::text[]) AS t(field,pattern,label)
+        JOIN ${definition.options} o ON o.field=t.field AND ${match}) ranked
+      WHERE position<=6 ORDER BY position`,
+      [terms.map(item=>(item.field.kind as {option:string}).option),terms.map(item=>pattern(item.label)),terms.map(item=>item.label)]);
+    for(const row of rows){const id=key(row.field,row.term);found.set(id,[...found.get(id)??[],{value:row.value,label:row.label}]);}
+  };
+  await fetch(`${plain('o.label')}=${plain('t.pattern')}`,wanted,label=>label);
+  // People: by document digits or full name, among active clients and leads, in one query.
+  const people=[...new Set(pairs.filter(pair=>pair.field.kind.type==='person').map(pair=>pair.label))];
+  const persons=new Map<string,{kind:'client'|'lead';id:string;name:string;document:string}[]>();
+  if(people.length){
+    const digits=people.map(label=>/\p{L}/u.test(label)?'':digitsOf(label));
+    const {rows}=await db.query<{term:string;kind:'client'|'lead';id:string;name:string;document:string}>(`SELECT t.label AS term,'client' AS kind,c.id,c.name,c.document
+        FROM unnest($1::text[],$2::text[]) AS t(label,digits) JOIN customers.clients_overview c ON c.status='active'
+          AND ((t.digits<>'' AND c.document=t.digits) OR (t.digits='' AND ${plain('c.name')}=${plain('t.label')}))
+      UNION ALL SELECT t.label,'lead',l.id,l.name,l.cpf
+        FROM unnest($1::text[],$2::text[]) AS t(label,digits) JOIN customers.leads_overview l ON l.status='active'
+          AND ((t.digits<>'' AND l.cpf=t.digits) OR (t.digits='' AND ${plain('l.name')}=${plain('t.label')}))`,[people,digits]);
+    for(const row of rows)persons.set(row.term,[...persons.get(row.term)??[],row]);
+  }
+  await fetch(`${plain('o.label')} ~ ${plain('t.pattern')}`,wanted.filter(item=>(item.field.kind as {partial?:boolean}).partial&&!found.has(key((item.field.kind as {option:string}).option,item.label))),
+    label=>label.split(/\s+/).filter(Boolean).map(word=>'\\m'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.*'));
+  return async(field,label)=>{
+    if(field.kind.type==='person'){
+      const matches=persons.get(label)??[];
+      const clients=matches.filter(item=>item.kind==='client'),leads=matches.filter(item=>item.kind==='lead');
+      // The same person is one document: a client wins; otherwise the most recent lead with that CPF.
+      const pick=clients.length?clients:leads;
+      const documents=[...new Set(pick.map(item=>item.document))];
+      if(!pick.length)return `Não encontrei “${label}” entre clientes e leads ativos. Confirme o nome completo ou o CPF/CNPJ.`;
+      if(documents.length>1)return `“${label}” corresponde a pessoas diferentes: ${pick.slice(0,5).map(item=>item.name+' · '+item.document).join(' | ')}. Use o CPF/CNPJ.`;
+      const chosen=pick[0]!;
+      return {value:chosen.kind+':'+chosen.id,label:`${chosen.name} · ${chosen.kind==='client'?'cliente':'lead'}`};
+    }
+    const options=found.get(key((field.kind as {option:string}).option,label))??[];
+    if(options.length===1)return options[0]!;
+    if(options.length>1)return `${field.label} “${label}” pode ser: ${options.map(item=>item.label).join(' | ')}.`;
+    return field.key==='city'?`Cidade “${label}” não encontrada no IBGE. Informe Cidade - UF ou registre como texto livre.`:`${field.label} “${label}” não encontrado.`;
+  };
+}
+
+/** Resolves the fields of one item: values by column, visible details and the keys given. */
+async function resolveFields(definition:EntityDefinition,inputs:FieldInput[],lookup:Lookup,operation:Operation){
+  const values:Values={},details:RecordItem['details']=[],given=new Set<string>(),virtuals:{field:FieldDefinition;raw:string}[]=[];
+  for(const {field:key,value} of inputs){
+    const field=definition.fields.find(item=>item.key===key)!;
+    if(given.has(key))return `${field.label} aparece mais de uma vez.`;
+    given.add(key);
+    const raw=value?.trim()??'';
+    if(!raw){
+      if(operation!=='update')continue;
+      if(field.required||field.createOnly)return `${field.label} não pode ficar vazio.`;
+      values[field.column]=null;details.push({label:field.label,value:'Remover'});continue;
+    }
+    if(operation==='update'&&field.createOnly)return `${field.label} não pode ser alterado depois de criado.`;
+    let stored:string,shown:string;
+    const kind=field.kind;
+    if(kind.type==='virtual'){virtuals.push({field,raw});continue;}
+    if(kind.type==='person'){
+      const option=await lookup(field,raw);
+      if(typeof option==='string')return option;
+      const [type,id]=option.value.split(':');
+      values.client_id=type==='client'?id!:null;values.lead_id=type==='lead'?id!:null;
+      details.push({label:field.label,value:option.label});continue;
+    }
+    if(kind.type==='datetime'){
+      const date=new Date(raw);
+      if(Number.isNaN(date.getTime()))return `${field.label} inválida (“${raw}”): use data e hora completas.`;
+      if(date.getTime()>Date.now()+60_000)return `${field.label} não pode estar no futuro.`;
+      values[field.column]=date.toISOString();
+      details.push({label:field.label,value:date.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})});continue;
+    }
+    if(kind.type==='reference'){
+      const option=await lookup(field,raw);
+      if(typeof option==='string')return option;
+      stored=option.value;shown=option.label;
+    }else if(kind.type==='choice'){
+      // The value, the whole label or a word that only one label has ("externo" for "Comercial externo").
+      const fold=(text:string)=>text.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+      const entries=Object.entries(kind.choices),wanted=fold(raw);
+      const exact=entries.find(([value,label])=>value===raw||fold(label)===wanted);
+      const partial=entries.filter(([,label])=>fold(label).split(/\s+/).includes(wanted));
+      const choice=exact??(partial.length===1?partial[0]:undefined);
+      if(!choice)return `${field.label}: use ${Object.values(kind.choices).join(' ou ')}.`;
+      [stored,shown]=choice;
+    }else if(kind.type==='digits'){
+      const digits=digitsOf(raw);
+      if(!kind.pattern.test(digits))return `${kind.invalid} (“${raw}”).`;
+      stored=digits;shown=kind.format?kind.format(digits):digits;
+    }else{
+      if(raw.length>kind.limit)return `${field.label} passa de ${kind.limit} caracteres.`;
+      stored=raw;shown=brief(raw);
+    }
+    values[field.column]=stored;
+    for(const column of field.clears??[])values[column]=null;
+    details.push({label:field.label,value:shown});
+  }
+  return {values,details,given,virtuals};
+}
+
+/** Targets of a batch in one query: by reference, by document digits or by full name (accent/case-insensitive). */
+async function findTargets(db:RecordDatabase,definition:EntityDefinition,targets:{key:string;by:string;value:string}[]){
+  const found=new Map<string,Target[]>();
+  if(!targets.length)return found;
+  const doc=definition.document.column,name=definition.nameColumn??'name';
+  const {rows}=await db.query<Target&{key:string}>(`SELECT t.key,v.id,v.${name} AS name,v.${doc} AS document,v.status,v.updated_at::text AS revision,d.fields,d.labels
+    FROM unnest($1::text[],$2::text[],$3::text[]) AS t(key,kind,value)
+    JOIN ${definition.overview} v ON (t.kind='id' AND v.id::text=t.value) OR (t.kind='document' AND v.${doc}=t.value)
+      OR (t.kind='name' AND ${plain('v.'+name)}=${plain('t.value')})
+    JOIN ${definition.details} d ON d.id=v.id
+    ORDER BY v.updated_at DESC`,
+    [targets.map(item=>item.key),targets.map(item=>item.by),targets.map(item=>item.by==='document'?digitsOf(item.value):item.value)]);
+  for(const row of rows){const {key,...target}=row;found.set(key,[...found.get(key)??[],target]);}
+  return found;
+}
+
+function currentValue(definition:EntityDefinition,field:FieldDefinition,target:Target){
+  if(field.kind.type==='reference')return (target.labels[field.kind.labelKey] as string|null)??'—';
+  const value=target.fields[field.column] as string|null;
+  if(value===null||value===undefined||value==='')return '—';
+  if(field.kind.type==='digits'&&field.kind.format)return field.kind.format(value);
+  if(field.kind.type==='choice')return field.kind.choices[value]??value;
+  if(field.kind.type==='datetime')return new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
+  return brief(value);
+}
+const identify=(definition:EntityDefinition,target:Target)=>
+  [definition.document.format(target.document),target.status==='inactive'?'inativo':null].filter(Boolean).join(' · ');
+
+type Prepared=RecordItem&{values:Values|null;target:Target|null};
+
+async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Request):Promise<RecordPreparation>{
+  const {operation}=request;
+  const writes=operation==='create'||operation==='update';
+  if(!writes&&(request.shared.length||request.items.some(item=>item.fields.length)))
+    return {clarification:`Para ${verbs[operation].toLowerCase()}, informe só quais cadastros; os campos não mudam.`};
+  if(operation==='create'&&request.items.some(item=>item.target))return {clarification:'Na criação não há cadastro de referência; para alterar um existente, use a atualização.'};
+  if(operation!=='create'&&request.items.some(item=>!item.target))return {clarification:'Indique cada cadastro pelo nome completo, pelo documento ou pela referência da consulta.'};
+
+  // Fields that are never supposed are asked before any query.
+  if(operation==='create'){
+    const said=(fields:FieldInput[],key:string)=>fields.some(entry=>entry.field===key&&entry.value?.trim());
+    const missing=definition.fields.filter(field=>field.mustBeStated&&!said(request.shared,field.key)&&request.items.some(item=>!said(item.fields,field.key)));
+    if(missing.length)return {clarification:`Confirme com a pessoa: ${missing.map(field=>field.label+(field.kind.type==='choice'?` (${Object.values(field.kind.choices).join(' ou ')})`:'')).join(', ')}. Esse dado não é suposto.`};
+  }
+
+  const all=[...request.shared,...request.items.flatMap(item=>item.fields)];
+  const lookup=await lookupFor(db,definition,[
+    ...all.flatMap(({field,value})=>{const def=definition.fields.find(item=>item.key===field)!;return value?.trim()?[{field:def,label:value.trim()}]:[];}),
+    ...(operation==='create'&&definition.defaults?await pendingDefaults(definition):[]),
+  ]);
+  const shared=await resolveFields(definition,request.shared,lookup,operation);
+  if(typeof shared==='string')return {clarification:'Nos dados comuns a todos: '+shared};
+  const defaults=operation==='create'&&definition.defaults?await definition.defaults(lookup):{};
+  const targets=await findTargets(db,definition,request.items.flatMap((item,index)=>item.target?[{key:String(index+1),...item.target}]:[]));
+
+  const items:Prepared[]=[];
+  for(const [index,input] of request.items.entries()){
+    const key=String(index+1);
+    const nameInput=input.fields.find(item=>item.field==='name')?.value?.trim();
+    const base={key,details:[] as RecordItem['details'],blocked:null as string|null,notice:null,result:null,error:null,values:null as Values|null,target:null as Target|null};
+    let target:Target|null=null;
+    if(input.target){
+      const matches=targets.get(key)??[];
+      const label=input.target.by==='id'?'Cadastro indicado':input.target.value;
+      if(!matches.length){items.push({...base,title:label,blocked:`Não encontrei “${input.target.value}”. Confirme pela consulta o nome completo ou o documento.`});continue;}
+      if(matches.length>1){items.push({...base,title:label,blocked:`Há ${matches.length} cadastros correspondentes: ${matches.slice(0,5).map(item=>item.name+' · '+identify(definition,item)).join(' | ')}. Indique qual.`});continue;}
+      target=matches[0]!;
+      if(operation==='inactivate'&&target.status==='inactive'){items.push({...base,title:target.name,target,blocked:'Já está inativo.'});continue;}
+      if(operation==='reactivate'&&target.status==='active'){items.push({...base,title:target.name,target,blocked:'Já está ativo.'});continue;}
+    }
+    const title=target?.name??nameInput??`${definition.noun[0][0]!.toUpperCase()+definition.noun[0].slice(1)} ${key}`;
+    if(!writes){
+      items.push({...base,title,target,values:{},details:[{label:definition.document.label,value:identify(definition,target!)}]});continue;
+    }
+    const own=await resolveFields(definition,input.fields,lookup,operation);
+    if(typeof own==='string'){items.push({...base,title,target,blocked:own});continue;}
+    const values:Values={...shared.values,...own.values};
+    let details=[...own.details];
+    // Virtual fields need the other values of the item (the person, for example).
+    let refused:string|null=null;
+    for(const {field,raw} of [...shared.virtuals.filter(entry=>!own.virtuals.some(item=>item.field.key===entry.field.key)),...own.virtuals]){
+      if(operation==='update'){refused=`${field.label} só é informado na criação.`;break;}
+      const resolved=await definition.resolveVirtual!(db,field,raw,values);
+      if(typeof resolved==='string'){refused=resolved;break;}
+      values['@'+field.key]=resolved.stored;details.push({label:field.label,value:resolved.shown});
+    }
+    if(refused){items.push({...base,title,target,details,blocked:refused});continue;}
+    if(operation==='create'){
+      for(const [field,value] of Object.entries(defaults)){
+        const def=definition.fields.find(item=>item.key===field)!;
+        if(def.column in values)continue;
+        if(typeof value==='string'){items.push({...base,title,blocked:value});break;}
+        values[def.column]=value.value;details.push({label:def.label,value:value.label});
+      }
+      if(items.at(-1)?.key===key)continue;
+      const missing=definition.fields.filter(field=>field.required&&(field.kind.type==='person'?!values.client_id&&!values.lead_id:!values[field.column])).map(field=>field.label.toLowerCase());
+      if(missing.length){items.push({...base,title,details,blocked:'Falta '+missing.join(', ')+'.'});continue;}
+    }else{
+      if(!Object.keys(values).length){items.push({...base,title,target,blocked:'Nenhum dado para alterar.'});continue;}
+      // Update: each change shows the current value and the new one.
+      const changed=[...shared.details,...own.details].map(detail=>{
+        const field=definition.fields.find(item=>item.label===detail.label)!;
+        return {label:detail.label,value:`${currentValue(definition,field,target!)} → ${detail.value}`};
+      });
+      details=[{label:definition.document.label,value:identify(definition,target!)},...changed];
+    }
+    const shown=details.filter(detail=>!(operation==='create'&&detail.label==='Nome'));
+    items.push({...base,title:operation==='create'&&!nameInput?definition.itemTitle?.([...shared.details,...shown])??title:title,target,values,details:shown});
+  }
+
+  // Entity rules (blocked or notice), and repeated documents inside the batch.
+  const checks=definition.checks?await definition.checks(db,items.filter(item=>item.values).map(item=>({key:item.key,operation,values:item.values!,target:item.target}))):new Map();
+  const documents=new Map<string,number>();
+  for(const item of items){const value=item.values?.[definition.document.column];if(value)documents.set(value,(documents.get(value)??0)+1);}
+  for(const item of items){
+    if(!item.values)continue;
+    const check=checks.get(item.key);
+    if(check?.blocked){item.blocked=check.blocked;item.values=null;continue;}
+    const repeated=(documents.get(item.values[definition.document.column]??'')??0)>1?`${definition.document.label} repetido neste lote.`:null;
+    item.notice=[check?.notice,repeated].filter(Boolean).join(' ')||null;
+  }
+  const ready=items.filter(item=>item.values);
+  if(!ready.length)return {clarification:`Nenhum item pode ser ${operation==='create'?'criado':'alterado'}: `+items.map(item=>`${item.title}: ${item.blocked}`).join(' | ')};
+
+  // Details equal in every created item move to the header of the card.
+  const header:RecordChange['details']=[...shared.details];
+  if(operation==='create'&&items.length>1)for(const detail of items[0]!.details){
+    if(items.every(item=>item.details.some(entry=>entry.label===detail.label&&entry.value===detail.value))){
+      header.push(detail);
+      for(const item of items)item.details=item.details.filter(entry=>entry.label!==detail.label);
+    }
+  }
+  // The header follows the order of the definition, whatever the order the fields came in.
+  const order=(label:string)=>definition.fields.findIndex(field=>field.label===label);
+  header.sort((a,b)=>order(a.label)-order(b.label));
+  const title=items.length===1?items[0]!.title:`${items.length} ${definition.noun[1]}`;
+  return {
+    change:{entity:definition.entity,operation,title,details:header.slice(0,20),state:'pending',
+      items:items.map(({values:_,target:__,...item})=>({...item,details:item.details.slice(0,20)}))},
+    data:{operation,items:items.map(item=>({key:item.key,values:item.values,id:item.target?.id??null,revision:item.target?.revision??null}))},
+  };
+}
+
+async function pendingDefaults(definition:EntityDefinition){
+  // Defaults named by label are looked up with the rest of the batch.
+  const probe:{field:FieldDefinition;label:string}[]=[];
+  await definition.defaults!(async(field,label)=>{probe.push({field,label});return '';});
+  return probe;
+}
+
+const storedItem=z.object({key:z.string().min(1).max(8),values:z.record(z.string(),z.string().nullable()).nullable(),id:z.uuid().nullable(),revision:z.string().max(64).nullable()}).strict();
+const storedCommand=z.object({operation:z.enum(OPERATIONS),items:z.array(storedItem).min(1).max(RECORD_BATCH_LIMIT)}).strict();
+
+function baseError(error:{code?:string;message?:string},operation:Operation){
+  if(error.code==='23503')return operation==='delete'?'Está vinculado a outros registros; inative em vez de excluir.':'Uma referência escolhida não está mais disponível.';
+  if(error.code==='22023')return 'Uma referência escolhida não está mais disponível.';
+  if(['23514','22001','23502','22P02'].includes(error.code??''))return 'Dados inválidos para o cadastro.';
+  return null;
+}
+
+async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Operation,data:unknown,skip:readonly string[]):Promise<RecordItemOutcome[]>{
+  const parsed=storedCommand.safeParse(data);
+  if(!parsed.success||parsed.data.operation!==operation)throw new ServiceError('invalid_record_proposal',409);
+  const person=definition.fields.some(field=>field.kind.type==='person');
+  const columns=new Set([...definition.fields.filter(field=>field.kind.type!=='person'&&field.kind.type!=='virtual').map(field=>field.column),
+    ...(person?PERSON_COLUMNS:[]),...definition.fields.filter(field=>field.kind.type==='virtual').map(field=>'@'+field.key)]);
+  const sqlType=new Map<string,string>([...definition.fields.filter(field=>field.kind.type==='reference').map(field=>[field.column,'uuid'] as [string,string]),
+    ...definition.fields.filter(field=>field.kind.type==='datetime').map(field=>[field.column,'timestamptz'] as [string,string]),
+    ...(person?PERSON_COLUMNS.map(column=>[column,'uuid'] as [string,string]):[])]);
+  const selected=parsed.data.items.filter(item=>item.values&&!skip.includes(item.key));
+  if(!selected.length)throw new ServiceError('invalid_request',400);
+  if(selected.some(item=>Object.keys(item.values!).some(column=>!columns.has(column))||operation!=='create'&&!item.id))throw new ServiceError('invalid_record_proposal',409);
+  const skipped=parsed.data.items.filter(item=>item.values&&skip.includes(item.key)).map(({key})=>({key,result:'skipped' as const,error:null}));
+
+  // Entity rules again: the data may have changed since the proposal.
+  const refused:RecordItemOutcome[]=[];
+  let chosen=selected;
+  if(definition.checks&&(operation==='create'||operation==='update')){
+    const checks=await definition.checks(db,selected.map(item=>({key:item.key,operation,values:item.values!,target:null})));
+    for(const item of selected){const reason=checks.get(item.key)?.blocked;if(reason)refused.push({key:item.key,result:'failed',error:reason});}
+    chosen=selected.filter(item=>!checks.get(item.key)?.blocked);
+    if(!chosen.length)return [...refused,...skipped];
+  }
+  const typed=(column:string)=>column+' '+(sqlType.get(column)??'text');
+  const write=async(rows:typeof chosen):Promise<Set<string>>=>{
+    if(operation==='create'){
+      const cols=[...new Set(rows.flatMap(row=>Object.keys(row.values!).filter(column=>!column.startsWith('@'))))];
+      // Records with work after the row (virtual fields) are written one by one, to know each new id.
+      if(definition.afterCreate){
+        for(const row of rows){
+          const own=Object.keys(row.values!).filter(column=>!column.startsWith('@'));
+          const {rows:[created]}=await db.query<{id:string}>(`INSERT INTO ${definition.table} (${own.join(',')}) SELECT ${own.join(',')} FROM jsonb_to_recordset($1::jsonb) AS r(${own.map(typed).join(',')}) RETURNING id`,
+            [JSON.stringify([row.values])]);
+          await definition.afterCreate(db,created!.id,row.values!);
+        }
+        return new Set(rows.map(row=>row.key));
+      }
+      const {rows:written}=await db.query<{id:string}>(`INSERT INTO ${definition.table} (${cols.join(',')}) SELECT ${cols.join(',')} FROM jsonb_to_recordset($1::jsonb) AS r(${cols.map(typed).join(',')}) RETURNING id`,
+        [JSON.stringify(rows.map(row=>row.values))]);
+      return written.length===rows.length?new Set(rows.map(row=>row.key)):new Set();
+    }
+    // Existing records: only the version read on the proposal is changed; a changed record is left out.
+    const keyed=(group:typeof rows)=>JSON.stringify(group.map(row=>({...Object.fromEntries(Object.entries(row.values!).filter(([column])=>!column.startsWith('@'))),id:row.id,revision:row.revision,key:row.key})));
+    const identity='id uuid,revision timestamptz,key text',where='t.id=r.id AND t.updated_at=r.revision';
+    const run=async(sql:string,group:typeof rows)=>(await db.query<{key:string}>(sql,[keyed(group)])).rows.map(row=>row.key);
+    if(operation==='delete')return new Set(await run(`DELETE FROM ${definition.table} t USING jsonb_to_recordset($1::jsonb) AS r(${identity}) WHERE ${where} RETURNING r.key`,rows));
+    if(operation!=='update')return new Set(await run(`UPDATE ${definition.table} t SET status='${operation==='inactivate'?'inactive':'active'}' FROM jsonb_to_recordset($1::jsonb) AS r(${identity}) WHERE ${where} RETURNING r.key`,rows));
+    // Update: one statement per set of changed columns. Each statement only writes, never reads, the record's columns
+    // (edict_backend reads just id, status and updated_at of the table).
+    const groups=new Map<string,typeof rows>();
+    for(const row of rows){const columns=Object.keys(row.values!).sort().join(',');groups.set(columns,[...groups.get(columns)??[],row]);}
+    const written=new Set<string>();
+    for(const [columns,group] of groups){
+      const cols=columns.split(',');
+      for(const key of await run(`UPDATE ${definition.table} t SET ${cols.map(column=>`${column}=r.${column}`).join(',')} FROM jsonb_to_recordset($1::jsonb) AS r(${identity},${cols.map(typed).join(',')}) WHERE ${where} RETURNING r.key`,group))written.add(key);
+    }
+    return written;
+  };
+  const reason=(error:unknown)=>{const value=(error??{}) as {code?:string;message?:string};return definition.errors?.(value)??baseError(value,operation);};
+  const changed='O cadastro mudou desde a proposta; peça uma nova.';
+  // The whole batch in one statement; a refusal falls back to one savepoint per item to tell which one failed.
+  await db.query('SAVEPOINT record_batch');
+  try{
+    const written=await write(chosen);
+    await db.query('RELEASE SAVEPOINT record_batch');
+    return [...chosen.map(item=>written.has(item.key)?{key:item.key,result:'applied' as const,error:null}:{key:item.key,result:'failed' as const,error:changed}),...refused,...skipped];
+  }catch(error){
+    await db.query('ROLLBACK TO SAVEPOINT record_batch');
+    if(!reason(error))throw error;
+  }
+  const outcomes:RecordItemOutcome[]=[];
+  for(const item of chosen){
+    await db.query('SAVEPOINT record_item');
+    try{
+      const written=await write([item]);
+      await db.query('RELEASE SAVEPOINT record_item');
+      outcomes.push(written.has(item.key)?{key:item.key,result:'applied',error:null}:{key:item.key,result:'failed',error:changed});
+    }catch(error){
+      await db.query('ROLLBACK TO SAVEPOINT record_item');
+      const why=reason(error);
+      if(!why)throw error;
+      outcomes.push({key:item.key,result:'failed',error:why});
+    }
+  }
+  return [...outcomes,...refused,...skipped];
+}
+
+/** The adapter of an entity under the contract: one tool for every operation, one executor for every confirmation. */
+export function contractAdapter(definition:EntityDefinition):RecordAdapter{
+  const schema=contractRequest(definition);
+  return {entity:definition.entity,requestSchema:schema,proposalDescription:definition.description,
+    prepare:(db,request)=>prepare(db,definition,schema.parse(request)),
+    apply:(db,operation,data,skip)=>apply(db,definition,operation as Operation,data,skip)};
+}

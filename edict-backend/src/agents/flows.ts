@@ -142,6 +142,13 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
             throw new ServiceError('specialist_context_too_large',413);
           results.push(conversationResult);usage.push(...conversationResult.usage??[]);
         }
+        // Every result of this round is already the answer (a record card): end without another reply call.
+        const round=results.slice(state.results.length);
+        if(round.length&&round.every(result=>result.final)){
+          const decision:CoordinatorDecision={kind:'reply',text:round.map(result=>result.text).join('\n'),delegations:[],
+            sourceIds:[...new Set(round.flatMap(result=>result.sources.map(source=>source.id)))].slice(0,20),handoff:null};
+          return {results,usage,rounds:state.rounds+1,decision};
+        }
         return {results,usage,rounds:state.rounds+1};
       })
       .addEdge(START,'prepareMemory').addEdge('prepareMemory','coordinate')
@@ -150,7 +157,7 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
         if(state.rounds>=executionSettings.agents.maxDelegationRounds)throw new ServiceError('agent_step_limit',429);
         return 'consultSpecialists';
       },['consultSpecialists',END])
-      .addEdge('consultSpecialists','coordinate').compile();
+      .addConditionalEdges('consultSpecialists',state=>state.decision?.kind==='delegate'?'coordinate':END,['coordinate',END]).compile();
     const state=await graph.invoke({context:context.context},{signal:context.signal,recursionLimit:16});
     const decision=state.decision!;
     if(decision.kind==='delegate')throw new ServiceError('invalid_model_response',502);

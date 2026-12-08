@@ -2,9 +2,26 @@ import {useState} from 'react';
 import type {RecordChange,RecordChangeDecision,RecordChangeItem} from '../../../shared/sophia';
 import {Button,IconButton} from '../../design-system/primitives';
 import {Icon} from '../Icon';
+import {Tooltip} from '../Tooltip';
 
-const actions={create:'Criar cadastro',update:'Salvar alterações',inactivate:'Inativar cadastro',delete:'Excluir definitivamente'};
-const receipts={create:'Cadastro criado.',update:'Cadastro atualizado.',inactivate:'Cadastro inativado.',delete:'Cadastro excluído definitivamente.'};
+const actions={create:'Criar cadastro',update:'Salvar alterações',inactivate:'Inativar cadastro',reactivate:'Reativar cadastro',delete:'Excluir definitivamente'};
+const receipts={create:'Cadastro criado.',update:'Cadastro atualizado.',inactivate:'Cadastro inativado.',reactivate:'Cadastro reativado.',delete:'Cadastro excluído definitivamente.'};
+/** Words of each operation of the universal record contract: button, item in progress, item done and summary. */
+const words:Record<RecordChange['operation'],{verb:string;doing:string;done:string;doneMany:string;failed:string}>={
+  create:{verb:'Criar',doing:'Criando…',done:'criado',doneMany:'criados',failed:'Não criado'},
+  update:{verb:'Atualizar',doing:'Atualizando…',done:'atualizado',doneMany:'atualizados',failed:'Não atualizado'},
+  inactivate:{verb:'Inativar',doing:'Inativando…',done:'inativado',doneMany:'inativados',failed:'Não inativado'},
+  reactivate:{verb:'Reativar',doing:'Reativando…',done:'reativado',doneMany:'reativados',failed:'Não reativado'},
+  delete:{verb:'Excluir definitivamente',doing:'Excluindo…',done:'excluído',doneMany:'excluídos',failed:'Não excluído'},
+};
+const capital=(text:string)=>text[0]!.toUpperCase()+text.slice(1);
+/** Nouns of each record type; feminine nouns turn "criado" into "criada". */
+const nouns:Record<string,{one:string;many:string;feminine:boolean}>={
+  lead:{one:'lead',many:'leads',feminine:false},
+  interaction:{one:'movimentação',many:'movimentações',feminine:true},
+  demand:{one:'demanda',many:'demandas',feminine:true},
+};
+const inflect=(word:string,feminine:boolean)=>feminine?word.replace(/o(s?)$/,'a$1'):word;
 const plural=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`;
 
 type Decide=(decision:RecordChangeDecision['decision'],skip?:string[])=>Promise<string|null>;
@@ -13,54 +30,75 @@ function Details({details}:{details:RecordChange['details']}){
   return details.length?<dl>{details.map(({label,value})=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>:null;
 }
 
-function ItemState({item,removed,creating}:{item:RecordChangeItem;removed:boolean;creating:boolean}){
-  if(item.blocked)return <p className="sophia-record-item-reason"><Icon name="lock"/>{item.blocked}</p>;
-  if(creating)return <p role="status"><Icon name="refresh" className="sophia-deleting-spinner"/>Criando…</p>;
-  if(item.result==='applied')return <p className="sophia-record-item-done"><Icon name="check"/>Criado</p>;
-  if(item.result==='failed')return <p className="sophia-record-item-reason">Não criado. {item.error}</p>;
-  if(item.result==='skipped'||removed)return <p>Fora do lote</p>;
+const PAGE=5;
+/** Summary of a record in its collapsed row; the other details open on demand. */
+const summary=['CPF','Tipo de ação','Cidade'];
+
+function ItemState({item,removed,creating,operation,feminine}:{item:RecordChangeItem;removed:boolean;creating:boolean;operation:RecordChange['operation'];feminine:boolean}){
+  if(creating)return <span className="sophia-record-state" role="status"><Icon name="refresh" className="sophia-deleting-spinner"/>{words[operation].doing}</span>;
+  if(item.result==='applied')return <span className="sophia-record-state" data-tone="done"><Icon name="check"/>{capital(inflect(words[operation].done,feminine))}</span>;
+  if(item.result==='failed')return <span className="sophia-record-state" data-tone="danger">{inflect(words[operation].failed,feminine)}</span>;
+  if(item.result==='skipped'||removed&&!item.blocked)return <span className="sophia-record-state">Fora do lote</span>;
   return null;
 }
 
-/** Batch proposal: one card per record; the person may take items out before confirming. */
+function BatchItem({item,operation,feminine,pending,busy,removed,revealed,onToggle}:{item:RecordChangeItem;operation:RecordChange['operation'];feminine:boolean;pending:boolean;busy:boolean;removed:boolean;revealed:boolean;onToggle():void}){
+  const [open,setOpen]=useState(false);
+  const short=summary.flatMap(label=>item.details.filter(detail=>detail.label===label).map(detail=>detail.value));
+  const more=item.details.filter(detail=>!summary.includes(detail.label));
+  const reason=item.blocked??(item.result==='failed'?item.error:null);
+  const state=item.blocked?'blocked':item.result??(removed?'skipped':'ready');
+  const id=`record-item-${item.key}`;
+  return <li className="sophia-record-item" data-state={state} data-revealed={revealed||undefined}>
+    <div className="sophia-record-item-head">
+      <span className="sophia-record-item-name"><span>{item.title}</span>
+        {item.notice&&<Tooltip content={item.notice}><span className="record-repeat-badge" tabIndex={0} role="img" aria-label={item.notice}>!</span></Tooltip>}</span>
+      <ItemState item={item} operation={operation} feminine={feminine} removed={removed} creating={busy&&pending&&!item.blocked&&!removed}/>
+      {more.length>0&&<IconButton size="xs" icon="chevron-down" className="sophia-record-expand" aria-expanded={open} aria-controls={id}
+        label={open?`Recolher dados de ${item.title}`:`Ver todos os dados de ${item.title}`} onClick={()=>setOpen(value=>!value)}/>}
+      {pending&&!item.blocked&&<IconButton size="xs" icon={removed?'plus':'close'} variant={removed?'blue-hover':'danger-hover'} disabled={busy}
+        label={removed?`Voltar ${item.title} ao lote`:`Tirar ${item.title} do lote`} onClick={onToggle}/>}
+    </div>
+    {reason?<p className="sophia-record-item-reason">{item.blocked&&<Icon name="lock"/>}{reason}</p>:short.length>0&&<p className="sophia-record-item-summary">{short.join(' · ')}</p>}
+    {/* Always rendered: the details open and close with the same smooth height transition as the folders. */}
+    {more.length>0&&<div className={`sophia-record-more-details ${open?'is-expanded':''}`} aria-hidden={!open} inert={!open}>
+      <div className="sophia-record-more-clip"><dl id={id}>{more.map(({label,value})=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></div>
+    </div>}
+  </li>;
+}
+
+/** Batch proposal: a continuous list, five rows at a time; the person may take items out before confirming. */
 function RecordBatch({change,onDecision}:{change:RecordChange&{items:RecordChangeItem[]};onDecision:Decide}){
   const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[removed,setRemoved]=useState<ReadonlySet<string>>(new Set());
+  const [shown,setShown]=useState(PAGE);
   const pending=change.state==='pending';
   const ready=change.items.filter(item=>!item.blocked&&!removed.has(item.key));
-  const noun=change.entity==='lead'?['lead','leads']:['cadastro','cadastros'];
+  const kind=nouns[change.entity]??{one:'cadastro',many:'cadastros',feminine:false},noun=[kind.one,kind.many],feminine=kind.feminine;
   const toggle=(key:string)=>setRemoved(current=>{const next=new Set(current);if(!next.delete(key))next.add(key);return next;});
   const decide=async(decision:RecordChangeDecision['decision'])=>{
     setBusy(true);setError(null);
     try{setError(await onDecision(decision,decision==='apply'?[...removed]:undefined));}finally{setBusy(false);}
   };
   const created=change.items.filter(item=>item.result==='applied').length,failed=change.items.filter(item=>item.result==='failed').length;
-  return <section className="sophia-record-change" aria-label="Proposta de criação em lote">
-    <strong>{change.title}</strong>
-    <Details details={change.details}/>
+  const blocked=change.items.filter(item=>item.blocked).length,hidden=change.items.length-shown;
+  return <section className="sophia-record-change" aria-label={`Proposta: ${words[change.operation].verb.toLowerCase()} ${noun[1]}`}>
+    <strong>{words[change.operation].verb} · {change.title}{blocked>0&&<span className="sophia-record-count"> · {plural(blocked,'bloqueado','bloqueados')}</span>}</strong>
+    {change.details.length>0&&<p className="sophia-record-shared">{change.details.map(({label,value})=><span key={label}><span>{label}</span> {value}</span>)}</p>}
     <ul className="sophia-record-items">
-      {change.items.map(item=>{
-        const out=removed.has(item.key);
-        const state=item.blocked?'blocked':item.result??(out?'skipped':'ready');
-        return <li key={item.key} className="sophia-record-item" data-state={state}>
-          <div className="sophia-record-item-head">
-            <span>{item.title}</span>
-            {pending&&!item.blocked&&<IconButton size="xs" icon={out?'plus':'close'} variant={out?'blue-hover':'danger-hover'} disabled={busy}
-              label={out?`Voltar ${item.title} ao lote`:`Tirar ${item.title} do lote`} onClick={()=>toggle(item.key)}/>}
-          </div>
-          <Details details={item.details}/>
-          {item.notice&&<p className="sophia-record-item-notice"><span className="record-repeat-badge" aria-hidden="true">!</span>{item.notice}</p>}
-          <ItemState item={item} removed={out} creating={busy&&pending&&!item.blocked&&!out}/>
-        </li>;
-      })}
+      {change.items.slice(0,shown).map((item,index)=><BatchItem key={item.key} item={item} operation={change.operation} feminine={feminine} pending={pending} busy={busy} removed={removed.has(item.key)} revealed={index>=PAGE} onToggle={()=>toggle(item.key)}/>)}
     </ul>
+    {hidden>0&&<Button className="w-auto sophia-record-more" variant="text" onClick={()=>setShown(value=>value+PAGE)}>
+      Mostrar mais {Math.min(PAGE,hidden)} de {hidden}</Button>}
     {pending?<>
       <div className="sophia-record-actions" aria-busy={busy}>
-        <Button className="w-auto" disabled={busy||!ready.length} onClick={()=>void decide('apply')}>{ready.length===1?`Criar 1 ${noun[0]}`:`Criar ${ready.length} ${noun[1]}`}</Button>
+        <Button className="w-auto" variant={change.operation==='delete'?'danger':undefined} disabled={busy||!ready.length} onClick={()=>void decide('apply')}>
+          {`${words[change.operation].verb} ${ready.length} ${ready.length===1?noun[0]:noun[1]}`}</Button>
         <Button className="w-auto" variant="text" disabled={busy} onClick={()=>void decide('discard')}>Descartar</Button>
       </div>
       {error&&<small className="sophia-record-error" role="alert">{error}</small>}
     </>:<small role="status">{change.state==='discarded'?'Proposta descartada.':
-      [plural(created,noun[0]+' criado',noun[1]+' criados'),failed?plural(failed,'não criado','não criados'):null].filter(Boolean).join(', ')+'.'}</small>}
+      [plural(created,noun[0]+' '+inflect(words[change.operation].done,feminine),noun[1]+' '+inflect(words[change.operation].doneMany,feminine)),
+        failed?plural(failed,inflect(words[change.operation].failed.toLowerCase(),feminine),inflect(words[change.operation].failed.toLowerCase()+'s',feminine)):null].filter(Boolean).join(', ')+'.'}</small>}
   </section>;
 }
 

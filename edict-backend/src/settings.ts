@@ -36,6 +36,10 @@ export const executionSettings = {
     connectionTimeoutMs: 15000,
     idleTimeoutMs: 300000,
     statementTimeoutMs: 5000,
+    // Opening a session through the pooler (TLS + authentication, ~230 ms per round trip to us-west-2) takes 1.6-6 s.
+    // The API and the worker keep this many sessions open and check them outside the requests, so no request pays it.
+    warmConnections: 3,
+    keepWarmMs: 60000,
   },
   workers: {
     concurrency: 4,

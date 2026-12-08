@@ -8,10 +8,11 @@ import type {ModelProvider} from './provider.js';
 import type {ContextEvidence,SpecialistResult,Specialist} from './sophia-contract.js';
 import {ServiceError,publicError} from '../errors.js';
 
-export interface AgentTool {effect?:'read'|'write';id:string;description:string;requestSchema?:z.ZodType;run(request:any):Promise<ContextEvidence & {usage?:Usage[]}>}
+/** conclude: the tool result finishes the task (a prepared proposal); the subagent returns it without another model round. */
+export interface AgentTool {effect?:'read'|'write';id:string;description:string;requestSchema?:z.ZodType;run(request:any):Promise<ContextEvidence & {usage?:Usage[];conclude?:true}>}
 const Decision=z.object({kind:z.enum(['tools','result','clarify','unavailable']),text:z.string().max(6000),
  toolCalls:z.array(z.object({toolId:z.string(),request:z.unknown()}).strict()).max(3),sourceIds:z.array(z.string()).max(20)}).strict();
-const State=new StateSchema({evidence:z.array(z.custom<ContextEvidence>()).default([]),
+const State=new StateSchema({evidence:z.array(z.custom<ContextEvidence>()).default([]),concluded:z.boolean().default(false),
  decision:Decision.nullable().default(null),usage:z.array(z.custom<Usage>()).default([]),rounds:z.number().default(0)});
 /** An actual agent: it chooses closed tools, gathers evidence and reasons about an objective. */
 export function createSubagent(options:{id:string;description:string;instructions:string;model:OpenAIModelName;
@@ -56,15 +57,19 @@ export function createSubagent(options:{id:string;description:string;instruction
      });
      if(JSON.stringify([...evidence,result]).length>32000)throw new ServiceError('specialist_context_too_large',413);
      evidence.push(result);toolUsage.push(...result.usage??[]);
+     if(result.conclude){
+      const decision={kind:'result' as const,text:result.text,toolCalls:[],sourceIds:result.sources.map(source=>source.id)};
+      return {evidence,rounds:state.rounds+1,usage:[...state.usage,...toolUsage],decision,concluded:true};
+     }
     }
     return {evidence,rounds:state.rounds+1,usage:[...state.usage,...toolUsage]};
    })
    .addEdge(START,'reason').addConditionalEdges('reason',state=>state.decision?.kind==='tools'?'tools':END,['tools',END])
-   .addEdge('tools','reason').compile();
+   .addConditionalEdges('tools',state=>state.concluded?END:'reason',['reason',END]).compile();
   const state=await graph.invoke({}, {signal:options.signal,recursionLimit:16});
   const decision=state.decision!,sources=new Map([...(guidance?.sources??[]),...state.evidence.flatMap(item=>item.sources)].map(source=>[source.id,source]));
   if(!decision.text.trim()||decision.sourceIds.some(id=>!sources.has(id)))throw new ServiceError('invalid_model_reference',502);
-  const result:SpecialistResult={contractVersion:1,status:decision.kind==='unavailable'?'unavailable':decision.kind==='clarify'?'clarification':'completed',specialistId:options.id,text:decision.text,sources:decision.sourceIds.map(id=>sources.get(id)!),usage:state.usage};
+  const result:SpecialistResult={contractVersion:1,status:decision.kind==='unavailable'?'unavailable':decision.kind==='clarify'?'clarification':'completed',specialistId:options.id,text:decision.text,sources:decision.sourceIds.map(id=>sources.get(id)!),usage:state.usage,...(state.concluded?{final:true as const}:{})};
   return result;
  }};
 }

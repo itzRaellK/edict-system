@@ -214,7 +214,7 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
    const input=await body();
    const change=chat.messages.find((message:any)=>message.role==='assistant'&&message.requestId===parts[6])?.reply?.recordChange;
    if(!change){response.writeHead(404).end(JSON.stringify({error:'record_proposal_not_found'}));return;}
-   if(change.state==='pending'&&input.decision==='apply'&&change.operation==='delete'){
+   if(change.state==='pending'&&input.decision==='apply'&&change.operation==='delete'&&!change.items){
     response.writeHead(409).end(JSON.stringify({error:'record_in_use'}));return;
    }
    // Batches: taken-out items are skipped; an item titled "Recusado" fails as the database would refuse it.

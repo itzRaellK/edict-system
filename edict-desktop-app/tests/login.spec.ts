@@ -2090,29 +2090,80 @@ test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o
 });
 
 test('lote de leads: tira um item, bloqueia cliente existente e mostra o resultado de cada lead',async()=>{
- const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString(),text='Preparei 4 leads para revisão.';
- const item=(key:string,title:string,extra:object={})=>({key,title,details:[{label:'CPF',value:`${key}${key}${key}.000.000-00`}],blocked:null,notice:null,result:null,error:null,...extra});
- const recordChange={entity:'lead',operation:'create',title:'4 leads',details:[{label:'Canal',value:'Comercial externo'},{label:'Situação',value:'Pendente'}],state:'pending',items:[
-  item('1','Ana Fictícia',{notice:'CPF já está em 2 leads.'}),item('2','Bruno Fictício'),item('3','Cliente Fictício',{blocked:'Já é cliente: o cadastro completo está na página Clientes.'}),item('4','Recusado Fictício')]};
+ const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString(),text='Preparei 7 leads para revisão.';
+ const item=(key:string,title:string,extra:object={})=>({key,title,details:[{label:'CPF',value:`${key}${key}${key}.000.000-00`},{label:'Tipo de ação',value:'Pensão por morte'},{label:'Telefone',value:'(33) 98811-2041'}],blocked:null,notice:null,result:null,error:null,...extra});
+ const recordChange={entity:'lead',operation:'create',title:'7 leads',details:[{label:'Canal',value:'Comercial externo'},{label:'Situação',value:'Pendente'}],state:'pending',items:[
+  item('1','Ana Fictícia',{notice:'CPF já está em 2 leads.'}),item('2','Bruno Fictício'),item('3','Cliente Fictício',{blocked:'Já é cliente: o cadastro completo está na página Clientes.'}),item('4','Recusado Fictício'),
+  item('5','Elisa Fictícia'),item('6','Fábio Fictício'),item('7','Gabi Fictícia')]};
  sophiaFixtures.set(conversationId,{id:conversationId,title:'Leads de teste',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages:[
   {id:randomUUID(),requestId,turn:1,role:'user',text:'Cadastre estes leads no externo.',createdAt,reply:null},
   {id:randomUUID(),requestId,turn:1,role:'assistant',text,createdAt,reply:{version:1,kind:'reply',text,sources:[],handoff:null,conversationId,requestId,recordChange}}]});
  await enterSophia();
- const card=page.getByRole('region',{name:'Proposta de criação em lote'});
+ const card=page.getByRole('region',{name:'Proposta: criar leads'});
+ const rows=card.locator('.sophia-record-item');
  await expect(card).toContainText('Comercial externo');
- await expect(card.locator('.sophia-record-item')).toHaveCount(4);
- await expect(card.locator('.sophia-record-item').nth(0)).toContainText('CPF já está em 2 leads.');
- await expect(card.locator('.sophia-record-item').nth(2)).toContainText('Já é cliente');
+ await expect(card).toContainText('1 bloqueado');
+ // Five rows at a time, without an inner scroll.
+ await expect(rows).toHaveCount(5);
+ await expect(card.locator('.sophia-record-items')).toHaveJSProperty('scrollHeight',await card.locator('.sophia-record-items').evaluate(list=>list.clientHeight));
+ await card.getByRole('button',{name:'Mostrar mais 2 de 2'}).click();
+ await expect(rows).toHaveCount(7);
+ await expect(rows.nth(0).getByRole('img',{name:'CPF já está em 2 leads.'})).toBeVisible();
+ await expect(rows.nth(0)).toContainText('111.000.000-00 · Pensão por morte');
+ // Details stay in place, collapsed: they open and close with the height transition, out of the tab order while closed.
+ const details=rows.nth(0).locator('.sophia-record-more-details');
+ await expect(details).toHaveAttribute('aria-hidden','true');
+ await expect(details).toHaveCSS('transition-property','grid-template-rows, opacity');
+ await rows.nth(0).getByRole('button',{name:'Ver todos os dados de Ana Fictícia'}).click();
+ await expect(details).toHaveAttribute('aria-hidden','false');
+ await expect(details.getByText('(33) 98811-2041')).toBeVisible();
+ await card.screenshot({path:'.cache/screenshots/sophia-lead-batch.png'});
+ await expect(rows.nth(2)).toContainText('Já é cliente');
  await expect(card.getByRole('button',{name:'Tirar Cliente Fictício do lote'})).toHaveCount(0);
- await expect(card.getByRole('button',{name:'Criar 3 leads'})).toBeVisible();
+ await expect(card.getByRole('button',{name:'Criar 6 leads'})).toBeVisible();
  await card.getByRole('button',{name:'Tirar Bruno Fictício do lote'}).click();
- await expect(card.locator('.sophia-record-item').nth(1)).toContainText('Fora do lote');
- await card.getByRole('button',{name:'Criar 2 leads'}).click();
- await expect(card.locator('.sophia-record-item').nth(0)).toContainText('Criado');
- await expect(card.locator('.sophia-record-item').nth(1)).toContainText('Fora do lote');
- await expect(card.locator('.sophia-record-item').nth(3)).toContainText('Não criado.');
- await expect(card.getByRole('status').last()).toHaveText('1 lead criado, 1 não criado.');
- await expect(card.getByRole('button')).toHaveCount(0);
+ await expect(rows.nth(1)).toContainText('Fora do lote');
+ await card.getByRole('button',{name:'Criar 5 leads'}).click();
+ await expect(rows.nth(0)).toContainText('Criado');
+ await expect(rows.nth(1)).toContainText('Fora do lote');
+ await expect(rows.nth(3)).toContainText('Não criado');
+ await expect(rows.nth(3)).toContainText('Já é cliente');
+ await expect(card.getByRole('status').last()).toHaveText('4 leads criados, 1 não criado.');
+ await expect(card.getByRole('button',{name:/^(Criar|Tirar|Voltar)/})).toHaveCount(0);
  await page.reload();
- await expect(card.locator('.sophia-record-item').nth(0)).toContainText('Criado');
+ await expect(page.getByRole('region',{name:'Proposta: criar leads'}).locator('.sophia-record-item').nth(0)).toContainText('Criado');
+});
+
+test('lote de exclusão de leads usa o mesmo cartão, com ação destrutiva e resultado por item',async()=>{
+ const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString(),text='Preparei a exclusão definitiva de 2 leads para revisão.';
+ const item=(key:string,title:string)=>({key,title,details:[{label:'CPF',value:`${key}${key}${key}.000.000-00`}],blocked:null,notice:null,result:null,error:null});
+ const recordChange={entity:'lead',operation:'delete',title:'2 leads',details:[],state:'pending',items:[item('1','Ana Fictícia'),item('2','Bruno Fictício')]};
+ sophiaFixtures.set(conversationId,{id:conversationId,title:'Exclusão de teste',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages:[
+  {id:randomUUID(),requestId,turn:1,role:'user',text:'Exclua esses leads definitivamente.',createdAt,reply:null},
+  {id:randomUUID(),requestId,turn:1,role:'assistant',text,createdAt,reply:{version:1,kind:'reply',text,sources:[],handoff:null,conversationId,requestId,recordChange}}]});
+ await enterSophia();
+ const card=page.getByRole('region',{name:'Proposta: excluir definitivamente leads'});
+ await expect(card).toContainText('Excluir definitivamente · 2 leads');
+ const confirm=card.getByRole('button',{name:'Excluir definitivamente 2 leads'});
+ await expect(confirm).toHaveClass(/button-danger/);
+ await confirm.click();
+ await expect(card.locator('.sophia-record-item').nth(1)).toContainText('Excluído');
+ await expect(card.getByRole('status').last()).toHaveText('2 leads excluídos.');
+});
+
+test('movimentação do cliente usa o mesmo cartão, com a demanda e o resultado no feminino',async()=>{
+ const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString(),text='Preparei a criação da movimentação para revisão.';
+ const recordChange={entity:'interaction',operation:'create',title:'Atendimento presencial · Luciana Fictícia',details:[],state:'pending',items:[{key:'1',title:'Atendimento presencial · Luciana Fictícia',
+  details:[{label:'Pessoa',value:'Luciana Fictícia · lead'},{label:'Tipo',value:'Atendimento presencial'},{label:'Relato',value:'Relata gestação de risco.'},{label:'Demanda',value:'Salário-maternidade (nova)'}],
+  blocked:null,notice:null,result:null,error:null}]};
+ sophiaFixtures.set(conversationId,{id:conversationId,title:'Atendimento de teste',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages:[
+  {id:randomUUID(),requestId,turn:1,role:'user',text:'A Luciana veio hoje e relatou gestação de risco.',createdAt,reply:null},
+  {id:randomUUID(),requestId,turn:1,role:'assistant',text,createdAt,reply:{version:1,kind:'reply',text,sources:[],handoff:null,conversationId,requestId,recordChange}}]});
+ await enterSophia();
+ const card=page.getByRole('region',{name:'Proposta: criar movimentações'});
+ await card.getByRole('button',{name:'Ver todos os dados de Atendimento presencial · Luciana Fictícia'}).click();
+ await expect(card.getByText('Salário-maternidade (nova)')).toBeVisible();
+ await card.getByRole('button',{name:'Criar 1 movimentação'}).click();
+ await expect(card.locator('.sophia-record-item')).toContainText('Criada');
+ await expect(card.getByRole('status').last()).toHaveText('1 movimentação criada.');
 });

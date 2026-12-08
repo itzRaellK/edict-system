@@ -3,7 +3,7 @@ import {z} from 'zod';
 import type {Actor} from './contracts.js';
 import {ServiceError,publicError} from './errors.js';
 
-export const RecordOperationSchema=z.enum(['create','update','inactivate','delete']);
+export const RecordOperationSchema=z.enum(['create','update','inactivate','reactivate','delete']);
 export const RecordDecisionSchema=z.enum(['apply','discard']);
 export const RECORD_BATCH_LIMIT=50;
 const DetailsSchema=z.array(z.object({label:z.string(),value:z.string()}).strict()).max(20);
@@ -51,11 +51,12 @@ function recordError(error:unknown){
   }
 }
 
-export class RecordManagement {
-  constructor(private readonly database:Pick<pg.Pool,'connect'>,private readonly adapters:readonly RecordAdapter[]=[]){}
-
-  private async transaction<T>(actor:Actor,work:(db:RecordDatabase)=>Promise<T>):Promise<T>{
-    const db=await this.database.connect();
+/**
+ * One transaction under the identity of the active session (RLS and views see the person, triggers record the author).
+ * Shared by the proposals, their confirmation and the read-only searches.
+ */
+export async function withSession<T>(database:Pick<pg.Pool,'connect'>,actor:Actor,work:(db:RecordDatabase)=>Promise<T>):Promise<T>{
+    const db=await database.connect();
     try{
       await db.query('BEGIN');
       await db.query("SELECT set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claims',$2,true)",
@@ -69,6 +70,13 @@ export class RecordManagement {
       await db.query('ROLLBACK').catch(()=>{});
       throw recordError(error);
     }finally{db.release();}
+}
+
+export class RecordManagement {
+  constructor(private readonly database:Pick<pg.Pool,'connect'>,private readonly adapters:readonly RecordAdapter[]=[]){}
+
+  private transaction<T>(actor:Actor,work:(db:RecordDatabase)=>Promise<T>):Promise<T>{
+    return withSession(this.database,actor,work);
   }
 
   prepare(actor:Actor,adapter:RecordAdapter,request:unknown){

@@ -62,6 +62,8 @@ export interface SpecialistResult extends ContextEvidence {
   contractVersion?:1;status?:'completed'|'clarification'|'unavailable';
   memorySuggestion?:{id:string;content:string;scope?:'personal'|'organization'};
   specialistId:string; text:string; sources:SourceReference[]; sourceMessageIds?:string[];usage?:Usage[];
+  /** The result is already the answer of the turn (a record card, for example): no further reply call is made. */
+  final?:true;
 }
 export interface Specialist {
   kind?:'agent'|'tool';

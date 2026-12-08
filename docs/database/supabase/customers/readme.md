@@ -64,9 +64,10 @@ Todas as tabelas têm o bloco universal, metadados por `users.set_record_metadat
   - **Situação:** "Pendente" quando não informada.
   - **Unidade:** a do perfil quando não informada.
   - **Tipo de ação:** obrigatório e informado pela pessoa; na dúvida, ela pergunta.
+  - **Nomes de catálogo** (tipo de ação, cidade, situação, guia, origem): a busca ignora acentos e maiúsculas. Tipo de ação, guia e origem aceitam também as palavras em ordem, cada uma no começo de uma palavra ("aposentadoria idade"). Quando o nome é ambíguo, o item lista as opções.
   - **Itens bloqueados:** aparecem no cartão com o motivo e nunca são gravados (CPF de cliente existente, dado inválido ou referência não encontrada). O CPF repetido em outros leads só gera aviso.
-  - **Confirmação:** a pessoa pode tirar itens antes de confirmar. Cada lead é gravado num savepoint próprio da mesma transação: a falha de um não desfaz os outros, e o cartão mostra o resultado de cada um.
-  - **Acesso de `edict_backend`:** políticas `sophia_lead_select`/`sophia_lead_insert` e grants de leitura de `leads_overview` e `lead_options`, `SELECT (id)` e `INSERT` das colunas do formulário em `leads`. Edição, inativação e exclusão de leads pela Sophia ficam para etapa posterior, assim como a confirmação por voz.
+  - **Confirmação:** a pessoa pode tirar itens antes de confirmar. A gravação recusa antes os CPFs que viraram cliente e insere os demais num único `INSERT` (os triggers rodam por linha). Se o banco recusar o lote, cada lead é regravado em savepoint próprio: a falha de um não desfaz os outros, e o cartão mostra o resultado de cada um.
+  - **Acesso de `edict_backend` (contrato universal de cadastros, aplicado em 08/12/2026):** políticas `sophia_lead_select/insert/update/delete`, leitura de `leads_overview`, `lead_options` e `lead_edit_details`, `SELECT (id,status,updated_at)`, `INSERT` e `UPDATE` das colunas do formulário (o canal só na criação) e `DELETE` em `leads`. As alterações gravam só as colunas pedidas, sem ler os dados da tabela. A confirmação por voz fica para etapa posterior.
 - **Clientes não podem ser duplicados** (CPF/CNPJ em `document`). A trava (índice único e checagem da Sophia, com oferta de reativar o inativo) é a etapa seguinte.
 
 Para a ponte Electron consultar os schemas, `customers` e `matters` entram em `pgrst.db_schemas` do papel `authenticator`.

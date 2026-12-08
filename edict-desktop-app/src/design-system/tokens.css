@@ -1,5 +1,7 @@
 :root {
   --font-sans: 'Segoe UI', system-ui, sans-serif;
+  /* Brand line of the login: a serif installed with Windows (the CSP loads no external fonts). */
+  --font-brand: Georgia, Cambria, 'Times New Roman', serif;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
@@ -126,6 +128,11 @@
 
 :root[data-theme='light'] {
   --orb-backdrop-opacity: .175;
+  /* Light orb: the inverse of the dark one (light core, graphite wires and light), so its lines show on #FAFAFA. */
+  --orb-core: #fdfdfe;
+  --orb-highlight: #ffffff;
+  --orb-idle: #4b515c;
+  --orb-attentive: #3c424c;
   color-scheme: light;
   --color-background: #fafafa;
   --color-background-raised: #ffffff;

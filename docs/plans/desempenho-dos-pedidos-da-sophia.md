@@ -1,6 +1,6 @@
 # Plano: desempenho dos pedidos da Sophia
 
-Data: 08/12/2026. Estado: **em execução**. As medições abaixo foram feitas no worker local (Docker), com o modelo real e o Supabase em `us-west-2`.
+Data: 08/12/2026. Estado: **itens 1 a 4 implementados em 08/12/2026**, aguardando medição de ponta a ponta pelo app. As medições abaixo foram feitas no worker local (Docker), com o modelo real e o Supabase em `us-west-2`.
 
 ## Problema
 
@@ -30,6 +30,31 @@ O preparo de um lote faz consultas em sequência: uma por opção de catálogo (
 
 - Trocar os modelos ou reduzir o raciocínio, porque isso afeta a qualidade.
 - Streaming parcial da resposta. O contrato atual usa resposta estruturada inteira.
+
+## Investigação da conexão (item 4)
+
+Medido no worker em 08/12/2026:
+
+| Medida | Resultado |
+| --- | --- |
+| DNS do pooler | 5–244 ms, só IPv4 |
+| TCP até o pooler | 231 ms (distância Brasil → `us-west-2`, piso físico) |
+| Sessão nova no pooler em modo sessão (5432): TLS e autenticação | 1,6 a 6,1 s, variável |
+| Pooler em modo transação (6543) | 4,7–5,5 s para conectar, 320–450 ms por consulta: sem ganho |
+| Conexão direta ao banco | inviável: o host direto só tem IPv6, e o Docker local não tem IPv6 |
+
+Conclusões: o modo de conexão fica como está (pooler em modo sessão, papel `edict_backend`, TLS com certificado). O ganho está em não abrir sessão durante um pedido e em fazer menos idas e voltas. Migrar o projeto Supabase para São Paulo (`sa-east-1`) reduziria a ida e volta de ~230 ms para algumas dezenas, mas é uma migração de projeto e exige decisão própria.
+
+## Resultado
+
+1. **Resposta final redundante removida.** Um resultado de especialista pode vir marcado como final (`final`). Quando todos os resultados da rodada são finais, a Sophia encerra com eles, sem outra chamada ao modelo.
+2. **Subagente conclui com a proposta.** Uma ferramenta pode encerrar o subagente (`conclude`). O cadastro usa isso quando a proposta fica pronta. Esclarecimentos continuam com o modelo. Teste: um pedido de cadastro faz só duas chamadas, a decisão da Sophia e uma rodada do subagente.
+3. **Consultas do lote agrupadas.** As opções de catálogo do lote inteiro saem em até duas consultas, uma para nomes exatos e outra para correspondências parciais. As comparações ignoram acentos e maiúsculas: "pensao" encontra "Pensão por morte" e "teofilo otoni - mg" encontra "Teófilo Otoni - MG". Na correspondência parcial, as palavras valem em ordem e no começo de uma palavra: "aposentadoria idade" encontra "Aposentadoria por idade", mas não "…incapacidade…". Um nome ambíguo ("auxilio") lista as opções no item. Preparo real de 10 leads: ~2 s.
+4. **Sessões aquecidas.** A API e o worker abrem três sessões cada na inicialização (`warmConnections`), não as fecham por ociosidade (`min`), usam keepalive TCP e conferem as sessões a cada 60 s fora dos pedidos (`keepDatabaseWarm`). Os scripts de verificação não aquecem. Conferido: 6 sessões ociosas do `edict_backend` no pooler.
+
+5. **Confirmação em uma instrução.** Ao confirmar, o lote inteiro vai num único `INSERT` (de `jsonb_to_recordset`). CPFs que viraram cliente são recusados antes, numa consulta, e o modo item a item fica só para recusas raras. Medido no banco real (com ROLLBACK): 10 leads em 0,7 s; 10 com um CPF de cliente em 1,4 s. Antes, a gravação item a item passava de 15 s, estourava o prazo da ponte e a tela mostrava erro mesmo com os leads gravados. A ponte do desktop também dá 60 s à confirmação de cadastro.
+
+Estimativa para um lote de 10 leads: de ~25–30 s para ~15–18 s. O restante é o tempo dos modelos (decisão da Sophia e montagem da proposta).
 
 ## Acompanhamento
 

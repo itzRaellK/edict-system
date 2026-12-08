@@ -1,0 +1,56 @@
+# Contrato universal de cadastros (CRUD pela Sophia)
+
+Data: 08/12/2026. Estado: **implementado em leads** (primeiro teste do contrato). Clientes ainda usam o adaptador anterior e migram para este contrato na etapa seguinte. Demais cadastros entram declarando a sua definição.
+
+## Objetivo
+
+Todo cadastro do Edict é consultado e alterado pela Sophia do mesmo jeito: consultar, criar, atualizar, inativar, reativar e excluir, um registro ou um lote. Cada tipo de cadastro só declara os seus campos e as suas regras. Proposta, cartão de confirmação, gravação, resultado por item e audit são comuns.
+
+## Regras do contrato
+
+1. **Operações:** `create`, `update`, `inactivate`, `reactivate` e `delete`. A consulta é a ferramenta comum `record_search`, somente leitura.
+2. **Tudo em lote:** cada proposta tem de 1 a 50 itens da mesma operação. Dados comuns a todos os itens vão em `shared`.
+3. **Proposta antes da escrita:** a Sophia prepara, o cartão mostra cada item e a pessoa confirma ou descarta. A confirmação pode tirar itens. Nada é gravado sem confirmação.
+4. **Alvo inequívoco:** atualizar, inativar, reativar e excluir apontam o registro por referência (`id`, vinda da consulta), por documento ou por nome completo (sem diferença de acento ou maiúsculas). Nenhum, ou mais de um, bloqueia o item com o motivo e os candidatos. A Sophia nunca escolhe por conta própria.
+5. **Itens bloqueados** aparecem no cartão com o motivo e nunca são gravados. **Avisos** informam sem bloquear, por exemplo "CPF já está em 2 leads".
+6. **Versão:** cada alvo guarda o `updated_at` lido na proposta. Se o registro mudou até a confirmação, o item não é gravado ("O cadastro mudou desde a proposta").
+7. **Gravação:** um lote, uma transação, sob a identidade da sessão (`set_config` local e `users.current_actor_id()`). Cada operação usa uma instrução para o lote inteiro. Se o banco recusar, os itens são regravados em savepoints próprios para dizer qual falhou, sem desfazer os outros.
+8. **Banco como garantia:** CHECKs, FKs e triggers (`set_record_metadata`, `require_active_references`, audit e as regras de cada cadastro) valem para a Sophia como valem para a tela. Inativar preenche os campos de inativação; reativar os limpa; excluir é físico e gera evento em `audit`.
+9. **Campos de catálogo** (referências) são resolvidos pelo nome visível: sem diferença de acento ou maiúsculas, e, quando o campo permite, com palavras em ordem, cada uma no começo de uma palavra. Um nome ambíguo bloqueia o item listando as opções.
+10. **Somente o que a pessoa disse:** a Sophia não inventa nem completa dados. Campos que nunca podem ser supostos (`mustBeStated`) pedem confirmação. Campos só de criação (`createOnly`) não são alterados depois.
+11. **Acesso:** papel `edict_backend` com políticas `sophia_<cadastro>_*` e grants por coluna. As leituras usam as mesmas views da tela.
+
+## Definição de um cadastro
+
+Cada cadastro declara uma `EntityDefinition` (`edict-backend/src/record-contract.ts`):
+
+| Item | Conteúdo |
+| --- | --- |
+| `entity`, `noun` | identificador e nome no singular e no plural |
+| `table`, `overview`, `details`, `options` | tabela de escrita, view de lista, view de formulário (`fields`, `labels`) e view de opções de catálogo |
+| `document` | coluna do documento de identificação (CPF, CNPJ) e a sua máscara |
+| `fields` | campos aceitos: rótulo, coluna, tipo (texto com limite, dígitos com padrão, referência de catálogo, escolha fixa), obrigatório, só de criação, deve ser dito, exclusões mútuas (cidade do IBGE ou texto livre) |
+| `defaults` | padrões de criação (ex.: situação Pendente, unidade do perfil) |
+| `checks` | regras próprias por item (ex.: lead com CPF de cliente é bloqueado; CPF repetido em outros leads é aviso) |
+| `errors` | tradução de recusas do banco para o motivo do item |
+
+## Tipos de campo
+
+- `text` (com limite), `digits` (padrão e máscara), `reference` (catálogo pelo nome visível), `choice` (opções fixas).
+- `person` (08/12/2026): a pessoa pelo nome completo ou pelo CPF/CNPJ, entre clientes e leads ativos. Vale o cliente; sem ele, o lead mais recente com aquele CPF. Grava `client_id` ou `lead_id`. Pessoas diferentes com o mesmo nome bloqueiam o item.
+- `datetime`: data e hora ditas (ISO 8601), nunca no futuro.
+- `virtual`: resolvido pelo próprio cadastro (`resolveVirtual`) e gravado depois da linha (`afterCreate`), na mesma transação. Exemplo: a demanda da movimentação.
+
+Cadastros no contrato: leads, movimentações e demandas do cliente (schema [context](../database/supabase/context/readme.md)).
+
+## Leads (primeira implementação)
+
+- **Campos:** canal (`createOnly`, `mustBeStated`), nome, CPF, telefone, endereço, bairro, cidade (IBGE ou texto livre), unidade, tipo de ação, situação, guia, origem e anotações.
+- **Padrões:** situação Pendente e unidade do perfil.
+- **Regras:** CPF de cliente bloqueia a criação e a troca de CPF; CPF repetido em outros leads só gera aviso; o canal não muda.
+- **Acesso:** políticas `sophia_lead_select/insert/update/delete`; grants de leitura das views de lead e de `SELECT (id,status,updated_at)`, `INSERT`/`UPDATE` das colunas do formulário e `DELETE` em `customers.leads`.
+
+## Próximas etapas
+
+1. Clientes no contrato, com a trava de documento único (índice e item bloqueado "já existe"; inativo pede reativação).
+2. Confirmação do cartão por voz.

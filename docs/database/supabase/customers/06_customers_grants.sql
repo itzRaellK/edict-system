@@ -37,8 +37,9 @@ GRANT SELECT (id,status,updated_at),
   UPDATE (person_type,name,document,identity_number,phone,postal_code,address,neighborhood,city_id,city_name,state_id,unit_id,origin_id,notes,status),
   DELETE ON customers.clients TO edict_backend;
 
--- Executor da Sophia: criacao de leads, contagem de CPF repetido e opcoes do formulario.
-GRANT SELECT ON customers.leads_overview, customers.lead_options TO edict_backend;
-GRANT SELECT (id),
-  INSERT (channel,name,cpf,phone,address,neighborhood,city_id,city_name,unit_id,matter_type_id,guide_id,origin_id,situation_id,notes)
-  ON customers.leads TO edict_backend;
+-- Executor da Sophia (contrato universal de cadastros): leads em todas as operacoes, consulta e opcoes do formulario.
+GRANT SELECT ON customers.leads_overview, customers.lead_options, customers.lead_edit_details TO edict_backend;
+GRANT SELECT (id,status,updated_at),
+  INSERT (channel,name,cpf,phone,address,neighborhood,city_id,city_name,unit_id,matter_type_id,guide_id,origin_id,situation_id,notes),
+  UPDATE (name,cpf,phone,address,neighborhood,city_id,city_name,unit_id,matter_type_id,guide_id,origin_id,situation_id,notes,status),
+  DELETE ON customers.leads TO edict_backend;

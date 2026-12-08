@@ -128,3 +128,16 @@ test('HTTP rate limits are per user, including users behind the same office IP',
   assert.equal((await app.inject({method:'POST',url:'/v1/sophia/runs',headers:{authorization:'Bearer second-user-test-session'},payload:input()})).statusCode,202);
  }finally{await app.close();}
 });
+
+test('API e worker abrem as sessões aquecidas na largada e param a verificação ao encerrar',async()=>{
+ const {keepDatabaseWarm}=await import('../dist/database.js');
+ const options=databaseOptions({SUPABASE_DATABASE_CONNECTION_STRING:'postgresql://user:password@localhost/db'});
+ assert.equal(options.min,3);assert.equal(options.keepAlive,true);
+ let queries=0,ended=false;
+ const pool={ending:false,query:async sql=>{assert.equal(sql,'SELECT 1');queries++;},end:async()=>{ended=true;}};
+ keepDatabaseWarm(pool);
+ await new Promise(done=>setImmediate(done));
+ assert.equal(queries,3);
+ await pool.end();
+ assert.equal(ended,true);
+});

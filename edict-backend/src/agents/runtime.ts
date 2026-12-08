@@ -5,6 +5,7 @@ import type {DocumentArchive} from '../document-processing/archive.js';
 import {KnowledgeTurn} from './knowledge.js';
 import type {Workspace} from '../workspace.js';
 import type {Actor,RunResult,RunTask,ReportRunProgress} from '../contracts.js';
+import type {Specialist} from './sophia-contract.js';
 import {ServiceError,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
 import type {Conversations} from '../conversations.js';
@@ -21,15 +22,20 @@ import type {ModelProvider} from './provider.js';
 import type {ClientDocuments} from '../client-documents.js';
 import {clientRecordAdapter} from '../client-records.js';
 import {leadRecordAdapter} from '../lead-records.js';
+import {demandRecordAdapter,interactionRecordAdapter} from '../context-records.js';
 import type {RecordManagement} from '../record-management.js';
 import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'extractedText'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'>;
  records?:Pick<RecordManagement,'prepare'>;
+ /** Read-only lookup of clients and leads, with the person's session (chat and voice). */
+ recordSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
+ /** Read-only context of a person in layers (schema context), chat and voice. */
+ clientContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -87,7 +93,13 @@ export class AgentRuntime {
    ]);
    const archive=this.services.documents;
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
-   const records=this.services.records&&this.provider&&task.input.purpose!=='voice'?new RecordManagementTurn(this.services.records,documentScope,task.input.message,documents.facts.map(fact=>fact.text).join('\n\n').slice(0,executionSettings.agents.maxSpecialistContextCharacters/2)):undefined;
+   // Record proposals need the rows themselves (a spreadsheet of people), not the analysis of the file: the full extracted
+   // text of this turn's attachments, or of the earlier ones of the conversation when none was attached now.
+   const recordsEnabled=Boolean(this.services.records&&this.provider&&task.input.purpose!=='voice');
+   const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
+   const recordAttachments=recordsEnabled&&attachmentIds.length&&this.services.documents?.extractedText
+    ?await this.services.documents.extractedText(actor,task.input.conversationId,attachmentIds,signal,executionSettings.agents.maxSpecialistContextCharacters/2):'';
+   const records=recordsEnabled?new RecordManagementTurn(this.services.records!,documentScope,task.input.message,recordAttachments):undefined;
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
     ?task.input.message:undefined;
@@ -164,7 +176,10 @@ export class AgentRuntime {
     specialists:[
      ...requestTools,
      ...knowledge.tools(),
-     ...(records&&this.provider?[records.agent(this.provider,[clientRecordAdapter(organization.unit),leadRecordAdapter(organization.unit)])]:[]),
+     ...(records&&this.provider?[records.agent(this.provider,[clientRecordAdapter(organization.unit),leadRecordAdapter(organization.unit),interactionRecordAdapter(organization.unit),demandRecordAdapter()],
+       [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize)])]:[]),
+     ...(this.services.recordSearch?[this.services.recordSearch(actor,authorize)]:[]),
+     ...(this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
      ...consult,

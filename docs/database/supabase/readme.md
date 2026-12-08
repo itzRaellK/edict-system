@@ -1,5 +1,9 @@
 # Supabase central
 
+## Contexto do cliente
+
+O schema [context](context/readme.md) foi aplicado em 08/12/2026: demandas da pessoa (cada assunto, que pode virar processo), movimentações (atendimentos, visitas, ligações, análises) e ligações de movimentações e documentos às demandas, com leitura em camadas para os agentes. A integração com a Sophia e a tela vem em seguida.
+
 ## Conversas da Sophia
 
 Em 01/12/2026, o schema [sophia](sophia/readme.md) foi aplicado em transação: duas tabelas de conversas/mensagens, duas funções e seis triggers. Tabelas seguem status e metadados universais; movimentações geram audit. RLS habilitada, sem grants de leitura direta aos clientes. O backend consulta o dono autenticado. Nenhuma estrutura de schema gerenciado foi alterada; os grants do executor no Vault estao descritos abaixo. Os SQLs não contêm dados de usuários.

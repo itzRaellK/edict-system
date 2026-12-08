@@ -69,6 +69,8 @@ export class NeuralOrbRenderer {
   private motion = new OrbMotion();
   private colors!: Record<NeuralState, RGB>;
   private base!: RGB;
+  /** Glass reflection; null uses the state color (dark themes). Light sets white, so the reflection stays light. */
+  private highlight: RGB|null = null;
   private last = 0;
   private width = 0;
   private height = 0;
@@ -115,6 +117,7 @@ export class NeuralOrbRenderer {
   private readColors = () => {
     const css = getComputedStyle(this.canvas);
     this.base = readColor(css, '--orb-core', [7, 8, 10]);
+    this.highlight = css.getPropertyValue('--orb-highlight').trim() ? readColor(css, '--orb-highlight', [255, 255, 255]) : null;
     this.colors = Object.fromEntries(orbStates.map(state =>
       [state, readColor(css, `--orb-${state}`, [112, 119, 131])]
     )) as Record<NeuralState, RGB>;
@@ -193,7 +196,7 @@ export class NeuralOrbRenderer {
     ctx.arc(xCenter, yCenter, projectionRadius, 0, 2 * Math.PI);
     const glass = ctx.createRadialGradient(xCenter - radius * .38, yCenter - radius * .42, 0,
       xCenter - radius * .22, yCenter - radius * .25, projectionRadius * 1.18);
-    glass.addColorStop(0, rgba(color, .48));
+    glass.addColorStop(0, rgba(this.highlight ?? color, .48));
     glass.addColorStop(.39, rgba(this.base, .8));
     glass.addColorStop(1, rgba(this.base, .95));
     ctx.fillStyle = glass;

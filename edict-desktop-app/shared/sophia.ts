@@ -18,7 +18,7 @@ export interface SophiaReply {
 }
 export interface RecordChange {
   entity:string;
-  operation:'create'|'update'|'inactivate'|'delete';
+  operation:'create'|'update'|'inactivate'|'reactivate'|'delete';
   title:string;
   details:{label:string;value:string}[];
   /** Batch: one card per record. blocked is never written; notice is informative; result arrives after the decision. */
