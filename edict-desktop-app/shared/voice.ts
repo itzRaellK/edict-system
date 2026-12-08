@@ -58,7 +58,7 @@ export function afterWakePhrase(text:string):string|null{
  return match?[...original].slice([...plain.slice(0,match.index)].length+[...match[0]].length).join('').trim():null;
 }
 /** Words that only say goodbye or thank; a farewell has at least one of the strong ones and nothing else. */
-const FAREWELL_STRONG=/\b(tchau|tchauzinho|ate mais|ate logo|ate depois|ate a proxima|ate amanha|falou|flw|era so isso|e so isso|so isso|pode encerrar|pode desligar|encerra|encerrar|desliga|obrigad[oa]|brigad[oa]|valeu|agradecid[oa])\b/g;
+const FAREWELL_STRONG=/\b(tchau|tchauzinho|ate mais|ate logo|ate depois|ate a proxima|ate amanha|falou|flw|era so isso|e so isso|so isso|era isso|e isso|por hoje e so|por hoje|so isso mesmo|obrigadao|brigadao|pode encerrar|pode desligar|encerra|encerrar|desliga|obrigad[oa]|brigad[oa]|valeu|agradecid[oa])\b/g;
 const FAREWELL_SOFT=/\b(ok|okay|beleza|blz|certo|ta bom|ta|entao|muito|mesmo|sophia|sofia|sofie|sophie|sofi|sophi|sofya|zofia|zophia|sufia|soffia|por enquanto|por hoje|boa noite|bom dia|boa tarde|bom trabalho|ate|e|entao ta)\b/g;
 /**
  * Whether what was said is only a goodbye ("tchau", "ok, obrigado", "valeu, até mais", "era só isso"): the voice

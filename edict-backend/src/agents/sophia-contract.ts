@@ -36,6 +36,8 @@ export interface SophiaReply {
    * files then go with this intent, so the next step does not guess it.
    */
   requestFiles?:{client:string;action:'treat'|'store'};
+  /** Voice: the person said goodbye; the voice conversation ends after this reply is spoken. */
+  endConversation?:true;
   version: 1; conversationId: string; requestId: string;
   kind: 'reply'|'clarify'|'unavailable'|'handoff_draft'|'error';
   text: string; sources: SourceReference[];

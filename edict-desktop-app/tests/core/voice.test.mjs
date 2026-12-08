@@ -22,7 +22,7 @@ test('the activation phrase is removed with or without accents; the request afte
  // The name as the transcription may write it counts as the call, not as a request.
  for(const said of ['Sofie.','Oi, Sophie!','Ei Sofi','Zofia.'])assert.equal(withoutWakePhrase(said),'',said);
  assert.equal(afterWakePhrase('Sofie, me mostra o RG.'),'me mostra o RG.');
- for(const said of ['Tchau.','Ok, obrigado, tchau!','Até mais, Sofia.','Valeu, até logo.','Era só isso.','Beleza, tchau tchau.'])assert.equal(farewellKind(said),'goodbye',said);
+ for(const said of ['Tchau.','Ok, obrigado, tchau!','Até mais, Sofia.','Valeu, até logo.','Era só isso.','Beleza, tchau tchau.','Valeu, era isso, tchau.','Por hoje é só, tchau!'])assert.equal(farewellKind(said),'goodbye',said);
  for(const said of ['Obrigado!','Ok, obrigada.','Valeu mesmo.'])assert.equal(farewellKind(said),'thanks',said);
  for(const said of ['Obrigado, agora me mostra o RG.','Tchau para o cliente?','Mostra o documento','Ok'])assert.equal(farewellKind(said),null,said);
 });

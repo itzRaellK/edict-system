@@ -25,12 +25,15 @@ test('Sophia answers normal conversation directly with structured, server-bound 
 });
 test('by voice the Sophia can ask the app to open the window to send files; the text chat has no such field',async()=>{
  const ctx=context();ctx.input={...ctx.input,purpose:'voice'};let call;
- const result=await sophiaFlow({respond:async value=>{call=value;return output({...decision('Vou abrir a janela, pode arrastar os arquivos.'),requestFiles:{client:'Israel Kessler Ramos',action:'treat'}});}}).run(ctx);
+ const result=await sophiaFlow({respond:async value=>{call=value;return output({...decision('Vou abrir a janela, pode arrastar os arquivos.'),requestFiles:{client:'Israel Kessler Ramos',action:'treat'},endConversation:false});}}).run(ctx);
  assert.deepEqual(result.reply.requestFiles,{client:'Israel Kessler Ramos',action:'treat'});
  assert.match(call.instructions,/Entender:.*Resolver:.*Executar:.*Concluir:/s);
  // Without a confirmed client and action, the window does not open.
- const none=await sophiaFlow({respond:async()=>output({...decision('De qual cliente são os arquivos?'),requestFiles:null})}).run(ctx);
- assert.equal(none.reply.requestFiles,undefined);assert.ok(call.schema.shape.requestFiles);assert.match(call.instructions,/requestFiles/);
+ const none=await sophiaFlow({respond:async()=>output({...decision('De qual cliente são os arquivos?'),requestFiles:null,endConversation:false})}).run(ctx);
+ assert.equal(none.reply.requestFiles,undefined);
+ // A goodbye understood from the context ends the voice conversation after the reply.
+ const bye=await sophiaFlow({respond:async()=>output({...decision('Tchau! Até mais.'),requestFiles:null,endConversation:true})}).run(ctx);
+ assert.equal(bye.reply.endConversation,true);assert.ok(call.schema.shape.requestFiles);assert.match(call.instructions,/requestFiles/);
  let textCall;await sophiaFlow({respond:async value=>{textCall=value;return output(decision('Oi'));}}).run(context());
  assert.equal(textCall.schema.shape.requestFiles,undefined);
 });

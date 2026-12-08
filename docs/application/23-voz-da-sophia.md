@@ -164,3 +164,9 @@ A conversa por voz continua enquanto a Sophia trabalha. Desenho e limites em [pe
 - **Silêncio da pessoa:** só conta como fala uma transcrição com duas ou mais palavras. Ruído não segura mais as respostas. Interromper exige três palavras ou um "para".
 - **Sem repetir ações:** regra da persona. Ação já concluída na conversa não é refeita sem pedido explícito, e "o que aconteceu?" é respondido pelo histórico.
 - **Leitura única:** com arquivos enviados para tratar (`documentAction:'treat'`), PDFs e imagens não passam pela leitura do anexo, só pela do tratamento.
+
+### Despedida pelo contexto (08/12/2026)
+
+- Quem entende a despedida é o modelo, pelo contexto: no modo voz, a decisão tem `endConversation`, e a conversa termina depois da fala dela. A lista local (`farewellKind`) continua só como atalho rápido para despedidas claras.
+- Na despedida, a frase dela entra no filtro de eco e o que é ouvido depois é ignorado, para o próprio "tchau" não cortar o encerramento.
+- Falas curtas da pessoa (até três palavras, sem arquivos) não recebem o "um segundo" neutro antes da resposta.

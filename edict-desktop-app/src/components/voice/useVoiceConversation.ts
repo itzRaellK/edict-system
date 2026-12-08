@@ -58,7 +58,7 @@ const QUIET_MS=1200;
 /** Words of the person needed to interrupt her (fewer may be a piece of her own voice transcribed wrong). */
 const INTERRUPT_WORDS=3;
 /** A reply ready while the person may be talking: spoken at the next quiet moment, in order. */
-interface QueuedReply {text:string;requestFiles:VoiceFileRequest|null}
+interface QueuedReply {text:string;requestFiles:VoiceFileRequest|null;end?:boolean}
 
 /**
  * Voice conversation with the Sophia. It is temporary: it does not enter the chat list, keeps the context of what was
@@ -93,6 +93,8 @@ export function useVoiceConversation(){
  const spoken=useRef({text:'',until:0});
  const setPhase=(next:VoicePhase)=>{phaseRef.current=next;setPhaseState(next);};
  const stopWaiting=()=>{waiting.current?.stop();waiting.current=null;};
+ /** Saying goodbye: what is heard from now on is ignored, and the voice ends after her last words. */
+ const closing=useRef(false),stopRef=useRef<()=>void>(()=>{});
  const track=()=>setWorking(inflight.current.size);
 
  /** Permanently deletes the temporary conversation (and its messages); a failure is retried on the next start. */
@@ -126,7 +128,7 @@ export function useVoiceConversation(){
  },[sophia,discard]);
 
  const stop=useCallback(()=>{
-  setPhase('off');setFilesRequested(null);reconnecting.current=false;
+  setPhase('off');setFilesRequested(null);reconnecting.current=false;closing.current=false;
   microphone.current?.stop();microphone.current=null;playback.current?.stop();playback.current=null;greeting.current?.stop();greeting.current=null;
   stopWaiting();queue.current=[];status.current=null;foreground.current=null;
   if(pumpTimer.current){clearTimeout(pumpTimer.current);pumpTimer.current=null;}
@@ -134,6 +136,8 @@ export function useVoiceConversation(){
   const id=conversation.current,left=[...inflight.current];conversation.current=null;inflight.current.clear();track();
   if(id&&left.length)finishLater(id,left);else discard(id);
  },[bridge,discard,finishLater]);
+
+ stopRef.current=stop;
 
  // A voice conversation left by a closed app is deleted now.
  useEffect(()=>{
@@ -152,7 +156,7 @@ export function useVoiceConversation(){
   const parts=kept?[item.text]:speechParts(speechText(item.text),1400);
   if(!parts.length||!bridge||phaseRef.current==='off'){if(phaseRef.current!=='off')setPhase('listening');return;}
   const audio=kept?null:parts.map(part=>speech(part));
-  setPhase('speaking');spoken.current={text:item.text,until:Infinity};
+  setPhase('speaking');spoken.current={text:item.text,until:Infinity};if(item.end)closing.current=true;
   const current=kept?playKept(item.text):playSpeech(parts,async part=>await audio![parts.indexOf(part)]??null);
   playback.current=current;
   await current.done;
@@ -162,6 +166,8 @@ export function useVoiceConversation(){
   playback.current=null;
   if((phaseRef.current as VoicePhase)!=='speaking')return;
   setPhase(foreground.current?'thinking':'listening');
+  // She said goodbye (the model understood it from the context): the voice ends after her words.
+  if(item.end){stopRef.current();return;}
   if(item.requestFiles)setFilesRequested(item.requestFiles);
   pump();
  },[bridge]);
@@ -244,8 +250,10 @@ export function useVoiceConversation(){
   // backend reports what is really being done (the greeting, if still playing, ends first).
   greeting.current?.stop();greeting.current=null;stopWaiting();
   const said=new Set<VoiceScope>();
+  // A short reply of the person ("beleza", "valeu, era isso") gets a quick answer: no "um segundo" before it.
+  const short=!intent&&text.trim().split(/\s+/).length<=3;
   const first:VoiceScope=intent?(intent.action==='treat'?'received_treat':'received_store'):'understanding';
-  said.add(first);announce(requestId,first);
+  said.add(first);if(!short)announce(requestId,first);
   // The temporary conversation was being created while she greeted; the request needs it.
   if(!await created.current){
    if(!live())return;
@@ -285,7 +293,7 @@ export function useVoiceConversation(){
    // Documents found in a client folder open in the global viewer, over whatever page is on screen.
    const found=(reply.reply?.retrievedDocuments??[]).filter(item=>item.area==='client').map(item=>({id:item.id,name:item.name,mime_type:item.mimeType,byte_size:item.bytes}));
    if(found.length)setDocuments(found);
-   const item={text:reply.text,requestFiles:reply.reply?.requestFiles??null};
+   const item={text:reply.text,requestFiles:reply.reply?.requestFiles??null,end:reply.reply?.endConversation===true};
    inflight.current.delete(requestId);track();
    // The reply concludes the request: a stage of it not said yet is no longer news.
    if(status.current?.requestId===requestId)status.current=null;
@@ -335,7 +343,7 @@ export function useVoiceConversation(){
 
  // Transcription events from the main process.
  useEffect(()=>bridge?.onEvent((event:VoiceEvent)=>{
-  if(phaseRef.current==='off')return;
+  if(phaseRef.current==='off'||closing.current)return;
   // The person is talking: replies that arrived meanwhile wait for a quiet moment.
   const echo=(text:string)=>(phaseRef.current==='speaking'||Date.now()<spoken.current.until)&&isEcho(text,spoken.current.text);
   const words=(text:string)=>text.trim().split(/\s+/).filter(word=>/[\p{L}\p{N}]/u.test(word)).length;
@@ -370,7 +378,8 @@ export function useVoiceConversation(){
    const farewell=text?farewellKind(text):null;
    if(farewell){
     setPhase('speaking');
-    const current=playKept(pickPhrase(farewell));playback.current=current;
+    const phrase=pickPhrase(farewell);closing.current=true;spoken.current={text:phrase,until:Infinity};
+   const current=playKept(phrase);playback.current=current;
     void current.done.then(()=>{if(playback.current===current)stop();});
     return;
    }

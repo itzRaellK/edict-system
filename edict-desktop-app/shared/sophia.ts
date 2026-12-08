@@ -8,6 +8,8 @@ export interface SophiaReply {
   memorySuggestions?:{id:string;content:string;scope?:MemoryScope}[];
   /** Voice: the window to choose or drop files opens for this client and action, already confirmed with the person. */
   requestFiles?:VoiceFileRequest;
+  /** Voice: the person said goodbye; the voice conversation ends after this reply is spoken. */
+  endConversation?:true;
   version: 1; conversationId: string; requestId: string;
   kind: 'reply' | 'clarify' | 'unavailable' | 'handoff_draft' | 'error';
   text: string; sources: {id:string;label:string}[];
