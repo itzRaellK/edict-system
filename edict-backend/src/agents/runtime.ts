@@ -1,3 +1,4 @@
+import {z} from 'zod';
 import {CommonCapabilities,documentCapabilities,memoryCapabilities} from './capabilities.js';
 import type {Trainings} from '../trainings.js';
 import type {DocumentArchive} from '../document-processing/archive.js';
@@ -28,7 +29,7 @@ export interface RuntimeServices {
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
  organization?:OrganizationReader;
- conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'|'sourceMessages'>;
+ conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'|'sourceMessages'>&Partial<Pick<Conversations,'cancel'|'running'|'waitFor'>>;
 }
 export class AgentRuntime {
  constructor(private readonly flow:AgentFlow,private readonly services:RuntimeServices,
@@ -45,6 +46,9 @@ export class AgentRuntime {
    if(firstBoundary){firstBoundary=false;return;}
    const current=await this.services.profile(task.authId);
    if(current.id!==task.actorId)throw new ServiceError('access_denied',403);
+   // Cancelled by the person (its reply is already the notice): the work stops here.
+   if(this.services.conversations.running&&!await this.services.conversations.running(actor,task.input.conversationId,task.input.requestId))
+    throw new ServiceError('run_cancelled',409);
   };
   const retainedOriginals=new Set<string>();
   const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
@@ -137,10 +141,20 @@ export class AgentRuntime {
         {...documentScope,conversationId:task.input.conversationId},attachments,files,cpf,id=>savedOriginals.add(id),delivered=>linkContexts(delivered,ref=>({parts:[{sourceId:ref}]})));
        return {client:result.client,saved:result.saved,failed:result.failed,unavailable};
       }:undefined):null;
+   // Other requests of this conversation still being worked on, in parallel with this one.
+   const pending=(prepared.pendingRequests??[]).filter(item=>typeof item.requestId==='string'&&item.requestId!==task.input.requestId).slice(0,5);
+   const conversations=this.services.conversations;
+   const requestTools=pending.length?requestCapabilities(pending,{
+    cancel:conversations.cancel?id=>conversations.cancel!(actor,task.input.conversationId,id):undefined,
+    wait:conversations.waitFor?id=>conversations.waitFor!(actor,task.input.conversationId,id,signal):undefined,
+   },authorize):[];
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
-    facts:[organizationFacts(organization),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
+    facts:[organizationFacts(organization),...(pending.length?[{text:JSON.stringify({pendingRequests:pending.map(item=>({requestId:item.requestId,request:item.text})),
+     instruction:'Pedidos desta conversa ainda em andamento, em paralelo com este; cada um terá a própria resposta quando terminar. Não refaça nenhum deles. Se a pessoa perguntar pelo andamento, diga que ainda está em curso e que você avisa ao terminar. Para cancelar a pedido da pessoa, use request_cancel. Se o pedido atual depender do resultado de um deles, use request_wait antes de continuar.'}),
+     sources:pending.map(item=>({id:'request:'+item.requestId,label:'Pedido em andamento'}))}]:[]),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
     specialists:[
+     ...requestTools,
      ...knowledge.tools(),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
@@ -187,4 +201,25 @@ export class AgentRuntime {
    }catch{ /* Scheduled cleanup handles files left behind after a failed removal. */ }
   }
  }
+}
+
+/**
+ * Tools over the other requests of the conversation still in progress: cancel one at the person's request, or wait for
+ * one whose result the current request depends on. Only the ids listed to the model are accepted.
+ */
+export function requestCapabilities(pending:readonly {requestId:string}[],actions:{cancel?:(id:string)=>Promise<boolean>;wait?:(id:string)=>Promise<string|null>},authorize:()=>Promise<void>){
+ const ids=pending.map(item=>item.requestId) as [string,...string[]];
+ const schema=z.object({requestId:z.enum(ids).describe('ID de um pedido em andamento listado em pendingRequests.')}).strict();
+ const parse=(request:string)=>{let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
+  const input=schema.safeParse(value);if(!input.success)throw new ServiceError('invalid_request',400);return input.data.requestId;};
+ const tools=[];
+ if(actions.cancel)tools.push({id:'request_cancel',kind:'tool' as const,requestSchema:schema,
+  description:'Cancelar, a pedido da pessoa, um pedido desta conversa ainda em andamento. A resposta daquele pedido passa a ser o aviso de cancelamento.',
+  async run(request:string){const id=parse(request);await authorize();const cancelled=await actions.cancel!(id);
+   return {specialistId:'request_cancel',text:JSON.stringify({requestId:id,cancelled,note:cancelled?'Pedido cancelado.':'Esse pedido já tinha terminado.'}),sources:[]};}});
+ if(actions.wait)tools.push({id:'request_wait',kind:'tool' as const,requestSchema:schema,
+  description:'Esperar terminar um pedido desta conversa em andamento, quando o pedido atual depende do resultado dele, e receber a resposta dele.',
+  async run(request:string){const id=parse(request);await authorize();const reply=await actions.wait!(id);
+   return {specialistId:'request_wait',text:JSON.stringify(reply===null?{requestId:id,failed:true,note:'Esse pedido não foi concluído.'}:{requestId:id,reply}),sources:[]};}});
+ return tools;
 }

@@ -143,3 +143,11 @@ Transcrição em tempo real cobrada por tempo de áudio enviado (só depois da a
 - **Frases por etapa:** ao receber os arquivos, "Recebi os arquivos, vou tratar agora." ou "…vou guardar na pasta.". Há uma nova etapa real, `saving_documents`, antes de gravar na pasta do cliente: "Agora estou guardando na pasta do cliente.".
 - **Conexão:** enquanto ela pensa ou fala, vai silêncio para a transcrição em vez de nada, e a conexão não fecha por inatividade. Queda ou limite de tempo reconecta sem encerrar a conversa: até 3 tentativas seguidas, e uma transcrição zera a contagem. Só erros de autorização ou cota encerram a voz.
 - **Ainda proposta:** falar durante o processamento, junto com interromper a fala.
+
+## Pedidos em paralelo (07/12/2026)
+
+A conversa por voz continua enquanto a Sophia trabalha. Desenho e limites em [pedidos em paralelo](24-pedidos-em-paralelo.md).
+- **Primeiro plano:** até 8 s, com frase de espera e narração das etapas. Depois ela diz "Vou continuando aqui. Pode falar se precisar de mais alguma coisa." e volta a ouvir. Arquivos vão para o segundo plano logo após "Recebi os arquivos…".
+- **Respostas tardias:** fila de fala. Só tocam com ela ouvindo e 1,5 s sem fala da pessoa, e nunca se sobrepõem.
+- **Cubo:** com pedidos em segundo plano, o brilho muda e pulsa mais devagar, e o tooltip diz quantos pedidos estão em andamento.
+- **Encerrar:** pedidos em andamento terminam, o resultado aparece no toaster e a conversa temporária é excluída depois.

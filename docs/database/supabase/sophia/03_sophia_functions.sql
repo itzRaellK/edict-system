@@ -14,40 +14,99 @@ $$;
 -- Funcoes do executor. Cada chamada e uma transacao curta do PostgreSQL.
 CREATE FUNCTION sophia.get_run_result(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
-DECLARE conversation sophia.conversations; response jsonb;
+DECLARE response jsonb; lease timestamptz;
 BEGIN
   PERFORM users.resolve_sophia_actor(p_auth_id,p_actor_id);
-  SELECT * INTO conversation FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active';
+  PERFORM 1 FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active';
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
   SELECT m.response INTO response FROM sophia.messages m WHERE m.conversation_id=p_conversation_id
     AND m.request_id=p_request_id AND m.role='assistant' AND m.status='active';
-  RETURN jsonb_build_object('result',response-'knowledgeEvent','activeUntil',extract(epoch FROM conversation.active_request_until)*1000);
+  SELECT m.run_until INTO lease FROM sophia.messages m WHERE m.conversation_id=p_conversation_id
+    AND m.request_id=p_request_id AND m.role='user' AND m.status='active';
+  RETURN jsonb_build_object('result',response-'knowledgeEvent','activeUntil',CASE WHEN response IS NULL THEN extract(epoch FROM lease)*1000 END);
 END;
 $$;
 
 CREATE FUNCTION sophia.fail_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE conversation sophia.conversations; failure jsonb; note text:='Nao consegui concluir esta resposta. Voce pode tentar novamente.';
+DECLARE failure jsonb; note text:='Nao consegui concluir esta resposta. Voce pode tentar novamente.';
 BEGIN
   -- Cleanup may close a revoked user's pending run; it never returns conversation content.
   IF NOT EXISTS(SELECT 1 FROM users.users WHERE id=p_actor_id AND auth_user_id=p_auth_id) THEN
     RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
   END IF;
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
-  SELECT * INTO conversation FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
+  PERFORM 1 FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
-  IF conversation.active_request_id IS DISTINCT FROM p_request_id THEN RETURN; END IF;
+  -- Só um pedido ainda sem resposta recebe a falha; concluído ou cancelado permanece como está.
   failure:=jsonb_build_object('text',note,'model','','inputTokens',0,'outputTokens',0,'reply',
     jsonb_build_object('version',1,'conversationId',p_conversation_id,'requestId',p_request_id,'kind','error','text',note,'sources','[]'::jsonb,'handoff',NULL));
   INSERT INTO sophia.messages(conversation_id,request_id,turn_index,role,content,response)
     SELECT conversation_id,request_id,turn_index,'assistant',note,failure FROM sophia.messages
     WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user'
     ON CONFLICT(conversation_id,request_id,role) DO NOTHING;
-  UPDATE sophia.conversations SET active_request_id=NULL,active_request_until=NULL WHERE id=p_conversation_id;
+  IF NOT FOUND THEN RETURN; END IF;
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
     VALUES('sophia.failed',p_actor_id::text,'backend','sophia_runs',p_request_id::text,'');
 END;
 $$;
+
+- Pedidos em andamento: mensagem da pessoa ainda sem resposta. Até três por conversa.
+CREATE FUNCTION sophia.has_pending(p_conversation_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+  SELECT EXISTS(SELECT 1 FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.role='user' AND u.status='active'
+    AND (u.run_until>clock_timestamp() OR (u.run_until IS NULL AND u.created_at>clock_timestamp()-interval '10 minutes'))
+    AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant'));
+$$;
+
+-- Exige que o pedido esteja em execução, dentro do prazo e ainda sem resposta (cancelado já tem resposta).
+CREATE FUNCTION sophia.require_running(p_conversation_id uuid,p_request_id uuid)
+RETURNS void LANGUAGE plpgsql STABLE SET search_path=pg_catalog AS $$
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.request_id=p_request_id
+      AND u.role='user' AND u.status='active' AND u.run_until>clock_timestamp())
+    OR EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=p_conversation_id AND a.request_id=p_request_id AND a.role='assistant')
+  THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
+END;
+$$;
+
+-- Encerra pedidos vencidos e recusa um quarto pedido em andamento.
+CREATE FUNCTION sophia.claim_request_slot(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE stale uuid;
+BEGIN
+  FOR stale IN SELECT u.request_id FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.role='user' AND u.status='active'
+      AND (u.run_until<=clock_timestamp() OR (u.run_until IS NULL AND u.created_at<=clock_timestamp()-interval '10 minutes'))
+      AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant') LOOP
+    PERFORM sophia.fail_run(p_auth_id,p_actor_id,p_conversation_id,stale);
+  END LOOP;
+  IF (SELECT count(*) FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.role='user' AND u.status='active'
+      AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant'))>=3
+  THEN RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
+END;
+$$;
+
+-- Cancelamento pedido pela pessoa: a resposta do pedido passa a ser o aviso, e a execução para na próxima verificação.
+CREATE FUNCTION sophia.cancel_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid)
+RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE note text:='Pedido cancelado.';
+BEGIN
+  PERFORM users.resolve_sophia_actor(p_auth_id,p_actor_id);
+  PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
+  PERFORM 1 FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
+  INSERT INTO sophia.messages(conversation_id,request_id,turn_index,role,content,response)
+    SELECT conversation_id,request_id,turn_index,'assistant',note,jsonb_build_object('text',note,'model','','inputTokens',0,'outputTokens',0,'reply',
+      jsonb_build_object('version',1,'conversationId',p_conversation_id,'requestId',p_request_id,'kind','reply','text',note,'sources','[]'::jsonb,'handoff',NULL))
+    FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user' AND status='active'
+    ON CONFLICT(conversation_id,request_id,role) DO NOTHING;
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
+    VALUES('sophia.cancelled',p_actor_id::text,'backend','sophia_runs',p_request_id::text,'');
+  RETURN true;
+END;
+$$;
+
 
 CREATE FUNCTION sophia.register_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_message text)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $$
@@ -66,14 +125,10 @@ BEGIN
     IF previous<>p_message THEN RAISE EXCEPTION 'request_conflict' USING ERRCODE='P0001'; END IF;
     RETURN sophia.get_run_result(p_auth_id,p_actor_id,p_conversation_id,p_request_id)||jsonb_build_object('created',false);
   END IF;
-  IF conversation.active_request_id IS NOT NULL THEN
-    IF conversation.active_request_until<clock_timestamp() THEN
-      PERFORM sophia.fail_run(p_auth_id,p_actor_id,p_conversation_id,conversation.active_request_id);
-    ELSE RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
-  END IF;
+  PERFORM sophia.claim_request_slot(p_auth_id,p_actor_id,p_conversation_id);
   SELECT coalesce(max(turn_index),0)+1 INTO position FROM sophia.messages WHERE conversation_id=p_conversation_id;
   INSERT INTO sophia.messages(conversation_id,request_id,turn_index,role,content) VALUES(p_conversation_id,p_request_id,position,'user',p_message);
-  UPDATE sophia.conversations SET active_request_id=p_request_id,active_request_until=NULL,
+  UPDATE sophia.conversations SET
     title=CASE WHEN position=1 THEN left(regexp_replace(p_message,'\s+',' ','g'),120) ELSE title END WHERE id=p_conversation_id;
   RETURN jsonb_build_object('created',true,'result',NULL,'activeUntil',NULL);
 END;
@@ -81,23 +136,24 @@ $$;
 
 CREATE FUNCTION sophia.prepare_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_timeout_ms integer)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE actor jsonb; conversation sophia.conversations; position integer; records jsonb;
+DECLARE actor jsonb; conversation sophia.conversations; position integer; records jsonb; lease timestamptz;
 BEGIN
   actor:=users.resolve_sophia_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
   IF p_timeout_ms IS NULL OR p_timeout_ms NOT BETWEEN 1 AND 1800000 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   SELECT * INTO conversation FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
-  IF conversation.active_request_id IS DISTINCT FROM p_request_id THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
-  IF conversation.active_request_until IS NOT NULL THEN RAISE EXCEPTION 'run_already_started' USING ERRCODE='P0001'; END IF;
-  SELECT turn_index INTO position FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user' AND status='active';
+  SELECT turn_index,run_until INTO position,lease FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user' AND status='active';
   IF NOT FOUND THEN RAISE EXCEPTION 'run_not_found' USING ERRCODE='P0001'; END IF;
+  IF EXISTS(SELECT 1 FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='assistant') THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
+  IF lease IS NOT NULL THEN RAISE EXCEPTION 'run_already_started' USING ERRCODE='P0001'; END IF;
   SELECT coalesce(jsonb_agg(jsonb_build_object('id',m.id,'requestId',m.request_id,'turn',m.turn_index,
     'role',m.role,'text',m.content,'createdAt',m.created_at,'reply',m.response->'reply') ORDER BY m.turn_index,(m.role='assistant')),'[]'::jsonb)
   INTO records FROM (SELECT * FROM sophia.messages WHERE conversation_id=p_conversation_id AND status='active'
     AND turn_index>conversation.summarized_through_turn AND turn_index<=position ORDER BY turn_index,(role='assistant') LIMIT 201)m;
   IF jsonb_array_length(records)>200 THEN RAISE EXCEPTION 'context_too_large' USING ERRCODE='P0001'; END IF;
-  UPDATE sophia.conversations SET active_request_until=clock_timestamp()+((p_timeout_ms+30000)*interval '1 millisecond') WHERE id=p_conversation_id;
+  UPDATE sophia.messages SET run_until=clock_timestamp()+((p_timeout_ms+30000)*interval '1 millisecond')
+    WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user';
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
     VALUES('sophia.started',p_actor_id::text,'backend','sophia_runs',p_request_id::text,'');
   RETURN jsonb_build_object('actor',actor,'organization',users.get_organizational_context(p_auth_id),
@@ -118,6 +174,10 @@ BEGIN
         ) m
       ) ranked ORDER BY ranked.position,ranked.scope LIMIT 20
     ) selected),
+    -- Outros pedidos desta conversa ainda em andamento, para a Sophia saber o que já está sendo feito.
+    'pendingRequests',(SELECT coalesce(jsonb_agg(jsonb_build_object('requestId',u.request_id,'turn',u.turn_index,'text',left(u.content,500)) ORDER BY u.turn_index),'[]'::jsonb)
+      FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.role='user' AND u.status='active' AND u.request_id<>p_request_id
+        AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant')),
     'context',jsonb_build_object('summary',conversation.summary,'summarizedThroughTurn',conversation.summarized_through_turn,'messages',records));
 END;
 $$;
@@ -130,7 +190,7 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
   SELECT * INTO conversation FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
-  IF conversation.active_request_id IS DISTINCT FROM p_request_id THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
+  PERFORM sophia.require_running(p_conversation_id,p_request_id);
   IF jsonb_typeof(p_result) IS DISTINCT FROM 'object' OR nullif(btrim(p_result->>'text'),'') IS NULL OR length(p_result->>'text')>12000
     OR p_result#>>'{reply,conversationId}' IS DISTINCT FROM p_conversation_id::text
     OR p_result#>>'{reply,requestId}' IS DISTINCT FROM p_request_id::text THEN RAISE EXCEPTION 'invalid_model_response' USING ERRCODE='22023'; END IF;
@@ -138,7 +198,6 @@ BEGIN
     SELECT conversation_id,request_id,turn_index,'assistant',p_result->>'text',p_result FROM sophia.messages
     WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user';
   IF NOT FOUND THEN RAISE EXCEPTION 'run_not_found' USING ERRCODE='P0001'; END IF;
-  UPDATE sophia.conversations SET active_request_id=NULL,active_request_until=NULL WHERE id=p_conversation_id;
   SELECT coalesce(jsonb_agg(jsonb_build_object('model',item->>'model','input_tokens',item->'inputTokens','output_tokens',item->'outputTokens')),'[]'::jsonb)
     INTO usage FROM jsonb_array_elements(coalesce(p_result->'usage','[]'::jsonb))item;
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
@@ -221,9 +280,9 @@ BEGIN
     OR cardinality(p_ids)<>(SELECT count(DISTINCT id) FROM unnest(p_ids) AS id) THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
   END IF;
-  FOR chat IN SELECT id,owner_id,active_request_id FROM sophia.conversations WHERE id=ANY(p_ids) ORDER BY id FOR UPDATE LOOP
+  FOR chat IN SELECT id,owner_id FROM sophia.conversations WHERE id=ANY(p_ids) ORDER BY id FOR UPDATE LOOP
     IF chat.owner_id<>p_actor_id THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
-    IF chat.active_request_id IS NOT NULL THEN RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
+    IF sophia.has_pending(chat.id) THEN RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
   END LOOP;
   -- Aguardar locks não concede acesso permanente: revalidar antes de excluir.
   PERFORM users.resolve_sophia_actor(p_auth_id,p_actor_id);
@@ -247,7 +306,7 @@ BEGIN
   SELECT array_agg(id ORDER BY id) INTO conversation_ids FROM (SELECT id FROM sophia.conversations WHERE folder_id=p_folder_id ORDER BY id FOR UPDATE) locked;
   -- A exclusão da pasta não se limita ao lote carregado no navegador.
   IF conversation_ids IS NOT NULL THEN
-    IF EXISTS(SELECT 1 FROM sophia.conversations WHERE id=ANY(conversation_ids) AND (owner_id<>p_actor_id OR active_request_id IS NOT NULL)) THEN
+    IF EXISTS(SELECT 1 FROM sophia.conversations WHERE id=ANY(conversation_ids) AND (owner_id<>p_actor_id OR sophia.has_pending(id))) THEN
       RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001';
     END IF;
     PERFORM users.resolve_sophia_actor(p_auth_id,p_actor_id);
@@ -343,11 +402,7 @@ BEGIN
     IF previous<>p_message OR previous_documents IS DISTINCT FROM p_documents THEN RAISE EXCEPTION 'request_conflict' USING ERRCODE='P0001'; END IF;
     RETURN sophia.get_run_result(p_auth_id,p_actor_id,p_conversation_id,p_request_id)||jsonb_build_object('created',false);
   END IF;
-  IF conversation.active_request_id IS NOT NULL THEN
-    IF conversation.active_request_until<clock_timestamp() THEN
-      PERFORM sophia.fail_run(p_auth_id,p_actor_id,p_conversation_id,conversation.active_request_id);
-    ELSE RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
-  END IF;
+  PERFORM sophia.claim_request_slot(p_auth_id,p_actor_id,p_conversation_id);
   PERFORM d.id FROM documents.documents d WHERE d.id=ANY(p_documents) AND d.original_file_id IS NOT NULL AND d.status='active'
     AND d.owner_id=p_actor_id AND (d.retention='archive' OR d.conversation_id=p_conversation_id) ORDER BY d.id FOR UPDATE;
   GET DIAGNOSTICS position = ROW_COUNT;
@@ -357,7 +412,7 @@ BEGIN
   SELECT coalesce(max(turn_index),0)+1 INTO position FROM sophia.messages WHERE conversation_id=p_conversation_id;
   INSERT INTO sophia.messages(conversation_id,request_id,turn_index,role,content) VALUES(p_conversation_id,p_request_id,position,'user',p_message) RETURNING id INTO item_id;
   INSERT INTO documents.message_documents(message_id,document_id,position) SELECT item_id,id,ordinality-1 FROM unnest(p_documents) WITH ORDINALITY AS source(id,ordinality);
-  UPDATE sophia.conversations SET active_request_id=p_request_id,active_request_until=NULL,
+  UPDATE sophia.conversations SET
     title=CASE WHEN position=1 THEN left(regexp_replace(display_message,'\s+',' ','g'),120) ELSE title END WHERE id=p_conversation_id;
   RETURN jsonb_build_object('created',true,'result',NULL,'activeUntil',NULL);
 END;
@@ -497,9 +552,9 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
   PERFORM 1 FROM sophia.conversations
     WHERE id=p_conversation AND owner_id=p_actor AND status='active'
-      AND active_request_id=p_request AND active_request_until>clock_timestamp()
     FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
+  PERFORM sophia.require_running(p_conversation,p_request);
   actor:=users.resolve_sophia_actor(p_auth,p_actor);
 
   SELECT id,response->'knowledgeEvent' INTO previous_message,previous FROM sophia.messages

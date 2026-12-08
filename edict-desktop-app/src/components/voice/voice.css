@@ -4,6 +4,9 @@
   .voice-cube[data-phase="listening"] { --voice-glow:var(--color-accent); }
   .voice-cube[data-phase="thinking"] { --voice-glow:color-mix(in srgb,var(--color-accent) 55%,var(--color-success)); }
   .voice-cube[data-phase="speaking"] { --voice-glow:var(--color-success); }
+  /* Listening with requests going on in the background: the thinking color, pulsing slower. */
+  .voice-cube[data-phase="listening"][data-working] { --voice-glow:color-mix(in srgb,var(--color-accent) 70%,var(--color-success)); }
+  .voice-cube[data-working] .voice-cube-glow { animation-duration:4.2s; }
   .voice-cube:focus-visible { outline:2px solid var(--color-focus); outline-offset:4px; }
   .voice-cube .neural-field { position:absolute; inset:0; }
   .voice-cube canvas { width:100%; height:100%; }

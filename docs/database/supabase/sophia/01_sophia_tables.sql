@@ -22,8 +22,6 @@ CREATE TABLE sophia.conversations (
   folder_id uuid REFERENCES sophia.folders(id) ON DELETE RESTRICT,
   summary text NOT NULL DEFAULT '',
   summarized_through_turn integer NOT NULL DEFAULT 0 CHECK(summarized_through_turn>=0),
-  active_request_id uuid,
-  active_request_until timestamptz,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
@@ -32,8 +30,7 @@ CREATE TABLE sophia.conversations (
   inactivated_at timestamptz,
   inactivated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
   CHECK ((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
-      OR (status='inactive' AND inactivated_at IS NOT NULL)),
-  CHECK(active_request_id IS NOT NULL OR active_request_until IS NULL)
+      OR (status='inactive' AND inactivated_at IS NOT NULL))
 );
 CREATE INDEX conversations_owner_recent ON sophia.conversations(owner_id,updated_at DESC,id DESC) WHERE status='active';
 CREATE TABLE sophia.messages (
@@ -44,6 +41,8 @@ CREATE TABLE sophia.messages (
   role text NOT NULL CHECK(role IN ('user','assistant')),
   content text NOT NULL CHECK(length(content)<=12000 AND (role='user' OR btrim(content)<>'')),
   response jsonb,
+  -- Prazo da execução do pedido, na mensagem da pessoa: nulo até começar.
+  run_until timestamptz CHECK(role='user' OR run_until IS NULL),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,

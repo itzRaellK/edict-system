@@ -173,4 +173,6 @@
   - Frases fixas guardadas em `.cache/voice/phrases`: saudação, espera conforme o pedido, andamento pelas etapas reais (`progress.stage`) e despedida. A despedida encerra a conversa sem chamar o modelo. Trocar voz ou modelo exige mudar `KEPT_VERSION`.
   - Documentos trazidos da pasta do cliente abrem no `FileViewer` global, sem falar em download. Para enviar, `requestFiles` (só no modo voz) abre a janela `VoiceFiles` depois que ela termina de falar, e segue o fluxo de tratar/guardar do chat.
   - Nome de cliente aproximado: candidatos parecidos para confirmar, sem mudança no banco.
+  - Fluxo universal da voz: Entender → Resolver → Executar → Concluir. A janela de arquivos só abre com `requestFiles` `{client, action}` confirmados.
+  - Pedidos em paralelo (07/12/2026, `docs/application/24-pedidos-em-paralelo.md`): até três por conversa, prazo por pedido em `sophia.messages.run_until` (sem `active_request_*` em conversations), `request_cancel` e `request_wait`, pedidos em andamento no contexto. Na voz, o pedido fica até 8 s em primeiro plano e depois segue em segundo plano. Respostas tardias entram numa fila de fala nos momentos de silêncio. Encerrar com pedidos em andamento mostra o resultado no toaster e só então exclui a conversa. O chat escrito mantém a interface sequencial.
   - Ainda proposta: interromper a fala (barge-in).

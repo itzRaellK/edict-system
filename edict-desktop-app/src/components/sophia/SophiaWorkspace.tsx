@@ -447,7 +447,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       </div>
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
       </div>
-      <VoiceCube phase={voice.phase} onStop={voice.stop}/>
+      <VoiceCube phase={voice.phase} working={voice.working} onStop={voice.stop}/>
       {voice.documents.length>0&&<Suspense fallback={null}><VoiceDocuments items={voice.documents} onClose={voice.closeDocuments}/></Suspense>}
       <VoiceFiles request={voice.filesRequested} onFiles={voice.sendFiles} onClose={voice.closeFiles}/>
       <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}

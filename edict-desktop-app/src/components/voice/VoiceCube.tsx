@@ -17,7 +17,7 @@ const states:Record<Exclude<VoicePhase,'off'>,{cube:NeuralState;label:string}>={
  * screen readers. A click ends the conversation. It is drawn on the document body, so it stays on every page while
  * the voice conversation goes on (the chat page itself may be hidden). With the movements panel open, it rises above it.
  */
-export function VoiceCube({phase,onStop}:{phase:VoicePhase;onStop():void}){
+export function VoiceCube({phase,working=0,onStop}:{phase:VoicePhase;working?:number;onStop():void}){
  // Above the movements panel when it is open, so neither covers the other; toasts go above the cube.
  const offset=useMovementsOffset(),on=phase!=='off';
  useEffect(()=>{
@@ -27,11 +27,13 @@ export function VoiceCube({phase,onStop}:{phase:VoicePhase;onStop():void}){
  },[on]);
  if(!on)return null;
  const state=states[phase];
- return createPortal(<Tooltip content={'Sophia: '+state.label.toLocaleLowerCase('pt-BR')+'. Clique para encerrar.'}>
-  <button type="button" className="voice-cube" data-phase={phase} style={offset?{bottom:offset+16}:undefined} aria-label={'Encerrar conversa por voz (Sophia: '+state.label.toLocaleLowerCase('pt-BR')+')'} onClick={onStop}>
+ // Requests going on in the background while she listens: told in the tooltip and by a slower glow.
+ const busy=working>0&&phase==='listening'?' · '+working+(working===1?' pedido em andamento':' pedidos em andamento'):'';
+ return createPortal(<Tooltip content={'Sophia: '+state.label.toLocaleLowerCase('pt-BR')+busy+'. Clique para encerrar.'}>
+  <button type="button" className="voice-cube" data-phase={phase} data-working={working>0||undefined} style={offset?{bottom:offset+16}:undefined} aria-label={'Encerrar conversa por voz (Sophia: '+state.label.toLocaleLowerCase('pt-BR')+')'} onClick={onStop}>
    <span className="voice-cube-glow" aria-hidden="true"/>
    <NeuralField state={state.cube}/>
-   <span className="sr-only" role="status">{state.label}</span>
+   <span className="sr-only" role="status">{state.label+busy}</span>
   </button>
  </Tooltip>,document.body);
 }

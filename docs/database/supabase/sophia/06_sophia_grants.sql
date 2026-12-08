@@ -52,3 +52,7 @@ REVOKE ALL ON sophia.skills_overview FROM PUBLIC,anon,authenticated,service_role
 GRANT SELECT ON sophia.skills_overview TO edict_backend;
 REVOKE ALL ON FUNCTION sophia.create_knowledge(uuid,uuid,text,uuid,text,text,jsonb,jsonb,uuid),sophia.remove_knowledge(uuid,uuid,text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION sophia.create_knowledge(uuid,uuid,text,uuid,text,text,jsonb,jsonb,uuid),sophia.remove_knowledge(uuid,uuid,text,uuid) TO edict_backend;
+
+-- Pedidos em paralelo (07/12/2026): ajudantes chamados pelas funcoes do ciclo e cancelamento pedido pela pessoa.
+REVOKE ALL ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid),sophia.claim_request_slot(uuid,uuid,uuid),sophia.cancel_run(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid),sophia.claim_request_slot(uuid,uuid,uuid),sophia.cancel_run(uuid,uuid,uuid,uuid) TO edict_backend;

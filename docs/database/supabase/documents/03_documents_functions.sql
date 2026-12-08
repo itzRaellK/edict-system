@@ -138,8 +138,9 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents; entry jsonb; ordinal integer:=0; prefix text;
 BEGIN
  PERFORM users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- PERFORM 1 FROM sophia.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' AND active_request_id=p_request AND active_request_until>clock_timestamp() FOR UPDATE;
+ PERFORM 1 FROM sophia.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
+ PERFORM sophia.require_running(p_conversation,p_request);
  SELECT * INTO item FROM documents.documents WHERE id=p_document AND owner_id=p_actor AND status='active' FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
  PERFORM users.resolve_sophia_actor(p_auth,p_actor);

@@ -7,6 +7,8 @@ import { ServiceError,publicError } from './errors.js';
 import { executionSettings } from './settings.js';
 
 export interface ConversationSummary {id:string;title:string;updatedAt:string}
+/** Another request of the same conversation still being worked on (no reply yet). */
+export interface PendingRequest {requestId:string;turn:number;text:string}
 const message = (row:Record<string,any>):StoredMessage => ({
   id:row.id,requestId:row.request_id,turn:row.turn_index,role:row.role,text:row.content,
   ...(row.documents?.length?{documents:row.documents}:{}),createdAt:new Date(row.created_at).toISOString(),reply:row.response?.reply??null,
@@ -34,7 +36,12 @@ export class Conversations {
       nextCursor:result.rows.length>100&&last?Buffer.from(JSON.stringify({updatedAt:last.cursor_time,id:last.id})).toString('base64url'):null};
   }
   async get(actor:Actor,id:string,before?:number) {
-    const conversation=await this.owned(this.database,actor,id);
+    // The newest request still without a reply (several may run at once; the chat shows one).
+    const found=await this.database.query(`SELECT c.*,(SELECT u.request_id FROM sophia.messages u WHERE u.conversation_id=c.id AND u.role='user' AND u.status='active'
+      AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant')
+      ORDER BY u.turn_index DESC LIMIT 1) AS active_request_id FROM sophia.conversations c WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'`,[id,actor.id]);
+    const conversation=found.rows[0];
+    if(!conversation)throw new ServiceError('conversation_not_found',404);
     const result=await this.database.query(
       `SELECT m.*,coalesce(attached.items,'[]'::jsonb) AS documents FROM sophia.messages m
        LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object('id',v.id,'name',v.name,'mimeType',v.mime_type,'bytes',v.byte_size,'state',v.processing_state,'coverage',v.coverage,'retention',v.retention) ORDER BY md.position) AS items
@@ -64,7 +71,7 @@ export class Conversations {
   }
   private async rpc<T>(name:string,args:unknown[]):Promise<T>{
     const calls:Record<string,string>={register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
-      finish_run:'$1,$2,$3,$4,$5',finish_knowledge_run:'$1,$2,$3,$4,$5,$6',fail_run:'$1,$2,$3,$4',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
+      finish_run:'$1,$2,$3,$4,$5',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6',fail_run:'$1,$2,$3,$4',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
     if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
     try{return (await this.database.query(`SELECT sophia.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;}
     catch(error){throw publicError(error);}
@@ -74,7 +81,7 @@ export class Conversations {
       [actor.authId,actor.id,input.conversationId,input.requestId,input.message,...(input.documentIds?.length?[input.documentIds]:[])]);
   }
   async prepare(task:RunTask){
-    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;pendingKnowledge?:KnowledgeProposal|null;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
+    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;pendingRequests?:PendingRequest[];pendingKnowledge?:KnowledgeProposal|null;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
       [task.authId,task.actorId,task.input.conversationId,task.input.requestId,task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:executionSettings.workers.runTimeoutMs]);
     if(data.actor.id!==task.actorId||data.actor.authId!==task.authId)throw new ServiceError('access_denied',403);
     return {...data,organization:parseOrganization(data.organization,data.actor.id)};
@@ -89,6 +96,28 @@ export class Conversations {
   }
   async fail(actor:Pick<Actor,'id'|'authId'>,input:RunInput){
     await this.rpc('fail_run',[actor.authId,actor.id,input.conversationId,input.requestId]);
+  }
+  /**
+   * Cancels a request of the conversation still without a reply, at the person's request: its reply becomes the notice
+   * and its execution stops at the next check. False when it had already ended.
+   */
+  async cancel(actor:Actor,conversationId:string,requestId:string){
+    return this.rpc<boolean>('cancel_run',[actor.authId,actor.id,conversationId,requestId]);
+  }
+  /** Whether the request still has no reply (not finished, failed or cancelled). */
+  async running(actor:Actor,conversationId:string,requestId:string){
+    const {rows}=await this.database.query(`SELECT NOT EXISTS(SELECT 1 FROM sophia.messages a JOIN sophia.conversations c ON c.id=a.conversation_id
+      WHERE c.id=$1 AND c.owner_id=$2 AND a.request_id=$3 AND a.role='assistant') AS running`,[conversationId,actor.id,requestId]);
+    return rows[0]?.running===true;
+  }
+  /** Waits for another request of the conversation to end and returns its reply text (or null if it failed). */
+  async waitFor(actor:Actor,conversationId:string,requestId:string,signal:AbortSignal){
+    for(;;){
+      signal.throwIfAborted();
+      const stored=await this.storedResult(actor,conversationId,requestId);
+      if(stored.result)return stored.result.reply?.kind==='error'?null:stored.result.text;
+      await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,2000);signal.addEventListener('abort',()=>{clearTimeout(timer);reject(signal.reason);},{once:true});});
+    }
   }
   async storedResult(actor:Actor,id:string,requestId:string){
     return this.rpc<{result:RunResult|null;activeUntil:number|null}>('get_run_result',[actor.authId,actor.id,id,requestId]);
