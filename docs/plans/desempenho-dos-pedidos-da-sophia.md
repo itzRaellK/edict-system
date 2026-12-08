@@ -56,6 +56,10 @@ Conclusões: o modo de conexão fica como está (pooler em modo sessão, papel `
 
 Estimativa para um lote de 10 leads: de ~25–30 s para ~15–18 s. O restante é o tempo dos modelos (decisão da Sophia e montagem da proposta).
 
+## Capacidade (08/12/2026)
+
+Limites revistos para muitos usuários ao mesmo tempo: papel `edict_backend` com até 40 conexões, 15 por processo e 12 pedidos simultâneos da Sophia no worker. Detalhes e decisões pendentes (compute do Supabase e migração para `sa-east-1`) em `docs/application/14-ambiente-backend-local.md`, seção "Capacidade de conexões e de pedidos".
+
 ## Acompanhamento
 
 O log `provider.completed` registra duração e tokens de cada chamada, e `provider.incomplete` registra status e motivo de respostas incompletas, sem conteúdo. Os resultados de cada item serão registrados aqui quando concluídos.

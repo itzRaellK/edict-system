@@ -37,7 +37,7 @@ O marcador da sessão fica em connecting durante a subida, ready quando a API es
 
 ## Papel técnico no Supabase
 
-edict_backend é um LOGIN de serviço, separado dos papéis dos colaboradores. Criado após autorização explícita, sem superusuário, BYPASSRLS, criação de banco/papéis, herança ou replicação. Limite de 12 conexões; statement_timeout de 5 segundos; idle_in_transaction_session_timeout de 30 segundos.
+edict_backend é um LOGIN de serviço, separado dos papéis dos colaboradores. Criado após autorização explícita, sem superusuário, BYPASSRLS, criação de banco/papéis, herança ou replicação. Limite de 40 conexões (12 até 08/12/2026); statement_timeout de 5 segundos; idle_in_transaction_session_timeout de 30 segundos.
 
 | Destino | Acesso concedido |
 | --- | --- |
@@ -56,6 +56,22 @@ USAGE somente nos schemas envolvidos. Treze políticas RLS exclusivas do papel t
 Confirmado que o executor não tem hard delete, SELECT/UPDATE/DELETE de audit ou leitura do e-mail pessoal. Metadados universais e triggers permanecem ativos. O acesso ao Vault foi autorizado explicitamente; somente grants de leitura/execução, sem mudanças em suas estruturas ou valores.
 
 Os SQLs por schema refletem políticas e grants conferidos. Pré-requisito para base nova: provisionar o papel edict_backend antes de aplicar as categorias de RLS/grants de users, integrations, audit e sophia. Senha e habilitação de LOGIN são provisionamento privado, não reference data ou SQL com credenciais.
+
+## Capacidade de conexões e de pedidos — 08/12/2026
+
+Decisão do usuário: o sistema deve atender muitos usuários logados (300 a 400) sem fila. Usuários logados não são conexões. O que conta é quantos pedidos chegam ao mesmo tempo, e cada consulta segura uma conexão só por algumas centenas de milissegundos.
+
+| Limite | Valor | De quem é | Para que serve |
+| --- | --- | --- | --- |
+| Conexões do banco (`max_connections`) | 60 | Supabase, pelo tamanho do compute contratado | Teto real, dividido entre serviços do Supabase, a API de dados usada pelo desktop (`authenticator`) e o backend |
+| `CONNECTION LIMIT` do papel `edict_backend` | 40 (era 12) | Nosso, no papel | Proteção: um vazamento de conexões no backend não toma o banco inteiro nem derruba o login, o painel e o acesso administrativo |
+| Conexões por processo (`database.poolSize`) | 15 (era 5) | Nosso, `settings.ts` | API + worker = 30, dentro dos 40 do papel e do teto do plano |
+| Sessões aquecidas (`database.warmConnections`) | 3 por processo | Nosso | Nenhum pedido paga a abertura de sessão (1,6 a 6 s pelo pooler em `us-west-2`) |
+| Pedidos da Sophia simultâneos (`workers.concurrency`) | 12 (era 4) | Nosso, `settings.ts` | Era o gargalo real: cada pedido espera segundos pelo modelo. Acima disso, os limites são o da OpenAI e a memória |
+
+Com duas máquinas rodando o backend ao mesmo tempo com o mesmo papel, são 60 conexões possíveis, acima dos 40 do papel: aumentar o limite ou reduzir `poolSize` antes de fazer isso.
+
+**Decisões pendentes do usuário** (ficam para depois): subir o compute do Supabase, que aumenta `max_connections` e a memória do banco, e migrar o projeto de `us-west-2` para São Paulo (`sa-east-1`), que reduz cada ida e volta ao banco de 220 a 880 ms para dezenas de milissegundos. É o maior ganho de velocidade disponível, mas é uma migração do projeto inteiro.
 
 ## Evidências da VPS (histórico, 01/12/2026)
 

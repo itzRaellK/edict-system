@@ -31,7 +31,11 @@ export const executionSettings = {
   },
   database: {
     caFile: fileURLToPath(new URL('../certs/supabase-ca.crt', import.meta.url)),
-    poolSize: 5,
+    // Connections per process (API and worker). A query holds one for a few hundred ms (the pooler is in us-west-2), so
+    // 15 per process keeps requests from waiting for a connection. API + worker = 30, inside the edict_backend role limit
+    // (CONNECTION LIMIT 40, a safety cap so a leak in the backend cannot take every connection of the database) and
+    // inside the plan's max_connections (60 on the current compute, shared with Supabase services and the data API).
+    poolSize: 15,
     // A slow connection can take seconds to open a new database session; idle ones are kept to avoid reopening.
     connectionTimeoutMs: 15000,
     idleTimeoutMs: 300000,
@@ -42,7 +46,9 @@ export const executionSettings = {
     keepWarmMs: 60000,
   },
   workers: {
-    concurrency: 4,
+    // Sophia requests running at once in the worker (each waits seconds on the model). Raised from 4 to 12 on 08/12/2026
+    // so many people using her at once do not queue; the limits above it are the provider's rate limit and memory.
+    concurrency: 12,
     maxPendingRuns: 500,
     runTimeoutMs: 120000,
     retainedJobs: 500,
