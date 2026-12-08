@@ -21,7 +21,7 @@ const MAX_SPEECH_BYTES=12*1024*1024;
  * Version of the kept phrases on disk: change it when the voice or the model of the backend changes, so the phrases are
  * made again with the new one.
  */
-const KEPT_VERSION='marianne-eleven_v3-1';
+const KEPT_VERSION='marianne-multilingual_v2-seed-1';
 /** Seconds of silence that end a sentence; long enough for a pause to think without cutting the person off. */
 const SILENCE_SECONDS=1.2;
 

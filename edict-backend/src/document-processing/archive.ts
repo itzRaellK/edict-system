@@ -243,9 +243,11 @@ export class DocumentArchive {
   }
   await this.temporary.remove(item.original_key).catch(()=>{});return {document:dto(await this.get(actor,id)),usage};
  }
- async context(actor:Actor,conversationId:string,ids:string[],signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress,allowPdfFallback=false){
+ async context(actor:Actor,conversationId:string,ids:string[],signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress,allowPdfFallback=false,skipVisual=false){
   const usage:Usage[]=[];
   for(const [index,id] of ids.entries()){
+   // Files going to the treatment: PDFs and images are read there from the original, not twice.
+   if(skipVisual){const item=await this.get(actor,id);if(item.original_file_id&&['application/pdf','image/png','image/jpeg','image/webp'].includes(item.mime_type))continue;}
    const fileProgress:ReportRunProgress|undefined=progress&&((update)=>progress({...update,...(ids.length>1?{files:{completed:index,total:ids.length}}:{})}));
    try{usage.push(...await this.process(actor,id,signal,authorize,fileProgress));}
    catch(error){

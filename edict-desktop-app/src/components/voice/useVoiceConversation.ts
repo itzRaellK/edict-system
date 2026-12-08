@@ -5,6 +5,7 @@ import {toast} from '../toast';
 import {uploads} from '../clients/upload-queue';
 import type {ViewerItem} from '../viewer/FileViewer';
 import {playSpeech,speechParts,speechText,startMicrophone,type Microphone,type SpeechPlayback} from './audio';
+import {KEPT_PHRASES,VOICE_SCOPES,pickPhrase,scopeOf,type VoiceScope} from '../../../shared/voice-scopes';
 
 export type VoicePhase='off'|'connecting'|'listening'|'thinking'|'speaking';
 const failures:Record<string,string>={
@@ -16,53 +17,18 @@ const failures:Record<string,string>={
 const FATAL=new Set(['denied','quota_exceeded','auth_error','unaccepted_terms','insufficient_audio_activity_permanent']);
 const failure=(code:string)=>failures[code]??'Não consegui iniciar a conversa por voz. Tente novamente.';
 
-/** Short answers when the Sophia is called by name: she says she is listening instead of treating it as a request. */
-const READY=['Oi! Pode falar.','Oi, tô te ouvindo.','Sim? Pode falar.','Oi! Diga.'];
-/**
- * Said right after a request, while the Sophia works on it, so the person knows she heard. Requests about documents get
- * phrases about looking for them; the rest, about checking.
- */
-const WAITING={
- documents:['Um segundo, vou olhar os documentos.','Só um instante, vou procurar na pasta.','Deixa eu achar aqui, um segundo.','Um segundo, já vou trazer.'],
- general:['Um segundo, vou conferir.','Só um instante, já te digo.','Deixa eu ver aqui, um segundo.','Conferindo aqui, só um instante.'],
-};
-/** Said when the person says goodbye, before the voice conversation ends. */
-const FAREWELL={thanks:['Por nada! Até mais.','Imagina! Até logo.'],goodbye:['Tchau! Até mais.','Até logo!']};
-/** Wanting to send, treat or store files: the waiting phrase must not promise to look for anything. */
-const SENDING_FILES=/\b(envi|mand|anex|trat|guard|salv|subi|sobe)/i;
-/**
- * Said when the work moves to a new real stage (from the run's progress), so the person knows what she is doing on long
- * tasks; at most one every few seconds, never over another phrase.
- */
-const STAGES:Partial<Record<string,readonly string[]>>={
- reading_document:['Estou lendo os arquivos.','Lendo os documentos agora.'],
- checking_document:['Agora estou tratando os documentos.','Tratando os arquivos, só um instante.'],
- consolidating:['Estou organizando tudo.','Quase lá, organizando os documentos.'],
- saving_documents:['Agora estou guardando na pasta do cliente.','Guardando os documentos na pasta.'],
-};
-/** Said when the files of the window arrive: she confirms she received them and what comes next. */
-const RECEIVED={treat:['Recebi os arquivos, vou tratar agora.','Recebi, já vou começar o tratamento.'],store:['Recebi os arquivos, vou guardar na pasta.','Recebi, já vou guardar.']};
-const STILL=['Ainda estou nisso, só mais um pouco.','Continuo trabalhando, já termino.'];
 /** Only asking her to stop talking: the speech stops and nothing is sent as a request. */
 const HUSH=/^\s*(?:(?:ok|tá|ta|tudo bem)[\s,.!]*)?(?:para|pare|parar|pode parar|chega|espera|espere|peraí|pera aí|pera|silêncio|silencio|calma|shh+)[\s,.!]*(?:sophia|sofia|por favor)?[\s,.!]*$/i;
-/** Said when a request goes on in the background: she keeps working and listens again. */
-const BACKGROUND=['Vou continuando aqui. Pode falar se precisar de mais alguma coisa.','Sigo trabalhando nisso e te aviso. Pode falar.'];
-const ABOUT_DOCUMENTS=/document|arquivo|pasta|\b(rg|cnh|cpf|cnpj)\b|identidade|certid|contrato|comprovante|procura[çc]|holerite|extrato|laudo|peti[çc]/i;
-const pick=(list:readonly string[])=>list[Math.floor(Math.random()*list.length)]!;
-/**
- * The short answers are made once per session with the most expressive voice model and played from this computer,
- * so they sound natural and start without waiting for the voice service.
- */
+/** The phrases of the catalog (voice-scopes.ts), made once and played from this computer, so they start at once. */
 const readyAudio=new Map<string,Promise<Uint8Array|null>>();
-const KEPT=[...READY,...RECEIVED.treat,...RECEIVED.store,...WAITING.documents,...WAITING.general,...FAREWELL.thanks,...FAREWELL.goodbye,...Object.values(STAGES).flat() as string[],...STILL,...BACKGROUND];
 /**
- * Audio of one phrase with the single voice model (Eleven v3). A refusal (the voice service accepts few requests at
- * once) is tried again after a pause: the voice never switches to another model, which would change how she sounds.
+ * Audio of one phrase or reply, always with the same voice model (chosen in the backend, with a fixed seed). A refusal
+ * (the voice service accepts few requests at once) is tried again after a pause: the voice never switches models.
  */
 async function speech(text:string,keep=false):Promise<Uint8Array|null>{
  const bridge=window.edict?.voice;if(!bridge)return null;
  for(let attempt=0;attempt<3;attempt++){
-  const result=await bridge.speak({text,expressive:true,...(keep?{keep:true}:{})}).catch(()=>null);
+  const result=await bridge.speak({text,...(keep?{keep:true}:{})}).catch(()=>null);
   if(result?.ok)return result.data;
   await new Promise(resolve=>setTimeout(resolve,700*(attempt+1)));
  }
@@ -73,7 +39,7 @@ let warming:Promise<void>|null=null;
 export function warmVoice(){
  if(warming||!window.edict?.voice)return;
  warming=(async()=>{
-  for(const text of KEPT)if(!readyAudio.has(text)){const audio=speech(text,true);readyAudio.set(text,audio);await audio;}
+  for(const text of KEPT_PHRASES)if(!readyAudio.has(text)){const audio=speech(text,true);readyAudio.set(text,audio);await audio;}
  })().finally(()=>{warming=null;for(const [text,audio] of readyAudio)void audio.then(bytes=>{if(!bytes&&readyAudio.get(text)===audio)readyAudio.delete(text);});});
 }
 
@@ -87,10 +53,10 @@ const pendingIds=():string[]=>{try{const value=JSON.parse(localStorage.getItem(P
 export const voiceConversationIds=():ReadonlySet<string>=>new Set(pendingIds());
 const setPending=(ids:string[])=>{if(ids.length)localStorage.setItem(PENDING_KEY,JSON.stringify([...new Set(ids)].slice(-20)));else localStorage.removeItem(PENDING_KEY);};
 
-/** How long a request stays in the foreground (she waits in silence, narrating) before it goes on in the background. */
-const FOREGROUND_MS=8000;
-/** Silence of the person before a reply that arrived later is spoken, so she never talks over them. */
-const QUIET_MS=1500;
+/** Silence of the person (no words being transcribed) before something that arrived meanwhile is spoken. */
+const QUIET_MS=1200;
+/** Words of the person needed to interrupt her (fewer may be a piece of her own voice transcribed wrong). */
+const INTERRUPT_WORDS=3;
 /** A reply ready while the person may be talking: spoken at the next quiet moment, in order. */
 interface QueuedReply {text:string;requestFiles:VoiceFileRequest|null}
 
@@ -100,10 +66,11 @@ interface QueuedReply {text:string;requestFiles:VoiceFileRequest|null}
  * is left. The speech is transcribed in real time; when the person stops talking, the text goes to the Sophia as a
  * voice request (short, spoken answers).
  *
- * Requests run in parallel (up to three per conversation): a request stays in the foreground for a few seconds, with the
- * waiting phrase and the narration of its stages; if it takes longer (or it is the treatment of files), she says she goes
- * on working and listens again. Replies that arrive later are spoken at the next quiet moment, one at a time. The
- * microphone stays open while she speaks: what is not her own voice (echo) interrupts her, and "para" only silences her.
+ * Requests run in parallel (up to three per conversation). While a request runs she says what is really being done,
+ * with phrases of the scope the backend reports (voice-scopes.ts): searching a folder, reading, treating, saving... When a
+ * long task starts she says so and listens again, and that task goes on in the background; its next stages and its reply
+ * are spoken at the next quiet moment, one at a time (replies first; an old stage is replaced by a newer one). The
+ * microphone stays open while she speaks: clear words of the person interrupt her, and "para" only silences her.
  */
 export function useVoiceConversation(){
  const bridge=window.edict?.voice,sophia=window.edict?.sophia;
@@ -115,6 +82,8 @@ export function useVoiceConversation(){
  /** Requests of this conversation still being worked on, and the one in the foreground (if any). */
  const inflight=useRef(new Set<string>()),foreground=useRef<string|null>(null);
  const queue=useRef<QueuedReply[]>([]),lastHeard=useRef(0),pumpTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+ /** The newest stage of a background task, said at the next quiet moment (replaced by a newer one, dropped by its reply). */
+ const status=useRef<{requestId:string;text:string}|null>(null);
  /** After an activation by name, only what comes after the name counts (speech before it and noise are ignored). */
  const awaitingName=useRef(false);
  /** Whether the temporary conversation was created (it is created while the voice starts). */
@@ -123,6 +92,7 @@ export function useVoiceConversation(){
  /** What she is saying (or just said, until `until`): what the microphone hears of it is echo, not the person. */
  const spoken=useRef({text:'',until:0});
  const setPhase=(next:VoicePhase)=>{phaseRef.current=next;setPhaseState(next);};
+ const stopWaiting=()=>{waiting.current?.stop();waiting.current=null;};
  const track=()=>setWorking(inflight.current.size);
 
  /** Permanently deletes the temporary conversation (and its messages); a failure is retried on the next start. */
@@ -158,7 +128,7 @@ export function useVoiceConversation(){
  const stop=useCallback(()=>{
   setPhase('off');setFilesRequested(null);reconnecting.current=false;
   microphone.current?.stop();microphone.current=null;playback.current?.stop();playback.current=null;greeting.current?.stop();greeting.current=null;
-  waiting.current?.stop();waiting.current=null;queue.current=[];foreground.current=null;
+  stopWaiting();queue.current=[];status.current=null;foreground.current=null;
   if(pumpTimer.current){clearTimeout(pumpTimer.current);pumpTimer.current=null;}
   void bridge?.stop();
   const id=conversation.current,left=[...inflight.current];conversation.current=null;inflight.current.clear();track();
@@ -171,19 +141,19 @@ export function useVoiceConversation(){
   for(const left of pendingIds())discard(left);
  },[discard]);
 
- /** A kept phrase (greeting, waiting, stage), played from this computer. */
+ /** A phrase of the catalog, played from this computer. */
  const playKept=(text:string)=>{if(!readyAudio.has(text))readyAudio.set(text,speech(text,true));return playSpeech([text],async()=>await readyAudio.get(text)??null);};
 
  /**
-  * Speaks one reply now and listens again; the window to send files opens only after she finished saying what to send.
-  * Voice replies are short and go whole to the most expressive model, so the intonation does not restart between parts.
+  * Speaks one reply (or a stage of a background task, `kept`) now and listens again; the window to send files opens
+  * only after she finished saying what to send. Replies are short and go whole, so the intonation does not restart.
   */
- const speakNow=useCallback(async(item:QueuedReply)=>{
-  const parts=speechParts(speechText(item.text),1400);
+ const speakNow=useCallback(async(item:QueuedReply,kept=false)=>{
+  const parts=kept?[item.text]:speechParts(speechText(item.text),1400);
   if(!parts.length||!bridge||phaseRef.current==='off'){if(phaseRef.current!=='off')setPhase('listening');return;}
-  const audio=parts.map(part=>speech(part));
+  const audio=kept?null:parts.map(part=>speech(part));
   setPhase('speaking');spoken.current={text:item.text,until:Infinity};
-  const current=playSpeech(parts,async part=>await audio[parts.indexOf(part)]??null);
+  const current=kept?playKept(item.text):playSpeech(parts,async part=>await audio![parts.indexOf(part)]??null);
   playback.current=current;
   await current.done;
   // Her last words may still reach the transcription a moment after she stops.
@@ -196,15 +166,21 @@ export function useVoiceConversation(){
   pump();
  },[bridge]);
 
- /** Speaks the next queued reply when she is listening, quiet, and the person has not spoken for a moment. */
+ /**
+  * Speaks what arrived meanwhile when she is listening and the person is not saying words: the replies first, in order,
+  * then the newest stage of a background task.
+  */
  const pump=useCallback(()=>{
   if(pumpTimer.current){clearTimeout(pumpTimer.current);pumpTimer.current=null;}
-  if(!queue.current.length||phaseRef.current==='off')return;
+  if(status.current&&!inflight.current.has(status.current.requestId))status.current=null;
+  if(!queue.current.length&&!status.current||phaseRef.current==='off')return;
   const quiet=Date.now()-lastHeard.current;
   if(phaseRef.current!=='listening'||greeting.current||waiting.current||playback.current||quiet<QUIET_MS){
    pumpTimer.current=setTimeout(()=>pump(),Math.max(300,QUIET_MS-quiet));return;
   }
-  void speakNow(queue.current.shift()!);
+  if(queue.current.length){void speakNow(queue.current.shift()!);return;}
+  const stage=status.current!;status.current=null;
+  void speakNow({text:stage.text,requestFiles:null},true);
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
 
@@ -226,15 +202,32 @@ export function useVoiceConversation(){
   queue.current.push(item);pump();
  },[speakNow,pump]);
 
- /** Leaves the foreground: she says she goes on working (unless told already) and listens again. */
- const toBackground=useCallback(async(requestId:string,phrase:boolean)=>{
+ /** A long task started (she already said what it is): it goes on in the background and she listens again. */
+ const toBackground=useCallback(async(requestId:string)=>{
   if(foreground.current!==requestId)return;
   await waiting.current?.done;
   if(foreground.current!==requestId||phaseRef.current!=='thinking')return;
-  if(phrase){const current=playKept(pick(BACKGROUND));waiting.current=current;await current.done;if(waiting.current===current)waiting.current=null;}
-  if(foreground.current!==requestId||phaseRef.current!=='thinking')return;
   foreground.current=null;setPhase('listening');pump();
  },[pump]);
+
+ /**
+  * Says the real moment of a request (a scope of the catalog), once per scope: in the foreground right after what she is
+  * saying, in the background at the next quiet moment. A long scope sends the request to the background.
+  */
+ const announce=useCallback((requestId:string,scope:VoiceScope)=>{
+  const text=pickPhrase(scope);
+  if(foreground.current!==requestId){status.current={requestId,text};pump();return;}
+  // Chained after what she is saying now; stopping the chain stops the phrase too.
+  const previous=waiting.current;
+  let inner:SpeechPlayback|null=null,stopped=false;
+  const current:SpeechPlayback={done:(async()=>{
+   await previous?.done;
+   if(stopped||foreground.current!==requestId||phaseRef.current!=='thinking')return;
+   inner=playKept(text);await inner.done;
+  })(),stop(){stopped=true;inner?.stop();}};
+  waiting.current=current;
+  void current.done.then(()=>{if(waiting.current===current)waiting.current=null;if(VOICE_SCOPES[scope].long)void toBackground(requestId);});
+ },[pump,toBackground]);
 
  /**
   * Sends what was said (and the files chosen in the window, uploaded first as chat attachments, followed in the
@@ -247,13 +240,16 @@ export function useVoiceConversation(){
   const live=()=>inflight.current.has(requestId)&&phaseRef.current!=='off'&&conversation.current===id;
   inflight.current.add(requestId);track();foreground.current=requestId;setPhase('thinking');
   const end=()=>{inflight.current.delete(requestId);track();if(foreground.current===requestId){foreground.current=null;if(phaseRef.current==='thinking')setPhase('listening');}};
-  // "Um segundo, vou conferir": she says she heard while the reply is made (the greeting, if still playing, ends first).
-  greeting.current?.stop();greeting.current=null;
-  waiting.current?.stop();waiting.current=playKept(pick(intent?RECEIVED[intent.action]:!SENDING_FILES.test(text)&&ABOUT_DOCUMENTS.test(text)?WAITING.documents:WAITING.general));
+  // She says she heard: files received (the action was confirmed before the window), or a neutral "um segundo" until the
+  // backend reports what is really being done (the greeting, if still playing, ends first).
+  greeting.current?.stop();greeting.current=null;stopWaiting();
+  const said=new Set<VoiceScope>();
+  const first:VoiceScope=intent?(intent.action==='treat'?'received_treat':'received_store'):'understanding';
+  said.add(first);announce(requestId,first);
   // The temporary conversation was being created while she greeted; the request needs it.
   if(!await created.current){
    if(!live())return;
-   waiting.current?.stop();waiting.current=null;toast.error(failure('unavailable'));stop();return;
+   stopWaiting();toast.error(failure('unavailable'));stop();return;
   }
   if(!live())return;
   const documentIds:string[]=[];
@@ -262,33 +258,23 @@ export function useVoiceConversation(){
    const result=await sophia.uploadDocument({documentId,file,conversationId:id,mode:'chat'}).catch(()=>null);
    if(result?.ok)movement.done();else movement.fail();
    if(!live())return;
-   if(!result?.ok){waiting.current?.stop();waiting.current=null;end();toast.error('Não consegui enviar '+file.name+'. Tente novamente.');return;}
+   if(!result?.ok){stopWaiting();end();toast.error('Não consegui enviar '+file.name+'. Tente novamente.');return;}
    documentIds.push(result.data.id);
   }
-  let run=await sophia.submit({conversationId:id,requestId,message:text,purpose:'voice',...(documentIds.length?{documentIds}:{})}).catch(()=>null);
+  let run=await sophia.submit({conversationId:id,requestId,message:text,purpose:'voice',...(documentIds.length?{documentIds,...(intent?{documentAction:intent.action}:{})}:{})}).catch(()=>null);
   if(!live())return;
   if(run&&!run.ok&&run.code==='conversation_busy'){
-   waiting.current?.stop();waiting.current=null;end();
+   stopWaiting();end();
    toast.info('A Sophia já está com três pedidos em andamento. Peça de novo quando um terminar.');return;
   }
-  // Files: after "Recebi os arquivos, vou tratar agora" the treatment goes on in the background right away.
-  if(intent)void toBackground(requestId,false);
-  const started=Date.now();
-  // In the foreground she says what she is doing when the work reaches a new real stage.
-  let lastStage='',lastSaid=Date.now();
-  const narrate=(stage:string|undefined)=>{
-   if(foreground.current!==requestId)return;
-   if(Date.now()-started>FOREGROUND_MS){void toBackground(requestId,true);return;}
-   if(waiting.current||Date.now()-lastSaid<6000)return;
-   const phrases=stage&&stage!==lastStage?STAGES[stage]:undefined;
-   if(stage)lastStage=stage;
-   if(!phrases)return;
-   lastSaid=Date.now();const current=playKept(pick(phrases));waiting.current=current;
-   void current.done.then(()=>{if(waiting.current===current)waiting.current=null;});
+  // Each real moment reported by the backend is said once (see voice-scopes.ts); unknown moments are silent.
+  const narrate=(progress:Parameters<typeof scopeOf>[0])=>{
+   const scope=scopeOf(progress);
+   if(!scope||said.has(scope))return;
+   said.add(scope);announce(requestId,scope);
   };
-  void waiting.current?.done.then(()=>{lastSaid=Date.now();});
   while(live()&&run?.ok&&run.data.status!=='completed'&&run.data.status!=='failed'){
-   narrate(run.data.progress?.stage);
+   narrate(run.data.progress);
    run=await sophia.status({conversationId:id,requestId,wait:true}).catch(()=>null);
    // A connection hiccup is retried; only a refusal of the request ends it.
    if(!run?.ok&&live()){await new Promise(resolve=>setTimeout(resolve,1500));run=await sophia.status({conversationId:id,requestId}).catch(()=>null);}
@@ -301,12 +287,14 @@ export function useVoiceConversation(){
    if(found.length)setDocuments(found);
    const item={text:reply.text,requestFiles:reply.reply?.requestFiles??null};
    inflight.current.delete(requestId);track();
+   // The reply concludes the request: a stage of it not said yet is no longer news.
+   if(status.current?.requestId===requestId)status.current=null;
    void deliver(requestId,item);return;
   }
-  if(foreground.current===requestId){waiting.current?.stop();waiting.current=null;}
+  if(foreground.current===requestId){stopWaiting();}
   end();
   toast.error(text?'Não consegui concluir o pedido "'+(text.length>60?text.slice(0,57)+'…':text)+'".':'Não consegui concluir o pedido. Pode repetir?');
- },[sophia,stop,deliver,toBackground]);
+ },[sophia,stop,deliver,announce]);
 
  /** `recent` is the audio heard just before an activation phrase, sent first so the request said with it is kept. */
  const start=useCallback(async(recent:ArrayBuffer[]=[])=>{
@@ -317,7 +305,7 @@ export function useVoiceConversation(){
   conversation.current=id;setPending([...pendingIds(),id]);awaitingName.current=calledByName;
   // Called by name: "Oi! Pode falar" right away, from this computer, while the rest starts.
   if(calledByName){
-   const current=playKept(pick(READY));
+   const current=playKept(pickPhrase('called'));
    greeting.current=current;void current.done.then(()=>{if(greeting.current===current)greeting.current=null;});
   }
   // The temporary conversation is created meanwhile; only the first request waits for it.
@@ -348,17 +336,20 @@ export function useVoiceConversation(){
   if(phaseRef.current==='off')return;
   // The person is talking: replies that arrived meanwhile wait for a quiet moment.
   const echo=(text:string)=>(phaseRef.current==='speaking'||Date.now()<spoken.current.until)&&isEcho(text,spoken.current.text);
+  const words=(text:string)=>text.trim().split(/\s+/).filter(word=>/[\p{L}\p{N}]/u.test(word)).length;
   if(event.type==='partial'){
-   if(!event.text.trim()||echo(event.text))return;
+   // Noise and loose sounds do not count as the person talking (they would hold back what she has to say).
+   if(words(event.text)<2||echo(event.text))return;
    lastHeard.current=Date.now();
-   // The person started talking over her (a few words that are not her own): she stops and listens.
-   if(phaseRef.current==='speaking'&&event.text.trim().split(/\s+/).length>=2)interrupt();
+   // The person started talking over her (clear words that are not her own): she stops and listens.
+   if(phaseRef.current==='speaking'&&words(event.text)>=INTERRUPT_WORDS)interrupt();
    return;
   }
   if(event.type==='committed'){
    if(echo(event.text))return;
-   lastHeard.current=Date.now();
-   if(phaseRef.current==='speaking')interrupt();
+   if(words(event.text)>=1)lastHeard.current=Date.now();
+   // While she speaks, only clear words or "para" interrupt her.
+   if(phaseRef.current==='speaking'){if(words(event.text)<INTERRUPT_WORDS&&!HUSH.test(event.text))return;interrupt();}
    // "Para", "espera": only to stop her talking.
    if(HUSH.test(event.text))return;
    if(phaseRef.current!=='listening')return;
@@ -377,7 +368,7 @@ export function useVoiceConversation(){
    const farewell=text?farewellKind(text):null;
    if(farewell){
     setPhase('speaking');
-    const current=playKept(pick(FAREWELL[farewell]));playback.current=current;
+    const current=playKept(pickPhrase(farewell));playback.current=current;
     void current.done.then(()=>{if(playback.current===current)stop();});
     return;
    }

@@ -91,8 +91,10 @@ export const executionSettings = {
     apiUrl:'https://api.elevenlabs.io',
     realtimeUrl:'wss://api.elevenlabs.io/v1/speech-to-text/realtime',
     transcriptionModel:'scribe_v2_realtime',
-    // Multilingual v2: more natural intonation in Portuguese than Flash, still fast for short parts (about 1 s).
+    // Multilingual v2 for every spoken phrase and reply: stable between generations (Eleven v3 varied in volume, tone and
+    // pronunciation from one phrase to the next). The fixed seed keeps the same text sounding the same.
     speechModel:'eleven_multilingual_v2',
+    seed:20261208,
     // Steadier delivery: lower stability and any style made the voice stumble and mispronounce words in Portuguese.
     speechSettings:{stability:0.55,similarity_boost:0.75,style:0,use_speaker_boost:true,speed:1.0},
     /**

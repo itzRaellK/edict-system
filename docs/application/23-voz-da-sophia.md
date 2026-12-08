@@ -152,3 +152,15 @@ A conversa por voz continua enquanto a Sophia trabalha. Desenho e limites em [pe
 - **Cubo:** com pedidos em segundo plano, o brilho muda e pulsa mais devagar, e o tooltip diz quantos pedidos estão em andamento.
 - **Encerrar:** pedidos em andamento terminam, o resultado aparece no toaster e a conversa temporária é excluída depois.
 - **Interromper (07/12/2026):** o microfone fica aberto enquanto ela fala. O que não for eco da própria fala (`isEcho`) a interrompe, e "para" ou "espera" só a calam. Detalhes no documento 24.
+
+## Revisão geral de 08/12/2026: voz estável e falas por escopo
+
+- **Modelo de voz:** o Eleven v3 variava muito de uma geração para outra (volume, entonação, pronúncia), sobretudo em frases curtas. Era essa a qualidade alternando e "estourando". Voltamos ao Multilingual v2 para tudo (respostas e frases), com `seed` fixo (`settings.voice.seed`), e as frases guardadas foram regeneradas (`KEPT_VERSION`). Na reprodução, cada trecho é levado a um mesmo pico e passa por um compressor suave, para não estourar.
+- **Falas por escopo** (`shared/voice-scopes.ts`, catálogo único para todas as funcionalidades): cada escopo é um momento real do trabalho, com 5 frases que só servem a ele, escolhidas ao acaso. São eles: chamado, entendendo, cadastro da equipe, procurando na pasta, abrindo documento, lendo arquivos, arquivos recebidos (tratar/guardar), tratando, organizando, guardando na pasta, memórias, procedimentos do escritório, histórico da conversa, esperando outro pedido, cancelando, agradecimento e despedida.
+  - O escopo vem do que o backend informa que está rodando: `progress.activity` com o id da capacidade, ou a etapa de uma tarefa longa. Nunca vem de palavras do pedido nem de cronômetro. Sem escopo conhecido, ela fica em silêncio.
+  - Cada escopo é falado uma vez por pedido.
+  - Uma funcionalidade nova só acrescenta sua capacidade em `ACTIVITY`.
+- **Segundo plano:** quando começa um escopo longo (ler, tratar, organizar, guardar), ela diz a frase e volta a ouvir. As etapas seguintes daquela tarefa são faladas nos momentos de silêncio, só a mais recente. A resposta final vem antes e descarta a etapa que ficou para trás.
+- **Silêncio da pessoa:** só conta como fala uma transcrição com duas ou mais palavras. Ruído não segura mais as respostas. Interromper exige três palavras ou um "para".
+- **Sem repetir ações:** regra da persona. Ação já concluída na conversa não é refeita sem pedido explícito, e "o que aconteceu?" é respondido pelo histórico.
+- **Leitura única:** com arquivos enviados para tratar (`documentAction:'treat'`), PDFs e imagens não passam pela leitura do anexo, só pela do tratamento.

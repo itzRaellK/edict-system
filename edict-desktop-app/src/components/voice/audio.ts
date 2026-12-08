@@ -28,6 +28,10 @@ export interface SpeechPlayback {done:Promise<void>;stop():void}
 /** Each part is requested with its neighbours (`previous`, `next`), so the voice keeps one intonation across parts. */
 export function playSpeech(parts:string[],fetchAudio:(text:string,previous?:string,next?:string)=>Promise<Uint8Array|null>):SpeechPlayback{
  const context=new AudioContext();let stopped=false,current:AudioBufferSourceNode|null=null;
+ // Every phrase at the same level: each is brought to a common peak, and a gentle compressor keeps peaks from clipping.
+ const compressor=context.createDynamicsCompressor();
+ compressor.threshold.value=-12;compressor.knee.value=8;compressor.ratio.value=4;compressor.attack.value=0.003;compressor.release.value=0.25;
+ compressor.connect(context.destination);
  const done=(async()=>{
   const request=(index:number)=>fetchAudio(parts[index]!,parts[index-1],parts[index+1]);
   let next=parts.length?request(0):null;
@@ -37,7 +41,10 @@ export function playSpeech(parts:string[],fetchAudio:(text:string,previous?:stri
    if(stopped||!bytes)continue;
    const buffer=await context.decodeAudioData(bytes.slice().buffer).catch(()=>null);
    if(stopped||!buffer)continue;
-   await new Promise<void>(resolve=>{current=context.createBufferSource();current.buffer=buffer;current.connect(context.destination);current.onended=()=>resolve();current.start();});
+   let peak=0;
+   for(let channel=0;channel<buffer.numberOfChannels;channel++){const data=buffer.getChannelData(channel);for(let index=0;index<data.length;index++){const value=Math.abs(data[index]!);if(value>peak)peak=value;}}
+   const level=context.createGain();level.gain.value=peak>0.01?Math.min(2,0.8/peak):1;level.connect(compressor);
+   await new Promise<void>(resolve=>{current=context.createBufferSource();current.buffer=buffer;current.connect(level);current.onended=()=>resolve();current.start();});
   }
  })().finally(()=>{void context.close();});
  return {done,stop(){stopped=true;try{current?.stop();}catch{ /* Already ended. */ }}};

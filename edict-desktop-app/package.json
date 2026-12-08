@@ -12,7 +12,7 @@
     "build": "npm run config && npm run typecheck && vite build && tsc -p tsconfig.electron.json && node scripts/check-build.mjs",
     "dev": "node scripts/dev.mjs",
     "start": "node scripts/start.mjs",
-    "test:core": "node --test tests/core/database.test.mjs tests/core/harness.test.mjs tests/core/snapshot.test.mjs tests/core/geo-source.test.mjs tests/core/dev-startup.test.mjs tests/core/sophia-workspace.test.mjs tests/core/sophia-feedback.test.mjs tests/core/integrations.test.mjs tests/core/sophia-transport.test.mjs tests/core/backend-local.test.mjs tests/core/backend-connection.test.mjs tests/core/users.test.mjs tests/core/catalogs.test.mjs tests/core/postal-code.test.mjs tests/core/cases.test.mjs tests/core/voice.test.mjs tests/core/sophia-parallel.test.mjs",
+    "test:core": "node --test tests/core/database.test.mjs tests/core/harness.test.mjs tests/core/snapshot.test.mjs tests/core/geo-source.test.mjs tests/core/dev-startup.test.mjs tests/core/sophia-workspace.test.mjs tests/core/sophia-feedback.test.mjs tests/core/integrations.test.mjs tests/core/sophia-transport.test.mjs tests/core/backend-local.test.mjs tests/core/backend-connection.test.mjs tests/core/users.test.mjs tests/core/catalogs.test.mjs tests/core/postal-code.test.mjs tests/core/cases.test.mjs tests/core/voice.test.mjs tests/core/sophia-parallel.test.mjs tests/core/voice-scopes.test.mjs",
     "test": "npm run build && npm run test:core && playwright test",
     "backend:watch": "node scripts/backend-local.mjs"
   },

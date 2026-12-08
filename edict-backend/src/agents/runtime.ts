@@ -54,7 +54,7 @@ export class AgentRuntime {
   const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
   try{
    const allowPdfFallback=!!this.provider&&task.input.purpose!=='training';
-   const documents=this.services.documents?await this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback):{facts:[],usage:[]};
+   const documents=this.services.documents?await this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,task.input.documentAction==='treat'):{facts:[],usage:[]};
    const teaching=this.services.trainings?await this.services.trainings.current(actor,task.input.conversationId):null;
    const knowledge=new KnowledgeTurn({
     actor,input:task.input,pending:prepared.pendingKnowledge??null,signal,authorize,

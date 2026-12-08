@@ -80,7 +80,7 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
       .addNode('consultSpecialists',async state=>{
         const results=[...state.results],usage=[...state.usage];
         for(const delegation of state.decision!.delegations) {
-          await context.progress?.({stage:'consulting'});
+          await context.progress?.({stage:'consulting',activity:delegation.specialistId});
           await context.authorize();
           const specialist=registry.get(delegation.specialistId);
           if(!specialist)throw new ServiceError('specialist_unavailable',503);

@@ -35,7 +35,7 @@ export class Voice {
   const expressive=context.expressive===true&&content.length<=settings.expressiveMaxCharacters;
   const response=await this.request(`${settings.apiUrl}/v1/text-to-speech/${voiceId}${expressive?'':'/stream'}?output_format=${settings.outputFormat}`,{
    method:'POST',headers:{'xi-api-key':await this.vault.elevenLabs(),'content-type':'application/json'},
-   body:JSON.stringify({text:content,model_id:expressive?settings.expressiveModel:settings.speechModel,language_code:settings.language,voice_settings:expressive?settings.expressiveSettings:settings.speechSettings,
+   body:JSON.stringify({text:content,seed:settings.seed,model_id:expressive?settings.expressiveModel:settings.speechModel,language_code:settings.language,voice_settings:expressive?settings.expressiveSettings:settings.speechSettings,
     ...(!expressive&&context.previous?.trim()?{previous_text:context.previous.trim().slice(-1000)}:{}),...(!expressive&&context.next?.trim()?{next_text:context.next.trim().slice(0,1000)}:{})}),signal:AbortSignal.timeout(60000),
   }).catch(()=>null);
   if(!response?.ok||!response.body){
