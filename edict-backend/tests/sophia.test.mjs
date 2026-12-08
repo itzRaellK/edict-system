@@ -60,6 +60,65 @@ test('parallel graph executions never share messages or actor context',async()=>
  assert.equal(a.text,'Contexto A');assert.equal(b.text,'Contexto B');
  for(const call of seen) assert.equal(JSON.stringify(call.input).includes('Contexto A')&&JSON.stringify(call.input).includes('Contexto B'),false);
 });
+test('an independent question recovers from an invalid decision while a document is being saved', {timeout:5000}, async()=>{
+ const document=context('Colaborador','Trate e guarde o documento fictício.');
+ const question=context('Colaborador','O que é uma skill?');
+ const questionMessage={...question.context.messages[0],turn:2};
+ question.actor=document.actor;
+ question.input.conversationId=document.input.conversationId;
+ question.context.messages=[...document.context.messages,questionMessage];
+ question.facts=[{text:'O tratamento e a gravação deste documento estão em andamento.',sources:[]}];
+ const saving=Promise.withResolvers(),release=Promise.withResolvers();
+ let saves=0,waits=0,documentDecisions=0,questionDecisions=0;
+ document.specialists=[{id:'document_preparation',description:'Trata e guarda o documento.',run:async()=>{
+  saves++;saving.resolve();await release.promise;
+  return {specialistId:'document_preparation',text:'Documento guardado.',sources:[]};
+ }}];
+ question.specialists=[{id:'request_wait',description:'Aguarda um pedido dependente.',run:async()=>{
+  waits++;return {specialistId:'request_wait',text:'Concluído.',sources:[]};
+ }}];
+ const flow=sophiaFlow({respond:async call=>{
+  if(call.instructions.includes(questionMessage.id)){
+   questionDecisions++;
+   if(questionDecisions===1)return output(decision('Uma skill reúne instruções reutilizáveis.',{
+    delegations:[{specialistId:'request_wait',request:document.input.requestId}],
+   }));
+   assert.match(call.instructions,/A decisão anterior foi rejeitada/);
+   return output(decision('Uma skill reúne instruções reutilizáveis.'));
+  }
+  documentDecisions++;
+  if(documentDecisions===1)return output(decision('',{kind:'delegate',delegations:[{specialistId:'document_preparation',request:'Tratar e guardar.'}]}));
+  if(documentDecisions===2)return output(decision('  '));
+  assert.match(JSON.stringify(call.input),/Documento guardado/);
+  return output(decision('Documento guardado.'));
+ }});
+ const ongoing=flow.run(document);
+ try{
+  await saving.promise;
+  const answer=await flow.run(question);
+  assert.equal(answer.text,'Uma skill reúne instruções reutilizáveis.');
+  assert.equal(answer.reply.requestId,question.input.requestId);
+  assert.equal(answer.inputTokens,4);
+  assert.equal(waits,0);
+  assert.equal(documentDecisions,1);
+ }finally{
+  release.resolve();
+  const saved=await ongoing;
+  assert.equal(saved.text,'Documento guardado.');
+  assert.equal(saved.reply.requestId,document.input.requestId);
+  assert.equal(saved.inputTokens,6);
+  assert.equal(saves,1);
+ }
+});
+test('an invalid decision stays rejected after the one authorized correction', async()=>{
+ const ctx=context();
+ let calls=0,authorizations=0;
+ ctx.authorize=async()=>{authorizations++;};
+ const flow=sophiaFlow({respond:async()=>{calls++;return output(decision('',{kind:'delegate'}));}});
+ await assert.rejects(flow.run(ctx),/invalid_model_response/);
+ assert.equal(calls,2);
+ assert.equal(authorizations,2);
+});
 test('handoff is an attributed draft, never a delivery or access to the source conversation',async()=>{
  const ctx=context(),source=ctx.context.messages[0].id;
  const result=await sophiaFlow({respond:async()=>output(decision('Resumo preparado.',{kind:'handoff_draft',handoff:{recipientName:'João',summary:'Conclusão selecionada.',sourceMessageIds:[source]}}))}).run(ctx);

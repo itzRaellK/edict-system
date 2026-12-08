@@ -1,5 +1,7 @@
 # Voz da Sophia (ElevenLabs) — proposta
 
+Na revisão visual de 08/12/2026, a esfera compacta substituiu o cubo no canto inferior direito. A cor acompanha captura de voz, progresso confirmado do pedido em primeiro plano e reprodução de áudio. A oscilação usa o volume local do microfone ou da fala da Sophia. Movimento reduzido preserva a indicação de cor. [Estados da esfera](16-runtime-catalogo-e-feedback.md#esfera-neural-como-representação-da-sophia).
+
 Data: 06/12/2026. Estado: **fase 1 implementada (conversa por voz com botão, pipeline próprio); palavra de ativação e interrupção ainda propostas.** Decisão do usuário: pipeline próprio agora; o agente da ElevenLabs (com a Sophia como ferramenta do cliente) fica para teste posterior.
 
 ## Objetivo

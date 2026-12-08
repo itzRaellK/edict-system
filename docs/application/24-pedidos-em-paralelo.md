@@ -18,6 +18,8 @@ Estado: implementado em 07/12/2026 no banco, no backend, na voz e no chat escrit
 - **Esperar outro** (`request_wait`): quando o novo pedido depende do resultado de um em andamento ("depois guarda o contrato na pasta dele"), a execução aguarda a resposta do outro, sem bloquear a conversa, e segue com esse resultado.
 - **Sem presumir:** pedidos independentes rodam em paralelo; dependência é decidida pelo contexto, como as demais decisões, sem lista de gatilhos.
 
+O coordenador identifica a mensagem do pedido atual pelo ID no histórico. Se a decisão do modelo vier fora do contrato, o backend pode solicitar uma correção por pedido, após conferir a sessão. A correção usa o mesmo contexto e os resultados das ferramentas já chamadas, preservando os efeitos das operações que terminaram. Uma segunda resposta inválida encerra apenas o pedido afetado.
+
 ## Voz
 
 - **Primeiro plano curto:** depois de um pedido, a Sophia diz a frase de espera e acompanha a execução. Se a resposta não chega em poucos segundos, ela avisa que continua trabalhando e volta a ouvir. O pedido segue em segundo plano, e a pessoa pode falar outra coisa.

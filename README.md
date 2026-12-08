@@ -19,8 +19,8 @@
 <br />
 
 <div align="center">
-  <img src="docs/assets/edict-login-dark-gray.png" width="1120" alt="Tela de acesso do Edict no tema Dark Gray, com cubo de vidro preto com bordas abauladas e formulário de login" />
-  <p><sub>Edict · Dark Gray · cubo de vidro e interface responsiva</sub></p>
+  <img src="docs/assets/edict-login-dark-gray.png" width="1120" alt="Tela de acesso do Edict no tema Dark Gray, com esfera neural preta ao fundo e formulário de login" />
+  <p><sub>Edict · Dark Gray · esfera neural e interface responsiva</sub></p>
 </div>
 
 ## Visão
@@ -55,7 +55,7 @@ A primeira entrega está concentrada no desktop. A interface e a base local já 
 | Desktop | Electron, React e TypeScript, com barra de janela própria. |
 | Acesso | Supabase Auth e validação do próprio perfil; tokens permanecem no processo principal. |
 | Identidade | Dark Gray como padrão, além de Dark Blue e Light, com troca direta por clique. |
-| Movimento e som | Cubo de vidro com bordas abauladas, rotação contínua, transição de tinta e efeitos sonoros configuráveis após o acesso. |
+| Movimento e som | Esfera neural preta em repouso, com cor e movimento conforme os estados da Sophia. A troca de tema usa transição de tinta. |
 | Início | Saudação com o nome do perfil e navegação em abas abaixo da barra desktop. |
 | Conteúdo local | Infraestrutura SQLite por conta, sem painel provisório no Início. |
 | Harness | Contratos de provedor e ferramentas, validação de argumentos, autorização e limites de execução. |

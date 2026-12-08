@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'rea
 import type { Account, AuthFailure } from '../shared/auth';
 import type { NeuralState } from './ambient/NeuralRenderer';
 import { Icon } from './components/Icon';
-import { CubeBackdrop } from './components/CubeBackdrop';
+import { OrbBackdrop } from './components/OrbBackdrop';
 import { ApplicationShell } from './components/ApplicationShell';
 import { Modal } from './components/Modal';
 import { Button, IconButton, TextField } from './design-system/primitives';
@@ -164,7 +164,7 @@ export function App() {
       <UploadPanel />
       <Toaster />
     </div> : <main className="access-stage">
-      <CubeBackdrop state={neuralState} className="access-backdrop" />
+      <OrbBackdrop state={neuralState} className="access-backdrop" />
       <div className="access-layout">
         <section className="brand-panel" aria-labelledby="brand-title">
           <div className="brand-copy">

@@ -5,7 +5,8 @@ import { firstName, type UserProfile } from '../../../shared/profile';
 import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument } from '../../../shared/sophia';
 import { SophiaFeedbackTracker } from '../../../shared/sophia-feedback';
 import { createSophiaSession, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
-import { CubeBackdrop } from '../CubeBackdrop';
+import { OrbBackdrop } from '../OrbBackdrop';
+import { orbStateByProgress } from '../../ambient/sophiaOrbState';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
 import { Icon } from '../Icon';
 import { Button, IconButton } from '../../design-system/primitives';
@@ -20,7 +21,7 @@ import './sophia.css';
 import { uploads } from '../clients/upload-queue';
 import { toast } from '../toast';
 import { useVoiceConversation, warmVoice } from '../voice/useVoiceConversation';
-import { VoiceCube } from '../voice/VoiceCube';
+import { VoiceOrb } from '../voice/VoiceOrb';
 import { VoiceFiles } from '../voice/VoiceFiles';
 import { voiceConversationIds } from '../voice/useVoiceConversation';
 import type { ViewerItem } from '../viewer/FileViewer';
@@ -419,9 +420,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     }catch{if(live.current)play('error');return 'Não foi possível excluir a pasta.';}
     finally{for(const chat of members)deleting.current.delete(chat.id);if(live.current){setDeletingChats(new Set(deleting.current));setDeletingFolders(previous=>new Set([...previous].filter(value=>value!==id)));}}
   };
-  const run=active.pending?phases[active.pending]:undefined;
-  const phase=run?.phase;
   const pendingRuns=(active.error?(active.running??[]).filter(id=>id!==active.pending):active.running??[]).map(requestId=>({requestId,phase:phases[requestId]?.phase,progress:phases[requestId]?.progress}));
+  const activeRun=[...pendingRuns].reverse().find(run=>run.phase==='active');
   const currentPulse=pulse?.id===active.id?pulse:null;
   // Voice conversation: temporary, outside the chat list, and deleted when it ends (see useVoiceConversation).
   const voice=useVoiceConversation();
@@ -438,7 +438,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     const next=!wakeMuted;setWakeMuted(next);if(next)releaseWakeModel();play('tap');
   };
   const wakeOn=wakeConsent==='on'&&!wakeMuted;
-  // Listens on every page (not only the chat): the voice conversation and its cube are universal.
+  // The voice conversation and its orb can stay active on every page.
   useEffect(()=>{if(wakeOn&&voice.available)warmVoice();},[wakeOn,voice.available]);
   useWakeWord({enabled:wakeOn&&voice.available&&voice.phase==='off',onWake:recent=>{play('wake');void voice.start(recent);},
     onUnavailable:code=>{
@@ -446,10 +446,12 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       setWakeMuted(true);
       toast.error(code==='model_unavailable'?'Não consegui baixar o modelo de ativação por voz. Confira a internet e tente de novo.':'Não consegui ligar a ativação por voz.');
     }});
-  const cubeState=currentPulse?.state??(active.pending&&!active.error?(phase==='active'?'thinking':'attentive'):composerFocused?'attentive':'idle');
+  const orbState=currentPulse?.state??(activeRun
+    ?activeRun.progress?orbStateByProgress[activeRun.progress.stage]:'thinking'
+    :pendingRuns.length||composerFocused?'attentive':'idle');
   const panelToggle=<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="sophia-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
   return <><section className={`sophia-workspace ${panelOpen ? 'has-conversations' : ''}`} hidden={!visible||memoriesOpen} aria-label="Sophia">
-    <CubeBackdrop state={cubeState} />
+    <OrbBackdrop state={orbState} />
     <div className="sophia-main" inert={narrow && panelOpen}>
       <header className="sophia-heading"><div className="sophia-identity"><h1>Sophia</h1><span className="sophia-connection">{connection}</span></div><div className="sophia-view-actions">{children}{!(narrow&&panelOpen)&&panelToggle}</div></header>
       <div className="sophia-history-region">
@@ -461,7 +463,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       </div>
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
       </div>
-      <VoiceCube phase={voice.phase} working={voice.working} onStop={voice.stop}/>
+      {voice.phase!=='off'&&<VoiceOrb state={voice.orbState} connecting={voice.phase==='connecting'} working={voice.working} readLevel={voice.readLevel} onStop={voice.stop}/>}
       {voice.documents.length>0&&<Suspense fallback={null}><VoiceDocuments items={voice.documents} onClose={voice.closeDocuments}/></Suspense>}
       <VoiceFiles request={voice.filesRequested} onFiles={voice.sendFiles} onClose={voice.closeFiles}/>
       <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}

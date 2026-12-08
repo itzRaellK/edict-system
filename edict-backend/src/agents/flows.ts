@@ -21,9 +21,30 @@ export interface FlowContext {
   specialists:readonly Specialist[];facts?:readonly ContextEvidence[];
 }
 export interface AgentFlow {run(context:FlowContext):Promise<RunResult>}
+type CoordinatorDecision = SophiaDecision & {
+  requestFiles?: SophiaReply['requestFiles'] | null;
+  endConversation?: boolean;
+};
+
+const handoffPrefix='Rascunho de encaminhamento — ainda não enviado.\n\n';
+const decisionCorrections={
+  schema:'Preencha todos os campos obrigatórios usando apenas os valores, identificadores e argumentos do contrato.',
+  delegations:'Use kind=delegate somente com pelo menos uma delegação. Para responder diretamente, use kind=reply com texto e delegations vazio.',
+  handoff:'Preencha handoff somente com kind=handoff_draft. Nos demais casos, handoff deve ser null.',
+  text:'Uma decisão final precisa de texto visível com conteúdo e dentro do limite do contrato.',
+};
+
+function decisionProblem(decision:CoordinatorDecision):keyof typeof decisionCorrections|null {
+  if((decision.kind==='delegate')!==Boolean(decision.delegations.length))return 'delegations';
+  if((decision.kind==='handoff_draft')!==Boolean(decision.handoff))return 'handoff';
+  if(decision.kind!=='delegate'&&(!decision.text.trim()||
+    decision.text.length+(decision.kind==='handoff_draft'?handoffPrefix.length:0)>12000))return 'text';
+  return null;
+}
+
 const State=new StateSchema({
   context:z.custom<ConversationContext>(),
-  decision:z.custom<SophiaDecision>().nullable().default(null),
+  decision:z.custom<CoordinatorDecision>().nullable().default(null),
   results:z.array(z.custom<SpecialistResult>()).default([]),
   usage:z.array(z.custom<Usage>()).default([]),
   rounds:z.number().default(0),
@@ -32,6 +53,7 @@ const State=new StateSchema({
 export function sophiaFlow(provider:ModelProvider):AgentFlow {
   return {async run(context) {
     const registry=new Map(context.specialists.map(s=>[s.id,s]));
+    let correctionUsed=false;
     const retrievedDocuments=new Map<string,NonNullable<SophiaReply['retrievedDocuments']>[number]>();
     const destinations=new Set<PreparedDestination>();
     const preparedDocuments:NonNullable<SophiaReply['preparedDocuments']>=[];
@@ -65,18 +87,33 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
           }).strict().nullable().describe('Abre a janela de envio de arquivos. Só preencha com o cliente e a ação já confirmados com a pessoa; sem eles, null.'),
           endConversation:z.boolean().describe('true quando a pessoa está se despedindo ou encerrando a conversa por voz (agradeceu e se despediu, disse que era só isso): sua resposta é uma despedida curta e a conversa termina depois dela.')}:{})});
         await context.progress?.({stage:'responding'});
-        const output=await provider.respond({
+        const current=state.context.messages.find(message=>message.role==='user'&&message.requestId===context.input.requestId);
+        const call={
           model:executionSettings.agents.sophiaModel,schema,schemaName:'sophia_response',
-          instructions:SOPHIA_PERSONA+(context.input.purpose==='voice'?VOICE_MODE:'')+'\nNome do colaborador autenticado: '+JSON.stringify(context.actor.name)+
+          instructions:SOPHIA_PERSONA+(voice?VOICE_MODE:'')+
+            (current?'\nO pedido deste turno está na mensagem '+JSON.stringify(current.id)+' do histórico.':'')+
+            '\nNome do colaborador autenticado: '+JSON.stringify(context.actor.name)+
             '\nCapacidades disponíveis (agentes e ferramentas): '+JSON.stringify(context.specialists.map(s=>({id:s.id,kind:s.kind??'tool',description:s.description}))),
           input,signal:context.signal,
-        });
-        let decision:SophiaDecision&{requestFiles?:{client:string;action:'treat'|'store'}|null};
-        try{decision=schema.parse(JSON.parse(output.text)) as typeof decision;}
-        catch{throw new ServiceError('invalid_model_response',502);}
-        if(decision.kind==='delegate'&&!decision.delegations.length)throw new ServiceError('invalid_model_response',502);
-        if(decision.kind!=='delegate'&&decision.delegations.length)throw new ServiceError('invalid_model_response',502);
-        return {decision,usage:[...state.usage,{model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens}]};
+        };
+        const usage=[...state.usage];
+        let correction='';
+        for(;;){
+          const output=await provider.respond({...call,instructions:call.instructions+correction});
+          usage.push({model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens});
+          let problem:keyof typeof decisionCorrections='schema';
+          try{
+            const decision=schema.parse(JSON.parse(output.text)) as CoordinatorDecision;
+            const invalid=decisionProblem(decision);
+            if(!invalid)return {decision,usage};
+            problem=invalid;
+          }catch{ /* A rejected decision cannot reach the graph edge that invokes tools. */ }
+          console.warn(JSON.stringify({event:'sophia.decision.rejected',reason:problem,retry:!correctionUsed}));
+          if(correctionUsed)throw new ServiceError('invalid_model_response',502);
+          correctionUsed=true;
+          await context.authorize();
+          correction='\nA decisão anterior foi rejeitada. Gere uma nova decisão para o mesmo pedido. '+decisionCorrections[problem];
+        }
       })
       .addNode('consultSpecialists',async state=>{
         const results=[...state.results],usage=[...state.usage];
@@ -113,21 +150,19 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
       .addEdge('consultSpecialists','coordinate').compile();
     const state=await graph.invoke({context:context.context},{signal:context.signal,recursionLimit:16});
     const decision=state.decision!;
-    if(decision.kind==='delegate'||!decision.text.trim())throw new ServiceError('invalid_model_response',502);
+    if(decision.kind==='delegate')throw new ServiceError('invalid_model_response',502);
     const knownSources=new Map([...(context.facts??[]),...state.results].flatMap(r=>r.sources).map(s=>[s.id,s]));
     for(const item of state.context.messages)knownSources.set('message:'+item.id,{id:'message:'+item.id,label:'Mensagem desta conversa'});
     if(decision.sourceIds.some(id=>!knownSources.has(id)))throw new ServiceError('invalid_model_reference',502);
     const knownMessages=new Set([...state.context.messages.map(m=>m.id),...state.results.flatMap(r=>r.sourceMessageIds??[])]);
-    if((decision.kind==='handoff_draft')!==Boolean(decision.handoff))throw new ServiceError('invalid_model_response',502);
     if(decision.handoff?.sourceMessageIds.some(id=>!knownMessages.has(id)))throw new ServiceError('invalid_model_reference',502);
-    const text=decision.kind==='handoff_draft'?'Rascunho de encaminhamento — ainda não enviado.\n\n'+decision.text:decision.text;
-    if(text.length>12000)throw new ServiceError('invalid_model_response',502);
+    const text=decision.kind==='handoff_draft'?handoffPrefix+decision.text:decision.text;
     const suggestions=[...new Map(state.results.filter(result=>result.memorySuggestion).map(result=>[result.memorySuggestion!.id,result.memorySuggestion!])).values()];
     const changedDocuments=[...new Map(state.results.flatMap(result=>result.documents??[]).map(item=>[item.id,item])).values()];
     const preparedDestination=destinations.has('client_documents')?'client_documents':
       destinations.size===1?[...destinations][0]:'unspecified';
-    const requestFiles=(decision as SophiaDecision&{requestFiles?:SophiaReply['requestFiles']|null}).requestFiles??undefined;
-    const endConversation=(decision as SophiaDecision&{endConversation?:boolean}).endConversation===true;
+    const requestFiles=decision.requestFiles??undefined;
+    const endConversation=decision.endConversation===true;
     const reply:SophiaReply={
       ...(preparedDocuments.length?{preparedDocuments:[...new Map(preparedDocuments.map(file=>[file.id,file])).values()],preparedDestination}:{}),
       ...(retrievedDocuments.size?{retrievedDocuments:[...retrievedDocuments.values()]}:{}),

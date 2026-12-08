@@ -30,22 +30,17 @@ svg { width: 20px; height: 20px; flex-shrink: 0; }
 .window-actions .theme-toggle { margin-right: 8px; }
 .window-divider { width: 1px; height: 14px; background: var(--color-border); margin-right: 8px; }
 .access-stage { height: calc(100% - var(--titlebar-height)); position: relative; isolation: isolate; }
-/* CubeBackdrop: the same blurred cube behind the login and the chat. */
-.cube-backdrop, .cube-backdrop-veil { position: absolute; inset: 0; pointer-events: none; user-select: none; }
-.cube-backdrop { z-index: 0; overflow: hidden; }
-/* Pages may only place the cube, through --cube-backdrop-x/y; size and look stay in the tokens. */
-.cube-backdrop-cube { position: absolute; left: var(--cube-backdrop-x, 50%); top: var(--cube-backdrop-y, 44%); width: var(--cube-backdrop-size); aspect-ratio: 1; transform: translate(-50%, -50%); filter: blur(var(--cube-backdrop-blur)); opacity: var(--cube-backdrop-opacity); transition: left 280ms var(--ease-out); }
-.cube-backdrop-veil { z-index: 1; background: var(--cube-backdrop-veil); mask-image: radial-gradient(closest-side,black 45%,transparent 100%); }
-@media (prefers-reduced-motion: reduce) { .cube-backdrop-cube { transition: none; } }
-@media (forced-colors: active) { .cube-backdrop { display: none; } }
-/* Login: the cube sits behind the brand phrase, on the left column. */
-.access-backdrop { --cube-backdrop-x: 31%; --cube-backdrop-y: 50%; }
+.orb-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; user-select: none; }
+.orb-backdrop-sphere { position: absolute; left: var(--orb-backdrop-x, 50%); top: var(--orb-backdrop-y, 44%); width: var(--orb-backdrop-size); aspect-ratio: 1; transform: translate(-50%, -50%); filter: blur(var(--orb-backdrop-blur)); opacity: var(--orb-backdrop-opacity); transition: left 280ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) { .orb-backdrop-sphere { transition: none; } }
+@media (forced-colors: active) { .orb-backdrop { display: none; } }
+.access-backdrop { --orb-backdrop-x: 31%; --orb-backdrop-y: 50%; }
 .access-layout { position: relative; z-index: 2; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); align-items: safe center; gap: clamp(32px, 6vw, 120px); padding: clamp(20px, 4vh, 48px) max(32px, calc((100vw - 1450px) / 2)); overflow: auto; }
 .brand-panel { min-width: 0; width: 100%; max-width: 650px; justify-self: center; display: flex; align-items: center; flex-direction: column; }
 .neural-field { position: absolute; inset: 0; pointer-events: none; }
 .neural-field canvas { display: block; width: 100%; height: 100%; }
-.cube-fallback { position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-text-muted); }
-.cube-fallback > svg { width: 60%; height: 60%; }
+.orb-fallback { position: absolute; inset: 0; display: grid; place-items: center; color: var(--color-text-muted); }
+.orb-fallback > svg { width: 60%; height: 60%; }
 .brand-copy { position: relative; z-index: 2; text-align: center; margin-top: clamp(4px, 1.5vh, 20px); }
 h1, h2 { font-weight: var(--weight-medium); letter-spacing: -.8px; color: var(--color-text); }
 .brand-copy h2 { font-size: var(--font-brand-display); line-height: 1.22; font-weight: 400; letter-spacing: 0; margin: 0; }
@@ -115,7 +110,7 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
   .access-help { margin-top: 10px; }
 }
 @media (max-width: 700px) {
-  .access-backdrop { --cube-backdrop-x: 50%; --cube-backdrop-y: 40%; }
+  .access-backdrop { --orb-backdrop-x: 50%; --orb-backdrop-y: 40%; }
   .access-layout { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 26px; padding: 20px 24px 28px; }
   .brand-panel { flex-shrink: 0; }
   .brand-copy { margin-top: 0; }

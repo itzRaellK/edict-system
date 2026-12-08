@@ -260,26 +260,28 @@ test('mantém controles próprios da janela e restringe os comandos nativos', as
   expect(rejected).toBe(true);
 });
 
-test('desenha o cubo de vidro e respeita movimento reduzido e foco', async () => {
+test('desenha a esfera neural e respeita movimento reduzido e foco', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
-  await expect(page.locator('canvas')).toHaveAttribute('data-renderer', 'glass-cube');
+  await expect(page.locator('canvas')).toHaveAttribute('data-renderer', 'neural-orb');
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const signature = async () => (await page.locator('canvas').screenshot({ animations: 'allow' })).toString('base64');
   const pixels = await page.locator('canvas').evaluate(canvas => {
-    document.dispatchEvent(new Event('visibilitychange'));
-    const gl = canvas.getContext('webgl2')!;
-    const data = new Uint8Array(canvas.width * canvas.height * 4);
-    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-    let painted = 0;
-    for (let i = 3; i < data.length; i += 4) if (data[i]) painted++;
-    return { painted, error: gl.getError() };
+    const surface = canvas as HTMLCanvasElement;
+    const data = surface.getContext('2d')!.getImageData(0, 0, surface.width, surface.height).data;
+    let painted = 0, maxChroma = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] < 80) continue;
+      painted++;
+      maxChroma = Math.max(maxChroma, Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]));
+    }
+    return { painted, maxChroma };
   });
   expect(pixels.painted).toBeGreaterThan(1000);
-  expect(pixels.error).toBe(0);
+  expect(pixels.maxChroma).toBeLessThan(25);
   const first = await signature();
   expect(first.length).toBeGreaterThan(1000);
-  // Consecutive browser paints must keep the cube static in reduced-motion mode.
+  // Consecutive browser paints must keep the orb static in reduced-motion mode.
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(await signature()).toBe(first);
   await page.getByLabel('E-mail corporativo').focus();
@@ -493,7 +495,7 @@ test('Início usa uma sidebar curta e uma única barra superior, com conversas r
   await expect(page.locator('.window-bar')).toHaveCSS('border-bottom-width','0px');
   await expect(page.getByRole('button', { name: 'Mostrar conversas' })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.locator('#sophia-conversations-panel')).toHaveAttribute('aria-hidden', 'true');
-  await expect(page.locator('.sophia-workspace canvas')).toHaveAttribute('data-renderer', 'glass-cube');
+  await expect(page.locator('.sophia-workspace canvas')).toHaveAttribute('data-renderer', 'neural-orb');
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setMinimumSize(280, 300));
   for (const [width, height] of [[1360, 760], [1024, 600], [800, 500], [560, 420], [390, 844], [320, 640]]) {
     await electronApp.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(size[0], size[1]), [width, height]);
@@ -534,6 +536,12 @@ async function enterSophia() {
   await page.getByLabel('Senha', { exact: true }).fill('senha de teste');
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
   await expect(page.getByLabel('Mensagem para a Sophia')).toBeVisible();
+  await dismissVoicePrompt();
+}
+
+async function dismissVoicePrompt() {
+  await page.getByRole('dialog', { name: 'Chamar a Sophia pela voz?' })
+    .getByRole('button', { name: 'Agora não' }).click();
 }
 
 test('copia o texto das mensagens do usuário e da Sophia', async () => {
@@ -705,7 +713,7 @@ test('limita a escrita longa, mantém leitura e envio acessíveis e respeita os 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('mantém contraste dos textos sobre o cubo e saída vermelha nos três temas', async () => {
+test('mantém contraste dos textos sobre a esfera e saída vermelha nos três temas', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await enterSophia();
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
@@ -1029,22 +1037,24 @@ test('memoriza acesso criptografado sem devolver senha e permite esquecer',async
   expect(await page.evaluate(()=>window.edict!.auth.getRemembered())).toBeNull();
 });
 
-test('usa a mesma superfície e fonte, mantém cubo visível e modal compacto',async()=>{
+test('usa a mesma superfície e fonte, mantém a esfera visível e modal compacto',async()=>{
   test.setTimeout(90_000);seedIntegrationRows(8);await enterSophia();
   await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
   await page.emulateMedia({reducedMotion:'reduce'});
   for(const theme of ['dark-gray','dark-blue','light']){
     await page.evaluate(value=>localStorage.setItem('edict.theme',value),theme);await page.reload();
     await expect(page.getByLabel('Mensagem para a Sophia')).toBeVisible();
+    await dismissVoicePrompt();
     const styles=await page.evaluate(()=>{
       const css=getComputedStyle(document.documentElement),bar=getComputedStyle(document.querySelector('.window-bar')!),pageStyle=getComputedStyle(document.querySelector('main[aria-label="Início"]')!);
-      return {background:pageStyle.backgroundColor,bar:bar.backgroundColor,font:pageStyle.fontFamily,style:pageStyle.fontStyle,opacity:getComputedStyle(document.querySelector('.cube-backdrop-cube')!).opacity,success:css.getPropertyValue('--color-success').trim(),normal:css.getPropertyValue('--color-text').trim()};
+      return {background:pageStyle.backgroundColor,bar:bar.backgroundColor,font:pageStyle.fontFamily,style:pageStyle.fontStyle,opacity:getComputedStyle(document.querySelector('.orb-backdrop-sphere')!).opacity,success:css.getPropertyValue('--color-success').trim(),normal:css.getPropertyValue('--color-text').trim()};
     });
-    expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeCloseTo(theme==='light'?.09:.38,2);
-    await expect(page.locator('.cube-backdrop-cube canvas')).toBeVisible();
-    await expect(page.locator('.cube-backdrop-cube canvas')).toHaveAttribute('data-renderer','glass-cube');
+    expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeCloseTo(theme==='light'?.175:.63,2);
+    await expect(page.locator('.orb-backdrop-sphere canvas')).toBeVisible();
+    await expect(page.locator('.orb-backdrop-sphere canvas')).toHaveAttribute('data-renderer','neural-orb');
+    await expect(page.locator('.orb-backdrop-sphere')).toHaveCSS('filter','blur(6px)');
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-    const rect=await page.locator('.cube-backdrop-cube').boundingBox();
+    const rect=await page.locator('.orb-backdrop-sphere').boundingBox();
     const pixels=await electronApp.evaluate(async({BrowserWindow},area)=>{
       const image=await BrowserWindow.getAllWindows()[0].webContents.capturePage();const {width,height}=image.getSize(),data=image.toBitmap();
       const points=[];const y=Math.min(height-1,Math.floor(area.y+area.height*.35));
@@ -1416,7 +1426,7 @@ test('login usa Tailwind com frase em uma linha e texto Entrar centralizado nos 
     await expect(button).toHaveCSS('border-radius','9999px');
     if(theme==='light'){await expect(button).toHaveCSS('background-color','rgb(37, 99, 235)');await expect(button).toHaveCSS('color','rgb(255, 255, 255)');}
     await expect(page.locator('.access-card')).toHaveCSS('max-width','340px');
-    await expect(page.locator('.cube-backdrop-cube canvas')).toHaveAttribute('data-renderer','glass-cube');
+    await expect(page.locator('.orb-backdrop-sphere canvas')).toHaveAttribute('data-renderer','neural-orb');
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await page.screenshot({path:join(appDirectory,`.cache/screenshots/login-tailwind-${theme}-1360x760.png`)});
   }
@@ -1485,7 +1495,7 @@ test('apresenta mensagens em lados distintos, fontes internas ocultas e espera a
   expect(user!.x).toBeGreaterThan(assistant!.x+100);expect(Math.abs(user!.x+user!.width-list!.x-list!.width)).toBeLessThanOrEqual(4);
   expect(Math.abs(assistant!.x-list!.x)).toBeLessThanOrEqual(4);
   await expect(page.locator('.sophia-message-text').first()).toHaveCSS('font-size','10px');
-  await expect(page.locator('.cube-backdrop-cube')).toHaveCSS('opacity',theme==='light'?'0.05':'0.14');
+  await expect(page.locator('.orb-backdrop-sphere')).toHaveCSS('opacity',theme==='light'?'0.175':'0.63');
   await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-chat-aligned-${theme}.png`)});
  }
  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
@@ -1523,18 +1533,18 @@ test('sinaliza estados reais da Sophia e chegada única da resposta sem repetir 
    };return source;
   };
  });
- const cube=page.locator('.sophia-workspace .neural-field'),composer=page.getByLabel('Mensagem para a Sophia');
- await composer.focus();await expect(cube).toHaveAttribute('data-state','attentive');
+ const orb=page.locator('.sophia-workspace .neural-field'),composer=page.getByLabel('Mensagem para a Sophia');
+ await composer.focus();await expect(orb).toHaveAttribute('data-state','attentive');
  delaySophiaFixture(2200);await composer.fill('Conversa de feedback');
  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
  await expect(page.locator('.sophia-run-status')).toHaveText('Preparando a resposta…');
- await expect(cube).toHaveAttribute('data-state','thinking');
+ await expect(orb).toHaveAttribute('data-state','thinking');
  expect(sophiaStatusCalls[0].wait).toBe(false);await expect.poll(()=>sophiaStatusCalls.some(call=>call.wait)).toBe(true);
  await expect(page.locator('.sophia-message-assistant.is-new-reply')).toBeVisible();
- await expect(cube).toHaveAttribute('data-state','success');
+ await expect(orb).toHaveAttribute('data-state','success');
  await expect.poll(()=>page.evaluate(()=>(window as any).__replySounds)).toBe(1);
  await expect(page.locator('.sophia-message-pending')).toHaveCount(0);
- await expect(cube).toHaveAttribute('data-state','idle');
+ await expect(orb).toHaveAttribute('data-state','idle');
  await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();
  await page.getByRole('button',{name:'Criar nova conversa',exact:true}).click();
  await page.getByRole('button',{name:'Conversa de feedback',exact:true}).click();
@@ -1544,10 +1554,10 @@ test('sinaliza estados reais da Sophia e chegada única da resposta sem repetir 
  await page.emulateMedia({reducedMotion:'reduce'});
  delaySophiaFixture(0);failSophiaReplyOnce();await composer.fill('Conferir erro');
  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
- await expect(cube).toHaveAttribute('data-state','error');
+ await expect(orb).toHaveAttribute('data-state','error');
  await expect.poll(()=>page.evaluate(()=>(window as any).__errorSounds)).toBe(1);
  await expect(page.locator('.sophia-message-assistant.is-new-reply')).toHaveCSS('animation-name','none');
- await expect(cube).toHaveAttribute('data-state','idle');
+ await expect(orb).toHaveAttribute('data-state','idle');
  expect(await page.evaluate(()=>(window as any).__replySounds)).toBe(1);
  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-feedback-dark-gray.png')});
 });
@@ -1833,24 +1843,31 @@ test('anexa sem mensagem e mantém o anexo no contexto da conversa',async()=>{
  await page.reload();await expect(page.getByRole('button',{name:'Anexo: relatorio.txt',exact:true})).toBeDisabled();
 });
 
-test('mostra páginas lidas e conferidas antes da resposta da Sophia',async()=>{
+test('mostra páginas lidas e muda a esfera com o andamento real da Sophia',async()=>{
  test.setTimeout(30000);
  await enterSophia();
- delaySophiaFixture(7500);
+ delaySophiaFixture(11000);
  await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'amostra.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7')});
  await page.getByLabel('Mensagem para a Sophia').fill('Confira a qualidade deste PDF.');
  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
  await expect.poll(()=>sophiaCalls.length).toBe(1);
  const requestId=sophiaCalls[0].body.requestId,status=page.getByRole('status').filter({hasText:/documento|qualidade|páginas/});
+ const orb=page.locator('.sophia-workspace .neural-field');
  sophiaProgressFixtures.set(requestId,{sequence:1,stage:'reading_document',pages:{completed:0,total:4}});
  await expect(status).toContainText('0 de 4 páginas lidas');
+ await expect(orb).toHaveAttribute('data-state','reading');
  sophiaProgressFixtures.set(requestId,{sequence:2,stage:'reading_document',pages:{completed:2,total:4}});
  await expect(status).toContainText('2 de 4 páginas lidas');
  await expect.poll(()=>sophiaStatusCalls.some(call=>call.after===2)).toBe(true);
  sophiaProgressFixtures.set(requestId,{sequence:3,stage:'checking_document',pages:{completed:3,total:4}});
  await expect(status).toContainText('Conferindo a qualidade…');
  await expect(status).toContainText('3 de 4 páginas conferidas');
- await expect(page.locator('.sophia-message-assistant:not(.sophia-message-pending)')).toBeVisible();
+ await expect(orb).toHaveAttribute('data-state','analyzing');
+ sophiaProgressFixtures.set(requestId,{sequence:4,stage:'consulting',activity:'organization'});
+ await expect(orb).toHaveAttribute('data-state','searching');
+ sophiaProgressFixtures.set(requestId,{sequence:5,stage:'responding'});
+ await expect(orb).toHaveAttribute('data-state','responding');
+ await expect(page.locator('.sophia-message-assistant:not(.sophia-message-pending)')).toBeVisible({timeout:16000});
  await expect(page.locator('.sophia-message-pending')).toHaveCount(0);
 });
 

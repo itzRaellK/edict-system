@@ -7,7 +7,7 @@
 .sophia-workspace { position: relative; isolation: isolate; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 280ms var(--ease-out); --sophia-panel-width: clamp(208px, 18vw, 248px); --sophia-copy-size: var(--font-control); }
 .sophia-workspace[hidden] { display: none; }
 .sophia-workspace.has-conversations { grid-template-columns: minmax(0, 1fr) var(--sophia-panel-width); }
-.has-conversations .cube-backdrop { --cube-backdrop-x: calc((100% - var(--sophia-panel-width)) / 2); }
+.has-conversations .orb-backdrop { --orb-backdrop-x: calc((100% - var(--sophia-panel-width)) / 2); }
 .sophia-main { min-width: 0; min-height: 0; z-index: 2; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 18px clamp(22px, 3.8vw, 64px) 22px; gap: 16px; }
 .sophia-heading { display: flex; align-items: center; justify-content: space-between; min-height: 30px; gap: 16px; }
 .sophia-identity, .sophia-view-actions, .home-view-switch { display: flex; align-items: center; }
@@ -133,7 +133,7 @@
 }
 @media (max-width: 899px) {
   .sophia-workspace, .sophia-workspace.has-conversations { grid-template-columns: minmax(0, 1fr); }
-  .has-conversations .cube-backdrop { --cube-backdrop-x: 50%; }
+  .has-conversations .orb-backdrop { --orb-backdrop-x: 50%; }
   .sophia-conversations-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(280px, 100%); transform: translateX(100%); }
   .sophia-conversations-panel.is-open { transform: translateX(0); box-shadow: -18px 0 40px var(--color-overlay); }
   .sophia-conversations { width: 100%; background: var(--color-background); padding: 16px 20px; }

@@ -75,26 +75,23 @@ Para o chat: manter um indicador compacto com espaço estável; alterar apenas o
 
 Reutilizar som de envio e uma conclusão/erro por pedido, com deduplicação explícita para não tocar novamente ao recuperar histórico ou repetir uma consulta de status. Nenhum som repetitivo enquanto processa. A preferência de som continua válida, sem introduzir controle na topbar.
 
-## Cubo como representação da Sophia
+## Esfera neural como representação da Sophia
 
-A referência foi conferida na cópia local C:/Dev/Produção/desktop-app-voice-instructor, cujo remote aponta para friday-voice-tutor. O OrbRenderer mistura pesos de idle/listening/thinking/speaking suavemente, muda velocidade/cor/deformação por estado e recebe nível real de áudio. Essa leitura local não afirma paridade com a versão mais recente do GitHub.
+Em 08/12/2026, o usuário pediu testar uma esfera neural preta com base no Friday. A referência foi conferida na cópia local `C:/Dev/Produção/desktop-app-voice-instructor`. O renderer ativo do Edict reaproveita a geometria Fibonacci e os fios elásticos, com núcleo preto, paleta própria e malhas compartilhadas de 720 pontos no fundo e 88 no ícone da voz. [Renderer do Friday](https://github.com/itzRaellK/friday-voice-tutor/blob/main/src/renderer/src/orb/OrbRenderer.ts).
 
-O renderer ativo do Edict é GlassCubeRenderer. CubeMotion mistura os pesos dos estados gradualmente e integra os ângulos sem reiniciar a rotação. Atenção realça as bordas; processamento acrescenta respiração/oscilação de baixa amplitude e pequena mudança de velocidade. Conclusão realça o acento do tema e erro aproxima as bordas do vermelho semântico, retornando ao estado normal após 1,4 s. ReferenceOrbRenderer permanece como referência histórica, não é o renderer ativo.
-
-Adotar a lógica de estados do Friday adaptada à identidade aprovada: vidro preto translúcido, cantos arredondados, reflexos discretos de borda, blur e baixa presença atrás do texto. Não reintroduzir esfera, neurônios ou partículas por consequência de reutilizar a referência.
-
-| Situação real | Comportamento e cobertura |
+| Sinal | Estado visual |
 | --- | --- |
-| Repouso | Rotação lenta contínua nos três eixos; bordas discretas |
-| Atenção ao input | Realce leve no acento do tema enquanto o compositor estiver em uso |
-| Preparando resposta | Respiração suave e oscilação fina, com variação pequena da velocidade |
-| Consultando ferramenta/subagente | Estado acting preparado no renderer; ligação depende de eventos reais do backend, ainda não implementados |
-| Resposta concluída | Um pulso curto no acento principal e som de conclusão; retornar ao repouso |
-| Erro | Realce breve no vermelho semântico existente, sem piscar toda a tela |
+| Repouso, foco e fila | Preto com fios grafite em repouso. O foco e a fila realçam os fios em prata. |
+| Execução ativa, preparando pedido | Pensando, com violeta e oscilação mais rápida. |
+| `consulting` | Procurando, com azul e rotação mais rápida. |
+| `opening_document`, `reading_document` | Lendo, com lilás e ondulação discreta. |
+| `checking_document`, `consolidating` | Analisando, com âmbar e tremor leve. |
+| `saving_documents` | Atenção em prata enquanto o status descreve a gravação. |
+| `responding`, `finishing` | Respondendo, em turquesa. |
+| Microfone em escuta, áudio em reprodução | Ouvindo em azul-claro e falando em menta. A amplitude responde ao nível de cada sinal de áudio local. |
+| Resposta concluída ou erro | Verde suave na chegada, vermelho breve na falha e retorno ao estado corrente. |
 
-Misturar cor/intensidade/velocidade gradualmente, mantendo fases de rotação contínuas ao mudar de estado. Tremulação deve ser suave, sem sacudidas abruptas, deslocamento dos textos ou flashes. Variar a intensidade das bordas antes de aumentar a opacidade do cubo inteiro; preservar contraste nos três temas e tamanho compacto. Evitar reconstrução de malha/efeitos pesados por estado. Pausa por visibilidade e movimento reduzido continuam obrigatórios; no modo reduzido, privilegiar sinalização estática.
-
-Listening/speaking ligados a volume só devem existir quando captura/reprodução de voz estiverem realmente implementadas, usando o nível real daquela entrada/saída. Receber texto não equivale a reproduzir voz.
+A cor e a amplitude mudam gradualmente. A rotação preserva suas fases, pausa quando a esfera perde visibilidade e fica estática com movimento reduzido. O chat usa pedidos da conversa visível, com preferência pelo mais recente entre os ativos. A voz usa o progresso do pedido em primeiro plano e sinaliza fala durante reprodução de áudio. O contrato de progresso atual informa as etapas do fluxo. Eventos detalhados por ferramenta continuam no desenho do runtime.
 
 ## Recorte aplicado no desktop — 03/12/2026
 

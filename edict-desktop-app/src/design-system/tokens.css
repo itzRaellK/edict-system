@@ -28,12 +28,21 @@
   --sidebar-inset: 10px;
   --brand-mark-size: 22px;
   --card-width: clamp(340px, 28vw, 410px);
-  --cube-node: #b5b8b6;
-  /* Cube behind the login and the chat: one size, blur, transparency and veil. */
-  --cube-backdrop-size: min(110vw, 980px, 130vh);
-  --cube-backdrop-blur: 20px;
-  --cube-backdrop-opacity: .14;
-  --cube-backdrop-veil: rgb(0 0 0 / 12%);
+  --orb-backdrop-size: min(96vw, 660px, 106vh);
+  --orb-backdrop-blur: 6px;
+  --orb-backdrop-opacity: .63;
+  --orb-core: #07080a;
+  --orb-idle: #777c85;
+  --orb-attentive: #a0a7b3;
+  --orb-listening: #8ad7ef;
+  --orb-thinking: #b3a0f5;
+  --orb-searching: #718eff;
+  --orb-reading: #c6b0dc;
+  --orb-analyzing: #e9b678;
+  --orb-responding: #70c9d0;
+  --orb-speaking: #75e0b1;
+  --orb-success: #bce6c8;
+  --orb-error: #f4858e;
   --duration-fast: 160ms;
   --duration-normal: 320ms;
   --ease-out: cubic-bezier(.2, .7, .2, 1);
@@ -75,14 +84,6 @@
   --color-overlay: rgb(3 7 14 / 68%);
   --shadow-surface: 0 24px 80px rgb(0 0 0 / 22%), inset 0 1px 0 rgb(234 247 255 / 7%);
   --shadow-button: 0 1px 0 rgb(255 255 255 / 45%) inset, 0 5px 18px rgb(0 0 0 / 12%);
-  --neural-base: #ffb347;
-  --neural-focus: #ffd292;
-  --neural-think: #ff6b3d;
-  --neural-success: #c8dda1;
-  --neural-error: #e87d6e;
-  --neural-secondary: #d8874c;
-  --neural-spark: #fff4e4;
-  --color-neural-halo: #b16b3c;
 }
 
 :root, :root[data-theme='dark-gray'] {
@@ -121,19 +122,10 @@
   --color-overlay: rgb(5 7 8 / 68%);
   --shadow-surface: 0 24px 80px rgb(0 0 0 / 22%), inset 0 1px 0 rgb(243 245 232 / 7%);
   --shadow-button: 0 1px 0 rgb(255 255 255 / 45%) inset, 0 5px 18px rgb(0 0 0 / 12%);
-  --neural-base: #ffb347;
-  --neural-focus: #ffd292;
-  --neural-think: #ff6b3d;
-  --neural-success: #c8dda1;
-  --neural-error: #e87d6e;
-  --neural-secondary: #d8874c;
-  --neural-spark: #fff4e4;
-  --color-neural-halo: #b16b3c;
 }
 
 :root[data-theme='light'] {
-  --cube-backdrop-opacity: .2;
-  --cube-backdrop-veil: rgb(0 0 0 / 2%);
+  --orb-backdrop-opacity: .175;
   color-scheme: light;
   --color-background: #fafafa;
   --color-background-raised: #ffffff;
@@ -167,14 +159,6 @@
   --color-overlay: rgb(0 0 0 / 30%);
   --shadow-surface: 0 24px 80px rgb(0 0 0 / 10%), inset 0 1px 0 rgb(255 255 255 / 85%);
   --shadow-button: 0 1px 0 rgb(255 255 255 / 14%) inset, 0 4px 14px rgb(0 0 0 / 10%);
-  --neural-base: #a65a2c;
-  --neural-focus: #bc7133;
-  --neural-think: #b34731;
-  --neural-success: #52774b;
-  --neural-error: #ac4150;
-  --neural-secondary: #754c64;
-  --neural-spark: #b25f25;
-  --color-neural-halo: #d7b798;
 }
 
 :root {

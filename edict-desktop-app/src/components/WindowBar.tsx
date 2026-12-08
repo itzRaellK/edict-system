@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { IconButton } from '../design-system/primitives';
-import { CubeMark } from './CubeMark';
+import { OrbMark } from './OrbMark';
 import { ThemeSettings } from './ThemeSettings';
 import { NotificationAction } from './WorkspaceActions';
 
@@ -17,7 +17,7 @@ export function WindowBar({ onMaximized, authenticated = false }: { onMaximized(
   }, [onMaximized]);
   const control = (action: 'minimize' | 'toggleMaximize' | 'close') => { void window.edict?.window[action]().catch(() => {}); };
   return <header className="window-bar">
-    <div className="window-identity"><CubeMark /><span>Edict</span></div>
+    <div className="window-identity"><OrbMark /><span>Edict</span></div>
     <div className="window-actions">
       <div className="window-utilities">{authenticated && <NotificationAction size="sm" />}<ThemeSettings size="sm" /></div>
       {window.edict && <>

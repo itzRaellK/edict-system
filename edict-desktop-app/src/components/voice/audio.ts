@@ -24,14 +24,31 @@ export async function startMicrophone(onChunk:(chunk:ArrayBuffer)=>void):Promise
 }
 
 export interface SpeechPlayback {done:Promise<void>;stop():void}
-/** Plays the parts in order; the audio of the next part is requested while the current one plays. */
-/** Each part is requested with its neighbours (`previous`, `next`), so the voice keeps one intonation across parts. */
-export function playSpeech(parts:string[],fetchAudio:(text:string,previous?:string,next?:string)=>Promise<Uint8Array|null>):SpeechPlayback{
+type AudioLevelSource = () => number;
+
+/** Plays the parts in order and requests the next part, with its neighbours, while the current one plays. */
+export function playSpeech(parts:string[],fetchAudio:(text:string,previous?:string,next?:string)=>Promise<Uint8Array|null>,
+ onAudible?:(source:AudioLevelSource|null)=>void):SpeechPlayback{
  const context=new AudioContext();let stopped=false,current:AudioBufferSourceNode|null=null;
  // Every phrase at the same level: each is brought to a common peak, and a gentle compressor keeps peaks from clipping.
  const compressor=context.createDynamicsCompressor();
  compressor.threshold.value=-12;compressor.knee.value=8;compressor.ratio.value=4;compressor.attack.value=0.003;compressor.release.value=0.25;
- compressor.connect(context.destination);
+ const analyser=onAudible?context.createAnalyser():null;
+ const samples=new Float32Array(256);
+ if(analyser){
+  analyser.fftSize=samples.length;
+  compressor.connect(analyser);
+  analyser.connect(context.destination);
+ }else compressor.connect(context.destination);
+ const readLevel=()=>{
+  if(!analyser)return 0;
+  analyser.getFloatTimeDomainData(samples);
+  let energy=0;
+  for(const sample of samples)energy+=sample*sample;
+  return Math.min(1,Math.sqrt(energy/samples.length)*5);
+ };
+ const updateAudible=()=>onAudible?.(current&&!stopped&&context.state==='running'?readLevel:null);
+ if(onAudible)context.addEventListener('statechange',updateAudible);
  const done=(async()=>{
   const request=(index:number)=>fetchAudio(parts[index]!,parts[index-1],parts[index+1]);
   let next=parts.length?request(0):null;
@@ -44,8 +61,13 @@ export function playSpeech(parts:string[],fetchAudio:(text:string,previous?:stri
    let peak=0;
    for(let channel=0;channel<buffer.numberOfChannels;channel++){const data=buffer.getChannelData(channel);for(let index=0;index<data.length;index++){const value=Math.abs(data[index]!);if(value>peak)peak=value;}}
    const level=context.createGain();level.gain.value=peak>0.01?Math.min(2,0.8/peak):1;level.connect(compressor);
-   await new Promise<void>(resolve=>{current=context.createBufferSource();current.buffer=buffer;current.connect(level);current.onended=()=>resolve();current.start();});
+   await new Promise<void>(resolve=>{
+    const source=context.createBufferSource();
+    current=source;source.buffer=buffer;source.connect(level);
+    source.onended=()=>{current=null;source.disconnect();level.disconnect();updateAudible();resolve();};
+    source.start();updateAudible();
+   });
   }
- })().finally(()=>{void context.close();});
- return {done,stop(){stopped=true;try{current?.stop();}catch{ /* Already ended. */ }}};
+ })().finally(()=>{context.removeEventListener('statechange',updateAudible);onAudible?.(null);void context.close();});
+ return {done,stop(){stopped=true;updateAudible();try{current?.stop();}catch{ /* Already ended. */ }}};
 }

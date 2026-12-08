@@ -1,5 +1,9 @@
 # Sophia e conversas no Início
 
+## Teste da esfera neural em 08/12/2026
+
+Login e chat compartilham a esfera preta com fios e nós em Canvas 2D. Cada tela só define a posição do fundo. A esfera compacta da voz usa a mesma malha, sem desfoque. A revisão reaproveita a distribuição Fibonacci do Friday e define cores e movimentos próprios para os estados que o Edict recebe. [Referência Friday](#referência-friday) · [Estados e representação](16-runtime-catalogo-e-feedback.md#esfera-neural-como-representação-da-sophia).
+
 ## Revisão atual: conexão e persistência
 
 Em 01/12/2026, Sophia passou a consumir o edict-backend pelo processo principal Electron. Ela usa persona próxima/calorosa e resposta estruturada; dados específicos dependem dos especialistas disponíveis. O histórico persiste em sophia.conversations/sophia.messages, com dono e contexto separados. Resumos limitam a entrada do modelo sem apagar originais.

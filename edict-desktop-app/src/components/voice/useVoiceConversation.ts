@@ -1,6 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {afterWakePhrase,farewellKind,isEcho,withoutWakePhrase,type VoiceEvent} from '../../../shared/voice';
-import type {VoiceFileRequest} from '../../../shared/sophia';
+import type {SophiaProgress,VoiceFileRequest} from '../../../shared/sophia';
+import type {NeuralState} from '../../ambient/OrbMotion';
+import {orbStateByProgress} from '../../ambient/sophiaOrbState';
 import {toast} from '../toast';
 import {uploads} from '../clients/upload-queue';
 import type {ViewerItem} from '../viewer/FileViewer';
@@ -76,6 +78,9 @@ export function useVoiceConversation(){
  const bridge=window.edict?.voice,sophia=window.edict?.sophia;
  const [phase,setPhaseState]=useState<VoicePhase>('off'),[documents,setDocuments]=useState<ViewerItem[]>([]),[filesRequested,setFilesRequested]=useState<VoiceFileRequest|null>(null);
  const [working,setWorking]=useState(0);
+ const [foregroundProgress,setForegroundProgress]=useState<SophiaProgress>();
+ const [audible,setAudible]=useState(false);
+ const soundSources=useRef(new Map<symbol,()=>number>()),microphoneLevel=useRef(0);
  const phaseRef=useRef<VoicePhase>('off'),conversation=useRef<string|null>(null);
  const microphone=useRef<Microphone|null>(null),playback=useRef<SpeechPlayback|null>(null),greeting=useRef<SpeechPlayback|null>(null),restarts=useRef(0);
  const waiting=useRef<SpeechPlayback|null>(null);
@@ -96,6 +101,18 @@ export function useVoiceConversation(){
  /** Saying goodbye: what is heard from now on is ignored, and the voice ends after her last words. */
  const closing=useRef(false),stopRef=useRef<()=>void>(()=>{});
  const track=()=>setWorking(inflight.current.size);
+ const readLevel=()=>{
+  let volume=0;
+  for(const read of soundSources.current.values())volume=Math.max(volume,read());
+  return soundSources.current.size?volume:phaseRef.current==='listening'?microphoneLevel.current:0;
+ };
+ const playWithFeedback=(parts:string[],fetchAudio:Parameters<typeof playSpeech>[1])=>{
+  const key=Symbol();
+  return playSpeech(parts,fetchAudio,source=>{
+   if(source)soundSources.current.set(key,source);else soundSources.current.delete(key);
+   setAudible(soundSources.current.size>0);
+  });
+ };
 
  /** Permanently deletes the temporary conversation (and its messages); a failure is retried on the next start. */
  const discard=useCallback((id:string|null)=>{
@@ -128,7 +145,7 @@ export function useVoiceConversation(){
  },[sophia,discard]);
 
  const stop=useCallback(()=>{
-  setPhase('off');setFilesRequested(null);reconnecting.current=false;closing.current=false;
+  setPhase('off');setFilesRequested(null);setForegroundProgress(undefined);microphoneLevel.current=0;reconnecting.current=false;closing.current=false;
   microphone.current?.stop();microphone.current=null;playback.current?.stop();playback.current=null;greeting.current?.stop();greeting.current=null;
   stopWaiting();queue.current=[];status.current=null;foreground.current=null;
   if(pumpTimer.current){clearTimeout(pumpTimer.current);pumpTimer.current=null;}
@@ -146,7 +163,7 @@ export function useVoiceConversation(){
  },[discard]);
 
  /** A phrase of the catalog, played from this computer. */
- const playKept=(text:string)=>{if(!readyAudio.has(text))readyAudio.set(text,speech(text,true));return playSpeech([text],async()=>await readyAudio.get(text)??null);};
+ const playKept=(text:string)=>{if(!readyAudio.has(text))readyAudio.set(text,speech(text,true));return playWithFeedback([text],async()=>await readyAudio.get(text)??null);};
 
  /**
   * Speaks one reply (or a stage of a background task, `kept`) now and listens again; the window to send files opens
@@ -157,7 +174,7 @@ export function useVoiceConversation(){
   if(!parts.length||!bridge||phaseRef.current==='off'){if(phaseRef.current!=='off')setPhase('listening');return;}
   const audio=kept?null:parts.map(part=>speech(part));
   setPhase('speaking');spoken.current={text:item.text,until:Infinity};if(item.end)closing.current=true;
-  const current=kept?playKept(item.text):playSpeech(parts,async part=>await audio![parts.indexOf(part)]??null);
+  const current=kept?playKept(item.text):playWithFeedback(parts,async part=>await audio![parts.indexOf(part)]??null);
   playback.current=current;
   await current.done;
   // Her last words may still reach the transcription a moment after she stops.
@@ -244,7 +261,7 @@ export function useVoiceConversation(){
   const id=conversation.current;if(!id||!sophia)return;
   const requestId=crypto.randomUUID();
   const live=()=>inflight.current.has(requestId)&&phaseRef.current!=='off'&&conversation.current===id;
-  inflight.current.add(requestId);track();foreground.current=requestId;setPhase('thinking');
+  inflight.current.add(requestId);track();foreground.current=requestId;setForegroundProgress(undefined);setPhase('thinking');
   const end=()=>{inflight.current.delete(requestId);track();if(foreground.current===requestId){foreground.current=null;if(phaseRef.current==='thinking')setPhase('listening');}};
   // She says she heard: files received (the action was confirmed before the window), or a neutral "um segundo" until the
   // backend reports what is really being done (the greeting, if still playing, ends first).
@@ -282,6 +299,10 @@ export function useVoiceConversation(){
    said.add(scope);announce(requestId,scope);
   };
   while(live()&&run?.ok&&run.data.status!=='completed'&&run.data.status!=='failed'){
+   const progress=run.data.progress;
+   if(progress&&foreground.current===requestId){
+    setForegroundProgress(previous=>(previous?.sequence??0)<progress.sequence?progress:previous);
+   }
    narrate(run.data.progress);
    run=await sophia.status({conversationId:id,requestId,wait:true}).catch(()=>null);
    // A connection hiccup is retried; only a refusal of the request ends it.
@@ -327,6 +348,12 @@ export function useVoiceConversation(){
    // instead, so the transcription keeps its connection open during long tasks.
    // While she speaks the microphone stays open (with echo cancellation), so the person can interrupt her.
    startMicrophone(chunk=>{
+    if(phaseRef.current==='listening'&&!greeting.current){
+     const samples=new Int16Array(chunk);
+     let energy=0;
+     for(let i=0;i<samples.length;i+=8)energy+=(samples[i]!/32768)**2;
+     microphoneLevel.current=Math.min(1,Math.sqrt(energy/Math.max(1,Math.ceil(samples.length/8)))*5);
+    }else microphoneLevel.current=0;
     if(phaseRef.current==='listening'&&!greeting.current||phaseRef.current==='speaking')bridge.audio(chunk);
     else if(phaseRef.current!=='off'&&phaseRef.current!=='connecting')bridge.audio(new ArrayBuffer(chunk.byteLength));
    }).catch(()=>null),
@@ -409,6 +436,8 @@ export function useVoiceConversation(){
   const action=intent.action==='treat'?'tratar e guardar':'guardar como estão';
   void ask(`Enviei ${files.length===1?'o arquivo':`os ${files.length} arquivos`} pela janela para ${action} na pasta do cliente ${intent.client}, como combinamos.`,files,intent);
  },[ask,filesRequested]);
- return {phase,working,start,stop,available:!!bridge&&!!sophia,documents,closeDocuments:()=>setDocuments([]),
+ const orbState:NeuralState=audible?'speaking':phase==='speaking'?'responding':phase==='thinking'
+  ?(foregroundProgress?orbStateByProgress[foregroundProgress.stage]:'thinking'):phase==='listening'?'listening':'idle';
+ return {phase,orbState,readLevel,working,start,stop,available:!!bridge&&!!sophia,documents,closeDocuments:()=>setDocuments([]),
   filesRequested,sendFiles,closeFiles:()=>setFilesRequested(null)};
 }

@@ -20,7 +20,7 @@ Persona, contrato, resumos e especialistas estão em [Sophia: persona e contexto
 
 Validação da base anterior: build sem credenciais privadas nos artefatos, 29 testes de núcleo e cinco cenários direcionados Electron passaram. A UI usa transporte simulado nos testes; separadamente, três chamadas reais Terra via Vault confirmaram persistência e isolamento dos contextos no backend, revertendo as escritas diagnósticas. [Operação e verificação](../edict-backend/readme.md).
 
-Primeira interface do aplicativo, construída com Electron, React e TypeScript. O recorte inicial é login com Supabase Auth, ajuda de acesso, carregamento do perfil, página Início e encerramento da sessão. A identidade combina um cubo de vidro preto translúcido com bordas abauladas, formulário sem cartão e barra própria de janela.
+Primeira interface do aplicativo, construída com Electron, React e TypeScript. O recorte inicial é login com Supabase Auth, ajuda de acesso, carregamento do perfil, página Início e encerramento da sessão. A identidade combina uma esfera neural preta, formulário sem cartão e barra própria de janela.
 
 ## Executar
 
@@ -72,9 +72,9 @@ A autenticação acontece no processo principal. A interface recebe identificado
 | --- | --- |
 | `src` | Interface React e estilos |
 | `src/design-system` | Tokens semânticos, temas e componentes básicos compartilhados |
-| `src/ambient` | Geometria e renderização do cubo 3D |
+| `src/ambient` | Geometria e renderização da esfera neural |
 | `src/feedback` | Preferências de movimento e som, síntese dos sinais sonoros |
-| `src/components` | Barra de janela, ícones e integração do cubo com React |
+| `src/components` | Barra de janela, ícones e integração da esfera com React |
 | `electron` | Janela, autenticação e ponte restrita do preload |
 | `electron/database` | SQLite por conta em worker, com bootstrap pelo espelho estrutural |
 | `electron/agent` | Harness com contrato de provedor, ferramentas e autorização |
@@ -88,26 +88,22 @@ A interface não expõe IPC genérico nem Node.js. A janela bloqueia navegação
 
 ## Identidade e comportamento
 
-O ícone nativo reutiliza a silhueta do cubo em um selo grafite, sem efeitos, e fica em `assets/app-icon.svg`, `app-icon.png` e `app-icon.ico`. O ICO reúne nove resoluções de 16 a 256 px para o Windows; o PNG tem 512 px. `BrowserWindow.icon` usa esse recurso na janela, e o Windows recebe também o identificador estável `br.com.edict.desktop` e a propriedade de ícone da barra de tarefas. Funciona no modo dev e no build local; uma janela já aberta precisa ser reiniciada para receber a alteração. O futuro empacotador deverá incluir esses assets e configurar o ícone do executável/instalador separadamente.
+O ícone nativo reutiliza a marca da esfera em um selo grafite, sem efeitos, e fica em `assets/app-icon.svg`, `app-icon.png` e `app-icon.ico`. O ICO reúne nove resoluções de 16 a 256 px para o Windows; o PNG tem 512 px. `BrowserWindow.icon` usa esse recurso na janela, e o Windows recebe também o identificador estável `br.com.edict.desktop` e a propriedade de ícone da barra de tarefas. Funciona no modo dev e no build local; uma janela já aberta precisa ser reiniciada para receber a alteração. O futuro empacotador deverá incluir esses assets e configurar o ícone do executável/instalador separadamente.
 
 
-Edict é apresentado com a silhueta monocromática de um cubo. No login, a barra contém marca, troca de tema e controles de minimizar, maximizar/restaurar e fechar. Após entrar, o sino acompanha o tema nessa mesma barra, com divisor antes dos controles nativos. Perfil e saída ficam na sidebar curta de ícones. Os controles nativos aparecem apenas quando a ponte desktop está disponível. A janela usa `frame: false`, com área de arraste e comandos validados pelo processo principal. Os cantos internos têm raio de 12 px e ficam retos ao maximizar.
+Edict é apresentado com a marca monocromática da esfera. No login, a barra contém marca, troca de tema e controles de minimizar, maximizar/restaurar e fechar. Após entrar, o sino acompanha o tema nessa mesma barra, com divisor antes dos controles nativos. Perfil e saída ficam na sidebar curta de ícones. Os controles nativos aparecem apenas quando a ponte desktop está disponível. A janela usa `frame: false`, com área de arraste e comandos validados pelo processo principal. Os cantos internos têm raio de 12 px e ficam retos ao maximizar.
 
-O login não tem rodapé. A composição reúne o cubo e “O próximo nível da advocacia brasileira.” à esquerda, com formulário à direita, sem cartão. A ação “Solicitar redefinição de senha” mantém a orientação administrativa existente.
+O login não tem rodapé. A composição reúne a esfera e “O próximo nível da advocacia brasileira.” à esquerda, com formulário à direita, sem cartão. A ação “Solicitar redefinição de senha” mantém a orientação administrativa existente.
 
 Os tokens de [tokens.css](src/design-system/tokens.css) centralizam cores, tipografia, espaçamentos, raios e transições. **Dark Gray** é o padrão, com ação principal em champanhe; **Dark Blue** e **Light** completam os temas. O botão de paleta alterna diretamente Dark Gray → Dark Blue → Light → Dark Gray. A preferência fica em `edict.theme`; o antigo valor `dark` é interpretado como Dark Gray. A transição curva de tinta dura cerca de 820 ms e mantém os campos preenchidos. Com movimento reduzido ou sem suporte à API, a troca é imediata.
 
-O [GlassCubeRenderer](src/ambient/GlassCubeRenderer.ts) desenha somente o cubo de vidro preto, com bordas e cantos abaulados de raio médio. As normais da malha arredondada orientam os reflexos de duas luzes virtuais discretas, concentrados nas bordas; as faces continuam escuras. Não há neurônios, partículas, conexões ou blur calculado no renderizador. A antiga base Friday permanece em `ReferenceOrbRenderer.ts` como referência histórica, fora do desenho atual.
+O [NeuralOrbRenderer](src/ambient/NeuralOrbRenderer.ts) adapta a geometria Fibonacci e os fios elásticos do Friday para a esfera preta do Edict. O Canvas 2D compartilha malhas de 720 pontos para o fundo e 88 para a voz. O DPR fica limitado a 1,5 e o canvas a 900 mil pixels. A inicialização acontece após o primeiro quadro. A marca SVG serve de fallback quando Canvas 2D não está disponível.
 
-Uma camada de layout com `backdrop-filter` cobre o cubo. A ordem é cubo em `z-index: 0`, blur em `1` e formulário/textos em `2`. A intensidade atual é `--cube-glass-blur: 4px`, centralizada nos tokens. A camada não intercepta cliques; campos, ações e textos continuam nítidos.
+O [OrbBackdrop](src/components/OrbBackdrop.tsx) usa a mesma escala, desfoque de 6 px e opacidade nos dois planos de fundo. A opacidade fica em 63% nos temas escuros e 17,5% no Light. O login posiciona a esfera atrás da frase e o chat a centraliza na área de conversa. Os elementos acima continuam nítidos. A versão compacta da voz tem desfoque zero.
 
-O conjunto gira continuamente em X, Y e Z. A velocidade de referência é 0,035 rad/s, com razões de 1, √2 e √3 entre os períodos, evitando um ciclo curto conjunto. Não há reinício de fase ao completar uma volta, trocar tema, redimensionar ou mudar o estado do login. A projeção reserva espaço para as diagonais em todas as orientações. Movimento reduzido mantém o desenho estático; ocultar a janela suspende a animação e a retomada preserva a orientação.
+A malha gira em três eixos com fases contínuas. A esfera preserva sua orientação ao mudar de estado, tema ou dimensões. Movimento reduzido congela a geometria e mantém a mudança de cor. Ocultar a janela ou o fundo suspende os quadros. No login, a esfera acompanha foco, autenticação, sucesso e erro.
 
-A renderização usa WebGL 2 com malha reutilizada de 1.200 triângulos, limite de DPR 1,5 e de 1,8 milhão de pixels. Sua preparação é agendada após o primeiro quadro da interface, para priorizar o formulário. O cálculo quadrático das conexões de 1.400 pontos e o canvas auxiliar de blur foram removidos. Quando WebGL 2 não está disponível, a silhueta SVG substitui o cubo e o login continua utilizável.
-
-O contrato visual continua aceitando `idle`, `attentive`, `thinking`, `acting`, `success` e `error`. Os eventos reais do login alimentam o estado; sucesso e erro ajustam discretamente a cor dos reflexos. O cubo não representa um modelo de IA conectado nem recebe senhas ou registros.
-
-A densidade acompanha largura e altura por CSS, sem alterar o zoom do usuário. O formulário ocupa até 410 px; campos variam entre 40 e 52 px e ganham área de toque em dispositivos com ponteiro impreciso. Abaixo de 700 px, a composição passa para uma coluna. Em alturas pequenas, o cubo e os textos de apoio cedem espaço ao acesso. Se ampliação de texto, zoom ou mensagens exigirem espaço adicional, há rolagem interna sem bloquear campos e ações.
+A densidade acompanha largura e altura por CSS, sem alterar o zoom do usuário. O formulário ocupa até 410 px; campos variam entre 40 e 52 px e ganham área de toque em dispositivos com ponteiro impreciso. Abaixo de 700 px, a composição passa para uma coluna. Em alturas pequenas, a esfera e os textos de apoio cedem espaço ao acesso. Se ampliação de texto, zoom ou mensagens exigirem espaço adicional, há rolagem interna sem bloquear campos e ações.
 
 A abertura da janela respeita a área útil e a escala do monitor, com tamanho máximo inicial de 1120 × 740 e mínimo de 560 × 420, limitado pelo monitor. Os testes também liberam dimensões menores para conferir o layout de 320 × 640 até 1920 × 1080, incluindo 1360 × 760, e uma janela sem preload para verificar a ausência de controles nativos. Isso valida a interface compartilhável; `edict-web-app` e `edict-mobile-app` continuam reservados, e não há autenticação web implementada neste recorte.
 
@@ -115,11 +111,11 @@ Mensagens, foco, envio e confirmação mantêm os estados e a ajuda acessível. 
 
 ## Pós-login: Início e Sophia
 
-O Início usa a [composição contínua da Sophia](../docs/application/08-sophia-e-conversas.md), com texto nítido e cubo desfocado ao fundo. Na revisão de 01/12/2026, a topbar de abas foi removida e substituída por sidebar flutuante de ícones de 44 px, com raio de 16 px e afastada das bordas. Ela contém Início e, na base, perfil acima de saída. Sair da conta sempre usa vermelho `#C33E54` e ícone branco, encerra a sessão pelo processo principal e descarta o estado da conta.
+O Início usa a [composição contínua da Sophia](../docs/application/08-sophia-e-conversas.md), com texto nítido e esfera suavizada ao fundo. Na revisão de 01/12/2026, a topbar de abas foi removida e substituída por sidebar flutuante de ícones de 44 px, com raio de 16 px e afastada das bordas. Ela contém Início e, na base, perfil acima de saída. Sair da conta sempre usa vermelho `#C33E54` e ícone branco, encerra a sessão pelo processo principal e descarta o estado da conta.
 
 Notificações e tema ficam na única barra superior, separados por divisor sutil dos controles nativos. Perfil consulta o contexto já carregado; notificações ainda não estão conectadas. O login mantém tema e controles da janela, sem sino. A navegação não tem ícones de som.
 
-No Sophia, o cubo recebe blur de 18 px e opacidade de 10% nos temas escuros, 4,5% no Light. A camada preta independente usa 12% nos escuros e 2% no claro. O texto discreto do Light é `#4C6070`. As cores principais continuam nos tokens existentes; a decoração não compete com a leitura. O cubo do login preserva seu tratamento separado.
+Os estados do fundo e da voz acompanham o progresso recebido no cliente. A reprodução de áudio e o microfone fornecem amplitudes locais para o movimento da esfera compacta. [Eventos e cores](../docs/application/16-runtime-catalogo-e-feedback.md#esfera-neural-como-representação-da-sophia).
 
 O painel de conversas inicia recolhido em todas as resoluções. Abertura/fechamento usam 280 ms, preservam os componentes e respeitam movimento reduzido. Fechado, o conteúdo fica inerte e fora da árvore acessível. Em telas menores que 900 px, abre como diálogo com foco contido, Escape e retorno de foco; criar/selecionar conversa libera a área principal.
 
@@ -138,7 +134,7 @@ Os testes usam um servidor local que simula respostas de autenticação. Exercit
 
 O build verifica se valores privados do `.env.local` foram incluídos por acidente nos arquivos gerados. Prévias visuais produzidas pelos testes ficam em `.cache/screenshots`.
 
-Validação do checkpoint anterior em 30/11/2026: build, dezenove testes de núcleo e vinte e um testes de interface passaram no Windows. O login usa respostas locais simuladas nos testes; a autenticação real foi confirmada pelo usuário em etapa anterior. A cobertura atual inclui 1360 × 760, telas estreitas, zoom de 200%, validação, temas, pixels efetivamente desenhados pelo WebGL, movimento reduzido, barra e uma janela sem ponte desktop. No incremento da Sophia, o build e os 24 testes de núcleo passaram; os 23 cenários de interface foram conferidos, incluindo organização em pastas, preservação de rascunho entre visualizações/temas, limpeza ao sair, escrita longa limitada, rolagem independente, 1360 × 760 até 320 × 640 e diálogo de conversas com teclado em telas estreitas. O cache de desenvolvimento foi conferido com compilação real, alterações de fonte, saídas apagadas/modificadas e erros de tipo que devem impedir a abertura. A execução automatizada do Electron precisou ocorrer fora do sandbox do ambiente de desenvolvimento, mantendo o sandbox da janela do aplicativo habilitado.
+Validação do checkpoint anterior em 30/11/2026: build, dezenove testes de núcleo e vinte e um testes de interface passaram no Windows. O login usa respostas locais simuladas nos testes; a autenticação real foi confirmada pelo usuário em etapa anterior. A cobertura atual inclui 1360 × 760, telas estreitas, zoom de 200%, validação, temas, pixels efetivamente desenhados pelo renderer da época, movimento reduzido, barra e uma janela sem ponte desktop. No incremento da Sophia, o build e os 24 testes de núcleo passaram; os 23 cenários de interface foram conferidos, incluindo organização em pastas, preservação de rascunho entre visualizações/temas, limpeza ao sair, escrita longa limitada, rolagem independente, 1360 × 760 até 320 × 640 e diálogo de conversas com teclado em telas estreitas. O cache de desenvolvimento foi conferido com compilação real, alterações de fonte, saídas apagadas/modificadas e erros de tipo que devem impedir a abertura. A execução automatizada do Electron precisou ocorrer fora do sandbox do ambiente de desenvolvimento, mantendo o sandbox da janela do aplicativo habilitado.
 
 Validação da revisão de 01/12/2026: build, 20 testes de núcleo e 25 cenários de interface passaram. Os cenários afetados pelo refinamento da sidebar flutuante também passaram após a alteração. A cobertura inclui contraste de leitura sobre os extremos possíveis da camada do cubo nos três temas, saída vermelha/branca, ausência de contorno externo, sidebar sobreposta e arredondada, 1360 × 760 até 320 × 640, painel inicialmente fechado, animação e movimento reduzido. As prévias reais estão em `.cache/screenshots/sophia-sidebar-*.png`.
 
@@ -401,7 +397,7 @@ Validação: build desktop, 46 testes de núcleo e sete cenários de interface a
 
 Saudações do Início/Sophia e Visão geral usam somente o primeiro nome. SophiaFeedbackTracker reconhece conclusão/falha uma vez por conversa/pedido, ignora histórico e preserva isolamento entre conversas. O som reply distingue chegada de resposta do sucesso genérico de operações. Há sinal de envio e erro; som permanece sujeito à preferência global e disponibilidade de áudio.
 
-CubeMotion integra os ângulos e mistura estados sem reconstruir a malha: atenção ao compositor/envio/fila, respiração/oscilação discreta no processamento confirmado, pulso breve no acento principal na conclusão e vermelho semântico no erro. A chegada anima somente a nova mensagem. Movimento reduzido mantém o objeto estático e desativa entrada animada. Não há etapas fictícias de ferramentas ou voz simulada; acting aguarda eventos reais do backend.
+Na revisão de 03/12/2026, o renderer do cubo integrava os ângulos e misturava estados sem reconstruir a malha: atenção ao compositor/envio/fila, respiração/oscilação discreta no processamento confirmado, pulso breve no acento principal na conclusão e vermelho semântico no erro. A chegada anima somente a nova mensagem. Movimento reduzido mantém o objeto estático e desativa entrada animada. Não há etapas fictícias de ferramentas ou voz simulada; acting aguarda eventos reais do backend.
 
 Contrato de runtime independente, catálogo progressivo, resultados reutilizáveis e entregas por regras estão documentados em [runtime, catálogo e feedback](../docs/application/16-runtime-catalogo-e-feedback.md). Essa parte continua como desenho; nesta revisão não houve DDL, publicação ou alteração do worker.
 
