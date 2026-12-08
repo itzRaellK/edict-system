@@ -21,3 +21,12 @@ test('loading a conversation restores all of its requests in progress',()=>{
  state=sophiaReducer(state,{type:'loaded',detail:{id:'chat',title:'T',updatedAt:'',activeRequestId:'y',activeRequestIds:['x','y'],messages:[],beforeTurn:null}});
  assert.deepEqual(state.conversations[0].running,['x','y']);assert.equal(state.conversations[0].pending,'y');
 });
+
+test('the voice sends the action confirmed for the files (treat or store) with the attachments, and nothing else',()=>{
+ const {sophiaRequest}=require('../../dist-electron/shared/sophia.js');
+ const ids={conversationId:'11111111-1111-4111-8111-111111111111',requestId:'22222222-2222-4222-8222-222222222222'};
+ const files=['33333333-3333-4333-8333-333333333333'];
+ assert.ok(sophiaRequest('submit',{...ids,message:'',documentIds:files,purpose:'voice',documentAction:'treat'}));
+ assert.equal(sophiaRequest('submit',{...ids,message:'oi',documentAction:'treat'}),null);
+ assert.equal(sophiaRequest('submit',{...ids,message:'',documentIds:files,documentAction:'delete'}),null);
+});

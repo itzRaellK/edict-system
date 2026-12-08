@@ -293,7 +293,9 @@ export function useVoiceConversation(){
   }
   if(foreground.current===requestId){stopWaiting();}
   end();
-  toast.error(text?'Não consegui concluir o pedido "'+(text.length>60?text.slice(0,57)+'…':text)+'".':'Não consegui concluir o pedido. Pode repetir?');
+  // Files: the request text is the internal note of the window, not something the person said.
+  toast.error(intent?(intent.action==='treat'?'Não consegui tratar os arquivos enviados. Tente de novo.':'Não consegui guardar os arquivos enviados. Tente de novo.')
+   :text?'Não consegui concluir o pedido "'+(text.length>60?text.slice(0,57)+'…':text)+'".':'Não consegui concluir o pedido. Pode repetir?');
  },[sophia,stop,deliver,announce]);
 
  /** `recent` is the audio heard just before an activation phrase, sent first so the request said with it is kept. */
