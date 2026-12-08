@@ -106,33 +106,14 @@ export class AgentRuntime {
    const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
    // Client folder: find documents by the CPF/CNPJ the person typed and open one (its context is built once and kept).
    const consult=archive?.clientContext&&this.services.clientDocuments?clientFolderConsult(this.services.clientDocuments,{clientContext:archive.clientContext.bind(archive)},documentScope,userMessages):[];
-   // A reading already made in this chat becomes the context of the client document saved from it (no second reading).
-   const linkContexts=async(delivered:DeliveredDocuments,origin:(ref:string)=>{parts:{sourceId:string;pages?:number[]}[];kind?:string}|undefined)=>{
-    if(!archive?.get||!archive.linkClientContext)return;
-    for(const saved of delivered.saved){
-     const source=saved.ref?origin(saved.ref):undefined;if(!source?.parts.length)continue;
-     try{
-      // Each part is an attachment read in this chat; only its own pages enter the context of the saved document.
-      const read=[];
-      for(const part of source.parts){
-       const item=await archive.get(actor,part.sourceId);
-       if(item.processing_state!=='ready'||!item.extraction){read.length=0;break;}
-       read.push({item,pages:part.pages});
-      }
-      if(!read.length)continue;
-      const units=[],issues=[];
-      for(const {item,pages} of read){
-       const own=pages?.length?pages.flatMap(page=>item.extraction.units[page-1]?[item.extraction.units[page-1]]:[]):item.extraction.units;
-       const label=read.length>1?item.name+' — ':'';
-       units.push(...own.map((unit:{label:string;text:string})=>({...unit,label:label+unit.label})));
-       issues.push(...(item.extraction.issues as string[]).filter(issue=>!pages?.length||!/página\s+(\d+)/i.test(issue)||pages.includes(Number(/página\s+(\d+)/i.exec(issue)![1]))).map(issue=>label+issue));
-      }
-      const coverage=read.every(({item})=>item.extraction.coverage==='full')?'full':'partial';
-      const single=read.length===1?read[0]!.item:undefined;
-      const analysis=source.kind?{kind:source.kind,summary:source.kind+' preparado a partir de '+read.map(({item})=>item.name).join(', ')+'.',points:[],uncertainties:[]}:single?.analysis;
-      await archive.linkClientContext(actor,saved.id,{extraction:{units,coverage,issues},analysis},signal,authorize);
-     }catch{ /* The context is built later, the first time someone asks about the document. */ }
-    }
+   // Each document saved to a client folder (treated or as it is) gets its context from the saved file itself, read
+   // with the client in view (whose it is, relation, condition), in the background: the reply does not wait for it, and
+   // a reading made in the chat about the attachments is not copied, since it describes the files that came in.
+   const linkContexts=async(delivered:DeliveredDocuments,_origin?:(ref:string)=>unknown)=>{
+    if(!archive?.clientContext)return;
+    for(const saved of delivered.saved)void archive.clientContext(actor,saved.id,AbortSignal.timeout(executionSettings.documents.processingTimeoutMs)).catch(()=>{
+     // Read again the first time someone opens the document.
+    });
    };
    // Attachments of this conversation (any type) can be saved as they are to the client's folder.
    const attachments=documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>({id:source.id.slice(9),name:source.label}));

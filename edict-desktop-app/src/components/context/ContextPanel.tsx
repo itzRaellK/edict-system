@@ -33,32 +33,36 @@ function LongText({text}:{text:string}){
  return <Expandable label="" preview={<p className="context-body">{head}<span aria-hidden="true">…</span></p>} rest={<p className="context-body">{tail.trimStart()}</p>}/>;
 }
 
-function EventCard({item}:{item:TimelineEvent}){
- const meta=[timeOf(item.occurred_at),item.author,item.details.unit].filter(Boolean).join(' · ');
+/**
+ * One event of the timeline, without a box: a marker on the line, then when and who (the most important), what it is,
+ * and what was understood. The subject (a demand or Geral) closes the item in plain text.
+ */
+function EventItem({item}:{item:TimelineEvent}){
+ const who=[item.author,item.details.unit].filter(Boolean).join(' · ');
  const points=item.details.points??[];
- return <li className="context-card" data-event={item.event}>
-  <div className="context-card-head">
-   <span className="context-card-icon"><Icon name={icons[item.event]}/></span>
-   <div className="context-card-title"><span>{kinds[item.event]}</span><strong>{item.title}</strong></div>
+ const subject=item.demands.length?item.demands.map(demand=>demand.matter_type).join(', '):'Geral';
+ const kind=item.event==='document'&&item.details.kind&&item.details.kind!==item.title?item.details.kind:null;
+ return <li className="context-event" data-event={item.event}>
+  <span className="context-event-marker" aria-hidden="true"><Icon name={icons[item.event]}/></span>
+  <div className="context-event-main">
+   <p className="context-event-when"><time dateTime={item.occurred_at}>{dayOf(item.occurred_at)} às {timeOf(item.occurred_at)}</time>{who&&<> · <span>{who}</span></>}</p>
+   <p className="context-event-title"><span>{kinds[item.event]}</span> {item.title}</p>
+   {kind&&<p className="context-meta">{kind}</p>}
+   {item.event==='demand'&&<p className="context-body">{[item.details.area,item.details.case?`Processo ${item.details.case.lawsuit_number??item.details.case.protocol_number??'sem número'}${item.details.case.situation?` · ${item.details.case.situation}`:''}`:'Ainda sem processo'].filter(Boolean).join(' · ')}</p>}
+   {item.event==='document'&&item.details.reading!=='ready'&&<p className="context-meta">Ainda não lido: o contexto é gerado na primeira vez que alguém abrir o documento.</p>}
+   {item.body&&<LongText text={item.body}/>}
+   {item.pending&&<p className="context-pending"><strong>Pendências:</strong> {item.pending}</p>}
+   {points.length>0&&(points.length<=3?<ul className="context-points">{points.map(point=><li key={point}>{point}</li>)}</ul>
+    :<Expandable label={`(${points.length-3})`} preview={<ul className="context-points">{points.slice(0,3).map(point=><li key={point}>{point}</li>)}</ul>}
+      rest={<ul className="context-points">{points.slice(3).map(point=><li key={point}>{point}</li>)}</ul>}/>)}
+   <p className="context-subject">Assunto: {subject}</p>
   </div>
-  <p className="context-meta">{meta}</p>
-  {item.event==='demand'&&<p className="context-body">{[item.details.area,item.details.case?`Processo ${item.details.case.lawsuit_number??item.details.case.protocol_number??'sem número'}${item.details.case.situation?` · ${item.details.case.situation}`:''}`:'Ainda sem processo'].filter(Boolean).join(' · ')}</p>}
-  {item.event==='document'&&<>
-   {item.details.kind&&<p className="context-meta">{item.details.kind}</p>}
-   {item.details.reading!=='ready'&&<p className="context-meta">Ainda não lido: o contexto é gerado na primeira vez que alguém abrir o documento.</p>}
-  </>}
-  {item.body&&<LongText text={item.body}/>}
-  {item.pending&&<p className="context-pending"><strong>Pendências</strong> {item.pending}</p>}
-  {points.length>0&&(points.length<=3?<ul className="context-points">{points.map(point=><li key={point}>{point}</li>)}</ul>
-   :<Expandable label={`(${points.length-3})`} preview={<ul className="context-points">{points.slice(0,3).map(point=><li key={point}>{point}</li>)}</ul>}
-     rest={<ul className="context-points">{points.slice(3).map(point=><li key={point}>{point}</li>)}</ul>}/>)}
-  <div className="context-tags">{item.demands.length?item.demands.map(demand=><span key={demand.id} className="context-tag">{demand.matter_type}</span>):<span className="context-tag" data-general>Geral</span>}</div>
  </li>;
 }
 
 function TimelineSkeleton(){
  return <SkeletonGroup label="Carregando contexto" className="context-skeleton">
-  {[0,1,2].map(index=><div key={index} className="context-card"><Skeleton width="40%"/><Skeleton width="70%"/><Skeleton width="100%"/><Skeleton width="85%"/></div>)}
+  {[0,1,2].map(index=><div key={index} className="context-event-skeleton"><Skeleton width="45%"/><Skeleton width="70%"/><Skeleton width="100%"/><Skeleton width="85%"/></div>)}
  </SkeletonGroup>;
 }
 
@@ -75,7 +79,6 @@ export function ContextPanel({person,onClose}:{person:ContextPerson;onClose():vo
  },[person.document,attempt]);
  const demands=useMemo(()=>{const map=new Map<string,string>();for(const item of events??[])for(const demand of item.demands)map.set(demand.id,demand.matter_type);return [...map.entries()];},[events]);
  const shown=(events??[]).filter(item=>filter==='all'||(filter==='general'?!item.demands.length:item.demands.some(demand=>demand.id===filter)));
- const days=useMemo(()=>{const groups:[string,TimelineEvent[]][]=[];for(const item of shown){const day=dayOf(item.occurred_at),last=groups.at(-1);if(last?.[0]===day)last[1].push(item);else groups.push([day,[item]]);}return groups;},[shown]);
  const filters:[Filter,string][]=[['all','Todos'],...demands,['general','Geral']];
  return <div className="context-panel-content" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}>
   <header className="context-panel-head">
@@ -90,7 +93,7 @@ export function ContextPanel({person,onClose}:{person:ContextPerson;onClose():vo
    {error&&<div className="context-empty" role="alert"><p>{error}</p><Button className="w-auto" variant="text" onClick={()=>setAttempt(value=>value+1)}>Tentar novamente</Button></div>}
    {events&&!events.length&&<p className="context-empty">Ainda não há movimentações, demandas ou documentos desta pessoa. Registre um atendimento pelo chat da Sophia.</p>}
    {events&&events.length>0&&!shown.length&&<p className="context-empty">Nada neste filtro.</p>}
-   {days.map(([day,items])=><section key={day} className="context-day" aria-label={day}><h3>{day}</h3><ul>{items.map(item=><EventCard key={item.id} item={item}/>)}</ul></section>)}
+   {shown.length>0&&<ul className="context-events">{shown.map(item=><EventItem key={item.id} item={item}/>)}</ul>}
   </div>
  </div>;
 }

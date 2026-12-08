@@ -25,18 +25,21 @@
 .context-filter[aria-pressed="true"] { background: var(--color-chip-active-bg); border-color: transparent; color: var(--color-chip-active); }
 .context-filter:focus-visible { outline: 2px solid var(--color-focus-ring); outline-offset: 2px; }
 .context-panel-list { flex: 1; min-height: 0; overflow-y: auto; padding-right: var(--space-2); }
-.context-day h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-2) 0; background: var(--color-background);
-  color: var(--color-text-muted); font-size: var(--font-caption); font-weight: 600; }
-.context-day > ul, .context-skeleton { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 0; list-style: none; }
-.context-card { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md);
-  background: var(--color-surface); overflow-wrap: anywhere; animation: context-card-in 280ms var(--ease-out); }
-.context-card-head { display: flex; align-items: center; gap: var(--space-2); }
-.context-card-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; border-radius: var(--radius-full);
-  background: var(--color-chip-inactive-bg); color: var(--color-text-secondary); }
-.context-card-icon svg { width: 15px; height: 15px; }
-.context-card-title { display: grid; min-width: 0; }
-.context-card-title span { color: var(--color-text-muted); font-size: var(--font-caption); }
-.context-card-title strong { font-weight: 600; }
+.context-skeleton { display: grid; gap: var(--space-4); margin: 0 0 var(--space-3); padding: 0; }
+.context-event-skeleton { display: grid; gap: var(--space-1); padding-left: calc(24px + var(--space-3)); }
+/* Timeline without boxes: a thin line joins the markers; each event is text, with when and who first. */
+.context-events { position: relative; display: grid; gap: var(--space-4); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
+.context-events::before { content: ''; position: absolute; top: 12px; bottom: 12px; left: 11px; width: 1px; background: var(--color-border); }
+.context-event { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--space-3); overflow-wrap: anywhere; animation: context-card-in 280ms var(--ease-out); }
+.context-event-marker { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-full);
+  background: var(--color-background); border: 1px solid var(--color-border); color: var(--color-text-secondary); }
+.context-event-marker svg { width: 13px; height: 13px; }
+.context-event-main { display: grid; gap: var(--space-1); min-width: 0; padding-top: 3px; }
+.context-event-when { margin: 0; color: var(--color-text-secondary); font-size: var(--font-small); }
+.context-event-when time { color: var(--color-text); font-weight: 600; }
+.context-event-title { margin: 0; font-weight: 600; }
+.context-event-title span { color: var(--color-text-muted); font-weight: 400; }
+.context-subject { margin: 0; color: var(--color-text-muted); font-size: var(--font-caption); }
 .context-meta { margin: 0; color: var(--color-text-secondary); font-size: var(--font-caption); }
 .context-body { margin: 0; white-space: pre-wrap; }
 .context-pending { margin: 0; color: var(--color-text-secondary); }
@@ -46,14 +49,11 @@
 .context-more.is-expanded { grid-template-rows: 1fr; opacity: 1; }
 .context-more-clip { min-height: 0; overflow: hidden; }
 .context-more-toggle { justify-self: start; }
-.context-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-top: var(--space-1); }
-.context-tag { padding: 2px var(--space-2); border-radius: var(--radius-full); background: var(--color-chip-inactive-bg); color: var(--color-chip-inactive); font-size: var(--font-caption); }
-.context-tag[data-general] { background: transparent; border: 1px dashed var(--color-border); color: var(--color-text-muted); }
 .context-empty { display: grid; justify-items: start; gap: var(--space-2); margin: var(--space-4) 0; color: var(--color-text-secondary); }
 @keyframes context-card-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (max-width: 1100px) { .context-split { --context-panel-width: clamp(280px, 34vw, 360px); } }
 @media (prefers-reduced-motion: reduce) {
   .context-split, .context-panel, .settings-content, .context-more, .context-filter { transition: none; }
-  .context-card { animation: none; }
+  .context-event { animation: none; }
 }
 }

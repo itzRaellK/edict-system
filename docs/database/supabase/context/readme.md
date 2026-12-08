@@ -77,6 +77,12 @@ A Sophia e os agentes de análise usam essa leitura pela consulta do contrato un
 - **API:** o schema `context` entrou em `pgrst.db_schemas` do papel `authenticator` (com `NOTIFY pgrst`), para a ponte do desktop ler a view.
 - **Tela:** em Clientes e em Comercial, a ação "Contexto" de cada linha abre o painel à direita (`src/components/context/ContextPanel.tsx`). A tabela encolhe e a página se alarga para a área livre, com a mesma transição. O painel tem filtros por demanda (Todos, cada assunto, Geral) e cards por dia: movimentação, demanda aberta e documento, com textos longos e listas de pontos que abrem e fecham suavemente. Fecha pelo X ou por Escape. Mostra os 200 eventos mais recentes.
 
+## Leitura dos documentos e painel limpo (08/12/2026)
+
+- **Leitura dos documentos da pasta, pensada no cliente:** o que é o documento; de quem é, com o nome e o CPF do titular quando legíveis; a relação do titular com o cliente, se é ele mesmo ou o grau de parentesco quando o documento mostra (filiação, cônjuge, dependente, responsável), sem presumir sem evidência; e o estado (legível, partes ilegíveis, cortes, reflexos). Nunca cita nomes de arquivo nem de onde o documento veio. Regras em `clientRules` (`edict-backend/src/document-processing/archive.ts`), com o nome e o CPF/CNPJ do cliente da pasta.
+- **Documento guardado pelo chat (tratado ou como está):** não herda mais a leitura dos anexos, que descrevia os arquivos de origem ("preparado a partir de…"). O próprio arquivo guardado é lido com essas regras, em segundo plano, logo depois de guardado. Se a leitura falhar, acontece na primeira vez que alguém abrir o documento. Documentos já lidos antes da mudança mantêm a leitura antiga até o arquivo mudar.
+- **Painel:** linha do tempo sem caixas, com uma linha fina unindo os marcadores. Cada evento começa por quando e quem (data e hora, autor e unidade), depois o tipo e o título, o entendimento e, por último, o assunto em texto ("Assunto: Geral" ou as demandas). Não há cabeçalho por dia, porque cada evento traz a própria data.
+
 ## Acesso
 
 Nesta fase, qualquer usuário ativo lê e escreve (RLS com `users.current_actor_id()`, grants por coluna), como no restante do Edict. O papel `edict_backend` recebe políticas `sophia_*` para o executor da Sophia.
