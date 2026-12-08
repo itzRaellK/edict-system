@@ -28,18 +28,20 @@
 .context-skeleton { display: grid; gap: var(--space-4); margin: 0 0 var(--space-3); padding: 0; }
 .context-event-skeleton { display: grid; gap: var(--space-1); padding-left: calc(24px + var(--space-3)); }
 /* Timeline without boxes: a thin line joins the markers; each event is text, with when and who first. */
-.context-events { position: relative; display: grid; gap: var(--space-4); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
+.context-events { position: relative; display: grid; gap: var(--space-6); margin: 0 0 var(--space-4); padding: 0; list-style: none; }
 .context-events::before { content: ''; position: absolute; top: 12px; bottom: 12px; left: 11px; width: 1px; background: var(--color-border); }
 .context-event { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--space-3); overflow-wrap: anywhere; animation: context-card-in 280ms var(--ease-out); }
 .context-event-marker { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-full);
   background: var(--color-background); border: 1px solid var(--color-border); color: var(--color-text-secondary); }
 .context-event-marker svg { width: 13px; height: 13px; }
-.context-event-main { display: grid; gap: var(--space-1); min-width: 0; padding-top: 3px; }
+.context-event-main { display: grid; gap: var(--space-2); min-width: 0; padding-top: 3px; font-size: var(--font-small); line-height: 1.5; }
 .context-event-when { margin: 0; color: var(--color-text-secondary); font-size: var(--font-small); }
 .context-event-when time { color: var(--color-text); font-weight: 600; }
 .context-event-title { margin: 0; font-weight: 600; }
 .context-event-title span { color: var(--color-text-muted); font-weight: 400; }
-.context-subject { margin: 0; color: var(--color-text-muted); font-size: var(--font-caption); }
+.context-event-footer { display: grid; gap: 2px; padding-top: var(--space-1); color: var(--color-text-muted); font-size: var(--font-caption); }
+.context-event-footer p { margin: 0; }
+.context-event-footer span { color: var(--color-text-secondary); }
 .context-meta { margin: 0; color: var(--color-text-secondary); font-size: var(--font-caption); }
 .context-body { margin: 0; white-space: pre-wrap; }
 .context-pending { margin: 0; color: var(--color-text-secondary); }

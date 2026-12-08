@@ -34,8 +34,8 @@ function LongText({text}:{text:string}){
 }
 
 /**
- * One event of the timeline, without a box: a marker on the line, then when and who (the most important), what it is,
- * and what was understood. The subject (a demand or Geral) closes the item in plain text.
+ * One event of the timeline, without a box: a marker on the line, then when (the most important), what it is and what
+ * was understood; who did it and the subject (a demand or Geral) close the item.
  */
 function EventItem({item}:{item:TimelineEvent}){
  const who=[item.author,item.details.unit].filter(Boolean).join(' · ');
@@ -45,7 +45,7 @@ function EventItem({item}:{item:TimelineEvent}){
  return <li className="context-event" data-event={item.event}>
   <span className="context-event-marker" aria-hidden="true"><Icon name={icons[item.event]}/></span>
   <div className="context-event-main">
-   <p className="context-event-when"><time dateTime={item.occurred_at}>{dayOf(item.occurred_at)} às {timeOf(item.occurred_at)}</time>{who&&<> · <span>{who}</span></>}</p>
+   <p className="context-event-when"><time dateTime={item.occurred_at}>{dayOf(item.occurred_at)} às {timeOf(item.occurred_at)}</time></p>
    <p className="context-event-title"><span>{kinds[item.event]}</span> {item.title}</p>
    {kind&&<p className="context-meta">{kind}</p>}
    {item.event==='demand'&&<p className="context-body">{[item.details.area,item.details.case?`Processo ${item.details.case.lawsuit_number??item.details.case.protocol_number??'sem número'}${item.details.case.situation?` · ${item.details.case.situation}`:''}`:'Ainda sem processo'].filter(Boolean).join(' · ')}</p>}
@@ -55,7 +55,10 @@ function EventItem({item}:{item:TimelineEvent}){
    {points.length>0&&(points.length<=3?<ul className="context-points">{points.map(point=><li key={point}>{point}</li>)}</ul>
     :<Expandable label={`(${points.length-3})`} preview={<ul className="context-points">{points.slice(0,3).map(point=><li key={point}>{point}</li>)}</ul>}
       rest={<ul className="context-points">{points.slice(3).map(point=><li key={point}>{point}</li>)}</ul>}/>)}
-   <p className="context-subject">Assunto: {subject}</p>
+   <div className="context-event-footer">
+    {who&&<p>Feito por: <span>{who}</span></p>}
+    <p>Assunto: <span>{subject}</span></p>
+   </div>
   </div>
  </li>;
 }
