@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react';
+import type {VoiceFileRequest} from '../../../shared/sophia';
 import {CLIENT_FILE_EXTENSIONS,clientFileProblem} from '../../../shared/client-documents';
 import {Icon} from '../Icon';
 import {Modal} from '../Modal';
@@ -12,7 +13,10 @@ const LIMIT=20;
  * Windows file picker and go right away to the Sophia, which treats or stores them as in the written chat. The
  * movements panel follows each upload.
  */
-export function VoiceFiles({open,onFiles,onClose}:{open:boolean;onFiles(files:File[]):void;onClose():void}){
+export function VoiceFiles({request,onFiles,onClose}:{request:VoiceFileRequest|null;onFiles(files:File[]):void;onClose():void}){
+ // The client and the action stay on screen while the window closes.
+ const shown=useRef(request);if(request)shown.current=request;
+ const target=shown.current;
  const {play}=useExperience();
  const input=useRef<HTMLInputElement>(null),[over,setOver]=useState(false);
  const accept=(files:File[])=>{
@@ -22,7 +26,7 @@ export function VoiceFiles({open,onFiles,onClose}:{open:boolean;onFiles(files:Fi
   if(problem){toast.error(problem);play('error');return;}
   play('tap');onFiles(files);
  };
- return <Modal open={open} title="Enviar documentos" size="fields" onClose={onClose}>
+ return <Modal open={!!request} title="Enviar documentos" size="fields" onClose={onClose}>
   <input ref={input} className="sr-only" tabIndex={-1} type="file" multiple accept={CLIENT_FILE_EXTENSIONS.map(extension=>'.'+extension).join(',')} aria-label="Selecionar documentos"
    onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value='';accept(files);}}/>
   <button type="button" className="voice-files-drop" data-over={over}
@@ -31,6 +35,7 @@ export function VoiceFiles({open,onFiles,onClose}:{open:boolean;onFiles(files:Fi
    onDragLeave={()=>setOver(false)}
    onDrop={event=>{event.preventDefault();setOver(false);accept(Array.from(event.dataTransfer.files));}}>
    <Icon name="plus"/><span>{over?'Solte para enviar':'Arraste os arquivos para cá ou clique para escolher'}</span>
+   {target&&<span className="voice-files-target">{target.client} · {target.action==='treat'?'tratar e guardar':'guardar como estão'}</span>}
   </button>
  </Modal>;
 }

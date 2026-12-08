@@ -38,6 +38,7 @@ const progressLabels:Record<SophiaProgress['stage'],string>={
   reading_document:'Lendo documento…',
   checking_document:'Conferindo a qualidade…',
   consolidating:'Organizando o que foi encontrado…',
+  saving_documents:'Guardando na pasta do cliente…',
   consulting:'Consultando informações…',
   responding:'Preparando a resposta…',
   finishing:'Finalizando a resposta…',
@@ -448,7 +449,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       </div>
       <VoiceCube phase={voice.phase} onStop={voice.stop}/>
       {voice.documents.length>0&&<Suspense fallback={null}><VoiceDocuments items={voice.documents} onClose={voice.closeDocuments}/></Suspense>}
-      <VoiceFiles open={voice.filesRequested} onFiles={voice.sendFiles} onClose={voice.closeFiles}/>
+      <VoiceFiles request={voice.filesRequested} onFiles={voice.sendFiles} onClose={voice.closeFiles}/>
       <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}
         footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
         <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>

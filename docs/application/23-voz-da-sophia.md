@@ -128,3 +128,18 @@ Transcrição em tempo real cobrada por tempo de áudio enviado (só depois da a
   - As frases fixas (`keep`) ficam em `.cache/voice/phrases`, pelo SHA-256 da versão e do texto, e soam iguais em toda sessão. Trocar voz ou modelo exige mudar `KEPT_VERSION` em `electron/voice.cts`.
   - O backend registra só o status das falhas (`voice.speech_failed`).
 - **Ordem:** quando a Sophia pede arquivos, primeiro ela fala; a janela "Enviar documentos" só abre quando ela termina. Na fala, ela diz que vai abrir a janela e, se faltar, pede o nome ou o CPF do cliente e pergunta se é para tratar ou só guardar.
+
+### Chamado mal transcrito e saudação imediata (07/12/2026)
+
+- **Diagnóstico:** o "Sofia" dos 3 s de áudio de antes da ativação foi transcrito como "Sofie.". Só "sofia" e "sophia" eram reconhecidos como nome, então a palavra virou pedido, e a Sophia disse "vou conferir". Não havia eco: o microfone fica desligado durante a saudação.
+- **Nome:** as variações da transcrição ("Sofie", "Sophie", "Sofi", "Sophi", "Sofya", "Zofia", "Zophia", "Sufia", "Soffia") contam como o nome em `withoutWakePhrase`, em `afterWakePhrase` e na despedida.
+- **Falas soltas:** logo após o chamado, uma transcrição sem o nome e com até duas palavras é ignorada, e o nome sozinho também. A Sophia continua esperando o pedido.
+- **Saudação imediata:** "pode falar" toca assim que a ativação acontece. A conversa temporária é criada em paralelo, e só o primeiro pedido espera por ela.
+
+## Fluxo universal da voz: Entender → Resolver → Executar → Concluir (07/12/2026)
+
+- **Regra para qualquer pedido por voz:** a Sophia entende o pedido e resolve o que falta antes de agir, com uma pergunta curta por vez. Cliente dito pelo nome é localizado e o nome completo é confirmado. Ela só executa com tudo confirmado e conclui dizendo o resultado real. Está no `VOICE_MODE` de `flows.ts`.
+- **Envio de arquivos:** `requestFiles` deixou de ser um sinal solto. Agora é `{client, action:'treat'|'store'}` e só vem preenchido com cliente e ação já confirmados; sem eles vem `null`, e a janela não abre. A janela mostra o cliente e a ação. Os arquivos seguem com a intenção explícita: "Enviei os N arquivos pela janela para tratar e guardar na pasta do cliente X, como combinamos". A Sophia executa direto, sem perguntar de novo.
+- **Frases por etapa:** ao receber os arquivos, "Recebi os arquivos, vou tratar agora." ou "…vou guardar na pasta.". Há uma nova etapa real, `saving_documents`, antes de gravar na pasta do cliente: "Agora estou guardando na pasta do cliente.".
+- **Conexão:** enquanto ela pensa ou fala, vai silêncio para a transcrição em vez de nada, e a conexão não fecha por inatividade. Queda ou limite de tempo reconecta sem encerrar a conversa: até 3 tentativas seguidas, e uma transcrição zera a contagem. Só erros de autorização ou cota encerram a voz.
+- **Ainda proposta:** falar durante o processamento, junto com interromper a fala.

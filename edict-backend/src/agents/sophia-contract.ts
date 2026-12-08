@@ -31,8 +31,11 @@ export interface SophiaReply {
   knowledgePreview?:string;
   training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:'personal'|'organization'}[];
-  /** Voice: the person wants to send files; the app opens the window to choose or drop them. */
-  requestFiles?:true;
+  /**
+   * Voice: the window to choose or drop files opens for this client and action, already confirmed with the person; the
+   * files then go with this intent, so the next step does not guess it.
+   */
+  requestFiles?:{client:string;action:'treat'|'store'};
   version: 1; conversationId: string; requestId: string;
   kind: 'reply'|'clarify'|'unavailable'|'handoff_draft'|'error';
   text: string; sources: SourceReference[];

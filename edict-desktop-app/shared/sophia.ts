@@ -6,13 +6,14 @@ export interface SophiaReply {
   knowledgePreview?:string;
   training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:MemoryScope}[];
-  /** Voice: the person wants to send files; the app opens the window to choose or drop them. */
-  requestFiles?:true;
+  /** Voice: the window to choose or drop files opens for this client and action, already confirmed with the person. */
+  requestFiles?:VoiceFileRequest;
   version: 1; conversationId: string; requestId: string;
   kind: 'reply' | 'clarify' | 'unavailable' | 'handoff_draft' | 'error';
   text: string; sources: {id:string;label:string}[];
   handoff: {status:'draft';recipientName:string;summary:string;sourceMessageIds:string[]}|null;
 }
+export interface VoiceFileRequest {client:string;action:'treat'|'store'}
 /** area 'client': a document of a client folder, downloaded through the folder's streaming download. */
 export interface SophiaDocument {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
 export interface PreparedSophiaDocument {id:string;name:string;sourcePages:number[];saved?:boolean}
@@ -35,7 +36,7 @@ export interface SophiaFolderRecord {id:string;name:string;updatedAt:string}
 export interface ConversationDetail {folderId?:string|null;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;messages:StoredSophiaMessage[];beforeTurn:number|null}
 export interface SophiaProgress {
   sequence:number;
-  stage:'preparing'|'opening_document'|'reading_document'|'checking_document'|'consolidating'|'consulting'|'responding'|'finishing';
+  stage:'preparing'|'opening_document'|'reading_document'|'checking_document'|'consolidating'|'saving_documents'|'consulting'|'responding'|'finishing';
   pages?:{completed:number;total:number};
   files?:{completed:number;total:number};
 }

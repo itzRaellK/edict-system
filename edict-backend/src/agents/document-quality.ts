@@ -247,6 +247,7 @@ export function documentPreparationAgent(
           let delivery:DeliveredDocuments|undefined;
           if(destination==='client_documents'&&deliver&&result.documents.length){
             await scope.authorize();
+            await progress?.({stage:'saving_documents'});
             delivery=await deliver(scope.actor,cpf!,result.documents.map(document=>{
               const parts=new Map<string,number[]>();
               for(const number of document.sourcePages){const page=pages[number-1]!;parts.set(page.sourceId,[...parts.get(page.sourceId)??[],page.page]);}

@@ -37,13 +37,14 @@ export const WAKE_PHRASES:readonly {label:string;grammar:string}[]=[
 ];
 /**
  * The activation phrase at the start of a transcription, removed before the text goes to the Sophia. Accents and case
- * are ignored ("Sofía", "Olá, Sophia"), and the rest of the text keeps its original spelling.
+ * are ignored ("Sofía", "Olá, Sophia"), and the rest of the text keeps its original spelling. The name also counts as
+ * the realtime transcription may write it ("Sofie", "Sophie", "Sofi", "Zofia"), so a misheard call is not a request.
  */
 export function withoutWakePhrase(text:string){
  const original=text.normalize('NFC');
  // One plain character per original character, so a match length cuts the original text at the same place.
  const plain=[...original].map(character=>character.normalize('NFD')[0]!.toLowerCase()).join('');
- const match=/^\s*(?:(?:ei|hei|oi|ola|o|e ai|ai|hey|opa)[\s,!.]*)?(?:sophia|sofia)\b[\s,!.?…-]*/.exec(plain);
+ const match=/^\s*(?:(?:ei|hei|oi|ola|o|e ai|ai|hey|opa)[\s,!.]*)?(?:sophia|sofia|sofie|sophie|sofi|sophi|sofya|zofia|zophia|sufia|soffia)\b[\s,!.?…-]*/.exec(plain);
  return (match?[...original].slice([...match[0]].length).join(''):original).trim();
 }
 /**
@@ -53,12 +54,12 @@ export function withoutWakePhrase(text:string){
 export function afterWakePhrase(text:string):string|null{
  const original=text.normalize('NFC');
  const plain=[...original].map(character=>character.normalize('NFD')[0]!.toLowerCase()).join('');
- const match=/(?:sophia|sofia)\b[\s,!.?…-]*/.exec(plain);
+ const match=/(?:sophia|sofia|sofie|sophie|sofi|sophi|sofya|zofia|zophia|sufia|soffia)\b[\s,!.?…-]*/.exec(plain);
  return match?[...original].slice([...plain.slice(0,match.index)].length+[...match[0]].length).join('').trim():null;
 }
 /** Words that only say goodbye or thank; a farewell has at least one of the strong ones and nothing else. */
 const FAREWELL_STRONG=/\b(tchau|tchauzinho|ate mais|ate logo|ate depois|ate a proxima|ate amanha|falou|flw|era so isso|e so isso|so isso|pode encerrar|pode desligar|encerra|encerrar|desliga|obrigad[oa]|brigad[oa]|valeu|agradecid[oa])\b/g;
-const FAREWELL_SOFT=/\b(ok|okay|beleza|blz|certo|ta bom|ta|entao|muito|mesmo|sophia|sofia|por enquanto|por hoje|boa noite|bom dia|boa tarde|bom trabalho|ate|e|entao ta)\b/g;
+const FAREWELL_SOFT=/\b(ok|okay|beleza|blz|certo|ta bom|ta|entao|muito|mesmo|sophia|sofia|sofie|sophie|sofi|sophi|sofya|zofia|zophia|sufia|soffia|por enquanto|por hoje|boa noite|bom dia|boa tarde|bom trabalho|ate|e|entao ta)\b/g;
 /**
  * Whether what was said is only a goodbye ("tchau", "ok, obrigado", "valeu, até mais", "era só isso"): the voice
  * conversation then ends. A thank you followed by a request ("obrigado, agora me mostra o RG") is not one.

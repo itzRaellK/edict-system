@@ -22,7 +22,7 @@ export interface RunResult {
 const WorkCount=z.object({completed:z.number().int().nonnegative(),total:z.number().int().positive()}).strict()
   .refine(count=>count.completed<=count.total);
 const ProgressFields={
-  stage:z.enum(['preparing','opening_document','reading_document','checking_document','consolidating','consulting','responding','finishing']),
+  stage:z.enum(['preparing','opening_document','reading_document','checking_document','consolidating','saving_documents','consulting','responding','finishing']),
   pages:WorkCount.optional(),
   files:WorkCount.optional(),
 };

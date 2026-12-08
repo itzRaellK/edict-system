@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {afterWakePhrase,farewellKind,withoutWakePhrase,type VoiceEvent} from '../../../shared/voice';
+import type {VoiceFileRequest} from '../../../shared/sophia';
 import {toast} from '../toast';
 import {uploads} from '../clients/upload-queue';
 import type {ViewerItem} from '../viewer/FileViewer';
@@ -9,7 +10,10 @@ export type VoicePhase='off'|'connecting'|'listening'|'thinking'|'speaking';
 const failures:Record<string,string>={
  denied:'Sua sessão não permite usar a voz. Entre de novo.',microphone:'Permita o uso do microfone para conversar por voz.',
  quota_exceeded:'O limite de uso da voz acabou. Tente mais tarde.',auth_error:'Não consegui autorizar a voz. Tente novamente.',
+ connection:'A conexão da voz caiu. Chame a Sophia de novo.',
 };
+/** Errors that a new connection does not fix: the voice ends. Others (a dropped connection) reconnect by themselves. */
+const FATAL=new Set(['denied','quota_exceeded','auth_error','unaccepted_terms','insufficient_audio_activity_permanent']);
 const failure=(code:string)=>failures[code]??'Não consegui iniciar a conversa por voz. Tente novamente.';
 
 /** Short answers when the Sophia is called by name: she says she is listening instead of treating it as a request. */
@@ -34,7 +38,10 @@ const STAGES:Partial<Record<string,readonly string[]>>={
  reading_document:['Estou lendo os arquivos.','Lendo os documentos agora.'],
  checking_document:['Agora estou tratando os documentos.','Tratando os arquivos, só um instante.'],
  consolidating:['Estou organizando tudo.','Quase lá, organizando os documentos.'],
+ saving_documents:['Agora estou guardando na pasta do cliente.','Guardando os documentos na pasta.'],
 };
+/** Said when the files of the window arrive: she confirms she received them and what comes next. */
+const RECEIVED={treat:['Recebi os arquivos, vou tratar agora.','Recebi, já vou começar o tratamento.'],store:['Recebi os arquivos, vou guardar na pasta.','Recebi, já vou guardar.']};
 const STILL=['Ainda estou nisso, só mais um pouco.','Continuo trabalhando, já termino.'];
 const ABOUT_DOCUMENTS=/document|arquivo|pasta|\b(rg|cnh|cpf|cnpj)\b|identidade|certid|contrato|comprovante|procura[çc]|holerite|extrato|laudo|peti[çc]/i;
 const pick=(list:readonly string[])=>list[Math.floor(Math.random()*list.length)]!;
@@ -43,7 +50,7 @@ const pick=(list:readonly string[])=>list[Math.floor(Math.random()*list.length)]
  * so they sound natural and start without waiting for the voice service.
  */
 const readyAudio=new Map<string,Promise<Uint8Array|null>>();
-const KEPT=[...READY,...WAITING.documents,...WAITING.general,...FAREWELL.thanks,...FAREWELL.goodbye,...Object.values(STAGES).flat() as string[],...STILL];
+const KEPT=[...READY,...RECEIVED.treat,...RECEIVED.store,...WAITING.documents,...WAITING.general,...FAREWELL.thanks,...FAREWELL.goodbye,...Object.values(STAGES).flat() as string[],...STILL];
 /**
  * Audio of one phrase with the single voice model (Eleven v3). A refusal (the voice service accepts few requests at
  * once) is tried again after a pause: the voice never switches to another model, which would change how she sounds.
@@ -85,12 +92,15 @@ const setPending=(ids:string[])=>{if(ids.length)localStorage.setItem(PENDING_KEY
  */
 export function useVoiceConversation(){
  const bridge=window.edict?.voice,sophia=window.edict?.sophia;
- const [phase,setPhaseState]=useState<VoicePhase>('off'),[documents,setDocuments]=useState<ViewerItem[]>([]),[filesRequested,setFilesRequested]=useState(false);
+ const [phase,setPhaseState]=useState<VoicePhase>('off'),[documents,setDocuments]=useState<ViewerItem[]>([]),[filesRequested,setFilesRequested]=useState<VoiceFileRequest|null>(null);
  const phaseRef=useRef<VoicePhase>('off'),conversation=useRef<string|null>(null),pendingRequest=useRef<string|null>(null);
  const microphone=useRef<Microphone|null>(null),playback=useRef<SpeechPlayback|null>(null),greeting=useRef<SpeechPlayback|null>(null),restarts=useRef(0);
  const waiting=useRef<SpeechPlayback|null>(null);
  /** After an activation by name, only what comes after the name counts (speech before it and noise are ignored). */
  const awaitingName=useRef(false);
+ /** Whether the temporary conversation was created (it is created while the voice starts). */
+ const created=useRef<Promise<boolean>>(Promise.resolve(false));
+ const reconnecting=useRef(false);
  const setPhase=(next:VoicePhase)=>{phaseRef.current=next;setPhaseState(next);};
 
  /** Permanently deletes the temporary conversation (and its messages); a failure is retried on the next start. */
@@ -105,7 +115,7 @@ export function useVoiceConversation(){
  },[sophia]);
 
  const stop=useCallback(()=>{
-  setPhase('off');pendingRequest.current=null;setFilesRequested(false);
+  setPhase('off');pendingRequest.current=null;setFilesRequested(null);reconnecting.current=false;
   microphone.current?.stop();microphone.current=null;playback.current?.stop();playback.current=null;greeting.current?.stop();greeting.current=null;
   waiting.current?.stop();waiting.current=null;
   void bridge?.stop();
@@ -145,18 +155,24 @@ export function useVoiceConversation(){
   * Sends what was said (and the files chosen in the window, uploaded first as chat attachments, followed in the
   * movements panel) and waits for the reply (the run is followed until it ends), then speaks it.
   */
- const ask=useCallback(async(text:string,files:readonly File[]=[])=>{
+ const ask=useCallback(async(text:string,files:readonly File[]=[],intent?:VoiceFileRequest)=>{
   const id=conversation.current;if(!id||!sophia)return;
   const requestId=crypto.randomUUID();pendingRequest.current=requestId;setPhase('thinking');
   // "Um segundo, vou conferir": she says she heard while the reply is made (the greeting, if still playing, ends first).
   greeting.current?.stop();greeting.current=null;
-  waiting.current?.stop();waiting.current=playKept(pick(files.length||!SENDING_FILES.test(text)&&ABOUT_DOCUMENTS.test(text)?WAITING.documents:WAITING.general));
+  waiting.current?.stop();waiting.current=playKept(pick(intent?RECEIVED[intent.action]:!SENDING_FILES.test(text)&&ABOUT_DOCUMENTS.test(text)?WAITING.documents:WAITING.general));
+  // The temporary conversation was being created while she greeted; the request needs it.
+  if(!await created.current){
+   if(pendingRequest.current!==requestId||phaseRef.current==='off')return;
+   waiting.current?.stop();waiting.current=null;toast.error(failure('unavailable'));stop();return;
+  }
+  if(pendingRequest.current!==requestId||phaseRef.current==='off')return;
   const documentIds:string[]=[];
   for(const file of files){
    const documentId=crypto.randomUUID(),movement=uploads.track({token:documentId,name:file.name,size:file.size,label:'Conversa por voz'});
    const result=await sophia.uploadDocument({documentId,file,conversationId:id,mode:'chat'}).catch(()=>null);
    if(result?.ok)movement.done();else movement.fail();
-   if(pendingRequest.current!==requestId||phaseRef.current==='off')return;
+   if(pendingRequest.current!==requestId||(phaseRef.current as VoicePhase)==='off')return;
    if(!result?.ok){
     pendingRequest.current=null;waiting.current?.stop();waiting.current=null;
     toast.error('Não consegui enviar '+file.name+'. Tente novamente.');setPhase('listening');return;
@@ -180,19 +196,19 @@ export function useVoiceConversation(){
    narrate(run.data.progress?.stage);
    run=await sophia.status({conversationId:id,requestId,wait:true}).catch(()=>null);
   }
-  if(pendingRequest.current!==requestId||phaseRef.current==='off')return;
+  if(pendingRequest.current!==requestId||(phaseRef.current as VoicePhase)==='off')return;
   pendingRequest.current=null;
   if(run?.ok&&run.data.status==='completed'&&run.data.result?.text){
    // Documents found in a client folder open in the global viewer, over whatever page is on screen.
    const found=(run.data.result.reply?.retrievedDocuments??[]).filter(item=>item.area==='client').map(item=>({id:item.id,name:item.name,mime_type:item.mimeType,byte_size:item.bytes}));
    if(found.length)setDocuments(found);
    // She asked for the files: the window opens only after she finished saying what to send (and of which client).
-   const requestFiles=run.data.result.reply?.requestFiles===true;
-   void speak(run.data.result.text).then(finished=>{if(finished&&requestFiles)setFilesRequested(true);});return;
+   const requestFiles=run.data.result.reply?.requestFiles??null;
+   void speak(run.data.result.text).then(finished=>{if(finished&&requestFiles)setFilesRequested(requestFiles);});return;
   }
   waiting.current?.stop();waiting.current=null;
   toast.error('Não consegui responder. Pode repetir?');setPhase('listening');
- },[sophia,speak]);
+ },[sophia,speak,stop]);
 
  /** `recent` is the audio heard just before an activation phrase, sent first so the request said with it is kept. */
  const start=useCallback(async(recent:ArrayBuffer[]=[])=>{
@@ -201,25 +217,31 @@ export function useVoiceConversation(){
   setPhase('connecting');restarts.current=0;
   const calledByName=recent.length>0,id=crypto.randomUUID();
   conversation.current=id;setPending([...pendingIds(),id]);awaitingName.current=calledByName;
-  // The temporary conversation, the transcription and the microphone start together (audio is sent once listening).
-  const [created,session,started]=await Promise.all([
-   sophia.saveWorkspace({conversationId:id}).catch(()=>null),bridge.start(),
-   // Not while the greeting plays: its own audio would be transcribed as a request.
-   startMicrophone(chunk=>{if(phaseRef.current==='listening'&&!greeting.current)bridge.audio(chunk);}).catch(()=>null),
-  ]);
-  // The person may have closed the voice while it was starting.
-  if((phaseRef.current as VoicePhase)!=='connecting'){started?.stop();return;}
-  if(!created?.ok){started?.stop();toast.error(failure('unavailable'));stop();return;}
-  if(!session.ok){started?.stop();toast.error(failure(session.code));stop();return;}
-  if(!started){toast.error(failure('microphone'));stop();return;}
-  microphone.current=started;
-  for(const chunk of recent)bridge.audio(chunk);
-  setPhase('listening');
-  // Called by name: "Oi! Pode falar" right away while she keeps listening (a request said with the name is kept).
+  // Called by name: "Oi! Pode falar" right away, from this computer, while the rest starts.
   if(calledByName){
    const current=playKept(pick(READY));
    greeting.current=current;void current.done.then(()=>{if(greeting.current===current)greeting.current=null;});
   }
+  // The temporary conversation is created meanwhile; only the first request waits for it.
+  created.current=sophia.saveWorkspace({conversationId:id}).then(result=>result.ok).catch(()=>false);
+  // The transcription and the microphone start together (audio is sent once listening).
+  const [session,started]=await Promise.all([
+   bridge.start(),
+   // Not while the greeting plays or she thinks or speaks: her own audio would be transcribed as a request. Silence goes
+   // instead, so the transcription keeps its connection open during long tasks.
+   startMicrophone(chunk=>{
+    if(phaseRef.current==='listening'&&!greeting.current)bridge.audio(chunk);
+    else if(phaseRef.current!=='off'&&phaseRef.current!=='connecting')bridge.audio(new ArrayBuffer(chunk.byteLength));
+   }).catch(()=>null),
+  ]);
+  // The person may have closed the voice while it was starting.
+  if((phaseRef.current as VoicePhase)!=='connecting'){started?.stop();return;}
+  if(!session.ok){started?.stop();toast.error(failure(session.code));stop();return;}
+  if(!started){toast.error(failure('microphone'));stop();return;}
+  microphone.current=started;
+  // A request said together with the name is kept (only what follows the name counts).
+  for(const chunk of recent)bridge.audio(chunk);
+  setPhase('listening');
  },[bridge,sophia,stop]);
 
  // Transcription events from the main process.
@@ -232,7 +254,10 @@ export function useVoiceConversation(){
    let text:string|null;
    if(awaitingName.current){
     text=afterWakePhrase(event.text);
-    if(text===null){if(greeting.current)return;text=withoutWakePhrase(event.text);}
+    // Without the name: during the greeting, or a loose word or two (a misheard call, an "oi"), it is not a request.
+    if(text===null){if(greeting.current||event.text.trim().split(/\s+/).length<=2)return;text=withoutWakePhrase(event.text);}
+    // Only the name: she already said "pode falar" and keeps waiting.
+    if(!text)return;
     awaitingName.current=false;
    }else text=withoutWakePhrase(event.text);
    // A goodbye ("tchau", "ok, obrigado", "até mais") ends the conversation after a short farewell.
@@ -243,18 +268,32 @@ export function useVoiceConversation(){
     void current.done.then(()=>{if(playback.current===current)stop();});
     return;
    }
+   restarts.current=0;
    if(text)void ask(text);
    return;
   }
-  if(event.type==='error'){toast.error(failure(event.code));stop();return;}
-  // The session ends at its time limit: a new one keeps the conversation going (a few times at most).
-  if(event.type==='closed'&&restarts.current<3){restarts.current++;void bridge.start().then(result=>{if(!result.ok&&phaseRef.current!=='off'){toast.error(failure(result.code));stop();}});}
-  else if(event.type==='closed')stop();
+  if(event.type==='error'&&FATAL.has(event.code)){toast.error(failure(event.code));stop();return;}
+  // A dropped connection or the session's time limit: a new one keeps the conversation going, without ending it (a few
+  // tries in a row at most; a transcription in between resets the count).
+  if(event.type==='error'||event.type==='closed'){
+   if(reconnecting.current)return;
+   if(restarts.current>=3){toast.error(failure('connection'));stop();return;}
+   restarts.current++;reconnecting.current=true;
+   void bridge.start().then(result=>{reconnecting.current=false;if(!result.ok&&phaseRef.current!=='off'){toast.error(failure(result.code));stop();}});
+  }
  }),[bridge,ask,stop]);
 
  useEffect(()=>()=>{microphone.current?.stop();playback.current?.stop();greeting.current?.stop();waiting.current?.stop();void bridge?.stop();discard(conversation.current);},[bridge,discard]);
- /** Files chosen or dropped in the window: they go to the Sophia as the next request of the conversation. */
- const sendFiles=useCallback((files:File[])=>{setFilesRequested(false);if(phaseRef.current!=='off'&&files.length)void ask('',files);},[ask]);
+ /**
+  * Files chosen or dropped in the window: they go to the Sophia as the next request, with the client and the action
+  * confirmed before the window opened, so she goes straight to the work.
+  */
+ const sendFiles=useCallback((files:File[])=>{
+  const intent=filesRequested;setFilesRequested(null);
+  if(phaseRef.current==='off'||!files.length||!intent)return;
+  const action=intent.action==='treat'?'tratar e guardar':'guardar como estão';
+  void ask(`Enviei ${files.length===1?'o arquivo':`os ${files.length} arquivos`} pela janela para ${action} na pasta do cliente ${intent.client}, como combinamos.`,files,intent);
+ },[ask,filesRequested]);
  return {phase,start,stop,available:!!bridge&&!!sophia,documents,closeDocuments:()=>setDocuments([]),
-  filesRequested,sendFiles,closeFiles:()=>setFilesRequested(false)};
+  filesRequested,sendFiles,closeFiles:()=>setFilesRequested(null)};
 }

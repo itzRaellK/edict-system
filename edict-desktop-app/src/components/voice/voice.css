@@ -16,5 +16,6 @@
   .voice-files-drop:hover, .voice-files-drop[data-over="true"] { border-color:var(--color-accent); color:var(--color-text); }
   .voice-files-drop:focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
   .voice-files-drop svg { width:20px; height:20px; }
+  .voice-files-target { color:var(--color-text); font-weight:500; }
   @media (prefers-reduced-motion:reduce) { .voice-cube, .voice-cube-glow, .voice-files-drop { animation:none; transition:none; } }
 }
