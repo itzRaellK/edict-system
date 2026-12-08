@@ -20,7 +20,7 @@ import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './rec
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
-  archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'|'listByCpf'>>;
+  archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'|'listByCpf'|'clientContext'>>;
   preparedDocuments?:Pick<PreparedDocuments,'locate'|'read'|'forDeletion'|'remove'>;
   workspace?:Workspace;
   trainings?:Pick<Trainings,'list'|'get'|'listSkills'|'getSkill'|'edit'|'create'|'remove'>;
@@ -105,6 +105,9 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const id=z.uuid().safeParse((request.params as {id:string}).id);
     if(!id.success||!services.clientDocuments)throw new ServiceError('document_not_found',404);
     const file=await services.clientDocuments.download(request.actor!,id.data);
+    // Opening (or downloading) a document not read yet starts its reading in the background: the client context
+    // shows it once it is ready. Already read, or being read, it is not read again.
+    void services.archive?.clientContext?.(request.actor!,id.data,AbortSignal.timeout(executionSettings.documents.processingTimeoutMs)).catch(()=>{});
     return reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Content-Length',String(file.byte_size))
       .header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)).type(file.mime_type).send(file.body);
   });

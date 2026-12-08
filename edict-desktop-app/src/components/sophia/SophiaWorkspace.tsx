@@ -133,7 +133,11 @@ export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memor
     {message.reply?.handoff && <details className="sophia-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><SophiaMessageText text={message.reply.handoff.summary} formatted /></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} onAction={onMemory}/>)}
     {message.reply?.recordChange&&onRecordDecision&&<RecordChangeCard change={message.reply.recordChange} onDecision={(decision,skip)=>onRecordDecision({conversationId:message.reply!.conversationId,requestId:message.reply!.requestId,decision,...(skip?.length?{skip}:{})})}/>}
-  </article>)}{pendingRuns.map(run=><article key={'pending:'+run.requestId} className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3>{pendingRuns.length>1&&asked(run.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(run.requestId)!.text)}</p>}<SophiaPendingStatus phase={run.phase} progress={run.progress}/></article>)}</div>;
+  </article>)}{pendingRuns.length===1&&<article className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3><SophiaPendingStatus phase={pendingRuns[0]!.phase} progress={pendingRuns[0]!.progress}/></article>}
+  {pendingRuns.length>1&&<article className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3>
+   {/* Several requests at once: one block, one short line per request with its real stage. */}
+   <ul className="sophia-pending-list">{pendingRuns.map(run=><li key={run.requestId}><span className="sophia-pending-request">{asked(run.requestId)?.text?quote(asked(run.requestId)!.text):'Pedido'}</span><SophiaPendingStatus phase={run.phase} progress={run.progress}/></li>)}</ul>
+  </article>}</div>;
 }
 
 function MemorySuggestion({item,state,onAction}:{item:{id:string;content:string;scope?:'personal'|'organization'};state?:{status:string;confirmed:boolean};onAction?(id:string,action:'confirm'|'forget'):Promise<void>}){

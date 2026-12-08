@@ -15,6 +15,12 @@ const timeOf=(value:string)=>new Date(value).toLocaleTimeString('pt-BR',{timeZon
 const PREVIEW=240;
 const icons={interaction:'people',demand:'scale',document:'document'} as const;
 const kinds={interaction:'Movimentação',demand:'Demanda aberta',document:'Documento'};
+/** What the context says of a document not read yet: its real state (opening it in the folder starts the reading). */
+const readingState:Record<string,string>={
+ stored:'Ainda não lido. A leitura começa quando o documento é aberto na pasta.',
+ processing:'Sendo lido agora.',
+ failed:'Não consegui ler este documento. Abra de novo para tentar outra vez.',
+};
 
 /** Text longer than the preview opens and closes with the same smooth height transition as the folders. */
 function Expandable({preview,rest,label}:{preview:ReactNode;rest:ReactNode;label:string}){
@@ -49,7 +55,7 @@ function EventItem({item}:{item:TimelineEvent}){
    <p className="context-event-title"><span>{kinds[item.event]}</span> {item.title}</p>
    {kind&&<p className="context-meta">{kind}</p>}
    {item.event==='demand'&&<p className="context-body">{[item.details.area,item.details.case?`Processo ${item.details.case.lawsuit_number??item.details.case.protocol_number??'sem número'}${item.details.case.situation?` · ${item.details.case.situation}`:''}`:'Ainda sem processo'].filter(Boolean).join(' · ')}</p>}
-   {item.event==='document'&&item.details.reading!=='ready'&&<p className="context-meta">Ainda não lido: o contexto é gerado na primeira vez que alguém abrir o documento.</p>}
+   {item.event==='document'&&item.details.reading!=='ready'&&<p className="context-meta">{readingState[item.details.reading??'stored']??readingState.stored}</p>}
    {item.body&&<LongText text={item.body}/>}
    {item.pending&&<p className="context-pending"><strong>Pendências:</strong> {item.pending}</p>}
    {points.length>0&&(points.length<=3?<ul className="context-points">{points.map(point=><li key={point}>{point}</li>)}</ul>
