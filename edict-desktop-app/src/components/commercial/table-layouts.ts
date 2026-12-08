@@ -8,5 +8,5 @@ export const leadsTableColumns=[
  {key:'city',title:'Cidade',grow:1.1},
  {key:'unit',title:'Unidade',grow:1},
  {key:'situation',title:'Situação',grow:1},
- {key:'actions',title:'Ações',kind:'actions',actions:4,className:'data-actions-column'},
+ {key:'actions',title:'Ações',kind:'actions',actions:5,className:'data-actions-column'},
 ] as const satisfies readonly TableColumnLayout[];

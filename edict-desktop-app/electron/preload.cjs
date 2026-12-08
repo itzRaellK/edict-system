@@ -113,6 +113,9 @@ contextBridge.exposeInMainWorld('edict', {
     setStatus: input => ipcRenderer.invoke('origins:setStatus',input),
     remove: input => ipcRenderer.invoke('origins:remove',input),
   },
+  context: {
+    timeline: input => ipcRenderer.invoke('context:timeline',input),
+  },
   leads: {
     list: input => ipcRenderer.invoke('leads:list',input),
     get: input => ipcRenderer.invoke('leads:get',input),

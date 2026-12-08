@@ -74,3 +74,33 @@ SELECT o.field,o.value,o.label,o.parent,o.sort_order FROM (
   UNION ALL SELECT 'matter_type',t.id::text,t.name,t.practice_area_id::text,t.sort_order FROM matters.matter_types t
     JOIN matters.practice_areas a ON a.id=t.practice_area_id AND a.status='active' WHERE t.status='active'
 ) o WHERE (SELECT allowed FROM users.session_access);
+
+-- Linha do tempo da pessoa (pelo documento): movimentacoes, demandas abertas e documentos da pasta com a anotacao.
+-- Cada evento traz as demandas a que se refere ([] = geral da pessoa). Usada pela tela e pela Sophia.
+CREATE VIEW context.timeline WITH (security_invoker=false,security_barrier=true) AS
+SELECT e.id,e.person_document,e.event,e.occurred_at,e.title,e.body,e.pending,e.author,e.demands,e.details,e.status FROM (
+  SELECT 'interaction:'||i.id AS id,i.person_document,'interaction'::text AS event,i.occurred_at,i.kind->>'name' AS title,
+    i.report::text AS body,i.pending::text AS pending,i.registered_by::text AS author,i.demands,
+    jsonb_build_object('ref',i.id,'unit',i.unit->>'name') AS details,i.status
+  FROM context.interactions_overview i
+  UNION ALL
+  SELECT 'demand:'||v.id,v.person_document,'demand',v.created_at,v.matter_type->>'name',NULL,NULL,u.name::text,
+    jsonb_build_array(jsonb_build_object('id',v.id,'matter_type',v.matter_type->>'name')),
+    jsonb_build_object('ref',v.id,'area',v.matter_type->>'area','case',v."case"),v.status
+  FROM context.demands_overview v
+  JOIN context.demands d ON d.id=v.id
+  LEFT JOIN users.users u ON u.id=d.created_by
+  UNION ALL
+  SELECT 'document:'||doc.id,c.document,'document',doc.created_at,coalesce(doc.title,doc.name)::text,doc.analysis->>'summary',NULL,u.name::text,
+    coalesce((SELECT jsonb_agg(DISTINCT jsonb_build_object('id',dm.id,'matter_type',mt.name))
+      FROM context.demands dm JOIN matters.matter_types mt ON mt.id=dm.matter_type_id
+      WHERE dm.status='active' AND (EXISTS(SELECT 1 FROM context.demand_documents dd WHERE dd.demand_id=dm.id AND dd.document_id=doc.id AND dd.status='active')
+        OR (dm.case_id IS NOT NULL AND (dm.case_id=doc.case_id OR EXISTS(SELECT 1 FROM documents.case_documents cd WHERE cd.case_id=dm.case_id AND cd.document_id=doc.id AND cd.status='active'))))),'[]'::jsonb),
+    jsonb_build_object('ref',doc.id,'category',doc.category,'kind',doc.analysis->>'kind','points',doc.analysis->'points',
+      'uncertainties',doc.analysis->'uncertainties','reading',doc.processing_state,'mime_type',doc.mime_type),doc.status
+  FROM documents.documents doc
+  JOIN customers.clients c ON c.id=doc.client_id
+  LEFT JOIN users.users u ON u.id=doc.owner_id
+  WHERE doc.area='client'
+) e WHERE (SELECT allowed FROM users.session_access);
+

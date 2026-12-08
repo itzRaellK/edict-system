@@ -1,6 +1,7 @@
 import type {CatalogBridge} from './catalogs.js';
 import type { UsersBridge } from './users.js';
 import type { LeadsBridge } from './leads.js';
+import type { ContextBridge } from './context.js';
 import type { ClientsBridge, OriginsBridge } from './clients.js';
 import type { CasesBridge } from './cases.js';
 import type { ClientDocumentsBridge } from './client-documents.js';
@@ -26,6 +27,7 @@ export interface DesktopBridge {
   clipboard: { writeText(text: string): Promise<void> };
   users: UsersBridge;
   leads: LeadsBridge;
+  context: ContextBridge;
   clients: ClientsBridge;
   cases: CasesBridge;
   voice?: VoiceBridge;

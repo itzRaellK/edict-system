@@ -43,12 +43,16 @@ export async function clientContext(database:Pick<pg.Pool,'connect'>,actor:Actor
     const demands=(await db.query<Demand>(`SELECT id,matter_type,"case",status,created_at FROM context.demands_overview WHERE person_document=$1 ORDER BY created_at`,[person.document])).rows;
     const interactions=(await db.query<Interaction>(`SELECT id,occurred_at,kind->>'name' AS kind,unit->>'name' AS unit,report,pending,registered_by,demands
       FROM context.interactions_overview WHERE person_document=$1 AND status='active' ORDER BY occurred_at`,[person.document])).rows;
-    const documents=demands.length?(await db.query<{demand_id:string;title:string|null;category:string|null;processing_state:string}>(`SELECT demand_id,title,category,processing_state
-      FROM context.demand_documents_overview WHERE demand_id=ANY($1::uuid[]) AND status='active' ORDER BY created_at`,[demands.map(item=>item.id)])).rows:[];
+    // Documents of the person's folder with their reading (kind, summary, points) and the demands they belong to.
+    const documents=(await db.query<{occurred_at:string;title:string;body:string|null;demands:{id:string}[];details:{ref:string;category:string|null;kind:string|null;points:string[]|null;uncertainties:string[]|null;reading:string}}>(
+      `SELECT occurred_at,title,body,demands,details FROM context.timeline WHERE person_document=$1 AND event='document' AND status='active' ORDER BY occurred_at`,[person.document])).rows;
+    const describeDocument=(item:typeof documents[number],points:number)=>({ref:item.details.ref,titulo:item.title,pasta:item.details.category,quando:day(item.occurred_at),
+      tipo:item.details.kind,resumo:cut(item.body,points?800:200),pontos:(item.details.points??[]).slice(0,points),incertezas:points?(item.details.uncertainties??[]).slice(0,5):undefined,
+      leitura:item.details.reading==='ready'?undefined:'ainda não lido; abra pela pasta do cliente para ler'});
+    const documentsOf=(ids:Set<string>,exclude:Set<string>=new Set())=>documents.filter(item=>item.demands.some(link=>ids.has(link.id))&&!item.demands.some(link=>exclude.has(link.id)));
 
     const describeDemand=(demand:Demand)=>({ref:demand.id,assunto:demand.matter_type.name,area:demand.matter_type.area,aberta:day(demand.created_at),status:demand.status==='active'?'ativa':'inativa',
-      processo:demand.case?{protocolo:demand.case.protocol_number,numero:demand.case.lawsuit_number,situacao:demand.case.situation}:null,
-      documentos:documents.filter(item=>item.demand_id===demand.id).map(item=>({titulo:item.title,pasta:item.category,leitura:item.processing_state}))});
+      processo:demand.case?{protocolo:demand.case.protocol_number,numero:demand.case.lawsuit_number,situacao:demand.case.situation}:null});
     const describe=(item:Interaction,limit:number)=>({ref:item.id,quando:day(item.occurred_at),tipo:item.kind,unidade:item.unit,registradoPor:item.registered_by,
       relato:cut(item.report,limit),pendencias:cut(item.pending,limit),demandas:item.demands.map(demand=>demand.matter_type)});
     const general=interactions.filter(item=>!item.demands.length);
@@ -56,8 +60,10 @@ export async function clientContext(database:Pick<pg.Pool,'connect'>,actor:Actor
 
     if(!request.matter_type){
       return {...base,visaoGeral:true,
-        demandas:demands.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)).map(item=>describe(item,600))})),
+        demandas:demands.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)).map(item=>describe(item,600)),
+          documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item,5))})),
         geral:general.map(item=>describe(item,600)),
+        documentosGerais:documents.filter(item=>!item.demands.length).map(item=>describeDocument(item,5)),
         observacao:demands.length||interactions.length?null:'Ainda não há demandas nem movimentações registradas para esta pessoa.'};
     }
     const wanted=fold(request.matter_type).split(/\s+/).filter(Boolean);
@@ -67,16 +73,19 @@ export async function clientContext(database:Pick<pg.Pool,'connect'>,actor:Actor
     const others=demands.filter(demand=>!focusIds.has(demand.id));
     return {...base,
       regra:'demandaAtual: fatos do assunto. geral: vale para todas as demandas. antecedentes: só para entender a pessoa; não são fatos nem provas do assunto atual e, se citados, sempre com a origem.',
-      demandaAtual:focus.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)).map(item=>describe(item,2000))})),
+      demandaAtual:focus.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)).map(item=>describe(item,2000)),
+        documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item,15))})),
       geral:general.map(item=>describe(item,1200)),
-      antecedentes:others.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)&&!item.demands.some(link=>focusIds.has(link.id))).map(item=>describe(item,300))})),
+      documentosGerais:documents.filter(item=>!item.demands.length).map(item=>describeDocument(item,8)),
+      antecedentes:others.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)&&!item.demands.some(link=>focusIds.has(link.id))).map(item=>describe(item,300)),
+        documentos:documentsOf(new Set([demand.id]),focusIds).map(item=>describeDocument(item,0))})),
     };
   });
 }
 
 export function clientContextTool(database:Pick<pg.Pool,'connect'>,actor:Actor,authorize:()=>Promise<void>):Specialist{
   return {id:'client_context',kind:'tool',requestSchema:ClientContextRequest,
-    description:'Contexto da pessoa (cliente ou lead) no escritório, montado das demandas e movimentações registradas: atendimentos, visitas, ligações e retornos com relato e pendências, documentos ligados e processos. Com matter_type, traz o assunto em foco (demandaAtual), o que é geral da pessoa e as outras demandas como antecedentes, que só servem para entender a pessoa. Sem matter_type, traz a visão geral. ref identifica demandas e movimentações para alterá-las. Somente leitura.',
+    description:'Contexto da pessoa (cliente ou lead) no escritório, montado das demandas e movimentações registradas: atendimentos, visitas, ligações e retornos com relato e pendências, documentos da pasta com a leitura de cada um (tipo, resumo, pontos e incertezas) e processos. Para o texto integral de um documento, use as ferramentas da pasta do cliente. Com matter_type, traz o assunto em foco (demandaAtual), o que é geral da pessoa e as outras demandas como antecedentes, que só servem para entender a pessoa. Sem matter_type, traz a visão geral. ref identifica demandas e movimentações para alterá-las. Somente leitura.',
     async run(raw){
       let value:unknown;try{value=JSON.parse(raw);}catch{throw new ServiceError('invalid_request',400);}
       const request=ClientContextRequest.safeParse(value);

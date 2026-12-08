@@ -36,6 +36,18 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   // Reading back one written row (.single()) expects the object itself.
   response.end(JSON.stringify(id?rows[0]:rows));return;
  }
+ if(url.pathname==='/rest/v1/timeline'){
+  // Context of the person: newest first, as the view is ordered.
+  const demand={id:uid(800),matter_type:'Salário-maternidade'};
+  const long='Relata gestação de risco, bebê previsto para janeiro. Trabalhou como diarista sem registro por seis anos, em duas casas, e quer saber se tem direito. '.repeat(3);
+  response.end(JSON.stringify(url.searchParams.get('person_document')==='eq.55566677788'?[
+   {id:'interaction:1',event:'interaction',occurred_at:'2026-12-08T15:00:00Z',title:'Retorno',body:'Trouxe o CNIS; faltam os exames.',pending:'Trazer exames do pré-natal',author:'Pessoa de Teste',demands:[demand],details:{ref:uid(801),unit:'Governador Valadares'}},
+   {id:'document:1',event:'document',occurred_at:'2026-12-08T14:00:00Z',title:'CNIS',body:'Extrato de contribuições.',pending:null,author:'Pessoa de Teste',demands:[demand],details:{ref:uid(802),category:'personal',kind:'Extrato CNIS',points:['Vínculo de 2018 a 2020 (p. 1)','Sem vínculos após 2020 (p. 2)','Nome confere (p. 1)','CPF confere (p. 1)'],uncertainties:[],reading:'ready'}},
+   {id:'interaction:2',event:'interaction',occurred_at:'2026-12-07T13:00:00Z',title:'Atendimento presencial',body:long,pending:null,author:'Pessoa de Teste',demands:[demand],details:{ref:uid(803),unit:'Governador Valadares'}},
+   {id:'interaction:3',event:'interaction',occurred_at:'2026-12-07T12:00:00Z',title:'Ligação',body:'Pediu para atualizar o telefone.',pending:null,author:'Pessoa de Teste',demands:[],details:{ref:uid(804),unit:'Governador Valadares'}},
+   {id:'demand:1',event:'demand',occurred_at:'2026-12-07T11:00:00Z',title:'Salário-maternidade',body:null,pending:null,author:'Pessoa de Teste',demands:[demand],details:{ref:uid(800),area:'Previdenciário',case:null}},
+  ]:[]));return;
+ }
  if(url.pathname==='/rest/v1/lead_options'){
   const field=url.searchParams.get('field')!.slice(3),parent=url.searchParams.get('parent')?.slice(3);
   response.end(JSON.stringify((options[field]??[]).filter(option=>!parent||option.parent===parent).map(({value,label})=>({value,label}))));return;
@@ -218,3 +230,41 @@ test('CPF repetido em outros leads mostra o "!" que filtra pelo CPF, e CPF de cl
  await page.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(dialog).toContainText('Este CPF já é de um cliente: o cadastro completo está na página Clientes.');
 });
+
+test('o contexto da pessoa abre ao lado da tabela, com cards, filtros por demanda e expansão suave',async()=>{
+ const base={channel:'external',phone:null,status:'active',updated_at:'2026-12-05T12:00:00Z',city:null,unit:{id:unit.id,name:unit.name},
+  matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(4),name:'Pendente',sort_order:3},client_id:null,same_cpf_count:0};
+ leads=[{...base,id:uid(701),name:'Rita Alves',cpf:'55566677788'},{...base,id:uid(702),name:'Paulo Reis',cpf:'12312312312'}];
+ await login();
+ await page.getByRole('button',{name:'Comercial',exact:true}).click();
+ const table=page.getByRole('table',{name:'Leads'});
+ await expect(table).toContainText('Rita Alves');
+ const before=await table.boundingBox();
+ await page.getByRole('button',{name:'Contexto de Rita Alves'}).click();
+ const panel=page.getByRole('complementary',{name:'Contexto de Rita Alves'});
+ await expect(panel).toContainText('Rita Alves · 555.666.777-88');
+ await expect(panel.locator('.context-card')).toHaveCount(5);
+ expect(calls.some(call=>call.path.startsWith('/rest/v1/timeline')&&call.profile==='context')).toBe(true);
+ // The table narrows beside the panel (scrolling inside itself if the window is narrow); the page never scrolls sideways.
+ await expect.poll(async()=>(await table.boundingBox())!.width).toBeLessThan(before!.width+1);
+ await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);
+ await expect(panel.getByText('Pendências')).toBeVisible();
+ await expect(panel.getByText('Extrato CNIS')).toBeVisible();
+ await panel.getByRole('button',{name:'Ver mais (1)'}).click();
+ await expect(panel.getByText('CPF confere (p. 1)')).toBeVisible();
+ await page.screenshot({path:join(root,'.cache/screenshots/commercial-context-light.png')});
+ await page.getByRole('button',{name:'Alternar tema',exact:true}).click();
+ await page.screenshot({path:join(root,'.cache/screenshots/commercial-context-dark.png')});
+ await panel.getByRole('button',{name:'Geral'}).click();
+ await expect(panel.locator('.context-card')).toHaveCount(1);
+ await expect(panel).toContainText('Pediu para atualizar o telefone.');
+ await panel.getByRole('button',{name:'Salário-maternidade'}).click();
+ await expect(panel.locator('.context-card')).toHaveCount(4);
+ await page.keyboard.press('Escape');
+ // Closed: out of the accessibility tree and of the tab order.
+ await expect(page.locator('.context-panel')).toHaveAttribute('aria-hidden','true');
+ await expect(page.getByRole('complementary',{name:'Contexto de Rita Alves'})).toHaveCount(0);
+ await page.getByRole('button',{name:'Contexto de Paulo Reis'}).click();
+ await expect(page.getByRole('complementary',{name:'Contexto de Paulo Reis'})).toContainText('Ainda não há movimentações');
+});
+

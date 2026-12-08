@@ -8,6 +8,7 @@ import {Button,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
 import {Tooltip} from '../Tooltip';
+import {ContextSplit,type ContextPerson} from '../context/ContextPanel';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
@@ -54,6 +55,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  const editorRequest=useRef(0);
  const [editor,setEditor]=useState<LeadEditor|null>(null),[deleting,setDeleting]=useState<Lead|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [context,setContext]=useState<ContextPerson|null>(null);
  // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
  const setNotice=(text:string)=>{if(text)toast.success(text);};
  useEffect(()=>{if(error&&!editor&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
@@ -159,6 +161,8 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   situation:row=>row.situation.name,
   actions:row=><TableRowActions>
    {!row.client_id&&row.status==='active'&&<IconButton size="sm" label={`Converter ${row.name} em cliente`} icon="people" variant="blue-hover" disabled={busy||!!editorLoading||convertLoading} onClick={()=>void convert(row)}/>}
+   <IconButton size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading}
+    onClick={()=>setContext(current=>current?.document===row.cpf?null:{name:row.name,document:row.cpf})}/>
    {<IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>}
    {<IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>}
    {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
@@ -166,8 +170,10 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  };
  const columns=leadsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
+  <ContextSplit person={context} onClose={()=>setContext(null)}>
   <DataTable label="Leads" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum lead encontrado para estes filtros.':'Nenhum lead cadastrado.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo lead" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
+  </ContextSplit>
   <ClientModal editor={converting} loading={convertLoading} onChange={setConverting} onClose={()=>{setConverting(null);setConvertLoading(false);}}
    onSaved={client=>{const lead=data.rows.find(row=>row.id===client.lead_id);if(lead)data.upsert([{...lead,client_id:client.id}]);setConverting(null);setNotice('Lead convertido em cliente.');}}/>
   <Modal open={!!editor||!!editorLoading} title="Lead" size="user" busy={busy} loading={!!editorLoading} onClose={closeEditor} footer={<><Button variant="text" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||!!editorLoading}>{busy?'Salvando…':'Salvar'}</Button></>}>

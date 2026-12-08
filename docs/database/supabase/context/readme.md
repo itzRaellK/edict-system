@@ -68,7 +68,14 @@ A Sophia e os agentes de análise usam essa leitura pela consulta do contrato un
 - **Registrar:** movimentações e demandas são cadastros do [contrato universal](../../../application/25-contrato-universal-de-cadastros.md) (`edict-backend/src/context-records.ts`), com proposta, cartão e confirmação no chat. A pessoa é indicada pelo nome completo ou pelo CPF/CNPJ: vale o cliente; se ela só existe como lead, vale o lead. O assunto dito ("salário-maternidade") liga a movimentação à demanda ativa da pessoa daquele tipo ou cria uma nova; o cartão mostra "(existente)" ou "(nova)". Sem assunto, a movimentação fica geral da pessoa. A data e a hora só entram quando foram ditas; senão vale a hora do registro. A unidade é a do solicitante.
 - **Ler:** a ferramenta `client_context` (`edict-backend/src/context-read.ts`, somente leitura) monta o contexto da pessoa. Com um assunto em foco, traz `demandaAtual`, `geral` e `antecedentes`, com a regra de que antecedentes só servem para entender a pessoa. Sem assunto, traz a visão geral de todas as demandas. As referências permitem alterar uma movimentação ou demanda pelo chat.
 - **Conferido no banco real, numa transação desfeita:** dois atendimentos da mesma demanda (o primeiro a cria, o segundo a reaproveita), uma ligação geral, uma demanda nova de BPC e a leitura em camadas.
-- **Pendente:** confirmação por voz, tela de histórico na ficha (exige incluir `context` em `pgrst.db_schemas`) e o contexto documental (anotação de cada documento) dentro das camadas, além da lista de títulos.
+- **Documentos nas camadas:** cada documento da pasta entra na camada da sua demanda (ligado por `demand_documents`, pelo processo da demanda ou por `case_documents`) ou no geral, com a leitura: tipo, resumo, pontos com página e incertezas. Documento ainda não lido aparece como tal.
+- **Pendente:** confirmação por voz.
+
+## Linha do tempo e tela (08/12/2026)
+
+- **`context.timeline`:** view aplicada em 08/12/2026, uma linha por evento da pessoa (pelo documento): movimentações (relato, pendências, autor, unidade), demandas abertas (área, processo e situação) e documentos da pasta com a leitura. Cada evento traz as demandas a que se refere (`[]` = geral). É lida pela tela e pela Sophia (`client_context`).
+- **API:** o schema `context` entrou em `pgrst.db_schemas` do papel `authenticator` (com `NOTIFY pgrst`), para a ponte do desktop ler a view.
+- **Tela:** em Clientes e em Comercial, a ação "Contexto" de cada linha abre o painel à direita (`src/components/context/ContextPanel.tsx`). A tabela encolhe e a página se alarga para a área livre, com a mesma transição. O painel tem filtros por demanda (Todos, cada assunto, Geral) e cards por dia: movimentação, demanda aberta e documento, com textos longos e listas de pontos que abrem e fecham suavemente. Fecha pelo X ou por Escape. Mostra os 200 eventos mais recentes.
 
 ## Acesso
 

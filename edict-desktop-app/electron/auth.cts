@@ -6,6 +6,7 @@ import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCa
 import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
 import {caseRequest,caseResponse,caseRowQuery,caseValues,firstStage,firstStageQuery,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields,type CaseTrack} from '../shared/cases.js';
 import {applyWrite,writeTable} from './write-table.cjs';
+import {timelineRequest,timelinePage,type ContextResult,type TimelineEvent} from '../shared/context.js';
 import {leadRequest,leadPage,leadDetail,lead,type LeadOperation,type LeadFailure,type LeadResult,type Lead,type LeadDetail,type LeadPage,type LeadOptionPage} from '../shared/leads.js';
 import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
 import { backendAddress } from './backend-config.cjs';
@@ -179,6 +180,21 @@ export class DesktopAuth {
         await this.refreshAccount();
       }
       return {ok:true,data:result};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  /** Timeline of a person (schema context), read through the session like the other views. */
+  async contextTimeline(input?:unknown):Promise<ContextResult<TimelineEvent[]>> {
+    const request=timelineRequest(input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    try {
+      const {data,error}=await readView(client,request);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error)return {ok:false,code:error.code==='42501'?'denied':'unavailable'};
+      const events=timelinePage(data);
+      return events?{ok:true,data:events}:{ok:false,code:'failed'};
     } catch {return {ok:false,code:'unavailable'};}
   }
 

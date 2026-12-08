@@ -164,6 +164,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('client-documents:remove',(event,input:unknown)=>{assertTrusted(event);return clientFiles.remove(input);});
   ipcMain.handle('clients:lookup-postal-code',(event,input:unknown)=>{assertTrusted(event);return auth.lookupPostalCode(input,'customers');});
   ipcMain.handle('users:lookup-postal-code',(event,input:unknown)=>{assertTrusted(event);return auth.lookupPostalCode(input);});
+  ipcMain.handle('context:timeline',(event,input:unknown)=>{assertTrusted(event);return auth.contextTimeline(input);});
   for(const operation of ['list','get','options','save','setStatus','remove'] as const) {
     ipcMain.handle('clients:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClients(operation,input);});
     if(operation!=='get')ipcMain.handle('origins:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageOrigins(operation,input);});

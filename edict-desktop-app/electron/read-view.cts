@@ -9,7 +9,8 @@ export async function readView(client:SupabaseClient,request:ViewQuery){
   else if(filter.operator==='is')query=query.is(filter.column,null);
   else query=query[filter.operator](filter.column,filter.value!);
  }
- for(const column of request.order)query=query.order(column,{ascending:true});
+ // A leading '-' orders that column descending (newest first, for example).
+ for(const column of request.order)query=column.startsWith('-')?query.order(column.slice(1),{ascending:false}):query.order(column,{ascending:true});
  query=request.offset===undefined?query.limit(request.limit):query.range(request.offset,request.offset+request.limit-1);
  return request.single?await query.maybeSingle():await query;
 }
