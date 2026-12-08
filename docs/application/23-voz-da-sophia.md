@@ -104,3 +104,27 @@ Transcrição em tempo real cobrada por tempo de áudio enviado (só depois da a
 
 - **Despedida:** quando a fala é só despedida ou agradecimento ("tchau", "ok, obrigado", "valeu, até mais", "era só isso"), a conversa por voz se encerra depois de uma frase curta, sem chamar o modelo. Agradecimentos usam "Por nada! Até mais." e "Imagina! Até logo."; despedidas usam "Tchau! Até mais." e "Até logo!". Um agradecimento seguido de pedido ("obrigado, agora me mostra o RG") continua a conversa. As frases ficam guardadas, como as outras. Regra em `farewellKind` (`shared/voice.ts`).
 - **Documentos:** ao mostrar um documento, a Sophia diz só que ele está ali para a pessoa ver, sem falar em baixar ou download, no chat e por voz.
+
+## Envio de documentos por voz (06/12/2026)
+
+- Por voz não há botão de anexo. Quando a pessoa quer enviar, tratar ou guardar documentos e ainda não os enviou, a decisão da Sophia marca `requestFiles`, campo que só existe no esquema do modo voz. A resposta leva `reply.requestFiles` e o app abre a janela "Enviar documentos" (`VoiceFiles`, `Modal` compacto). A intenção vem do contexto, sem lista de gatilhos.
+- Na janela, a pessoa arrasta os arquivos ou clica para abrir o seletor do Windows. Valem o mesmo catálogo e os limites do chat: até 20 por vez, tipos de `CLIENT_FILE_EXTENSIONS`, até 2 GB. Os arquivos sobem como anexos da conversa por voz e vão à Sophia no pedido seguinte, sem texto, com a frase de espera de documentos. Daí em diante, seguem o mesmo fluxo do chat escrito: tratar ou guardar na pasta do cliente.
+- O painel de movimentações acompanha cada envio com o rótulo "Conversa por voz". Com o painel aberto, o cubo da voz sobe acima dele (`useMovementsOffset`, compartilhado com o toaster), e os avisos ficam acima do cubo (`--voice-cube-space`).
+
+### Ajustes após o primeiro teste (06/12/2026)
+
+- **Andamento falado:** enquanto a resposta é feita, a voz acompanha o `progress.stage` real da execução. Ela fala uma frase guardada quando a etapa muda: lendo (`reading_document`), tratando (`checking_document`) e organizando (`consolidating`). Depois de 20 s sem fala, diz que continua trabalhando. Há no mínimo 6 s entre frases, e nenhuma toca sobre outra.
+- **Frase de espera:** pedidos de enviar, tratar ou guardar arquivos usam as frases gerais ("Um segundo, vou conferir"). As frases de procurar na pasta ficam só para pedidos de ver ou trazer documentos.
+- **Lista de conversas:** as conversas temporárias da voz não entram na lista do chat. Uma conversa excluída enquanto o app carregava sai da lista sem aviso de erro.
+- **Janela:** "Enviar documentos" usa o tamanho `fields`.
+
+### Qualidade estável e ordem fala → janela (06/12/2026)
+
+- **Causa da qualidade irregular:** o aquecimento pedia cerca de 24 frases ao mesmo tempo. A ElevenLabs recusou parte delas por limite de pedidos simultâneos, e a resposta caía no Multilingual v2, alternando o modelo no meio da conversa.
+- **Correção:**
+  - Um único modelo, o Eleven v3, sem troca para o v2.
+  - A recusa é repetida até 3 vezes, com pausa.
+  - O aquecimento gera uma frase por vez.
+  - As frases fixas (`keep`) ficam em `.cache/voice/phrases`, pelo SHA-256 da versão e do texto, e soam iguais em toda sessão. Trocar voz ou modelo exige mudar `KEPT_VERSION` em `electron/voice.cts`.
+  - O backend registra só o status das falhas (`voice.speech_failed`).
+- **Ordem:** quando a Sophia pede arquivos, primeiro ela fala; a janela "Enviar documentos" só abre quando ela termina. Na fala, ela diz que vai abrir a janela e, se faltar, pede o nome ou o CPF do cliente e pergunta se é para tratar ou só guardar.

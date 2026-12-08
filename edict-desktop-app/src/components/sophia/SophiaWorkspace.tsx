@@ -21,6 +21,8 @@ import { uploads } from '../clients/upload-queue';
 import { toast } from '../toast';
 import { useVoiceConversation, warmVoice } from '../voice/useVoiceConversation';
 import { VoiceCube } from '../voice/VoiceCube';
+import { VoiceFiles } from '../voice/VoiceFiles';
+import { voiceConversationIds } from '../voice/useVoiceConversation';
 import type { ViewerItem } from '../viewer/FileViewer';
 import { Modal } from '../Modal';
 import { releaseWakeModel, useWakeWord } from '../voice/wakeWord';
@@ -199,7 +201,10 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const loadList = async (after?:string) => {
     const response=await sophia.list(after?{after}:undefined);
     if(!live.current)return;
-    if(response.ok){dispatch({type:'hydrate',page:response.data});setNextCursor(response.data.nextCursor);setConnection('Conectado');}
+    if(response.ok){
+      // The temporary voice conversations exist on the server while they last, but are not chats of the list.
+      const voice=voiceConversationIds();
+      dispatch({type:'hydrate',page:{...response.data,items:response.data.items.filter(item=>!voice.has(item.id))}});setNextCursor(response.data.nextCursor);setConnection('Conectado');}
     else {setConnection('Indisponível');toast.error('Não consegui carregar as conversas.',{label:'Tentar de novo',run:()=>{void loadList();setHistoryRequest(current=>current+1);}});}
   };
   useEffect(()=>{
@@ -221,6 +226,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     void sophia.get({conversationId:active.id}).then(response=>{
       if(cancelled||!live.current)return;
       if(response.ok){setMemoryStates(previous=>({...previous,...Object.fromEntries((response.data.memoryStates??[]).map(item=>[item.id,{status:item.status,confirmed:item.confirmed}]))}));dispatch({type:'loaded',detail:response.data});}
+      // Deleted meanwhile (another window, or a voice conversation): it leaves the list without an error.
+      else if(response.code==='not_found'||response.code==='conversation_not_found')dispatch({type:'inactivate',id:active.id,fallbackId:crypto.randomUUID()});
       else toast.error('Não consegui carregar esta conversa.',{label:'Tentar de novo',run:()=>setHistoryRequest(current=>current+1)});
     }).finally(()=>{if(!cancelled&&live.current)setLoadingHistory(false);});
     return ()=>{cancelled=true;};
@@ -441,6 +448,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       </div>
       <VoiceCube phase={voice.phase} onStop={voice.stop}/>
       {voice.documents.length>0&&<Suspense fallback={null}><VoiceDocuments items={voice.documents} onClose={voice.closeDocuments}/></Suspense>}
+      <VoiceFiles open={voice.filesRequested} onFiles={voice.sendFiles} onClose={voice.closeFiles}/>
       <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}
         footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
         <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>

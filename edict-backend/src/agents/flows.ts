@@ -11,7 +11,7 @@ import { SophiaDecisionSchema,type SophiaDecision,type SophiaReply,type Prepared
 import { compactContext } from './memory.js';
 
 /** Voice conversation: the reply is spoken, so it should sound like talking, not like a written text read aloud. */
-const VOICE_MODE='\nEsta conversa é por voz: sua resposta será falada em voz alta. Responda como numa conversa falada, em português natural e caloroso, com frases curtas e ritmo de fala. Vá direto ao ponto em uma a três frases; se o assunto pedir mais, resuma e ofereça detalhar. Não use listas, tópicos, títulos, tabelas, negrito, emojis, links nem símbolos. Escreva números, datas e valores como devem ser ditos, por exemplo "dezenove de novembro" e "setenta e cinco reais". Ao executar algo demorado, diga em uma frase o que está fazendo. Você tem as mesmas capacidades do chat escrito (cadastro, equipe, pasta do cliente, documentos); documentos que você trouxer da pasta do cliente abrem na tela da pessoa, então diga em uma frase o que está ali para ela ver, sem ler o conteúdo inteiro e sem falar em baixar ou download. Quando a pessoa se despedir, a conversa por voz se encerra sozinha.';
+const VOICE_MODE='\nEsta conversa é por voz: sua resposta será falada em voz alta. Responda como numa conversa falada, em português natural e caloroso, com frases curtas e ritmo de fala. Vá direto ao ponto em uma a três frases; se o assunto pedir mais, resuma e ofereça detalhar. Não use listas, tópicos, títulos, tabelas, negrito, emojis, links nem símbolos. Escreva números, datas e valores como devem ser ditos, por exemplo "dezenove de novembro" e "setenta e cinco reais". Ao executar algo demorado, diga em uma frase o que está fazendo. Você tem as mesmas capacidades do chat escrito (cadastro, equipe, pasta do cliente, documentos); documentos que você trouxer da pasta do cliente abrem na tela da pessoa, então diga em uma frase o que está ali para ela ver, sem ler o conteúdo inteiro e sem falar em baixar ou download. Quando a pessoa se despedir, a conversa por voz se encerra sozinha. Por voz não há botão de anexo: quando a pessoa quiser enviar, tratar ou guardar documentos e ainda não os tiver enviado, marque requestFiles. A janela abre só depois que você terminar de falar, então diga que vai abrir a janela para ela arrastar ou escolher os arquivos. Se ainda não souber de qual cliente são, peça na mesma fala o nome ou o CPF do cliente. Se não souber se é para tratar ou só guardar, pergunte também, em poucas palavras. Os arquivos chegam na mensagem seguinte e seguem o mesmo tratamento do chat escrito.';
 
 export interface FlowContext {
   actor:Actor;input:RunInput;context:ConversationContext;signal:AbortSignal;
@@ -55,7 +55,10 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
         const sourceIds=[...new Set([...state.context.messages.map(m=>'message:'+m.id),...(context.facts??[]).flatMap(r=>r.sources.map(s=>s.id)),...state.results.flatMap(r=>r.sources.map(s=>s.id))])];
         const requests=context.specialists.map(s=>z.object({specialistId:z.literal(s.id),request:s.requestSchema??z.string().max(2000)}).strict());
         const delegations=requests.length?z.array(z.discriminatedUnion('specialistId',requests as [typeof requests[number],...typeof requests[number][]])).max(3):SophiaDecisionSchema.shape.delegations.max(0);
-        const schema=SophiaDecisionSchema.extend({delegations,sourceIds:sourceIds.length?z.array(z.enum(sourceIds as [string,...string[]])).max(20):z.array(z.string()).max(0)});
+        const voice=context.input.purpose==='voice';
+        const schema=SophiaDecisionSchema.extend({delegations,sourceIds:sourceIds.length?z.array(z.enum(sourceIds as [string,...string[]])).max(20):z.array(z.string()).max(0),
+          // By voice there is no attach button: this opens the window to send files.
+          ...(voice?{requestFiles:z.boolean().describe('true quando a pessoa quer enviar, tratar ou guardar arquivos e ainda não os anexou nesta conversa: o app abre a janela para escolher ou arrastar os arquivos.')}:{})});
         await context.progress?.({stage:'responding'});
         const output=await provider.respond({
           model:executionSettings.agents.sophiaModel,schema,schemaName:'sophia_response',
@@ -63,8 +66,8 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
             '\nCapacidades disponíveis (agentes e ferramentas): '+JSON.stringify(context.specialists.map(s=>({id:s.id,kind:s.kind??'tool',description:s.description}))),
           input,signal:context.signal,
         });
-        let decision:SophiaDecision;
-        try{decision=schema.parse(JSON.parse(output.text));}
+        let decision:SophiaDecision&{requestFiles?:boolean};
+        try{decision=schema.parse(JSON.parse(output.text)) as typeof decision;}
         catch{throw new ServiceError('invalid_model_response',502);}
         if(decision.kind==='delegate'&&!decision.delegations.length)throw new ServiceError('invalid_model_response',502);
         if(decision.kind!=='delegate'&&decision.delegations.length)throw new ServiceError('invalid_model_response',502);
@@ -121,6 +124,7 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
     const reply:SophiaReply={
       ...(preparedDocuments.length?{preparedDocuments:[...new Map(preparedDocuments.map(file=>[file.id,file])).values()],preparedDestination}:{}),
       ...(retrievedDocuments.size?{retrievedDocuments:[...retrievedDocuments.values()]}:{}),
+      ...((decision as {requestFiles?:boolean}).requestFiles===true?{requestFiles:true as const}:{}),
       ...(changedDocuments.length?{documents:changedDocuments}:{}),
       ...(suggestions.length?{memorySuggestions:suggestions}:{}),
       version:1,conversationId:context.input.conversationId,requestId:context.input.requestId,

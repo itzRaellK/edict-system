@@ -31,6 +31,8 @@ export interface SophiaReply {
   knowledgePreview?:string;
   training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:'personal'|'organization'}[];
+  /** Voice: the person wants to send files; the app opens the window to choose or drop them. */
+  requestFiles?:true;
   version: 1; conversationId: string; requestId: string;
   kind: 'reply'|'clarify'|'unavailable'|'handoff_draft'|'error';
   text: string; sources: SourceReference[];

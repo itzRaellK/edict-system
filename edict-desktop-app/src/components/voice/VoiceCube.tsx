@@ -1,4 +1,6 @@
+import {useEffect} from 'react';
 import {createPortal} from 'react-dom';
+import {useMovementsOffset} from '../clients/useMovementsOffset';
 import {NeuralField} from '../NeuralField';
 import {Tooltip} from '../Tooltip';
 import type {NeuralState} from '../../ambient/NeuralRenderer';
@@ -13,13 +15,20 @@ const states:Record<Exclude<VoicePhase,'off'>,{cube:NeuralState;label:string}>={
  * The cube of the voice conversation: icon-sized, in the lower right corner, with no blur, no veil and no text. The
  * state shows only in the cube's motion and in a soft glow behind it in the state color; the state is announced to
  * screen readers. A click ends the conversation. It is drawn on the document body, so it stays on every page while
- * the voice conversation goes on (the chat page itself may be hidden).
+ * the voice conversation goes on (the chat page itself may be hidden). With the movements panel open, it rises above it.
  */
 export function VoiceCube({phase,onStop}:{phase:VoicePhase;onStop():void}){
- if(phase==='off')return null;
+ // Above the movements panel when it is open, so neither covers the other; toasts go above the cube.
+ const offset=useMovementsOffset(),on=phase!=='off';
+ useEffect(()=>{
+  if(!on)return;
+  const root=document.documentElement;root.style.setProperty('--voice-cube-space','calc(var(--sidebar-width, 48px) + 16px)');
+  return()=>{root.style.removeProperty('--voice-cube-space');};
+ },[on]);
+ if(!on)return null;
  const state=states[phase];
  return createPortal(<Tooltip content={'Sophia: '+state.label.toLocaleLowerCase('pt-BR')+'. Clique para encerrar.'}>
-  <button type="button" className="voice-cube" data-phase={phase} aria-label={'Encerrar conversa por voz (Sophia: '+state.label.toLocaleLowerCase('pt-BR')+')'} onClick={onStop}>
+  <button type="button" className="voice-cube" data-phase={phase} style={offset?{bottom:offset+16}:undefined} aria-label={'Encerrar conversa por voz (Sophia: '+state.label.toLocaleLowerCase('pt-BR')+')'} onClick={onStop}>
    <span className="voice-cube-glow" aria-hidden="true"/>
    <NeuralField state={state.cube}/>
    <span className="sr-only" role="status">{state.label}</span>

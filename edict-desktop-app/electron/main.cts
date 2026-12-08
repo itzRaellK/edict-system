@@ -120,7 +120,7 @@ void app.whenReady().then(() => {
     ipcMain.handle('client-documents:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClientDocuments(operation,input);});
   }
   const clientFiles=new ClientFiles(auth,()=>window);
-  const voice=new VoiceBridge(auth,()=>window);
+  const voice=new VoiceBridge(auth,()=>window,appDirectory);
   const wakeModel=new WakeModel(appDirectory);
   // Activation by voice: the isolated window hears the phrases; only "heard" (with recent audio) reaches the main page.
   ipcMain.handle('voice:wake-start',async event=>{

@@ -38,7 +38,11 @@ export class Voice {
    body:JSON.stringify({text:content,model_id:expressive?settings.expressiveModel:settings.speechModel,language_code:settings.language,voice_settings:expressive?settings.expressiveSettings:settings.speechSettings,
     ...(!expressive&&context.previous?.trim()?{previous_text:context.previous.trim().slice(-1000)}:{}),...(!expressive&&context.next?.trim()?{next_text:context.next.trim().slice(0,1000)}:{})}),signal:AbortSignal.timeout(60000),
   }).catch(()=>null);
-  if(!response?.ok||!response.body)throw new ServiceError('voice_unavailable',502);
+  if(!response?.ok||!response.body){
+   // Only the status (such as 429 for too many requests at once): no text or key reaches the log.
+   console.warn(JSON.stringify({event:'voice.speech_failed',status:response?.status??null,expressive}));
+   throw new ServiceError('voice_unavailable',502);
+  }
   return Readable.fromWeb(response.body as unknown as WebReadableStream<Uint8Array>);
  }
 }

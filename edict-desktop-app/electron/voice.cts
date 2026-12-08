@@ -1,3 +1,6 @@
+import {createHash} from 'node:crypto';
+import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import type {BrowserWindow} from 'electron';
 import type {DesktopAuth} from './auth.cjs';
 
@@ -14,6 +17,11 @@ type Result<T>={ok:true;data:T}|{ok:false;code:string};
 type TranscriptionSession={token?:unknown;model?:unknown;language?:unknown;sampleRate?:unknown;url?:unknown};
 
 const MAX_SPEECH_BYTES=12*1024*1024;
+/**
+ * Version of the kept phrases on disk: change it when the voice or the model of the backend changes, so the phrases are
+ * made again with the new one.
+ */
+const KEPT_VERSION='marianne-eleven_v3-1';
 /** Seconds of silence that end a sentence; long enough for a pause to think without cutting the person off. */
 const SILENCE_SECONDS=1.2;
 
@@ -26,7 +34,8 @@ export class VoiceBridge {
  private socket:WebSocket|null=null;
  private generation=0;
  private sampleRate=16000;
- constructor(private readonly auth:DesktopAuth,private readonly window:()=>BrowserWindow|null){}
+ constructor(private readonly auth:DesktopAuth,private readonly window:()=>BrowserWindow|null,private readonly appDirectory?:string){}
+ private keptPath(text:string){return this.appDirectory?join(this.appDirectory,'.cache','voice','phrases',createHash('sha256').update(KEPT_VERSION+'\n'+text).digest('hex')+'.mp3'):null;}
 
  emit(event:VoiceEvent){const owner=this.window();if(owner&&!owner.isDestroyed())owner.webContents.send('voice:event',event);}
 
@@ -95,9 +104,23 @@ export class VoiceBridge {
   if(socket&&socket.readyState<=WebSocket.OPEN)socket.close();
  }
 
- /** The audio of one reply (or one part of it), as MP3 bytes. */
+ /**
+  * The audio of one reply (or one part of it), as MP3 bytes. `keep` marks the short fixed phrases (greetings, waiting,
+  * farewells): they are made once and kept on this computer, so they sound the same every time and cost nothing again.
+  */
  async speak(input:unknown):Promise<Result<Uint8Array>>{
-  const value=(input&&typeof input==='object'?input:{}) as {text?:unknown;voice?:unknown;previous?:unknown;next?:unknown;expressive?:unknown};
+  const value=(input&&typeof input==='object'?input:{}) as {text?:unknown;voice?:unknown;previous?:unknown;next?:unknown;expressive?:unknown;keep?:unknown};
+  const kept=value.keep===true&&typeof value.text==='string'&&value.text.length<=200&&value.voice===undefined?this.keptPath(value.text):null;
+  if(kept){const bytes=await readFile(kept).catch(()=>null);if(bytes?.length)return {ok:true,data:new Uint8Array(bytes)};}
+  const result=await this.fetchSpeech(value);
+  if(kept&&result.ok){
+   // Written to a temporary name first, so a half-written file is never read as a phrase.
+   const partial=kept+'.'+process.pid+'.part';
+   await mkdir(join(kept,'..'),{recursive:true}).then(()=>writeFile(partial,result.data)).then(()=>rename(partial,kept)).catch(()=>{});
+  }
+  return result;
+ }
+ private async fetchSpeech(value:{text?:unknown;voice?:unknown;previous?:unknown;next?:unknown;expressive?:unknown}):Promise<Result<Uint8Array>>{
   const neighbour=(item:unknown)=>item===undefined||typeof item==='string'&&item.length<=2500;
   if(typeof value.text!=='string'||!value.text.trim()||value.text.length>2500||value.voice!==undefined&&(typeof value.voice!=='string'||!/^[a-z]{2,20}$/.test(value.voice))||!neighbour(value.previous)||!neighbour(value.next)||value.expressive!==undefined&&typeof value.expressive!=='boolean')return {ok:false,code:'validation'};
   try{

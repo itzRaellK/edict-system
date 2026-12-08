@@ -23,6 +23,13 @@ test('Sophia answers normal conversation directly with structured, server-bound 
  assert.equal(result.reply.conversationId,ctx.input.conversationId);assert.equal(result.reply.requestId,ctx.input.requestId);
  assert.equal(result.reply.kind,'reply');assert.equal(result.text,'Oi! Vamos nessa.');
 });
+test('by voice the Sophia can ask the app to open the window to send files; the text chat has no such field',async()=>{
+ const ctx=context();ctx.input={...ctx.input,purpose:'voice'};let call;
+ const result=await sophiaFlow({respond:async value=>{call=value;return output({...decision('A janela está aberta, pode arrastar os arquivos.'),requestFiles:true});}}).run(ctx);
+ assert.equal(result.reply.requestFiles,true);assert.ok(call.schema.shape.requestFiles);assert.match(call.instructions,/requestFiles/);
+ let textCall;await sophiaFlow({respond:async value=>{textCall=value;return output(decision('Oi'));}}).run(context());
+ assert.equal(textCall.schema.shape.requestFiles,undefined);
+});
 test('Sophia delegates only to an available specialist and includes confirmed sources',async()=>{
  const ctx=context(),calls=[];let invoked=0;
  ctx.specialists=[{id:'profile',description:'Perfil',run:async()=>{invoked++;return {specialistId:'profile',text:'Perfil confirmado',sources:[{id:'profile-record',label:'Perfil'}]};}}];

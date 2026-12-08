@@ -19,7 +19,7 @@ export interface VoiceBridge {
  audio(chunk:ArrayBuffer):void;
  /** MP3 audio of one part of a reply. */
  /** `expressive`: most expressive model, for short phrases made once and kept (such as "Oi! Pode falar."). */
- speak(input:{text:string;voice?:string;previous?:string;next?:string;expressive?:boolean}):Promise<VoiceResult<Uint8Array>>;
+ speak(input:{text:string;voice?:string;previous?:string;next?:string;expressive?:boolean;keep?:boolean}):Promise<VoiceResult<Uint8Array>>;
  onEvent(callback:(event:VoiceEvent)=>void):()=>void;
  /** Starts the local activation by voice, in an isolated window of the main process. */
  wakeStart():Promise<VoiceResult<null>>;
