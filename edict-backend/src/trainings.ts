@@ -1,10 +1,11 @@
-import type {CommonCapabilities} from './agents/capabilities.js';
+import {documentCapabilities,type CommonCapabilities} from './agents/capabilities.js';
 import type pg from 'pg';
 import {z} from 'zod';
 import type {Actor,RunInput,Usage} from './contracts.js';
 import type {ModelProvider} from './agents/provider.js';
 import type {DocumentArchive} from './document-processing/archive.js';
 import {createSubagent} from './agents/subagent.js';
+import {guidanceSchema,loadPublishedGuidance} from './agents/knowledge-context.js';
 import type {AgentTool} from './agents/subagent.js';
 import type {Specialist} from './agents/sophia-contract.js';
 import {ServiceError,publicError} from './errors.js';
@@ -15,6 +16,10 @@ const searchPattern=(search:string)=>'%'+search.trim().replace(/[\\%_]/g,'\\$&')
 const catalogReadRequest=z.object({
  id:z.uuid().describe('Identificador do treinamento ou da habilidade retornado pela busca.'),
  offset:z.number().int().nonnegative().describe('Comece em 0 e use o próximo offset para continuar a leitura.'),
+}).strict();
+const documentReviewRequest=z.object({
+ objective:z.string().trim().min(1).max(2000).describe('Objetivo completo, documento da conversa e critérios pedidos pelo usuário.'),
+ guidance:guidanceSchema.nullable().describe('Título exato e tipo da orientação publicada que a pessoa nomeou para esta análise. Use null se ela não indicou um título.'),
 }).strict();
 
 function parseCatalogRead(request:unknown){
@@ -192,7 +197,7 @@ export class Trainings {
     run:async(request:unknown)=>{
      const {id,offset}=parseCatalogRead(request);
      const row=(await this.database.query(`
-      SELECT t.id,t.title,t.understanding,t.questions FROM sophia.trainings t
+      SELECT t.id,t.title,t.understanding,t.questions,t.updated_at FROM sophia.trainings t
       WHERE t.id=$1 AND t.status='active' AND t.published_at IS NOT NULL
      `,[id])).rows[0];
      if(!row)throw new ServiceError('training_not_found',404);
@@ -203,7 +208,7 @@ export class Trainings {
      const text=row.understanding+'\n'+row.questions.join('\n');
      if(offset>text.length)throw new ServiceError('invalid_request',400);
      const content=text.slice(offset,offset+6000),nextOffset=offset+6000<text.length?offset+6000:null;
-     return {text:JSON.stringify({id:row.id,title:row.title,content,offset,totalCharacters:text.length,nextOffset,topics}),
+     return {text:JSON.stringify({id:row.id,title:row.title,content,offset,totalCharacters:text.length,nextOffset,topics,revision:row.updated_at}),
       sources:[{id:'training:'+row.id,label:row.title}]};
     },
    },
@@ -225,20 +230,35 @@ export class Trainings {
     run:async(request:unknown)=>{
      const {id,offset}=parseCatalogRead(request);
      const row=(await this.database.query(`
-      SELECT name,content FROM sophia.skills WHERE id=$1 AND status='active' AND training_id IS NULL AND published_at IS NOT NULL
+      SELECT name,content,updated_at FROM sophia.skills WHERE id=$1 AND status='active' AND training_id IS NULL AND published_at IS NOT NULL
      `,[id])).rows[0];
      if(!row)throw new ServiceError('skill_not_found',404);
      const text=row.name+'\n'+row.content;
      if(offset>text.length)throw new ServiceError('invalid_request',400);
-     return {text:JSON.stringify({totalCharacters:text.length,offset,content:text.slice(offset,offset+12000),
+     return {text:JSON.stringify({totalCharacters:text.length,offset,content:text.slice(offset,offset+12000),revision:row.updated_at,
       nextOffset:offset+12000<text.length?offset+12000:null}),sources:[{id:'skill:'+id,label:row.name}]};
     },
    },
   ];
  }
- agent(actor:Actor,provider:ModelProvider,documents:Specialist[],signal:AbortSignal,authorize:()=>Promise<void>,context?:unknown,shared?:CommonCapabilities){
-  const tools:AgentTool[]=shared?[]:[...this.readTools(),...documents.map(tool=>({id:tool.id,description:tool.description,run:async(request:string)=>{const result=await tool.run(request);return {text:result.text,sources:result.sources,usage:result.usage};}}))];
-  return createSubagent({id:'trained_task',description:'Executar análise orientada por treinamentos e habilidades do escritório, combinando critérios, fontes e documentos autorizados. Não cria nem altera processos.',instructions:'Você executa procedimentos aprovados, coordenado pela Sophia. Busque a orientação pelo assunto, mesmo quando o pedido não trouxer o título. Leia o treinamento ou a habilidade correspondente antes de concluir. Se a busca voltar vazia, tente uma expressão mais curta do mesmo assunto. Confira cada critério contra documentos efetivamente consultados. Não confunda não localizado com inexistente, nem orientação do escritório com exigência legal universal. Respeite condições e dúvidas pendentes. Não invente regras, documentos, fatos ou aprovação. Não execute ações externas; forneça resultado fundamentado e pendências. Se não existir orientação publicada, explique essa ausência.',model:'sol',provider,tools,common:shared,signal,authorize,maxToolRounds:4,toolContext:()=>context});
+ agent(actor:Actor,provider:ModelProvider,documents:Specialist[],signal:AbortSignal,authorize:()=>Promise<void>,context?:unknown,shared?:CommonCapabilities,documentReviewMessage?:string){
+  const documentReview=documentReviewMessage!==undefined;
+  const tools=shared?[]:[...this.readTools(),...documentCapabilities(documents)];
+  const description='Executar análise orientada por treinamentos e habilidades do escritório, combinando critérios, fontes e documentos autorizados. Não cria nem altera processos.';
+  const instructions='Você executa procedimentos aprovados, coordenado pela Sophia. Busque a orientação pelo assunto, mesmo quando o pedido não trouxer o título. Leia o treinamento ou a habilidade correspondente antes de concluir. Se a busca voltar vazia, tente uma expressão mais curta do mesmo assunto. Confira cada critério contra documentos efetivamente consultados. Não confunda não localizado com inexistente, nem orientação do escritório com exigência legal universal. Respeite condições e dúvidas pendentes. Não invente regras, documentos, fatos ou aprovação. Não execute ações externas; forneça resultado fundamentado e pendências. Se não existir orientação publicada, explique essa ausência.';
+  const agent=createSubagent({id:'trained_task',description:description+(documentReview?
+   ' Para revisar um anexo com uma orientação publicada que a pessoa nomeou, encaminhe o título exato e o tipo em guidance. Para os demais pedidos, use guidance null.':''),
+   instructions:instructions+(documentReview?' Se guidance estiver disponível, comece pelos critérios que ela contém e cite a fonte aplicável. Separe o que está escrito no anexo do que a orientação exige. Para ler a minuta use document_read com o UUID da fonte e offset 0. Consulte o documento antes de afirmar que contém ou omite um item. Se precisar de mais texto da orientação, use o próximo offset. Se guidance estiver indisponível, use a busca normal.':''),
+   model:'sol',provider,tools,common:shared,signal,authorize,maxToolRounds:4,toolContext:()=>context,
+   prepare:documentReview?async request=>{
+    let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
+    const parsed=documentReviewRequest.safeParse(value);
+    if(!parsed.success)throw new ServiceError('invalid_request',400);
+    const {objective,guidance}=parsed.data;
+    return {objective,guidance:guidance?await loadPublishedGuidance(guidance,shared?.tools??tools,signal,documentReviewMessage):undefined};
+   }:undefined,
+  });
+  return documentReview?{...agent,requestSchema:documentReviewRequest}:agent;
  }
 }
 

@@ -13,7 +13,14 @@ export class CommonCapabilities {
  catalog(){return this.tools.map(({id,description})=>({id,description,effect:'read' as const}));}
  forSophia():Specialist[]{return this.tools.map(tool=>({id:tool.id,kind:'tool' as const,description:tool.description,requestSchema:tool.requestSchema,run:async(request:string)=>{this.scope.signal.throwIfAborted();await this.scope.authorize();const result=await tool.run(request);return {...result,specialistId:tool.id};}}));}
 }
-export function documentCapabilities(specialists:readonly Specialist[]):AgentTool[]{return specialists.map(tool=>({id:tool.id,description:tool.description,effect:'read',run:async(request:string)=>{const result=await tool.run(request);return {text:result.text,sources:result.sources,usage:result.usage};}}));}
+export function documentCapabilities(specialists:readonly Specialist[]):AgentTool[]{
+ return specialists.map(tool=>({id:tool.id,description:tool.description,requestSchema:tool.requestSchema,effect:'read',
+  async run(request:unknown){
+   const result=await tool.run(typeof request==='string'?request:JSON.stringify(request));
+   return {text:result.text,sources:result.sources,usage:result.usage};
+  },
+ }));
+}
 export function memoryCapabilities(workspace:Pick<Workspace,'memories'|'getMemory'>,scope:AgentExecutionScope,initialIds:readonly string[]=[]):AgentTool[]{
  const known=new Set(initialIds),actor=scope.actor;
  return [{id:'personal_memory',effect:'read',description:'Pesquisar memórias pessoais confirmadas do solicitante e memórias publicadas do escritório. Retorna até vinte prévias; refine a pesquisa ou leia pelo id.',run:async(query:string)=>{

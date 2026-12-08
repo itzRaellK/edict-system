@@ -69,7 +69,7 @@ export const uploads={
   */
  track(input:{token:string;name:string;size:number;label?:string}){
   listenProgress();
-  items=[{token:input.token,kind:'attachment',name:input.name,size:input.size,sent:0,state:'sending',clientId:'',clientName:'',folderLabel:input.label??'Chat da Sophia',category:'personal',caseId:null,title:input.name},...items];
+  items=[{token:input.token,kind:'attachment',name:input.name,size:input.size,sent:0,state:'sending',clientId:'',clientName:'',folderLabel:input.label??'Chat da Sophia',category:'personal',caseId:null,title:input.name},...items.filter(item=>item.token!==input.token)];
   emit();
   return {
    done:()=>update(input.token,{state:'done',sent:input.size}),

@@ -1843,6 +1843,47 @@ test('anexa sem mensagem e mantém o anexo no contexto da conversa',async()=>{
  await page.reload();await expect(page.getByRole('button',{name:'Anexo: relatorio.txt',exact:true})).toBeDisabled();
 });
 
+test('movimentações acompanham a densidade e recolhem a lista ao concluir com sucesso',async()=>{
+ await enterSophia();
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ const panel=page.getByRole('region',{name:'Movimentações de documentos'});
+ const releaseUpload=holdNextDocumentUploadFixture();
+ try{
+  await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'minuta-teste.txt',mimeType:'text/plain',buffer:Buffer.from('Minuta fictícia.')});
+  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+  await expect(panel).toHaveCSS('width','288px');
+  await expect(panel.getByRole('status')).toHaveCSS('font-size','10px');
+  await expect(panel.getByRole('status')).toHaveText('Enviando 1 item');
+  const collapse=panel.locator('.upload-panel-collapse');
+  await expect(collapse).toHaveCSS('opacity','1');
+  await collapse.evaluate(element=>element.addEventListener('transitionrun',event=>{
+   if(event.propertyName==='grid-template-rows')element.setAttribute('data-transition-observed','true');
+  }));
+  await panel.getByRole('button',{name:'Recolher movimentações'}).click();
+  await expect(collapse).toHaveAttribute('data-transition-observed','true');
+  await expect(collapse).toHaveCSS('opacity','0');
+  await expect(panel.getByRole('list')).toHaveCount(0);
+  await panel.getByRole('button',{name:'Mostrar movimentações'}).click();
+  await expect(collapse).toHaveCSS('opacity','1');
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1480,860));
+  await expect(panel).toHaveCSS('width','360px');
+  await expect(panel.getByRole('status')).toHaveCSS('font-size','13px');
+  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1480,750));
+  await expect(panel).toHaveCSS('width','288px');
+  await expect(panel.getByRole('button',{name:'Recolher movimentações'})).toBeVisible();
+ }finally{releaseUpload();}
+ await expect(panel.getByRole('status')).toHaveText('1 movimentação concluída');
+ await expect(panel.getByRole('button',{name:'Mostrar movimentações'})).toBeVisible();
+ await expect(panel.getByRole('list')).toHaveCount(0);
+ await expect(panel).toBeVisible();
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await expect(panel.locator('.upload-panel-collapse')).toHaveCSS('transition-property','none');
+ await panel.getByRole('button',{name:'Mostrar movimentações'}).click();
+ await expect(panel.getByRole('listitem')).toContainText('minuta-teste.txt');
+ await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
+});
+
 test('mostra páginas lidas e muda a esfera com o andamento real da Sophia',async()=>{
  test.setTimeout(30000);
  await enterSophia();
@@ -2006,6 +2047,8 @@ test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o
  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
  const sent=page.locator('.sophia-message-user');await expect(sent).toHaveCount(1);
  await expect(sent.getByRole('alert')).toHaveText('Não consegui enviar sua mensagem.Tente novamente');
+ const panel=page.getByRole('region',{name:'Movimentações de documentos'});
+ await expect(panel.getByRole('listitem')).toContainText('Falha de conexão');
  await expect(page.locator('.sophia-composer').getByRole('alert')).toHaveCount(0);
  await expect(page.getByText('Verifique se o edict-backend está em execução.',{exact:false})).toHaveCount(0);
  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-message-retry.png')});
@@ -2014,4 +2057,6 @@ test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o
  await expect(sent).toHaveCount(1);await expect(sent.getByRole('alert')).toHaveCount(0);
  expect(documentUploadCalls).toHaveLength(2);expect(documentUploadCalls[0]).toBe(documentUploadCalls[1]);expect(sophiaCalls).toHaveLength(1);
  await expect(sent.getByRole('button',{name:'Anexo: conferencia.txt',exact:true})).toBeDisabled();
+ await expect(panel.getByRole('status')).toHaveText('1 movimentação concluída');
+ await expect(panel.getByRole('button',{name:'Mostrar movimentações'})).toBeVisible();
 });

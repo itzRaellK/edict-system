@@ -165,6 +165,8 @@ Um pedido para criar memória, habilidade ou treinamento segue sua própria prop
 
 O clipe do compositor aceita os tipos da pasta do cliente (lista em `edict-backend/src/file-types.ts`): até 20 arquivos por mensagem, até 2 GB por arquivo. Arquivos selecionados permanecem disponíveis para tentar novamente em caso de falha de envio; é possível enviar sem escrever texto. Cada upload tem um UUID estável por documento, hash SHA-256 do original e conferência de tamanho e hash pelo armazenamento.
 
+O painel global de Movimentações acompanha a densidade da janela e anima a abertura e a retração da lista. Depois que todas as movimentações terminam com sucesso, recolhe a lista e mantém o cabeçalho com o resumo e o botão de reabrir. Novas movimentações abrem a lista. Se houver falha, o painel deixa o resultado disponível para conferir e tentar novamente quando houver essa ação. Movimento reduzido desativa a transição.
+
 O preload obtém o caminho do arquivo no disco e o processo principal do Electron o envia em fluxo ao backend; conteúdo colado, sem caminho, vai em bytes até 10 MB. A interface não escolhe caminho, URL ou credencial. Redis recebe somente texto e IDs dos documentos, nunca os binários. Antes do modelo, o backend resolve os anexos do pedido e executa o leitor adequado. O orçamento de um turno com anexos é de 30 minutos (até 20 arquivos lidos um por vez); estado e lease evitam processamento concorrente.
 
 A Sophia lê os tipos abaixo até 10 MB. Os demais (vídeo, áudio, outros tipos, arquivos maiores) ficam prontos com cobertura `none`, conhecidos pelo nome e pelo tipo.

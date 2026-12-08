@@ -30,6 +30,7 @@
   --modal-text-height: 520px;
   --modal-viewer-width: 1400px;
   --modal-viewer-height: 1000px;
+  --movements-panel-width: 360px;
   --button-small-height: 34px;
   --button-text-height: 36px;
   --button-padding-y: 10px;
@@ -93,6 +94,7 @@
     --modal-text-height: 440px;
     --modal-viewer-width: 1100px;
     --modal-viewer-height: 720px;
+    --movements-panel-width: 288px;
     --button-small-height: 28px;
     --button-text-height: 28px;
     --button-padding-y: 7px;

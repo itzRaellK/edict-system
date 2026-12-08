@@ -83,6 +83,8 @@ export class AgentRuntime {
    const archive=this.services.documents;
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
+   const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
+    ?task.input.message:undefined;
    const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
    // Client folder: find documents by the CPF/CNPJ the person typed and open one (its context is built once and kept).
    const consult=archive?.clientContext&&this.services.clientDocuments?clientFolderConsult(this.services.clientDocuments,{clientContext:archive.clientContext.bind(archive)},documentScope,userMessages):[];
@@ -160,7 +162,8 @@ export class AgentRuntime {
      ...(preparation?[preparation]:[]),
      ...consult,
      ...(folderSave?[folderSave]:[]),
-     ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,{documents:documents.facts},shared)]:[]),
+     ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,
+      {documents:documents.facts},shared,documentReviewMessage)]:[]),
      ...shared.forSophia(),
      ...(this.provider?[organizationalAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,shared)]:[]),
      {id:'conversation_history',kind:'tool',description:'Buscar uma expressao no historico desta conversa. E uma ferramenta de consulta, nao um subagente.',
