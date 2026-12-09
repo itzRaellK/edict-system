@@ -52,9 +52,11 @@ test('contexto em camadas: assunto em foco, geral da pessoa e outras demandas s�
       {occurred_at:'2026-11-03T12:00:00Z',title:'Laudo da mãe',body:'Laudo médico da mãe',demands:[{id:loas}],details:{ref:'d3',category:'personal',kind:'Laudo',points:['CID informado (p. 2)'],uncertainties:[],reading:'ready'}}],
   };
   const client={query:async sql=>{
-    if(/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)||sql.includes('set_config'))return {rows:[]};
     if(sql.includes('current_actor_id'))return {rows:[{allowed:true}]};
+    if(/^(BEGIN|COMMIT|ROLLBACK)/.test(sql)||sql.includes('set_config'))return {rows:[]};
     if(sql.includes('clients_overview'))return {rows:rows.person};
+    // Demands, interactions and documents come together in one query.
+    if(sql.includes('json_agg'))return {rows:[{demands:rows.demands,interactions:rows.interactions,documents:rows.documents??[]}]};
     if(sql.includes('demands_overview'))return {rows:rows.demands};
     if(sql.includes('interactions_overview'))return {rows:rows.interactions};
     if(sql.includes('context.timeline'))return {rows:rows.documents??[]};

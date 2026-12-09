@@ -56,21 +56,26 @@ function recordError(error:unknown){
   }
 }
 
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * One transaction under the identity of the active session (RLS and views see the person, triggers record the author).
- * Shared by the proposals, their confirmation and the read-only searches.
+ * Shared by the proposals, their confirmation and the read-only searches. The database is far (each round trip costs
+ * hundreds of ms), so opening the transaction, setting the session and checking the person go in a single round trip
+ * (the ids are UUIDs, checked before they enter the text), and a read-only session does not wait for its COMMIT: the
+ * connection runs it before anything the next user sends.
  */
-export async function withSession<T>(database:Pick<pg.Pool,'connect'>,actor:Actor,work:(db:RecordDatabase)=>Promise<T>):Promise<T>{
+export async function withSession<T>(database:Pick<pg.Pool,'connect'>,actor:Actor,work:(db:RecordDatabase)=>Promise<T>,options:{readOnly?:boolean}={}):Promise<T>{
+    if(!UUID.test(actor.authId)||!UUID.test(actor.id))throw new ServiceError('access_denied',403);
     const db=await database.connect();
     try{
-      await db.query('BEGIN');
-      await db.query("SELECT set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claims',$2,true)",
-        [actor.authId,JSON.stringify({sub:actor.authId})]);
-      const {rows}=await db.query<{allowed:boolean}>('SELECT users.current_actor_id()=$1::uuid AS allowed',[actor.id]);
-      if(rows[0]?.allowed!==true)throw new ServiceError('access_denied',403);
+      const opened=await db.query(`BEGIN;SELECT set_config('request.jwt.claim.sub','${actor.authId}',true),set_config('request.jwt.claims','{"sub":"${actor.authId}"}',true);`
+        +`SELECT users.current_actor_id()='${actor.id}'::uuid AS allowed`) as unknown as {rows:{allowed?:boolean}[]}|{rows:{allowed?:boolean}[]}[];
+      const check=Array.isArray(opened)?opened.at(-1):opened;
+      if(check?.rows[0]?.allowed!==true)throw new ServiceError('access_denied',403);
       const tasks:(()=>Promise<void>)[]=[];
       const result=await work({query:db.query.bind(db) as RecordDatabase['query'],onCommit:task=>{tasks.push(task);}});
-      await db.query('COMMIT');
+      if(options.readOnly)void db.query('COMMIT').catch(()=>{});
+      else await db.query('COMMIT');
       for(const task of tasks)void task().catch(()=>console.warn(JSON.stringify({event:'records.after_commit.failed'})));
       return result;
     }catch(error){

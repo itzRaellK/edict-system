@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -11,7 +12,14 @@ export const PROVIDER_MODELS = {
   openai: { fast: 'gpt-5.6-luna', balanced: 'gpt-5.6-sol', strong: 'gpt-5.6-terra' },
   anthropic: { fast: 'claude-haiku-5-5', balanced: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
 } as const satisfies Record<ModelProviderName, Record<ModelTier, string>>;
+export const PROVIDER_LABELS: Record<ModelProviderName, string> = { openai: 'OpenAI', anthropic: 'Anthropic' };
+/** Default provider of the tiers; a request may name another one (the provider chosen in the chat). */
 export const MODEL_PROVIDER: ModelProviderName = 'openai';
+const requestProvider = new AsyncLocalStorage<ModelProviderName>();
+/** Runs a request with the provider the person chose; every flow inside it resolves tiers there. */
+export const withModelProvider = <T>(provider: ModelProviderName | undefined, work: () => Promise<T>) =>
+  provider ? requestProvider.run(provider, work) : work();
+export const currentModelProvider = (): ModelProviderName => requestProvider.getStore() ?? MODEL_PROVIDER;
 /** A tier from MODEL_PROVIDER, or a tier from a named provider for one flow. */
 export type ModelChoice = ModelTier | { provider: ModelProviderName; tier: ModelTier };
 export const FLOW_MODELS = {
@@ -27,7 +35,7 @@ export const FLOW_MODELS = {
 export type FlowName = keyof typeof FLOW_MODELS;
 /** Provider and model id of a choice; null when the choice names no known provider or tier. */
 export function resolveModel(choice: unknown): { provider: ModelProviderName; tier: ModelTier; id: string } | null {
-  const { provider, tier } = typeof choice === 'string' ? { provider: MODEL_PROVIDER as string, tier: choice }
+  const { provider, tier } = typeof choice === 'string' ? { provider: currentModelProvider() as string, tier: choice }
     : choice && typeof choice === 'object' ? choice as { provider?: unknown; tier?: unknown } : { provider: null, tier: null };
   if (typeof provider !== 'string' || typeof tier !== 'string' || !Object.hasOwn(PROVIDER_MODELS, provider)) return null;
   const models = PROVIDER_MODELS[provider as ModelProviderName];

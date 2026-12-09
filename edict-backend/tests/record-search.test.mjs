@@ -47,3 +47,15 @@ test('consulta sem resultado orienta a resposta e o pedido é validado antes do 
   assert.equal(RecordSearchRequest.safeParse({entity:'client',query:'Ana',channel:null,actorId:randomUUID()}).success,false);
   assert.equal(queries.filter(item=>item.sql.includes('overview')).length,1);
 });
+
+test('consulta sem nome lista e conta todos, com o filtro de canal como único parâmetro',async()=>{
+  const {pool,queries}=database([{...lead,total:7}]);
+  const found=JSON.parse((await recordSearchTool(pool,actor,async()=>{}).run(JSON.stringify({entity:'lead',query:null,channel:'external'}))).text);
+  assert.equal(found.leads.total,7);
+  const sql=queries.find(item=>item.sql.includes('leads_overview'));
+  assert.match(sql.sql,/WHERE true AND v\.channel=\$1 /);
+  assert.deepEqual(sql.params,['external']);
+  const {pool:all,queries:allQueries}=database();
+  await recordSearchTool(all,actor,async()=>{}).run(JSON.stringify({entity:'any',query:null,channel:null}));
+  for(const item of allQueries.filter(query=>query.sql.includes('_overview')))assert.deepEqual(item.params,[]);
+});

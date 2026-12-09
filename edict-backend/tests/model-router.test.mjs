@@ -60,3 +60,38 @@ test('Anthropic refusal and cut answers are incomplete, not text', async () => {
     await assert.rejects(provider.respond({model:{provider:'anthropic',tier:'strong'},instructions:'',input:[{role:'user',content:'oi'}],signal}),/model_incomplete/);
   }
 });
+
+test('the provider chosen for a request serves its tiers, and the run input accepts only known providers', async () => {
+  const {withModelProvider,currentModelProvider,MODEL_PROVIDER:fallback}=await import('../dist/settings.js');
+  const {RunInputSchema}=await import('../dist/contracts.js');
+  const other=fallback==='openai'?'anthropic':'openai';
+  await withModelProvider(other,async()=>{
+    assert.equal(currentModelProvider(),other);
+    assert.equal(resolveModel('strong').id,PROVIDER_MODELS[other].strong);
+    assert.equal(resolveModel({provider:fallback,tier:'fast'}).provider,fallback);
+  });
+  assert.equal(currentModelProvider(),fallback);
+  await withModelProvider(undefined,async()=>assert.equal(currentModelProvider(),fallback));
+  const base={requestId:'00000000-0000-4000-8000-000000000001',conversationId:'00000000-0000-4000-8000-000000000002',message:'oi'};
+  assert.equal(RunInputSchema.safeParse({...base,provider:'anthropic'}).success,true);
+  assert.equal(RunInputSchema.safeParse({...base,provider:'gemini'}).success,false);
+});
+
+test('Anthropic: a schema too large for strict output goes in the instructions and the answer is checked against it', async () => {
+  const Anthropic=(await import('@anthropic-ai/sdk')).default;
+  const sent=[];
+  const tooLarge=new Anthropic.BadRequestError(400,{type:'error',error:{type:'invalid_request_error',message:'The compiled grammar is too large'}},'The compiled grammar is too large, which would cause performance issues.',new Headers());
+  let answer='Segue:\n```json\n{"ok":true}\n```';
+  const provider=new AnthropicProvider({anthropic:async()=>'key'},()=>({messages:{stream:request=>{sent.push(request);return {finalMessage:async()=>{
+    if(request.output_config.format)throw tooLarge;
+    return {model:'claude-opus-5-5',stop_reason:'end_turn',usage:{input_tokens:1,output_tokens:1},content:[{type:'text',text:answer}]};}};}}}));
+  const call={model:{provider:'anthropic',tier:'strong'},schemaName:'big_schema_test',schema:z.object({ok:z.boolean()}).strict(),instructions:'Base.',input:[{role:'user',content:'oi'}],signal};
+  assert.equal((await provider.respond(call)).text,'{"ok":true}');
+  assert.equal(sent.length,2);
+  assert.match(sent[1].system,/JSON Schema/);
+  assert.equal(sent[1].output_config.format,undefined);
+  await provider.respond(call);
+  assert.equal(sent.length,3,'a schema known to be too large is not tried in strict mode again');
+  answer='{"ok":"sim"}';
+  await assert.rejects(provider.respond(call),/model_incomplete/);
+});

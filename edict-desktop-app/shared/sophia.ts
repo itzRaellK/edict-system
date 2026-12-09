@@ -86,12 +86,16 @@ export interface SophiaBridge {
   deleteSkill(input:{id:string}):Promise<SophiaResult<null>>;
   list(input?:{after?:string}):Promise<SophiaResult<ConversationPage>>;
   get(input:{conversationId:string;beforeTurn?:number}):Promise<SophiaResult<ConversationDetail>>;
-  submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'|'voice';documentAction?:'treat'|'store'}):Promise<SophiaResult<SophiaRun>>;
+  submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'|'voice';documentAction?:'treat'|'store';provider?:string}):Promise<SophiaResult<SophiaRun>>;
+  /** Model providers the chat can choose, and the backend default. */
+  providers():Promise<SophiaResult<SophiaProviders>>;
   status(input:{conversationId:string;requestId:string;wait?:boolean;after?:number}):Promise<SophiaResult<SophiaRun>>;
   decideRecordChange(input:RecordChangeDecision):Promise<SophiaResult<{change:RecordChange}>>;
   /** Historical bridge name; permanently deletes the owner’s chats. */
   inactivate(input:{conversationId:string}|{conversationIds:string[]}):Promise<SophiaResult<null>>;
 }
+/** A model provider offered in the chat (id and visible name only). */
+export interface SophiaProviders {default:string;providers:{id:string;label:string}[]}
 export type SophiaOperation = Exclude<keyof SophiaBridge,'uploadDocument'|'downloadDocument'>;
 const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
@@ -104,7 +108,7 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
     if(skip!==undefined&&(!Array.isArray(skip)||skip.length>50||skip.some(key=>typeof key!=='string'||!/^\d{1,8}$/.test(key))))return null;
     return {method:'POST',path:`/v1/sophia/conversations/${conversationId}/record-changes/${requestId}`,body:JSON.stringify(skip?.length?{decision,skip}:{decision})};
   }
-  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction'],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction','provider'],providers:[],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
   const catalog=operation==='trainings'||operation==='skills';
@@ -148,6 +152,7 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
     if(!uuid(value.conversationId)||value.folderId!==undefined&&value.folderId!==null&&!uuid(value.folderId))return null;
     const {conversationId,...body}=value;return post('/v1/sophia/conversations/'+conversationId+'/workspace',body);
   }
+  if(operation==='providers')return {path:'/v1/sophia/providers',method:'GET'};
   if(operation==='list') {
     if(value.after!==undefined && (typeof value.after!=='string' || value.after.length>300))return null;
     return {path:'/v1/sophia/conversations'+(value.after?'?after='+encodeURIComponent(value.after as string):''),method:'GET'};
@@ -172,6 +177,7 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
       +(value.wait===false?'':'&wait=true')+(after===undefined?'':'&after='+after),method:'GET'};
   }
   if(value.purpose!==undefined&&value.purpose!=='training'&&value.purpose!=='voice')return null;
+  if(value.provider!==undefined&&(typeof value.provider!=='string'||!/^[a-z]{2,20}$/.test(value.provider)))return null;
   if(value.documentAction!==undefined&&(value.documentAction!=='treat'&&value.documentAction!=='store'||!value.documentIds))return null;
   if(value.documentIds!==undefined&&(!Array.isArray(value.documentIds)||!value.documentIds.length||value.documentIds.length>20||value.documentIds.some(id=>!uuid(id))||new Set(value.documentIds).size!==value.documentIds.length))return null;
   if(typeof value.message!=='string' || !value.message.trim()&&!value.documentIds || value.message.trim().length>12000)return null;

@@ -10,7 +10,7 @@ import type {Specialist} from './sophia-contract.js';
 import {ServiceError,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
 import type {Conversations} from '../conversations.js';
-import {executionSettings} from '../settings.js';
+import {executionSettings,withModelProvider} from '../settings.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalAgent} from './organization.js';
 import {clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
@@ -49,7 +49,7 @@ export class AgentRuntime {
  constructor(private readonly flow:AgentFlow,private readonly services:RuntimeServices,
   private readonly timeout=executionSettings.workers.runTimeoutMs,private readonly provider?:ModelProvider){}
  /** One Sophia request: every model call in it shares the same markers for personal numbers. */
- run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{return withPersonalData(()=>this.execute(task,progress));}
+ run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{return withPersonalData(()=>withModelProvider(task.input.provider,()=>this.execute(task,progress)));}
  private async execute(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
   await progress?.({stage:'preparing'});
   const signal=AbortSignal.timeout(task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:this.timeout);

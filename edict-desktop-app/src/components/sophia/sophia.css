@@ -112,13 +112,28 @@
 .sophia-markdown pre code { white-space: pre; }
 .sophia-markdown hr { margin-block: 1em; border-color: var(--color-border); }
 .sophia-writing-area { min-width: 0; }
-.sophia-composer { display: flex; align-items: end; gap: 12px; padding: 8px 0 0; }
-.sophia-composer textarea { display: block; flex: 1; min-width: 0; min-height: 34px; max-height: min(160px, 24dvh); resize: none; padding: 6px 2px; background: transparent; border: 0; border-radius: 0; color: var(--color-text); font-size: var(--sophia-copy-size); line-height: 1.65; outline: none; overflow-y: auto; }
+.sophia-composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; row-gap: 2px; margin-top: 8px; padding: 8px 8px 6px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-lg); background: transparent; cursor: text; transition: border-color 160ms var(--ease-out); }
+.sophia-composer:focus-within { border-color: var(--color-border-strong); }
+.sophia-composer:has(textarea:focus-visible) { border-color: var(--color-focus); }
+.sophia-composer textarea { grid-column: 1; display: block; width: 100%; min-width: 0; min-height: 28px; max-height: min(160px, 24dvh); resize: none; padding: 4px 6px 2px 0; background: transparent; border: 0; border-radius: 0; color: var(--color-text); font-size: var(--sophia-copy-size); line-height: 1.65; outline: none; overflow-y: auto; }
 .sophia-composer textarea::placeholder { color: var(--color-text-muted); }
-.sophia-composer textarea:focus-visible { outline: 1px solid var(--color-focus); outline-offset: 4px; border-radius: 3px; }
-.sophia-composer .sophia-send { color: var(--color-accent); }
-.sophia-composer .sophia-send:disabled { cursor: default; opacity: .35; }
-.sophia-composer .sophia-send > svg { width: 18px; height: 18px; }
+.sophia-composer-footer { grid-column: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: default; }
+.sophia-composer-tools { display: flex; align-items: center; gap: 2px; min-width: 0; margin-left: -6px; color: var(--color-text-muted); }
+.sophia-provider { anchor-name: --sophia-provider; display: inline-flex; align-items: center; gap: 4px; height: var(--action-size-xs); padding: 0 8px 0 10px; border: 0; border-radius: var(--radius-full); background: transparent; color: var(--color-text-muted); font-size: var(--font-caption); cursor: pointer; transition: color 160ms var(--ease-out), background-color 160ms var(--ease-out); }
+.sophia-provider:hover, .sophia-provider:focus-visible { color: var(--color-text); background: var(--color-hover); }
+.sophia-provider:focus-visible { outline: 1px solid var(--color-focus); outline-offset: 1px; }
+.sophia-provider > svg { width: 12px; height: 12px; }
+.sophia-provider-menu { position-anchor: --sophia-provider; position-area: top span-right; margin: 0 0 6px; inset: auto; min-width: 160px; padding: 4px; border: 1px solid var(--color-border); border-radius: var(--radius-control); background: var(--color-background-raised); box-shadow: 0 12px 32px var(--color-overlay); color: var(--color-text); }
+.sophia-provider-menu:popover-open { animation: overlay-enter 180ms var(--ease-out) both; }
+.sophia-provider-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font-size: var(--font-small); text-align: left; cursor: pointer; }
+.sophia-provider-menu > button:hover, .sophia-provider-menu > button:focus-visible { background: var(--color-hover); outline: none; }
+.sophia-provider-menu > button > svg { width: 14px; height: 14px; color: var(--color-accent); }
+.sophia-send { grid-column: 2; grid-row: 1 / span 2; align-self: end; display: inline-grid; place-items: center; width: var(--action-size-md, 36px); height: 100%; min-height: var(--action-size-md, 36px); max-height: 64px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-accent); cursor: pointer; transition: background-color 160ms var(--ease-out), opacity 160ms var(--ease-out); }
+.sophia-send:hover:not(:disabled) { background: var(--color-hover); }
+.sophia-send:focus-visible { outline: 1px solid var(--color-focus); outline-offset: 2px; }
+.sophia-send:disabled { cursor: default; opacity: .35; }
+.sophia-send > svg { width: 18px; height: 18px; }
+@media (prefers-reduced-motion: reduce) { .sophia-composer, .sophia-provider, .sophia-send { transition: none; } .sophia-provider-menu:popover-open { animation: none; } }
 .sophia-session-notice { margin: 6px 0 0; font-size: var(--font-caption); line-height: 1.5; color: var(--color-text-muted); }
 .sophia-conversations-panel { position: relative; z-index: 3; min-width: 0; min-height: 0; overflow: hidden; opacity: 0; visibility: hidden; transform: translateX(12px); transition: opacity 280ms var(--ease-out), transform 280ms var(--ease-out), visibility 0s 280ms; }
 .sophia-conversations-panel::before { content:""; position:absolute; z-index:4; left:0; top:12px; bottom:16px; width:1px; background:linear-gradient(transparent,var(--color-border) 8%,var(--color-border) 92%,transparent); pointer-events:none; }
@@ -192,7 +207,7 @@
   .sophia-conversation-link, .sophia-folder-toggle, .sophia-text-action { min-height: 40px; }
 }
 @media (forced-colors: active) {
-  .sophia-composer textarea { border: 1px solid CanvasText; }
+  .sophia-composer { border: 1px solid CanvasText; }
   .sophia-conversation-link[aria-current=true] { outline: 1px solid Highlight; }
 }
 

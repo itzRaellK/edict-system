@@ -34,18 +34,26 @@ async function findPerson(db:RecordDatabase,query:string){
   return [...people.entries()].map(([document,person])=>({document,...person}));
 }
 
-export async function clientContext(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){
-  return withSession(database,actor,async db=>{
+export function clientContext(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){
+  return withSession(database,actor,db=>contextIn(db,request),{readOnly:true});
+}
+
+/** The context in layers inside a session already open. */
+export async function contextIn(db:RecordDatabase,request:Request){
+  {
     const people=await findPerson(db,request.person);
     if(!people.length)return {observacao:'Nenhum cliente ou lead com esse nome completo ou documento. Confira a grafia ou peça o CPF/CNPJ; record_search encontra por parte do nome.'};
     if(people.length>1)return {observacao:'Há pessoas diferentes com esse nome; peça o CPF/CNPJ.',pessoas:people.slice(0,10).map(item=>({nome:item.name,documento:formatDocument(item.document)}))};
     const person=people[0]!;
-    const demands=(await db.query<Demand>(`SELECT id,matter_type,"case",status,created_at FROM context.demands_overview WHERE person_document=$1 ORDER BY created_at`,[person.document])).rows;
-    const interactions=(await db.query<Interaction>(`SELECT id,occurred_at,kind->>'name' AS kind,unit->>'name' AS unit,report,pending,registered_by,demands
-      FROM context.interactions_overview WHERE person_document=$1 AND status='active' ORDER BY occurred_at`,[person.document])).rows;
-    // Documents of the person's folder with their reading (kind, summary, points) and the demands they belong to.
-    const documents=(await db.query<{occurred_at:string;title:string;body:string|null;demands:{id:string}[];details:{ref:string;category:string|null;kind:string|null;points:string[]|null;uncertainties:string[]|null;reading:string}}>(
-      `SELECT occurred_at,title,body,demands,details FROM context.timeline WHERE person_document=$1 AND event='document' AND status='active' ORDER BY occurred_at`,[person.document])).rows;
+    // Demands, interactions and documents (with their reading) in one round trip: the database is far.
+    type Document={occurred_at:string;title:string;body:string|null;demands:{id:string}[];details:{ref:string;category:string|null;kind:string|null;points:string[]|null;uncertainties:string[]|null;reading:string}};
+    const {rows:[layersRow]}=await db.query<{demands:Demand[];interactions:Interaction[];documents:Document[]}>(`SELECT
+      coalesce((SELECT json_agg(d ORDER BY d.created_at) FROM (SELECT id,matter_type,"case",status,created_at FROM context.demands_overview WHERE person_document=$1) d),'[]') AS demands,
+      coalesce((SELECT json_agg(i ORDER BY i.occurred_at) FROM (SELECT id,occurred_at,kind->>'name' AS kind,unit->>'name' AS unit,report,pending,registered_by,demands
+        FROM context.interactions_overview WHERE person_document=$1 AND status='active') i),'[]') AS interactions,
+      coalesce((SELECT json_agg(t ORDER BY t.occurred_at) FROM (SELECT occurred_at,title,body,demands,details FROM context.timeline
+        WHERE person_document=$1 AND event='document' AND status='active') t),'[]') AS documents`,[person.document]);
+    const demands=layersRow?.demands??[],interactions=layersRow?.interactions??[],documents=layersRow?.documents??[];
     const describeDocument=(item:typeof documents[number],points:number)=>({ref:item.details.ref,titulo:item.title,pasta:item.details.category,quando:day(item.occurred_at),
       tipo:item.details.kind,resumo:cut(item.body,points?800:200),pontos:(item.details.points??[]).slice(0,points),incertezas:points?(item.details.uncertainties??[]).slice(0,5):undefined,
       leitura:item.details.reading==='ready'?undefined:'ainda não lido; abra pela pasta do cliente para ler'});
@@ -80,7 +88,7 @@ export async function clientContext(database:Pick<pg.Pool,'connect'>,actor:Actor
       antecedentes:others.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)&&!item.demands.some(link=>focusIds.has(link.id))).map(item=>describe(item,300)),
         documentos:documentsOf(new Set([demand.id]),focusIds).map(item=>describeDocument(item,0))})),
     };
-  });
+  }
 }
 
 export function clientContextTool(database:Pick<pg.Pool,'connect'>,actor:Actor,authorize:()=>Promise<void>):Specialist{

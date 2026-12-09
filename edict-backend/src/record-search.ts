@@ -11,7 +11,7 @@ const DETAILED=3;
 
 export const RecordSearchRequest=z.object({
   entity:z.enum(['client','lead','any']).describe('client: cadastro completo de cliente; lead: captação do Comercial; any: quando a pessoa não disse ou não sabe.'),
-  query:z.string().trim().min(2).max(120).describe('Nome (completo ou parte, como a pessoa escreveu) ou CPF/CNPJ, com ou sem máscara.'),
+  query:z.string().trim().min(2).max(120).nullable().describe('Nome (completo ou parte, como a pessoa escreveu) ou CPF/CNPJ, com ou sem máscara; null para todos (contagens e listas gerais).'),
   channel:z.enum(['external','online']).nullable().describe('Só para leads: external (Comercial externo) ou online, quando a pessoa limitou; senão null.'),
 }).strict();
 type Request=z.infer<typeof RecordSearchRequest>;
@@ -27,7 +27,8 @@ const channels={external:'Comercial externo',online:'Comercial online'};
 const brief=(value:string|null,limit:number)=>value&&value.length>limit?value.slice(0,limit-1)+'…':value;
 
 /** Name: words in order, each at the start of a word, without accents. Document: the digits typed (prefix). */
-function matcher(query:string,nameColumn:string,documentColumn:string,offset:number):{sql:string;value:string}{
+function matcher(query:string|null,nameColumn:string,documentColumn:string,offset:number):{sql:string;value:string|null}{
+  if(query===null)return {sql:'true',value:null};
   const digits=query.replace(/\D/g,'');
   if(digits.length>=3&&!/\p{L}/u.test(query))return {sql:`${documentColumn} LIKE $${offset}`,value:digits+'%'};
   const words=query.split(/\s+/).filter(Boolean).map(word=>'\\m'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
@@ -37,14 +38,14 @@ function matcher(query:string,nameColumn:string,documentColumn:string,offset:num
 type Row=Record<string,any>&{total:number};
 
 async function leads(db:RecordDatabase,request:Request){
-  const match=matcher(request.query,'v.name','v.cpf',1),params:unknown[]=[match.value];
+  const match=matcher(request.query,'v.name','v.cpf',1),params:unknown[]=match.value===null?[]:[match.value];
   if(request.channel)params.push(request.channel);
   const {rows}=await db.query<Row>(`SELECT v.id,v.channel,v.name,v.cpf,v.phone,v.status,v.updated_at,v.city,v.unit->>'name' AS unit,
       v.matter_type->>'name' AS matter_type,v.matter_type->'area'->>'name' AS area,v.guide->>'name' AS guide,v.situation->>'name' AS situation,
       v.client_id,v.same_cpf_count,d.fields->>'address' AS address,d.fields->>'neighborhood' AS neighborhood,d.labels->>'origin' AS origin,
       d.fields->>'notes' AS notes,count(*) OVER ()::int AS total
     FROM customers.leads_overview v JOIN customers.lead_edit_details d USING (id)
-    WHERE ${match.sql}${request.channel?' AND v.channel=$2':''} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`,params);
+    WHERE ${match.sql}${request.channel?' AND v.channel=$'+params.length:''} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`,params);
   const detailed=rows.length<=DETAILED;
   return {total:rows[0]?.total??0,items:rows.map(row=>({
     ref:row.id,tipo:'lead',nome:row.name,cpf:mask.cpf(row.cpf),canal:channels[row.channel as keyof typeof channels],situacao:row.situation,
@@ -62,7 +63,7 @@ async function clients(db:RecordDatabase,request:Request){
       d.fields->>'address' AS address,d.fields->>'neighborhood' AS neighborhood,d.labels->>'unit' AS unit,d.fields->>'notes' AS notes,
       count(*) OVER ()::int AS total
     FROM customers.clients_overview v JOIN customers.client_edit_details d USING (id)
-    WHERE ${match.sql} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`,[match.value]);
+    WHERE ${match.sql} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`,match.value===null?[]:[match.value]);
   const detailed=rows.length<=DETAILED;
   return {total:rows[0]?.total??0,items:rows.map(row=>({
     ref:row.id,tipo:'cliente',nome:row.name,pessoa:row.person_type==='company'?'jurídica':'física',
@@ -73,19 +74,21 @@ async function clients(db:RecordDatabase,request:Request){
   }))};
 }
 
-export async function searchRecords(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){
-  return withSession(database,actor,async db=>{
-    const found:Record<string,{total:number;items:unknown[]}>={};
-    if(request.entity!=='lead')found.clientes=await clients(db,request);
-    if(request.entity!=='client')found.leads=await leads(db,request);
-    return found;
-  });
+/** Clients and leads that match, inside a session already open (the context manager joins several reads in one). */
+export async function searchIn(db:RecordDatabase,request:Request){
+  const found:Record<string,{total:number;items:unknown[]}>={};
+  if(request.entity!=='lead')found.clientes=await clients(db,request);
+  if(request.entity!=='client')found.leads=await leads(db,request);
+  return found;
+}
+export function searchRecords(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){
+  return withSession(database,actor,db=>searchIn(db,request),{readOnly:true});
 }
 
 /** Read-only lookup of clients and leads for the Sophia, with the person's session and the same views as the screens. */
 export function recordSearchTool(database:Pick<pg.Pool,'connect'>,actor:Actor,authorize:()=>Promise<void>):Specialist{
   return {id:'record_search',kind:'tool',requestSchema:RecordSearchRequest,
-    description:'Pesquisar e ler cadastros de clientes e de leads do Comercial pelo nome (completo ou parte, sem precisar de acento) ou pelo CPF/CNPJ. Use para responder sobre dados de um cliente ou lead, conferir se existe, se é lead ou cliente, ou antes de propor alterações. Retorna até 20 por tipo, com o total real; com até 3 resultados traz todos os dados. ref é a referência do cadastro, para indicar exatamente qual alterar. Homônimos: apresente as opções e peça para escolher. Somente leitura.',
+    description:'Pesquisar e ler cadastros de clientes e de leads do Comercial pelo nome (completo ou parte, sem precisar de acento) ou pelo CPF/CNPJ. Use para responder sobre dados de um cliente ou lead, conferir se existe, se é lead ou cliente, ou antes de propor alterações. Sem nome (query null) conta e lista todos, com o filtro de canal para leads. Retorna até 20 por tipo, com o total real; com até 3 resultados traz todos os dados. ref é a referência do cadastro, para indicar exatamente qual alterar. Homônimos: apresente as opções e peça para escolher. Somente leitura.',
     async run(raw){
       let value:unknown;try{value=JSON.parse(raw);}catch{throw new ServiceError('invalid_request',400);}
       const request=RecordSearchRequest.safeParse(value);

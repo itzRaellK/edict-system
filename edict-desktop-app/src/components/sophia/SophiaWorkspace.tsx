@@ -2,7 +2,7 @@ import { SophiaDocumentCards } from './SophiaDocumentCards';
 import { clientFileProblem } from '../../../shared/client-documents';
 import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, lazy, Suspense, type ReactNode } from 'react';
 import { firstName, type UserProfile } from '../../../shared/profile';
-import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument, RecordChangeDecision } from '../../../shared/sophia';
+import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument, RecordChangeDecision, SophiaProviders } from '../../../shared/sophia';
 import { SophiaFeedbackTracker } from '../../../shared/sophia-feedback';
 import { createSophiaSession, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
 import { OrbBackdrop } from '../OrbBackdrop';
@@ -156,7 +156,14 @@ function VoiceDocuments({items,onClose}:{items:ViewerItem[];onClose():void}){
 }
 
 export function SophiaWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
-  const sophia=useMemo<SophiaBridge>(()=>{const unavailable=async()=>({ok:false as const,code:window.edict?.sophia?'update_required':'unavailable'});return {uploadDocument:unavailable,downloadDocument:unavailable,list:unavailable,get:unavailable,submit:unavailable,status:unavailable,decideRecordChange:unavailable,inactivate:unavailable,folders:unavailable,saveFolder:unavailable,deleteFolder:unavailable,saveWorkspace:unavailable,memories:unavailable,saveMemory:unavailable,setMemory:unavailable,getMemory:unavailable,trainings:unavailable,getTraining:unavailable,saveTraining:unavailable,skills:unavailable,getSkill:unavailable,saveSkill:unavailable,createTraining:unavailable,createSkill:unavailable,deleteTraining:unavailable,deleteSkill:unavailable,...window.edict?.sophia};},[]);
+  const sophia=useMemo<SophiaBridge>(()=>{const unavailable=async()=>({ok:false as const,code:window.edict?.sophia?'update_required':'unavailable'});return {uploadDocument:unavailable,downloadDocument:unavailable,list:unavailable,get:unavailable,submit:unavailable,status:unavailable,decideRecordChange:unavailable,inactivate:unavailable,folders:unavailable,saveFolder:unavailable,deleteFolder:unavailable,saveWorkspace:unavailable,memories:unavailable,saveMemory:unavailable,setMemory:unavailable,getMemory:unavailable,trainings:unavailable,getTraining:unavailable,saveTraining:unavailable,skills:unavailable,getSkill:unavailable,saveSkill:unavailable,createTraining:unavailable,createSkill:unavailable,deleteTraining:unavailable,deleteSkill:unavailable,providers:unavailable,...window.edict?.sophia};},[]);
+  // Model provider of the chat: the backend lists the options; the choice stays on this computer and goes with each message.
+  const [providers,setProviders]=useState<SophiaProviders|null>(null);
+  const [providerChoice,setProviderChoice]=useState<string|null>(()=>localStorage.getItem('edict.sophia.provider'));
+  useEffect(()=>{let current=true;void sophia.providers().then(result=>{if(current&&result.ok)setProviders(result.data);}).catch(()=>{});return()=>{current=false;};},[sophia]);
+  const provider=providers?(providers.providers.some(item=>item.id===providerChoice)?providerChoice!:providers.default):null;
+  const providerRef=useRef(provider);providerRef.current=provider;
+  const chooseProvider=(id:string)=>{setProviderChoice(id);localStorage.setItem('edict.sophia.provider',id);};
   type PendingDocument={id:string;file:File;stored?:SophiaDocument};
   const outgoing=useRef(new Map<string,{files:PendingDocument[];submitted:boolean}>());
   const [selectedFiles,setSelectedFiles]=useState<Record<string,PendingDocument[]>>({});
@@ -363,7 +370,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         documents=stored;
       }
       await writes.current.get(id)?.catch(()=>{});if(pending)pending.submitted=true;
-      const response=await sophia.submit({conversationId:id,requestId,message,...(intent?{purpose:intent}:{}),...(documents?.length?{documentIds:documents.map(item=>item.id)}:{})});
+      const response=await sophia.submit({conversationId:id,requestId,message,...(intent?{purpose:intent}:{}),...(providerRef.current?{provider:providerRef.current}:{}),...(documents?.length?{documentIds:documents.map(item=>item.id)}:{})});
       if(!live.current)return;
       if(response.ok){outgoing.current.delete(requestId);setConnection('Conectado');receive(id,response.data);}
       else throw new Error(response.code);
@@ -508,7 +515,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
         <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>
       </Modal>
-      <div className="sophia-writing-area"><SophiaComposer wakeOn={wakeOn} onWakeToggle={voice.available?toggleWake:undefined} voiceActive={voice.phase!=='off'} onVoice={voice.available?()=>{if(voice.phase==='off')void voice.start();else voice.stop();}:undefined} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={(active.running?.length??0)>=3||!!(active.error&&active.pending)||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
+      <div className="sophia-writing-area"><SophiaComposer providers={providers?.providers??[]} provider={provider} onProvider={chooseProvider} wakeOn={wakeOn} onWakeToggle={voice.available?toggleWake:undefined} voiceActive={voice.phase!=='off'} onVoice={voice.available?()=>{if(voice.phase==='off')void voice.start();else voice.stop();}:undefined} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={(active.running?.length??0)>=3||!!(active.error&&active.pending)||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
 
       </div>
     </div>

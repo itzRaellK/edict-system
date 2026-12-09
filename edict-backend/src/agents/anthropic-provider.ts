@@ -9,6 +9,15 @@ import {MARKERS_NOTE,type ModelCall,type ModelProvider} from './provider.js';
 import {neutralMessages,type NeutralPart} from './model-input.js';
 
 const IMAGE_TYPES=new Set(['image/jpeg','image/png','image/gif','image/webp']);
+/** Schema names the API refused to compile (too large); later calls send them in the instructions directly. */
+const LARGE_SCHEMAS=new Set<string>();
+const SCHEMA_NOTE='\n\nResponda somente com um único objeto JSON válido, sem texto antes ou depois e sem cercas de código, que siga exatamente este JSON Schema:\n';
+/** The JSON object of an answer, without code fences or text around it. */
+function jsonText(text:string):string|null{
+  const start=text.indexOf('{'),end=text.lastIndexOf('}');
+  return start<0||end<start?null:text.slice(start,end+1);
+}
+const safeJson=(text:string)=>{try{return JSON.parse(text);}catch{return undefined;}};
 type ClientFactory=(apiKey:string)=>Pick<Anthropic,'messages'>;
 
 /**
@@ -33,28 +42,51 @@ export class AnthropicProvider implements ModelProvider {
       return {type:'image',source:{type:'base64',media_type:part.mime as 'image/png',data:part.data}};
     };
     const messages=neutralMessages(call.input).map(message=>({role:message.role,content:message.parts.map(block)}));
-    const format=call.schema?{type:'json_schema' as const,schema:personal.protectDeep(zodOutputFormat(call.schema).schema)}:undefined;
+    const schema=call.schema?personal.protectDeep(zodOutputFormat(call.schema).schema):undefined;
     const system=personal.protect(call.instructions)+(personal.size?MARKERS_NOTE:'');
     const limit=call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
+    // Strict structured output when the API can compile the schema; schemas it refuses as too large (the Sophia decision
+    // with every capability) go in the instructions instead, and the answer is checked against the same Zod schema here.
+    const strict=!!schema&&!LARGE_SCHEMAS.has(call.schemaName??'');
+    const send=(useFormat:boolean)=>client.messages.stream({
+      model:model.id,max_tokens:limit,messages,thinking:{type:'adaptive'},
+      system:schema&&!useFormat?system+SCHEMA_NOTE+JSON.stringify(schema):system,
+      output_config:{effort:'low',...(schema&&useFormat?{format:{type:'json_schema' as const,schema}}:{})},
+    },{signal:call.signal,...(call.timeoutMs?{timeout:call.timeoutMs}:{})}).finalMessage();
     try{
       // Streamed so long document readings do not hit the request timeout; only the final message is used.
-      const message=await client.messages.stream({
-        model:model.id,system,messages,max_tokens:limit,
-        thinking:{type:'adaptive'},output_config:{effort:'low',...(format?{format}:{})},
-      },{signal:call.signal,...(call.timeoutMs?{timeout:call.timeoutMs}:{})}).finalMessage();
-      const text=message.content.flatMap(item=>item.type==='text'?[item.text]:[]).join('');
+      let message,structured=strict;
+      try{message=await send(strict);}
+      catch(error){
+        if(!strict||!(error instanceof Anthropic.APIError)||error.status!==400||!/grammar is too large/i.test(error.message))throw error;
+        LARGE_SCHEMAS.add(call.schemaName??'');
+        console.info(JSON.stringify({event:'provider.schema_in_instructions',model:model.id,schema:call.schemaName??null}));
+        structured=false;message=await send(false);
+      }
+      let text=message.content.flatMap(item=>item.type==='text'?[item.text]:[]).join('');
       if(message.stop_reason==='refusal'||message.stop_reason==='max_tokens'||!text.trim()){
         console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:message.stop_reason,outputTokens:message.usage.output_tokens,limit}));
         throw new ServiceError('model_incomplete',502);
       }
+      text=personal.restore(text);
+      if(call.schema&&!structured){
+        const json=jsonText(text),checked=json===null?null:call.schema.safeParse(safeJson(json));
+        if(!checked?.success){
+          console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:'schema_mismatch',outputTokens:message.usage.output_tokens,limit}));
+          throw new ServiceError('model_incomplete',502);
+        }
+        text=json!;
+      }
       console.info(JSON.stringify({event:'provider.completed',model:model.id,ms:Math.round(performance.now()-started),
         inputTokens:message.usage.input_tokens,outputTokens:message.usage.output_tokens}));
-      return {text:personal.restore(text),model:message.model,inputTokens:message.usage.input_tokens,outputTokens:message.usage.output_tokens};
+      return {text,model:message.model,inputTokens:message.usage.input_tokens,outputTokens:message.usage.output_tokens};
     }catch(error){
       if(error instanceof ServiceError)throw error;
       if(call.signal.aborted)throw new ServiceError('run_timeout',504);
       const status=error instanceof Anthropic.APIError?error.status??null:null;
-      console.warn(JSON.stringify({event:'provider.failed',model:model.id,kind:error instanceof Error?error.constructor.name:'unknown',status}));
+      // A refused request (400) logs the API's reason, cut short and without digit runs: it names the field or schema rule.
+      const reason=status===400&&error instanceof Error?error.message.replace(/\d{4,}/g,'#').slice(0,400):undefined;
+      console.warn(JSON.stringify({event:'provider.failed',model:model.id,kind:error instanceof Error?error.constructor.name:'unknown',status,...(reason?{reason}:{})}));
       if(status===429||status===529)throw new ServiceError('provider_limit',429);
       if(status===401||status===403)throw new ServiceError('integration_unavailable');
       if(status&&status>=400&&status<500&&status!==408)throw new ServiceError('provider_request_invalid',502);

@@ -3,8 +3,9 @@ import {z} from 'zod';
 import type {Actor} from './contracts.js';
 import {ServiceError} from './errors.js';
 import type {Specialist} from './agents/sophia-contract.js';
-import {searchRecords} from './record-search.js';
-import {clientContext} from './context-read.js';
+import {searchIn} from './record-search.js';
+import {contextIn} from './context-read.js';
+import {withSession,type RecordDatabase} from './record-management.js';
 
 /**
  * Context administrator: the one place the Sophia asks about a person (lead or client). It finds the person (full name,
@@ -22,9 +23,14 @@ type Request=z.infer<typeof ContextManagerRequest>;
 type Item=Record<string,any>;
 const digitsOf=(value:string)=>value.replace(/\D/g,'');
 
-export async function contextManager(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){
+/** Every read of the answer in one session: the database is far, and each session costs round trips to open. */
+export function contextManager(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){
+  return withSession(database,actor,db=>organize(db,request),{readOnly:true});
+}
+
+async function organize(db:RecordDatabase,request:Request){
   // 1. Who: clients and leads that match, grouped by person (CPF/CNPJ).
-  const found=await searchRecords(database,actor,{entity:'any',query:request.person,channel:null});
+  const found=await searchIn(db,{entity:'any',query:request.person,channel:null});
   const clients=(found.clientes?.items??[]) as Item[],leads=(found.leads?.items??[]) as Item[];
   const people=new Map<string,{nome:string;documento:string;cliente:Item|null;leads:Item[]}>();
   for(const client of clients){const key=digitsOf(client.documento);people.set(key,{nome:client.nome,documento:client.documento,cliente:client,leads:[]});}
@@ -38,12 +44,12 @@ export async function contextManager(database:Pick<pg.Pool,'connect'>,actor:Acto
   const person=[...people.values()][0]!;
 
   // 2. Registration in full for this person (the search brings it in full when the matches are few).
-  const detailed=clients.length+leads.length>3?await searchRecords(database,actor,{entity:'any',query:digitsOf(person.documento),channel:null}):null;
+  const detailed=clients.length+leads.length>3?await searchIn(db,{entity:'any',query:digitsOf(person.documento),channel:null}):null;
   const cliente=(detailed?.clientes?.items?.[0] as Item|undefined)??person.cliente;
   const leadsDaPessoa=(detailed?.leads?.items as Item[]|undefined)??person.leads;
 
   // 3. Context in layers: demands, interactions, documents with their reading, processes.
-  const context=await clientContext(database,actor,{person:digitsOf(person.documento),matter_type:request.focus}) as Item;
+  const context=await contextIn(db,{person:digitsOf(person.documento),matter_type:request.focus}) as Item;
   const {pessoa:_person,...layers}=context;
 
   // 4. Open items from every interaction, newest first, with the subject they belong to.

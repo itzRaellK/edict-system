@@ -81,3 +81,11 @@ test('decisão de cadastro aceita a lista de itens retirados do lote, limitada e
  assert.equal(sophiaRequest('decideRecordChange',{...ids,decision:'apply',skip:Array.from({length:51},(_,index)=>String(index+1))}),null);
  assert.equal(sophiaRequest('decideRecordChange',{...ids,decision:'apply',actorId:randomUUID()}),null);
 });
+
+test('transporte leva o provedor escolhido no chat e lista os provedores',()=>{
+ const input={requestId:randomUUID(),conversationId:randomUUID(),message:'Olá'};
+ assert.equal(JSON.parse(sophiaRequest('submit',{...input,provider:'anthropic'}).body).provider,'anthropic');
+ for(const provider of ['','OpenAI','x'.repeat(30),1,'a b'])assert.equal(sophiaRequest('submit',{...input,provider}),null);
+ assert.deepEqual(sophiaRequest('providers',undefined),{path:'/v1/sophia/providers',method:'GET'});
+ assert.equal(sophiaRequest('providers',{extra:1}),null);
+});
