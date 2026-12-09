@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {withPersonalData} from '../privacy/personal-data.js';
 import {CommonCapabilities,documentCapabilities,memoryCapabilities} from './capabilities.js';
 import type {Trainings} from '../trainings.js';
 import type {DocumentArchive} from '../document-processing/archive.js';
@@ -47,7 +48,9 @@ export interface RuntimeServices {
 export class AgentRuntime {
  constructor(private readonly flow:AgentFlow,private readonly services:RuntimeServices,
   private readonly timeout=executionSettings.workers.runTimeoutMs,private readonly provider?:ModelProvider){}
- async run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
+ /** One Sophia request: every model call in it shares the same markers for personal numbers. */
+ run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{return withPersonalData(()=>this.execute(task,progress));}
+ private async execute(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
   await progress?.({stage:'preparing'});
   const signal=AbortSignal.timeout(task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:this.timeout);
   // Identity, authorization, lease, history and organization are resolved atomically in one round-trip.

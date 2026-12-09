@@ -58,7 +58,7 @@ test('the Sophia finds client folder documents by the CPF the person typed and o
   const archive={clientContext:async(_actor,documentId)=>{contextCalls.push(documentId);
     return {item:{id:documentId,name:'123.456.789-00 - CNH.pdf',processing_state:'ready',coverage:'full',analysis:{kind:'CNH',summary:'Habilitação de Maria.',points:['Validade 2030'],uncertainties:[],issues:[]}},usage:[]};}};
   const [find,open]=clientFolderConsult(folders,archive,scope(),['Traga a CNH da cliente 123.456.789-00']);
-  const found=JSON.parse((await find.run(JSON.stringify({cpf:'12345678900',client:null,search:'cnh',category:null}))).text);
+  const found=JSON.parse((await find.run(JSON.stringify({cpf:'123.456.789-00',client:null,search:'cnh',category:null}))).text);
   assert.equal(found.client,'Maria');assert.equal(found.documents[0].folder,'Pessoais');assert.equal(found.documents[0].context,'ainda sem contexto');
   await assert.rejects(find.run(JSON.stringify({cpf:'99999999999',client:null,search:null,category:null})),/invalid_request/);
   const opened=await open.run(JSON.stringify({documentId:id}));
@@ -72,7 +72,7 @@ test('saving chat attachments to the client folder links their reading as the do
   const archive={openOriginal:async()=>({name:'foto.jpg',open:async()=>(async function*(){yield Buffer.from('x');})()}),discardOriginal:async()=>{}};
   const folders={deliver:async(_actor,_cpf,files)=>({client:{id:randomUUID(),name:'Maria'},saved:files.map(file=>({id:saved,name:'123.456.789-00 - RG.jpg',category:'personal',ref:file.ref})),failed:[]})};
   const tool=clientFolderSave(archive,folders,{...scope(),conversationId:randomUUID()},[{id:attachment,name:'foto.jpg'}],['RG da cliente 123.456.789-00'],()=>{},async delivered=>{linked.push(...delivered.saved);});
-  await tool.run(JSON.stringify({cpf:'12345678900',files:[{documentId:attachment,title:'RG',category:'personal'}]}));
+  await tool.run(JSON.stringify({cpf:'123.456.789-00',files:[{documentId:attachment,title:'RG',category:'personal'}]}));
   assert.deepEqual(linked.map(item=>[item.id,item.ref]),[[saved,attachment]]);
 });
 
@@ -86,10 +86,10 @@ test('the folder search tries the term, then its words, then the whole folder be
     return {client:{id:randomUUID(),name:'Maria'},items,hasMore:false};
   }};
   const [find]=clientFolderConsult(folders,{clientContext:async()=>{}},scope(),['Traga a identidade da cliente 123.456.789-00']);
-  const words=JSON.parse((await find.run(JSON.stringify({cpf:'12345678900',client:null,search:'documento de identidade',category:null}))).text);
+  const words=JSON.parse((await find.run(JSON.stringify({cpf:'123.456.789-00',client:null,search:'documento de identidade',category:null}))).text);
   assert.deepEqual(words.documents.map(item=>item.id),[rg.id]);
   assert.deepEqual(searches,['documento de identidade','identidade']);
-  const all=JSON.parse((await find.run(JSON.stringify({cpf:'12345678900',client:null,search:'registro geral',category:null}))).text);
+  const all=JSON.parse((await find.run(JSON.stringify({cpf:'123.456.789-00',client:null,search:'registro geral',category:null}))).text);
   assert.equal(all.documents.length,2);assert.match(all.note,/pasta inteira/);
 });
 

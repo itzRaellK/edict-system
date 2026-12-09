@@ -6,6 +6,11 @@ import type {DocumentArchive} from '../document-processing/archive.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {Specialist} from './sophia-contract.js';
 
+/**
+ * A CPF/CNPJ in its standard mask: the form personal numbers come back in from the model (personal-data.ts), so the
+ * tools list the documents typed by the person in it and take the digits back.
+ */
+export const maskDocumentFull=(document:string)=>document.length===14?document.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):document.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
 /** Part of a CPF/CNPJ, enough for the person to tell homonyms apart without the model seeing the whole number. */
 export function maskDocument(document:string){
   return document.length===11?'***.'+document.slice(3,6)+'.'+document.slice(6,9)+'-**':'**.'+document.slice(2,5)+'.'+document.slice(5,8)+'/****-**';
@@ -113,7 +118,7 @@ export function clientFolderSave(
   if(!attachments.length)return null;
   const ids=attachments.map(item=>item.id);
   const schema=z.object({
-    cpf:(documents.length?z.enum(documents as [string,...string[]]).nullable():z.null()).describe('CPF ou CNPJ do cliente, como a pessoa informou, só dígitos; null quando ela informou só o nome.'),
+    cpf:(documents.length?z.enum(documents.map(maskDocumentFull) as [string,...string[]]).nullable():z.null()).describe('CPF ou CNPJ do cliente, como a pessoa informou; null quando ela informou só o nome.'),
     client:z.string().trim().min(2).max(120).nullable().optional().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF ou CNPJ; null quando houver CPF ou CNPJ.'),
     files:z.array(z.object({
       documentId:z.enum(ids as [string,...string[]]),
@@ -131,7 +136,7 @@ export function clientFolderSave(
       if(!input.success)throw new ServiceError('invalid_request',400);
       scope.signal.throwIfAborted();
       await scope.authorize();
-      let cpf=input.data.cpf;
+      let cpf=input.data.cpf?input.data.cpf.replace(/\D/g,''):null;
       if(!cpf){
         if(!input.data.client)throw new ServiceError('invalid_request',400);
         const found=await resolveClientByName((actor,name)=>folders.clientsByName(actor,name),scope.actor,input.data.client);
@@ -180,7 +185,7 @@ export function clientFolderConsult(
   const documents=findPersonDocuments(userMessages).slice(0,20);
   const known=new Map<string,{name:string;mime_type:string;byte_size:number;has_thumbnail?:boolean}>();
   const findSchema=z.object({
-    cpf:(documents.length?z.enum(documents as [string,...string[]]).nullable():z.null()).describe('CPF ou CNPJ do cliente, como a pessoa informou, só dígitos; null quando ela informou só o nome.'),
+    cpf:(documents.length?z.enum(documents.map(maskDocumentFull) as [string,...string[]]).nullable():z.null()).describe('CPF ou CNPJ do cliente, como a pessoa informou; null quando ela informou só o nome.'),
     client:z.string().trim().min(2).max(120).nullable().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF ou CNPJ; null quando houver CPF ou CNPJ.'),
     search:z.string().trim().max(80).nullable().describe('Termo para o título ou o tipo do documento, como "CNH" ou "contrato"; null para listar tudo.'),
     category:z.enum(['personal','office','financial','process']).nullable(),
@@ -199,7 +204,7 @@ export function clientFolderConsult(
     async run(request){
       const input=parse(findSchema,request);
       await scope.authorize();
-      let cpf=input.cpf;
+      let cpf=input.cpf?input.cpf.replace(/\D/g,''):null;
       if(!cpf){
         if(!input.client)throw new ServiceError('invalid_request',400);
         // By name: one active client goes on; homonyms are listed with part of the document for the person to choose.
