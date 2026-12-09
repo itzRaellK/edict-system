@@ -15,3 +15,6 @@ playwright-report/
 *.db
 *.db-wal
 *.db-shm
+
+# Documentos pessoais reais usados só para medir o OCR local; nunca versionar.
+docs/archives/DOCUMENTOS PESSOAIS.pdf

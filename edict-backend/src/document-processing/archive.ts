@@ -14,6 +14,7 @@ import {ServiceError,publicError} from '../errors.js';
 import {extract,fileTypes,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
 import {readingUnavailable,readWithRetry} from './reading.js';
+import {redactPages} from './redact.js';
 export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
 const dto=(row:any):Attachment=>({id:row.id,name:row.name,mimeType:row.mime_type,bytes:Number(row.byte_size),state:row.processing_state,coverage:row.coverage,retention:row.retention??'archive'});
 /**
@@ -184,12 +185,23 @@ export class DocumentArchive {
     usage.push({model:response.model,inputTokens:response.inputTokens,outputTokens:response.outputTokens});
     try{return schema.parse(JSON.parse(response.text));}catch{throw new ServiceError('invalid_model_response',502);}
    };
+   // Pseudonymization, phase 2 (docs/plans/ocr-local-tarjas.md): with the switch on, images and PDF pages go to the model
+   // with personal numbers covered; if covering fails, no image goes (only the extracted, pseudonymized text).
+   const redaction=executionSettings.privacy.redactDocuments&&['png','jpg','jpeg','webp','pdf'].includes(extension)
+    ?await redactPages(original,extension,signal).catch(error=>{signal.throwIfAborted();console.warn(JSON.stringify({event:'document.redaction.failed',document:id,reason:error instanceof Error?error.message:'unknown'}));return null;})
+    :undefined;
+   const REDACTED='As tarjas pretas da imagem são intencionais: cobrem números pessoais. Não as trate como defeito, parte ilegível ou falha de leitura; cite esses números só pelos marcadores informados.';
    if(['png','jpg','jpeg','webp'].includes(extension)){
     await progress?.({stage:'reading_document'});
     const schema=z.object({text:z.string(),description:z.string(),complete:z.boolean(),issues:z.array(z.string())}).strict();
-    const read=await ask([{role:'user',content:[{type:'input_image',image_url:'data:'+item.mime_type+';base64,'+original.toString('base64'),detail:'high'},{type:'input_text',text:'Transcreva todo o texto da imagem, preservando grupos, linhas, condições e siglas exatamente. Não expanda siglas nem acrescente requisitos. Descreva relações visuais relevantes separadamente. Marque complete=true se todo o conteúdo estiver legível e transcrito. Use complete=false SOMENTE se algum trecho ficou ilegível ou ausente; descreva exatamente esse trecho em issues. Dúvida sobre o significado de uma sigla não é falha de OCR. Se não houver falha de leitura, issues deve ser [] e complete=true.'}]}],schema,rules,executionSettings.documents.extractionModel);
+    const covered=redaction?.[0];
+    if(redaction===null){
+     extraction.units=[{label:'Imagem',text:''}];extraction.coverage='none';extraction.issues=['Leitura sem imagem: as tarjas de proteção não puderam ser aplicadas; tente de novo.'];
+    }else{
+    const read=await ask([{role:'user',content:[{type:'input_image',image_url:covered?'data:image/png;base64,'+covered.image.toString('base64'):'data:'+item.mime_type+';base64,'+original.toString('base64'),detail:'high'},{type:'input_text',text:(covered?REDACTED+' '+covered.markers+' ':'')+'Transcreva todo o texto da imagem, preservando grupos, linhas, condições e siglas exatamente. Não expanda siglas nem acrescente requisitos. Descreva relações visuais relevantes separadamente. Marque complete=true se todo o conteúdo estiver legível e transcrito. Use complete=false SOMENTE se algum trecho ficou ilegível ou ausente; descreva exatamente esse trecho em issues. Dúvida sobre o significado de uma sigla não é falha de OCR. Se não houver falha de leitura, issues deve ser [] e complete=true.'}]}],schema,rules,executionSettings.documents.extractionModel);
     extraction.units=[{label:'Imagem',text:read.text+(read.description?'\n\n[Organização visual]\n'+read.description:'')}];extraction.coverage=read.complete?'full':'partial';extraction.issues=read.issues;
     notes.push(await ask([{role:'user',content:JSON.stringify(extraction)}],analysisSchema));
+    }
    }else if(extension==='pdf'){
     const pdf=await PDFDocument.load(original,{updateMetadata:false});
     const total=pdf.getPageCount();
@@ -198,7 +210,15 @@ export class DocumentArchive {
      signal.throwIfAborted();const firstBlank=extraction.units.slice(start,start+executionSettings.documents.pdfBatchPages).findIndex(unit=>!unit.text),batchSize=firstBlank===0?1:firstBlank>0?firstBlank:executionSettings.documents.pdfBatchPages;const end=Math.min(start+batchSize,pdf.getPageCount()),batch=await PDFDocument.create();
      for(const page of await batch.copyPages(pdf,Array.from({length:end-start},(_,i)=>start+i)))batch.addPage(page);
      const blank=extraction.units.slice(start,end).flatMap((unit,index)=>!unit.text?[start+index+1]:[]);
-     const response=await ask([{role:'user',content:[{type:'input_file',filename:'documento.pdf',file_data:'data:application/pdf;base64,'+Buffer.from(await batch.save()).toString('base64')},{type:'input_text',text:`Arquivo: ${JSON.stringify((await this.get(actor,id)).name)}. Estas são as páginas originais ${start+1} a ${end}. Leia texto, tabelas e imagens. Retorne a análise deste bloco. No campo pages transcreva integralmente apenas as páginas sem texto extraível: ${JSON.stringify(blank)}. Use números originais. Se não conseguir transcrever tudo, complete=false; nunca invente. Retorne pages para todas as páginas deste bloco, com complete=true quando a leitura for completa. Em text não é necessário repetir o texto nativo das demais páginas; transcreva textos de imagens e descreva gráficos em visualDescription.`}]}],pdfSchema,rules,blank.length?executionSettings.documents.extractionModel:executionSettings.documents.model);
+     if(redaction===null){
+      for(const number of blank)extraction.issues.push('OCR incompleto na página '+number+' (leitura sem imagem: as tarjas de proteção não puderam ser aplicadas; tente de novo)');
+      start=end;await progress?.({stage:'reading_document',pages:{completed:end,total}});continue;
+     }
+     const pages=redaction?.slice(start,end);
+     const visual=pages?pages.map(page=>({type:'input_image',image_url:'data:image/png;base64,'+page.image.toString('base64'),detail:'high'})):
+      [{type:'input_file',filename:'documento.pdf',file_data:'data:application/pdf;base64,'+Buffer.from(await batch.save()).toString('base64')}];
+     const covers=pages?REDACTED+' '+pages.map((page,index)=>`Página ${start+index+1}: ${page.markers}`).join(' ')+' ':'';
+     const response=await ask([{role:'user',content:[...visual,{type:'input_text',text:covers+`Arquivo: ${JSON.stringify((await this.get(actor,id)).name)}. Estas são as páginas originais ${start+1} a ${end}. Leia texto, tabelas e imagens. Retorne a análise deste bloco. No campo pages transcreva integralmente apenas as páginas sem texto extraível: ${JSON.stringify(blank)}. Use números originais. Se não conseguir transcrever tudo, complete=false; nunca invente. Retorne pages para todas as páginas deste bloco, com complete=true quando a leitura for completa. Em text não é necessário repetir o texto nativo das demais páginas; transcreva textos de imagens e descreva gráficos em visualDescription.`}]}],pdfSchema,rules,blank.length?executionSettings.documents.extractionModel:executionSettings.documents.model);
      notes.push({units:[start+1,end],...response,pages:undefined});
      for(let number=start+1;number<=end;number++){
       const entries=response.pages.filter((value:any)=>value.number===number),page=entries.length===1?entries[0]:null,unit=extraction.units[number-1];

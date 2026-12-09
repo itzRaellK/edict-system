@@ -20,7 +20,7 @@ test('only an ok health response counts as a ready backend',async()=>{
  } finally {await healthy.close();await wrong.close();}
 });
 
-test('compose runs once without a shell and reports Docker failures',async()=>{
+test('compose starts the treatment stack, then the backend, without a shell, and reports Docker failures',async()=>{
  const calls=[];
  const fake=code=>(binary,args,options)=>{
   calls.push({binary,args,options});
@@ -28,8 +28,13 @@ test('compose runs once without a shell and reports Docker failures',async()=>{
   queueMicrotask(()=>child.emit('close',code));return child;
  };
  assert.equal(await startCompose('C:/fixture',{spawn:fake(0)}),true);
- assert.deepEqual(calls[0].args,['compose','up','-d']);
- assert.equal(calls[0].binary,'docker');assert.equal(calls[0].options.shell,false);assert.equal(calls[0].options.cwd,'C:/fixture');
+ assert.deepEqual(calls.map(call=>call.args),[['compose','up','-d'],['compose','up','-d']]);
+ // The treatment stack owns the network the backend joins, so it comes first.
+ assert.deepEqual(calls.map(call=>call.options.cwd.replaceAll('\\','/')),['C:/fixture/treatment','C:/fixture']);
+ assert.equal(calls[0].binary,'docker');assert.equal(calls[0].options.shell,false);
+ calls.length=0;
+ assert.equal(await startCompose('C:/fixture',{spawn:fake(1)}),false);
+ assert.equal(calls.length,1);
  assert.equal(await startCompose('C:/fixture',{candidates:['docker'],spawn:()=>{throw new Error('ENOENT');}}),false);
 });
 
@@ -42,7 +47,7 @@ test('a docker binary missing from PATH falls back to the Docker Desktop folders
   return child;
  };
  assert.equal(await startCompose('C:/fixture',{candidates:['docker','C:/Desktop/docker.exe'],spawn:spawnFake}),true);
- assert.deepEqual(tried,['docker','C:/Desktop/docker.exe']);
+ assert.deepEqual(tried,['docker','C:/Desktop/docker.exe','C:/Desktop/docker.exe']);
  const candidates=dockerCandidates({LOCALAPPDATA:'C:\\Users\\x\\AppData\\Local'},'win32');
  assert.equal(candidates[0],'docker');assert.match(candidates[1],/Programs[\\/]DockerDesktop[\\/]resources[\\/]bin[\\/]docker\.exe$/);
  assert.deepEqual(dockerCandidates({},'linux'),['docker']);

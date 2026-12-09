@@ -1,7 +1,7 @@
 import {TemporaryDocuments} from './document-processing/temporary.js';
 import {VaultSecrets} from './integrations/vault.js';
 import {Backblaze} from './integrations/backblaze.js';
-import {OpenAIProvider} from './agents/provider.js';
+import {createModelProvider} from './agents/model-router.js';
 import {PreparedDocuments} from './document-processing/prepared.js';
 import {DocumentArchive} from './document-processing/archive.js';
 import { readConfig } from './config.js';
@@ -25,7 +25,7 @@ async function main(){
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   const identity=new Identity(config,database),audit=new Audit(database);
   const documents=new Documents(config.settings.documentsDirectory),vault=new VaultSecrets(database);
-  const provider=new OpenAIProvider(vault);
+  const provider=createModelProvider(vault);
   const storage=new Backblaze(vault);
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
   const preparedDocuments=new PreparedDocuments(database,new TemporaryDocuments(config.settings.documentsDirectory,'prepared'));

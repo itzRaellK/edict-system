@@ -1,11 +1,17 @@
 import { fileURLToPath } from 'node:url';
 
-export const OPENAI_MODELS = {
-  luna: 'gpt-5.6-luna',
-  sol: 'gpt-5.6-sol',
-  terra: 'gpt-5.6-terra',
-} as const;
-export type OpenAIModelName = keyof typeof OPENAI_MODELS;
+/**
+ * Global model catalog. Every flow names a model here (sophiaModel: 'terra', etc.); switching a flow to another
+ * provider is changing that name, nothing else.
+ */
+export type ModelProviderName = 'openai' | 'anthropic';
+export const MODELS = {
+  luna: { provider: 'openai', id: 'gpt-5.6-luna' },
+  sol: { provider: 'openai', id: 'gpt-5.6-sol' },
+  terra: { provider: 'openai', id: 'gpt-5.6-terra' },
+  claude: { provider: 'anthropic', id: 'claude-opus-5-5' },
+} as const satisfies Record<string, { provider: ModelProviderName; id: string }>;
+export type ModelName = keyof typeof MODELS;
 export type ExecutionMode = 'development' | 'production';
 
 // Configuração sem sigilo. Ajustar aqui e reconstruir/reiniciar o serviço.
@@ -28,6 +34,20 @@ export const executionSettings = {
       development: ['http://localhost:3000'],
       production: [] as string[], // Preencher com o domínio web real ao implantar.
     },
+  },
+  /**
+   * Pseudonymization, phase 2 (docs/plans/ocr-local-tarjas.md): page images go to the model with personal numbers covered
+   * by black bars found by local OCR. Off until the measurement with the test documents; on OCR failure the image is
+   * never sent (the reading uses only the extracted, pseudonymized text).
+   */
+  privacy: {
+    redactDocuments: false,
+    ocrDpi: 200,
+    ocrTimeoutMs: 120000,
+    /** OCR service of the treatment stack (edict-backend/treatment), reached through the edict-treatment network. */
+    ocrUrl: 'http://ocr:8000',
+    /** Every engine runs on each page; a number found by any of them is covered. */
+    ocrEngines: ['tesseract','paddle','doctr','easyocr'] as const,
   },
   database: {
     caFile: fileURLToPath(new URL('../certs/supabase-ca.crt', import.meta.url)),
@@ -64,8 +84,8 @@ export const executionSettings = {
     // A reply with attachments reads up to 20 files, one at a time.
     processingTimeoutMs:30*60*1000,
     maxExpandedBytes:64*1024*1024,
-    model:'sol' as OpenAIModelName,
-    extractionModel:'luna' as OpenAIModelName,
+    model:'sol' as ModelName,
+    extractionModel:'luna' as ModelName,
     embeddingModel:'text-embedding-3-small',
     embeddingDimensions:1536,
     chunkCharacters:1800,
@@ -80,11 +100,11 @@ export const executionSettings = {
     cleanupTimezone: 'UTC',
   },
   agents: {
-    models: OPENAI_MODELS,
+    models: MODELS,
     historyPageSize:20,
-    sophiaModel: 'terra' as OpenAIModelName,
-    organizationModel:'sol' as OpenAIModelName,
-    memory: {model:'luna' as OpenAIModelName,recentTurns:8,recentCharacters:24000,summaryInputCharacters:32000,summaryOutputTokens:2000,maxCompactionsPerRun:4},
+    sophiaModel: 'terra' as ModelName,
+    organizationModel:'sol' as ModelName,
+    memory: {model:'luna' as ModelName,recentTurns:8,recentCharacters:24000,summaryInputCharacters:32000,summaryOutputTokens:2000,maxCompactionsPerRun:4},
     maxDelegationRounds:3,
     maxSpecialistResultCharacters:20000,
     maxSpecialistContextCharacters:32000,
@@ -128,6 +148,7 @@ export const executionSettings = {
   },
   integrations: {
     openAISecretName: 'OPENAI_KEY',
+    anthropicSecretName: 'EDICT-SYSTEM',
     backblaze:{bucketName:'edict-system-backend',keyIdSecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_KEY_ID',applicationKeySecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_APPLICATION_KEY'},
   },
 };

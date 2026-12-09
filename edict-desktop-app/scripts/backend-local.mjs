@@ -45,11 +45,16 @@ function runCompose(binary,directory,dependencies) {
   });
 }
 
-/** Starts the local Compose project in the background; Docker owns the containers afterwards. */
+/**
+ * Starts the local Compose projects in the background; Docker owns the containers afterwards. The treatment stack
+ * (edict-backend/treatment: OCR) comes first, because it owns the network the backend joins.
+ */
 export async function startCompose(directory,dependencies={}) {
   for(const binary of dependencies.candidates??dockerCandidates()) {
-    const result=await runCompose(binary,directory,dependencies);
-    if(result!=='missing')return result==='started';
+    const treatment=await runCompose(binary,join(directory,'treatment'),dependencies);
+    if(treatment==='missing')continue;
+    if(treatment!=='started')return false;
+    return await runCompose(binary,directory,dependencies)==='started';
   }
   console.error('Docker não encontrado. Instale o Docker Desktop ou reabra o terminal após a instalação.');
   return false;

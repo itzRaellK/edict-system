@@ -19,6 +19,7 @@ export class VaultSecrets {
       WHERE s.status='active' AND (s.integration_id IS NULL OR i.status='active') AND s.name=$1 LIMIT 2`,[executionSettings.integrations.openAISecretName]);
     if(result.rows.length!==1||typeof result.rows[0].value!=='string'||!result.rows[0].value.trim())throw new ServiceError('integration_not_configured');return result.rows[0].value;
   }
+  async anthropic():Promise<string>{const name=executionSettings.integrations.anthropicSecretName;return (await this.values([name])).get(name)!;}
   async elevenLabs():Promise<string>{return (await this.values([executionSettings.voice.secretName])).get(executionSettings.voice.secretName)!;}
   async backblaze(){const names=executionSettings.integrations.backblaze;const values=await this.values([names.keyIdSecretName,names.applicationKeySecretName]);return {keyId:values.get(names.keyIdSecretName)!,applicationKey:values.get(names.applicationKeySecretName)!};}
 }

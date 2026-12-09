@@ -1,0 +1,19 @@
+# Document treatment stack, separate from the backend (docs/plans/ocr-local-tarjas.md): local OCR engines on the CPU.
+# Nothing is published to the host; the backend reaches it through the edict-treatment network.
+name: edict-treatment
+services:
+  ocr:
+    build: ./ocr
+    image: edict-ocr:local
+    init: true
+    restart: unless-stopped
+    networks: [treatment]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+networks:
+  treatment:
+    name: edict-treatment

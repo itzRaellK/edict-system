@@ -4,7 +4,7 @@ import type {z} from 'zod';
 import type { ResponseInputItem } from 'openai/resources/responses/responses';
 import type { RunResult } from '../contracts.js';
 import type { VaultSecrets } from '../integrations/vault.js';
-import { executionSettings, type OpenAIModelName } from '../settings.js';
+import { executionSettings, type ModelName } from '../settings.js';
 import { ServiceError } from '../errors.js';
 import { currentPersonalData, PersonalData } from '../privacy/personal-data.js';
 
@@ -12,12 +12,12 @@ export interface ModelCall {
   schema?:z.ZodType;schemaName?:string;maxOutputTokens?:number;
   /** Longer limit for one request, such as reading many document pages; the general request limit otherwise. */
   timeoutMs?:number;
-  model: OpenAIModelName; instructions: string; input: ResponseInputItem[]; signal: AbortSignal;
+  model: ModelName; instructions: string; input: ResponseInputItem[]; signal: AbortSignal;
 }
 export interface ModelProvider { respond(call: ModelCall): Promise<RunResult> }
 
 /** Told to the model whenever markers were used, so it writes them exactly and does not guess the numbers. */
-const MARKERS_NOTE='\nNúmeros pessoais (CPF, CNPJ, RG, PIS, telefone, e-mail, CEP) aparecem como marcadores, como [CPF_1]. Use os marcadores exatamente como estão, inclusive nos argumentos das ferramentas e na resposta: o sistema troca pelos números reais. Marcadores iguais são o mesmo número.';
+export const MARKERS_NOTE='\nNúmeros pessoais (CPF, CNPJ, RG, PIS, telefone, e-mail, CEP) aparecem como marcadores, como [CPF_1]. Use os marcadores exatamente como estão, inclusive nos argumentos das ferramentas e na resposta: o sistema troca pelos números reais. Marcadores iguais são o mesmo número.';
 /** Texts of the input protected; images and files go as they are (their reading needs the original). */
 function protectInput(personal:PersonalData,input:ResponseInputItem[]):ResponseInputItem[]{
   return input.map(item=>{
@@ -50,7 +50,7 @@ export class OpenAIProvider implements ModelProvider {
   }
   async respond(call: ModelCall): Promise<RunResult> {
     const models = executionSettings.agents.models;
-    if (!Object.hasOwn(models, call.model)) throw new ServiceError('model_not_configured');
+    if (!Object.hasOwn(models, call.model) || models[call.model].provider !== 'openai') throw new ServiceError('model_not_configured');
     const client = this.createClient(await this.vault.openAI());
     const started=performance.now();
     // Personal numbers leave as markers ([CPF_1]); the answer gets them back below, before anything reads it.
@@ -60,7 +60,7 @@ export class OpenAIProvider implements ModelProvider {
     const instructions=personal.protect(call.instructions)+(personal.size?MARKERS_NOTE:'');
     try {
       const response = await client.responses.create({
-        model: models[call.model], instructions, input,
+        model: models[call.model].id, instructions, input,
         store:false,max_output_tokens:call.maxOutputTokens??executionSettings.agents.maxOutputTokens,reasoning:{effort:'low'},
         ...(format?{text:{format}}:{}),
       }, { signal: call.signal, ...(call.timeoutMs?{timeout:call.timeoutMs}:{}) });

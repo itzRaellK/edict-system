@@ -1,6 +1,6 @@
 # Plano: tarjas de números pessoais em documentos com OCR local (pseudonimização, fase 2)
 
-Data: 09/12/2026. Estado: **plano**, aguardando aprovação do usuário. Fase 1 (texto): `docs/application/27-pseudonimizacao.md`.
+Data: 09/12/2026. Estado: **em implementação** (decisões do usuário em 09/12/2026 abaixo); tarjas desligadas até a medição. Fase 1 (texto): `docs/application/27-pseudonimizacao.md`.
 
 ## Objetivo
 
@@ -70,3 +70,46 @@ No backend, no mesmo container da API e do worker. Os usuários do Edict não in
 - **Tarja indevida:** cobrir texto útil, como datas ou números de protocolo. As regras de formato e a conferência de dígitos reduzem isso, e a medição mostra o quanto acontece.
 - **Tempo:** mais 1 a 3 s por página, em segundo plano.
 - **Qualidade da leitura:** a leitura deixa de transcrever os números, o que é intencional. O restante deve ficar igual, e a medição confere.
+
+## Decisões e implementação (09/12/2026)
+
+- **Falha do OCR:** a imagem nunca vai sem tarja. A leitura usa só o texto extraído (já pseudonimizado pela fase 1). Páginas ou fotos sem texto ficam com "leitura sem imagem; tente de novo", e o caso vai para o log (`document.redaction.failed`).
+- **Stack de tratamento separado:** Compose próprio `edict-treatment` em `edict-backend/treatment/`, sem porta publicada. A rede `edict-treatment` é dele; a API e o worker do backend entram nela, e o inicializador do desktop sobe o tratamento antes do backend.
+  - `ocr`: Python (FastAPI) com **Tesseract 5 (por), PaddleOCR, docTR e EasyOCR**, todos em CPU, com os pesos baixados no build (imagem de ~4,2 GB). `POST /ocr` devolve, por motor, as linhas com a caixa de cada palavra ou trecho.
+- **União dos motores:** um número achado por qualquer motor é coberto. Trechos que juntam rótulo e número (PaddleOCR, EasyOCR) são cortados por caractere, e a tarja cobre só o número.
+- **Integração:** `redact.ts` (OCR, regras da fase 1 e rótulos, tarjas, marcadores) e a leitura em `archive.ts`, atrás de `settings.privacy.redactDocuments` (desligado).
+
+### Primeiras medições (imagem sintética, CPU, modelos aquecidos)
+
+| Motor | Tempo por página | CPF lido |
+| --- | --- | --- |
+| Tesseract | 0,25 s | certo |
+| PaddleOCR | 0,57 s | certo (rótulo lido como "CPE") |
+| docTR | 4,6 s | errado ("16/76686669") |
+| EasyOCR | 14,5 s | certo |
+
+Página de PDF de teste com CPF, RG (na linha abaixo do rótulo), telefone e PIS: os quatro números foram tarjados e registrados como `[CPF_1], [RG_1], [TELEFONE_1], [PIS_1]`; rótulos, nome e ano ficaram visíveis. Tempo da página com os quatro motores: ~28 s.
+
+**Modelos visuais de OCR em CPU (09/12/2026), descartados:** Granite-Docling (258M) gerou 3 tokens/s com 6 núcleos (uma página tem 1.500 a 2.500 tokens, ou 8 a 14 min); PaddleOCR-VL 1.5 esgotou a memória do Docker sem ler uma página. OCR visual ou ficha por modelo só com GPU.
+
+### Próximos passos
+
+- **Sem GPU e sem LLM local (decisão do usuário em 09/12/2026):** não haverá GPU para hospedar modelos. O Ollama saiu do stack e do catálogo de modelos. Um teste com `qwen3:4b`/`gemma4:e2b` levou 2 a 3 min por página mesmo na GPU, e o qwen repetiu números em laço.
+
+### Medição com os documentos do usuário (8 fotos de documentos, CPU, 09/12/2026)
+
+| Motor | Tempo por página | Números achados |
+| --- | --- | --- |
+| Tesseract | 0,7 s | 1 |
+| PaddleOCR | 5,0 s | 7 |
+| docTR | 15,4 s | 10 |
+| EasyOCR | 59,5 s | 4 |
+| União | ~80 s | 14 |
+
+Conferência visual das tarjas: ficaram à mostra o NIS de uma tabela (rótulo no cabeçalho da coluna), CEP sem hífen, matrícula e número da declaração de nascido vivo de certidões (fora das regras) e um CPF lido com "O" no lugar de "0".
+
+### Próximos passos
+
+1. Corrigir as regras: colunas de tabela, CEP sem hífen, matrícula, DNV e letras lidas no lugar de dígitos.
+2. Decidir o conjunto de motores padrão (Paddle + docTR é o candidato) e ligar `redactDocuments`.
+

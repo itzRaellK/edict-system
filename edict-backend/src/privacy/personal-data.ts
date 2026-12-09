@@ -37,6 +37,19 @@ const RULES:{kind:PersonalKind;pattern:RegExp;accept?:(match:string)=>boolean}[]
 ];
 const MARKER=/\[?\b(CPF|CNPJ|RG|PIS|TELEFONE|EMAIL|CEP)_(\d{1,4})\b\]?/g;
 
+export interface PersonalMatch {kind:PersonalKind;start:number;end:number;value:string}
+/** Where each personal number is in a text, by the same rules and order as protect (the first rule wins a span). */
+export function personalMatches(text:string):PersonalMatch[]{
+ const found:PersonalMatch[]=[];
+ const overlaps=(start:number,end:number)=>found.some(item=>start<item.end&&end>item.start);
+ for(const rule of RULES)for(const match of text.matchAll(rule.pattern)){
+  const start=match.index!,end=start+match[0].length;
+  if(rule.accept&&!rule.accept(match[0])||overlaps(start,end))continue;
+  found.push({kind:rule.kind,start,end,value:match[0]});
+ }
+ return found.sort((a,b)=>a.start-b.start);
+}
+
 export class PersonalData {
  private readonly byMarker=new Map<string,string>();
  private readonly byValue=new Map<string,string>();
@@ -51,6 +64,8 @@ export class PersonalData {
   this.byValue.set(key,marker);this.byMarker.set(marker,value);
   return marker;
  }
+ /** Marker of a number found outside a text (covered in an image, for example); the same number keeps the same marker. */
+ register(kind:PersonalKind,value:string){return this.marker(kind,value);}
  /** The text with each personal number replaced by its marker. */
  protect(text:string){
   let result=text;

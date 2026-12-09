@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ConfigSchema, loadEnvironment, resolveConfig } from '../dist/config.js';
-import { executionSettings, OPENAI_MODELS, getSettings } from '../dist/settings.js';
+import { executionSettings, MODELS, getSettings } from '../dist/settings.js';
 import { OpenAIProvider } from '../dist/agents/provider.js';
 
 const credentials = {
@@ -56,7 +56,7 @@ test('development and Docker addresses come from TypeScript settings', () => {
   assert.equal(production.server.host,'0.0.0.0');
   assert.equal(production.redisUrl,'redis://redis:6379');
   assert.match(production.documentsDirectory.replaceAll('\\','/'),/\/data\/documents\/$/);
-  assert.equal(production.agents.models.sol,'gpt-5.6-sol');
+  assert.equal(production.agents.models.sol.id,'gpt-5.6-sol');
   assert.equal(production.integrations.openAISecretName,'OPENAI_KEY');
 });
 
@@ -75,7 +75,7 @@ test('provider selects only the approved GPT-5.6 models and obtains each credent
   );
   for(const model of ['luna','sol','terra']) {
     const result=await provider.respond({model,instructions:'Fixture',input:[{role:'user',content:'Fixture'}],signal:new AbortController().signal});
-    assert.equal(result.model,OPENAI_MODELS[model]);
+    assert.equal(result.model,MODELS[model].id);
     assert.equal(calls.at(-1).store,false);
     assert.equal(calls.at(-1).max_output_tokens,executionSettings.agents.maxOutputTokens);
     assert.equal(JSON.stringify(calls.at(-1)).includes('fixture-key-'),false);

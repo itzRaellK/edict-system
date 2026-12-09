@@ -9,7 +9,7 @@ import { createDatabase,keepDatabaseWarm } from './database.js';
 import { Identity } from './auth.js';
 import { Documents } from './documents.js';
 import { VaultSecrets } from './integrations/vault.js';
-import { OpenAIProvider } from './agents/provider.js';
+import { createModelProvider } from './agents/model-router.js';
 import { sophiaFlow } from './agents/flows.js';
 import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
@@ -28,7 +28,7 @@ async function main() {
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   const documents=new Documents(config.settings.documentsDirectory);
   const identity=new Identity(config,database);
-  const vault=new VaultSecrets(database),provider=new OpenAIProvider(vault);
+  const vault=new VaultSecrets(database),provider=createModelProvider(vault);
   const storage=new Backblaze(vault);
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
   const preparedFiles=new TemporaryDocuments(config.settings.documentsDirectory,'prepared');
