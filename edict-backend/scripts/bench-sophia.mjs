@@ -32,10 +32,11 @@ try{
     const input={requestId:randomUUID(),conversationId:randomUUID(),message:scenario.message,provider};
     created.push(input.conversationId);
     const started=performance.now(),stages=[];
+    let registered=0,submitted=0;
     let view;
     try{
-      await conversations.register(actor,input);
-      view=await runs.submit(actor,input);
+      await conversations.register(actor,input);registered=performance.now()-started;
+      view=await runs.submit(actor,input);submitted=performance.now()-started;
       while(view.status!=='completed'&&view.status!=='failed'){
         const stage=view.progress?.stage;
         if(stage&&stages.at(-1)?.stage!==stage)stages.push({stage,at:performance.now()-started});
@@ -50,7 +51,7 @@ try{
     const kind=view.result?.reply?.kind??view.error??view.status;
     rows.push({provider,scenario:scenario.id,total,kind,failed:view.status==='failed'});
     console.log(`${provider.padEnd(9)} ${scenario.id.padEnd(11)} ${(total/1000).toFixed(1).padStart(5)}s  ${String(kind).padEnd(12)} ${models} (${tokens.in}/${tokens.out} tokens, ${usage.length} chamadas)`);
-    if(timeline)console.log(`${''.padEnd(22)}${timeline}`);
+    console.log(`${''.padEnd(22)}registro ${(registered/1000).toFixed(1)}s, fila ${((submitted-registered)/1000).toFixed(1)}s${timeline?' → '+timeline:''}`);
   }
   console.log('\nMédia por provedor:');
   for(const provider of providers){

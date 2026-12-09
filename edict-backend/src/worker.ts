@@ -48,6 +48,8 @@ async function main() {
       last=signature;
       await job.updateProgress({...update,sequence:++sequence}).catch(()=>{});
     };
+    // Time between the API queueing the request and this worker picking it up.
+    console.info(JSON.stringify({event:'run.picked',requestId:job.data.input.requestId,queuedMs:Date.now()-job.timestamp}));
     try{return await runtime.run(job.data,progress);}
     catch(error){throw new Error(publicError(error).code);}
   },{connection,concurrency:config.settings.workers.concurrency,maxStalledCount:0});

@@ -37,15 +37,20 @@ function matcher(query:string|null,nameColumn:string,documentColumn:string,offse
 
 type Row=Record<string,any>&{total:number};
 
-async function leads(db:RecordDatabase,request:Request){
-  const match=matcher(request.query,'v.name','v.cpf',1),params:unknown[]=match.value===null?[]:[match.value];
-  if(request.channel)params.push(request.channel);
-  const {rows}=await db.query<Row>(`SELECT v.id,v.channel,v.name,v.cpf,v.phone,v.status,v.updated_at,v.city,v.unit->>'name' AS unit,
+const leadsSql=(where:string)=>`SELECT v.id,v.channel,v.name,v.cpf,v.phone,v.status,v.updated_at,v.city,v.unit->>'name' AS unit,
       v.matter_type->>'name' AS matter_type,v.matter_type->'area'->>'name' AS area,v.guide->>'name' AS guide,v.situation->>'name' AS situation,
       v.client_id,v.same_cpf_count,d.fields->>'address' AS address,d.fields->>'neighborhood' AS neighborhood,d.labels->>'origin' AS origin,
       d.fields->>'notes' AS notes,count(*) OVER ()::int AS total
     FROM customers.leads_overview v JOIN customers.lead_edit_details d USING (id)
-    WHERE ${match.sql}${request.channel?' AND v.channel=$'+params.length:''} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`,params);
+    WHERE ${where} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`;
+const clientsSql=(where:string)=>`SELECT v.id,v.person_type,v.name,v.document,v.status,v.updated_at,v.city,v.origin->>'name' AS origin,v.lead_id,
+      d.fields->>'identity_number' AS identity_number,d.fields->>'phone' AS phone,d.fields->>'postal_code' AS postal_code,
+      d.fields->>'address' AS address,d.fields->>'neighborhood' AS neighborhood,d.labels->>'unit' AS unit,d.fields->>'notes' AS notes,
+      count(*) OVER ()::int AS total
+    FROM customers.clients_overview v JOIN customers.client_edit_details d USING (id)
+    WHERE ${where} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`;
+
+function leadItems(rows:Row[]){
   const detailed=rows.length<=DETAILED;
   return {total:rows[0]?.total??0,items:rows.map(row=>({
     ref:row.id,tipo:'lead',nome:row.name,cpf:mask.cpf(row.cpf),canal:channels[row.channel as keyof typeof channels],situacao:row.situation,
@@ -55,15 +60,7 @@ async function leads(db:RecordDatabase,request:Request){
       :{telefone:row.phone?mask.phone(row.phone):null}),
   }))};
 }
-
-async function clients(db:RecordDatabase,request:Request){
-  const match=matcher(request.query,'v.name','v.document',1);
-  const {rows}=await db.query<Row>(`SELECT v.id,v.person_type,v.name,v.document,v.status,v.updated_at,v.city,v.origin->>'name' AS origin,v.lead_id,
-      d.fields->>'identity_number' AS identity_number,d.fields->>'phone' AS phone,d.fields->>'postal_code' AS postal_code,
-      d.fields->>'address' AS address,d.fields->>'neighborhood' AS neighborhood,d.labels->>'unit' AS unit,d.fields->>'notes' AS notes,
-      count(*) OVER ()::int AS total
-    FROM customers.clients_overview v JOIN customers.client_edit_details d USING (id)
-    WHERE ${match.sql} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`,match.value===null?[]:[match.value]);
+function clientItems(rows:Row[]){
   const detailed=rows.length<=DETAILED;
   return {total:rows[0]?.total??0,items:rows.map(row=>({
     ref:row.id,tipo:'cliente',nome:row.name,pessoa:row.person_type==='company'?'jurídica':'física',
@@ -74,11 +71,23 @@ async function clients(db:RecordDatabase,request:Request){
   }))};
 }
 
-/** Clients and leads that match, inside a session already open (the context manager joins several reads in one). */
+/**
+ * Clients and leads that match, inside a session already open (the context manager joins several reads in one). Both
+ * lists come in a single query: the database is far, and a search of everyone (counts) would otherwise wait twice.
+ */
 export async function searchIn(db:RecordDatabase,request:Request){
+  const byClient=matcher(request.query,'v.name','v.document',1),byLead=matcher(request.query,'v.name','v.cpf',1);
+  const params:unknown[]=byClient.value===null?[]:[byClient.value];
+  if(request.channel&&request.entity!=='client')params.push(request.channel);
+  const list=(sql:string)=>`coalesce((SELECT json_agg(r) FROM (${sql}) r),'[]')`;
+  const parts=[
+    ...(request.entity!=='lead'?[list(clientsSql(byClient.sql))+' AS clients']:[]),
+    ...(request.entity!=='client'?[list(leadsSql(byLead.sql+(request.channel?' AND v.channel=$'+params.length:'')))+' AS leads']:[]),
+  ];
+  const {rows:[row]}=await db.query<{clients?:Row[];leads?:Row[]}>(`SELECT ${parts.join(',')}`,params);
   const found:Record<string,{total:number;items:unknown[]}>={};
-  if(request.entity!=='lead')found.clientes=await clients(db,request);
-  if(request.entity!=='client')found.leads=await leads(db,request);
+  if(request.entity!=='lead')found.clientes=clientItems(row?.clients??[]);
+  if(request.entity!=='client')found.leads=leadItems(row?.leads??[]);
   return found;
 }
 export function searchRecords(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){

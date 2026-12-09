@@ -10,6 +10,8 @@ function database(leads=[],clients=[]){
   const client={query:async(sql,params)=>{
     queries.push({sql,params});
     if(sql.includes('current_actor_id'))return {rows:[{allowed:true}]};
+    // Clients and leads come together in one query, each list as JSON.
+    if(sql.includes('json_agg'))return {rows:[{...(sql.includes('clients_overview')?{clients}:{}),...(sql.includes('leads_overview')?{leads}:{})}]};
     if(sql.includes('leads_overview'))return {rows:leads};
     if(sql.includes('clients_overview'))return {rows:clients};
     return {rows:[]};

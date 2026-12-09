@@ -51,27 +51,36 @@ export class AgentRuntime {
  /** One Sophia request: every model call in it shares the same markers for personal numbers. */
  run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{return withPersonalData(()=>withModelProvider(task.input.provider,()=>this.execute(task,progress)));}
  private async execute(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
+  // Time of each phase of the run (ms since it started), in the log at the end: no content, only where the time goes.
+  const started=performance.now(),phases:Record<string,number>={};
+  const mark=(name:string)=>{phases[name]=Math.round(performance.now()-started);};
   await progress?.({stage:'preparing'});
   const signal=AbortSignal.timeout(task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:this.timeout);
   // Identity, authorization, lease, history and organization are resolved atomically in one round-trip.
   const prepared=await this.services.conversations.prepare(task),{actor,context,organization}=prepared;
+  mark('prepare');
   if(actor.id!==task.actorId||actor.authId!==task.authId)throw new ServiceError('access_denied',403);
   let firstBoundary=true;
   const authorize=async()=>{
    signal.throwIfAborted();
    if(firstBoundary){firstBoundary=false;return;}
-   const current=await this.services.profile(task.authId);
+   // The two checks are independent: both go at once (the database is far). Access is checked first in the outcome.
+   const [current,running]=await Promise.all([this.services.profile(task.authId),
+    this.services.conversations.running?this.services.conversations.running(actor,task.input.conversationId,task.input.requestId):true]);
    if(current.id!==task.actorId)throw new ServiceError('access_denied',403);
    // Cancelled by the person (its reply is already the notice): the work stops here.
-   if(this.services.conversations.running&&!await this.services.conversations.running(actor,task.input.conversationId,task.input.requestId))
-    throw new ServiceError('run_cancelled',409);
+   if(!running)throw new ServiceError('run_cancelled',409);
   };
   const retainedOriginals=new Set<string>();
   const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
   try{
    const allowPdfFallback=!!this.provider&&task.input.purpose!=='training';
-   const documents=this.services.documents?await this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,task.input.documentAction==='treat'):{facts:[],usage:[]};
-   const teaching=this.services.trainings?await this.services.trainings.current(actor,task.input.conversationId):null;
+   // Independent reads, in parallel: the database is far and each one is at least one round trip.
+   const [documents,teaching]=await Promise.all([
+    this.services.documents?this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,task.input.documentAction==='treat'):{facts:[],usage:[]},
+    this.services.trainings?this.services.trainings.current(actor,task.input.conversationId):null,
+   ]);
+   mark('documents');
    const knowledge=new KnowledgeTurn({
     actor,input:task.input,pending:prepared.pendingKnowledge??null,signal,authorize,
     conversations:this.services.conversations,documents:this.services.documents,documentFacts:documents.facts,
@@ -154,6 +163,7 @@ export class AgentRuntime {
     cancel:conversations.cancel?id=>conversations.cancel!(actor,task.input.conversationId,id):undefined,
     wait:conversations.waitFor?id=>conversations.waitFor!(actor,task.input.conversationId,id,signal):undefined,
    },authorize):[];
+   mark('setup');
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
     facts:[organizationFacts(organization),...(pending.length?[{text:JSON.stringify({pendingRequests:pending.map(item=>({requestId:item.requestId,request:item.text})),
      instruction:'Pedidos desta conversa ainda em andamento, em paralelo com este; cada um terá a própria resposta quando terminar. Não refaça nenhum deles. Se a pessoa perguntar pelo andamento, diga que ainda está em curso e que você avisa ao terminar. Para cancelar a pedido da pessoa, use request_cancel. Se o pedido atual depender do resultado de um deles, use request_wait antes de continuar.'}),
@@ -181,6 +191,7 @@ export class AgentRuntime {
       }},
     ],
    });
+   mark('flow');
    const knowledgeResult=knowledge.complete(answer);
    const result=knowledge.event?knowledgeResult:records?.complete(knowledgeResult)??knowledgeResult;
    result.usage=[...documents.usage,...result.usage??[]];
@@ -204,6 +215,8 @@ export class AgentRuntime {
    try{await this.services.conversations.fail(actor,task.input);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
    throw signal.aborted?new ServiceError('run_timeout',504):publicError(error);
   }finally{
+   mark('total');
+   console.info(JSON.stringify({event:'run.timing',requestId:task.input.requestId,...phases}));
    try{
     // Originals stay on the private volume until they are prepared or saved to a client folder (or the daily cleanup),
     // so a file can be saved in a later message, after the person gives the CPF.
