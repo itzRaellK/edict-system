@@ -22,6 +22,7 @@ import {ClientDocuments} from './client-documents.js';
 import {RecordManagement} from './record-management.js';
 import {recordSearchTool} from './record-search.js';
 import {clientContextTool} from './context-read.js';
+import {contextManagerTool} from './context-manager.js';
 
 async function main() {
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
@@ -36,7 +37,7 @@ async function main() {
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
-    records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),
+    records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'sophia'>(queueNames.sophia,async job=>{

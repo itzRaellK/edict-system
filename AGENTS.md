@@ -174,6 +174,8 @@
 
 - Tratamento universal de arquivos (06/12/2026): o catálogo único fica em `edict-backend/src/file-types.ts` (espelhado em `CLIENT_FILE_EXTENSIONS` do desktop, conferido por teste). Cada tipo tem família e tratamento: `treat` (PDF, JPG, PNG), `convert` (WEBP, HEIC, HEIF, AVIF, TIFF, BMP, GIF viram PNG pelo ffmpeg/heif-convert e entram no tratamento; se não converter, vão como estão) e `keep` (Word, Excel, apresentações, textos, e-mails, assinaturas, áudio, vídeo, compactados, design/CAD). O preparo recebe o lote inteiro e nunca recusa por tipo: trata PDFs e imagens, mantém intacto o PDF assinado e guarda como está o resto, com título e pasta (`keepFiles`). Tipo fora do catálogo é recusado com toast que nomeia a extensão. Ficam fora de propósito: executáveis, scripts, Office com macro, HTML, SVG e chaves privadas.
 
+- Administrador de contexto (08/12/2026, `docs/application/26-administrador-de-contexto.md`): `context_manager` é onde a Sophia pede tudo sobre uma pessoa (cadastro de cliente e leads, contexto em camadas, documentos com estado, processos, pendências e resumo), num formato fixo montado por código e somente leitura. No nível da Sophia, substitui o `client_context`; `record_search` fica para listas e contagens. Memórias ficam fora até existirem memórias de cliente.
+
 - Proposta de 06/12/2026, ainda não implementada: editor de documentos com ONLYOFFICE Docs Community 9.4+ (sem limite de conexões, uso interno sem custo, marca mantida só na interface do editor), em `docs/application/22-editor-de-documentos.md`.
 
 - Voz da Sophia (ElevenLabs, implementada em 06–07/12/2026; detalhes em `docs/application/23-voz-da-sophia.md`):

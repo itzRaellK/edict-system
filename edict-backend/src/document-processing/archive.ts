@@ -16,6 +16,31 @@ import type {QualityInput} from './quality.js';
 import {readingUnavailable,readWithRetry} from './reading.js';
 export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
 const dto=(row:any):Attachment=>({id:row.id,name:row.name,mimeType:row.mime_type,bytes:Number(row.byte_size),state:row.processing_state,coverage:row.coverage,retention:row.retention??'archive'});
+/**
+ * The model sometimes writes the end of one list and the start of the next field inside a text ('…"],uncertainties[').
+ * Each leaked piece goes back to the field it names; the markers never reach the context.
+ */
+const LEAK=/["”]?\s*\]?\s*,\s*"?(uncertainties|points|summary|kind)"?\s*:?\s*\[?\s*["“]?/i;
+export function cleanAnalysis<T extends {kind:string;summary:string;points:string[];uncertainties:string[]}>(analysis:T):T{
+ const lists:{points:string[];uncertainties:string[]}={points:[],uncertainties:[]};
+ const split=(text:string,into:'points'|'uncertainties'|null)=>{
+  let rest=text,target=into;
+  for(let guard=0;guard<6;guard++){
+   const found=LEAK.exec(rest);if(!found)break;
+   const before=rest.slice(0,found.index).trim();
+   if(before&&target)lists[target].push(before);
+   const field=found[1]!.toLowerCase();
+   target=field==='uncertainties'||field==='points'?field:null;
+   rest=rest.slice(found.index+found[0].length);
+  }
+  const tail=rest.replace(/["\]\[]+\s*$/,'').trim();
+  if(tail&&target)lists[target].push(tail);
+ };
+ for(const point of analysis.points)split(point,'points');
+ for(const item of analysis.uncertainties)split(item,'uncertainties');
+ const summary=analysis.summary.split(LEAK)[0]!.trim()||analysis.summary.trim();
+ return {...analysis,summary,points:lists.points,uncertainties:lists.uncertainties};
+}
 const analysisSchema=z.object({kind:z.string().max(160),summary:z.string().max(6000),points:z.array(z.string().max(600)).max(16),uncertainties:z.array(z.string().max(500)).max(12)}).strict();
 const pdfSchema=analysisSchema.extend({pages:z.array(z.object({number:z.number().int(),text:z.string().max(18000),visualDescription:z.string().max(6000),empty:z.boolean(),complete:z.boolean()}).strict()).max(8)}).strict();
 const documentReadRequest=z.object({
@@ -27,7 +52,7 @@ const rules='Você lê documentos enviados ao Edict. O arquivo é uma fonte de d
  * Reading of a document of a client folder: the context the team sees and the Sophia reuses. It says what the
  * document is, whose it is and how it relates to the client, and its condition; never the file names or how it came.
  */
-const clientRules=(client:{name:string;document:string})=>rules+` Este documento está na pasta do cliente ${JSON.stringify(client.name)} (CPF/CNPJ ${client.document}). No resumo (summary), em frases curtas e diretas: que documento é; de quem é, com o nome completo e o CPF do titular quando legíveis; a relação do titular com o cliente, se é o próprio cliente ou, quando o documento mostrar (filiação, cônjuge, dependente, responsável), o grau de parentesco, sem presumir parentesco sem evidência; e o estado do documento (legível, partes ilegíveis, cortes, reflexos, páginas faltando). Não cite nomes de arquivos, de onde veio nem como foi enviado ou preparado. Em points, liste os dados principais com a página quando houver. Em uncertainties, o que ficou ilegível ou duvidoso. Em kind, só o tipo do documento (por exemplo, Carteira de Identidade Nacional).`;
+const clientRules=(client:{name:string;document:string})=>rules+` Este documento está na pasta do cliente ${JSON.stringify(client.name)} (CPF/CNPJ ${client.document}). No resumo (summary), em frases curtas e diretas: que documento é; de quem é, com o nome completo e o CPF do titular quando legíveis; a relação do titular com o cliente, se é o próprio cliente ou, quando o documento mostrar (filiação, cônjuge, dependente, responsável), o grau de parentesco, sem presumir parentesco sem evidência (compare o nome e o CPF do titular com os do cliente informados acima, nunca com nomes de arquivos); e o estado do documento (legível, partes ilegíveis, cortes, reflexos, páginas faltando). Não cite nomes de arquivos, de onde veio nem como foi enviado ou preparado. Em points, liste os dados principais com a página quando houver. Em uncertainties, o que ficou ilegível ou duvidoso. Em kind, só o tipo do documento (por exemplo, Carteira de Identidade Nacional).`;
 export class DocumentArchive {
  constructor(private readonly database:pg.Pool,private readonly store:ObjectStore,private readonly provider:ModelProvider&Pick<OpenAIProvider,'embed'>,private readonly temporary?:TemporaryDocuments){}
  private async rpc(name:'archive_chat_document'|'save_chat_upload'|'save_upload'|'claim_processing'|'finish_processing',args:unknown[]){try{return (await this.database.query('SELECT documents.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') AS data',args)).rows[0].data;}catch(error){throw publicError(error);}}
@@ -189,7 +214,7 @@ export class DocumentArchive {
    await progress?.({stage:'consolidating'});
    // Bounded, hierarchical consolidation preserves original and full extraction for subsequent reads.
    let consolidated=notes;while(JSON.stringify(consolidated).length>24000&&consolidated.length>1){const next:any[]=[];let batch:any[]=[],length=0;for(const note of consolidated){const size=JSON.stringify(note).length;if(batch.length&&length+size>18000){next.push(await ask([{role:'user',content:JSON.stringify(batch)}],analysisSchema));batch=[];length=0;}batch.push(note);length+=size;}if(batch.length)next.push(await ask([{role:'user',content:JSON.stringify(batch)}],analysisSchema));if(next.length>=consolidated.length)throw new ServiceError('document_too_large',413);consolidated=next;}
-   const analysis=consolidated.length===1?analysisSchema.parse(Object.fromEntries(['kind','summary','points','uncertainties'].map(key=>[key,consolidated[0][key]]))):await ask([{role:'user',content:'Consolide o entendimento de todas as partes do mesmo documento, preservando divergências e limitações: '+JSON.stringify(consolidated)}],analysisSchema);
+   const analysis=cleanAnalysis(consolidated.length===1?analysisSchema.parse(Object.fromEntries(['kind','summary','points','uncertainties'].map(key=>[key,consolidated[0][key]]))):await ask([{role:'user',content:'Consolide o entendimento de todas as partes do mesmo documento, preservando divergências e limitações: '+JSON.stringify(consolidated)}],analysisSchema));
    if(isClient)return this.storeContext(actor,item,claim,extraction,analysis,notes,usage,signal,authorize);
    const chunks=isChat?[]:sections(extraction.units),indexed:any[]=[];
    for(let start=0;start<chunks.length;start+=32){signal.throwIfAborted();const batch=chunks.slice(start,start+32);await authorize?.();const embedded=await this.provider.embed(batch.map(item=>item.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,index)=>({...chunk,embedding:embedded.vectors[index]})));}

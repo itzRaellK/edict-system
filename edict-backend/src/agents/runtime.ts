@@ -36,6 +36,8 @@ export interface RuntimeServices {
  recordSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** Read-only context of a person in layers (schema context), chat and voice. */
  clientContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
+ /** The context administrator: what the Sophia asks about a person (replaces client_context at her level). */
+ contextManager?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -160,7 +162,7 @@ export class AgentRuntime {
      ...(records&&this.provider?[records.agent(this.provider,[clientRecordAdapter(organization.unit),leadRecordAdapter(organization.unit),interactionRecordAdapter(organization.unit),demandRecordAdapter()],
        [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize)])]:[]),
      ...(this.services.recordSearch?[this.services.recordSearch(actor,authorize)]:[]),
-     ...(this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
+     ...(this.services.contextManager?[this.services.contextManager(actor,authorize)]:this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
      ...consult,
