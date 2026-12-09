@@ -21,6 +21,12 @@ const dto=(row:any):Attachment=>({id:row.id,name:row.name,mimeType:row.mime_type
  * Each leaked piece goes back to the field it names; the markers never reach the context.
  */
 const LEAK=/["”]?\s*\]?\s*,\s*"?(uncertainties|points|summary|kind)"?\s*:?\s*\[?\s*["“]?/i;
+/** A text that reached its limit was cut by the model mid-sentence: it goes back to its last complete sentence. */
+export function wholeSentences(text:string,limit:number){
+ if(text.length<limit-2)return text;
+ const end=Math.max(text.lastIndexOf('. '),text.lastIndexOf('.”'),text.lastIndexOf('? '),text.lastIndexOf('! '),text.endsWith('.')?text.length-1:-1);
+ return end>limit*0.4?text.slice(0,end+1).trim():text;
+}
 export function cleanAnalysis<T extends {kind:string;summary:string;points:string[];uncertainties:string[]}>(analysis:T):T{
  const lists:{points:string[];uncertainties:string[]}={points:[],uncertainties:[]};
  const split=(text:string,into:'points'|'uncertainties'|null)=>{
@@ -39,9 +45,13 @@ export function cleanAnalysis<T extends {kind:string;summary:string;points:strin
  for(const point of analysis.points)split(point,'points');
  for(const item of analysis.uncertainties)split(item,'uncertainties');
  const summary=analysis.summary.split(LEAK)[0]!.trim()||analysis.summary.trim();
- return {...analysis,summary,points:lists.points,uncertainties:lists.uncertainties};
+ return {...analysis,summary:wholeSentences(summary,ANALYSIS_LIMITS.summary),points:lists.points.map(item=>wholeSentences(item,ANALYSIS_LIMITS.point)),
+  uncertainties:lists.uncertainties.map(item=>wholeSentences(item,ANALYSIS_LIMITS.uncertainty))};
 }
-const analysisSchema=z.object({kind:z.string().max(160),summary:z.string().max(6000),points:z.array(z.string().max(600)).max(16),uncertainties:z.array(z.string().max(500)).max(12)}).strict();
+// The model's output is cut exactly at a maxLength of the schema (mid-sentence): the limits leave room, the reading asks for
+// short points, and cleanAnalysis still trims any text that reaches a limit back to its last complete sentence.
+export const ANALYSIS_LIMITS={kind:160,summary:6000,point:2000,uncertainty:1500};
+const analysisSchema=z.object({kind:z.string().max(ANALYSIS_LIMITS.kind),summary:z.string().max(ANALYSIS_LIMITS.summary),points:z.array(z.string().max(ANALYSIS_LIMITS.point).describe('Um fato por ponto, em uma a três frases completas.')).max(16),uncertainties:z.array(z.string().max(ANALYSIS_LIMITS.uncertainty).describe('Uma dúvida por item, em frases completas.')).max(12)}).strict();
 const pdfSchema=analysisSchema.extend({pages:z.array(z.object({number:z.number().int(),text:z.string().max(18000),visualDescription:z.string().max(6000),empty:z.boolean(),complete:z.boolean()}).strict()).max(8)}).strict();
 const documentReadRequest=z.object({
  id:z.uuid().describe('UUID do documento indicado nas fontes, sem o prefixo document:.'),

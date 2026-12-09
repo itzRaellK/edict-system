@@ -22,8 +22,8 @@ const issues=z.enum(['blurred','cropped','dark','blank','duplicate','unreadable'
 const pageReview=z.object({
   page:z.number().int().positive(),
   type:z.string().trim().max(100),
-  identification:z.string().trim().max(400),
-  findings:z.array(z.object({kind:issues, detail:z.string().trim().min(1).max(250)}).strict()).max(5),
+  identification:z.string().trim().max(1000),
+  findings:z.array(z.object({kind:issues, detail:z.string().trim().min(1).max(500)}).strict()).max(5),
   rotationCorrection:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).nullable(),
 }).strict();
 const visualReview=z.object({pages:z.array(pageReview).max(executionSettings.documents.pdfBatchPages)}).strict();
