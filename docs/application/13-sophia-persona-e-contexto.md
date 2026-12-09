@@ -30,7 +30,7 @@ O desktop renderiza Markdown nas respostas da Sophia e nas propostas expandidas,
 
 sophia.conversations pertence a users.users; sophia.messages guarda a sequência canônica e a resposta estruturada. Um novo chat não herda fatos dos outros. O dono é verificado pelo backend, sem ACL configurável por registro.
 
-Originais permanecem salvos. O modelo recebe resumo incremental e janela recente limitada por caracteres/turnos em settings.ts. Terra coordena e Luna resume. Resumo é memória derivada e pode perder detalhes; a busca no histórico permite conferir os originais da própria conversa. Não há memória global implícita.
+Originais permanecem salvos. O modelo recebe resumo incremental e janela recente limitada por caracteres/turnos em settings.ts. A Sophia usa o nível `strong` e o resumo usa `fast` (`FLOW_MODELS`), no provedor de `MODEL_PROVIDER`. Resumo é memória derivada e pode perder detalhes; a busca no histórico permite conferir os originais da própria conversa. Não há memória global implícita.
 
 Um chat tem uma resposta pendente; outros chats podem progredir. IDs idempotentes recuperam resultados gravados sem gerar novamente após timeout de rede. Histórico fica no Supabase; jobs no Redis. Não existe checkpointer durável ou retomada automática de uma chamada paga interrompida.
 

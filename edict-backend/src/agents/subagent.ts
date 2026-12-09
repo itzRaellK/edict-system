@@ -3,7 +3,7 @@ import type {PublishedGuidance} from './knowledge-context.js';
 import {START,END,StateGraph,StateSchema} from '@langchain/langgraph';
 import {z} from 'zod';
 import type {Usage} from '../contracts.js';
-import type {ModelName} from '../settings.js';
+import type {ModelChoice} from '../settings.js';
 import type {ModelProvider} from './provider.js';
 import type {ContextEvidence,SpecialistResult,Specialist} from './sophia-contract.js';
 import {ServiceError,publicError} from '../errors.js';
@@ -15,7 +15,7 @@ const Decision=z.object({kind:z.enum(['tools','result','clarify','unavailable'])
 const State=new StateSchema({evidence:z.array(z.custom<ContextEvidence>()).default([]),concluded:z.boolean().default(false),
  decision:Decision.nullable().default(null),usage:z.array(z.custom<Usage>()).default([]),rounds:z.number().default(0)});
 /** An actual agent: it chooses closed tools, gathers evidence and reasons about an objective. */
-export function createSubagent(options:{id:string;description:string;instructions:string;model:ModelName;
+export function createSubagent(options:{id:string;description:string;instructions:string;model:ModelChoice;
  provider:ModelProvider;tools:readonly AgentTool[];common?:CommonCapabilities;allowedEffects?:readonly ('read'|'write')[];signal:AbortSignal;authorize():Promise<void>;maxToolRounds?:number;maxOutputTokens?:number;toolContext?:()=>unknown;
  prepare?:(request:string)=>Promise<{objective:string;guidance?:PublishedGuidance}>}):Specialist{
  const available=[...options.tools,...options.common?.tools??[]],ids=new Set<string>();

@@ -4,7 +4,7 @@ import type {z} from 'zod';
 import type { ResponseInputItem } from 'openai/resources/responses/responses';
 import type { RunResult } from '../contracts.js';
 import type { VaultSecrets } from '../integrations/vault.js';
-import { executionSettings, type ModelName } from '../settings.js';
+import { executionSettings, resolveModel, type ModelChoice } from '../settings.js';
 import { ServiceError } from '../errors.js';
 import { currentPersonalData, PersonalData } from '../privacy/personal-data.js';
 
@@ -12,7 +12,7 @@ export interface ModelCall {
   schema?:z.ZodType;schemaName?:string;maxOutputTokens?:number;
   /** Longer limit for one request, such as reading many document pages; the general request limit otherwise. */
   timeoutMs?:number;
-  model: ModelName; instructions: string; input: ResponseInputItem[]; signal: AbortSignal;
+  model: ModelChoice; instructions: string; input: ResponseInputItem[]; signal: AbortSignal;
 }
 export interface ModelProvider { respond(call: ModelCall): Promise<RunResult> }
 
@@ -49,8 +49,8 @@ export class OpenAIProvider implements ModelProvider {
     }catch(error){if(error instanceof ServiceError)throw error;throw new ServiceError('provider_unavailable',502);}
   }
   async respond(call: ModelCall): Promise<RunResult> {
-    const models = executionSettings.agents.models;
-    if (!Object.hasOwn(models, call.model) || models[call.model].provider !== 'openai') throw new ServiceError('model_not_configured');
+    const model = resolveModel(call.model);
+    if (model?.provider !== 'openai') throw new ServiceError('model_not_configured');
     const client = this.createClient(await this.vault.openAI());
     const started=performance.now();
     // Personal numbers leave as markers ([CPF_1]); the answer gets them back below, before anything reads it.
@@ -60,18 +60,18 @@ export class OpenAIProvider implements ModelProvider {
     const instructions=personal.protect(call.instructions)+(personal.size?MARKERS_NOTE:'');
     try {
       const response = await client.responses.create({
-        model: models[call.model].id, instructions, input,
+        model: model.id, instructions, input,
         store:false,max_output_tokens:call.maxOutputTokens??executionSettings.agents.maxOutputTokens,reasoning:{effort:'low'},
         ...(format?{text:{format}}:{}),
       }, { signal: call.signal, ...(call.timeoutMs?{timeout:call.timeoutMs}:{}) });
       if (response.status !== 'completed' || !response.output_text?.trim()) {
         // Status and reason only (for example max_output_tokens), never content.
-        console.warn(JSON.stringify({event:'provider.incomplete',model:call.model,status:response.status,reason:response.incomplete_details?.reason??null,
+        console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:response.status,reason:response.incomplete_details?.reason??null,
           outputTokens:response.usage?.output_tokens??null,reasoningTokens:response.usage?.output_tokens_details?.reasoning_tokens??null,limit:call.maxOutputTokens??executionSettings.agents.maxOutputTokens}));
         throw new ServiceError('model_incomplete', 502);
       }
       // Duration and size only, to follow the speed of the runs: no prompt or content reaches the log.
-      console.info(JSON.stringify({event:'provider.completed',model:call.model,ms:Math.round(performance.now()-started),
+      console.info(JSON.stringify({event:'provider.completed',model:model.id,ms:Math.round(performance.now()-started),
         inputTokens:response.usage?.input_tokens??0,outputTokens:response.usage?.output_tokens??0}));
       return {
         text: personal.restore(response.output_text), model: response.model,
@@ -81,7 +81,7 @@ export class OpenAIProvider implements ModelProvider {
       if (error instanceof ServiceError) throw error;
       if (call.signal.aborted) throw new ServiceError('run_timeout', 504);
       // Only the error kind and HTTP status: no prompt, document or credential reaches the log.
-      console.warn(JSON.stringify({event:'provider.failed',model:call.model,kind:error instanceof Error?error.constructor.name:'unknown',
+      console.warn(JSON.stringify({event:'provider.failed',model:model.id,kind:error instanceof Error?error.constructor.name:'unknown',
         status:error instanceof OpenAI.APIError?error.status??null:null}));
       if (error instanceof OpenAI.APIError) {
         if (error.status === 429) throw new ServiceError('provider_limit', 429);

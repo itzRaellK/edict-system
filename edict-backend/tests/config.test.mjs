@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ConfigSchema, loadEnvironment, resolveConfig } from '../dist/config.js';
-import { executionSettings, MODELS, getSettings } from '../dist/settings.js';
+import { executionSettings, PROVIDER_MODELS, MODEL_PROVIDER, getSettings } from '../dist/settings.js';
 import { OpenAIProvider } from '../dist/agents/provider.js';
 
 const credentials = {
@@ -24,7 +24,7 @@ test('configuration requires only the three Supabase values and ignores operatio
   assert.equal(config.settings.server.port, executionSettings.server.port);
   assert.equal(config.settings.server.host, '127.0.0.1');
   assert.equal(config.settings.workers.concurrency, executionSettings.workers.concurrency);
-  assert.equal(config.settings.agents.sophiaModel, 'terra');
+  assert.equal(config.settings.agents.flows.sophia, 'strong');
   assert.equal(config.settings.redisUrl, 'redis://127.0.0.1:6379');
   assert.equal('OPENAI_MODEL' in config, false);
   assert.equal('OPENAI_SECRET_ID' in config, false);
@@ -56,11 +56,11 @@ test('development and Docker addresses come from TypeScript settings', () => {
   assert.equal(production.server.host,'0.0.0.0');
   assert.equal(production.redisUrl,'redis://redis:6379');
   assert.match(production.documentsDirectory.replaceAll('\\','/'),/\/data\/documents\/$/);
-  assert.equal(production.agents.models.sol.id,'gpt-5.6-sol');
+  assert.equal(production.agents.flows.records,'balanced');
   assert.equal(production.integrations.openAISecretName,'OPENAI_KEY');
 });
 
-test('provider selects only the approved GPT-5.6 models and obtains each credential from Vault', async () => {
+test('OpenAI provider serves the tiers with its approved models and obtains each credential from Vault', async () => {
   const calls=[],keys=[];
   let reads=0;
   const provider=new OpenAIProvider(
@@ -73,9 +73,9 @@ test('provider selects only the approved GPT-5.6 models and obtains each credent
       }}};
     },
   );
-  for(const model of ['luna','sol','terra']) {
+  for(const model of ['fast','balanced','strong']) {
     const result=await provider.respond({model,instructions:'Fixture',input:[{role:'user',content:'Fixture'}],signal:new AbortController().signal});
-    assert.equal(result.model,MODELS[model].id);
+    assert.equal(result.model,PROVIDER_MODELS.openai[model]);
     assert.equal(calls.at(-1).store,false);
     assert.equal(calls.at(-1).max_output_tokens,executionSettings.agents.maxOutputTokens);
     assert.equal(JSON.stringify(calls.at(-1)).includes('fixture-key-'),false);

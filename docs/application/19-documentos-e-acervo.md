@@ -178,7 +178,7 @@ A Sophia lê os tipos abaixo até 10 MB. Os demais (vídeo, áudio, outros tipos
 
 Arquivos Office têm inspeção do diretório ZIP antes da expansão, com até 64 MB expandidos. Falhas preservam o original e registram o estado failed. A Sophia recebe a cobertura e as limitações e não deve dizer que entendeu integralmente um conteúdo parcial.
 
-O entendimento usa Sol; OCR usa Luna; a Sophia mantém Terra. Não existe procedimento jurídico automático ou publicação de treinamento decorrente de um upload.
+O entendimento usa o nível `balanced`, o OCR usa `fast` e a Sophia `strong` (`FLOW_MODELS`, no provedor de `MODEL_PROVIDER`). Não existe procedimento jurídico automático ou publicação de treinamento decorrente de um upload.
 
 ## Persistência e consulta
 

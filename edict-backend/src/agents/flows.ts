@@ -92,7 +92,7 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
         await context.progress?.({stage:'responding'});
         const current=state.context.messages.find(message=>message.role==='user'&&message.requestId===context.input.requestId);
         const call={
-          model:executionSettings.agents.sophiaModel,schema,schemaName:'sophia_response',
+          model:executionSettings.agents.flows.sophia,schema,schemaName:'sophia_response',
           instructions:SOPHIA_PERSONA+(voice?VOICE_MODE:'')+
             (current?'\nO pedido deste turno está na mensagem '+JSON.stringify(current.id)+' do histórico.':'')+
             '\nNome do colaborador autenticado: '+JSON.stringify(context.actor.name)+

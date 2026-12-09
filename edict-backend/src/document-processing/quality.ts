@@ -89,7 +89,7 @@ export class DocumentQuality {
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[]):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
     const result=await readWithRetry(this.provider,{
-      model:executionSettings.documents.model,schema,schemaName,instructions,input,signal:scope.signal,maxOutputTokens:6000,timeoutMs:executionSettings.documents.requestTimeoutMs,
+      model:executionSettings.agents.flows.documentQuality,schema,schemaName,instructions,input,signal:scope.signal,maxOutputTokens:6000,timeoutMs:executionSettings.documents.requestTimeoutMs,
     },()=>scope.authorize());
     usage.push({model:result.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
     try{return schema.parse(JSON.parse(result.text));}

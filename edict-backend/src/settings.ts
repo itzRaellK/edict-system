@@ -1,17 +1,39 @@
 import { fileURLToPath } from 'node:url';
 
 /**
- * Global model catalog. Every flow names a model here (sophiaModel: 'terra', etc.); switching a flow to another
- * provider is changing that name, nothing else.
+ * Models without lock-in. Flows ask for a tier (fast, balanced, strong); MODEL_PROVIDER says which provider serves the
+ * tiers. Switching every flow to another provider is changing MODEL_PROVIDER; a single flow can name its own provider in
+ * FLOW_MODELS. A new provider is a block in PROVIDER_MODELS plus its class in agents/.
  */
 export type ModelProviderName = 'openai' | 'anthropic';
-export const MODELS = {
-  luna: { provider: 'openai', id: 'gpt-5.6-luna' },
-  sol: { provider: 'openai', id: 'gpt-5.6-sol' },
-  terra: { provider: 'openai', id: 'gpt-5.6-terra' },
-  claude: { provider: 'anthropic', id: 'claude-opus-5-5' },
-} as const satisfies Record<string, { provider: ModelProviderName; id: string }>;
-export type ModelName = keyof typeof MODELS;
+export type ModelTier = 'fast' | 'balanced' | 'strong';
+export const PROVIDER_MODELS = {
+  openai: { fast: 'gpt-5.6-luna', balanced: 'gpt-5.6-sol', strong: 'gpt-5.6-terra' },
+  anthropic: { fast: 'claude-haiku-5-5', balanced: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
+} as const satisfies Record<ModelProviderName, Record<ModelTier, string>>;
+export const MODEL_PROVIDER: ModelProviderName = 'openai';
+/** A tier from MODEL_PROVIDER, or a tier from a named provider for one flow. */
+export type ModelChoice = ModelTier | { provider: ModelProviderName; tier: ModelTier };
+export const FLOW_MODELS = {
+  sophia: 'strong', // Sophia's answer (chat and voice)
+  organization: 'balanced', // people, teams and leadership subagent
+  records: 'balanced', // records subagent (universal contract)
+  memory: 'fast', // conversation summary
+  documentReading: 'balanced', // document reading with extracted text
+  documentExtraction: 'fast', // transcription of pages and images without text
+  documentQuality: 'balanced', // visual quality inspection
+  trainings: 'balanced', // teachings, skills and trained tasks
+} as const satisfies Record<string, ModelChoice>;
+export type FlowName = keyof typeof FLOW_MODELS;
+/** Provider and model id of a choice; null when the choice names no known provider or tier. */
+export function resolveModel(choice: unknown): { provider: ModelProviderName; tier: ModelTier; id: string } | null {
+  const { provider, tier } = typeof choice === 'string' ? { provider: MODEL_PROVIDER as string, tier: choice }
+    : choice && typeof choice === 'object' ? choice as { provider?: unknown; tier?: unknown } : { provider: null, tier: null };
+  if (typeof provider !== 'string' || typeof tier !== 'string' || !Object.hasOwn(PROVIDER_MODELS, provider)) return null;
+  const models = PROVIDER_MODELS[provider as ModelProviderName];
+  if (!Object.hasOwn(models, tier)) return null;
+  return { provider: provider as ModelProviderName, tier: tier as ModelTier, id: models[tier as ModelTier] };
+}
 export type ExecutionMode = 'development' | 'production';
 
 // Configuração sem sigilo. Ajustar aqui e reconstruir/reiniciar o serviço.
@@ -84,8 +106,6 @@ export const executionSettings = {
     // A reply with attachments reads up to 20 files, one at a time.
     processingTimeoutMs:30*60*1000,
     maxExpandedBytes:64*1024*1024,
-    model:'sol' as ModelName,
-    extractionModel:'luna' as ModelName,
     embeddingModel:'text-embedding-3-small',
     embeddingDimensions:1536,
     chunkCharacters:1800,
@@ -100,11 +120,9 @@ export const executionSettings = {
     cleanupTimezone: 'UTC',
   },
   agents: {
-    models: MODELS,
+    flows: FLOW_MODELS as Record<FlowName, ModelChoice>,
     historyPageSize:20,
-    sophiaModel: 'terra' as ModelName,
-    organizationModel:'sol' as ModelName,
-    memory: {model:'luna' as ModelName,recentTurns:8,recentCharacters:24000,summaryInputCharacters:32000,summaryOutputTokens:2000,maxCompactionsPerRun:4},
+    memory: {recentTurns:8,recentCharacters:24000,summaryInputCharacters:32000,summaryOutputTokens:2000,maxCompactionsPerRun:4},
     maxDelegationRounds:3,
     maxSpecialistResultCharacters:20000,
     maxSpecialistContextCharacters:32000,

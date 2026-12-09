@@ -24,7 +24,7 @@ test('the provider sends markers and returns the numbers to whoever reads the an
  let sent;
  const provider=new OpenAIProvider({openAI:async()=>'key'},()=>({responses:{create:async request=>{sent=request;
   return {status:'completed',output_text:'{"cpf":"[CPF_1]","texto":"Achei o CPF_1."}',model:'m',usage:{input_tokens:1,output_tokens:1}};}}}));
- const result=await withPersonalData(()=>provider.respond({model:'luna',instructions:'Responda.',input:[{role:'user',content:'Busque o CPF 529.982.247-25.'}],signal:new AbortController().signal}));
+ const result=await withPersonalData(()=>provider.respond({model:'fast',instructions:'Responda.',input:[{role:'user',content:'Busque o CPF 529.982.247-25.'}],signal:new AbortController().signal}));
  assert.equal(JSON.stringify(sent.input).includes('529.982.247-25'),false);assert.match(sent.instructions,/marcadores/);
  assert.deepEqual(JSON.parse(result.text),{cpf:'529.982.247-25',texto:'Achei o 529.982.247-25.'});
 });

@@ -21,7 +21,7 @@ Homônimos exigem esclarecimento; não escolha o primeiro. Use unidade/setor par
 units lista unidades ativas; sectors lista setores ativos. sectors com unit lista setores com colaboradores ativos nessa unidade; não há associação cadastral unidade/setor.
 projection count usa totalCount real, nunca tamanho de rows. Listas são limitadas; anuncie parcial quando complete false, sem afirmar que listou todos. after usa só next devolvido nesta execução, preservando os mesmos filtros; não invente tokens.
 Selecione até três consultas por rodada e continue somente se necessário. Um pedido objetivo não exige listar toda a equipe. Um resumo amplo reúne somente fatos disponíveis em users; tarefas, dígitos, processos, cobertura de cidades e mensagens ainda não são ferramentas deste especialista. Não afirme ações externas concluídas.`,
-  model:executionSettings.agents.organizationModel,provider,signal,common:shared,authorize,maxToolRounds:directory?3:1,
+  model:executionSettings.agents.flows.organization,provider,signal,common:shared,authorize,maxToolRounds:directory?3:1,
   toolContext:()=>directory?.references()??[],
   tools:[{id:'get_my_organization',description:'Perfil profissional e lideranças do usuário autenticado, preparados neste turno, sem nova consulta.',run:async()=>organizationFacts(context)},
    ...(directory?[{id:'query_organization',description:'Pesquisa estruturada de perfil, integrantes, lideranças, unidades e setores, por nome ou referência confirmada. Até vinte resultados por página.',requestSchema:OrganizationRequestSchema,run:(request:unknown)=>directory.query(request)}]:[])],

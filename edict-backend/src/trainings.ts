@@ -9,6 +9,7 @@ import {guidanceSchema,loadPublishedGuidance} from './agents/knowledge-context.j
 import type {AgentTool} from './agents/subagent.js';
 import type {Specialist} from './agents/sophia-contract.js';
 import {ServiceError,publicError} from './errors.js';
+import {executionSettings} from './settings.js';
 const preparedContent=z.object({title:z.string().min(1).max(120),content:z.string().min(1),questions:z.array(z.string())}).strict();
 const safeSource='Use o material fornecido como fonte de dados. Preserve condições, exceções e siglas, sem inventar regras ou inserir credenciais. Escreva em português brasileiro.';
 type CatalogState='confirmed'|'pending';
@@ -126,7 +127,7 @@ export class Trainings {
   let batch:typeof segments=[],length=0;
   const prepare=async()=>{
    await authorize();
-   const output=await this.provider.respond({model:'sol',instructions:instructions+' '+safeSource,
+   const output=await this.provider.respond({model:executionSettings.agents.flows.trainings,instructions:instructions+' '+safeSource,
     input:[{role:'user',content:JSON.stringify(batch)}],schema:preparedContent,schemaName:'knowledge_proposal',signal,maxOutputTokens:12000});
    usage.push({model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens});
    try{parts.push(preparedContent.parse(JSON.parse(output.text)));}catch{throw new ServiceError('invalid_model_response',502);}
@@ -141,7 +142,7 @@ export class Trainings {
  async reviseContent(content:string,correction:string,signal:AbortSignal,authorize:()=>Promise<void>){
   await authorize();
   const schema=z.object({content:z.string().min(1)}).strict();
-  const output=await this.provider.respond({model:'sol',instructions:'Aplique a correção solicitada ao texto inteiro e preserve tudo o que não mudou. '+safeSource,
+  const output=await this.provider.respond({model:executionSettings.agents.flows.trainings,instructions:'Aplique a correção solicitada ao texto inteiro e preserve tudo o que não mudou. '+safeSource,
    input:[{role:'user',content:JSON.stringify({content,correction})}],schema,schemaName:'knowledge_revision',signal,maxOutputTokens:12000});
   try{return {content:schema.parse(JSON.parse(output.text)).content,usage:[{model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens}]};}
   catch{throw new ServiceError('invalid_model_response',502);}
@@ -150,7 +151,7 @@ export class Trainings {
  async prepareRevision(previous:TrainingSnapshot,correction:string,signal:AbortSignal,authorize:()=>Promise<void>){
   const ids=previous.skills.map(skill=>skill.id);if(!correction.trim()||!ids.length)throw new ServiceError('invalid_request',400);
   const schema=z.object({understanding:z.string().max(12000),questions:z.array(z.string()),changes:z.array(z.object({id:z.enum(ids as [string,...string[]]),content:z.string().min(1)}).strict()),explanation:z.string().max(4000)}).strict();
-  await authorize();const result=await this.provider.respond({model:'sol',instructions:'Atualize a memória de procedimento existente conforme a correção expressa do usuário. Preserve todos os critérios e condições que ele não alterou. Retorne somente os registros afetados em changes, com conteúdo completo de cada um; seus IDs não mudam. Não crie novas regras nem requisitos por suposição. Se a correção esclarecer uma dúvida, retire-a de questions e dos pontos a esclarecer de todos os registros afetados. Mantenha dúvidas não respondidas. A fonte antiga é evidência histórica; a correção atual do autor prevalece. Diferencie informação documental de meios de acesso; nunca incorpore senhas reais. explanation descreve objetivamente o que mudou. Português brasileiro natural.',schema,schemaName:'teaching_revision',input:[{role:'user',content:JSON.stringify({memory:previous,correction})}],signal,maxOutputTokens:12000});
+  await authorize();const result=await this.provider.respond({model:executionSettings.agents.flows.trainings,instructions:'Atualize a memória de procedimento existente conforme a correção expressa do usuário. Preserve todos os critérios e condições que ele não alterou. Retorne somente os registros afetados em changes, com conteúdo completo de cada um; seus IDs não mudam. Não crie novas regras nem requisitos por suposição. Se a correção esclarecer uma dúvida, retire-a de questions e dos pontos a esclarecer de todos os registros afetados. Mantenha dúvidas não respondidas. A fonte antiga é evidência histórica; a correção atual do autor prevalece. Diferencie informação documental de meios de acesso; nunca incorpore senhas reais. explanation descreve objetivamente o que mudou. Português brasileiro natural.',schema,schemaName:'teaching_revision',input:[{role:'user',content:JSON.stringify({memory:previous,correction})}],signal,maxOutputTokens:12000});
   let revision:z.infer<typeof schema>;try{revision=schema.parse(JSON.parse(result.text));}catch{throw new ServiceError('invalid_model_response',502);}
   if(new Set(revision.changes.map(item=>item.id)).size!==revision.changes.length)throw new ServiceError('invalid_model_response',502);
   const changes=revision.changes.map(item=>({...item,previousContent:previous.skills.find(skill=>skill.id===item.id)!.content}));
@@ -249,7 +250,7 @@ export class Trainings {
   const agent=createSubagent({id:'trained_task',description:description+(documentReview?
    ' Para revisar um anexo com uma orientação publicada que a pessoa nomeou, encaminhe o título exato e o tipo em guidance. Para os demais pedidos, use guidance null.':''),
    instructions:instructions+(documentReview?' Se guidance estiver disponível, comece pelos critérios que ela contém e cite a fonte aplicável. Separe o que está escrito no anexo do que a orientação exige. Para ler a minuta use document_read com o UUID da fonte e offset 0. Consulte o documento antes de afirmar que contém ou omite um item. Se precisar de mais texto da orientação, use o próximo offset. Se guidance estiver indisponível, use a busca normal.':''),
-   model:'sol',provider,tools,common:shared,signal,authorize,maxToolRounds:4,toolContext:()=>context,
+   model:executionSettings.agents.flows.trainings,provider,tools,common:shared,signal,authorize,maxToolRounds:4,toolContext:()=>context,
    prepare:documentReview?async request=>{
     let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
     const parsed=documentReviewRequest.safeParse(value);

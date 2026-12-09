@@ -32,7 +32,7 @@ test('organizational subagent chooses its RPC-backed tool, reasons over its resu
  const provider={respond:async call=>{calls.push(call);return response(calls.length===1?{kind:'tools',text:'',toolCalls:[{toolId:'get_my_organization',request:'Consultar liderancas'}],sourceIds:[]}:{kind:'result',text:'Dois lideres no setor e nenhum gestor cadastrado.',toolCalls:[],sourceIds:['organization:current_user']});}};
  const agent=organizationalAgent(provider,source,new AbortController().signal,async()=>{authorizations++;});
  const result=await agent.run('Analise com quem devo conversar sobre uma duvida da equipe.');
- assert.equal(agent.kind,'agent');assert.equal(calls.length,2);assert.equal(calls[0].model,'sol');
+ assert.equal(agent.kind,'agent');assert.equal(calls.length,2);assert.equal(calls[0].model,'balanced');
  assert.match(JSON.stringify(calls[1].input),/Lider B/);assert.equal(authorizations,3);assert.equal(result.usage.length,2);
  const ctx=context(source);ctx.specialists=[{...agent,run:async()=>result}];let sophiaCalls=0;
  const output=await sophiaFlow({respond:async()=>response(++sophiaCalls===1?decision('',{kind:'delegate',delegations:[{specialistId:'organization',request:'Analisar'}]}):decision('Resultado confirmado',{sourceIds:['organization:current_user']}))}).run(ctx);

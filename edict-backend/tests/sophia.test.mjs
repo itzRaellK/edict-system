@@ -15,7 +15,7 @@ function context(name='Colaborador',text='Olá') {
 test('Sophia answers normal conversation directly with structured, server-bound identity',async()=>{
  let call;const ctx=context();
  const result=await sophiaFlow({respond:async value=>{call=value;return output(decision('Oi! Vamos nessa.'));}}).run(ctx);
- assert.equal(call.model,'terra');assert.ok(call.schema);assert.match(call.instructions,/calor humano/);assert.match(call.instructions,/ortografia, acentuação e concordância/);assert.match(call.instructions,/não os consulte, deduza ou apresente/);
+ assert.equal(call.model,'strong');assert.ok(call.schema);assert.match(call.instructions,/calor humano/);assert.match(call.instructions,/ortografia, acentuação e concordância/);assert.match(call.instructions,/não os consulte, deduza ou apresente/);
  assert.match(call.instructions,/Memória guarda um fato, preferência ou regra/);
  assert.match(call.instructions,/Criar um treinamento é registrar o passo a passo/);
  assert.match(call.instructions,/Construir uma habilidade é definir instruções reutilizáveis/);
@@ -130,7 +130,7 @@ test('incremental memory preserves recent turns, saves a boundary and does not r
  ctx.messages=Array.from({length:19},(_,index)=>({id:randomUUID(),requestId:randomUUID(),turn:Math.floor(index/2)+1,role:index%2?'assistant':'user',text:'turn-'+(Math.floor(index/2)+1),createdAt:new Date().toISOString(),reply:null}));
  const original=structuredClone(ctx);let saved,call;
  const compact=await compactContext({respond:async value=>{call=value;return output({summary:'Memória fiel'});}},ctx,new AbortController().signal,async(...args)=>{saved=args;});
- assert.equal(call.model,'luna');assert.deepEqual(saved,['Memória fiel',2,0]);
+ assert.equal(call.model,'fast');assert.deepEqual(saved,['Memória fiel',2,0]);
  assert.equal(compact.context.messages[0].turn,3);assert.equal(compact.context.messages.at(-1).turn,10);
  assert.deepEqual(ctx,original);assert.equal(compact.context.summary,'Memória fiel');
 });
