@@ -8,7 +8,7 @@ import {AsyncLocalStorage} from 'node:async_hooks';
  * numbers back before anything else reads it (tool arguments, the reply shown and stored). Images and PDFs sent for
  * reading are not changed. docs/application/27-pseudonimizacao.md.
  */
-export type PersonalKind='CPF'|'CNPJ'|'RG'|'PIS'|'TELEFONE'|'EMAIL'|'CEP';
+export type PersonalKind='CPF'|'CNPJ'|'RG'|'PIS'|'TELEFONE'|'EMAIL'|'CEP'|'MATRICULA'|'DNV';
 
 const digits=(value:string)=>value.replace(/\D/g,'');
 function validCpf(value:string){
@@ -28,6 +28,12 @@ function validCnpj(value:string){
 /** Rules in order: the first that matches a span wins. Numbers without the expected format are left alone. */
 const RULES:{kind:PersonalKind;pattern:RegExp;accept?:(match:string)=>boolean}[]=[
  {kind:'EMAIL',pattern:/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu},
+ // Civil registry number of birth, marriage and death certificates: 32 digits in fixed groups (spaces or dots between).
+ {kind:'MATRICULA',pattern:/(?<!\d)\d{6}[ .]?\d{2}[ .]?\d{2}[ .]?\d{4}[ .]?\d[ .]?\d{5}[ .]?\d{3}[ .]?\d{7}[ .-]?\d{2}(?!\d)/g},
+ // Numbers out of their usual format, recognized by the label right before them.
+ {kind:'DNV',pattern:/(?<=\b(?:DNV|NASCIDO\s+VIVO)\b[^\d\n]{0,24})\d[\d.\- ]{8,14}\d(?!\d)/gi},
+ {kind:'PIS',pattern:/(?<=\b(?:PIS|NIS|PASEP|NIT)\b[\s:.ºNn°o/]{0,6})\d{3}\.?\d{5}\.?\d{2}-?\d(?!\d)/gi},
+ {kind:'CEP',pattern:/(?<=\bCEP[\s:.]{0,4})\d{5}\.?\d{3}(?!\d)/gi},
  {kind:'CNPJ',pattern:/(?<!\d|\d\.)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d|\.\d)/g,accept:validCnpj},
  {kind:'CPF',pattern:/(?<!\d|\d\.)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d|\.\d)/g,accept:validCpf},
  {kind:'PIS',pattern:/(?<!\d|\d\.)\d{3}\.\d{5}\.\d{2}-\d(?!\d|\.\d)/g},
@@ -35,7 +41,7 @@ const RULES:{kind:PersonalKind;pattern:RegExp;accept?:(match:string)=>boolean}[]
  {kind:'TELEFONE',pattern:/(?<![\d])(?:\(\d{2}\)\s?|\d{2}\s)9?\d{4}-?\d{4}(?![\d])|(?<![\d-])9\d{4}-\d{4}(?![\d-])/g},
  {kind:'CEP',pattern:/(?<!\d|\d\.)\d{5}-\d{3}(?![\d])/g},
 ];
-const MARKER=/\[?\b(CPF|CNPJ|RG|PIS|TELEFONE|EMAIL|CEP)_(\d{1,4})\b\]?/g;
+const MARKER=/\[?\b(CPF|CNPJ|RG|PIS|TELEFONE|EMAIL|CEP|MATRICULA|DNV)_(\d{1,4})\b\]?/g;
 
 export interface PersonalMatch {kind:PersonalKind;start:number;end:number;value:string}
 /** Where each personal number is in a text, by the same rules and order as protect (the first rule wins a span). */

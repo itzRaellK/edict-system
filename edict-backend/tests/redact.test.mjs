@@ -67,3 +67,26 @@ test('PDF real: o CPF some da imagem e vira o mesmo marcador do texto',{skip:!ha
     assert.ok(pages[0].image.length>1000);
   });
 });
+
+test('casos que escaparam na medição: coluna de tabela, CEP sem hífen, matrícula, DNV e letra no lugar de dígito',async()=>{
+  const {digitize}=await import('../dist/document-processing/redact.js');
+  const lines=toLines(parseTsv(tsv([
+    // Table: "NIS" heads the second column; the numbers are in the rows below, under the header.
+    row(1,1,10,'Nome',{top:100}),row(1,2,400,'NIS',{top:100}),
+    row(2,1,10,'Maria',{top:150}),row(2,2,390,'12012345678',{top:150}),
+    row(3,1,10,'José',{top:200}),row(3,2,390,'12098765432',{top:200}),
+    row(4,1,10,'CEP',{top:250}),row(4,2,90,'35010000',{top:250}),
+    row(5,1,10,'Matrícula:',{top:300}),row(5,2,220,'123456',{top:300}),row(5,3,350,'01',{top:300}),row(5,4,400,'55',{top:300}),row(5,5,450,'2020',{top:300}),
+    row(5,6,540,'1',{top:300}),row(5,7,570,'00001',{top:300}),row(5,8,680,'001',{top:300}),row(5,9,750,'0000001',{top:300}),row(5,10,900,'12',{top:300}),
+    row(6,1,10,'DNV',{top:350}),row(6,2,90,'12-34567890-1',{top:350}),
+    row(7,1,10,'CPF',{top:400}),row(7,2,90,'529.982.247-2S',{top:400}),
+  ])));
+  const values=findCovers(lines).covered.map(item=>[item.kind,item.value]);
+  for(const expected of [['PIS','12012345678'],['PIS','12098765432'],['CEP','35010000'],['DNV','12-34567890-1'],['CPF','529.982.247-25']])
+    assert.ok(values.some(item=>item[0]===expected[0]&&item[1].replace(/\D/g,'')===expected[1].replace(/\D/g,'')),JSON.stringify(expected)+' '+JSON.stringify(values));
+  assert.ok(values.some(item=>item[0]==='MATRICULA'),JSON.stringify(values));
+  // Names and words are never "digitized"; dates under a label are not covered.
+  assert.equal(digitize('Maria Silva'),'Maria Silva');assert.equal(digitize('529.982.247-2S'),'529.982.247-25');
+  const dates=toLines(parseTsv(tsv([row(1,1,10,'REGISTRO',{top:100}),row(2,1,10,'12/05/2015',{top:150})])));
+  assert.equal(findCovers(dates).covered.length,0);
+});

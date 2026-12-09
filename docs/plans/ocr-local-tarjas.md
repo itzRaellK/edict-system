@@ -110,6 +110,9 @@ Conferência visual das tarjas: ficaram à mostra o NIS de uma tabela (rótulo n
 
 ### Próximos passos
 
-1. Corrigir as regras: colunas de tabela, CEP sem hífen, matrícula, DNV e letras lidas no lugar de dígitos.
-2. Decidir o conjunto de motores padrão (Paddle + docTR é o candidato) e ligar `redactDocuments`.
+1. ~~Corrigir as regras~~, feito em 09/12/2026, com testes:
+   - **Coluna de tabela ou de documento:** um rótulo de cabeçalho (NIS, CPF, RG…) cobre os números das linhas abaixo que ficam sob ele, alinhados pela posição horizontal, até 12 linhas. A coluna termina quando aparece outro rótulo, e datas ficam de fora.
+   - **CEP sem hífen**, PIS/NIS sem formatação, **matrícula** de certidão (32 dígitos) e **DNV:** viraram regras da fase 1 (`personal-data.ts`), que valem também para o texto, e rótulos das tarjas. São dois tipos novos de marcador: `[MATRICULA_n]` e `[DNV_n]`.
+   - **Letras no lugar de dígitos:** `digitize` troca O/D/Q→0, I/l/i/|→1, S/s→5, B→8 e Z/z→2, só em trechos que já são quase todos dígitos. O texto mantém o tamanho, para as caixas continuarem alinhadas. Nomes e palavras não são alterados.
+2. Medir de novo com as 8 fotos de documentos e decidir o conjunto de motores padrão (Paddle + docTR é o candidato). Depois, ligar `redactDocuments`.
 

@@ -48,11 +48,30 @@ export const toLines=(lines:readonly (readonly OcrWord[])[])=>lines.map(toLine);
 // Labels whose number is covered even out of the usual format (photos lose dots and dashes). The number may be on the
 // same line or start the next one (identity cards print the label above the value).
 const LABELS:{pattern:RegExp;kind:PersonalKind}[]=[
+  {pattern:/\bMATR[IÍ]CULA\b/i,kind:'MATRICULA'},
+  {pattern:/\bDNV\b|\bNASCIDO\s+VIVO\b/i,kind:'DNV'},
+  {pattern:/\bCEP\b/i,kind:'CEP'},
   {pattern:/\bC\.?\s?P\.?\s?F\b\.?/i,kind:'CPF'},
   {pattern:/\bPIS\b|\bNIS\b|\bPASEP\b|\bNIT\b/i,kind:'PIS'},
   {pattern:/\bR\.?\s?G\b\.?|\bREGISTRO\s+GERAL\b|\bIDENTIDADE\b|\bN[ºo°.]{0,2}\s*(?:DO|DE)?\s*DOCUMENTO\b|\bREGISTRO\b|\bCNH\b/i,kind:'RG'},
 ];
-const LABELED_NUMBER=/^[\s:.\-ºo°nN]*([0-9][0-9Xx.\-/\s]{3,22}[0-9Xx])/;
+const LABELED_NUMBER=/^[\s:.\-ºo°nN]*([0-9][0-9Xx.\-/\s]{3,46}[0-9Xx])/;
+/** A date (dd/mm/aaaa) under a label is not the person's number. */
+const DATE=/^\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/;
+
+/**
+ * OCR reads some digits as letters (O for 0, I or l for 1, S for 5, B for 8, Z for 2). Inside a run that already looks
+ * like a number, those letters become digits; the text keeps its length, so the word boxes still line up.
+ */
+const CONFUSABLE:Record<string,string>={O:'0',o:'0',D:'0',Q:'0',I:'1',l:'1','|':'1',i:'1',S:'5',s:'5',B:'8',Z:'2',z:'2'};
+export function digitize(text:string){
+  return text.replace(/[0-9OoDQIl|iSsBZz][0-9OoDQIl|iSsBZz.\-\/ ]{6,}[0-9OoDQIl|iSsBZz]/g,run=>{
+    const real=run.replace(/\D/g,'').length,letters=run.replace(/[^OoDQIl|iSsBZz]/g,'').length;
+    // Only a run made mostly of digits (a number with a few misread characters), never a word.
+    return letters&&real>=6&&real>=letters*3?run.replace(/[OoDQIl|iSsBZz]/g,char=>CONFUSABLE[char]!):run;
+  });
+}
+const numberish=(text:string)=>{const value=digitize(text).trim();return value.replace(/\D/g,'').length>=5&&/^[0-9Xx.\-/\s]+$/.test(value)&&!DATE.test(value);};
 const labelOf=(text:string)=>{for(const label of LABELS){const match=label.pattern.exec(text);if(match)return {kind:label.kind,label:match[0],end:match.index+match[0].length};}return null;};
 
 const unite=(boxes:readonly Box[]):Box=>{
@@ -88,21 +107,36 @@ export function findCovers(lines:readonly OcrLine[]):{boxes:Box[];covered:Covere
     taken.set(line,[...spans,{start,end}]);
     boxes.push(unite(pieces));covered.push({kind,value:value.trim(),label});
   };
-  for(const line of lines)for(const match of personalMatches(line.text))cover(line,match.start,match.end,match.kind,match.value,null);
+  // Rules and labels run on the text with misread digits fixed (same length: positions stay valid).
+  const read=lines.map(line=>digitize(line.text));
+  for(const [index,line] of lines.entries())for(const match of personalMatches(read[index]!))cover(line,match.start,match.end,match.kind,match.value,null);
   for(const [index,line] of lines.entries()){
-    const label=labelOf(line.text);
+    const text=read[index]!,label=labelOf(text);
     if(!label)continue;
-    const rest=line.text.slice(label.end),same=LABELED_NUMBER.exec(rest);
+    const rest=text.slice(label.end),same=LABELED_NUMBER.exec(rest);
     if(same&&same[1]!.replace(/\D/g,'').length>=5){
       const start=label.end+rest.indexOf(same[1]!);
       cover(line,start,start+same[1]!.length,label.kind,same[1]!,label.label);
       continue;
     }
     // Label alone on its line: the number starts the next line.
-    const next=lines[index+1];
-    if(!rest.trim()&&next){const below=LABELED_NUMBER.exec(next.text);if(below&&below[1]!.replace(/\D/g,'').length>=5){
-      const start=next.text.indexOf(below[1]!);cover(next,start,start+below[1]!.length,label.kind,below[1]!,label.label);
+    const next=lines[index+1],nextText=read[index+1];
+    if(!rest.trim()&&next&&nextText){const below=LABELED_NUMBER.exec(nextText);if(below&&below[1]!.replace(/\D/g,'').length>=5&&!DATE.test(below[1]!.trim())){
+      const start=nextText.indexOf(below[1]!);cover(next,start,start+below[1]!.length,label.kind,below[1]!,label.label);continue;
     }}
+    // Column of a table or of an identity card: the label heads a column and its numbers are the words right below it.
+    const head=unite(spanBoxes(line,label.end-label.label.length,label.end));
+    for(const [offset,below] of lines.slice(index+1,index+13).entries()){
+      const belowText=read[index+1+offset]!;
+      // Another label starts its own column: this one ends there.
+      if(offset>0&&labelOf(belowText))break;
+      for(const [position,word] of below.words.entries()){
+        const overlap=Math.min(head.left+head.width,word.left+word.width)-Math.max(head.left,word.left);
+        if(overlap<Math.min(head.width,word.width)*0.4)continue;
+        const range=below.ranges[position]!,value=belowText.slice(range.start,range.end);
+        if(numberish(value))cover(below,range.start,range.end,label.kind,value.trim(),label.label);
+      }
+    }
   }
   return {boxes,covered};
 }
