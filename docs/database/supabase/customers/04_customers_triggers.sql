@@ -34,3 +34,6 @@ CREATE TRIGGER require_active_references BEFORE INSERT OR UPDATE ON customers.cl
 CREATE TRIGGER require_active_references BEFORE INSERT OR UPDATE ON customers.origins FOR EACH ROW EXECUTE FUNCTION users.require_active_references('user_id:users.users');
 
 CREATE TRIGGER clients_lead_situation AFTER INSERT OR UPDATE OF lead_id ON customers.clients FOR EACH ROW EXECUTE FUNCTION customers.complete_converted_lead();
+
+CREATE TRIGGER remove_person_context BEFORE DELETE ON customers.clients FOR EACH ROW EXECUTE FUNCTION customers.remove_person_context();
+CREATE TRIGGER remove_person_context BEFORE DELETE ON customers.leads FOR EACH ROW EXECUTE FUNCTION customers.remove_person_context();

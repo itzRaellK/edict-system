@@ -30,12 +30,15 @@ async function main(){
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
   const preparedDocuments=new PreparedDocuments(database,new TemporaryDocuments(config.settings.documentsDirectory,'prepared'));
   const runs=new RunQueue({redisUrl:config.settings.redisUrl,...config.settings.workers});
+  const clientDocuments=new ClientDocuments(database,storage,config.settings.documentsDirectory);
+  // Files of the documents of a deleted client leave storage after the deletion commits (screen and Sophia alike).
+  const removeObjects=(keys:string[])=>clientDocuments.removeObjects(keys);
   try {
     await runs.ready();
     const app=await createApp({
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
-      trainings:new Trainings(database,provider),clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),voice:new Voice(vault),
-      records:new RecordManagement(database,[clientRecordAdapter(),leadRecordAdapter(),interactionRecordAdapter(),demandRecordAdapter()]),
+      trainings:new Trainings(database,provider),clientDocuments,voice:new Voice(vault),
+      records:new RecordManagement(database,[clientRecordAdapter(null,removeObjects),leadRecordAdapter(),interactionRecordAdapter(),demandRecordAdapter()],removeObjects),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
     },config.settings.server.webOrigins);

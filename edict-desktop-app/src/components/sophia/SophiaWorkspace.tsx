@@ -467,9 +467,18 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     const next=!wakeMuted;setWakeMuted(next);if(next)releaseWakeModel();play('tap');
   };
   const wakeOn=wakeConsent==='on'&&!wakeMuted;
+  // The voice conversation opens and closes with a sound (by name or by the microphone button alike), and its orb stays
+  // a moment after it ends, to leave smoothly.
+  const [orbShown,setOrbShown]=useState(false),voicePhase=useRef(voice.phase);
+  useEffect(()=>{
+   const previous=voicePhase.current;voicePhase.current=voice.phase;
+   if(previous==='off'&&voice.phase!=='off'){play('wake');setOrbShown(true);}
+   if(previous!=='off'&&voice.phase==='off'){play('voiceEnd');const timer=setTimeout(()=>setOrbShown(false),340);return()=>clearTimeout(timer);}
+   return undefined;
+  },[voice.phase]);
   // The voice conversation and its orb can stay active on every page.
   useEffect(()=>{if(wakeOn&&voice.available)warmVoice();},[wakeOn,voice.available]);
-  useWakeWord({enabled:wakeOn&&voice.available&&voice.phase==='off',onWake:recent=>{play('wake');void voice.start(recent);},
+  useWakeWord({enabled:wakeOn&&voice.available&&voice.phase==='off',onWake:recent=>{void voice.start(recent);},
     onUnavailable:code=>{
       if(code==='NotAllowedError'){decideWake('off');toast.error('Permita o uso do microfone nas configurações de privacidade do Windows para a ativação por voz.');return;}
       setWakeMuted(true);
@@ -492,7 +501,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       </div>
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
       </div>
-      {voice.phase!=='off'&&<VoiceOrb state={voice.orbState} connecting={voice.phase==='connecting'} working={voice.working} readLevel={voice.readLevel} onStop={voice.stop}/>}
+      {orbShown&&<VoiceOrb state={voice.phase==='off'?'idle':voice.orbState} connecting={voice.phase==='connecting'} working={voice.working} readLevel={voice.readLevel} onStop={voice.stop} closing={voice.phase==='off'}/>}
       {voice.documents.length>0&&<Suspense fallback={null}><VoiceDocuments items={voice.documents} onClose={voice.closeDocuments}/></Suspense>}
       <VoiceFiles request={voice.filesRequested} onFiles={voice.sendFiles} onClose={voice.closeFiles}/>
       <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}

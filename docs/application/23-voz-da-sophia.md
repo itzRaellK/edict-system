@@ -172,3 +172,8 @@ A conversa por voz continua enquanto a Sophia trabalha. Desenho e limites em [pe
 - Quem entende a despedida é o modelo, pelo contexto: no modo voz, a decisão tem `endConversation`, e a conversa termina depois da fala dela. A lista local (`farewellKind`) continua só como atalho rápido para despedidas claras.
 - Na despedida, a frase dela entra no filtro de eco e o que é ouvido depois é ignorado, para o próprio "tchau" não cortar o encerramento.
 - Falas curtas da pessoa (até três palavras, sem arquivos) não recebem o "um segundo" neutro antes da resposta.
+
+### Sons e entrada suave (08/12/2026)
+
+- A conversa por voz abre com o som `wake`, tanto pelo nome quanto pelo botão do microfone, e fecha com `voiceEnd`, a mesma subida tocada de volta, mais suave.
+- A esfera (`VoiceOrb`) entra crescendo de uma esfera menor e transparente e, ao encerrar, encolhe e some (`data-closing`) antes de sair da página. Com movimento reduzido, a troca é imediata.

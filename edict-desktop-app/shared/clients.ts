@@ -39,7 +39,10 @@ export interface ClientsBridge {
  save(input:{id:string|null;fields:ClientFields}):Promise<ClientResult<Client>>;
  /** null: the row is no longer visible to this session (only admin sees inactive rows). */
  setStatus(input:{id:string;status:RecordStatus}):Promise<ClientResult<Client|null>>;
+ /** Deletes the client for good with everything that is only theirs (documents and files, processes, own context). */
  remove(input:{id:string}):Promise<ClientResult<null>>;
+ /** What goes with the client if deleted for good. */
+ removal(input:{id:string}):Promise<ClientResult<{documents:number;cases:number;interactions:number;demands:number}>>;
  lookupPostalCode(input:{postalCode:string}):Promise<import('./postal-code.js').PostalResult>;
 }
 export interface OriginsBridge {

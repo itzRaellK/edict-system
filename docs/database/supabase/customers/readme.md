@@ -149,3 +149,18 @@ Aplicado com autorização numa transação, após ensaio com ROLLBACK:
 ## Situação do lead ao virar cliente (08/12/2026)
 
 Decisão do usuário: promover um lead a cliente significa que a documentação ficou completa. Quando um cliente é criado (ou passa a apontar) para um lead (`customers.clients.lead_id`), o trigger `clients_lead_situation` atualiza a situação desse lead para **Documentação completa**. O catálogo `customers.lead_situations` é procurado pelo nome, só entre os ativos; se não houver uma situação ativa com esse nome, nada muda. Vale para todas as portas de entrada: tela de Comercial, Sophia e escrita direta. A função é `SECURITY DEFINER`, para o backend não precisar de UPDATE em `customers.leads`. A autoria e o audit da alteração seguem os triggers do lead. Os leads já convertidos antes dessa regra foram atualizados uma única vez, na aplicação.
+
+## Exclusão definitiva com tudo (08/12/2026)
+
+Decisão do usuário: excluir um cliente apaga tudo o que é dele, sem guardar nada. O lead e o cliente da mesma pessoa são independentes: excluir um não apaga o outro.
+
+| Ao excluir | Vai junto | Fica |
+| --- | --- | --- |
+| Cliente | Documentos da pasta com os arquivos no armazenamento, leituras e vínculos (inclusive com demandas e processos); processos (`matters.cases`, em cascata no andamento, tipos secundários e referências); movimentações e demandas registradas só no cliente | O lead (`clients.lead_id` não é apagado); movimentações e demandas também ligadas ao lead, que ficam só com o lead |
+| Lead | Movimentações e demandas registradas só no lead | O cliente que veio dele (`clients.lead_id` vira nulo); o que também é do cliente |
+
+- O contexto é tratado pelo trigger `remove_person_context` (BEFORE DELETE em `clients` e `leads`, `SECURITY DEFINER`).
+- Os processos vão pela FK `matters.cases.client_id ON DELETE CASCADE`. `context.demand_documents.document_id` passou a `ON DELETE CASCADE`, porque é associação pura.
+- `documents.documents.client_id` continua `RESTRICT`: os documentos saem antes, pelo backend, que também apaga os arquivos no armazenamento. Excluir o cliente direto no banco, com documentos na pasta, continua recusado, para nenhum arquivo ficar órfão.
+- A exclusão do cliente passa pelo backend (`POST /v1/clients/:id/delete`), igual para a tela e para a Sophia: numa transação, `delete_client_document` em cada documento e depois `DELETE` do cliente. Só depois da confirmação da transação os arquivos são apagados do armazenamento. Antes de confirmar, a tela mostra o que será apagado (`GET /v1/clients/:id/removal`).
+- Cada registro apagado gera evento em audit pelos triggers de origem.

@@ -104,6 +104,7 @@ contextBridge.exposeInMainWorld('edict', {
     save: input => ipcRenderer.invoke('clients:save',input),
     setStatus: input => ipcRenderer.invoke('clients:setStatus',input),
     remove: input => ipcRenderer.invoke('clients:remove',input),
+    removal: input => ipcRenderer.invoke('clients:removal',input),
     lookupPostalCode: input => ipcRenderer.invoke('clients:lookup-postal-code',input),
   },
   origins: {

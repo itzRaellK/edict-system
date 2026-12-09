@@ -146,6 +146,27 @@ export class ClientFiles {
   }catch{return {ok:false,code:'unavailable'};}
  }
 
+ /** What goes with a client deleted for good: counts read by the backend, shown before confirming. */
+ async clientRemoval(input:unknown):Promise<DocumentResult<{documents:number;cases:number;interactions:number;demands:number}>> {
+  const id=(input as {id?:unknown})?.id;if(!uuid(id))return {ok:false,code:'validation'};
+  try{
+   const response=await this.auth.backendFetch(`/v1/clients/${id}/removal`,{method:'GET'});
+   if(!response)return {ok:false,code:'denied'};
+   if(!response.ok)return backendError(response);
+   const body=await response.json() as Record<string,unknown>;
+   const count=(value:unknown)=>Number.isSafeInteger(value)&&(value as number)>=0?value as number:0;
+   return {ok:true,data:{documents:count(body.documents),cases:count(body.cases),interactions:count(body.interactions),demands:count(body.demands)}};
+  }catch{return {ok:false,code:'unavailable'};}
+ }
+ /** Deletes a client for good through the backend: documents and their files, processes and the client's own context. */
+ async deleteClient(input:unknown):Promise<DocumentResult<null>> {
+  const id=(input as {id?:unknown})?.id;if(!uuid(id))return {ok:false,code:'validation'};
+  try{
+   const response=await this.auth.backendFetch(`/v1/clients/${id}/delete`,{method:'POST'});
+   if(!response)return {ok:false,code:'denied'};
+   return response.ok?{ok:true,data:null}:backendError(response);
+  }catch{return {ok:false,code:'unavailable'};}
+ }
  async remove(input:unknown):Promise<DocumentResult<null>> {
   const id=(input as {id?:unknown})?.id;if(!uuid(id))return {ok:false,code:'validation'};
   try{

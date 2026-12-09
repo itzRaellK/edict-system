@@ -152,6 +152,12 @@ export class ClientDocuments {
   return row;
  }
  /** Hard delete: the record goes first; the file is removed right after. */
+ /** Files left in storage by documents deleted in a transaction (a client deleted for good); a failure leaves the file. */
+ async removeObjects(keys:readonly string[]){
+  for(const key of keys)await this.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>{
+   console.warn(JSON.stringify({event:'client_documents.object_removal_failed'}));
+  });
+ }
  async remove(actor:Actor,id:string){
   const removed=await this.call('delete_client_document',[actor.authId,actor.id,id]) as {key:string;thumbnail_key:string|null;context_key:string|null};
   await this.storage.removeClientObject(removed.key,AbortSignal.timeout(60000));

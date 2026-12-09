@@ -45,3 +45,5 @@ GRANT SELECT (id,status,updated_at),
   DELETE ON customers.leads TO edict_backend;
 
 REVOKE ALL ON FUNCTION customers.complete_converted_lead() FROM PUBLIC,anon,authenticated,service_role;
+
+REVOKE ALL ON FUNCTION customers.remove_person_context() FROM PUBLIC,anon,authenticated,service_role;

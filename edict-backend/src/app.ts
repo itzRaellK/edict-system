@@ -20,7 +20,7 @@ import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './rec
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export interface AppServices {
-  archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'|'listByCpf'|'clientContext'>>;
+  archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'|'listByCpf'>>;
   preparedDocuments?:Pick<PreparedDocuments,'locate'|'read'|'forDeletion'|'remove'>;
   workspace?:Workspace;
   trainings?:Pick<Trainings,'list'|'get'|'listSkills'|'getSkill'|'edit'|'create'|'remove'>;
@@ -32,7 +32,7 @@ export interface AppServices {
   documentUploaded(actor:Actor,id:string):Promise<void>;
   clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
-  records?:Pick<RecordManagement,'decide'>;
+  records?:Pick<RecordManagement,'decide'>&Partial<Pick<RecordManagement,'clientRemoval'|'deleteClient'>>;
 }
 export async function createApp(services:AppServices,origins:readonly string[]=[]) {
   const app=Fastify({
@@ -101,13 +101,22 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     if(!services.clientDocuments)throw new ServiceError('unavailable');
     return reply.code(201).send(await services.clientDocuments.upload(request.actor!,clientId.data,query.data,body));
   });
+  // A client deleted for good takes everything that is only theirs; the screen shows what goes before confirming.
+  app.get('/v1/clients/:id/removal',async request=>{
+    const id=z.uuid().safeParse((request.params as {id:string}).id);
+    if(!id.success||!services.records?.clientRemoval)throw new ServiceError('client_not_found',404);
+    return services.records.clientRemoval(request.actor!,id.data);
+  });
+  app.post('/v1/clients/:id/delete',async(request,reply)=>{
+    const id=z.uuid().safeParse((request.params as {id:string}).id);
+    if(!id.success||!services.records?.deleteClient)throw new ServiceError('client_not_found',404);
+    await services.records.deleteClient(request.actor!,id.data);
+    return reply.code(204).send();
+  });
   app.get('/v1/clients/documents/:id/content',async(request,reply)=>{
     const id=z.uuid().safeParse((request.params as {id:string}).id);
     if(!id.success||!services.clientDocuments)throw new ServiceError('document_not_found',404);
     const file=await services.clientDocuments.download(request.actor!,id.data);
-    // Opening (or downloading) a document not read yet starts its reading in the background: the client context
-    // shows it once it is ready. Already read, or being read, it is not read again.
-    void services.archive?.clientContext?.(request.actor!,id.data,AbortSignal.timeout(executionSettings.documents.processingTimeoutMs)).catch(()=>{});
     return reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff').header('Content-Length',String(file.byte_size))
       .header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)).type(file.mime_type).send(file.body);
   });

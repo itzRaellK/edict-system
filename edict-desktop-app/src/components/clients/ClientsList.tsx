@@ -83,6 +83,12 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
   }catch{if(alive.current)fail('unavailable');}
   finally{if(alive.current)setBusy(false);}
  }
+ const [removal,setRemoval]=useState<({id:string}&({documents:number;cases:number;interactions:number;demands:number}|{failed:true}))|null>(null);
+ const removalSummary=removal&&removal.id===deleting?.id?('failed' in removal?'Não consegui conferir o que será apagado junto.':(()=>{
+  const parts=([[removal.documents,'documento','documentos'],[removal.cases,'processo','processos'],[removal.interactions,'movimentação','movimentações'],[removal.demands,'demanda','demandas']] as const)
+   .filter(([count])=>count>0).map(([count,one,many])=>count+' '+(count===1?one:many));
+  return parts.length?'Apaga também: '+parts.join(', ')+'. O lead, se houver, continua.':'Só o cadastro será apagado.';
+ })()):null;
  async function remove(){
   if(!deleting||busy)return;setBusy(true);setError('');setNotice('');
   try{
@@ -102,7 +108,9 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
    <IconButton size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenContext(row)}/>
    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
    <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
-   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
+   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setRemoval(null);setError('');setNotice('');
+    // What goes with the client is read now, to show before the person confirms.
+    void window.edict?.clients.removal({id:row.id}).then(result=>{if(alive.current)setRemoval(result?.ok?{id:row.id,...result.data}:{id:row.id,failed:true});});}}/>}
   </TableRowActions>,
  };
  const columns=clientsTableColumns.map(column=>({...column,render:renderers[column.key]}));
@@ -112,8 +120,10 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo cliente" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   <ClientModal editor={editor} loading={!!editorLoading} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={close}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Cliente salvo.');}}/>
-  <Modal open={!!deleting} size="confirm" title="Excluir cliente?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
-   <p>{deleting?.name}</p><p>O cliente será excluído permanentemente.</p>{error&&<p className="settings-error" role="alert">{error}</p>}
+  <Modal open={!!deleting} size="short" title="Excluir cliente?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy||!removalSummary} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
+   <p>{deleting?.name}</p><p>O cliente será excluído permanentemente.</p>
+   {removalSummary?<p>{removalSummary}</p>:<p aria-live="polite">Conferindo o que será apagado junto…</p>}
+   {error&&<p className="settings-error" role="alert">{error}</p>}
   </Modal>
  </>;
 }

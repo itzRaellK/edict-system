@@ -121,6 +121,8 @@ async function prepare(db:RecordDatabase,request:Request,defaultUnit:DefaultUnit
   if('clarification' in draft)return {clarification:draft.clarification!};
   const {details,values}=draft;
   if(client)details.unshift({label:'Cadastro',value:identifier(client)});
+  // Deleting for good: the proposal says what goes with the client.
+  if(request.operation==='delete'&&client)details.push({label:'Apaga também',value:removalText(await clientRemoval(db,client.id))});
   const title=client?.name??values.name!;
   return {change:{entity:'client',operation:request.operation,title,details,state:'pending'},
     data:{values,target:client?{id:client.id,revision:client.revision}:null}};
@@ -128,7 +130,46 @@ async function prepare(db:RecordDatabase,request:Request,defaultUnit:DefaultUnit
 
 const storedCommand=z.object({target:storedTarget.nullable(),values:storedValues}).strict();
 
-async function apply(db:RecordDatabase,operation:RecordChange['operation'],data:unknown){
+/** Storage of the client folders: files of the deleted documents are removed after the deletion commits. */
+export type RemoveObjects=(keys:string[])=>Promise<void>;
+/** The list of what goes with the client, in words ("2 documentos, 1 processo..."), or that nothing else goes. */
+export function removalText(removal:{documents:number;cases:number;interactions:number;demands:number}){
+  const parts=[[removal.documents,'documento','documentos'],[removal.cases,'processo','processos'],[removal.interactions,'movimentação','movimentações'],[removal.demands,'demanda','demandas']] as const;
+  const listed=parts.filter(([count])=>count>0).map(([count,one,many])=>count+' '+(count===1?one:many));
+  return listed.length?listed.join(', '):'nada além do cadastro';
+}
+/** What goes with a client deleted for good (shown before confirming). */
+export async function clientRemoval(db:RecordDatabase,clientId:string){
+  const {rows}=await db.query<{name:string;documents:number;cases:number;interactions:number;demands:number}>(`SELECT c.name,
+    (SELECT count(*)::int FROM documents.documents d WHERE d.client_id=c.id) AS documents,
+    (SELECT count(*)::int FROM matters.cases k WHERE k.client_id=c.id) AS cases,
+    (SELECT count(*)::int FROM context.interactions i WHERE i.client_id=c.id AND i.lead_id IS NULL) AS interactions,
+    (SELECT count(*)::int FROM context.demands m WHERE m.client_id=c.id AND m.lead_id IS NULL) AS demands
+    FROM customers.clients c WHERE c.id=$1`,[clientId]);
+  if(!rows[0])throw new ServiceError('client_not_found',404);
+  return rows[0];
+}
+/**
+ * Deletes a client for good, with everything that is only theirs: the documents of the folder (rows here, files after
+ * the commit), the processes and the context registered only on the client (database cascade and trigger). The lead
+ * stays. The same path for the screen and for the Sophia. With a revision, only the version read is deleted.
+ */
+export async function deleteClient(db:RecordDatabase,clientId:string,revision:string|null,removeObjects?:RemoveObjects){
+  const {rows:documents}=await db.query<{id:string}>('SELECT id FROM documents.documents WHERE client_id=$1 ORDER BY id',[clientId]);
+  const keys:string[]=[];
+  for(const document of documents){
+    const {rows}=await db.query<{data:{key:string;thumbnail_key:string|null;context_key:string|null}}>(
+      "SELECT documents.delete_client_document(current_setting('request.jwt.claim.sub')::uuid,users.current_actor_id(),$1) AS data",[document.id]);
+    const removed=rows[0]!.data;keys.push(...[removed.key,removed.thumbnail_key,removed.context_key].filter((key):key is string=>!!key));
+  }
+  const result=revision?await db.query('DELETE FROM customers.clients WHERE id=$1 AND updated_at=$2::timestamptz',[clientId,revision])
+    :await db.query('DELETE FROM customers.clients WHERE id=$1',[clientId]);
+  if(!result.rowCount)throw new ServiceError(revision?'record_changed':'client_not_found',revision?409:404);
+  if(keys.length&&removeObjects)db.onCommit?.(()=>removeObjects(keys));
+  return {documents:documents.length};
+}
+
+async function apply(db:RecordDatabase,operation:RecordChange['operation'],data:unknown,removeObjects?:RemoveObjects){
   const parsed=storedCommand.safeParse(data);
   if(!parsed.success)throw new ServiceError('invalid_record_proposal',409);
   const {target,values}=parsed.data;
@@ -141,13 +182,13 @@ async function apply(db:RecordDatabase,operation:RecordChange['operation'],data:
   if(!target||operation==='update'&&!entries.length)throw new ServiceError('invalid_record_proposal',409);
   const revision=' WHERE id=$1 AND updated_at=$2::timestamptz';
   const identity=[target.id,target.revision];
-  const result=operation==='delete'?await db.query('DELETE FROM customers.clients'+revision,identity):
-    operation==='inactivate'?await db.query("UPDATE customers.clients SET status='inactive'"+revision+" AND status='active'",identity):
+  if(operation==='delete'){await deleteClient(db,target.id,target.revision,removeObjects);return;}
+  const result=operation==='inactivate'?await db.query("UPDATE customers.clients SET status='inactive'"+revision+" AND status='active'",identity):
     await db.query('UPDATE customers.clients SET '+entries.map(([column],index)=>column+'=$'+(index+3)).join(',')+revision,[...identity,...parameters]);
   if(!result.rowCount)throw new ServiceError('record_changed',409);
 }
 
-export function clientRecordAdapter(defaultUnit:DefaultUnit|null=null):RecordAdapter{
-  return {entity:'client',requestSchema:ClientRecordRequest,prepare:(db,request)=>prepare(db,ClientRecordRequest.parse(request),defaultUnit),apply,
+export function clientRecordAdapter(defaultUnit:DefaultUnit|null=null,removeObjects?:RemoveObjects):RecordAdapter{
+  return {entity:'client',requestSchema:ClientRecordRequest,prepare:(db,request)=>prepare(db,ClientRecordRequest.parse(request),defaultUnit),apply:(db,operation,data)=>apply(db,operation,data,removeObjects),
     proposalDescription:'Preparar uma única criação, atualização, inativação ou exclusão definitiva de cliente. Para cadastro existente, use nome completo ou CPF/CNPJ informado. Para criar, name e document são obrigatórios; unit usa por padrão a unidade do solicitante. Para atualizar, passe só os campos pedidos. Use null para remover um campo somente se isso foi pedido. Cidade oficial requer Cidade - UF; city_name é texto livre. Devolva dúvidas ao usuário. A ferramenta prepara a proposta sem gravar.'};
 }

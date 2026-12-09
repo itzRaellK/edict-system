@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import {clientRemoval,deleteClient} from './client-records.js';
 import {z} from 'zod';
 import type {Actor} from './contracts.js';
 import {ServiceError,publicError} from './errors.js';
@@ -31,7 +32,11 @@ export type RecordItem=z.infer<typeof RecordItemSchema>;
 export type RecordItemOutcome={key:string;result:'applied'|'failed'|'skipped';error:string|null};
 export type RecordProposal={change:RecordChange;data:Record<string,unknown>};
 export type RecordPreparation=RecordProposal|{clarification:string};
-export type RecordDatabase=Pick<pg.PoolClient,'query'>;
+/**
+ * The session of a write: queries in one transaction, and tasks to run only after it commits (such as removing files
+ * from storage, which a rollback could not bring back).
+ */
+export type RecordDatabase=Pick<pg.PoolClient,'query'>&{onCommit?(task:()=>Promise<void>):void};
 
 export interface RecordAdapter {
   entity:string;
@@ -63,8 +68,10 @@ export async function withSession<T>(database:Pick<pg.Pool,'connect'>,actor:Acto
         [actor.authId,JSON.stringify({sub:actor.authId})]);
       const {rows}=await db.query<{allowed:boolean}>('SELECT users.current_actor_id()=$1::uuid AS allowed',[actor.id]);
       if(rows[0]?.allowed!==true)throw new ServiceError('access_denied',403);
-      const result=await work(db);
+      const tasks:(()=>Promise<void>)[]=[];
+      const result=await work({query:db.query.bind(db) as RecordDatabase['query'],onCommit:task=>{tasks.push(task);}});
       await db.query('COMMIT');
+      for(const task of tasks)void task().catch(()=>console.warn(JSON.stringify({event:'records.after_commit.failed'})));
       return result;
     }catch(error){
       await db.query('ROLLBACK').catch(()=>{});
@@ -73,7 +80,13 @@ export async function withSession<T>(database:Pick<pg.Pool,'connect'>,actor:Acto
 }
 
 export class RecordManagement {
-  constructor(private readonly database:Pick<pg.Pool,'connect'>,private readonly adapters:readonly RecordAdapter[]=[]){}
+  constructor(private readonly database:Pick<pg.Pool,'connect'>,private readonly adapters:readonly RecordAdapter[]=[],
+    private readonly removeObjects?:(keys:string[])=>Promise<void>){}
+
+  /** What goes with a client deleted for good, shown before the person confirms. */
+  clientRemoval(actor:Actor,clientId:string){return this.transaction(actor,db=>clientRemoval(db,clientId));}
+  /** Deletes a client for good, with everything that is only theirs (the same path as the Sophia's confirmation). */
+  deleteClient(actor:Actor,clientId:string){return this.transaction(actor,db=>deleteClient(db,clientId,null,this.removeObjects));}
 
   private transaction<T>(actor:Actor,work:(db:RecordDatabase)=>Promise<T>):Promise<T>{
     return withSession(this.database,actor,work);

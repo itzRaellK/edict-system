@@ -107,7 +107,7 @@ CREATE UNIQUE INDEX case_activities_order_key ON matters.case_activities (stage_
 -- Processo (implementacao de teste, 06/12/2026). Requer customers.clients e users.users.
 CREATE TABLE matters.cases (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  client_id uuid NOT NULL REFERENCES customers.clients (id) ON DELETE RESTRICT,
+  client_id uuid NOT NULL REFERENCES customers.clients (id) ON DELETE CASCADE,
   practice_area_id uuid NOT NULL REFERENCES matters.practice_areas (id) ON DELETE RESTRICT,
   matter_type_id uuid NOT NULL,
   responsible_user_id uuid NOT NULL REFERENCES users.users (id) ON DELETE RESTRICT,

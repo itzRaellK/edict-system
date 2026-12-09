@@ -58,3 +58,23 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- Exclusao definitiva de cliente ou lead: o contexto so dessa pessoa vai junto; o que tambem pertence a outra porta
+-- (lead e cliente da mesma pessoa) fica so com ela. Cada exclusao gera evento em audit pelos triggers de context.
+CREATE FUNCTION customers.remove_person_context()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  IF TG_TABLE_NAME='clients' THEN
+    DELETE FROM context.interactions WHERE client_id=OLD.id AND lead_id IS NULL;
+    UPDATE context.interactions SET client_id=NULL WHERE client_id=OLD.id;
+    DELETE FROM context.demands WHERE client_id=OLD.id AND lead_id IS NULL;
+    UPDATE context.demands SET client_id=NULL WHERE client_id=OLD.id;
+  ELSE
+    DELETE FROM context.interactions WHERE lead_id=OLD.id AND client_id IS NULL;
+    UPDATE context.interactions SET lead_id=NULL WHERE lead_id=OLD.id;
+    DELETE FROM context.demands WHERE lead_id=OLD.id AND client_id IS NULL;
+    UPDATE context.demands SET lead_id=NULL WHERE lead_id=OLD.id;
+  END IF;
+  RETURN OLD;
+END;
+$$;

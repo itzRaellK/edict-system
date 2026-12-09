@@ -164,9 +164,11 @@ void app.whenReady().then(() => {
   ipcMain.handle('client-documents:remove',(event,input:unknown)=>{assertTrusted(event);return clientFiles.remove(input);});
   ipcMain.handle('clients:lookup-postal-code',(event,input:unknown)=>{assertTrusted(event);return auth.lookupPostalCode(input,'customers');});
   ipcMain.handle('users:lookup-postal-code',(event,input:unknown)=>{assertTrusted(event);return auth.lookupPostalCode(input);});
+  ipcMain.handle('clients:removal',(event,input:unknown)=>{assertTrusted(event);return clientFiles.clientRemoval(input);});
   ipcMain.handle('context:timeline',(event,input:unknown)=>{assertTrusted(event);return auth.contextTimeline(input);});
   for(const operation of ['list','get','options','save','setStatus','remove'] as const) {
-    ipcMain.handle('clients:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClients(operation,input);});
+    // Deleting a client takes everything that is only theirs (files included), so it goes through the backend.
+    ipcMain.handle('clients:'+operation,(event,input:unknown)=>{assertTrusted(event);return operation==='remove'?clientFiles.deleteClient(input):auth.manageClients(operation,input);});
     if(operation!=='get')ipcMain.handle('origins:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageOrigins(operation,input);});
     ipcMain.handle('leads:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageLeads(operation,input);});
     ipcMain.handle('users:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageUsers(operation,input);});

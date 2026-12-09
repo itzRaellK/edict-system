@@ -21,8 +21,10 @@ const labels: Record<NeuralState, string> = {
 };
 
 /** Voice remains in the top-level interface when the workspace is hidden. */
-export function VoiceOrb({ state, connecting, working, readLevel, onStop }: {
+export function VoiceOrb({ state, connecting, working, readLevel, onStop, closing = false }: {
   state: NeuralState; connecting: boolean; working: number; readLevel(): number; onStop(): void;
+  /** The conversation ended: the orb fades out before leaving the page. */
+  closing?: boolean;
 }) {
   const offset = useMovementsOffset();
   useEffect(() => {
@@ -36,7 +38,7 @@ export function VoiceOrb({ state, connecting, working, readLevel, onStop }: {
   const description = 'Sophia: ' + label.toLocaleLowerCase('pt-BR');
 
   return createPortal(<Tooltip content={description + busy + '. Clique para encerrar.'}>
-    <button type="button" className="voice-orb" style={offset ? { bottom: offset + 16 } : undefined}
+    <button type="button" className="voice-orb" data-closing={closing || undefined} disabled={closing} style={offset ? { bottom: offset + 16 } : undefined}
       aria-label={'Encerrar conversa por voz (' + description + ')'} onClick={onStop}>
       <NeuralField state={state} readLevel={readLevel} />
       <span className="sr-only" role="status">{label + busy}</span>

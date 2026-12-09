@@ -15,11 +15,14 @@ const timeOf=(value:string)=>new Date(value).toLocaleTimeString('pt-BR',{timeZon
 const PREVIEW=240;
 const icons={interaction:'people',demand:'scale',document:'document'} as const;
 const kinds={interaction:'Movimentação',demand:'Demanda aberta',document:'Documento'};
-/** What the context says of a document not read yet: its real state (opening it in the folder starts the reading). */
+/**
+ * A document without context says only that (sent straight to the folder, it is not treated nor read); a document
+ * treated by the Sophia is read right after being saved, and says so meanwhile.
+ */
 const readingState:Record<string,string>={
- stored:'Ainda não lido. A leitura começa quando o documento é aberto na pasta.',
+ stored:'Sem contexto: documento não tratado nem lido.',
  processing:'Sendo lido agora.',
- failed:'Não consegui ler este documento. Abra de novo para tentar outra vez.',
+ failed:'Sem contexto: a leitura deste documento falhou.',
 };
 
 /** Text longer than the preview opens and closes with the same smooth height transition as the folders. */

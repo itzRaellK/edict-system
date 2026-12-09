@@ -96,7 +96,7 @@ CREATE INDEX interaction_demands_demand_idx ON context.interaction_demands (dema
 CREATE TABLE context.demand_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   demand_id uuid NOT NULL REFERENCES context.demands (id) ON DELETE CASCADE,
-  document_id uuid NOT NULL REFERENCES documents.documents (id) ON DELETE RESTRICT,
+  document_id uuid NOT NULL REFERENCES documents.documents (id) ON DELETE CASCADE,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
