@@ -38,6 +38,8 @@ export interface ClientDocumentsBridge {
  /** Real upload progress: bytes already sent from disk to the backend. */
  onProgress(callback:(progress:{token:string;sent:number;total:number})=>void):()=>void;
  upload(input:{token:string;clientId:string;category:DocumentCategory;caseId:string|null;title:string}):Promise<DocumentResult<ClientDocument>>;
+ /** A chosen file sent as an attachment of a temporary Sophia conversation, for the treatment ("tratar e salvar"). */
+ attach(input:{token:string;documentId:string;conversationId:string}):Promise<DocumentResult<{id:string}>>;
  preview(input:{id:string}):Promise<DocumentResult<PreviewFile>>;
  /** Small JPEG preview (up to 3 MB, usually tens of KB). */
  thumbnail(input:{id:string}):Promise<DocumentResult<Uint8Array>>;

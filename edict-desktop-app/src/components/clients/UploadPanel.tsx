@@ -13,14 +13,14 @@ const messages={denied:'Sem permissão',validation:'Arquivo inválido',not_found
 /** Gray ring that turns green as the real percentage grows. */
 function ProgressRing({item}:{item:UploadItem}){
  // A deletion has no byte progress: it shows an ellipsis while it runs and the check when it ends.
- const percent=item.state==='done'?100:item.kind==='delete'||!item.size?0:Math.min(100,Math.floor(item.sent/item.size*100));
+ const percent=item.state==='done'?100:item.kind==='delete'||item.kind==='task'||!item.size?0:Math.min(100,Math.floor(item.sent/item.size*100));
  const radius=15,circumference=2*Math.PI*radius;
  return <div className="upload-ring" data-state={item.state} role="progressbar" aria-label={`Progresso de ${item.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
   <svg viewBox="0 0 36 36" aria-hidden="true">
    <circle className="upload-ring-track" cx="18" cy="18" r={radius}/>
    <circle className="upload-ring-value" cx="18" cy="18" r={radius} strokeDasharray={circumference} strokeDashoffset={circumference*(1-percent/100)}/>
   </svg>
-  <span>{item.state==='done'?<Icon name="check"/>:item.state==='failed'?<Icon name="close"/>:item.kind==='delete'?'…':`${percent}%`}</span>
+  <span>{item.state==='done'?<Icon name="check"/>:item.state==='failed'?<Icon name="close"/>:item.kind==='delete'||item.kind==='task'?'…':`${percent}%`}</span>
  </div>;
 }
 
@@ -60,9 +60,9 @@ export function UploadPanel(){
        <span className="upload-row-name" title={item.name}>{item.name}</span>
        <span className="upload-row-meta">{item.state==='failed'?messages[item.error??'failed']:item.state==='queued'?'Na fila'
         :item.kind==='delete'?(item.state==='done'?`Excluído · ${item.clientName}`:`Excluindo… · ${item.clientName}`)
-        :item.state==='finishing'?'Finalizando…':item.kind==='attachment'?item.folderLabel:`${item.folderLabel} · ${item.clientName}`} · {formatBytes(item.size)}</span>
+        :item.state==='finishing'?'Finalizando…':item.kind==='attachment'||item.kind==='task'?item.folderLabel:`${item.folderLabel} · ${item.clientName}`}{item.kind==='task'?'':' · '+formatBytes(item.size)}</span>
       </div>
-      {item.state==='failed'&&item.kind!=='attachment'&&<IconButton size="xs" label={item.kind==='delete'?`Tentar excluir ${item.name} novamente`:`Tentar enviar ${item.name} novamente`} icon="refresh" variant="blue-hover" onClick={()=>uploads.retry(item.token)}/>}
+      {item.state==='failed'&&item.kind!=='attachment'&&item.kind!=='task'&&<IconButton size="xs" label={item.kind==='delete'?`Tentar excluir ${item.name} novamente`:`Tentar enviar ${item.name} novamente`} icon="refresh" variant="blue-hover" onClick={()=>uploads.retry(item.token)}/>}
      </div>)}
     </div>
    </div>

@@ -12,6 +12,7 @@ import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {SearchableSelect} from '../data/SearchableSelect';
 import {uploads,useUploads} from './upload-queue';
 import './client-folder.css';
+import {canTreat,treatInFolder} from './folder-treatment';
 import {toast} from '../toast';
 
 const FileViewer=lazy(async()=>({default:(await import('../viewer/FileViewer')).FileViewer}));
@@ -129,8 +130,18 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
   if(problems.length>3)toast.error(`Outros ${problems.length-3} arquivos não são aceitos.`);
   const files=chosen.filter(file=>!clientFileProblem(file.name,file.size));
   if(!files.length)return;
+  // With PDFs or images, the person chooses: send them as they are, or treat them (the Sophia's treatment) and save.
+  if(canTreat(files)){setSending({files,section});play('tap');return;}
+  send(files,section);
+ }
+ function send(files:ChosenFile[],section?:string){
   uploads.enqueue(files,{clientId:client.id,clientName:client.name,...targetFor(section)});play('tap');
  }
+ function treat(files:ChosenFile[]){
+  play('submit');
+  void treatInFolder({id:client.id,name:client.name,document:client.document},files,()=>{if(alive.current)void load();});
+ }
+ const [sending,setSending]=useState<{files:ChosenFile[];section?:string}|null>(null);
  async function choose(){
   const result=await bridge?.choose();
   if(!alive.current||!result)return;
@@ -321,6 +332,13 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
    </div>}
   </Modal>
 
+  <Modal open={!!sending} title="Enviar documentos" size="short" onClose={()=>setSending(null)}
+   footer={<><Button variant="text" onClick={()=>{const chosen=sending;setSending(null);if(chosen)send(chosen.files,chosen.section);}}>Só enviar</Button>
+    <Button onClick={()=>{const chosen=sending;setSending(null);if(chosen)treat(chosen.files);}}>Tratar e salvar</Button></>}>
+   <p>{sending?.files.length===1?sending.files[0]!.name:`${sending?.files.length??0} arquivos`}</p>
+   <p>Tratar e salvar: a Sophia junta frente e verso, corrige a rotação, converte em PDF e guarda cada documento na pasta certa, com o contexto lido. Os arquivos que não são PDF nem imagem vão como estão.</p>
+   <p>Só enviar: guarda os arquivos como estão{sending?.section?' nesta pasta':''}.</p>
+  </Modal>
   <Modal open={!!editing} title="Editar documento" size="fields" busy={busy} onClose={()=>setEditing(null)}
    footer={<><Button variant="text" disabled={busy} onClick={()=>setEditing(null)}>Cancelar</Button><Button disabled={busy||!editing?.title.trim()||!editing.target} onClick={()=>void change()}>{busy?'Salvando…':'Salvar'}</Button></>}>
    {editing&&<form className="modal-form" onSubmit={event=>{event.preventDefault();void change();}}>

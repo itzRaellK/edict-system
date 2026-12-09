@@ -65,6 +65,19 @@ export class ClientFiles {
   return {ok:true,data:files};
  }
 
+ /**
+  * A file chosen in the folder, sent as an attachment of a temporary Sophia conversation, so the existing treatment
+  * (the same as the chat and the voice) prepares it and saves it to the client's folder. Progress uses the document id.
+  */
+ async attach(input:unknown):Promise<DocumentResult<unknown>> {
+  const value=(input&&typeof input==='object'?input:{}) as Record<string,unknown>;
+  const file=typeof value.token==='string'?this.chosen.get(value.token):undefined;
+  if(!file||!uuid(value.documentId)||!uuid(value.conversationId))return {ok:false,code:'validation'};
+  const result=await this.auth.document('upload',{documentId:value.documentId,name:file.name,path:file.path,mode:'chat',conversationId:value.conversationId});
+  if(result.ok)this.chosen.delete(value.token as string);
+  return result as DocumentResult<unknown>;
+ }
+
  async upload(input:unknown):Promise<DocumentResult<unknown>> {
   const value=(input&&typeof input==='object'?input:{}) as Record<string,unknown>;
   const file=typeof value.token==='string'?this.chosen.get(value.token):undefined;

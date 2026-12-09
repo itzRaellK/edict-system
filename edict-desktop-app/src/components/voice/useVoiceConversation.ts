@@ -4,6 +4,7 @@ import type {SophiaProgress,VoiceFileRequest} from '../../../shared/sophia';
 import type {NeuralState} from '../../ambient/OrbMotion';
 import {orbStateByProgress} from '../../ambient/sophiaOrbState';
 import {toast} from '../toast';
+import {discardLeftTemporary,discardTemporary,keepTemporary} from '../sophia/temporary-conversations';
 import {uploads} from '../clients/upload-queue';
 import type {ViewerItem} from '../viewer/FileViewer';
 import {playSpeech,speechParts,speechText,startMicrophone,type Microphone,type SpeechPlayback} from './audio';
@@ -45,15 +46,6 @@ export function warmVoice(){
  })().finally(()=>{warming=null;for(const [text,audio] of readyAudio)void audio.then(bytes=>{if(!bytes&&readyAudio.get(text)===audio)readyAudio.delete(text);});});
 }
 
-/**
- * Temporary voice conversations not deleted yet (app closed, or the deletion refused while a reply was pending), kept
- * here and deleted on the next start.
- */
-const PENDING_KEY='edict.voice.conversations';
-const pendingIds=():string[]=>{try{const value=JSON.parse(localStorage.getItem(PENDING_KEY)??'[]');return Array.isArray(value)?value.filter(item=>typeof item==='string'):[];}catch{return [];}};
-/** Temporary voice conversations, kept out of the chat list. */
-export const voiceConversationIds=():ReadonlySet<string>=>new Set(pendingIds());
-const setPending=(ids:string[])=>{if(ids.length)localStorage.setItem(PENDING_KEY,JSON.stringify([...new Set(ids)].slice(-20)));else localStorage.removeItem(PENDING_KEY);};
 
 /** Silence of the person (no words being transcribed) before something that arrived meanwhile is spoken. */
 const QUIET_MS=1200;
@@ -114,16 +106,8 @@ export function useVoiceConversation(){
   });
  };
 
- /** Permanently deletes the temporary conversation (and its messages); a failure is retried on the next start. */
- const discard=useCallback((id:string|null)=>{
-  if(!id||!sophia)return;
-  const attempt=(retry:boolean)=>void sophia.inactivate({conversationId:id}).then(result=>{
-   if(result.ok)setPending(pendingIds().filter(item=>item!==id));
-   // Refused while a reply is still being made: tried again shortly, then on the next start.
-   else if(retry)setTimeout(()=>attempt(false),15000);
-  }).catch(()=>{});
-  attempt(true);
- },[sophia]);
+ /** Permanently deletes the temporary conversation (and its messages); a refusal is retried, then on the next start. */
+ const discard=useCallback((id:string|null)=>discardTemporary(id),[]);
 
  /**
   * Ending the voice with requests still in progress: they finish anyway; each result shows in a toast and the temporary
@@ -158,8 +142,7 @@ export function useVoiceConversation(){
 
  // A voice conversation left by a closed app is deleted now.
  useEffect(()=>{
-  const old=localStorage.getItem('edict.voice.conversation');if(old){localStorage.removeItem('edict.voice.conversation');setPending([...pendingIds(),old]);}
-  for(const left of pendingIds())discard(left);
+  discardLeftTemporary();
  },[discard]);
 
  /** A phrase of the catalog, played from this computer. */
@@ -333,7 +316,7 @@ export function useVoiceConversation(){
   if(phaseRef.current!=='off')return;
   setPhase('connecting');restarts.current=0;
   const calledByName=recent.length>0,id=crypto.randomUUID();
-  conversation.current=id;setPending([...pendingIds(),id]);awaitingName.current=calledByName;
+  conversation.current=id;keepTemporary(id);awaitingName.current=calledByName;
   // Called by name: "Oi! Pode falar" right away, from this computer, while the rest starts.
   if(calledByName){
    const current=playKept(pickPhrase('called'));

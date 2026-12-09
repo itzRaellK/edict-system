@@ -157,6 +157,7 @@ void app.whenReady().then(() => {
   ipcMain.handle('client-documents:choose',event=>{assertTrusted(event);return clientFiles.choose();});
   ipcMain.handle('client-documents:dropped',(event,paths:unknown)=>{assertTrusted(event);return clientFiles.dropped(paths);});
   ipcMain.handle('client-documents:upload',(event,input:unknown)=>{assertTrusted(event);return clientFiles.upload(input);});
+  ipcMain.handle('client-documents:attach',(event,input:unknown)=>{assertTrusted(event);return clientFiles.attach(input);});
   ipcMain.handle('client-documents:preview',(event,input:unknown)=>{assertTrusted(event);return clientFiles.preview(input);});
   ipcMain.handle('client-documents:thumbnail',(event,input:unknown)=>{assertTrusted(event);return clientFiles.thumbnail(input);});
   ipcMain.handle('client-documents:save',(event,input:unknown)=>{assertTrusted(event);return clientFiles.save(input);});

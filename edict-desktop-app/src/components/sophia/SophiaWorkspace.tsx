@@ -24,7 +24,7 @@ import { toast } from '../toast';
 import { useVoiceConversation, warmVoice } from '../voice/useVoiceConversation';
 import { VoiceOrb } from '../voice/VoiceOrb';
 import { VoiceFiles } from '../voice/VoiceFiles';
-import { voiceConversationIds } from '../voice/useVoiceConversation';
+import { temporaryConversationIds } from './temporary-conversations';
 import type { ViewerItem } from '../viewer/FileViewer';
 import { Modal } from '../Modal';
 import { releaseWakeModel, useWakeWord } from '../voice/wakeWord';
@@ -241,7 +241,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     if(!live.current)return;
     if(response.ok){
       // The temporary voice conversations exist on the server while they last, but are not chats of the list.
-      const voice=voiceConversationIds();
+      const voice=temporaryConversationIds();
       dispatch({type:'hydrate',page:{...response.data,items:response.data.items.filter(item=>!voice.has(item.id))}});setNextCursor(response.data.nextCursor);setConnection('Conectado');}
     else {setConnection('Indisponível');toast.error('Não consegui carregar as conversas.',{label:'Tentar de novo',run:()=>{void loadList();setHistoryRequest(current=>current+1);}});}
   };

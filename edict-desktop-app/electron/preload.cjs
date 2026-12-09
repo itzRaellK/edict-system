@@ -81,6 +81,7 @@ contextBridge.exposeInMainWorld('edict', {
       return () => ipcRenderer.removeListener('client-documents:progress', listener);
     },
     upload: input => ipcRenderer.invoke('client-documents:upload',input),
+    attach: input => ipcRenderer.invoke('client-documents:attach',input),
     preview: input => ipcRenderer.invoke('client-documents:preview',input),
     thumbnail: input => ipcRenderer.invoke('client-documents:thumbnail',input),
     save: input => ipcRenderer.invoke('client-documents:save',input),

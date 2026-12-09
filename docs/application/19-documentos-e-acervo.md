@@ -226,3 +226,13 @@ O catálogo de tipos aceitos é único (`edict-backend/src/file-types.ts`) e val
 - PDF assinado digitalmente nunca é alterado, para a assinatura continuar válida; só recebe o nome padrão.
 - Campos de formulário sem aparência (assinaturas invisíveis, campos ocultos) são retirados antes de fixar o formulário.
 - Tipo fora do catálogo é recusado no envio, com aviso que nomeia a extensão. Executáveis, scripts, Office com macro, HTML, SVG e chaves privadas ficam fora de propósito.
+
+## Tratar e salvar pela pasta do cliente (08/12/2026)
+
+- Ao enviar PDFs ou imagens na pasta do cliente (pelo botão ou arrastando), a pessoa escolhe: **Só enviar**, que guarda como estão, como antes; ou **Tratar e salvar**. Sem PDF nem imagem no lote, o envio segue direto.
+- **Tratar e salvar** usa o mesmo tratamento do chat e da voz, sem código novo de tratamento (`src/components/clients/folder-treatment.ts`):
+  1. Os arquivos escolhidos sobem como anexos de uma conversa temporária da Sophia (`client-documents:attach`; a página continua recebendo só tokens opacos, nunca caminhos).
+  2. A Sophia recebe o pedido de tratar e guardar na pasta daquele cliente, com o CPF/CNPJ e `documentAction:'treat'`, e a instrução de não perguntar nada.
+  3. O painel de movimentações mostra cada arquivo e a tarefa de tratamento. O resultado chega num aviso do toaster, e a pasta é recarregada.
+- O tratamento escolhe a pasta pelo tipo de cada documento, e a leitura do contexto acontece logo depois de guardado. Os arquivos que não são PDF nem imagem vão como estão.
+- As conversas temporárias da voz e da pasta ficam num só lugar (`src/components/sophia/temporary-conversations.ts`): fora da lista do chat e excluídas ao terminar. As que ficarem pendentes são excluídas na próxima abertura.
