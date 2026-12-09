@@ -76,8 +76,12 @@ export const executionSettings = {
     ocrTimeoutMs: 120000,
     /** OCR service of the treatment stack (edict-backend/treatment), reached through the edict-treatment network. */
     ocrUrl: 'http://ocr:8000',
-    /** Every engine runs on each page; a number found by any of them is covered. */
-    ocrEngines: ['tesseract','paddle','doctr','easyocr'] as const,
+    /**
+     * Every engine runs on each page; a number found by any of them is covered. EasyOCR left the default on 09/12/2026:
+     * the slowest (about 60 s a page), the one that found fewest numbers, and with docTR it ran out of memory on a Docker
+     * with 2 GB. The service still has it, for measurements.
+     */
+    ocrEngines: ['tesseract','paddle','doctr'] as const,
   },
   database: {
     caFile: fileURLToPath(new URL('../certs/supabase-ca.crt', import.meta.url)),
