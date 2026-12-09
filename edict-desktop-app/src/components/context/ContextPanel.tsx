@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {TimelineEvent} from '../../../shared/context';
 import {Button,IconButton} from '../../design-system/primitives';
 import {Icon} from '../Icon';
@@ -12,7 +12,8 @@ type Filter='all'|'general'|string;
 const formatDocument=(value:string)=>value.length===14?value.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):value.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4');
 const dayOf=(value:string)=>new Date(value).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',year:'numeric'});
 const timeOf=(value:string)=>new Date(value).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
-const PREVIEW=240;
+/** Lines of a long text shown before "Ver mais". */
+const PREVIEW_LINES=4;
 const icons={interaction:'people',demand:'scale',document:'document'} as const;
 const kinds={interaction:'Movimentação',demand:'Demanda aberta',document:'Documento'};
 /**
@@ -35,11 +36,25 @@ function Expandable({preview,rest,label}:{preview:ReactNode;rest:ReactNode;label
  </>;
 }
 
+/**
+ * A long text is one paragraph, never split: closed it shows the first lines fading out; open, the same paragraph grows
+ * smoothly to its full height. Short texts show whole, without the toggle.
+ */
 function LongText({text}:{text:string}){
- if(text.length<=PREVIEW)return <p className="context-body">{text}</p>;
- const cut=text.lastIndexOf(' ',PREVIEW);
- const head=text.slice(0,cut>PREVIEW*.6?cut:PREVIEW),tail=text.slice(head.length);
- return <Expandable label="" preview={<p className="context-body">{head}<span aria-hidden="true">…</span></p>} rest={<p className="context-body">{tail.trimStart()}</p>}/>;
+ const body=useRef<HTMLParagraphElement>(null);
+ const [open,setOpen]=useState(false),[size,setSize]=useState({full:0,closed:0});
+ useLayoutEffect(()=>{
+  const element=body.current;if(!element)return;
+  const measure=()=>{const line=parseFloat(getComputedStyle(element).lineHeight)||18;setSize({full:element.scrollHeight,closed:Math.round(line*PREVIEW_LINES)});};
+  measure();const observer=new ResizeObserver(measure);observer.observe(element);
+  return ()=>observer.disconnect();
+ },[text]);
+ const long=size.full>size.closed+2;
+ return <>
+  <p ref={body} className="context-body context-long" data-closed={long&&!open||undefined}
+   style={long?{maxHeight:open?size.full:size.closed}:undefined}>{text}</p>
+  {long&&<Button className="w-auto context-more-toggle" variant="text" aria-expanded={open} onClick={()=>setOpen(value=>!value)}>{open?'Ver menos':'Ver mais'}</Button>}
+ </>;
 }
 
 /**
