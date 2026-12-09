@@ -133,21 +133,16 @@ const storedCommand=z.object({target:storedTarget.nullable(),values:storedValues
 /** Storage of the client folders: files of the deleted documents are removed after the deletion commits. */
 export type RemoveObjects=(keys:string[])=>Promise<void>;
 /** The list of what goes with the client, in words ("2 documentos, 1 processo..."), or that nothing else goes. */
-export function removalText(removal:{documents:number;cases:number;interactions:number;demands:number}){
-  const parts=[[removal.documents,'documento','documentos'],[removal.cases,'processo','processos'],[removal.interactions,'movimentação','movimentações'],[removal.demands,'demanda','demandas']] as const;
-  const listed=parts.filter(([count])=>count>0).map(([count,one,many])=>count+' '+(count===1?one:many));
-  return listed.length?listed.join(', '):'nada além do cadastro';
+export function removalText(removal:{documents:number}){
+  return (removal.documents?removal.documents+(removal.documents===1?' documento da pasta, ':' documentos da pasta, '):'')+'processos e contexto próprio do cliente; o lead continua. Ação irreversível.';
 }
-/** What goes with a client deleted for good (shown before confirming). */
+/**
+ * Documents that go with a client deleted for good, for the warning before confirming. The processes and the client's
+ * own context go too, by the database, without being counted here (the backend does not read matters).
+ */
 export async function clientRemoval(db:RecordDatabase,clientId:string){
-  const {rows}=await db.query<{name:string;documents:number;cases:number;interactions:number;demands:number}>(`SELECT c.name,
-    (SELECT count(*)::int FROM documents.documents d WHERE d.client_id=c.id) AS documents,
-    (SELECT count(*)::int FROM matters.cases k WHERE k.client_id=c.id) AS cases,
-    (SELECT count(*)::int FROM context.interactions i WHERE i.client_id=c.id AND i.lead_id IS NULL) AS interactions,
-    (SELECT count(*)::int FROM context.demands m WHERE m.client_id=c.id AND m.lead_id IS NULL) AS demands
-    FROM customers.clients c WHERE c.id=$1`,[clientId]);
-  if(!rows[0])throw new ServiceError('client_not_found',404);
-  return rows[0];
+  const {rows}=await db.query<{documents:number}>('SELECT count(*)::int AS documents FROM documents.documents WHERE client_id=$1',[clientId]);
+  return {documents:rows[0]?.documents??0};
 }
 /**
  * Deletes a client for good, with everything that is only theirs: the documents of the folder (rows here, files after

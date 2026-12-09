@@ -42,7 +42,7 @@ export interface ClientsBridge {
  /** Deletes the client for good with everything that is only theirs (documents and files, processes, own context). */
  remove(input:{id:string}):Promise<ClientResult<null>>;
  /** What goes with the client if deleted for good. */
- removal(input:{id:string}):Promise<ClientResult<{documents:number;cases:number;interactions:number;demands:number}>>;
+ removal(input:{id:string}):Promise<ClientResult<{documents:number}>>;
  lookupPostalCode(input:{postalCode:string}):Promise<import('./postal-code.js').PostalResult>;
 }
 export interface OriginsBridge {
