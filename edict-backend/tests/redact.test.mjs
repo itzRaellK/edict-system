@@ -90,3 +90,11 @@ test('casos que escaparam na medição: coluna de tabela, CEP sem hífen, matrí
   const dates=toLines(parseTsv(tsv([row(1,1,10,'REGISTRO',{top:100}),row(2,1,10,'12/05/2015',{top:150})])));
   assert.equal(findCovers(dates).covered.length,0);
 });
+
+test('palavra lida com a página girada é coberta inteira, e Masp conta como matrícula',()=>{
+  const sideways={text:'A100141446',left:100,top:300,width:30,height:400,conf:90,whole:true};
+  const line=toLine([{text:'Série',left:100,top:100,width:30,height:150,conf:90,whole:true},sideways]);
+  assert.deepEqual(spanBoxes(line,6,8),[{left:100,top:300,width:30,height:400}]);
+  const masp=toLines(parseTsv(tsv([row(1,1,10,'Masp.'),row(1,2,120,'346056-5')])));
+  assert.deepEqual(findCovers(masp).covered.map(item=>item.kind),['MATRICULA']);
+});

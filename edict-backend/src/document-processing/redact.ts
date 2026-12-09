@@ -16,11 +16,12 @@ import {executionSettings} from '../settings.js';
 const run=promisify(execFile);
 
 /** A word or a text segment (PaddleOCR and EasyOCR return segments of several words) with its box. */
-export interface OcrWord {text:string;left:number;top:number;width:number;height:number;conf:number}
+/** whole: a word read on the page turned sideways; its box is in the page's coordinates and is never cut in part. */
+export interface OcrWord {text:string;left:number;top:number;width:number;height:number;conf:number;whole?:boolean}
 export interface OcrLine {words:OcrWord[];text:string;ranges:{start:number;end:number}[]}
 export interface Box {left:number;top:number;width:number;height:number}
 export interface Covered {kind:PersonalKind;value:string;label:string|null}
-export type OcrEngine='tesseract'|'paddle'|'doctr'|'easyocr';
+export type OcrEngine='tesseract'|'tesseract_rotated'|'paddle'|'doctr'|'easyocr';
 
 /** Words of a Tesseract TSV (level 5 rows with text), grouped by line (used by tests and as a reference format). */
 export function parseTsv(tsv:string):OcrWord[][]{
@@ -48,7 +49,7 @@ export const toLines=(lines:readonly (readonly OcrWord[])[])=>lines.map(toLine);
 // Labels whose number is covered even out of the usual format (photos lose dots and dashes). The number may be on the
 // same line or start the next one (identity cards print the label above the value).
 const LABELS:{pattern:RegExp;kind:PersonalKind}[]=[
-  {pattern:/\bMATR[IÍ]CULA\b/i,kind:'MATRICULA'},
+  {pattern:/\bMATR[IÍ]CULA\b|\bMASP\b/i,kind:'MATRICULA'},
   {pattern:/\bDNV\b|\bNASCIDO\s+VIVO\b/i,kind:'DNV'},
   {pattern:/\bCEP\b/i,kind:'CEP'},
   {pattern:/\bC\.?\s?P\.?\s?F\b\.?/i,kind:'CPF'},
@@ -89,7 +90,7 @@ export function spanBoxes(line:OcrLine,start:number,end:number):Box[]{
     const range=line.ranges[index]!,from=Math.max(start,range.start),to=Math.min(end,range.end);
     if(from>=to)continue;
     const length=range.end-range.start;
-    if(from===range.start&&to===range.end||length<=1){boxes.push({left:word.left,top:word.top,width:word.width,height:word.height});continue;}
+    if(from===range.start&&to===range.end||length<=1||word.whole){boxes.push({left:word.left,top:word.top,width:word.width,height:word.height});continue;}
     const left=word.left+Math.floor(word.width*(from-range.start)/length),right=word.left+Math.ceil(word.width*(to-range.start)/length);
     boxes.push({left,top:word.top,width:Math.max(1,right-left),height:word.height});
   }
@@ -110,6 +111,12 @@ export function findCovers(lines:readonly OcrLine[]):{boxes:Box[];covered:Covere
   // Rules and labels run on the text with misread digits fixed (same length: positions stay valid).
   const read=lines.map(line=>digitize(line.text));
   for(const [index,line] of lines.entries())for(const match of personalMatches(read[index]!))cover(line,match.start,match.end,match.kind,match.value,null);
+  // Numbers printed sideways (serial of an identity card, along its edge): read on the turned page, covered when long.
+  for(const [index,line] of lines.entries())for(const [position,word] of line.words.entries()){
+    if(!word.whole)continue;
+    const range=line.ranges[position]!,value=read[index]!.slice(range.start,range.end);
+    if(value.replace(/\D/g,'').length>=8)cover(line,range.start,range.end,'RG',value,'número na lateral');
+  }
   for(const [index,line] of lines.entries()){
     const text=read[index]!,label=labelOf(text);
     if(!label)continue;
@@ -157,7 +164,8 @@ export function coverFilter(boxes:readonly Box[],margin=4){
 }
 
 interface ServiceLine {text:string;conf:number;words:OcrWord[]}
-export interface OcrResponse {width:number;height:number;engines:Partial<Record<OcrEngine,{ms:number;lines:ServiceLine[]}>>;errors:Partial<Record<OcrEngine,string>>}
+/** codes: QR codes and barcodes found on the page; they are always covered (machine data that may carry numbers). */
+export interface OcrResponse {width:number;height:number;engines:Partial<Record<OcrEngine,{ms:number;lines:ServiceLine[]}>>;errors:Partial<Record<OcrEngine,string>>;codes?:(Box&{kind:'qr'|'barcode'})[]}
 
 /** Text and boxes of one page from the OCR service. Every requested engine has to answer, or the page fails. */
 export async function readPage(image:Buffer,signal:AbortSignal,engines:readonly OcrEngine[]=executionSettings.privacy.ocrEngines):Promise<OcrResponse>{
@@ -197,7 +205,10 @@ export async function redactPages(file:Buffer,extension:string,signal:AbortSigna
       const image=await readFile(path);
       const read=await readPage(image,signal);
       const {boxes,covered}=combineEngines(Object.values(read.engines).map(engine=>findCovers(toLines(engine!.lines.map(line=>line.words)))));
+      // QR codes and barcodes are covered whatever they hold; the model is told they were there.
+      const codes=read.codes??[];boxes.push(...codes);
       const markers=covered.map(item=>`${table.register(item.kind,item.value)}${item.label?` (rótulo ${item.label})`:''}`);
+      if(codes.length)markers.push(codes.length===1?'1 código (QR ou de barras)':`${codes.length} códigos (QR ou de barras)`);
       let output=image;
       if(boxes.length){
         const target=join(dir,`covered-${index}.png`);

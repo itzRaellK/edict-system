@@ -116,3 +116,15 @@ Conferência visual das tarjas: ficaram à mostra o NIS de uma tabela (rótulo n
    - **Letras no lugar de dígitos:** `digitize` troca O/D/Q→0, I/l/i/|→1, S/s→5, B→8 e Z/z→2, só em trechos que já são quase todos dígitos. O texto mantém o tamanho, para as caixas continuarem alinhadas. Nomes e palavras não são alterados.
 2. Medir de novo com as 8 fotos de documentos e decidir o conjunto de motores padrão (Paddle + docTR é o candidato). Depois, ligar `redactDocuments`.
 
+
+### Códigos, texto na vertical e Masp (09/12/2026)
+
+Aprovado pelo usuário e implementado:
+
+- **QR code e código de barras são sempre cobertos, por detecção, sem leitura.** O QR usa `QRCodeDetectorAruco` (o detector clássico não achou o QR da foto da CIN e deu uma caixa falsa do tamanho da página). O código de barras usa uma detecção própria: barras verticais finas, mais altas que o texto, cruzadas nas mesmas colunas em várias linhas (o `BarcodeDetector` do OpenCV não achou nenhum). A tarja inclui os dígitos impressos logo abaixo das barras.
+- **Texto na vertical:** o motor `tesseract_rotated` lê a página girada 90° e 270° e devolve só as palavras que estavam de lado. Números com 8 dígitos ou mais lidos assim são cobertos (por exemplo, a série na lateral da CIN).
+- **Masp:** o rótulo passou a contar como matrícula.
+
+Medição com 5 documentos do usuário (Tesseract + girado + Paddle, CPU, ~10 s por página): ficaram cobertos o CPF da CIN, o QR e a série lateral do verso, o telefone e o Masp da declaração, os Masp do verso do histórico e o código de barras com seu número. Nenhuma caixa falsa de código apareceu nas 5 páginas.
+
+Ainda à mostra: dois Masp escritos sob assinaturas na frente do histórico, que nenhum motor leu. O docTR, que lê melhor texto sobreposto, ficou fora desta medição pelo limite de 2 GB de memória do Docker Desktop (Settings → Resources → Memory, 8 GB recomendados).

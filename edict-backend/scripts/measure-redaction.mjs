@@ -15,7 +15,7 @@ const run=promisify(execFile);
 const [input,output]=process.argv.slice(2);
 if(!input||!output){console.error('Uso: node scripts/measure-redaction.mjs <pasta-de-entrada> <pasta-de-saida>');process.exit(1);}
 await mkdir(output,{recursive:true});
-const ENGINES=(process.env.ENGINES??'tesseract,paddle,doctr,easyocr').split(',');
+const ENGINES=(process.env.ENGINES??'tesseract,tesseract_rotated,paddle,doctr').split(',');
 const masked=value=>'…'+value.replace(/[^0-9A-Za-z]/g,'').slice(-2);
 const rows=[],totals=Object.fromEntries([...ENGINES,'union'].map(name=>[name,{ms:0,found:0}]));
 
@@ -33,6 +33,8 @@ for(const name of (await readdir(input)).sort()){
     const read=await readPage(image,AbortSignal.timeout(600000),ENGINES);
     const per=Object.fromEntries(ENGINES.map(engine=>[engine,findCovers(toLines(read.engines[engine].lines.map(line=>line.words)))]));
     const union=combineEngines(Object.values(per));
+    // QR codes and barcodes are always covered.
+    const codes=read.codes??[];union.boxes.push(...codes);
     const target=join(output,`${name}-${index+1}-tarjado.png`);
     if(union.boxes.length)await run('ffmpeg',['-v','error','-y','-i',page,'-vf',coverFilter(union.boxes),'-frames:v','1',target]);
     else await writeFile(target,image);
@@ -41,7 +43,7 @@ for(const name of (await readdir(input)).sort()){
       row[engine]={ms:read.engines[engine].ms,achados:per[engine].covered.length};
       totals[engine].ms+=read.engines[engine].ms;totals[engine].found+=per[engine].covered.length;
     }
-    row.uniao={achados:union.covered.length,numeros:union.covered.map(item=>item.kind+masked(item.value))};
+    row.uniao={achados:union.covered.length,numeros:[...union.covered.map(item=>item.kind+masked(item.value)),...codes.map(code=>code.kind==='qr'?'QR':'código de barras')]};
     totals.union.found+=union.covered.length;totals.union.ms+=row.totalMs;
     rows.push(row);
     console.log(`${name} p.${index+1}: ${union.covered.length} números (${row.uniao.numeros.join(', ')}) em ${(row.totalMs/1000).toFixed(1)} s`);

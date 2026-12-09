@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 
-ENGINES = ('tesseract', 'paddle', 'doctr', 'easyocr')
+ENGINES = ('tesseract', 'tesseract_rotated', 'paddle', 'doctr', 'easyocr')
 MAX_BYTES = 30 * 1024 * 1024
 app = FastAPI()
 
@@ -44,6 +44,76 @@ def tesseract(path, _image):
         lines.setdefault(key, []).append(word)
     return [{'text': ' '.join(w['text'] for w in words), 'conf': min(w['conf'] for w in words), 'words': words}
             for words in lines.values()]
+
+
+def tesseract_rotated(_path, image):
+    """Text printed sideways (serial numbers along the edge of identity cards): Tesseract on the page turned 90 and 270
+    degrees, with each word box brought back to the page's own coordinates."""
+    height, width = image.shape[:2]
+    lines = []
+    for rotation in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE):
+        with tempfile.NamedTemporaryFile(suffix='.png') as file:
+            cv2.imwrite(file.name, cv2.rotate(image, rotation))
+            for line in tesseract(file.name, None):
+                # Only words lying flat on the turned page were sideways on the real one; text that was already
+                # horizontal (Tesseract reads it turned too) would get a box in the wrong place, so it is left out.
+                line['words'] = [word for word in line['words'] if word['width'] >= word['height']]
+                if not line['words']:
+                    continue
+                line['text'] = ' '.join(word['text'] for word in line['words'])
+                for word in line['words']:
+                    left, top, w, h = word['left'], word['top'], word['width'], word['height']
+                    if rotation == cv2.ROTATE_90_CLOCKWISE:
+                        word.update(left=top, top=height - (left + w), width=h, height=w)
+                    else:
+                        word.update(left=width - (top + h), top=left, width=h, height=w)
+                    word['whole'] = True
+                lines.append(line)
+    return lines
+
+
+def barcodes(gray):
+    """Linear barcodes: a run of thin vertical bars, the same on every row (OpenCV's detector found none on real scans).
+
+    Bars are dark strokes taller than text; neighbouring bars are joined into one block, and a block counts only when
+    rows across it cross many bars at the same columns, which table rows and text never do. The box also takes the
+    digits printed under the bars (the same number in human-readable form)."""
+    height, width = gray.shape
+    _, dark = cv2.threshold(gray, 0, 1, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+    tall = max(15, height // 150)
+    strokes = cv2.morphologyEx(dark, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, tall)))
+    blocks = cv2.morphologyEx(strokes, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (max(9, width // 150), 1)))
+    count, _labels, stats, _ = cv2.connectedComponentsWithStats(blocks)
+    found = []
+    for x, y, w, h, _area in stats[1:count]:
+        if w < width * 0.04 or h < tall or w < h * 1.2:
+            continue
+        region = strokes[y:y + h, x:x + w]
+        rows = [region[int(h * share)] for share in (0.2, 0.4, 0.6, 0.8)]
+        crossings = min(int(np.count_nonzero(np.diff(row.astype(int)))) for row in rows)
+        same = float(np.mean([np.mean(rows[0] == row) for row in rows[1:]]))
+        if crossings >= 30 and same > 0.9 and 0.25 < float(region.mean()) < 0.85:
+            below = min(height - (y + h), int(h * 0.8))
+            found.append({'kind': 'barcode', 'left': int(x), 'top': int(y), 'width': int(w), 'height': int(h + below)})
+    return found
+
+
+def codes(image):
+    """Boxes of QR codes and barcodes: machine data that often carries the holder's numbers, always covered."""
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    found = []
+    # QR: the ArUco-based detector finds codes in photos (perspective, glare) without decoding them; the classic detector
+    # missed the QR of an identity card photo and gave a false page-sized box on a scanned certificate.
+    try:
+        ok, points = cv2.QRCodeDetectorAruco().detectMulti(gray)
+        if ok and points is not None:
+            found += [{'kind': 'qr', **box(quad.reshape(-1, 2).tolist())} for quad in points.reshape(-1, 4, 2)]
+    except (cv2.error, AttributeError):
+        pass
+    found += barcodes(gray)
+    height, width = gray.shape
+    # A code never takes most of the page: a box that large is a false detection.
+    return [code for code in found if 8 < code['width'] < width * 0.6 and 8 < code['height'] < height * 0.6]
 
 
 @lru_cache(maxsize=1)
@@ -88,7 +158,7 @@ def easy(_path, image):
     return [segment_line(text, points, conf) for points, text, conf in easyocr_reader().readtext(image)]
 
 
-RUNNERS = {'tesseract': tesseract, 'paddle': paddle, 'doctr': doctr, 'easyocr': easy}
+RUNNERS = {'tesseract': tesseract, 'tesseract_rotated': tesseract_rotated, 'paddle': paddle, 'doctr': doctr, 'easyocr': easy}
 
 
 @app.get('/health')
@@ -118,4 +188,4 @@ async def ocr(image: UploadFile = File(...), engines: str = Form(','.join(ENGINE
                 results[name] = {'ms': round((time.perf_counter() - started) * 1000), 'lines': lines}
             except Exception as error:  # one engine failing does not hide the others
                 errors[name] = type(error).__name__
-    return {'width': width, 'height': height, 'engines': results, 'errors': errors}
+    return {'width': width, 'height': height, 'engines': results, 'errors': errors, 'codes': codes(decoded)}

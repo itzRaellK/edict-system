@@ -81,7 +81,7 @@ export const executionSettings = {
      * the slowest (about 60 s a page), the one that found fewest numbers, and with docTR it ran out of memory on a Docker
      * with 2 GB. The service still has it, for measurements.
      */
-    ocrEngines: ['tesseract','paddle','doctr'] as const,
+    ocrEngines: ['tesseract','tesseract_rotated','paddle','doctr'] as const,
   },
   database: {
     caFile: fileURLToPath(new URL('../certs/supabase-ca.crt', import.meta.url)),
