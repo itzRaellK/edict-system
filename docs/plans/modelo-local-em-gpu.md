@@ -1,0 +1,122 @@
+# Plano: modelo próprio em GPU para OCR visual, extração e pseudonimização
+
+Data: 09/12/2026. Estado: **proposta em avaliação**. Nada foi implementado nem contratado. O usuário vai testar os modelos numa RX 7600 em casa antes de qualquer decisão de hospedagem.
+
+Relacionados:
+- `docs/application/27-pseudonimizacao.md`: fase 1, marcadores no texto;
+- `docs/plans/ocr-local-tarjas.md`: fase 2, tarjas por OCR na CPU, desligadas;
+- `docs/plans/desempenho-dos-pedidos-da-sophia.md`: medições de tempo.
+
+## Problema
+
+A Sophia e os subagentes leem dados pessoais de clientes: documentos, fichas, contexto. O texto já sai pseudonimizado (`[CPF_1]`), mas imagens e PDFs ainda vão como estão para o provedor (OpenAI ou Anthropic). A tarja por OCR na CPU ainda tem lacunas, e os modelos visuais testados na CPU foram lentos demais:
+- Granite-Docling: 3 tokens/s;
+- PaddleOCR-VL: travou o Docker.
+
+## Alternativas discutidas
+
+| Caminho | O que resolve | Limite |
+| --- | --- | --- |
+| Pseudonimização de texto (já existe) | Números pessoais não saem no texto | Imagens e PDFs vão como estão |
+| Contrato com o provedor (retenção zero, DPA) | Dados não guardados nem usados para treino | Os dados ainda saem para o provedor |
+| Provedor em nuvem contratada (Bedrock, Vertex, Azure) | Dados ficam no contrato com a nuvem, com região escolhida | Disponibilidade de modelos por região a confirmar |
+| Recorte do contexto (`context_manager`) | Menos dados por pedido | Não elimina os dados pessoais |
+| **Modelo próprio em GPU (este plano)** | Imagem e texto bruto nunca saem para o provedor | Custo fixo, qualidade menor que os modelos de ponta e operação própria |
+
+### Controle com GPU alugada
+
+Com GPU alugada (RunPod, GPU da Hostinger):
+- **Você controla** o modelo, a versão e o que é guardado.
+- **O operador da máquina** continua tendo acesso físico à memória e ao disco, e segue como operador de dados na LGPD.
+- Na RunPod, use só a **Secure Cloud**. A Community Cloud roda em máquinas de terceiros.
+- Os data centers ficam principalmente nos EUA e na Europa.
+
+### Substituir o provedor inteiro, descartado por enquanto
+
+Trocar o provedor inteiro por modelo próprio (opção descartada por enquanto):
+- **Hardware:** o gpt-oss-120b numa H100 cobriria os níveis `balanced`/`strong`, o gpt-oss-20b o `fast`, e o Qwen3-VL numa L40S a leitura visual.
+- **Custo estimado:** US$ 45 a 65 por dia (12 h/dia, dias úteis), ou US$ 1.000 a 1.400 por mês. Os preços variam entre as páginas da RunPod: confirmar no painel.
+- **Qualidade:** abaixo do GPT-5.6 e do Opus em raciocínio de várias etapas.
+- **Opções maiores:** modelos abertos como GLM 5.2 e Kimi pedem de 4 a 8 H100.
+- **Embeddings:** também teriam de ser locais, com os vetores refeitos.
+
+## Proposta
+
+Um modelo visual pequeno, numa GPU própria, faz **só** a leitura e a extração. O raciocínio continua no OpenAI ou no Claude, sobre texto já pseudonimizado.
+
+### Fluxo
+
+1. **PDF com texto digital:** extração direta, sem modelo.
+2. **Imagem ou PDF escaneado:** o modelo visual local lê cada página.
+3. **Saída estruturada:** JSON com o texto e os dados marcados, por exemplo:
+   ```json
+   {
+     "text": "...",
+     "entities": [
+       { "type": "name", "role": "mae", "value": "..." },
+       { "type": "cpf", "role": "titular", "value": "..." }
+     ]
+   }
+   ```
+   O modelo identifica os nomes. O código não depende de NER.
+4. **Código** (`privacy/personal-data.ts`):
+   - substitui as entidades pelos marcadores;
+   - valida os números (dígito verificador de CPF e CNPJ, CEP com 8 dígitos);
+   - aplica as regras da fase 1 ao texto restante;
+   - usa a lista de nomes conhecidos do banco (clientes, leads, usuários) como rede de segurança.
+5. Só esse texto, com marcadores, sobe para o provedor. A imagem nunca sai, e as tarjas visuais deixam de ser necessárias.
+
+### Riscos e mitigação
+
+| Risco | Mitigação |
+| --- | --- |
+| O modelo troca um dígito ou letra (CPF, número de processo) | Dígito verificador; na falha, conferir o trecho com Paddle/docTR |
+| O modelo não marca um nome | Lista de nomes do banco; NER jurídico (LeNER-Br) como reforço opcional, na CPU |
+| Lentidão em PDF longo | Roda no worker, em segundo plano, nunca na espera do chat |
+| GPU indisponível | Cai no OCR do Paddle ou deixa o documento aguardando leitura; nunca envia a imagem crua ao provedor |
+
+Se o modelo geral errar dígitos com frequência, a alternativa é usar um **especialista em documento**: dots.ocr ou PaddleOCR-VL lê com mais precisão. Os nomes passam então pela lista do banco e pelo NER.
+
+## Modelos candidatos
+
+| Modelo | Tamanho | Ponto forte | RX 7600 (8 GB, Vulkan) | RTX 4090 (24 GB, vLLM) |
+| --- | --- | --- | --- | --- |
+| Qwen3-VL 8B | 8B | Leitura com JSON de entidades; bom em português | Sim, Q4 (~5 GB), contexto curto | Sim |
+| Qwen3-VL 4B | 4B | Igual ao 8B, mais rápido e menos preciso | Sim, com folga | Sim |
+| Qwen2.5-VL 7B | 7B | Maduro em OCR | Sim, Q4 | Sim |
+| Gemma 3 4B | 4B | Alternativa ao Qwen 4B | Sim | Sim |
+| dots.ocr | 1,7B | Especialista: layout e tabelas | Difícil (sem GGUF confiável) | Sim |
+| PaddleOCR-VL | 0,9B | Especialista; rápido em GPU | Difícil | Sim |
+| olmOCR 2 / Nanonets-OCR2 | 7B / 3B | PDF para texto limpo | Talvez | Sim |
+
+### Teste em casa (RX 7600)
+
+- **Como rodar:** LM Studio ou llama.cpp com Vulkan, que expõem uma API compatível com a OpenAI.
+- **Limite:** o Docker Desktop no Windows não repassa GPU AMD para os containers. O modelo roda no Windows, e o backend o chamaria por `host.docker.internal`.
+- **Modelos:** os quatro primeiros da tabela. Os especialistas ficam para uma hora alugada de 4090.
+- **Comparação:** os mesmos documentos para todos (RG, certidão, comprovante), observando:
+  - tempo por página;
+  - dígitos errados em CPF e RG;
+  - nomes não marcados.
+- **Saídas:** sempre mascaradas no log. Documentos reais nunca vão ao Git.
+
+## Hospedagem: RTX 4090 só para esta função
+
+Se um modelo pequeno der conta:
+- **Custo:** cerca de US$ 0,35 a 0,70 por hora; preço de memória, confirmar no painel. Em 12 h/dia, 22 dias por mês, dá cerca de **US$ 8 por dia** ou **US$ 180 por mês** na Secure Cloud.
+- **Concorrência:** o vLLM agrupa pedidos simultâneos (continuous batching). Vários documentos rodam juntos, mais lentos em paralelo, sem fila de um em um.
+- **Horário:**
+  - um agendamento liga e desliga a GPU no horário;
+  - o modelo leva alguns minutos para carregar;
+  - o modo serverless cobra por segundo, mas tem partida a frio.
+- **Integração:**
+  - provedor `local` no `ModelRouter`, com endpoint OpenAI-compatível;
+  - nível próprio do fluxo de leitura, sem fixar o modelo no código (regra de modelos sem trava de provedor);
+  - credencial do endpoint no Vault.
+
+## Próximos passos
+
+1. O usuário testa os modelos na RX 7600 com documentos reais, localmente.
+2. Com o melhor resultado, alugar uma 4090 por algumas horas para medir com vLLM e testar os especialistas.
+3. Decidir entre modelo geral e especialista mais código, e se a hospedagem compensa.
+4. Só então implementar o provedor `local` e o fluxo acima. O fluxo atual fica como está até a decisão.
