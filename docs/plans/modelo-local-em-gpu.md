@@ -128,3 +128,10 @@ Se um modelo pequeno der conta:
 - **Provedor `local`** (`agents/local-provider.ts`): API de chat do vLLM, com a saída guiada pelo mesmo esquema Zod dos fluxos e conferida de novo. PDFs viram imagens de página na própria máquina; imagens vão com no máximo 1600 px no lado maior. Texto e imagem vão sem marcadores: é o leitor de confiança, e o que ele devolve é pseudonimizado antes de chegar aos outros provedores.
 - **Chave `LOCAL_DOCUMENTS`** (`settings.ts`): ligada, os fluxos de documento (leitura, transcrição e inspeção de qualidade) usam o modelo próprio. Com o pod parado, a leitura falha como provedor indisponível. Desligada, voltam ao provedor padrão. O modelo próprio não aparece no seletor de provedor do chat.
 - **Primeira leitura pelo backend:** CIN em 11 s, transcrição completa e CPF correto.
+
+### Tempo e laços (10/12/2026)
+
+- **Limite de ~100 s:** é do proxy HTTP do RunPod (Cloudflare), não do Edict. Um pedido sem enviar nada por ~100 s volta como 524. O provedor passou a pedir a resposta em fluxo, então a conexão nunca fica parada.
+- **Laço em tabelas:** o Qwen2.5-VL 7B repetia células vazias (`|  |  |`) até o limite de tokens. Uma penalidade de frequência de 0,1 resolve sem cortar texto (valores maiores cortavam). Se o laço aparecer mesmo assim, ele é cortado na hora e o pedido é repetido uma vez com penalidade de 0,4.
+- **Medição (A40, 5 documentos de teste, imagens com até 1600 px):** ~30 tokens/s por pedido. Documento simples, de 9 a 15 s. Página densa (histórico), de 42 a 45 s. Os 5 um de cada vez, 119 s. Os 5 ao mesmo tempo, 42 s, ou 76 s quando a frente do histórico precisou da segunda tentativa. Pedidos simultâneos quase não perdem velocidade.
+- **Próximos ganhos:** ler os anexos de um pedido em paralelo (hoje vão um por vez); modelo quantizado ou GPU mais rápida para subir os tokens/s.

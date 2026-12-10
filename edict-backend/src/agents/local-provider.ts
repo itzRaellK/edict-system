@@ -14,6 +14,17 @@ import {neutralMessages,type NeutralPart} from './model-input.js';
 
 const run=promisify(execFile);
 type ChatPart={type:'text';text:string}|{type:'image_url';image_url:{url:string}};
+/** The text ends in a short unit repeated many times (a loop): the rest of the answer would be the same. */
+export function looping(text:string):boolean{
+  const tail=text.slice(-240);
+  if(tail.length<240)return false;
+  for(let size=1;size<=16;size++){
+    const unit=tail.slice(-size);
+    if(unit.trim()&&unit.repeat(Math.ceil(240/size)).slice(-240)===tail)return true;
+    if(!unit.trim()&&tail.trim()==='')return true;
+  }
+  return false;
+}
 type ClientFactory=(apiKey:string)=>Pick<OpenAI,'chat'>;
 
 /** An image no larger than the reading needs: fewer tokens per page, so several pages fit one request. */
@@ -68,18 +79,36 @@ export class LocalProvider implements ModelProvider {
     const limit=call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
     try{
       // Streamed: the RunPod proxy closes a request that sends nothing for ~100 s (524), and a dense page takes longer.
-      const stream=await client.chat.completions.create({
-        model:model.id,messages,temperature:0,max_tokens:limit,stream:true,stream_options:{include_usage:true},
-        ...(format?{response_format:{type:'json_schema',json_schema:{name:format.name,schema:format.schema as Record<string,unknown>,strict:true}}}:{}),
-      },{signal:call.signal,...(call.timeoutMs?{timeout:call.timeoutMs}:{})});
-      let text='',finish:string|null=null,served=model.id,inputTokens=0,outputTokens=0;
-      for await(const chunk of stream){
-        served=chunk.model||served;
-        const choice=chunk.choices[0];
-        if(choice?.delta?.content)text+=choice.delta.content;
-        if(choice?.finish_reason)finish=choice.finish_reason;
-        if(chunk.usage){inputTokens=chunk.usage.prompt_tokens;outputTokens=chunk.usage.completion_tokens;}
+      const generate=async(penalty:number)=>{
+        const stream=await client.chat.completions.create({
+          model:model.id,messages,temperature:0,max_tokens:limit,stream:true,frequency_penalty:penalty,stream_options:{include_usage:true},
+          ...(format?{response_format:{type:'json_schema',json_schema:{name:format.name,schema:format.schema as Record<string,unknown>,strict:true}}}:{}),
+        },{signal:call.signal,...(call.timeoutMs?{timeout:call.timeoutMs}:{})});
+        const result={text:'',finish:null as string|null,served:model.id,inputTokens:0,outputTokens:0,loop:false};
+        for await(const chunk of stream){
+          result.served=chunk.model||result.served;
+          const choice=chunk.choices[0];
+          if(choice?.delta?.content){
+            result.text+=choice.delta.content;
+            if(looping(result.text)){stream.controller.abort();return {...result,loop:true};}
+          }
+          if(choice?.finish_reason)result.finish=choice.finish_reason;
+          if(chunk.usage){result.inputTokens=chunk.usage.prompt_tokens;result.outputTokens=chunk.usage.completion_tokens;}
+        }
+        return result;
+      };
+      // A loop is stopped as soon as it shows; one new attempt goes with the stronger penalty, which ends it.
+      const local=executionSettings.integrations.local;
+      let result=await generate(local.frequencyPenalty);
+      if(result.loop){
+        console.warn(JSON.stringify({event:'provider.repetition',model:model.id,retry:local.loopPenalty}));
+        result=await generate(local.loopPenalty);
+        if(result.loop){
+          console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:'repetition',outputTokens:null,limit}));
+          throw new ServiceError('model_incomplete',502);
+        }
       }
+      const {text,finish,served,inputTokens,outputTokens}=result;
       if(finish==='length'||!text.trim()){
         console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:finish,outputTokens,limit}));
         throw new ServiceError('model_incomplete',502);

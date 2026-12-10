@@ -196,6 +196,13 @@ export const executionSettings = {
       /** Longest image side sent to the model, in pixels; PDF pages are rendered at this size too. */
       imageMaxSide: 1600,
       pdfDpi: 150,
+      /**
+       * Light penalty on repeated tokens: without it the model loops on empty table cells ("|  |  |") until the output
+       * limit; 0.1 ends the loop and keeps the full text, higher values cut content (measured on 09/12/2026).
+       */
+      frequencyPenalty: 0.1,
+      /** Second attempt after a loop is cut: stronger, ends it even on dense tables. */
+      loopPenalty: 0.4,
     },
     backblaze:{bucketName:'edict-system-backend',keyIdSecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_KEY_ID',applicationKeySecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_APPLICATION_KEY'},
   },

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {z} from 'zod';
 import {ModelRouter} from '../dist/agents/model-router.js';
 import {AnthropicProvider} from '../dist/agents/anthropic-provider.js';
-import {LocalProvider} from '../dist/agents/local-provider.js';
+import {LocalProvider,looping} from '../dist/agents/local-provider.js';
 import {neutralMessages} from '../dist/agents/model-input.js';
 import {PROVIDER_MODELS,MODEL_PROVIDER,resolveModel} from '../dist/settings.js';
 import {withPersonalData} from '../dist/privacy/personal-data.js';
@@ -125,4 +125,13 @@ test('local provider: chat API with the schema guided on the server, text as it 
   answer=reply('{"tipo"','length');
   await assert.rejects(provider.respond({model:{provider:'local',tier:'fast'},schema,instructions:'',input:[{role:'user',content:'x'}],signal}),/model_incomplete/);
   await assert.rejects(provider.respond({model:'strong',instructions:'',input:[],signal}),/model_not_configured/);
+});
+
+test('local provider: a loop of repeated text stops the answer at once', () => {
+  assert.equal(looping('Notas: 50.0 ; 58.0'+' |  '.repeat(80)),true);
+  assert.equal(looping('ab'.repeat(200)),true);
+  assert.equal(looping('Histórico escolar, 1º ano: aprovado. '.repeat(3)),false);
+  assert.equal(looping('curto |  |  |'),false);
+  // Varied text with repeated grades is not a loop.
+  assert.equal(looping(Array.from({length:30},(_,i)=>'Matéria '+i+' ; 50.0 ; 66:40').join(String.fromCharCode(10))),false);
 });
