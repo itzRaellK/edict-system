@@ -25,6 +25,9 @@ function validCnpj(value:string){
  return check(12)===Number(d[12])&&check(13)===Number(d[13]);
 }
 
+/** In the full mask and not a placeholder like 111.111.111-11. */
+const masked=(value:string,mask:RegExp)=>mask.test(value)&&!/^(\d)\1+$/.test(digits(value));
+
 /** Rules in order: the first that matches a span wins. Numbers without the expected format are left alone. */
 const RULES:{kind:PersonalKind;pattern:RegExp;accept?:(match:string)=>boolean}[]=[
  {kind:'EMAIL',pattern:/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu},
@@ -34,8 +37,12 @@ const RULES:{kind:PersonalKind;pattern:RegExp;accept?:(match:string)=>boolean}[]
  {kind:'DNV',pattern:/(?<=\b(?:DNV|NASCIDO\s+VIVO)\b[^\d\n]{0,24})\d[\d.\- ]{8,14}\d(?!\d)/gi},
  {kind:'PIS',pattern:/(?<=\b(?:PIS|NIS|PASEP|NIT)\b[\s:.ºNn°o/]{0,6})\d{3}\.?\d{5}\.?\d{2}-?\d(?!\d)/gi},
  {kind:'CEP',pattern:/(?<=\bCEP[\s:.]{0,4})\d{5}\.?\d{3}(?!\d)/gi},
- {kind:'CNPJ',pattern:/(?<!\d|\d\.)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d|\.\d)/g,accept:validCnpj},
- {kind:'CPF',pattern:/(?<!\d|\d\.)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d|\.\d)/g,accept:validCpf},
+ // In the full mask (000.000.000-00, 00.000.000/0000-00) or right after their label, the number is a CPF/CNPJ even with
+ // wrong check digits (typos, test records); bare digits need valid check digits, or any 11-digit number would match.
+ {kind:'CNPJ',pattern:/(?<=\bCNPJ\b[\s:.ºNn°o/]{0,6})\d{14}(?!\d)/gi},
+ {kind:'CPF',pattern:/(?<=\bCPF\b[\s:.ºNn°o/]{0,6})\d{11}(?!\d)/gi},
+ {kind:'CNPJ',pattern:/(?<!\d|\d\.)\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}(?!\d|\.\d)/g,accept:value=>masked(value,/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/)||validCnpj(value)},
+ {kind:'CPF',pattern:/(?<!\d|\d\.)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d|\.\d)/g,accept:value=>masked(value,/^\d{3}\.\d{3}\.\d{3}-\d{2}$/)||validCpf(value)},
  {kind:'PIS',pattern:/(?<!\d|\d\.)\d{3}\.\d{5}\.\d{2}-\d(?!\d|\.\d)/g},
  {kind:'RG',pattern:/(?<![\w]|\d\.)(?:[A-Z]{2}-?)?\d{1,2}\.\d{3}\.\d{3}(?:-[\dXx])?(?!\d|\.\d)/g},
  {kind:'TELEFONE',pattern:/(?<![\d])(?:\(\d{2}\)\s?|\d{2}\s)9?\d{4}-?\d{4}(?![\d])|(?<![\d-])9\d{4}-\d{4}(?![\d-])/g},

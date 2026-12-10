@@ -111,6 +111,10 @@ export class ClientDocuments {
   * title or the identified kind, without accents. Up to 50 documents.
   */
  /** Active clients whose name has every word typed (accents and case ignored); up to 11, to tell when there are too many. */
+ /** The active client with this CPF/CNPJ, or null. */
+ async clientByDocument(actor:Actor,document:string){
+  return await this.call('find_client_by_document',[actor.authId,actor.id,document]) as {id:string;name:string}|null;
+ }
  async clientsByName(actor:Actor,name:string){
   return (await this.call('find_clients_by_name',[actor.authId,actor.id,name]) ?? []) as {id:string;name:string;document:string}[];
  }

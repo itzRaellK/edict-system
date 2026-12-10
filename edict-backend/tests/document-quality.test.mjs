@@ -15,7 +15,7 @@ async function pdfInput(){
   pdf.getPage(0).setRotation(degrees(90));
   return {id:randomUUID(),name:'lote.pdf',mimeType:'application/pdf',sha256:'a'.repeat(64),bytes:Buffer.from(await pdf.save())};
 }
-const page=(page,type,rotationCorrection,findings=[])=>({page,type,rotationCorrection,identification:type,findings});
+const page=(page,type,rotationCorrection,findings=[])=>({page,type,rotationCorrection,identification:type,findings,holder:{name:null,document:null}});
 const reviewed={pages:[
   page(1,'CNH',270,[{kind:'blurred',detail:'Foco suave no número, ainda legível.'}]),page(2,'CNH',0),page(3,'Conta de luz',0),
   page(4,'',null,[{kind:'unreadable',detail:'Texto ilegível no canto inferior.'}]),
@@ -312,4 +312,46 @@ test('document types become file names with spaces and a capital first letter', 
   assert.equal(documentType('Certidão de Nascimento'),'Certidão de nascimento');
   assert.equal(documentType('Certidão de nascimento'),'Certidão de nascimento');
   assert.equal(documentType(''),'');
+});
+
+test('whose the document is: same CPF, or same first and last name when no CPF is legible', async () => {
+  const {holderMatches}=await import('../dist/document-processing/quality.js');
+  const none={name:null,document:null};
+  assert.equal(holderMatches(none,'52998224725','Fernanda Oliveira Prates'),true);
+  assert.equal(holderMatches({name:'FERNANDA OLIVEIRA PRATES',document:'529.982.247-25'},'52998224725','Fernanda Oliveira Prates'),true);
+  assert.equal(holderMatches({name:'ISRAEL KESSLER RAMOS',document:'111.444.777-35'},'52998224725','Fernanda Oliveira Prates'),false);
+  assert.equal(holderMatches({name:'Fernanda O. Prates',document:null},'52998224725','Fernanda Oliveira Prates'),true);
+  assert.equal(holderMatches({name:'Israel Kessler Ramos',document:null},'52998224725','Fernanda Oliveira Prates'),false);
+  assert.equal(holderMatches({name:'Israel Kessler Ramos',document:null},'52998224725',null),true);
+});
+
+test('a treated document of another person is held for confirmation, then saved when the person confirms', async () => {
+  const source=await pdfInput();
+  const other={name:'Outra Pessoa',document:'111.444.777-35'};
+  const quality=new DocumentQuality({respond:async call=>output(call.schemaName==='document_quality_grouping'?grouping:
+    {pages:reviewed.pages.map(item=>item.page===3?{...item,holder:other}:item)})});
+  const result=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente'});
+  const bill=result.held.find(item=>item.pages.includes(3));
+  assert.ok(bill.reasons.includes('holder'));
+  assert.equal(bill.holder,'Outra Pessoa');
+  assert.ok(!result.documents.some(document=>document.sourcePages.includes(3)));
+  const confirmed=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',acceptHeld:true});
+  assert.ok(confirmed.documents.some(document=>document.sourcePages.includes(3)));
+});
+
+test('whose a document is: a legible CPF decides; otherwise one page with the client name is enough', async () => {
+  const {documentHolder}=await import('../dist/document-processing/quality.js');
+  const client='Fernanda Oliveira Prates',cpf='52998224725';
+  // Front with the client, back with the father's name (filiation): the client's.
+  assert.equal(documentHolder([{name:'Fernanda Oliveira Prates',document:null},{name:'Joao Prates',document:null}],cpf,client),null);
+  assert.equal(documentHolder([{name:'Israel Kessler Ramos',document:'111.444.777-35'},{name:'Edson Ramos',document:null}],cpf,client),'Israel Kessler Ramos');
+  assert.equal(documentHolder([{name:'Israel Kessler Ramos',document:null}],cpf,client),'Israel Kessler Ramos');
+  assert.equal(documentHolder([{name:null,document:null}],cpf,client),null);
+  assert.equal(documentHolder([{name:'Fernanda Oliveira Prates',document:'529.982.247-25'}],cpf,client),null);
+});
+
+test('a name the page lists as filiation is not taken as the holder', async () => {
+  const {pageHolder}=await import('../dist/document-processing/quality.js');
+  assert.deepEqual(pageHolder({identification:'Carteira de identidade, verso. Filiação: ROSALINA ALVES RAMOS; EDSON ALLAN KARDEC RAMOS',holder:{name:'EDSON ALLAN KARDEC RAMOS',document:null}}),{name:null,document:null});
+  assert.deepEqual(pageHolder({identification:'Carteira de identidade, frente. Nome: ISRAEL KESSLER RAMOS',holder:{name:'ISRAEL KESSLER RAMOS',document:null}}),{name:'ISRAEL KESSLER RAMOS',document:null});
 });

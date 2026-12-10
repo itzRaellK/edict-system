@@ -32,7 +32,7 @@ export interface RuntimeServices {
  documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'extractedText'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
- clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'>;
+ clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'> & Partial<Pick<ClientDocuments,'clientByDocument'>>;
  records?:Pick<RecordManagement,'prepare'>;
  /** Read-only lookup of clients and leads, with the person's session (chat and voice). */
  recordSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
@@ -165,7 +165,8 @@ export class AgentRuntime {
        const {result,unavailable}=await saveOriginals({openOriginal:archive.openOriginal!.bind(archive),discardOriginal:archive.discardOriginal!.bind(archive)},this.services.clientDocuments!,
         {...documentScope,conversationId:task.input.conversationId},attachments,files,cpf,id=>savedOriginals.add(id),delivered=>linkContexts(delivered,ref=>({parts:[{sourceId:ref}]})));
        return {client:result.client,saved:result.saved,failed:result.failed,unavailable};
-      }:undefined):null;
+      }:undefined,
+      this.services.clientDocuments?.clientByDocument?(owner,cpf)=>this.services.clientDocuments!.clientByDocument!(owner,cpf):undefined):null;
    // Other requests of this conversation still being worked on, in parallel with this one.
    const pending=(prepared.pendingRequests??[]).filter(item=>typeof item.requestId==='string'&&item.requestId!==task.input.requestId).slice(0,5);
    const conversations=this.services.conversations;

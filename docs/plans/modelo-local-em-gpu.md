@@ -143,3 +143,10 @@ Se um modelo pequeno der conta:
 - **Tratamento:** a inspeção passou a ser uma página por chamada, até 4 ao mesmo tempo, em vez de blocos de 8 páginas lidos um depois do outro. O agrupamento (frente e verso) continua esperando todas as páginas. Depois dele, montar, nomear e salvar é feito no código, e a leitura do contexto de cada documento salvo já rodava em segundo plano.
 - **Medição:** os 5 documentos de teste num lote, tratados pelo modelo próprio em 16 s (inspeção em 12 s, agrupamento em 4 s), com a CIN frente e verso juntas num documento.
 - **Próximo passo:** subir o limite para 8 e medir.
+
+### Leitura e raciocínio separados, titular conferido (10/12/2026)
+
+- **Divisão:** o modelo próprio faz só o que precisa da imagem: transcrição, inspeção de cada página (tipo, lado, problemas, rotação e titular) e leitura de blocos de PDF. O raciocínio sobre texto vai para o fluxo `documentAnalysis`, no provedor padrão, com os números como marcadores: o entendimento da transcrição (o que é, de quem é, parentesco com o cliente, pontos) e o agrupamento das páginas em documentos. No teste, o Qwen 7B não seguia a regra de titular e parentesco e separava frente e verso.
+- **Titular no tratamento:** a inspeção lê o titular de cada página (nome e CPF/CNPJ, nunca filiação, emissor ou quem assina). Antes de salvar na pasta do cliente, cada documento é conferido: CPF legível igual ao do cliente, ou, sem CPF, ao menos uma página com o nome do cliente. Documento de outra pessoa fica retido com o motivo e o nome lido, e a Sophia pergunta se deve salvar assim mesmo (`acceptHeld`).
+- **CPF e CNPJ com máscara completa ou logo após o rótulo** viram marcador mesmo com dígito inválido (registros de teste, erros de digitação).
+- **Pendente:** reaproveitar a leitura do anexo no contexto do documento salvo (hoje ele é lido de novo, com o cliente em vista) e pseudonimizar nomes e endereços.

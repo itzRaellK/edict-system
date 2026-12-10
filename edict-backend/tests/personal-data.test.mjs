@@ -28,3 +28,14 @@ test('the provider sends markers and returns the numbers to whoever reads the an
  assert.equal(JSON.stringify(sent.input).includes('529.982.247-25'),false);assert.match(sent.instructions,/marcadores/);
  assert.deepEqual(JSON.parse(result.text),{cpf:'529.982.247-25',texto:'Achei o 529.982.247-25.'});
 });
+
+test('a CPF or CNPJ in its full mask or after its label is protected even with wrong check digits (test records, typos)',async()=>{
+ const {PersonalData}=await import('../dist/privacy/personal-data.js');
+ const personal=new PersonalData();
+ const text='Cliente fictícia, CPF 123.456.789-09; empresa 12.345.678/0001-00; CPF: 12345678909; CNPJ 12345678000100.';
+ const protectedText=personal.protect(text);
+ for(const number of ['123.456.789-09','12.345.678/0001-00','12345678909','12345678000100'])assert.equal(protectedText.includes(number),false,number);
+ assert.match(protectedText,/\[CPF_1\].*\[CNPJ_1\]/);
+ // Bare 11 digits without the label still need valid check digits.
+ assert.equal(personal.protect('protocolo 12345678901'),'protocolo 12345678901');
+});

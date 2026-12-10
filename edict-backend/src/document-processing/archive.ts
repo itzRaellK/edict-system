@@ -10,7 +10,7 @@ import type {Actor,Usage,ReportRunProgress} from '../contracts.js';
 import type {OpenAIProvider,ModelProvider} from '../agents/provider.js';
 import type {ObjectStore,StoredObject} from '../integrations/backblaze.js';
 import type {ContextEvidence,Specialist} from '../agents/sophia-contract.js';
-import {executionSettings} from '../settings.js';
+import {executionSettings,LOCAL_DOCUMENTS} from '../settings.js';
 import {ServiceError,publicError} from '../errors.js';
 import {extract,fileTypes,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
@@ -181,7 +181,9 @@ export class DocumentArchive {
    if(isChat||isClient)inspectFile(info.name,original);
    if(createHash('sha256').update(original).digest('hex')!==item.sha256||original.length!==Number(item.byte_size))throw new ServiceError('storage_integrity_failed');
    const extension=item.original_key.split('.').at(-1)!,extraction=await extract(original,extension,signal),notes:any[]=[];
-   const ask=async<T extends z.ZodType>(input:any[],schema:T,instructions=readingRules,model=executionSettings.agents.flows.documentReading):Promise<z.output<T>>=>{
+   // Text-only steps (what the document is, whose, relation to the client, points) are reasoning over the transcription:
+   // they go to documentAnalysis, with personal numbers as markers. Steps with images name their visual flow.
+   const ask=async<T extends z.ZodType>(input:any[],schema:T,instructions=readingRules,model=executionSettings.agents.flows.documentAnalysis):Promise<z.output<T>>=>{
     const response=await readWithRetry(this.provider,{model,instructions,input,schema,schemaName:'document_understanding',timeoutMs:executionSettings.documents.requestTimeoutMs,maxOutputTokens:8000,signal},authorize);
     usage.push({model:response.model,inputTokens:response.inputTokens,outputTokens:response.outputTokens});
     try{return schema.parse(JSON.parse(response.text));}catch{throw new ServiceError('invalid_model_response',502);}
@@ -233,8 +235,14 @@ export class DocumentArchive {
     }
     extraction.coverage=extraction.units.every(unit=>!!unit.text)&&!extraction.issues.some(issue=>issue.startsWith('OCR incompleto'))?'full':'partial';
     extraction.issues=extraction.issues.filter(issue=>!issue.startsWith('Há páginas sem texto')||extraction.coverage==='partial');
+    // With our own model reading the pages, the understanding comes from the full transcription, read as text by the
+    // analysis model (the visual reading of each block only transcribes well).
+    if(LOCAL_DOCUMENTS){notes.length=0;await analyzeText();}
    }else{
     await progress?.({stage:'reading_document'});
+    await analyzeText();
+   }
+   async function analyzeText(){
     // Every unit and every character goes through the reading batches, not only retrieval hits.
     for(const unit of extraction.units){if(!unit.text)continue;for(let offset=0;offset<unit.text.length;offset+=executionSettings.documents.analysisBatchCharacters){
      const text=unit.text.slice(offset,offset+executionSettings.documents.analysisBatchCharacters);

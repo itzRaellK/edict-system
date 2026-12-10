@@ -126,6 +126,8 @@ export function documentPreparationAgent(
   findClient?:ClientLookup,
   /** Stores, as they are, the files that need no treatment (Word, Excel, audio, video...), in the same request. */
   keepOriginals?:(actor:AgentExecutionScope['actor'],cpf:string,files:OriginalFile[])=>Promise<{client:{name:string}|null;saved:{name:string;category:string}[];failed:string[];unavailable:string[]}>,
+  /** The client with this CPF, to check whose each treated document is before saving it in the client's folder. */
+  clientOf?:(actor:AgentExecutionScope['actor'],cpf:string)=>Promise<{name:string}|null>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
@@ -226,7 +228,8 @@ export function documentPreparationAgent(
           const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'reviewPages'|'usage'>&{report:{pages:QualityReport['pages']}}={documents:[],held:[],reviewPages:[],usage:[],report:{pages:[]}};
           if(rest.length){
             const merged=await mergeSources(rest);pages=merged.pages;
-            Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress},{acceptHeld}));
+            const clientName=destination==='client_documents'&&clientOf?(await clientOf(scope.actor,cpf!))?.name??null:null;
+            Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress},{acceptHeld,clientName}));
           }
           for(const input of kept){
             const signed=await quality.keepSigned(input,cpf!,{...scope,progress});
@@ -258,8 +261,8 @@ export function documentPreparationAgent(
             ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.category})),failed:delivery.failed}
             :{client:null,note:'Nenhum cliente cadastrado com este CPF; os PDFs ficaram disponíveis para download. Cadastre o cliente para guardá-los na pasta dele.'});
           // Documents held for confirmation: what they are, why, and the attachments to send again if the person confirms.
-          const reasonText={rotation:'não deu para ter certeza do lado certo da página',blank:'página em branco',unreadable:'trecho ilegível'} as const;
-          const heldDocuments=result.held.map(item=>({type:item.type,pages:describePages(item.pages,pages,single),reasons:item.reasons.map(reason=>reasonText[reason]),
+          const reasonText={rotation:'não deu para ter certeza do lado certo da página',blank:'página em branco',unreadable:'trecho ilegível',holder:'o titular do documento parece ser outra pessoa, não o cliente'} as const;
+          const heldDocuments=result.held.map(item=>({type:item.type,pages:describePages(item.pages,pages,single),reasons:item.reasons.map(reason=>reasonText[reason]),...(item.holder?{holder:item.holder}:{}),
             documentIds:[...new Set(item.pages.map(number=>pages[number-1]!.sourceId))]}));
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,
             text:JSON.stringify({count:prepared.length,types,rotatedPages:describePages(rotated,pages,single),reviewPages:describePages(result.reviewPages,pages,single),destination,...(clientFolder?{clientFolder}:{}),
