@@ -10,6 +10,8 @@ export type MovementKind='upload'|'attachment'|'delete'|'task';
 export interface UploadItem {
  token:string;kind:MovementKind;name:string;size:number;sent:number;state:UploadState;error?:DocumentFailure;
  clientId:string;clientName:string;folderLabel:string;category:DocumentCategory;caseId:string|null;title:string;document?:ClientDocument;
+ /** When it started running and when it ended (ISO), for the time it took. */
+ startedAt?:string;finishedAt?:string;
 }
 export interface UploadTarget {clientId:string;clientName:string;category:DocumentCategory;caseId:string|null;folderLabel:string}
 
@@ -37,14 +39,14 @@ async function pump(){
  const bridge=window.edict?.clientDocuments;if(!bridge)return;
  while(items.filter(item=>item.state==='sending'||item.state==='finishing').length<PARALLEL_UPLOADS){
   const next=items.find(item=>item.state==='queued');if(!next)return;
-  update(next.token,{state:'sending',sent:0});
+  update(next.token,{state:'sending',sent:0,startedAt:new Date().toISOString(),finishedAt:undefined});
   const run=next.kind==='delete'
    ?bridge.remove({id:next.document!.id}).then(result=>result.ok?{ok:true as const,data:next.document!}:result)
    :bridge.upload({token:next.token,clientId:next.clientId,category:next.category,caseId:next.caseId,title:next.title});
   void run.then(result=>{
-   if(result.ok){update(next.token,{state:'done',sent:next.size,document:result.data});const done=items.find(item=>item.token===next.token)!;for(const callback of completed)callback(done);}
-   else update(next.token,{state:'failed',error:result.code});
-  },()=>update(next.token,{state:'failed',error:'unavailable'})).finally(()=>void pump());
+   if(result.ok){update(next.token,{state:'done',sent:next.size,document:result.data,finishedAt:new Date().toISOString()});const done=items.find(item=>item.token===next.token)!;for(const callback of completed)callback(done);}
+   else update(next.token,{state:'failed',error:result.code,finishedAt:new Date().toISOString()});
+  },()=>update(next.token,{state:'failed',error:'unavailable',finishedAt:new Date().toISOString()})).finally(()=>void pump());
  }
 }
 
@@ -69,11 +71,11 @@ export const uploads={
   */
  track(input:{token:string;name:string;size:number;label?:string;kind?:'attachment'|'task'}){
   listenProgress();
-  items=[{token:input.token,kind:input.kind??'attachment',name:input.name,size:input.size,sent:0,state:'sending',clientId:'',clientName:'',folderLabel:input.label??'Chat da Sophia',category:'personal',caseId:null,title:input.name},...items.filter(item=>item.token!==input.token)];
+  items=[{token:input.token,kind:input.kind??'attachment',name:input.name,size:input.size,sent:0,state:'sending',clientId:'',clientName:'',folderLabel:input.label??'Chat da Sophia',category:'personal',caseId:null,title:input.name,startedAt:new Date().toISOString()},...items.filter(item=>item.token!==input.token)];
   emit();
   return {
-   done:()=>update(input.token,{state:'done',sent:input.size}),
-   fail:(error:DocumentFailure='unavailable')=>update(input.token,{state:'failed',error}),
+   done:()=>update(input.token,{state:'done',sent:input.size,finishedAt:new Date().toISOString()}),
+   fail:(error:DocumentFailure='unavailable')=>update(input.token,{state:'failed',error,finishedAt:new Date().toISOString()}),
   };
  },
  retry(token:string){const item=items.find(entry=>entry.token===token);if(!item||item.kind==='attachment'||item.kind==='task')return;update(token,{state:'queued',sent:0,error:undefined});void pump();},

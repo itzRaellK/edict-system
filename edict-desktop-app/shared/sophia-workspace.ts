@@ -1,6 +1,22 @@
 import type { ConversationDetail, ConversationPage, SophiaReply, SophiaDocument, RecordChange } from './sophia.js';
 /** Durable workspace is hydrated through the backend; UI edits remain local until acknowledged. */
-export interface SophiaMessage { documents?:SophiaDocument[]; id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: SophiaReply | null }
+export interface SophiaMessage { documents?:SophiaDocument[]; id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: SophiaReply | null; createdAt?: string }
+
+/**
+ * Time a reply took, as the person felt it: from the message sent to the reply received (queue and reading included).
+ * Readable, without decimals: 1 s, 35 s, 1 min 20 s, 1 h 2 min. Null without both times.
+ */
+export function elapsedTime(asked?:string,answered?:string):string|null{
+  if(!asked||!answered)return null;
+  const ms=Date.parse(answered)-Date.parse(asked);
+  if(!Number.isFinite(ms)||ms<0)return null;
+  const seconds=Math.max(1,Math.round(ms/1000));
+  if(seconds<60)return seconds+' s';
+  const minutes=Math.floor(seconds/60),rest=seconds%60;
+  if(minutes<60)return minutes+' min'+(rest?' '+rest+' s':'');
+  const hours=Math.floor(minutes/60),left=minutes%60;
+  return hours+' h'+(left?' '+left+' min':'');
+}
 export interface SophiaConversation {
   id: string;
   title: string;
@@ -83,7 +99,7 @@ export function sophiaReducer(state: SophiaSession, action: SophiaAction): Sophi
       return {...state,conversations:state.conversations.map(chat=>{
         if(chat.id!==action.id)return chat;
         const messages=chat.messages.some(message=>message.role==='assistant'&&message.requestId===action.requestId)
-          ?chat.messages:[...chat.messages,{id:action.requestId+'-assistant',requestId:action.requestId,role:'assistant' as const,text:action.text,reply:action.reply}];
+          ?chat.messages:[...chat.messages,{id:action.requestId+'-assistant',requestId:action.requestId,role:'assistant' as const,text:action.text,reply:action.reply,createdAt:new Date().toISOString()}];
         const rest=(chat.running??[]).filter(id=>id!==action.requestId);
         return {
           ...chat,remote:true,loaded:true,...running(rest),error:chat.pending&&chat.pending!==action.requestId?chat.error:null,
@@ -112,7 +128,7 @@ export function sophiaReducer(state: SophiaSession, action: SophiaAction): Sophi
       if (!target || !text&&!action.documents?.length || target.messages.some(message => message.id === action.messageId)) return state;
       return { ...state, conversations: state.conversations.map(chat => chat.id !== target.id ? chat : {
         ...chat, draft:target?.draft.trim()===text?'':chat.draft, title: chat.messages.length ? chat.title : (text||action.documents?.[0]?.name||'Documento').replace(/\s+/g, ' ').slice(0, 64),
-        messages: [...chat.messages, { id: action.messageId, requestId: action.messageId, role: 'user', text:text??'', ...(action.documents?.length?{documents:action.documents}:{}) }],
+        messages: [...chat.messages, { id: action.messageId, requestId: action.messageId, role: 'user', text:text??'', createdAt:new Date().toISOString(), ...(action.documents?.length?{documents:action.documents}:{}) }],
       }) };
     }
     case 'inactivate': {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSophiaSession, sophiaReducer } from '../../dist-electron/shared/sophia-workspace.js';
+import { createSophiaSession, elapsedTime, sophiaReducer } from '../../dist-electron/shared/sophia-workspace.js';
 
 const reduce = (state, ...actions) => actions.reduce(sophiaReducer, state);
 
@@ -75,4 +75,23 @@ test('conclui upload na conversa de origem sem consumir um novo rascunho ou muda
  state=sophiaReducer(state,{type:'send',conversationId:'first',text:'Texto enviado',messageId:'request',documents:[file]});
  assert.equal(state.activeId,'second');assert.equal(state.conversations[0].draft,'Próxima mensagem');assert.equal(state.conversations[1].draft,'Rascunho da segunda');assert.equal(state.conversations[0].messages[0].text,'Texto enviado');assert.deepEqual(state.conversations[0].messages[0].documents,[file]);
  const attached=sophiaReducer(createSophiaSession('new'),{type:'send',messageId:'file-only',text:'',documents:[file]});assert.equal(attached.conversations[0].title,'source.pdf');assert.equal(attached.conversations[0].messages[0].text,'');
+});
+
+test('tempo gasto legível, sem casas decimais, a partir dos dois horários', () => {
+  const at = seconds => new Date(Date.UTC(2026, 11, 10, 9, 0, 0) + seconds * 1000).toISOString();
+  assert.equal(elapsedTime(at(0), at(0.3)), '1 s');
+  assert.equal(elapsedTime(at(0), at(35)), '35 s');
+  assert.equal(elapsedTime(at(0), at(80)), '1 min 20 s');
+  assert.equal(elapsedTime(at(0), at(120)), '2 min');
+  assert.equal(elapsedTime(at(0), at(325)), '5 min 25 s');
+  assert.equal(elapsedTime(at(0), at(3720)), '1 h 2 min');
+  assert.equal(elapsedTime(undefined, at(5)), null);
+  assert.equal(elapsedTime(at(10), at(5)), null);
+});
+
+test('mensagens criadas na sessão guardam o horário, para o tempo da resposta', () => {
+  let state = createSophiaSession('c1');
+  state = sophiaReducer(state, { type: 'send', id: 'c1', messageId: 'r1', text: 'Oi' });
+  const asked = state.conversations[0].messages.at(-1);
+  assert.ok(Date.parse(asked.createdAt) > 0);
 });

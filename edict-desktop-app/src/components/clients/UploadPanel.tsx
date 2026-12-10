@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {formatBytes} from '../../../shared/client-documents';
+import {elapsedTime} from '../../../shared/sophia-workspace';
 import {IconButton} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {uploads,useUploads,type UploadItem} from './upload-queue';
@@ -60,7 +61,7 @@ export function UploadPanel(){
        <span className="upload-row-name" title={item.name}>{item.name}</span>
        <span className="upload-row-meta">{item.state==='failed'?messages[item.error??'failed']:item.state==='queued'?'Na fila'
         :item.kind==='delete'?(item.state==='done'?`Excluído · ${item.clientName}`:`Excluindo… · ${item.clientName}`)
-        :item.state==='finishing'?'Finalizando…':item.kind==='attachment'||item.kind==='task'?item.folderLabel:`${item.folderLabel} · ${item.clientName}`}{item.kind==='task'?'':' · '+formatBytes(item.size)}</span>
+        :item.state==='finishing'?'Finalizando…':item.kind==='attachment'||item.kind==='task'?item.folderLabel:`${item.folderLabel} · ${item.clientName}`}{item.kind==='task'?'':' · '+formatBytes(item.size)}{(item.state==='done'||item.state==='failed')&&elapsedTime(item.startedAt,item.finishedAt)?' · '+elapsedTime(item.startedAt,item.finishedAt):''}</span>
       </div>
       {item.state==='failed'&&item.kind!=='attachment'&&item.kind!=='task'&&<IconButton size="xs" label={item.kind==='delete'?`Tentar excluir ${item.name} novamente`:`Tentar enviar ${item.name} novamente`} icon="refresh" variant="blue-hover" onClick={()=>uploads.retry(item.token)}/>}
      </div>)}

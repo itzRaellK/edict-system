@@ -4,7 +4,7 @@ import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, u
 import { firstName, type UserProfile } from '../../../shared/profile';
 import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument, RecordChangeDecision, SophiaProviders } from '../../../shared/sophia';
 import { SophiaFeedbackTracker } from '../../../shared/sophia-feedback';
-import { createSophiaSession, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
+import { createSophiaSession, elapsedTime, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
 import { OrbBackdrop } from '../OrbBackdrop';
 import { orbStateByProgress } from '../../ambient/sophiaOrbState';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
@@ -88,7 +88,7 @@ function RetrievedFiles({files}:{files:SophiaDocument[]}) {
   </>;
 }
 
-function CopyMessage({text}: {text: string}) {
+function CopyMessage({text,duration}: {text: string; duration?: string|null}) {
   const [feedback, setFeedback] = useState('');
   const reset = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(reset.current), []);
@@ -112,6 +112,7 @@ function CopyMessage({text}: {text: string}) {
     <IconButton label="Copiar mensagem" title={feedback || 'Copiar mensagem'}
       icon={copied ? 'check' : 'copy'} size="xs" variant="blue-hover"
       onClick={() => void copy()} />
+    {duration && <span className="sophia-message-duration" aria-label={'Respondida em '+duration}>{duration}</span>}
     <span className="sr-only" role="status">{feedback}</span>
   </div>;
 }
@@ -128,7 +129,7 @@ export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memor
     {message.reply?.preparedDocuments?.length ? <PreparedFiles files={message.reply.preparedDocuments} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area==='client') ? <SophiaDocumentCards files={message.reply.retrievedDocuments.filter(file=>file.area==='client')} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area!=='client') ? <RetrievedFiles files={message.reply.retrievedDocuments.filter(file=>file.area!=='client')} /> : null}
-    {message.text.trim() && <CopyMessage text={message.text} />}
+    {message.text.trim() && <CopyMessage text={message.text} duration={message.role==='assistant'?elapsedTime(asked(message.requestId)?.createdAt,message.createdAt):null} />}
     {message.role==='user'&&message.requestId===failedRequestId&&<div className="sophia-message-error" role="alert"><span>{MESSAGE_FAILURE}</span><Button variant="text" onClick={()=>onRetry?.(message)}>Tente novamente</Button></div>}
     {message.reply?.handoff && <details className="sophia-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><SophiaMessageText text={message.reply.handoff.summary} formatted /></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} onAction={onMemory}/>)}

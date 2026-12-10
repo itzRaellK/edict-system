@@ -69,7 +69,8 @@
 .sophia-message-assistant { align-self: flex-start; width: 100%; }
 .sophia-message-user { align-self: flex-end; width: fit-content; max-width: 82%; }
 .sophia-message-user > h3 { text-align: right; }
-.sophia-message-actions { display: flex; margin-top: 4px; }
+.sophia-message-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.sophia-message-duration { color: var(--color-text-muted); font-size: var(--font-caption); font-variant-numeric: tabular-nums; }
 .sophia-message-user .sophia-message-actions { justify-content: flex-end; }
 .sophia-message > h3 { margin: 0 0 8px; font-size: var(--font-caption); color: var(--color-text-secondary); font-weight: 500; }
 .sophia-run-status { display:flex; align-items:center; flex-wrap:wrap; gap:7px; min-height:20px; color:var(--color-text); }

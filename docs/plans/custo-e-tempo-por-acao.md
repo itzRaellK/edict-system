@@ -1,6 +1,6 @@
 # Plano: tempo de cada ação
 
-Proposta registrada em 09/12/2026, a pedido do usuário. **Ainda não implementada.**
+Proposta registrada em 09/12/2026, a pedido do usuário. **Primeira parte implementada em 10/12/2026** (ver o fim do documento).
 
 ## Objetivo
 
@@ -33,3 +33,10 @@ Saber quanto tempo levou cada ação: uma resposta da Sophia no chat, um tratame
 | Leitura de documento sob demanda | a leitura, dentro do pedido que a causou |
 
 O tempo da mensagem precisa chegar ao desktop junto do histórico, para que respostas antigas também o mostrem.
+
+## Implementado (10/12/2026)
+
+- **Resposta da Sophia:** o tempo aparece ao lado do botão de copiar, em texto discreto (`--color-text-muted`, `--font-caption`). Vem da diferença entre o horário da mensagem da pessoa e o da resposta, com o mesmo `requestId`. A resposta é gravada ao terminar (`finish_run`, `fail_run`, `cancel_run`), então conta fila, leitura e resposta, inclusive em pedidos que falharam. Sem coluna nova: o histórico já traz `createdAt` de cada mensagem, e as mensagens da sessão guardam o horário local.
+- **Painel de envios e tratamentos:** cada item guarda o início e o fim (`startedAt`, `finishedAt`) e mostra o tempo ao concluir ou falhar.
+- **Formato:** `elapsedTime` em `shared/sophia-workspace.ts`.
+- **Ainda não:** tempo da leitura de documento sob demanda, separado do pedido que a causou.
