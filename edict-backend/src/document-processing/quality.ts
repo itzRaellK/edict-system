@@ -217,7 +217,7 @@ export class DocumentQuality {
     return {document:{name:formattedCpf+' - '+type+'.pdf',type,bytes:Buffer.from(source.bytes)},pageCount:pdf.getPageCount(),usage};
   }
 
-  async preparePdf(source:QualityInput&{bytes:Buffer},cpf:string,scope:QualityScope,{acceptHeld=false,clientName=null}:{acceptHeld?:boolean;clientName?:string|null}={}){
+  async preparePdf(source:QualityInput&{bytes:Buffer},cpf:string,scope:QualityScope,{acceptHeld=false,acceptHolder=false,clientName=null}:{acceptHeld?:boolean;acceptHolder?:boolean;clientName?:string|null}={}){
     const formattedCpf=formatCpf(cpf);
     if(source.mimeType!=='application/pdf'||!formattedCpf)throw new ServiceError('invalid_request',400);
     scope.signal.throwIfAborted();
@@ -248,7 +248,8 @@ export class DocumentQuality {
       const reasons=new Set<HeldReason>();
       // Whose it is: a document of another person (a relative, a mix-up) is held for the person to confirm.
       const otherHolder=documentHolder(pages.map(number=>pageHolder(report.pages[number-1]!)),cpf,clientName);
-      if(otherHolder!==null)reasons.add('holder');
+      // Another person's document goes on only when the person already said it is to be kept in this client's folder.
+      if(otherHolder!==null&&!acceptHolder)reasons.add('holder');
       for(const number of pages){
         const page=report.pages[number-1]!;
         if(page.rotationCorrection===null)reasons.add('rotation');

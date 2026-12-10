@@ -337,6 +337,10 @@ test('a treated document of another person is held for confirmation, then saved 
   assert.ok(!result.documents.some(document=>document.sourcePages.includes(3)));
   const confirmed=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',acceptHeld:true});
   assert.ok(confirmed.documents.some(document=>document.sourcePages.includes(3)));
+  // Confirmed only for the holder (asked before the treatment): saved, without releasing other reasons.
+  const holderOnly=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',acceptHolder:true});
+  assert.ok(holderOnly.documents.some(document=>document.sourcePages.includes(3)));
+  assert.ok(holderOnly.held.every(item=>!item.reasons.includes('holder')));
 });
 
 test('whose a document is: a legible CPF decides; otherwise one page with the client name is enough', async () => {

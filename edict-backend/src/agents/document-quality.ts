@@ -141,6 +141,7 @@ export function documentPreparationAgent(
     }).strict()).max(20).nullable().optional().describe('Título e pasta de cada anexo que não é PDF nem imagem; sem isso, usa o nome do arquivo.'),
     cpf:z.string().regex(/^\d{11}$/).nullable(),
     client:z.string().trim().min(2).max(120).nullable().optional().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF; null quando houver CPF.'),
+    acceptHolder:z.boolean().nullable().optional().describe('true quando a pessoa já confirmou, nesta conversa, guardar na pasta do cliente documentos cujo titular é outra pessoa (você apontou que o titular não é o cliente e ela confirmou), antes ou depois de um preparo. Não libera os outros motivos de retenção.'),
     acceptHeld:z.boolean().nullable().optional().describe('true só quando a pessoa confirmou, depois de um preparo anterior, salvar assim mesmo os documentos retidos para conferência; envie então apenas os anexos desses documentos.'),
     destination:PreparedDestinationSchema,
   }).strict();
@@ -152,7 +153,7 @@ export function documentPreparationAgent(
     description:'Tratamento universal de documentos: recebe o lote inteiro, de qualquer tipo. Junta PDFs e imagens (JPG, PNG e, convertidos, WEBP, HEIC, TIFF, BMP, GIF, AVIF) do mesmo lote, identifica cada documento, agrupa frente e verso e páginas relacionadas, gira o que está torto e gera um PDF nomeado por documento. Word, Excel, áudio, vídeo e os demais tipos não são alterados: com destination=client_documents são guardados como estão, com o título e a pasta de keepFiles. PDFs assinados digitalmente ficam intactos. Use quando a pessoa pedir para tratar, separar, girar, juntar ou converter documentos em PDF. Informe todos os anexos do lote em documentIds e apenas um CPF declarado pela pessoa ou, sem ele, o nome do cliente em client; null nos dois se faltarem. No campo destination, use client_documents quando a pessoa pedir para tratar e enviar documentos de cliente: os PDFs são guardados na pasta do cliente com esse CPF (pessoais, escritório ou financeiro conforme o tipo), nunca nos materiais da IA; se não houver cliente com o CPF, ficam disponíveis para download e a pessoa deve cadastrar o cliente. Use unspecified para destino ainda aberto. Retorna os PDFs preparados, o resultado da pasta do cliente e as páginas pendentes de conferência.',
     async run(request){
       const parsed=requestSchema.parse(JSON.parse(request));
-      const {documentIds,cpf:typed,client,destination}=parsed,acceptHeld=parsed.acceptHeld===true;
+      const {documentIds,cpf:typed,client,destination}=parsed,acceptHeld=parsed.acceptHeld===true,acceptHolder=parsed.acceptHolder===true;
       const batch=[...new Set(documentIds)];
       const sources=batch.map(id=>references.find(item=>item.id==='document:'+id)!);
       const base={contractVersion:1 as const,specialistId:'document_prepare',sources};
@@ -205,7 +206,7 @@ export function documentPreparationAgent(
         batch.forEach(id=>originals?.retain(id));
         return clarify('Qual CPF ou nome do cliente devo usar para os PDFs?');
       }
-      const key=[...batch].sort().join(',')+(acceptHeld?':held':'');
+      const key=[...batch].sort().join(',')+(acceptHeld?':held':'')+(acceptHolder?':holder':'');
       const previous=pending.get(key);
       if(previous)return previous;
 
@@ -229,7 +230,7 @@ export function documentPreparationAgent(
           if(rest.length){
             const merged=await mergeSources(rest);pages=merged.pages;
             const clientName=destination==='client_documents'&&clientOf?(await clientOf(scope.actor,cpf!))?.name??null:null;
-            Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress},{acceptHeld,clientName}));
+            Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress},{acceptHeld,acceptHolder,clientName}));
           }
           for(const input of kept){
             const signed=await quality.keepSigned(input,cpf!,{...scope,progress});
@@ -270,7 +271,7 @@ export function documentPreparationAgent(
                 :keep.length?{notTreated:keep.map(item=>item.name),notTreatedNote:'Estes arquivos não são tratados; para guardá-los na pasta do cliente, use destination=client_documents.'}:{}),
               ...(unconverted.length?{unconverted,unconvertedNote:'Estas imagens não puderam ser convertidas para tratamento e foram guardadas como estão.'}:{}),
               ...(kept.length?{keptSigned:kept.map(input=>input.name),signedNote:'PDFs assinados digitalmente foram guardados sem alteração, para a assinatura continuar válida; só receberam o nome padrão.'}:{}),
-              ...(heldDocuments.length?{heldDocuments,note:'Diga quais documentos ficaram retidos e por quê, e pergunte se a pessoa quer salvar assim mesmo. Com a confirmação, chame document_prepare de novo só com os documentIds desses documentos e acceptHeld=true.'}:{})})};
+              ...(heldDocuments.length?{heldDocuments,note:'Diga quais documentos ficaram retidos e por quê, e pergunte se a pessoa quer salvar assim mesmo. Com a confirmação, chame document_prepare de novo só com os documentIds desses documentos: acceptHolder=true quando o único motivo for o titular, acceptHeld=true nos demais casos.'}:{})})};
         } catch(error) {
           if(error instanceof ServiceError&&error.code==='document_requires_review')
             return clarify('Não consegui fixar os campos de formulário de '+(loaded.inputs.length===1?loaded.inputs[0]!.name:'um dos PDFs')+'. Trate os demais anexos sem ele e guarde esse PDF como está, sem tratamento.');
