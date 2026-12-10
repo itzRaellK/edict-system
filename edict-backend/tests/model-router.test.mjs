@@ -101,14 +101,20 @@ test('Anthropic: a schema too large for strict output goes in the instructions a
 
 test('local provider: chat API with the schema guided on the server, text as it is, answer checked again', async () => {
   const requests=[];
-  const reply=content=>({model:'Qwen/Qwen2.5-VL-7B-Instruct',choices:[{finish_reason:'stop',message:{content}}],usage:{prompt_tokens:10,completion_tokens:5}});
+  // The answer arrives in chunks (stream), usage in the last one.
+  const reply=(content,finish='stop')=>[
+    {model:'Qwen/Qwen2.5-VL-7B-Instruct',choices:[{delta:{content:content.slice(0,3)},finish_reason:null}]},
+    {model:'Qwen/Qwen2.5-VL-7B-Instruct',choices:[{delta:{content:content.slice(3)},finish_reason:finish}]},
+    {model:'Qwen/Qwen2.5-VL-7B-Instruct',choices:[],usage:{prompt_tokens:10,completion_tokens:5}},
+  ];
   let answer=reply('{"tipo":"RG"}');
-  const provider=new LocalProvider({async local(){return 'key';}},()=>({chat:{completions:{async create(body){requests.push(body);return answer;}}}}));
+  const provider=new LocalProvider({async local(){return 'key';}},()=>({chat:{completions:{async create(body){requests.push(body);return (async function*(){yield* answer;})();}}}}));
   const schema=z.object({tipo:z.string()}).strict();
   const result=await withPersonalData(()=>provider.respond({model:{provider:'local',tier:'balanced'},schema,schemaName:'leitura',instructions:'Leia.',input:[{role:'user',content:'CPF 529.982.247-25'}],signal}));
   assert.equal(result.text,'{"tipo":"RG"}');
   assert.equal(result.inputTokens,10);
   const body=requests[0];
+  assert.equal(body.stream,true);
   assert.equal(body.response_format.type,'json_schema');
   assert.equal(body.response_format.json_schema.name,'leitura');
   assert.deepEqual(body.messages[0],{role:'system',content:'Leia.'});
@@ -116,7 +122,7 @@ test('local provider: chat API with the schema guided on the server, text as it 
   assert.deepEqual(body.messages[1].content,[{type:'text',text:'CPF 529.982.247-25'}]);
   answer=reply('{"outro":1}');
   await assert.rejects(provider.respond({model:{provider:'local',tier:'fast'},schema,instructions:'',input:[{role:'user',content:'x'}],signal}),/model_incomplete/);
-  answer={...reply('{"tipo"'),choices:[{finish_reason:'length',message:{content:'{"tipo"'}}]};
+  answer=reply('{"tipo"','length');
   await assert.rejects(provider.respond({model:{provider:'local',tier:'fast'},schema,instructions:'',input:[{role:'user',content:'x'}],signal}),/model_incomplete/);
   await assert.rejects(provider.respond({model:'strong',instructions:'',input:[],signal}),/model_not_configured/);
 });

@@ -67,14 +67,21 @@ export class LocalProvider implements ModelProvider {
     const format=call.schema?zodTextFormat(call.schema,call.schemaName??'local_response'):undefined;
     const limit=call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
     try{
-      const response=await client.chat.completions.create({
-        model:model.id,messages,temperature:0,max_tokens:limit,
+      // Streamed: the RunPod proxy closes a request that sends nothing for ~100 s (524), and a dense page takes longer.
+      const stream=await client.chat.completions.create({
+        model:model.id,messages,temperature:0,max_tokens:limit,stream:true,stream_options:{include_usage:true},
         ...(format?{response_format:{type:'json_schema',json_schema:{name:format.name,schema:format.schema as Record<string,unknown>,strict:true}}}:{}),
       },{signal:call.signal,...(call.timeoutMs?{timeout:call.timeoutMs}:{})});
-      const choice=response.choices[0],text=choice?.message.content??'';
-      const inputTokens=response.usage?.prompt_tokens??0,outputTokens=response.usage?.completion_tokens??0;
-      if(choice?.finish_reason==='length'||!text.trim()){
-        console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:choice?.finish_reason??null,outputTokens,limit}));
+      let text='',finish:string|null=null,served=model.id,inputTokens=0,outputTokens=0;
+      for await(const chunk of stream){
+        served=chunk.model||served;
+        const choice=chunk.choices[0];
+        if(choice?.delta?.content)text+=choice.delta.content;
+        if(choice?.finish_reason)finish=choice.finish_reason;
+        if(chunk.usage){inputTokens=chunk.usage.prompt_tokens;outputTokens=chunk.usage.completion_tokens;}
+      }
+      if(finish==='length'||!text.trim()){
+        console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:finish,outputTokens,limit}));
         throw new ServiceError('model_incomplete',502);
       }
       if(call.schema){
@@ -85,7 +92,7 @@ export class LocalProvider implements ModelProvider {
         }
       }
       console.info(JSON.stringify({event:'provider.completed',model:model.id,ms:Math.round(performance.now()-started),inputTokens,outputTokens}));
-      return {text,model:response.model,inputTokens,outputTokens};
+      return {text,model:served,inputTokens,outputTokens};
     }catch(error){
       if(error instanceof ServiceError)throw error;
       if(call.signal.aborted)throw new ServiceError('run_timeout',504);
