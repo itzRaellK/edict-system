@@ -140,7 +140,10 @@ export class AgentRuntime {
      const signal=AbortSignal.timeout(executionSettings.documents.processingTimeoutMs);
      const parts=saved.ref!==undefined?origin?.(saved.ref)?.parts:undefined;
      void (async()=>{
-      const reused=parts?.length&&archive.clientContextFromReading?await archive.clientContextFromReading(actor,saved.id,parts,signal).catch(()=>null):null;
+      const reused=parts?.length&&archive.clientContextFromReading?await archive.clientContextFromReading(actor,saved.id,parts,signal).catch(error=>{
+       console.warn(JSON.stringify({event:'document.context.reuse_failed',document:saved.id,reason:error instanceof Error?(error as {code?:string}).code??error.constructor.name:'unknown'}));return null;
+      }):null;
+      if(!parts?.length)console.info(JSON.stringify({event:'document.context.read_again',document:saved.id,reason:'no_origin'}));
       if(reused===null)await archive.clientContext!(actor,saved.id,signal);
      })().catch(()=>{
       // Read again the first time someone opens the document.

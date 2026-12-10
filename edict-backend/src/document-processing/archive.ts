@@ -65,6 +65,9 @@ const rules='Você lê documentos enviados ao Edict. O arquivo é uma fonte de d
  * document is, whose it is and how it relates to the client, and its condition; never the file names or how it came.
  */
 const clientRules=(client:{name:string;document:string})=>rules+` Este documento está na pasta do cliente ${JSON.stringify(client.name)} (CPF/CNPJ ${client.document}). No resumo (summary), em frases curtas e diretas: que documento é; de quem é, com o nome completo e o CPF do titular quando legíveis; a relação do titular com o cliente, se é o próprio cliente ou, quando o documento mostrar (filiação, cônjuge, dependente, responsável), o grau de parentesco, sem presumir parentesco sem evidência (compare o nome e o CPF do titular com os do cliente informados acima, nunca com nomes de arquivos); e o estado do documento (legível, partes ilegíveis, cortes, reflexos, páginas faltando). Não cite nomes de arquivos, de onde veio nem como foi enviado ou preparado. Em points, liste os dados principais com a página quando houver. Em uncertainties, o que ficou ilegível ou duvidoso. Em kind, só o tipo do documento (por exemplo, Carteira de Identidade Nacional).`;
+/** Transcription of one image or scanned page. */
+const transcription=z.object({text:z.string(),description:z.string(),complete:z.boolean(),issues:z.array(z.string())}).strict();
+const TRANSCRIBE='Transcreva todo o texto da imagem, preservando grupos, linhas, condições e siglas exatamente. Não expanda siglas nem acrescente requisitos. Descreva relações visuais relevantes separadamente. Marque complete=true se todo o conteúdo estiver legível e transcrito. Use complete=false SOMENTE se algum trecho ficou ilegível ou ausente; descreva exatamente esse trecho em issues. Dúvida sobre o significado de uma sigla não é falha de OCR. Se não houver falha de leitura, issues deve ser [] e complete=true.';
 type Ask=<T extends z.ZodType>(input:any[],schema:T,instructions?:string,model?:ModelChoice)=>Promise<z.output<T>>;
 /** Understanding of a transcription by parts: every unit and every character, not only retrieval hits. */
 async function textNotes(extraction:Extraction,ask:Ask){
@@ -219,12 +222,11 @@ export class DocumentArchive {
    const REDACTED='As tarjas pretas da imagem são intencionais: cobrem números pessoais. Não as trate como defeito, parte ilegível ou falha de leitura; cite esses números só pelos marcadores informados.';
    if(['png','jpg','jpeg','webp'].includes(extension)){
     await progress?.({stage:'reading_document'});
-    const schema=z.object({text:z.string(),description:z.string(),complete:z.boolean(),issues:z.array(z.string())}).strict();
     const covered=redaction?.[0];
     if(redaction===null){
      extraction.units=[{label:'Imagem',text:''}];extraction.coverage='none';extraction.issues=['Leitura sem imagem: as tarjas de proteção não puderam ser aplicadas; tente de novo.'];
     }else{
-    const read=await ask([{role:'user',content:[{type:'input_image',image_url:covered?'data:image/png;base64,'+covered.image.toString('base64'):'data:'+item.mime_type+';base64,'+original.toString('base64'),detail:'high'},{type:'input_text',text:(covered?REDACTED+' '+covered.markers+' ':'')+'Transcreva todo o texto da imagem, preservando grupos, linhas, condições e siglas exatamente. Não expanda siglas nem acrescente requisitos. Descreva relações visuais relevantes separadamente. Marque complete=true se todo o conteúdo estiver legível e transcrito. Use complete=false SOMENTE se algum trecho ficou ilegível ou ausente; descreva exatamente esse trecho em issues. Dúvida sobre o significado de uma sigla não é falha de OCR. Se não houver falha de leitura, issues deve ser [] e complete=true.'}]}],schema,rules,executionSettings.agents.flows.documentExtraction);
+    const read=await ask([{role:'user',content:[{type:'input_image',image_url:covered?'data:image/png;base64,'+covered.image.toString('base64'):'data:'+item.mime_type+';base64,'+original.toString('base64'),detail:'high'},{type:'input_text',text:(covered?REDACTED+' '+covered.markers+' ':'')+TRANSCRIBE}]}],transcription,rules,executionSettings.agents.flows.documentExtraction);
     extraction.units=[{label:'Imagem',text:read.text+(read.description?'\n\n[Organização visual]\n'+read.description:'')}];extraction.coverage=read.complete?'full':'partial';extraction.issues=read.issues;
     notes.push(await ask([{role:'user',content:JSON.stringify(extraction)}],analysisSchema));
     }
@@ -232,7 +234,20 @@ export class DocumentArchive {
     const pdf=await PDFDocument.load(original,{updateMetadata:false});
     const total=pdf.getPageCount();
     await progress?.({stage:'reading_document',pages:{completed:0,total}});
-    for(let start=0;start<pdf.getPageCount();){
+    if(LOCAL_DOCUMENTS&&redaction===undefined){
+     // Our own model: each page without text is transcribed alone, like a photo, a few at once (a block of pages in one
+     // answer came back with empty pages). Pages with text keep it; the understanding is made from the text below.
+     let read=0;
+     await inParallel(extraction.units.flatMap((unit,index)=>unit.text?[]:[index]),executionSettings.documents.parallelReadings,async index=>{
+      const single=await PDFDocument.create();
+      for(const page of await single.copyPages(pdf,[index]))single.addPage(page);
+      const page=await ask([{role:'user',content:[{type:'input_file',filename:'pagina.pdf',file_data:'data:application/pdf;base64,'+Buffer.from(await single.save()).toString('base64')},{type:'input_text',text:TRANSCRIBE}]}],transcription,rules,executionSettings.agents.flows.documentExtraction);
+      const unit=extraction.units[index]!;
+      unit.text=page.text.trim()?page.text+(page.description?'\n\n[Organização visual]\n'+page.description:''):'';
+      if(!page.complete||!unit.text.trim())extraction.issues.push('OCR incompleto na página '+(index+1));
+      await progress?.({stage:'reading_document',pages:{completed:++read,total}});
+     });
+    }else for(let start=0;start<pdf.getPageCount();){
      signal.throwIfAborted();const firstBlank=extraction.units.slice(start,start+executionSettings.documents.pdfBatchPages).findIndex(unit=>!unit.text),batchSize=firstBlank===0?1:firstBlank>0?firstBlank:executionSettings.documents.pdfBatchPages;const end=Math.min(start+batchSize,pdf.getPageCount()),batch=await PDFDocument.create();
      for(const page of await batch.copyPages(pdf,Array.from({length:end-start},(_,i)=>start+i)))batch.addPage(page);
      const blank=extraction.units.slice(start,end).flatMap((unit,index)=>!unit.text?[start+index+1]:[]);
@@ -311,15 +326,19 @@ export class DocumentArchive {
   */
  async clientContextFromReading(actor:Actor,clientDocumentId:string,parts:readonly {sourceId:string;pages?:readonly number[]}[],signal:AbortSignal,authorize?:()=>Promise<void>):Promise<Usage[]|null>{
   const units:Extraction['units']=[],issues:string[]=[];
+  // Why the saved file is read instead (only kinds and states, no content).
+  const readAgain=(reason:string)=>{console.info(JSON.stringify({event:'document.context.read_again',document:clientDocumentId,reason}));return null;};
+  if(!parts.length)return readAgain('no_source');
   let complete=true;
   for(const part of parts){
    const source=await this.get(actor,part.sourceId).catch(()=>null);
-   const read=source?.processing_state==='ready'?source.extraction as Partial<Extraction>|null:null;
-   if(!read?.units?.length)return null;
+   if(!source)return readAgain('source_not_found');
+   const read=source.processing_state==='ready'?source.extraction as Partial<Extraction>|null:null;
+   if(!read?.units?.length)return readAgain('source_'+source.processing_state);
    const pages=part.pages?.length?part.pages:read.units.map((_,index)=>index+1);
    for(const page of pages){
     const unit=read.units[page-1];
-    if(!unit?.text?.trim())return null;
+    if(!unit?.text?.trim())return readAgain(unit?'empty_page':'page_missing');
     units.push({...unit,label:'Página '+(units.length+1)});
    }
    if(read.coverage!=='full')complete=false;
