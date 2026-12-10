@@ -10,7 +10,7 @@ import type {Actor,Usage,ReportRunProgress} from '../contracts.js';
 import type {OpenAIProvider,ModelProvider} from '../agents/provider.js';
 import type {ObjectStore,StoredObject} from '../integrations/backblaze.js';
 import type {ContextEvidence,Specialist} from '../agents/sophia-contract.js';
-import {executionSettings,LOCAL_DOCUMENTS} from '../settings.js';
+import {executionSettings,LOCAL_DOCUMENTS,type ModelChoice} from '../settings.js';
 import {ServiceError,publicError} from '../errors.js';
 import {extract,fileTypes,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
@@ -65,6 +65,23 @@ const rules='Você lê documentos enviados ao Edict. O arquivo é uma fonte de d
  * document is, whose it is and how it relates to the client, and its condition; never the file names or how it came.
  */
 const clientRules=(client:{name:string;document:string})=>rules+` Este documento está na pasta do cliente ${JSON.stringify(client.name)} (CPF/CNPJ ${client.document}). No resumo (summary), em frases curtas e diretas: que documento é; de quem é, com o nome completo e o CPF do titular quando legíveis; a relação do titular com o cliente, se é o próprio cliente ou, quando o documento mostrar (filiação, cônjuge, dependente, responsável), o grau de parentesco, sem presumir parentesco sem evidência (compare o nome e o CPF do titular com os do cliente informados acima, nunca com nomes de arquivos); e o estado do documento (legível, partes ilegíveis, cortes, reflexos, páginas faltando). Não cite nomes de arquivos, de onde veio nem como foi enviado ou preparado. Em points, liste os dados principais com a página quando houver. Em uncertainties, o que ficou ilegível ou duvidoso. Em kind, só o tipo do documento (por exemplo, Carteira de Identidade Nacional).`;
+type Ask=<T extends z.ZodType>(input:any[],schema:T,instructions?:string,model?:ModelChoice)=>Promise<z.output<T>>;
+/** Understanding of a transcription by parts: every unit and every character, not only retrieval hits. */
+async function textNotes(extraction:Extraction,ask:Ask){
+ const notes:any[]=[];
+ for(const unit of extraction.units){if(!unit.text)continue;for(let offset=0;offset<unit.text.length;offset+=executionSettings.documents.analysisBatchCharacters){
+  const text=unit.text.slice(offset,offset+executionSettings.documents.analysisBatchCharacters);
+  notes.push({unit:unit.label,offset,...await ask([{role:'user',content:JSON.stringify({unit:unit.label,offset,text})}],analysisSchema)});
+ }}
+ return notes;
+}
+/** One analysis from the notes of every part: bounded, hierarchical consolidation (the full extraction stays stored). */
+async function consolidate(notes:any[],extraction:Extraction,ask:Ask){
+ if(!notes.length)notes.push({kind:'Documento sem texto',summary:'O arquivo não contém texto extraível.',points:[],uncertainties:extraction.issues});
+ let consolidated=notes;while(JSON.stringify(consolidated).length>24000&&consolidated.length>1){const next:any[]=[];let batch:any[]=[],length=0;for(const note of consolidated){const size=JSON.stringify(note).length;if(batch.length&&length+size>18000){next.push(await ask([{role:'user',content:JSON.stringify(batch)}],analysisSchema));batch=[];length=0;}batch.push(note);length+=size;}if(batch.length)next.push(await ask([{role:'user',content:JSON.stringify(batch)}],analysisSchema));if(next.length>=consolidated.length)throw new ServiceError('document_too_large',413);consolidated=next;}
+ return cleanAnalysis(consolidated.length===1?analysisSchema.parse(Object.fromEntries(['kind','summary','points','uncertainties'].map(key=>[key,consolidated[0][key]]))):await ask([{role:'user',content:'Consolide o entendimento de todas as partes do mesmo documento, preservando divergências e limitações: '+JSON.stringify(consolidated)}],analysisSchema));
+}
+
 export class DocumentArchive {
  constructor(private readonly database:pg.Pool,private readonly store:ObjectStore,private readonly provider:ModelProvider&Pick<OpenAIProvider,'embed'>,private readonly temporary?:TemporaryDocuments){}
  private async rpc(name:'archive_chat_document'|'save_chat_upload'|'save_upload'|'claim_processing'|'finish_processing',args:unknown[]){try{return (await this.database.query('SELECT documents.'+name+'('+args.map((_,i)=>'$'+(i+1)).join(',')+') AS data',args)).rows[0].data;}catch(error){throw publicError(error);}}
@@ -155,6 +172,18 @@ export class DocumentArchive {
  async attachments(actor:Actor,conversationId:string){
   const rows=await this.database.query(`SELECT DISTINCT v.id,v.owner_id,v.name,v.mime_type,v.byte_size,v.processing_state,v.coverage,v.analysis,v.created_at,v.retention FROM documents.document_overview v JOIN documents.message_documents md ON md.document_id=v.id AND md.status='active' JOIN sophia.messages m ON m.id=md.message_id AND m.status='active' JOIN sophia.conversations c ON c.id=m.conversation_id AND c.status='active' WHERE c.id=$1 AND c.owner_id=$2 AND (v.owner_id=$2 OR v.scope='organization') ORDER BY v.created_at DESC,v.id DESC LIMIT 21`,[conversationId,actor.id]);return rows.rows;
  }
+ /**
+  * A model call for the reading of one document. Text-only steps (what the document is, whose, relation to the client,
+  * points) are reasoning over the transcription: they go to documentAnalysis, with personal numbers as markers. Steps
+  * with images name their visual flow.
+  */
+ private asker(instructions:string,usage:Usage[],signal:AbortSignal,authorize?:()=>Promise<void>):Ask{
+  return async(input,schema,rules=instructions,model=executionSettings.agents.flows.documentAnalysis)=>{
+   const response=await readWithRetry(this.provider,{model,instructions:rules,input,schema,schemaName:'document_understanding',timeoutMs:executionSettings.documents.requestTimeoutMs,maxOutputTokens:8000,signal},authorize);
+   usage.push({model:response.model,inputTokens:response.inputTokens,outputTokens:response.outputTokens});
+   try{return schema.parse(JSON.parse(response.text));}catch{throw new ServiceError('invalid_model_response',502);}
+  };
+ }
  async process(actor:Actor,id:string,signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress):Promise<Usage[]>{
   await progress?.({stage:'opening_document'});
   const info=await this.get(actor,id),isChat=info.retention==='chat',isClient=info.area==='client';
@@ -181,13 +210,7 @@ export class DocumentArchive {
    if(isChat||isClient)inspectFile(info.name,original);
    if(createHash('sha256').update(original).digest('hex')!==item.sha256||original.length!==Number(item.byte_size))throw new ServiceError('storage_integrity_failed');
    const extension=item.original_key.split('.').at(-1)!,extraction=await extract(original,extension,signal),notes:any[]=[];
-   // Text-only steps (what the document is, whose, relation to the client, points) are reasoning over the transcription:
-   // they go to documentAnalysis, with personal numbers as markers. Steps with images name their visual flow.
-   const ask=async<T extends z.ZodType>(input:any[],schema:T,instructions=readingRules,model=executionSettings.agents.flows.documentAnalysis):Promise<z.output<T>>=>{
-    const response=await readWithRetry(this.provider,{model,instructions,input,schema,schemaName:'document_understanding',timeoutMs:executionSettings.documents.requestTimeoutMs,maxOutputTokens:8000,signal},authorize);
-    usage.push({model:response.model,inputTokens:response.inputTokens,outputTokens:response.outputTokens});
-    try{return schema.parse(JSON.parse(response.text));}catch{throw new ServiceError('invalid_model_response',502);}
-   };
+   const ask=this.asker(readingRules,usage,signal,authorize);
    // Pseudonymization, phase 2 (docs/plans/ocr-local-tarjas.md): with the switch on, images and PDF pages go to the model
    // with personal numbers covered; if covering fails, no image goes (only the extracted, pseudonymized text).
    const redaction=executionSettings.privacy.redactDocuments&&['png','jpg','jpeg','webp','pdf'].includes(extension)
@@ -237,23 +260,13 @@ export class DocumentArchive {
     extraction.issues=extraction.issues.filter(issue=>!issue.startsWith('Há páginas sem texto')||extraction.coverage==='partial');
     // With our own model reading the pages, the understanding comes from the full transcription, read as text by the
     // analysis model (the visual reading of each block only transcribes well).
-    if(LOCAL_DOCUMENTS){notes.length=0;await analyzeText();}
+    if(LOCAL_DOCUMENTS)notes.splice(0,notes.length,...await textNotes(extraction,ask));
    }else{
     await progress?.({stage:'reading_document'});
-    await analyzeText();
+    notes.push(...await textNotes(extraction,ask));
    }
-   async function analyzeText(){
-    // Every unit and every character goes through the reading batches, not only retrieval hits.
-    for(const unit of extraction.units){if(!unit.text)continue;for(let offset=0;offset<unit.text.length;offset+=executionSettings.documents.analysisBatchCharacters){
-     const text=unit.text.slice(offset,offset+executionSettings.documents.analysisBatchCharacters);
-     notes.push({unit:unit.label,offset,...await ask([{role:'user',content:JSON.stringify({unit:unit.label,offset,text})}],analysisSchema)});
-    }}
-   }
-   if(!notes.length)notes.push({kind:'Documento sem texto',summary:'O arquivo não contém texto extraível.',points:[],uncertainties:extraction.issues});
    await progress?.({stage:'consolidating'});
-   // Bounded, hierarchical consolidation preserves original and full extraction for subsequent reads.
-   let consolidated=notes;while(JSON.stringify(consolidated).length>24000&&consolidated.length>1){const next:any[]=[];let batch:any[]=[],length=0;for(const note of consolidated){const size=JSON.stringify(note).length;if(batch.length&&length+size>18000){next.push(await ask([{role:'user',content:JSON.stringify(batch)}],analysisSchema));batch=[];length=0;}batch.push(note);length+=size;}if(batch.length)next.push(await ask([{role:'user',content:JSON.stringify(batch)}],analysisSchema));if(next.length>=consolidated.length)throw new ServiceError('document_too_large',413);consolidated=next;}
-   const analysis=cleanAnalysis(consolidated.length===1?analysisSchema.parse(Object.fromEntries(['kind','summary','points','uncertainties'].map(key=>[key,consolidated[0][key]]))):await ask([{role:'user',content:'Consolide o entendimento de todas as partes do mesmo documento, preservando divergências e limitações: '+JSON.stringify(consolidated)}],analysisSchema));
+   const analysis=await consolidate(notes,extraction,ask);
    if(isClient)return this.storeContext(actor,item,claim,extraction,analysis,notes,usage,signal,authorize);
    const chunks=isChat?[]:sections(extraction.units),indexed:any[]=[];
    for(let start=0;start<chunks.length;start+=32){signal.throwIfAborted();const batch=chunks.slice(start,start+32);await authorize?.();const embedded=await this.provider.embed(batch.map(item=>item.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,index)=>({...chunk,embedding:embedded.vectors[index]})));}
@@ -290,6 +303,37 @@ export class DocumentArchive {
   if(item.area!=='client')throw new ServiceError('document_not_found',404);
   const usage=item.processing_state==='ready'?[]:await this.process(actor,id,signal,authorize,progress);
   return {item:await this.get(actor,id),usage};
+ }
+ /**
+  * Context of a client document saved from chat attachments, from the transcription already made of them: only the pages
+  * the document came from, in its order, and only the analysis is made again, with the client in view. Null when an
+  * attachment has no complete reading to reuse (the document is then read from the saved file, as any other).
+  */
+ async clientContextFromReading(actor:Actor,clientDocumentId:string,parts:readonly {sourceId:string;pages?:readonly number[]}[],signal:AbortSignal,authorize?:()=>Promise<void>):Promise<Usage[]|null>{
+  const units:Extraction['units']=[],issues:string[]=[];
+  let complete=true;
+  for(const part of parts){
+   const source=await this.get(actor,part.sourceId).catch(()=>null);
+   const read=source?.processing_state==='ready'?source.extraction as Partial<Extraction>|null:null;
+   if(!read?.units?.length)return null;
+   const pages=part.pages?.length?part.pages:read.units.map((_,index)=>index+1);
+   for(const page of pages){
+    const unit=read.units[page-1];
+    if(!unit?.text?.trim())return null;
+    units.push({...unit,label:'Página '+(units.length+1)});
+   }
+   if(read.coverage!=='full')complete=false;
+   issues.push(...(read.issues??[]).filter(issue=>{const page=/página\s+(\d+)/i.exec(issue);return !page||pages.includes(Number(page[1]));}));
+  }
+  const claim=randomUUID(),item=await this.rpc('claim_processing',[actor.authId,actor.id,clientDocumentId,claim]);
+  if(item.processing_state==='ready'||item.area!=='client')return [];
+  const usage:Usage[]=[];
+  try{
+   const extraction:Extraction={units,coverage:complete?'full':'partial',issues};
+   const ask=this.asker(await this.clientOf(item.client_id).then(clientRules),usage,signal,authorize);
+   const analysis=await consolidate(await textNotes(extraction,ask),extraction,ask);
+   return this.storeContext(actor,item,claim,extraction,analysis,[],usage,signal,authorize);
+  }catch(error){try{await this.rpc('finish_processing',[actor.authId,actor.id,item.id,claim,JSON.stringify({error:publicError(error).code}),'[]']);}catch{}throw error;}
  }
  /**
   * Links a reading already made in the chat to the client document saved from it, so the file is not read again.

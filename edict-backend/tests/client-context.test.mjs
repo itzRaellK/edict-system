@@ -125,3 +125,30 @@ test('saving and treating by the client name: one client gives the CPF, homonyms
  const none=await resolveClientByName(async()=>[],actor,'ninguém');
  assert.equal(none.note.client,null);
 });
+
+test('a document saved from chat attachments reuses their transcription: only its pages, analyzed again with the client in view',async()=>{
+  const client=randomUUID(),id=randomUUID(),front=randomUUID(),back=randomUUID(),stored=[],asked=[];
+  const row={id,client_id:client,area:'client',processing_state:'processing',sha256:'a'.repeat(64),title:'Carteira de identidade',name:'x.pdf'};
+  const reading=units=>({processing_state:'ready',extraction:{units,coverage:'full',issues:[]}});
+  const sources={[front]:reading([{label:'Imagem',text:'Nome: MARIA SILVA'}]),[back]:reading([{label:'Imagem',text:'Filiação: JOSÉ SILVA'}])};
+  const database={query:async(sql,args)=>{
+    if(sql.includes('claim_processing'))return {rows:[{data:row}]};
+    if(sql.includes('finish_processing'))return {rows:[{data:null}]};
+    if(sql.includes('customers.clients'))return {rows:[{name:'Maria Silva',document:'52998224725'}]};
+    throw new Error('unexpected '+sql);
+  }};
+  const provider={embed:async texts=>({model:'embedding',inputTokens:1,vectors:texts.map(()=>Array(1536).fill(0))}),
+    respond:async call=>{asked.push(call);return {text:JSON.stringify({kind:'Carteira de identidade',summary:'Carteira de identidade da cliente Maria Silva.',points:[],uncertainties:[]}),model:'m',inputTokens:1,outputTokens:1};}};
+  const archive=new DocumentArchive(database,{put:async(key,bytes)=>{stored.push({key,manifest:JSON.parse(bytes.toString())});}},provider);
+  archive.get=async(_actor,sourceId)=>{if(!sources[sourceId])throw new Error('missing');return sources[sourceId];};
+  await archive.clientContextFromReading(actor,id,[{sourceId:front,pages:[1]},{sourceId:back,pages:[1]}],new AbortController().signal);
+  // No image went to a model: only the transcription, with the client in the instructions.
+  assert.ok(asked.length>=1);
+  assert.ok(asked.every(call=>!JSON.stringify(call.input).includes('input_image')));
+  assert.match(asked[0].instructions,/Maria Silva/);
+  assert.deepEqual(stored[0].manifest.units.map(unit=>unit.label+': '+unit.text),['Página 1: Nome: MARIA SILVA','Página 2: Filiação: JOSÉ SILVA']);
+  assert.equal(stored[0].manifest.analysis.kind,'Carteira de identidade');
+  // An attachment without a complete reading: nothing is claimed, the saved file is read instead.
+  sources[back]={processing_state:'failed',extraction:null};
+  assert.equal(await archive.clientContextFromReading(actor,id,[{sourceId:front},{sourceId:back}],new AbortController().signal),null);
+});

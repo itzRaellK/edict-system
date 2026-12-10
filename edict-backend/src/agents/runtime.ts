@@ -29,7 +29,7 @@ import type {RecordManagement} from '../record-management.js';
 import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'extractedText'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'extractedText'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'> & Partial<Pick<ClientDocuments,'clientByDocument'>>;
@@ -130,14 +130,22 @@ export class AgentRuntime {
    const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
    // Client folder: find documents by the CPF/CNPJ the person typed and open one (its context is built once and kept).
    const consult=archive?.clientContext&&this.services.clientDocuments?clientFolderConsult(this.services.clientDocuments,{clientContext:archive.clientContext.bind(archive)},documentScope,userMessages):[];
-   // Each document saved to a client folder (treated or as it is) gets its context from the saved file itself, read
-   // with the client in view (whose it is, relation, condition), in the background: the reply does not wait for it, and
-   // a reading made in the chat about the attachments is not copied, since it describes the files that came in.
-   const linkContexts=async(delivered:DeliveredDocuments,_origin?:(ref:string)=>unknown)=>{
+   // Each document saved to a client folder (treated or as it is) gets its context with the client in view (whose it
+   // is, relation, condition), in the background: the reply does not wait for it. The transcription already made of the
+   // attachments it came from is reused (only its pages); only the analysis is made again. Without that reading, the
+   // saved file itself is read.
+   const linkContexts=async(delivered:DeliveredDocuments,origin?:(ref:string)=>{parts:{sourceId:string;pages?:number[]}[]}|undefined)=>{
     if(!archive?.clientContext)return;
-    for(const saved of delivered.saved)void archive.clientContext(actor,saved.id,AbortSignal.timeout(executionSettings.documents.processingTimeoutMs)).catch(()=>{
-     // Read again the first time someone opens the document.
-    });
+    for(const saved of delivered.saved){
+     const signal=AbortSignal.timeout(executionSettings.documents.processingTimeoutMs);
+     const parts=saved.ref!==undefined?origin?.(saved.ref)?.parts:undefined;
+     void (async()=>{
+      const reused=parts?.length&&archive.clientContextFromReading?await archive.clientContextFromReading(actor,saved.id,parts,signal).catch(()=>null):null;
+      if(reused===null)await archive.clientContext!(actor,saved.id,signal);
+     })().catch(()=>{
+      // Read again the first time someone opens the document.
+     });
+    }
    };
    // Attachments of this conversation (any type) can be saved as they are to the client's folder.
    const attachments=documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>({id:source.id.slice(9),name:source.label}));
