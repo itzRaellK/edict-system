@@ -2,7 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {RunPodControl,stopTime,workingHoursEnd} from '../dist/integrations/runpod.js';
 import {LocalProvider} from '../dist/agents/local-provider.js';
-import {localModelUrl} from '../dist/settings.js';
+import {localModelUrl,executionSettings} from '../dist/settings.js';
+
+// The tests of the automatic control turn it on; it is off in the settings until its panel exists.
+const pod=executionSettings.integrations.local.pod;
+const automatic=pod.automatic;
+test.beforeEach(()=>{pod.automatic=true;});
+test.afterEach(()=>{pod.automatic=automatic;});
 
 // 2026-12-10 is a Thursday; São Paulo is UTC-3.
 const at=(iso)=>new Date(iso);
@@ -64,4 +70,15 @@ test('local provider: stopped pod → started, then the call goes once more; eac
   assert.equal(ensured,1);
   assert.equal(attempts,2);
   assert.equal(urls[0],'https://4aiuw7hmsygvcr-8000.proxy.runpod.net/v1');
+});
+
+test('gpu pod with the automatic control off: never started by a reading, the opening or the use', async () => {
+  pod.automatic=false;
+  const calls=[];
+  const control=new RunPodControl({async runpod(){return 'k';},async local(){return 'k';}},async(url,init)=>{calls.push(init?.method??'GET');return new Response('{}',{status:200});},()=>at('2026-12-10T11:00:00Z'),async()=>{});
+  await assert.rejects(control.ensure('https://x/v1'),/provider_unavailable/);
+  assert.deepEqual(await control.openingHours(),{started:false});
+  control.touch();
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.deepEqual(calls,[]);
 });

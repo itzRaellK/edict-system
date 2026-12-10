@@ -212,6 +212,11 @@ export const executionSettings = {
        * working hours or after idleMinutes without use, whichever is later.
        */
       pod: {
+        /**
+         * Automatic start and stop (working hours, on demand, stopAt). Off on 10/12/2026 by the user's decision: the pod is
+         * started and stopped by hand until its control panel exists; the code below stays ready for when it is turned on.
+         */
+        automatic: false,
         id: '4aiuw7hmsygvcr',
         apiUrl: 'https://api.runpod.io/v2',
         apiSecretName: 'RUNPOD_API_KEY',

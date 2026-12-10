@@ -90,6 +90,7 @@ export class RunPodControl{
    * stops after the idle time with no reading, or at the end of the working hours.
    */
   touch(){
+    if(!this.settings.automatic)return;
     const at=this.now().getTime();
     if(at-this.touched<60000)return;
     this.touched=at;
@@ -100,6 +101,8 @@ export class RunPodControl{
    * same time share one start.
    */
   async ensure(baseUrl:string,signal?:AbortSignal):Promise<void>{
+    // Started by hand while the automatic control is off: a stopped pod makes the reading fail, as before.
+    if(!this.settings.automatic)throw new ServiceError('provider_unavailable',502);
     // The shared start is bounded by startWaitMs, not by the signal of whoever came first.
     this.starting??=(async()=>{
       try{
@@ -120,6 +123,7 @@ export class RunPodControl{
   }
   /** Start of the working hours (worker schedule): the pod is ready before the first document arrives. */
   async openingHours(){
+    if(!this.settings.automatic)return {started:false};
     if(!workingHoursEnd(this.now()))return {started:false};
     await this.start();
     return {started:true};
