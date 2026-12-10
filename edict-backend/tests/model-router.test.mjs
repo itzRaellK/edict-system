@@ -135,3 +135,18 @@ test('local provider: a loop of repeated text stops the answer at once', () => {
   // Varied text with repeated grades is not a loop.
   assert.equal(looping(Array.from({length:30},(_,i)=>'Matéria '+i+' ; 50.0 ; 66:40').join(String.fromCharCode(10))),false);
 });
+
+test('readings in parallel: at most the limit at once, each end frees a place, results in order, first failure stops new ones', async () => {
+  const {inParallel}=await import('../dist/parallel.js');
+  let running=0,peak=0;
+  const results=await inParallel([30,10,20,5,15,1],3,async(ms,index)=>{
+    running++;peak=Math.max(peak,running);
+    await new Promise(resolve=>setTimeout(resolve,ms));
+    running--;return index;
+  });
+  assert.deepEqual(results,[0,1,2,3,4,5]);
+  assert.equal(peak,3);
+  const started=[];
+  await assert.rejects(inParallel([1,2,3,4,5],2,async item=>{started.push(item);if(item===1)throw new Error('falhou');await new Promise(r=>setTimeout(r,20));}),/falhou/);
+  assert.ok(!started.includes(5));
+});

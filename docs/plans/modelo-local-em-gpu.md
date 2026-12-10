@@ -135,3 +135,11 @@ Se um modelo pequeno der conta:
 - **Laço em tabelas:** o Qwen2.5-VL 7B repetia células vazias (`|  |  |`) até o limite de tokens. Uma penalidade de frequência de 0,1 resolve sem cortar texto (valores maiores cortavam). Se o laço aparecer mesmo assim, ele é cortado na hora e o pedido é repetido uma vez com penalidade de 0,4.
 - **Medição (A40, 5 documentos de teste, imagens com até 1600 px):** ~30 tokens/s por pedido. Documento simples, de 9 a 15 s. Página densa (histórico), de 42 a 45 s. Os 5 um de cada vez, 119 s. Os 5 ao mesmo tempo, 42 s, ou 76 s quando a frente do histórico precisou da segunda tentativa. Pedidos simultâneos quase não perdem velocidade.
 - **Próximos ganhos:** ler os anexos de um pedido em paralelo (hoje vão um por vez); modelo quantizado ou GPU mais rápida para subir os tokens/s.
+
+### Leituras em paralelo (10/12/2026)
+
+- `documents.parallelReadings` (4) limita as leituras simultâneas dentro de uma operação. Cada leitura que termina libera a vez para a próxima (`parallel.ts`).
+- **Anexos do chat:** lidos até 4 ao mesmo tempo, em vez de um por vez.
+- **Tratamento:** a inspeção passou a ser uma página por chamada, até 4 ao mesmo tempo, em vez de blocos de 8 páginas lidos um depois do outro. O agrupamento (frente e verso) continua esperando todas as páginas. Depois dele, montar, nomear e salvar é feito no código, e a leitura do contexto de cada documento salvo já rodava em segundo plano.
+- **Medição:** os 5 documentos de teste num lote, tratados pelo modelo próprio em 16 s (inspeção em 12 s, agrupamento em 4 s), com a CIN frente e verso juntas num documento.
+- **Próximo passo:** subir o limite para 8 e medir.

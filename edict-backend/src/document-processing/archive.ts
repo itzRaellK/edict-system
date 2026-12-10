@@ -1,4 +1,5 @@
 import type {TemporaryDocuments} from './temporary.js';
+import {inParallel} from '../parallel.js';
 import {createHash,randomUUID} from 'node:crypto';
 import type pg from 'pg';
 import type {MultipartFile} from '@fastify/multipart';
@@ -316,10 +317,12 @@ export class DocumentArchive {
  }
  async context(actor:Actor,conversationId:string,ids:string[],signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress,allowPdfFallback=false,skipVisual=false){
   const usage:Usage[]=[];
-  for(const [index,id] of ids.entries()){
+  // A few files at once (settings); the progress counts the files already read.
+  let read=0;
+  await inParallel(ids,executionSettings.documents.parallelReadings,async id=>{
    // Files going to the treatment: PDFs and images are read there from the original, not twice.
-   if(skipVisual){const item=await this.get(actor,id);if(item.original_file_id&&['application/pdf','image/png','image/jpeg','image/webp'].includes(item.mime_type))continue;}
-   const fileProgress:ReportRunProgress|undefined=progress&&((update)=>progress({...update,...(ids.length>1?{files:{completed:index,total:ids.length}}:{})}));
+   if(skipVisual){const item=await this.get(actor,id);if(item.original_file_id&&['application/pdf','image/png','image/jpeg','image/webp'].includes(item.mime_type))return;}
+   const fileProgress:ReportRunProgress|undefined=progress&&((update)=>progress({...update,...(ids.length>1?{files:{completed:read,total:ids.length}}:{})}));
    try{usage.push(...await this.process(actor,id,signal,authorize,fileProgress));}
    catch(error){
     signal.throwIfAborted();
@@ -328,7 +331,8 @@ export class DocumentArchive {
     if(document.retention!=='chat'||document.conversation_id!==conversationId||document.mime_type!=='application/pdf'||!document.original_file_id)
       throw error;
    }
-  }
+   read++;
+  });
   const rows=await this.attachments(actor,conversationId);
   const facts:ContextEvidence[]=rows.slice(0,20).map(item=>{
    const attachedNow=ids.includes(item.id);

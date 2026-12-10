@@ -176,7 +176,8 @@ test('an OCR failure leaves the PDF available to prepare after asking for the CP
   const resumed=documentPreparationAgent(provider,execution,[ref],read,stage,['000.000.000-00'],undefined,originals);
   const result=await resumed.run(JSON.stringify({documentIds:[source.id],cpf:fakeCpf,destination:'client_documents'}));
   assert.equal(result.status,'completed');
-  assert.equal(calls,3);
+  // One inspection per page (4 pages), the retry of the page that failed, and the grouping.
+  assert.equal(calls,6);
   assert.equal(documents.length,2);
   assert.deepEqual(prepared,[source.id]);
   await assert.rejects(archive.qualityInput(actor,randomUUID(),source.id,execution.signal),/document_not_found/);

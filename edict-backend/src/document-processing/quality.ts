@@ -8,6 +8,7 @@ import {ServiceError} from '../errors.js';
 import {executionSettings} from '../settings.js';
 import type {Extraction} from './extract.js';
 import {readWithRetry} from './reading.js';
+import {inParallel} from '../parallel.js';
 
 export interface QualityInput {
   id:string;
@@ -117,30 +118,30 @@ export class DocumentQuality {
 
     const total=pdf?.getPageCount()??1;
     await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:0,total}}:{})});
-    const batchSize=executionSettings.documents.pdfBatchPages;
-    for(let start=0;start<total;start+=batchSize){
-      const end=Math.min(start+batchSize,total);
-      const indices=Array.from({length:end-start},(_,index)=>start+index);
+    // One page per request, a few at once (settings): each page that ends frees its place for the next one, instead of
+    // long blocks read one after the other. Grouping (front and back) still waits for every page.
+    let completed=0;
+    const reviewed=await inParallel(Array.from({length:total},(_,index)=>index),executionSettings.documents.parallelReadings,async index=>{
       let visual;
       if(pdf){
-        const batch=await PDFDocument.create();
-        for(const page of await batch.copyPages(pdf,indices))batch.addPage(page);
-        visual={type:'input_file' as const,filename:'inspecao.pdf',file_data:'data:application/pdf;base64,'+Buffer.from(await batch.save()).toString('base64')};
+        const single=await PDFDocument.create();
+        for(const page of await single.copyPages(pdf,[index]))single.addPage(page);
+        visual={type:'input_file' as const,filename:'inspecao.pdf',file_data:'data:application/pdf;base64,'+Buffer.from(await single.save()).toString('base64')};
       }else{
-        visual={type:'input_image' as const,image_url:'data:'+source.mimeType+';base64,'+source.bytes.toString('base64'),detail:'high' as const};
+        visual={type:'input_image' as const,image_url:'data:'+source.mimeType+';base64,'+source.bytes!.toString('base64'),detail:'high' as const};
       }
-      const expected=indices.map(index=>index+1);
-      const reviewed=await this.ask(visualReview,'document_quality_pages',reviewInstructions,[{role:'user',content:[
-        visual,{type:'input_text',text:JSON.stringify({originalPages:expected,displayedPdfRotations:pdf?indices.map(index=>pdf.getPage(index).getRotation().angle):[],
-          task:'Inspecione todas as páginas deste bloco e use os números originais informados.'})},
+      const answer=await this.ask(visualReview,'document_quality_pages',reviewInstructions,[{role:'user',content:[
+        visual,{type:'input_text',text:JSON.stringify({originalPages:[index+1],displayedPdfRotations:pdf?[pdf.getPage(index).getRotation().angle]:[],
+          task:'Inspecione esta página e use o número original informado.'})},
       ]}],scope,usage);
-      const pages=new Map(reviewed.pages.map(page=>[page.page,page]));
-      if(pages.size!==expected.length||reviewed.pages.length!==expected.length||expected.some(page=>!pages.has(page))){
-        throw new ServiceError('invalid_model_response',502);
-      }
-      report.pages.push(...expected.map(page=>pages.get(page)!));
-      if(pdf)await scope.progress?.({stage:'checking_document',pages:{completed:end,total}});
-    }
+      // The page asked for; a single answer is that page, whatever number the model wrote.
+      const page=answer.pages.find(item=>item.page===index+1)??(answer.pages.length===1?answer.pages[0]:undefined);
+      if(!page)throw new ServiceError('invalid_model_response',502);
+      completed++;
+      if(pdf)await scope.progress?.({stage:'checking_document',pages:{completed,total}});
+      return {...page,page:index+1};
+    });
+    report.pages.push(...reviewed);
     return {report,usage};
   }
 

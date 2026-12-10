@@ -125,7 +125,12 @@ export const executionSettings = {
     maxStoredFileBytes: 2 * 1024 * 1024 * 1024,
     uploadPartBytes: 32 * 1024 * 1024,
     maxAttachments:20,
-    // A reply with attachments reads up to 20 files, one at a time.
+    /**
+     * Readings at once inside one operation: attachments of a message and pages of a treatment. Each one that ends frees
+     * its place for the next. The GPU of the own model serves several together with little loss (measured 10/12/2026).
+     */
+    parallelReadings:4,
+    // A reply with attachments reads up to 20 files, a few at a time (parallelReadings).
     processingTimeoutMs:30*60*1000,
     maxExpandedBytes:64*1024*1024,
     embeddingModel:'text-embedding-3-small',
