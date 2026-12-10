@@ -21,6 +21,7 @@ export class VaultSecrets {
   }
   async anthropic():Promise<string>{const name=executionSettings.integrations.anthropicSecretName;return (await this.values([name])).get(name)!;}
   async local():Promise<string>{const name=executionSettings.integrations.local.secretName;return (await this.values([name])).get(name)!;}
+  async runpod():Promise<string>{const name=executionSettings.integrations.local.pod.apiSecretName;return (await this.values([name])).get(name)!;}
   async elevenLabs():Promise<string>{return (await this.values([executionSettings.voice.secretName])).get(executionSettings.voice.secretName)!;}
   async backblaze(){const names=executionSettings.integrations.backblaze;const values=await this.values([names.keyIdSecretName,names.applicationKeySecretName]);return {keyId:values.get(names.keyIdSecretName)!,applicationKey:values.get(names.applicationKeySecretName)!};}
 }

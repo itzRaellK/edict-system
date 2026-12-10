@@ -150,3 +150,32 @@ Se um modelo pequeno der conta:
 - **Titular no tratamento:** a inspeção lê o titular de cada página (nome e CPF/CNPJ, nunca filiação, emissor ou quem assina). Antes de salvar na pasta do cliente, cada documento é conferido: CPF legível igual ao do cliente, ou, sem CPF, ao menos uma página com o nome do cliente. Documento de outra pessoa fica retido com o motivo e o nome lido, e a Sophia pergunta se deve salvar assim mesmo (`acceptHeld`).
 - **CPF e CNPJ com máscara completa ou logo após o rótulo** viram marcador mesmo com dígito inválido (registros de teste, erros de digitação).
 - **Pendente:** reaproveitar a leitura do anexo no contexto do documento salvo (hoje ele é lido de novo, com o cliente em vista) e pseudonimizar nomes e endereços.
+
+### Ligar e desligar o pod sozinho (10/12/2026)
+
+- **Chave:** a API da RunPod (REST v2, `https://api.runpod.io/v2`; a v1 foi desativada em 15/11/2026) usa uma chave própria, com leitura e escrita de pods. Ela fica no secret `RUNPOD_API_KEY`, cadastrado em Configurações → Integrações. A `RUNPOD_VLLM_KEY` continua sendo só a do vLLM.
+- **Horário:** dias úteis, das 8h às 20h (São Paulo). Às 7h55, o worker liga o pod (`gpu.opening`) para o modelo estar carregado no começo do dia.
+- **Sob demanda:** quando uma leitura encontra o pod parado, ele é ligado. A espera (pod e modelo carregando) vai até 10 min, e a leitura é repetida uma vez. Pedidos ao mesmo tempo compartilham o mesmo início.
+- **Desligamento pela própria RunPod (`stopAt`):** ao ligar e durante o uso, a parada é empurrada para o fim do horário ou para 30 min depois do último uso, o que vier depois. Assim o pod desliga mesmo com o Edict fora do ar, e nunca fica ligado a noite toda.
+- **Sem a chave**, nada muda: a leitura falha como provedor indisponível, como antes.
+- **Código:** `integrations/runpod.ts` (`RunPodControl`), usado pelo `LocalProvider`; as configurações ficam em `settings.integrations.local.pod`.
+- **Script manual:** `scripts/gpu-pod.mjs`, com `status`, `start`, `stop`, `ready` e `set-args`.
+
+### Segundo modelo no mesmo pod, para subtarefas de texto (10/12/2026, em teste)
+
+- **Divisão da A40 (48 GB):** o Qwen2.5-VL 7B fica com ~22 GB. O gpt-oss-20b (MXFP4, ~14 GB mais o cache) entra na sobra, num segundo processo do vLLM, na porta 8001. Cada processo leva o próprio `--gpu-memory-utilization`, cerca de 0,47 e 0,45.
+- **Servidores:** em `settings.integrations.local.servers`, cada modelo tem a sua porta, e a URL sai de `localModelUrl`.
+- **Teste:** `scripts/bench-subtasks.mjs` roda as mesmas subtarefas, com dados fictícios, no gpt-oss-20b e nos níveis `fast` e `balanced` da OpenAI: extração, classificação, titular e parentesco, resumo e título. Ele compara tempo e acerto.
+- **Decisão pendente:** depois do teste, decidir quais fluxos passam para o modelo de texto. Alternativa, se ele falhar nas regras: Qwen3-30B-A3B (AWQ), com o VL também em AWQ.
+
+### Pendências para continuar (anotado em 10/12/2026)
+
+1. **Criar a chave da API da RunPod** (usuário, em casa): no painel da RunPod, Settings → API Keys → Create API Key, com leitura e escrita (Read/Write).
+   - Ela é diferente da `RUNPOD_VLLM_KEY`, que é a senha do vLLM definida no comando do pod (`--api-key`). Testada na API da RunPod, a `RUNPOD_VLLM_KEY` foi recusada (401).
+2. **Cadastrar a chave no Edict:** em Configurações → Integrações, na integração RunPod, adicionar o secret `RUNPOD_API_KEY` ao lado da `RUNPOD_VLLM_KEY`.
+3. **Com a chave cadastrada:**
+   - conferir o pod com `node /app/gpu-pod.mjs status` (imagem, comando, portas);
+   - acrescentar o gpt-oss-20b ao comando de início, com dois processos do vLLM e a porta 8001, usando `set-args`. Isso reinicia o pod;
+   - rodar `ready` e depois `bench-subtasks.mjs`;
+   - decidir quais fluxos passam para o modelo de texto.
+4. **Até lá:** sem a chave, o pod continua sendo ligado e parado à mão no painel. A automação já está no código e só passa a agir quando a chave existir.

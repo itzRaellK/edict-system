@@ -10,6 +10,7 @@ import { Identity } from './auth.js';
 import { Documents } from './documents.js';
 import { VaultSecrets } from './integrations/vault.js';
 import { createModelProvider } from './agents/model-router.js';
+import { RunPodControl } from './integrations/runpod.js';
 import { sophiaFlow } from './agents/flows.js';
 import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
@@ -29,7 +30,7 @@ async function main() {
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   const documents=new Documents(config.settings.documentsDirectory);
   const identity=new Identity(config,database);
-  const vault=new VaultSecrets(database),provider=createModelProvider(vault);
+  const vault=new VaultSecrets(database),pod=new RunPodControl(vault),provider=createModelProvider(vault,pod);
   const storage=new Backblaze(vault);
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
   const preparedFiles=new TemporaryDocuments(config.settings.documentsDirectory,'prepared');
@@ -56,6 +57,8 @@ async function main() {
   },{connection,concurrency:config.settings.workers.concurrency,maxStalledCount:0});
   const operations=new Queue(queueNames.operations,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
+    // Start of the working hours: the GPU pod of our own model is up before the first document arrives.
+    if(job.name==='gpu.opening')return pod.openingHours();
     if(job.name==='documents.knowledge-cleanup'){
       const {rows}=await database.query<{id:string;original_key:string;extracted_key:string|null}>('SELECT * FROM documents.claim_knowledge_cleanup(10)');
       let removed=0;
@@ -93,6 +96,12 @@ async function main() {
   await operations.upsertJobScheduler('documents.knowledge-cleanup',{every:5*60*1000},{
     name:'documents.knowledge-cleanup',data:{},opts:{attempts:3,backoff:{type:'exponential',delay:5000},removeOnComplete:12,removeOnFail:12},
   });
+  {
+    const pod=config.settings.integrations.local.pod;
+    await operations.upsertJobScheduler('gpu.opening',{pattern:pod.openingCron,tz:pod.hours.timeZone},{
+      name:'gpu.opening',data:{},opts:{attempts:3,backoff:{type:'exponential',delay:60000},removeOnComplete:12,removeOnFail:12},
+    });
+  }
   let closing=false;
   const close=async()=>{
     if(closing)return;closing=true;

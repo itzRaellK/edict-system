@@ -44,6 +44,12 @@ export const FLOW_MODELS = {
   trainings: 'balanced', // teachings, skills and trained tasks
 } satisfies Record<string, ModelChoice>;
 export type FlowName = keyof typeof FLOW_MODELS;
+/** Address of the vLLM server of one of our own models on the GPU pod (RunPod proxy, one port per model). */
+export function localModelUrl(model: string): string {
+  const port = executionSettings.integrations.local.servers[model];
+  if (!port) throw new Error('local_model_without_server');
+  return `https://${executionSettings.integrations.local.pod.id}-${port}.proxy.runpod.net/v1`;
+}
 /** Provider and model id of a choice; null when the choice names no known provider or tier. */
 export function resolveModel(choice: unknown): { provider: ModelProviderName; tier: ModelTier; id: string } | null {
   const { provider, tier } = typeof choice === 'string' ? { provider: currentModelProvider() as string, tier: choice }
@@ -197,8 +203,26 @@ export const executionSettings = {
     anthropicSecretName: 'EDICT-SYSTEM',
     /** vLLM pod on RunPod (OpenAI-compatible); the key is the RUNPOD_VLLM_KEY secret in the Vault. */
     local: {
-      url: 'https://4aiuw7hmsygvcr-8000.proxy.runpod.net/v1',
+      /** Each model is its own vLLM server on the pod, on its own port (one model per vLLM process). */
+      servers: { 'Qwen/Qwen2.5-VL-7B-Instruct': 8000, 'openai/gpt-oss-20b': 8001 } as Record<string, number>,
       secretName: 'RUNPOD_VLLM_KEY',
+      /**
+       * Start and stop of the pod (RunPod REST API v2, key in the RUNPOD_API_KEY secret). Started at the start of the
+       * working hours and on demand when a reading finds it stopped; RunPod stops it by itself (stopAt) at the end of the
+       * working hours or after idleMinutes without use, whichever is later.
+       */
+      pod: {
+        id: '4aiuw7hmsygvcr',
+        apiUrl: 'https://api.runpod.io/v2',
+        apiSecretName: 'RUNPOD_API_KEY',
+        hours: { timeZone: 'America/Sao_Paulo', days: [1, 2, 3, 4, 5], start: 8, end: 20 },
+        /** Weekdays at 07:55 (São Paulo): the model is loaded when the day starts. */
+        openingCron: '0 55 7 * * 1-5',
+        idleMinutes: 30,
+        /** Pod start plus model loading; past this, the reading fails as provider unavailable. */
+        startWaitMs: 10 * 60 * 1000,
+        pollMs: 5000,
+      },
       /** Longest image side sent to the model, in pixels; PDF pages are rendered at this size too. */
       imageMaxSide: 1600,
       pdfDpi: 150,

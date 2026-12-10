@@ -7,7 +7,8 @@ import OpenAI from 'openai';
 import {zodTextFormat} from 'openai/helpers/zod';
 import type {RunResult} from '../contracts.js';
 import type {VaultSecrets} from '../integrations/vault.js';
-import {executionSettings,resolveModel} from '../settings.js';
+import {executionSettings,localModelUrl,resolveModel} from '../settings.js';
+import type {RunPodControl} from '../integrations/runpod.js';
 import {ServiceError} from '../errors.js';
 import type {ModelCall,ModelProvider} from './provider.js';
 import {neutralMessages,type NeutralPart} from './model-input.js';
@@ -25,7 +26,7 @@ export function looping(text:string):boolean{
   }
   return false;
 }
-type ClientFactory=(apiKey:string)=>Pick<OpenAI,'chat'>;
+type ClientFactory=(apiKey:string,baseURL:string)=>Pick<OpenAI,'chat'>;
 
 /** An image no larger than the reading needs: fewer tokens per page, so several pages fit one request. */
 async function sized(bytes:Buffer,signal:AbortSignal):Promise<Buffer>{
@@ -58,7 +59,9 @@ async function pdfPages(data:Buffer,signal:AbortSignal):Promise<Buffer[]>{
 export class LocalProvider implements ModelProvider {
   constructor(
     private readonly vault:Pick<VaultSecrets,'local'>,
-    private readonly createClient:ClientFactory=apiKey=>new OpenAI({apiKey,baseURL:executionSettings.integrations.local.url,maxRetries:0,timeout:executionSettings.agents.requestTimeoutMs}),
+    private readonly createClient:ClientFactory=(apiKey,baseURL)=>new OpenAI({apiKey,baseURL,maxRetries:0,timeout:executionSettings.agents.requestTimeoutMs}),
+    /** Starts the pod when stopped and keeps its automatic stop moving while in use; absent, the pod is managed by hand. */
+    private readonly pod?:Pick<RunPodControl,'ensure'|'touch'>,
   ){}
   private async parts(part:NeutralPart,signal:AbortSignal):Promise<ChatPart[]>{
     if(part.kind==='text')return [{type:'text',text:part.text}];
@@ -68,7 +71,9 @@ export class LocalProvider implements ModelProvider {
   async respond(call:ModelCall):Promise<RunResult>{
     const model=resolveModel(call.model);
     if(model?.provider!=='local')throw new ServiceError('model_not_configured');
-    const client=this.createClient(await this.vault.local());
+    const url=localModelUrl(model.id);
+    const client=this.createClient(await this.vault.local(),url);
+    this.pod?.touch();
     const started=performance.now();
     const messages:OpenAI.ChatCompletionMessageParam[]=[{role:'system',content:call.instructions}];
     for(const message of neutralMessages(call.input)){
@@ -77,7 +82,7 @@ export class LocalProvider implements ModelProvider {
     }
     const format=call.schema?zodTextFormat(call.schema,call.schemaName??'local_response'):undefined;
     const limit=call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
-    try{
+    const once=async():Promise<RunResult>=>{try{
       // Streamed: the RunPod proxy closes a request that sends nothing for ~100 s (524), and a dense page takes longer.
       const generate=async(penalty:number)=>{
         const stream=await client.chat.completions.create({
@@ -133,6 +138,15 @@ export class LocalProvider implements ModelProvider {
       if(status&&status>=400&&status<500&&status!==408)throw new ServiceError('provider_request_invalid',502);
       // Pod stopped or still loading the model (502/503/connection refused).
       throw new ServiceError('provider_unavailable',502);
+    }};
+    try{return await once();}
+    catch(error){
+      // A stopped pod is started (a few minutes with the model loading) and the call goes once more.
+      if(!this.pod||!(error instanceof ServiceError)||error.code!=='provider_unavailable')throw error;
+      // Without the RunPod key (or with the start refused), the reading keeps failing as the provider unavailable.
+      try{await this.pod.ensure(url,call.signal);}
+      catch(failure){if(failure instanceof ServiceError&&failure.code==='run_timeout')throw failure;throw error;}
+      return once();
     }
   }
 }
