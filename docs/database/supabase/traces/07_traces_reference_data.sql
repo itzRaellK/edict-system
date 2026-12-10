@@ -1,0 +1,2 @@
+-- Edict | schema traces | reference_data
+-- Sem dados de referencia.

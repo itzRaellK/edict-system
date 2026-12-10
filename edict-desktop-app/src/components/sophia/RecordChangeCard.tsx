@@ -17,6 +17,7 @@ const words:Record<RecordChange['operation'],{verb:string;doing:string;done:stri
 const capital=(text:string)=>text[0]!.toUpperCase()+text.slice(1);
 /** Nouns of each record type; feminine nouns turn "criado" into "criada". */
 const nouns:Record<string,{one:string;many:string;feminine:boolean}>={
+  client:{one:'cliente',many:'clientes',feminine:false},
   lead:{one:'lead',many:'leads',feminine:false},
   interaction:{one:'movimentação',many:'movimentações',feminine:true},
   demand:{one:'demanda',many:'demandas',feminine:true},
@@ -32,7 +33,7 @@ function Details({details}:{details:RecordChange['details']}){
 
 const PAGE=5;
 /** Summary of a record in its collapsed row; the other details open on demand. */
-const summary=['CPF','Tipo de ação','Cidade'];
+const summary=['CPF','CPF/CNPJ','Tipo de ação','Cidade'];
 
 function ItemState({item,removed,creating,operation,feminine}:{item:RecordChangeItem;removed:boolean;creating:boolean;operation:RecordChange['operation'];feminine:boolean}){
   if(creating)return <span className="sophia-record-state" role="status"><Icon name="refresh" className="sophia-deleting-spinner"/>{words[operation].doing}</span>;
@@ -82,7 +83,7 @@ function RecordBatch({change,onDecision}:{change:RecordChange&{items:RecordChang
   const created=change.items.filter(item=>item.result==='applied').length,failed=change.items.filter(item=>item.result==='failed').length;
   const blocked=change.items.filter(item=>item.blocked).length,hidden=change.items.length-shown;
   return <section className="sophia-record-change" aria-label={`Proposta: ${words[change.operation].verb.toLowerCase()} ${noun[1]}`}>
-    <strong>{words[change.operation].verb} · {change.title}{blocked>0&&<span className="sophia-record-count"> · {plural(blocked,'bloqueado','bloqueados')}</span>}</strong>
+    <strong>{change.action??words[change.operation].verb} · {change.title}{blocked>0&&<span className="sophia-record-count"> · {plural(blocked,'bloqueado','bloqueados')}</span>}</strong>
     {change.details.length>0&&<p className="sophia-record-shared">{change.details.map(({label,value})=><span key={label}><span>{label}</span> {value}</span>)}</p>}
     <ul className="sophia-record-items">
       {change.items.slice(0,shown).map((item,index)=><BatchItem key={item.key} item={item} operation={change.operation} feminine={feminine} pending={pending} busy={busy} removed={removed.has(item.key)} revealed={index>=PAGE} onToggle={()=>toggle(item.key)}/>)}
@@ -92,7 +93,7 @@ function RecordBatch({change,onDecision}:{change:RecordChange&{items:RecordChang
     {pending?<>
       <div className="sophia-record-actions" aria-busy={busy}>
         <Button className="w-auto" variant={change.operation==='delete'?'danger':undefined} disabled={busy||!ready.length} onClick={()=>void decide('apply')}>
-          {`${words[change.operation].verb} ${ready.length} ${ready.length===1?noun[0]:noun[1]}`}</Button>
+          {change.action?`${change.action}${ready.length>1?` (${ready.length})`:''}`:`${words[change.operation].verb} ${ready.length} ${ready.length===1?noun[0]:noun[1]}`}</Button>
         <Button className="w-auto" variant="text" disabled={busy} onClick={()=>void decide('discard')}>Descartar</Button>
       </div>
       {error&&<small className="sophia-record-error" role="alert">{error}</small>}
@@ -110,11 +111,11 @@ export function RecordChangeCard({change,onDecision}:{change:RecordChange;onDeci
     try{setError(await onDecision(decision));}finally{setBusy(false);}
   };
   return <section className="sophia-record-change" aria-label="Proposta de alteração de cadastro">
-    <strong>{actions[change.operation]} · {change.title}</strong>
+    <strong>{change.action??actions[change.operation]} · {change.title}</strong>
     <Details details={change.details}/>
     {change.state==='pending'?<>
       <div className="sophia-record-actions" aria-busy={busy}>
-        <Button className="w-auto" variant={change.operation==='delete'?'danger':undefined} disabled={busy} onClick={()=>void decide('apply')}>{actions[change.operation]}</Button>
+        <Button className="w-auto" variant={change.operation==='delete'?'danger':undefined} disabled={busy} onClick={()=>void decide('apply')}>{change.action??actions[change.operation]}</Button>
         <Button className="w-auto" variant="text" disabled={busy} onClick={()=>void decide('discard')}>Descartar</Button>
       </div>
       {error&&<small className="sophia-record-error" role="alert">{error}</small>}

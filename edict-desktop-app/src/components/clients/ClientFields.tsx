@@ -14,6 +14,7 @@ export const clientMessages:Record<ClientFailure,string>={
  denied:'Seu papel não permite esta ação nos clientes.',
  validation:'Confira os campos: nome, CPF (11 dígitos) ou CNPJ (14 dígitos) e unidade são obrigatórios.',
  not_found:'Cliente não encontrado. Atualize a lista.',conflict:'Este lead já foi convertido em cliente.',
+ document_exists:'Já existe cliente com este CPF/CNPJ. Confira na página Clientes; se estiver inativo, reative o cadastro.',
  in_use:'Este cliente possui registros vinculados. Inative o cadastro para preservar esses vínculos.',
  unavailable:'Não foi possível acessar os clientes. Tente novamente.',failed:'Não foi possível concluir a operação.',
 };

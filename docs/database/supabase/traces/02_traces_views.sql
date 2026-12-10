@@ -1,0 +1,2 @@
+-- Edict | schema traces | views
+-- Sem views. Leitura pela conexao administrativa; tela de leitura e proposta futura (readme.md).

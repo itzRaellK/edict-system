@@ -7,10 +7,11 @@ import {KnowledgeTurn} from './knowledge.js';
 import type {Workspace} from '../workspace.js';
 import type {Actor,RunResult,RunTask,ReportRunProgress} from '../contracts.js';
 import type {Specialist} from './sophia-contract.js';
-import {ServiceError,publicError} from '../errors.js';
+import {ServiceError,billingNotice,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
 import type {Conversations} from '../conversations.js';
-import {executionSettings,withModelProvider} from '../settings.js';
+import {currentModelProvider,executionSettings,withModelProvider} from '../settings.js';
+import type {TraceWriter} from '../traces.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalAgent} from './organization.js';
 import {clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
@@ -43,13 +44,22 @@ export interface RuntimeServices {
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
  organization?:OrganizationReader;
+ /** Execution traces (schema traces); absent in tests and tools that do not record them. */
+ traces?:Pick<TraceWriter,'record'>;
  conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'|'sourceMessages'>&Partial<Pick<Conversations,'cancel'|'running'|'waitFor'>>;
 }
 export class AgentRuntime {
  constructor(private readonly flow:AgentFlow,private readonly services:RuntimeServices,
   private readonly timeout=executionSettings.workers.runTimeoutMs,private readonly provider?:ModelProvider){}
  /** One Sophia request: every model call in it shares the same markers for personal numbers. */
- run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{return withPersonalData(()=>withModelProvider(task.input.provider,()=>this.execute(task,progress)));}
+ run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
+  return withPersonalData(()=>withModelProvider(task.input.provider,()=>{
+   const traces=this.services.traces;
+   if(!traces)return this.execute(task,progress);
+   return traces.record({requestId:task.input.requestId,conversationId:task.input.conversationId,actorId:task.actorId,
+    provider:currentModelProvider(),question:task.input.message},()=>this.execute(task,progress));
+  }));
+ }
  private async execute(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
   // Time of each phase of the run (ms since it started), in the log at the end: no content, only where the time goes.
   const started=performance.now(),phases:Record<string,number>={};
@@ -212,7 +222,7 @@ export class AgentRuntime {
     return declined;
    }
   }catch(error){
-   try{await this.services.conversations.fail(actor,task.input);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
+   try{await this.services.conversations.fail(actor,task.input,billingNotice(publicError(error).code));}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
    throw signal.aborted?new ServiceError('run_timeout',504):publicError(error);
   }finally{
    mark('total');

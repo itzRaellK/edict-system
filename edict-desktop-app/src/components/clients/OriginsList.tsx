@@ -13,7 +13,7 @@ import {toast} from '../toast';
 
 const messages:Record<ClientFailure,string>={
  denied:'Seu papel não permite administrar origens.',validation:'Informe o nome da origem.',not_found:'Origem não encontrada. Atualize a lista.',
- conflict:'Já existe uma origem com esse nome.',in_use:'Esta origem está vinculada a leads ou clientes. Inative-a para preservar esses vínculos.',
+ conflict:'Já existe uma origem com esse nome.',document_exists:'Já existe uma origem com esse nome.',in_use:'Esta origem está vinculada a leads ou clientes. Inative-a para preservar esses vínculos.',
  unavailable:'Não foi possível acessar as origens. Tente novamente.',failed:'Não foi possível concluir a operação.',
 };
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];

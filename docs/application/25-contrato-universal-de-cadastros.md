@@ -1,6 +1,6 @@
 # Contrato universal de cadastros (CRUD pela Sophia)
 
-Data: 08/12/2026. Estado: **implementado em leads** (primeiro teste do contrato). Clientes ainda usam o adaptador anterior e migram para este contrato na etapa seguinte. Demais cadastros entram declarando a sua definição.
+Data: 08/12/2026; clientes em 09/12/2026. Estado: **implementado em leads, clientes, movimentações e demandas**. Demais cadastros entram declarando a sua definição.
 
 ## Objetivo
 
@@ -41,7 +41,21 @@ Cada cadastro declara uma `EntityDefinition` (`edict-backend/src/record-contract
 - `datetime`: data e hora ditas (ISO 8601), nunca no futuro.
 - `virtual`: resolvido pelo próprio cadastro (`resolveVirtual`) e gravado depois da linha (`afterCreate`), na mesma transação. Exemplo: a demanda da movimentação.
 
-Cadastros no contrato: leads, movimentações e demandas do cliente (schema [context](../database/supabase/context/readme.md)).
+Cadastros no contrato: clientes, leads, movimentações e demandas do cliente (schema [context](../database/supabase/context/readme.md)).
+
+## Ganchos opcionais (09/12/2026)
+
+Usados pelos clientes; os demais cadastros não precisam deles.
+
+| Gancho | Uso |
+|---|---|
+| `derive` + `derivedColumns` | colunas calculadas das outras, com o tipo SQL (tipo de pessoa pelo documento; `lead_id` da conversão) |
+| `enrich` | completa a criação com dados já registrados, para o lote inteiro numa consulta (lead convertido em cliente); campos obrigatórios são conferidos depois dele. Se todos os itens foram completados, o cartão leva o nome da ação (`action`, "Converter em cliente"); num lote misto, cada item recebe o aviso |
+| `removeOne` | exclusão com o que vai junto, um registro por vez (pasta do cliente: documentos e arquivos) |
+| `targetDetails` | linhas extras do alvo em inativar/reativar/excluir ("Apaga também") |
+| `summary` | o que os registros são, em poucas palavras; o subagente de cadastros monta a própria descrição com `noun` e `summary` de cada definição |
+
+Clientes: nome e CPF/CNPJ obrigatórios, unidade padrão do solicitante, um cliente por documento (índice único `clients_document_key`; inativo pede reativação), RG só para pessoa física, UF só com cidade em texto livre. Criar cliente com o CPF de um lead ativo ainda sem cliente converte o lead.
 
 ## Leads (primeira implementação)
 

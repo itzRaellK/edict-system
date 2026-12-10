@@ -4,6 +4,18 @@ import {ServiceError} from '../errors.js';
 import type {VaultSecrets} from '../integrations/vault.js';
 import {OpenAIProvider,type ModelCall,type ModelProvider} from './provider.js';
 import {AnthropicProvider} from './anthropic-provider.js';
+import {traceStep} from '../traces.js';
+
+/** The text of a model call for the trace: instructions and messages; images and files only as markers. */
+function callText(call:ModelCall){
+  const parts=call.input.map(item=>{
+    const message=item as {role?:string;content?:unknown};
+    const content=typeof message.content==='string'?message.content:Array.isArray(message.content)?message.content.map((part:{type?:string;text?:string})=>
+      typeof part.text==='string'?part.text:part.type==='input_image'?'[imagem]':part.type==='input_file'?'[arquivo]':'['+(part.type??'parte')+']').join('\n'):'['+((item as {type?:string}).type??'item')+']';
+    return '## '+(message.role??'item')+'\n'+content;
+  });
+  return '## instructions\n'+call.instructions+'\n'+parts.join('\n');
+}
 
 /**
  * The one provider the flows receive: each call goes to the provider its model choice resolves to (settings).
@@ -16,7 +28,8 @@ export class ModelRouter implements ModelProvider {
     if(!model)throw new ServiceError('model_not_configured');
     const provider=this.providers[model.provider];
     if(!provider)throw new ServiceError('model_not_configured');
-    return provider.respond(call);
+    return traceStep('model_call',call.schemaName??'text',callText(call),()=>provider.respond(call),
+      result=>({output:result.text,model:result.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens}));
   }
   embed(input:string[],signal:AbortSignal){return this.providers.openai.embed(input,signal);}
 }

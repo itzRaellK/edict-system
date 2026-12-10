@@ -224,8 +224,9 @@ export class DesktopAuth {
     } catch {return {ok:false,code:'unavailable'};}
   }
 
-  private failure(error:{code?:string}):ClientFailure {
-    return error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':
+  private failure(error:{code?:string;message?:string}):ClientFailure {
+    // One client per CPF/CNPJ (unique index clients_document_key); the other unique refusal is a lead already converted.
+    return error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?(error.message?.includes('clients_document_key')?'document_exists':'conflict'):error.code==='23503'?'in_use':
       ['22023','22P02','22001','23514','23502'].includes(error.code??'')?'validation':'unavailable';
   }
 

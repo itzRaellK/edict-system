@@ -9,7 +9,7 @@ type DefaultUnit={id:string;name:string};
 /** Leads under the universal record contract (docs/application/25-contrato-universal-de-cadastros.md). */
 export function leadDefinition(defaultUnit:DefaultUnit|null=null):EntityDefinition{
   return {
-    entity:'lead',noun:['lead','leads'],
+    entity:'lead',noun:['lead','leads'],summary:'do Comercial, um ou vários, inclusive uma lista; canal Comercial externo ou online quando dito',
     table:'customers.leads',overview:'customers.leads_overview',details:'customers.lead_edit_details',options:'customers.lead_options',
     document:{column:'cpf',label:'CPF',format:formatCpf},
     fields:[

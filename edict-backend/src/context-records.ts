@@ -32,7 +32,7 @@ const linksSchema=z.array(z.object({demandId:z.uuid().nullable(),matterTypeId:z.
 
 export function interactionDefinition(defaultUnit:DefaultUnit|null=null):EntityDefinition{
   return {
-    entity:'interaction',noun:['movimentação','movimentações'],
+    entity:'interaction',noun:['movimentação','movimentações'],summary:'do cliente ou do lead: atendimento presencial, visita externa, ligação, retorno, com o que a pessoa trouxe, relatou e o que ficou pendente',
     table:'context.interactions',overview:'context.interactions_overview',details:'context.interaction_edit_details',options:OPTIONS,
     nameColumn:'person_name',document:{column:'person_document',label:'Documento',format:formatDocument},
     fields:[
@@ -75,7 +75,7 @@ export function interactionDefinition(defaultUnit:DefaultUnit|null=null):EntityD
 
 export function demandDefinition():EntityDefinition{
   return {
-    entity:'demand',noun:['demanda','demandas'],
+    entity:'demand',noun:['demanda','demandas'],summary:'cada assunto da pessoa',
     table:'context.demands',overview:'context.demands_overview',details:'context.demand_edit_details',options:OPTIONS,
     nameColumn:'person_name',document:{column:'person_document',label:'Documento',format:formatDocument},
     fields:[person,matterType],

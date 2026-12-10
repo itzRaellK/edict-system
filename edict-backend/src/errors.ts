@@ -1,6 +1,19 @@
 export class ServiceError extends Error {
   constructor(public readonly code: string, public readonly status = 503) { super(code); }
 }
+/**
+ * Lack of credit at a paid provider (models, voice): the code names the provider, so the failure notice tells the person
+ * which account to top up or which provider to switch away from.
+ */
+export const BILLING_PROVIDERS={openai:'OpenAI',anthropic:'Anthropic',elevenlabs:'ElevenLabs'} as const;
+export type BillingProvider=keyof typeof BILLING_PROVIDERS;
+export const billingError=(provider:BillingProvider)=>new ServiceError('provider_billing_'+provider,402);
+/** The notice of a billing failure code, or null for any other code. */
+export function billingNotice(code:string|undefined|null):string|null{
+  const provider=code?.startsWith('provider_billing_')?code.slice('provider_billing_'.length):null;
+  if(!provider||!Object.hasOwn(BILLING_PROVIDERS,provider))return null;
+  return `A ${BILLING_PROVIDERS[provider as BillingProvider]} recusou o pedido por falta de crédito na conta. Troque o provedor ou recarregue o saldo e tente de novo.`;
+}
 export function publicError(error: unknown): ServiceError {
   if(error instanceof ServiceError)return error;
   const driver=error as {code?:string;message?:string}|null;

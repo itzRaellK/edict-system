@@ -1,6 +1,16 @@
 import {Readable} from 'node:stream';
 import type {ReadableStream as WebReadableStream} from 'node:stream/web';
-import {ServiceError} from './errors.js';
+import {ServiceError,billingError} from './errors.js';
+
+/** ElevenLabs without credit answers 402 or 401 with quota_exceeded: a billing failure, not an unavailable service. */
+async function voiceFailure(response:Response|null|undefined):Promise<ServiceError>{
+  if(response?.status===402)return billingError('elevenlabs');
+  if(response?.status===401){
+    const body=await response.clone().json().catch(()=>null) as {detail?:{status?:string}}|null;
+    if(body?.detail?.status==='quota_exceeded')return billingError('elevenlabs');
+  }
+  return new ServiceError('voice_unavailable',502);
+}
 import {executionSettings} from './settings.js';
 import type {VaultSecrets} from './integrations/vault.js';
 
@@ -17,7 +27,7 @@ export class Voice {
   const response=await this.request(`${settings.apiUrl}/v1/single-use-token/realtime_scribe?max_session_duration_seconds=${settings.sessionSeconds}`,{
    method:'POST',headers:{'xi-api-key':await this.vault.elevenLabs()},signal:AbortSignal.timeout(15000),
   }).catch(()=>null);
-  if(!response?.ok)throw new ServiceError('voice_unavailable',502);
+  if(!response?.ok)throw await voiceFailure(response);
   const body=await response.json().catch(()=>null) as {token?:unknown}|null;
   if(typeof body?.token!=='string'||!body.token)throw new ServiceError('voice_unavailable',502);
   return {token:body.token,model:settings.transcriptionModel,language:settings.language,sampleRate:settings.sampleRate,url:settings.realtimeUrl};
@@ -41,7 +51,7 @@ export class Voice {
   if(!response?.ok||!response.body){
    // Only the status (such as 429 for too many requests at once): no text or key reaches the log.
    console.warn(JSON.stringify({event:'voice.speech_failed',status:response?.status??null,expressive}));
-   throw new ServiceError('voice_unavailable',502);
+   throw await voiceFailure(response);
   }
   return Readable.fromWeb(response.body as unknown as WebReadableStream<Uint8Array>);
  }

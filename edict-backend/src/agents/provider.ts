@@ -5,7 +5,7 @@ import type { ResponseInputItem } from 'openai/resources/responses/responses';
 import type { RunResult } from '../contracts.js';
 import type { VaultSecrets } from '../integrations/vault.js';
 import { executionSettings, resolveModel, type ModelChoice } from '../settings.js';
-import { ServiceError } from '../errors.js';
+import { ServiceError, billingError } from '../errors.js';
 import { currentPersonalData, PersonalData } from '../privacy/personal-data.js';
 
 export interface ModelCall {
@@ -84,6 +84,8 @@ export class OpenAIProvider implements ModelProvider {
       console.warn(JSON.stringify({event:'provider.failed',model:model.id,kind:error instanceof Error?error.constructor.name:'unknown',
         status:error instanceof OpenAI.APIError?error.status??null:null}));
       if (error instanceof OpenAI.APIError) {
+        // No credit: 429 with insufficient_quota (or 402), not a momentary rate limit.
+        if (error.status === 402 || error.code === 'insufficient_quota') throw billingError('openai');
         if (error.status === 429) throw new ServiceError('provider_limit', 429);
         if (error.status === 401 || error.status === 403) throw new ServiceError('integration_unavailable');
         if (error.status && error.status>=400 && error.status<500 && error.status!==408)

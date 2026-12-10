@@ -17,7 +17,8 @@ import {OrganizationDirectory} from './organization-directory.js';
 import { AgentRuntime } from './agents/runtime.js';
 import { queueNames,redisConnection } from './jobs.js';
 import type { RunTask,RunResult,ReportRunProgress } from './contracts.js';
-import { publicError } from './errors.js';
+import { billingNotice, publicError } from './errors.js';
+import { TraceWriter } from './traces.js';
 import {ClientDocuments} from './client-documents.js';
 import {RecordManagement} from './record-management.js';
 import {recordSearchTool} from './record-search.js';
@@ -33,11 +34,11 @@ async function main() {
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
   const preparedFiles=new TemporaryDocuments(config.settings.documentsDirectory,'prepared');
   const preparedDocuments=new PreparedDocuments(database,preparedFiles);
-  const conversations=new Conversations(database);
+  const conversations=new Conversations(database),traces=new TraceWriter(database);
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
-    records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),
+    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'sophia'>(queueNames.sophia,async job=>{
@@ -75,7 +76,7 @@ async function main() {
     }
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
     return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs)
-      +await preparedFiles.cleanup(config.settings.documents.retentionMs)};
+      +await preparedFiles.cleanup(config.settings.documents.retentionMs),traces:await traces.purgeExpired()};
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);
@@ -83,7 +84,7 @@ async function main() {
     // Only internal codes (like agent_step_limit) are logged; other messages may carry data and stay out.
     const reason=job?.failedReason&&/^[a-z_]{3,60}$/.test(job.failedReason)?job.failedReason:'other';
     console.warn(JSON.stringify({event:'sophia.failed',requestId:job?.data.input.requestId,reason}));
-    if(job)void conversations.fail({id:job.data.actorId,authId:job.data.authId},job.data.input).catch(()=>{});
+    if(job)void conversations.fail({id:job.data.actorId,authId:job.data.authId},job.data.input,billingNotice(reason)).catch(()=>{});
   });
   await operations.upsertJobScheduler('documents.cleanup',{pattern:config.settings.documents.cleanupCron,tz:config.settings.documents.cleanupTimezone},{
     name:'documents.cleanup',data:{},

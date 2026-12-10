@@ -52,8 +52,23 @@ export interface EntityDefinition {
   /** Virtual fields: resolved with the other values of the item (stored under '@'+key) and written by afterCreate. */
   resolveVirtual?:(db:RecordDatabase,field:FieldDefinition,raw:string,values:Values)=>Promise<{stored:string;shown:string}|string>;
   afterCreate?:(db:RecordDatabase,id:string,values:Values)=>Promise<void>;
+  /** Columns computed from the others (person type from the document), on create and update; listed in derivedColumns with their SQL type. */
+  derive?:(values:Values)=>void;
+  derivedColumns?:Record<string,'text'|'uuid'>;
+  /**
+   * Creation completed from data already registered, for the whole batch (a client from its lead): it may fill columns the
+   * person did not give (given holds the field keys she gave) and replace their details. Returns the keys it completed.
+   */
+  enrich?:{run:(db:RecordDatabase,items:EnrichItem[])=>Promise<Set<string>>;action:string;notice:string};
+  /** Deletion with what goes along (a client's folder): one record at a time; false when the version read changed. */
+  removeOne?:(db:RecordDatabase,id:string,revision:string)=>Promise<boolean>;
+  /** Extra lines of a target in inactivate/reactivate/delete cards (what a deletion takes along). */
+  targetDetails?:(db:RecordDatabase,operation:Operation,target:Target)=>Promise<RecordItem['details']>;
   description:string;
+  /** What the records are about, in a few words, for the Sophia to know when to delegate (after the plural noun). */
+  summary?:string;
 }
+export interface EnrichItem {key:string;values:Values;details:RecordItem['details'];given:Set<string>}
 export type Lookup=(field:FieldDefinition,label:string)=>Promise<{value:string;label:string}|string>;
 
 const plain=(sql:string)=>`translate(lower(${sql}),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')`;
@@ -212,7 +227,7 @@ function currentValue(definition:EntityDefinition,field:FieldDefinition,target:T
 const identify=(definition:EntityDefinition,target:Target)=>
   [definition.document.format(target.document),target.status==='inactive'?'inativo':null].filter(Boolean).join(' · ');
 
-type Prepared=RecordItem&{values:Values|null;target:Target|null};
+type Prepared=RecordItem&{values:Values|null;target:Target|null;given?:Set<string>};
 
 async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Request):Promise<RecordPreparation>{
   const {operation}=request;
@@ -256,12 +271,15 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     }
     const title=target?.name??nameInput??`${definition.noun[0][0]!.toUpperCase()+definition.noun[0].slice(1)} ${key}`;
     if(!writes){
-      items.push({...base,title,target,values:{},details:[{label:definition.document.label,value:identify(definition,target!)}]});continue;
+      const extra=definition.targetDetails?await definition.targetDetails(db,operation,target!):[];
+      items.push({...base,title,target,values:{},details:[{label:definition.document.label,value:identify(definition,target!)},...extra]});continue;
     }
     const own=await resolveFields(definition,input.fields,lookup,operation);
     if(typeof own==='string'){items.push({...base,title,target,blocked:own});continue;}
     const values:Values={...shared.values,...own.values};
+    if(Object.keys(values).length)definition.derive?.(values);
     let details=[...own.details];
+    const given=new Set([...shared.given,...own.given]);
     // Virtual fields need the other values of the item (the person, for example).
     let refused:string|null=null;
     for(const {field,raw} of [...shared.virtuals.filter(entry=>!own.virtuals.some(item=>item.field.key===entry.field.key)),...own.virtuals]){
@@ -279,8 +297,7 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
         values[def.column]=value.value;details.push({label:def.label,value:value.label});
       }
       if(items.at(-1)?.key===key)continue;
-      const missing=definition.fields.filter(field=>field.required&&(field.kind.type==='person'?!values.client_id&&!values.lead_id:!values[field.column])).map(field=>field.label.toLowerCase());
-      if(missing.length){items.push({...base,title,details,blocked:'Falta '+missing.join(', ')+'.'});continue;}
+      // Required fields are checked after the enrichment below, which may fill them (a lead's unit).
     }else{
       if(!Object.keys(values).length){items.push({...base,title,target,blocked:'Nenhum dado para alterar.'});continue;}
       // Update: each change shows the current value and the new one.
@@ -291,7 +308,20 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
       details=[{label:definition.document.label,value:identify(definition,target!)},...changed];
     }
     const shown=details.filter(detail=>!(operation==='create'&&detail.label==='Nome'));
-    items.push({...base,title:operation==='create'&&!nameInput?definition.itemTitle?.([...shared.details,...shown])??title:title,target,values,details:shown});
+    items.push({...base,title:operation==='create'&&!nameInput?definition.itemTitle?.([...shared.details,...shown])??title:title,target,values,details:shown,given});
+  }
+
+  // Creation completed from registered data (a lead converted into a client), in one pass for the batch.
+  let enriched=new Set<string>();
+  if(operation==='create'&&definition.enrich){
+    const ready=items.filter(item=>item.values);
+    enriched=await definition.enrich.run(db,ready.map(item=>({key:item.key,values:item.values!,details:item.details,given:item.given!})));
+  }
+  if(operation==='create')for(const item of items){
+    const values=item.values;
+    if(!values)continue;
+    const missing=definition.fields.filter(field=>field.required&&(field.kind.type==='person'?!values.client_id&&!values.lead_id:!values[field.column])).map(field=>field.label.toLowerCase());
+    if(missing.length){item.blocked='Falta '+missing.join(', ')+'.';item.values=null;}
   }
 
   // Entity rules (blocked or notice), and repeated documents inside the batch.
@@ -304,6 +334,12 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     if(check?.blocked){item.blocked=check.blocked;item.values=null;continue;}
     const repeated=(documents.get(item.values[definition.document.column]??'')??0)>1?`${definition.document.label} repetido neste lote.`:null;
     item.notice=[check?.notice,repeated].filter(Boolean).join(' ')||null;
+  }
+  // Every item completed the same way names the whole card (Converter em cliente); a mixed batch marks each one.
+  const readyKeys=items.filter(item=>item.values).map(item=>item.key);
+  const action=definition.enrich&&readyKeys.length&&readyKeys.every(key=>enriched.has(key))?definition.enrich.action:undefined;
+  if(definition.enrich&&!action)for(const item of items){
+    if(item.values&&enriched.has(item.key))item.notice=[definition.enrich.notice,item.notice].filter(Boolean).join(' ');
   }
   const ready=items.filter(item=>item.values);
   if(!ready.length)return {clarification:`Nenhum item pode ser ${operation==='create'?'criado':'alterado'}: `+items.map(item=>`${item.title}: ${item.blocked}`).join(' | ')};
@@ -321,8 +357,8 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
   header.sort((a,b)=>order(a.label)-order(b.label));
   const title=items.length===1?items[0]!.title:`${items.length} ${definition.noun[1]}`;
   return {
-    change:{entity:definition.entity,operation,title,details:header.slice(0,20),state:'pending',
-      items:items.map(({values:_,target:__,...item})=>({...item,details:item.details.slice(0,20)}))},
+    change:{entity:definition.entity,operation,title,...(action?{action}:{}),details:header.slice(0,20),state:'pending',
+      items:items.map(({values:_,target:__,given:___,...item})=>({...item,details:item.details.slice(0,20)}))},
     data:{operation,items:items.map(item=>({key:item.key,values:item.values,id:item.target?.id??null,revision:item.target?.revision??null}))},
   };
 }
@@ -349,10 +385,10 @@ async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Ope
   if(!parsed.success||parsed.data.operation!==operation)throw new ServiceError('invalid_record_proposal',409);
   const person=definition.fields.some(field=>field.kind.type==='person');
   const columns=new Set([...definition.fields.filter(field=>field.kind.type!=='person'&&field.kind.type!=='virtual').map(field=>field.column),
-    ...(person?PERSON_COLUMNS:[]),...definition.fields.filter(field=>field.kind.type==='virtual').map(field=>'@'+field.key)]);
+    ...(person?PERSON_COLUMNS:[]),...definition.fields.filter(field=>field.kind.type==='virtual').map(field=>'@'+field.key),...Object.keys(definition.derivedColumns??{})]);
   const sqlType=new Map<string,string>([...definition.fields.filter(field=>field.kind.type==='reference').map(field=>[field.column,'uuid'] as [string,string]),
     ...definition.fields.filter(field=>field.kind.type==='datetime').map(field=>[field.column,'timestamptz'] as [string,string]),
-    ...(person?PERSON_COLUMNS.map(column=>[column,'uuid'] as [string,string]):[])]);
+    ...(person?PERSON_COLUMNS.map(column=>[column,'uuid'] as [string,string]):[]),...Object.entries(definition.derivedColumns??{})]);
   const selected=parsed.data.items.filter(item=>item.values&&!skip.includes(item.key));
   if(!selected.length)throw new ServiceError('invalid_request',400);
   if(selected.some(item=>Object.keys(item.values!).some(column=>!columns.has(column))||operation!=='create'&&!item.id))throw new ServiceError('invalid_record_proposal',409);
@@ -362,7 +398,8 @@ async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Ope
   const refused:RecordItemOutcome[]=[];
   let chosen=selected;
   if(definition.checks&&(operation==='create'||operation==='update')){
-    const checks=await definition.checks(db,selected.map(item=>({key:item.key,operation,values:item.values!,target:null})));
+    // The target carries only its id here (the rules that need it, like a document repeated in another record, compare ids).
+    const checks=await definition.checks(db,selected.map(item=>({key:item.key,operation,values:item.values!,target:item.id?{id:item.id} as Target:null})));
     for(const item of selected){const reason=checks.get(item.key)?.blocked;if(reason)refused.push({key:item.key,result:'failed',error:reason});}
     chosen=selected.filter(item=>!checks.get(item.key)?.blocked);
     if(!chosen.length)return [...refused,...skipped];
@@ -389,6 +426,11 @@ async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Ope
     const keyed=(group:typeof rows)=>JSON.stringify(group.map(row=>({...Object.fromEntries(Object.entries(row.values!).filter(([column])=>!column.startsWith('@'))),id:row.id,revision:row.revision,key:row.key})));
     const identity='id uuid,revision timestamptz,key text',where='t.id=r.id AND t.updated_at=r.revision';
     const run=async(sql:string,group:typeof rows)=>(await db.query<{key:string}>(sql,[keyed(group)])).rows.map(row=>row.key);
+    if(operation==='delete'&&definition.removeOne){
+      const removed=new Set<string>();
+      for(const row of rows)if(await definition.removeOne(db,row.id!,row.revision!))removed.add(row.key);
+      return removed;
+    }
     if(operation==='delete')return new Set(await run(`DELETE FROM ${definition.table} t USING jsonb_to_recordset($1::jsonb) AS r(${identity}) WHERE ${where} RETURNING r.key`,rows));
     if(operation!=='update')return new Set(await run(`UPDATE ${definition.table} t SET status='${operation==='inactivate'?'inactive':'active'}' FROM jsonb_to_recordset($1::jsonb) AS r(${identity}) WHERE ${where} RETURNING r.key`,rows));
     // Update: one statement per set of changed columns. Each statement only writes, never reads, the record's columns
@@ -434,7 +476,7 @@ async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Ope
 /** The adapter of an entity under the contract: one tool for every operation, one executor for every confirmation. */
 export function contractAdapter(definition:EntityDefinition):RecordAdapter{
   const schema=contractRequest(definition);
-  return {entity:definition.entity,requestSchema:schema,proposalDescription:definition.description,
+  return {entity:definition.entity,noun:definition.noun,summary:definition.summary,requestSchema:schema,proposalDescription:definition.description,
     prepare:(db,request)=>prepare(db,definition,schema.parse(request)),
     apply:(db,operation,data,skip)=>apply(db,definition,operation as Operation,data,skip)};
 }

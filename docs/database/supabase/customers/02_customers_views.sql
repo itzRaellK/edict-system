@@ -105,8 +105,9 @@ LEFT JOIN geo.states cs ON cs.id=c.state_id
 LEFT JOIN geo.states fs ON fs.id=cl.state_id
 LEFT JOIN customers.origins og ON og.id=cl.origin_id;
 
+-- sort_order (sempre 0, ordem pelo nome) acompanha a forma das opcoes de leads, usada pelo contrato universal de cadastros.
 CREATE VIEW customers.client_options WITH (security_invoker=false,security_barrier=true) AS
-SELECT o.field,o.value,o.label,o.parent FROM (
+SELECT o.field,o.value,o.label,o.parent,0 AS sort_order FROM (
   SELECT 'unit'::text AS field,id::text AS value,name::text AS label,NULL::text AS parent FROM users.units WHERE status='active'
   UNION ALL SELECT 'origin',id::text,name,user_id::text FROM customers.origins WHERE status='active'
   UNION ALL SELECT 'state',id::text,name||' - '||abbreviation,NULL FROM geo.states WHERE status='active'

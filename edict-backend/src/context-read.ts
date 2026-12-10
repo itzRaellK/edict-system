@@ -72,7 +72,9 @@ export async function contextIn(db:RecordDatabase,request:Request){
           documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item,5))})),
         geral:general.map(item=>describe(item,600)),
         documentosGerais:documents.filter(item=>!item.demands.length).map(item=>describeDocument(item,5)),
-        observacao:demands.length||interactions.length?null:'Ainda não há demandas nem movimentações registradas para esta pessoa.'};
+        observacao:demands.length||interactions.length?null:documents.length
+          ?'Ainda não há demandas nem movimentações; o contexto desta pessoa está na leitura dos documentos da pasta (documentosGerais).'
+          :'Ainda não há demandas, movimentações nem documentos registrados para esta pessoa.'};
     }
     const wanted=fold(request.matter_type).split(/\s+/).filter(Boolean);
     const focus=demands.filter(demand=>{const name=fold(demand.matter_type.name);return wanted.every(word=>name.includes(word));});

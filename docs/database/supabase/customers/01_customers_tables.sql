@@ -132,4 +132,5 @@ CREATE TABLE customers.clients (
   )
 );
 CREATE INDEX clients_updated_idx ON customers.clients (updated_at DESC, id);
-CREATE INDEX clients_document_idx ON customers.clients (document);
+-- Um cliente por CPF/CNPJ (decisao do usuario em 08/12/2026), ativo ou inativo.
+CREATE UNIQUE INDEX clients_document_key ON customers.clients (document);

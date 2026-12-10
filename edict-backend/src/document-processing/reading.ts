@@ -5,7 +5,7 @@ import {ServiceError} from '../errors.js';
 export function readingUnavailable(error:unknown):boolean {
   return error instanceof ServiceError&&[
     'provider_unavailable','provider_limit','provider_request_invalid','model_incomplete','invalid_model_response',
-  ].includes(error.code);
+  ].includes(error.code)||error instanceof ServiceError&&error.code.startsWith('provider_billing_');
 }
 
 export async function readWithRetry(provider:ModelProvider,call:ModelCall,authorize?:()=>Promise<void>){

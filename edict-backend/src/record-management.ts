@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import {clientRemoval,deleteClient} from './client-records.js';
+import {clientRemoval,deleteClient} from './client-removal.js';
 import {z} from 'zod';
 import type {Actor} from './contracts.js';
 import {ServiceError,publicError} from './errors.js';
@@ -22,6 +22,8 @@ export const RecordChangeSchema=z.object({
   entity:z.string().min(1).max(40),
   operation:RecordOperationSchema,
   title:z.string().min(1).max(200),
+  /** Name of the action when it is more than the operation (a lead converted into a client): card title and button. */
+  action:z.string().min(1).max(60).optional(),
   details:DetailsSchema,
   items:z.array(RecordItemSchema).max(RECORD_BATCH_LIMIT).optional(),
   state:z.enum(['pending','applied','discarded']),
@@ -40,6 +42,9 @@ export type RecordDatabase=Pick<pg.PoolClient,'query'>&{onCommit?(task:()=>Promi
 
 export interface RecordAdapter {
   entity:string;
+  /** Singular and plural, and what the records are about: the records subagent describes itself from them. */
+  noun?:[string,string];
+  summary?:string;
   proposalDescription:string;
   requestSchema:z.ZodType;
   prepare(db:RecordDatabase,request:unknown):Promise<RecordPreparation>;

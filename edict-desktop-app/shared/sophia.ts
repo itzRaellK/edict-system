@@ -20,6 +20,8 @@ export interface RecordChange {
   entity:string;
   operation:'create'|'update'|'inactivate'|'reactivate'|'delete';
   title:string;
+  /** Name of the action when it is more than the operation (a lead converted into a client). */
+  action?:string;
   details:{label:string;value:string}[];
   /** Batch: one card per record. blocked is never written; notice is informative; result arrives after the decision. */
   items?:RecordChangeItem[];

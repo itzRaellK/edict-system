@@ -3,7 +3,7 @@ import {zodOutputFormat} from '@anthropic-ai/sdk/helpers/zod';
 import type {RunResult} from '../contracts.js';
 import type {VaultSecrets} from '../integrations/vault.js';
 import {executionSettings,resolveModel} from '../settings.js';
-import {ServiceError} from '../errors.js';
+import {ServiceError,billingError} from '../errors.js';
 import {currentPersonalData} from '../privacy/personal-data.js';
 import {MARKERS_NOTE,type ModelCall,type ModelProvider} from './provider.js';
 import {neutralMessages,type NeutralPart} from './model-input.js';
@@ -87,6 +87,9 @@ export class AnthropicProvider implements ModelProvider {
       // A refused request (400) logs the API's reason, cut short and without digit runs: it names the field or schema rule.
       const reason=status===400&&error instanceof Error?error.message.replace(/\d{4,}/g,'#').slice(0,400):undefined;
       console.warn(JSON.stringify({event:'provider.failed',model:model.id,kind:error instanceof Error?error.constructor.name:'unknown',status,...(reason?{reason}:{})}));
+      // No credit: billing_error (402) or a 400 that says the credit balance is too low.
+      const type=(error as {error?:{error?:{type?:string}}})?.error?.error?.type;
+      if(status===402||type==='billing_error'||status===400&&error instanceof Error&&/credit balance/i.test(error.message))throw billingError('anthropic');
       if(status===429||status===529)throw new ServiceError('provider_limit',429);
       if(status===401||status===403)throw new ServiceError('integration_unavailable');
       if(status&&status>=400&&status<500&&status!==408)throw new ServiceError('provider_request_invalid',502);

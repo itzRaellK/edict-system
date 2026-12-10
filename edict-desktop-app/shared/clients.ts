@@ -22,7 +22,7 @@ export type ClientFormOption='unit'|'origin'|'state'|'city';
 export type ClientFilterOption='neighborhood'|'city'|'origin';
 export type ClientOptionsInput={field:ClientFormOption;purpose?:'form';search?:string;offset?:number;parent?:string}|{field:ClientFilterOption;purpose:'filter';search?:string;offset?:number};
 export type ClientOperation='list'|'get'|'options'|'save'|'setStatus'|'remove';
-export type ClientFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'unavailable'|'failed';
+export type ClientFailure='denied'|'validation'|'not_found'|'conflict'|'document_exists'|'in_use'|'unavailable'|'failed';
 export type ClientResult<T>={ok:true;data:T}|{ok:false;code:ClientFailure};
 export interface ClientPage {rows:Client[];nextCursor:string|null}
 export interface OptionPage {options:{value:string;label:string}[];nextOffset:number|null}

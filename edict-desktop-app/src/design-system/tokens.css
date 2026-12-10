@@ -127,7 +127,9 @@
 }
 
 :root[data-theme='light'] {
-  --orb-backdrop-opacity: .175;
+  /* Chat: visible but still behind the text (the login uses .62 and 3px). */
+  --orb-backdrop-opacity: .4;
+  --orb-backdrop-blur: 4px;
   /* Light orb: the inverse of the dark one (light core, graphite wires and light), so its lines show on #FAFAFA. */
   --orb-core: #fdfdfe;
   --orb-highlight: #ffffff;
