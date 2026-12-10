@@ -128,15 +128,21 @@ test('saving and treating by the client name: one client gives the CPF, homonyms
 
 test('a document saved from chat attachments reuses their transcription: only its pages, analyzed again with the client in view',async()=>{
   const client=randomUUID(),id=randomUUID(),front=randomUUID(),back=randomUUID(),stored=[],asked=[];
+  const actor={id:randomUUID(),authId:randomUUID()};
   const row={id,client_id:client,area:'client',processing_state:'processing',sha256:'a'.repeat(64),title:'Carteira de identidade',name:'x.pdf'};
   const reading=units=>({processing_state:'ready',extraction:{units,coverage:'full',issues:[]}});
   const sources={[front]:reading([{label:'Imagem',text:'Nome: MARIA SILVA'}]),[back]:reading([{label:'Imagem',text:'Filiação: JOSÉ SILVA'}])};
   const database={query:async(sql,args)=>{
     if(sql.includes('claim_processing'))return {rows:[{data:row}]};
     if(sql.includes('finish_processing'))return {rows:[{data:null}]};
-    if(sql.includes('customers.clients'))return {rows:[{name:'Maria Silva',document:'52998224725'}]};
     throw new Error('unexpected '+sql);
-  }};
+  },
+  // The client is read in the person's session, through the overview (the backend role does not read the table).
+  connect:async()=>({release(){},query:async(sql)=>{
+    if(sql.startsWith('BEGIN'))return [{rows:[]},{rows:[{allowed:true}]}];
+    if(sql.includes('customers.clients_overview'))return {rows:[{name:'Maria Silva',document:'52998224725'}]};
+    return {rows:[]};
+  }})};
   const provider={embed:async texts=>({model:'embedding',inputTokens:1,vectors:texts.map(()=>Array(1536).fill(0))}),
     respond:async call=>{asked.push(call);return {text:JSON.stringify({kind:'Carteira de identidade',summary:'Carteira de identidade da cliente Maria Silva.',points:[],uncertainties:[]}),model:'m',inputTokens:1,outputTokens:1};}};
   const archive=new DocumentArchive(database,{put:async(key,bytes)=>{stored.push({key,manifest:JSON.parse(bytes.toString())});}},provider);

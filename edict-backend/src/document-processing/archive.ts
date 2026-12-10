@@ -11,6 +11,7 @@ import type {OpenAIProvider,ModelProvider} from '../agents/provider.js';
 import type {ObjectStore,StoredObject} from '../integrations/backblaze.js';
 import type {ContextEvidence,Specialist} from '../agents/sophia-contract.js';
 import {executionSettings,LOCAL_DOCUMENTS,type ModelChoice} from '../settings.js';
+import {withSession} from '../record-management.js';
 import {ServiceError,publicError} from '../errors.js';
 import {extract,fileTypes,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
@@ -194,7 +195,7 @@ export class DocumentArchive {
   if(item.processing_state==='ready')return [];
   const usage:Usage[]=[];
   // Client folder documents are read about the client (titular, relation, condition); the others, in general terms.
-  const readingRules=isClient?await this.clientOf(item.client_id).then(clientRules,()=>rules):rules;
+  const readingRules=isClient?await this.clientOf(actor,item.client_id).then(clientRules,()=>rules):rules;
   try{
    const extensionOf=item.original_key.split('.').at(-1)!;
    if((isChat||isClient)&&(!fileTypes[extensionOf]||Number(item.byte_size)>executionSettings.documents.maxFileBytes)){
@@ -307,8 +308,9 @@ export class DocumentArchive {
    return usage;
   }catch(error){try{await this.rpc('finish_processing',[actor.authId,actor.id,item.id,claim,JSON.stringify({error:publicError(error).code}),'[]']);}catch{}throw error;}
  }
- private async clientOf(id:string){
-  const {rows}=await this.database.query<{name:string;document:string}>('SELECT name,document FROM customers.clients WHERE id=$1',[id]);
+ /** The client a folder document belongs to, read in the person's session (the backend role does not read the table). */
+ private async clientOf(actor:Actor,id:string){
+  const rows=await withSession(this.database,actor,async db=>(await db.query<{name:string;document:string}>('SELECT name,document FROM customers.clients_overview WHERE id=$1',[id])).rows,{readOnly:true});
   if(!rows[0])throw new ServiceError('client_not_found',404);
   return rows[0];
  }
@@ -349,7 +351,7 @@ export class DocumentArchive {
   const usage:Usage[]=[];
   try{
    const extraction:Extraction={units,coverage:complete?'full':'partial',issues};
-   const ask=this.asker(await this.clientOf(item.client_id).then(clientRules),usage,signal,authorize);
+   const ask=this.asker(await this.clientOf(actor,item.client_id).then(clientRules),usage,signal,authorize);
    const analysis=await consolidate(await textNotes(extraction,ask),extraction,ask);
    return this.storeContext(actor,item,claim,extraction,analysis,[],usage,signal,authorize);
   }catch(error){try{await this.rpc('finish_processing',[actor.authId,actor.id,item.id,claim,JSON.stringify({error:publicError(error).code}),'[]']);}catch{}throw error;}
