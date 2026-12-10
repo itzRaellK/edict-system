@@ -73,6 +73,13 @@ type Ask=<T extends z.ZodType>(input:any[],schema:T,instructions?:string,model?:
 /** Understanding of a transcription by parts: every unit and every character, not only retrieval hits. */
 async function textNotes(extraction:Extraction,ask:Ask){
  const notes:any[]=[];
+ // A short document (a card, a certificate) is understood in one look at all its pages, like a person reads it; the
+ // parts are only for long ones.
+ const units=extraction.units.filter(unit=>unit.text);
+ if(units.length>1&&units.reduce((total,unit)=>total+unit.text.length,0)<=executionSettings.documents.analysisBatchCharacters){
+  notes.push(await ask([{role:'user',content:JSON.stringify({units:units.map(unit=>({unit:unit.label,text:unit.text})),issues:extraction.issues})}],analysisSchema));
+  return notes;
+ }
  for(const unit of extraction.units){if(!unit.text)continue;for(let offset=0;offset<unit.text.length;offset+=executionSettings.documents.analysisBatchCharacters){
   const text=unit.text.slice(offset,offset+executionSettings.documents.analysisBatchCharacters);
   notes.push({unit:unit.label,offset,...await ask([{role:'user',content:JSON.stringify({unit:unit.label,offset,text})}],analysisSchema)});
