@@ -298,3 +298,18 @@ test('an invisible signature field no longer blocks the treatment, and a signed 
  const signed=await invisibleSignaturePdf(true);
  assert.equal(isSigned(signed),true);
 });
+
+test('document types become file names with spaces and a capital first letter', async () => {
+  const {documentType}=await import('../dist/document-processing/quality.js');
+  assert.equal(documentType('historico-escolar'),'Historico escolar');
+  assert.equal(documentType('carteira_de_identidade'),'Carteira de identidade');
+  assert.equal(documentType('Comprovante de residência'),'Comprovante de residência');
+  assert.equal(documentType('CNH'),'CNH');
+  assert.equal(documentType('RG/CPF: frente'),'RG CPF frente');
+  assert.equal(documentType('Carteira De Identidade'),'Carteira de identidade');
+  assert.equal(documentType('Histórico Escolar'),'Histórico escolar');
+  assert.equal(documentType('Comprovante De Residência CEMIG'),'Comprovante de residência CEMIG');
+  assert.equal(documentType('Certidão de Nascimento'),'Certidão de nascimento');
+  assert.equal(documentType('Certidão de nascimento'),'Certidão de nascimento');
+  assert.equal(documentType(''),'');
+});

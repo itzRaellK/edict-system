@@ -84,6 +84,20 @@ export function isSigned(pdf:PDFDocument){
   return pdf.getForm().getFields().some(field=>field instanceof PDFSignature&&!!field.acroField.dict.get(PDFName.of('V')));
 }
 
+/**
+ * The type as it goes in the file name: no characters a file name cannot have, words separated by spaces (the model
+ * sometimes writes "historico-escolar") and the first letter in capitals.
+ */
+export function documentType(value:string){
+  const words=value.replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/[_-]+/g,' ').trim().split(/\s+/).filter(Boolean);
+  // "Carteira De Identidade" (every word capitalized) becomes "Carteira de identidade"; acronyms (CNH, RG) stay.
+  const acronym=(word:string)=>word.length>1&&word===word.toLocaleUpperCase('pt-BR')&&/\p{L}/u.test(word);
+  const connector=(word:string)=>/^(de|da|do|das|dos|e)$/.test(word);
+  const titled=words.length>1&&words.every(word=>acronym(word)||connector(word)||word.charAt(0)===word.charAt(0).toLocaleUpperCase('pt-BR'));
+  const type=words.map((word,index)=>index>0&&titled&&!acronym(word)?word.toLocaleLowerCase('pt-BR'):word).join(' ');
+  return type.charAt(0).toLocaleUpperCase('pt-BR')+type.slice(1);
+}
+
 export class DocumentQuality {
   constructor(private readonly provider:ModelProvider){}
 
@@ -159,7 +173,7 @@ export class DocumentQuality {
     if(source.mimeType!=='application/pdf'||!formattedCpf)throw new ServiceError('invalid_request',400);
     const pdf=await PDFDocument.load(source.bytes,{updateMetadata:false});
     const {report,usage}=await this.inspect(source,pdf,scope);
-    const type=(report.pages.find(page=>page.type.trim())?.type??'').replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim()||'Documento assinado';
+    const type=documentType(report.pages.find(page=>page.type.trim())?.type??'')||'Documento assinado';
     return {document:{name:formattedCpf+' - '+type+'.pdf',type,bytes:Buffer.from(source.bytes)},pageCount:pdf.getPageCount(),usage};
   }
 
@@ -174,7 +188,7 @@ export class DocumentQuality {
     const {report,usage}=await this.inspect(source,pdf,scope);
     await scope.progress?.({stage:'consolidating'});
     const plan=await this.ask(grouping,'document_quality_grouping',
-      'Separe as páginas em documentos completos. Mantenha frente e verso juntos. O mesmo tipo pode aparecer em vários documentos distintos. Use apenas as páginas fornecidas. Use reviewPages para páginas que não conseguiu agrupar. Se uma página ruim pertence a um documento identificável, mantenha o grupo completo para que possa ser encaminhado à revisão como um conjunto. Cada página deve aparecer exatamente uma vez. Use nomes curtos de tipos de documento, sem nomes de pessoas ou números de identificação.',
+      'Separe as páginas em documentos completos. Mantenha frente e verso juntos. O mesmo tipo pode aparecer em vários documentos distintos. Use apenas as páginas fornecidas. Use reviewPages para páginas que não conseguiu agrupar. Se uma página ruim pertence a um documento identificável, mantenha o grupo completo para que possa ser encaminhado à revisão como um conjunto. Cada página deve aparecer exatamente uma vez. Use nomes curtos de tipos de documento, sem nomes de pessoas ou números de identificação. Escreva o tipo como um título de arquivo em português, com acentos, primeira letra maiúscula e palavras separadas por espaço, por exemplo: Histórico escolar, Carteira de identidade, Comprovante de residência, Certidão de nascimento.',
       [{role:'user',content:JSON.stringify(report.pages)}],scope,usage);
     const review=new Set(plan.reviewPages);
     const all=[...plan.documents.flatMap(item=>item.pages),...plan.reviewPages];
@@ -206,7 +220,7 @@ export class DocumentQuality {
         if(correction)page.setRotation(degrees((page.getRotation().angle+correction)%360));
         result.addPage(page);
       }
-      const type=group.type.replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
+      const type=documentType(group.type);
       if(!type){pages.forEach(page=>review.add(page));continue;}
       const count=(names.get(type.toLocaleLowerCase('pt-BR'))??0)+1;
       names.set(type.toLocaleLowerCase('pt-BR'),count);
