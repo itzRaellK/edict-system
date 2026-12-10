@@ -4,6 +4,7 @@ import {ServiceError} from '../errors.js';
 import type {VaultSecrets} from '../integrations/vault.js';
 import {OpenAIProvider,type ModelCall,type ModelProvider} from './provider.js';
 import {AnthropicProvider} from './anthropic-provider.js';
+import {LocalProvider} from './local-provider.js';
 import {traceStep} from '../traces.js';
 
 /** The text of a model call for the trace: instructions and messages; images and files only as markers. */
@@ -35,4 +36,4 @@ export class ModelRouter implements ModelProvider {
 }
 
 /** The router with every provider of the catalog, credentials read from the Vault on each call. */
-export const createModelProvider=(vault:VaultSecrets)=>new ModelRouter({openai:new OpenAIProvider(vault),anthropic:new AnthropicProvider(vault)});
+export const createModelProvider=(vault:VaultSecrets)=>new ModelRouter({openai:new OpenAIProvider(vault),anthropic:new AnthropicProvider(vault),local:new LocalProvider(vault)});

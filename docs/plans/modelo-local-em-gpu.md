@@ -120,3 +120,11 @@ Se um modelo pequeno der conta:
 2. Com o melhor resultado, alugar uma 4090 por algumas horas para medir com vLLM e testar os especialistas.
 3. Decidir entre modelo geral e especialista mais código, e se a hospedagem compensa.
 4. Só então implementar o provedor `local` e o fluxo acima. O fluxo atual fica como está até a decisão.
+
+## Implementação inicial (09/12/2026)
+
+- **Teste em casa (RX 7600, Ollama):** nenhum modelo chegou ao OCR atual (8 de 10 números). Qwen2.5-VL 7B achou 5, Gemma 3 4B achou 3 e inventou números; Qwen3-VL travou ou raciocinou até esgotar a resposta; a visão do Gemma 4 E2B não funciona nesta placa.
+- **GPU alugada:** RunPod, pod `edict-vlm` com uma A40 (48 GB, US$ 0,59/h) e vLLM; modelos no volume global `edict-models` (100 GB grátis), contexto de 32 mil tokens e até 10 imagens por pedido. A chave do endpoint é o secret `RUNPOD_VLLM_KEY` no Vault. Ligar e parar o pod é manual, no painel.
+- **Provedor `local`** (`agents/local-provider.ts`): API de chat do vLLM, com a saída guiada pelo mesmo esquema Zod dos fluxos e conferida de novo. PDFs viram imagens de página na própria máquina; imagens vão com no máximo 1600 px no lado maior. Texto e imagem vão sem marcadores: é o leitor de confiança, e o que ele devolve é pseudonimizado antes de chegar aos outros provedores.
+- **Chave `LOCAL_DOCUMENTS`** (`settings.ts`): ligada, os fluxos de documento (leitura, transcrição e inspeção de qualidade) usam o modelo próprio. Com o pod parado, a leitura falha como provedor indisponível. Desligada, voltam ao provedor padrão. O modelo próprio não aparece no seletor de provedor do chat.
+- **Primeira leitura pelo backend:** CIN em 11 s, transcrição completa e CPF correto.

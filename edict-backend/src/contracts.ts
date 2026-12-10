@@ -1,12 +1,12 @@
 import { z } from 'zod';
-import { executionSettings, PROVIDER_MODELS, type ModelProviderName } from './settings.js';
+import { CHAT_PROVIDERS, executionSettings } from './settings.js';
 import type { SophiaReply } from './agents/sophia-contract.js';
 
 export const RunInputSchema = z.object({
   // voice: the reply will be spoken in a voice conversation (short, natural, without formatting).
   purpose:z.enum(['training','voice']).optional(),
   // Provider chosen in the chat for this request; the default provider otherwise.
-  provider:z.enum(Object.keys(PROVIDER_MODELS) as [ModelProviderName,...ModelProviderName[]]).optional(),
+  provider:z.enum(CHAT_PROVIDERS).optional(),
   requestId:z.uuid(), conversationId:z.uuid(),
   message:z.string().trim().max(executionSettings.agents.maxMessageCharacters),
   documentIds:z.array(z.uuid()).min(1).max(executionSettings.documents.maxAttachments).optional(),

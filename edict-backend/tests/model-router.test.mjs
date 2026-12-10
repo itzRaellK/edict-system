@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {z} from 'zod';
 import {ModelRouter} from '../dist/agents/model-router.js';
 import {AnthropicProvider} from '../dist/agents/anthropic-provider.js';
+import {LocalProvider} from '../dist/agents/local-provider.js';
 import {neutralMessages} from '../dist/agents/model-input.js';
 import {PROVIDER_MODELS,MODEL_PROVIDER,resolveModel} from '../dist/settings.js';
 import {withPersonalData} from '../dist/privacy/personal-data.js';
@@ -11,8 +12,8 @@ const signal=new AbortController().signal;
 const fake=name=>({calls:[],async respond(call){this.calls.push(call.model);return {text:name,model:name,inputTokens:0,outputTokens:0};},async embed(){return {vectors:[],model:'e',inputTokens:0};}});
 
 test('flows ask for tiers: MODEL_PROVIDER serves them unless a flow names its own provider', async () => {
-  const openai=fake('openai'),anthropic=fake('anthropic');
-  const router=new ModelRouter({openai,anthropic});
+  const openai=fake('openai'),anthropic=fake('anthropic'),local=fake('local');
+  const router=new ModelRouter({openai,anthropic,local});
   for(const tier of ['fast','balanced','strong']){
     assert.equal((await router.respond({model:tier,instructions:'',input:[],signal})).text,MODEL_PROVIDER);
     for(const provider of Object.keys(PROVIDER_MODELS))
@@ -75,6 +76,8 @@ test('the provider chosen for a request serves its tiers, and the run input acce
   const base={requestId:'00000000-0000-4000-8000-000000000001',conversationId:'00000000-0000-4000-8000-000000000002',message:'oi'};
   assert.equal(RunInputSchema.safeParse({...base,provider:'anthropic'}).success,true);
   assert.equal(RunInputSchema.safeParse({...base,provider:'gemini'}).success,false);
+  // The own model only reads documents: the chat cannot choose it.
+  assert.equal(RunInputSchema.safeParse({...base,provider:'local'}).success,false);
 });
 
 test('Anthropic: a schema too large for strict output goes in the instructions and the answer is checked against it', async () => {
@@ -94,4 +97,26 @@ test('Anthropic: a schema too large for strict output goes in the instructions a
   assert.equal(sent.length,3,'a schema known to be too large is not tried in strict mode again');
   answer='{"ok":"sim"}';
   await assert.rejects(provider.respond(call),/model_incomplete/);
+});
+
+test('local provider: chat API with the schema guided on the server, text as it is, answer checked again', async () => {
+  const requests=[];
+  const reply=content=>({model:'Qwen/Qwen2.5-VL-7B-Instruct',choices:[{finish_reason:'stop',message:{content}}],usage:{prompt_tokens:10,completion_tokens:5}});
+  let answer=reply('{"tipo":"RG"}');
+  const provider=new LocalProvider({async local(){return 'key';}},()=>({chat:{completions:{async create(body){requests.push(body);return answer;}}}}));
+  const schema=z.object({tipo:z.string()}).strict();
+  const result=await withPersonalData(()=>provider.respond({model:{provider:'local',tier:'balanced'},schema,schemaName:'leitura',instructions:'Leia.',input:[{role:'user',content:'CPF 529.982.247-25'}],signal}));
+  assert.equal(result.text,'{"tipo":"RG"}');
+  assert.equal(result.inputTokens,10);
+  const body=requests[0];
+  assert.equal(body.response_format.type,'json_schema');
+  assert.equal(body.response_format.json_schema.name,'leitura');
+  assert.deepEqual(body.messages[0],{role:'system',content:'Leia.'});
+  // Our own model reads the original: no markers.
+  assert.deepEqual(body.messages[1].content,[{type:'text',text:'CPF 529.982.247-25'}]);
+  answer=reply('{"outro":1}');
+  await assert.rejects(provider.respond({model:{provider:'local',tier:'fast'},schema,instructions:'',input:[{role:'user',content:'x'}],signal}),/model_incomplete/);
+  answer={...reply('{"tipo"'),choices:[{finish_reason:'length',message:{content:'{"tipo"'}}]};
+  await assert.rejects(provider.respond({model:{provider:'local',tier:'fast'},schema,instructions:'',input:[{role:'user',content:'x'}],signal}),/model_incomplete/);
+  await assert.rejects(provider.respond({model:'strong',instructions:'',input:[],signal}),/model_not_configured/);
 });

@@ -6,13 +6,23 @@ import { fileURLToPath } from 'node:url';
  * tiers. Switching every flow to another provider is changing MODEL_PROVIDER; a single flow can name its own provider in
  * FLOW_MODELS. A new provider is a block in PROVIDER_MODELS plus its class in agents/.
  */
-export type ModelProviderName = 'openai' | 'anthropic';
+export type ModelProviderName = 'openai' | 'anthropic' | 'local';
 export type ModelTier = 'fast' | 'balanced' | 'strong';
 export const PROVIDER_MODELS = {
   openai: { fast: 'gpt-5.6-luna', balanced: 'gpt-5.6-sol', strong: 'gpt-5.6-terra' },
   anthropic: { fast: 'claude-haiku-5-5', balanced: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
+  // Our own vision model on a rented GPU (vLLM); one model serves every tier. Only document flows use it.
+  local: { fast: 'Qwen/Qwen2.5-VL-7B-Instruct', balanced: 'Qwen/Qwen2.5-VL-7B-Instruct', strong: 'Qwen/Qwen2.5-VL-7B-Instruct' },
 } as const satisfies Record<ModelProviderName, Record<ModelTier, string>>;
-export const PROVIDER_LABELS: Record<ModelProviderName, string> = { openai: 'OpenAI', anthropic: 'Anthropic' };
+export const PROVIDER_LABELS: Record<ModelProviderName, string> = { openai: 'OpenAI', anthropic: 'Anthropic', local: 'Modelo próprio' };
+/** Providers the person may choose in the chat; the own model only reads documents. */
+export const CHAT_PROVIDERS = ['openai', 'anthropic'] as const satisfies readonly ModelProviderName[];
+/**
+ * Document reading on our own vision model (docs/plans/modelo-local-em-gpu.md): images and pages never leave for the cloud
+ * providers. Needs the GPU pod running; off, those flows use MODEL_PROVIDER like the others.
+ */
+export const LOCAL_DOCUMENTS = true;
+const documentModel = (tier: ModelTier): ModelChoice => LOCAL_DOCUMENTS ? { provider: 'local', tier } : tier;
 /** Default provider of the tiers; a request may name another one (the provider chosen in the chat). */
 export const MODEL_PROVIDER: ModelProviderName = 'openai';
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
@@ -27,11 +37,11 @@ export const FLOW_MODELS = {
   organization: 'balanced', // people, teams and leadership subagent
   records: 'balanced', // records subagent (universal contract)
   memory: 'fast', // conversation summary
-  documentReading: 'balanced', // document reading with extracted text
-  documentExtraction: 'fast', // transcription of pages and images without text
-  documentQuality: 'balanced', // visual quality inspection
+  documentReading: documentModel('balanced'), // document reading with extracted text
+  documentExtraction: documentModel('fast'), // transcription of pages and images without text
+  documentQuality: documentModel('balanced'), // visual quality inspection
   trainings: 'balanced', // teachings, skills and trained tasks
-} as const satisfies Record<string, ModelChoice>;
+} satisfies Record<string, ModelChoice>;
 export type FlowName = keyof typeof FLOW_MODELS;
 /** Provider and model id of a choice; null when the choice names no known provider or tier. */
 export function resolveModel(choice: unknown): { provider: ModelProviderName; tier: ModelTier; id: string } | null {
@@ -179,6 +189,14 @@ export const executionSettings = {
   integrations: {
     openAISecretName: 'OPENAI_KEY',
     anthropicSecretName: 'EDICT-SYSTEM',
+    /** vLLM pod on RunPod (OpenAI-compatible); the key is the RUNPOD_VLLM_KEY secret in the Vault. */
+    local: {
+      url: 'https://4aiuw7hmsygvcr-8000.proxy.runpod.net/v1',
+      secretName: 'RUNPOD_VLLM_KEY',
+      /** Longest image side sent to the model, in pixels; PDF pages are rendered at this size too. */
+      imageMaxSide: 1600,
+      pdfDpi: 150,
+    },
     backblaze:{bucketName:'edict-system-backend',keyIdSecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_KEY_ID',applicationKeySecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_APPLICATION_KEY'},
   },
 };

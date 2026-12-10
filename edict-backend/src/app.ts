@@ -14,7 +14,7 @@ import {ClientUploadQuery,ClientChangeBody,type ClientDocuments} from './client-
 import {type Workspace} from './workspace.js';
 import type {Conversations} from './conversations.js';
 import type {Trainings} from './trainings.js';
-import { executionSettings, MODEL_PROVIDER, PROVIDER_LABELS, PROVIDER_MODELS, type ModelProviderName } from './settings.js';
+import { CHAT_PROVIDERS, executionSettings, MODEL_PROVIDER, PROVIDER_LABELS } from './settings.js';
 import type { Voice } from './voice.js';
 import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './record-management.js';
 
@@ -176,7 +176,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     return reply.header('Cache-Control','private, no-store').send(result);
   });
   // Providers the chat can choose for a request, and the default one (no credential or model id leaves the server).
-  app.get('/v1/sophia/providers',async()=>({default:MODEL_PROVIDER,providers:(Object.keys(PROVIDER_MODELS) as ModelProviderName[]).map(id=>({id,label:PROVIDER_LABELS[id]}))}));
+  app.get('/v1/sophia/providers',async()=>({default:MODEL_PROVIDER,providers:CHAT_PROVIDERS.map(id=>({id,label:PROVIDER_LABELS[id]}))}));
   app.post('/v1/sophia/runs',{config:{rateLimit:{max:executionSettings.server.runsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     const parsed=RunInputSchema.safeParse(request.body);
     if(!parsed.success)throw new ServiceError('invalid_request',400);
