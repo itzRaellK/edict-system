@@ -20,8 +20,8 @@ export type AuditFailure='denied'|'validation'|'unavailable'|'failed';
 export type AuditResult<T>={ok:true;data:T}|{ok:false;code:AuditFailure};
 export interface AuditPage {rows:AuditEvent[];nextCursor:string|null}
 export interface AuditOptionPage {options:{value:string;label:string}[];nextOffset:number|null}
-/** One point per day (month period) or per month (year period), zeros included. */
-export interface AuditCounts {bucket:'day'|'month';points:{date:string;total:number}[]}
+/** One point per day (month period) or per month (year period), zeros included: every movement and, apart, the failures. */
+export interface AuditCounts {bucket:'day'|'month';points:{date:string;total:number;failed:number}[]}
 export interface AuditBridge {
  list(input:{after?:string|null;filters:AuditFilters}):Promise<AuditResult<AuditPage>>;
  options(input:{field:AuditOptionField;search?:string;offset?:number}):Promise<AuditResult<AuditOptionPage>>;
@@ -124,12 +124,13 @@ function eventRow(value:unknown):AuditEvent|null {
   record_id:value.record_id,notes:value.notes,actor,record_label:value.record_label as string|null};
 }
 /** Every day of the month (or month of the year), with zero where nothing happened. */
-function fillPoints(filters:AuditFilters,rows:{bucket:string;total:number}[]):AuditCounts {
- const totals=new Map(rows.map(row=>[row.bucket.slice(0,10),row.total]));
+function fillPoints(filters:AuditFilters,rows:{bucket:string;total:number;failed:number}[]):AuditCounts {
+ const totals=new Map(rows.map(row=>[row.bucket.slice(0,10),row]));
+ const at=(date:string)=>({date,total:totals.get(date)?.total??0,failed:totals.get(date)?.failed??0});
  const pad=(value:number)=>String(value).padStart(2,'0');
- if(filters.period==='year')return {bucket:'month',points:Array.from({length:12},(_,index)=>{const date=`${filters.year}-${pad(index+1)}-01`;return {date,total:totals.get(date)??0};})};
+ if(filters.period==='year')return {bucket:'month',points:Array.from({length:12},(_,index)=>at(`${filters.year}-${pad(index+1)}-01`))};
  const days=new Date(Date.UTC(filters.year,filters.month,0)).getUTCDate();
- return {bucket:'day',points:Array.from({length:days},(_,index)=>{const date=`${filters.year}-${pad(filters.month)}-${pad(index+1)}`;return {date,total:totals.get(date)??0};})};
+ return {bucket:'day',points:Array.from({length:days},(_,index)=>at(`${filters.year}-${pad(filters.month)}-${pad(index+1)}`))};
 }
 
 export function auditResponse(operation:AuditOperation,value:unknown,input:unknown):AuditPage|AuditOptionPage|AuditCounts|null {
@@ -142,9 +143,11 @@ export function auditResponse(operation:AuditOperation,value:unknown,input:unkno
  }
  if(operation==='counts'){
   if(!Array.isArray(value))return null;
-  const rows=value.map(item=>object(item)&&text(item.bucket,40)&&/^\d{4}-\d{2}-\d{2}/.test(item.bucket)&&Number.isSafeInteger(Number(item.total))&&Number(item.total)>=0?{bucket:item.bucket,total:Number(item.total)}:null);
+  const count=(value:unknown)=>Number.isSafeInteger(Number(value))&&Number(value)>=0;
+  const rows=value.map(item=>object(item)&&text(item.bucket,40)&&/^\d{4}-\d{2}-\d{2}/.test(item.bucket)&&count(item.total)&&count(item.failed)&&Number(item.failed)<=Number(item.total)
+   ?{bucket:item.bucket,total:Number(item.total),failed:Number(item.failed)}:null);
   if(!rows.every(Boolean))return null;
-  return fillPoints((input as {filters:AuditFilters}).filters,rows as {bucket:string;total:number}[]);
+  return fillPoints((input as {filters:AuditFilters}).filters,rows as {bucket:string;total:number;failed:number}[]);
  }
  if(!Array.isArray(value)||value.length>TABLE_BATCH_SIZE)return null;
  const rows=value.map(eventRow);

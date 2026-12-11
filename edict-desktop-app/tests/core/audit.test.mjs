@@ -37,11 +37,12 @@ test('auditoria: filtros fora do padrão são recusados', () => {
 test('auditoria: contagem por dia no mês e por mês no ano, com zero onde não houve evento', () => {
   const rpc=auditRequest('counts',{filters:{...month,action:'deleted'}});
   assert.equal(rpc.rpc,'event_counts');assert.equal(rpc.args.p_bucket,'day');assert.deepEqual(rpc.args.p_actions,['deleted']);
-  const days=auditResponse('counts',[{bucket:'2026-12-03',total:414},{bucket:'2026-12-05',total:'819'}],{filters:month});
-  assert.equal(days.points.length,31);assert.equal(days.points[2].total,414);assert.equal(days.points[3].total,0);assert.equal(days.points[4].total,819);
-  const months=auditResponse('counts',[{bucket:'2026-12-01',total:5880}],{filters:{period:'year',year:2026,month:1}});
+  const days=auditResponse('counts',[{bucket:'2026-12-03',total:414,failed:0},{bucket:'2026-12-05',total:'819',failed:'5'}],{filters:month});
+  assert.equal(days.points.length,31);assert.equal(days.points[2].total,414);assert.deepEqual(days.points[3],{date:'2026-12-04',total:0,failed:0});assert.equal(days.points[4].failed,5);
+  assert.equal(auditResponse('counts',[{bucket:'2026-12-03',total:1,failed:2}],{filters:month}),null);
+  const months=auditResponse('counts',[{bucket:'2026-12-01',total:5880,failed:32}],{filters:{period:'year',year:2026,month:1}});
   assert.equal(months.bucket,'month');assert.equal(months.points.length,12);assert.equal(months.points[11].total,5880);
-  assert.equal(auditResponse('counts',[{bucket:'x',total:1}],{filters:month}),null);
+  assert.equal(auditResponse('counts',[{bucket:'x',total:1,failed:0}],{filters:month}),null);
 });
 
 test('auditoria: nomes legíveis das origens, com reserva para as desconhecidas', () => {

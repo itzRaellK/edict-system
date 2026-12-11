@@ -23,18 +23,19 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
     ELSE 'other' END;
 $$;
 
--- Contagem do grafico por dia ou por mes (horario de Brasilia). Le a tabela pelo indice de data e so faz as
--- juncoes da busca livre quando ha texto. Contagem e RPC por decisao do usuario; listagem e pela view.
+-- Contagem do grafico por dia ou por mes (horario de Brasilia): todas as movimentacoes e, separadas, as falhas.
+-- Le a tabela pelo indice de data e so faz as juncoes da busca livre quando ha texto. Contagem e RPC por decisao do
+-- usuario; listagem e pela view.
 CREATE FUNCTION audit.event_counts(p_from timestamptz, p_to timestamptz, p_bucket text,
   p_actions text[] DEFAULT NULL, p_sources text[] DEFAULT NULL, p_actor uuid DEFAULT NULL, p_search text DEFAULT NULL)
-RETURNS TABLE(bucket date, total bigint)
+RETURNS TABLE(bucket date, total bigint, failed bigint)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
   IF NOT coalesce((SELECT allowed FROM users.session_access),false) THEN RAISE EXCEPTION 'Sessao necessaria.' USING ERRCODE='42501'; END IF;
   IF p_bucket NOT IN ('day','month') OR p_to<=p_from OR p_to-p_from>interval '13 months' THEN RAISE EXCEPTION 'invalid_period' USING ERRCODE='22023'; END IF;
   IF nullif(btrim(p_search),'') IS NULL THEN
     RETURN QUERY
-    SELECT date_trunc(p_bucket,e.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date,count(*)
+    SELECT date_trunc(p_bucket,e.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date,count(*),count(*) FILTER (WHERE audit.event_action(e.event_type)='failed')
     FROM audit.events e
     WHERE e.occurred_at>=p_from AND e.occurred_at<p_to
       AND (p_actions IS NULL OR audit.event_action(e.event_type)=ANY(p_actions))
@@ -43,7 +44,7 @@ BEGIN
     GROUP BY 1 ORDER BY 1;
   ELSE
     RETURN QUERY
-    SELECT date_trunc(p_bucket,v.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date,count(*)
+    SELECT date_trunc(p_bucket,v.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date,count(*),count(*) FILTER (WHERE v.action='failed')
     FROM audit.events_overview v
     WHERE v.occurred_at>=p_from AND v.occurred_at<p_to
       AND (p_actions IS NULL OR v.action=ANY(p_actions))
