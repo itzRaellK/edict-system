@@ -182,4 +182,4 @@ Se um modelo pequeno der conta:
 
 ### Controle automático desligado (10/12/2026)
 
-Decisão do usuário: o pod volta a ser ligado e desligado à mão até existir o painel de controle na aplicação. A chave `pod.automatic` (em `settings.ts`) fica `false`: o agendamento das 7h55 não liga o pod, a leitura com o pod parado falha como provedor indisponível e o uso não empurra o horário de parada. O código do controle automático continua pronto. Próximo passo: página de Auditoria na sidebar, com uma aba para ligar, desligar e ativar o automático.
+Decisão do usuário: o pod volta a ser ligado e desligado à mão até existir o painel de controle na aplicação. A chave `pod.automatic` (em `settings.ts`) fica `false`: o agendamento das 7h55 não liga o pod, a leitura com o pod parado falha como provedor indisponível e o uso não empurra o horário de parada. O código do controle automático continua pronto. Próximo passo: aba RunPod em Configurações, para ligar, desligar e ativar o automático (`controle-dos-pods.md`).
