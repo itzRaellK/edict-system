@@ -7,10 +7,10 @@ export function Sidebar({ profile, signingOut, onHome, onClients, onCases, onCom
 }) {
   return <nav className="workspace-sidebar" aria-label="Navegação da aplicação">
     <div className="sidebar-primary">
-      <IconButton className={page==='home'?'sidebar-selected':''} label="Início" icon="home" aria-current={page==='home'?'page':undefined} onClick={onHome} />
+      <IconButton className={page==='home'?'sidebar-selected':''} label="Início" icon="sparkle" aria-current={page==='home'?'page':undefined} onClick={onHome} />
       <IconButton className={page==='clients'?'sidebar-selected':''} label="Clientes" icon="people" aria-current={page==='clients'?'page':undefined} onClick={onClients} />
       <IconButton className={page==='cases'?'sidebar-selected':''} label="Processos" icon="scale" aria-current={page==='cases'?'page':undefined} onClick={onCases} />
-      <IconButton className={page==='commercial'?'sidebar-selected':''} label="Comercial" icon="target" aria-current={page==='commercial'?'page':undefined} onClick={onCommercial} />
+      <IconButton className={page==='commercial'?'sidebar-selected':''} label="Comercial" icon="store" aria-current={page==='commercial'?'page':undefined} onClick={onCommercial} />
     </div>
     <div className="sidebar-account"><ProfileAction profile={profile} />
       <IconButton className={page==='audit'?'sidebar-selected':''} label="Auditoria" icon="activity" aria-current={page==='audit'?'page':undefined} onClick={onAudit} />

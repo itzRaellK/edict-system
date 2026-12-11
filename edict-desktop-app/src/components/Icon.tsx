@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'mic' | 'paperclip' | 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'copy' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'download' | 'chevron-left' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search' | 'target' | 'grid' | 'list' | 'scale' | 'activity';
+export type IconName = 'mic' | 'paperclip' | 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'copy' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'download' | 'chevron-left' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search' | 'target' | 'grid' | 'list' | 'scale' | 'activity' | 'sparkle' | 'store';
 
 const paths: Record<IconName, React.ReactNode> = {
   search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
@@ -54,6 +54,8 @@ const paths: Record<IconName, React.ReactNode> = {
   scale: <><path d="M12 3v18M7 21h10M4 7h16" /><path d="m6 7-3 7a3 3 0 0 0 6 0L6 7Zm12 0-3 7a3 3 0 0 0 6 0l-3-7Z" /></>,
   target: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" fill="currentColor" /></>,
   activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+  sparkle: <><path d="M12 3c.6 4.2 2.4 6.2 6.6 6.9-4.2.6-6 2.6-6.6 7.1-.6-4.5-2.4-6.5-6.6-7.1C9.6 9.2 11.4 7.2 12 3Z" /><path d="M19 15.5c.2 1.6.9 2.3 2.5 2.5-1.6.2-2.3.9-2.5 2.5-.2-1.6-.9-2.3-2.5-2.5 1.6-.2 2.3-.9 2.5-2.5Z" /></>,
+  store: <><path d="M4 9.5 5.5 4h13L20 9.5M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M5 11.5V20h14v-8.5" /><path d="M10 20v-5h4v5" /></>,
 };
 
 export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {
