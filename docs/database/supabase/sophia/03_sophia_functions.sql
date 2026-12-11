@@ -28,9 +28,11 @@ END;
 $$;
 
 -- p_note: aviso específico do backend (por exemplo, provedor sem crédito); vazio mantém o texto genérico.
-CREATE FUNCTION sophia.fail_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_note text DEFAULT NULL)
+-- 11/12/2026: p_code (codigo do erro) vai para as notas de sophia.failed; vencido por prazo grava run_expired.
+CREATE FUNCTION sophia.fail_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_note text DEFAULT NULL,p_code text DEFAULT NULL)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE failure jsonb; note text:=coalesce(left(nullif(btrim(p_note),''),300),'Não consegui concluir esta resposta. Você pode tentar novamente.');
+  code text:=CASE WHEN p_code ~ '^[a-z_]{3,60}$' THEN p_code ELSE NULL END;
 BEGIN
   -- Cleanup may close a revoked user's pending run; it never returns conversation content.
   IF NOT EXISTS(SELECT 1 FROM users.users WHERE id=p_actor_id AND auth_user_id=p_auth_id) THEN
@@ -47,8 +49,9 @@ BEGIN
     WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user'
     ON CONFLICT(conversation_id,request_id,role) DO NOTHING;
   IF NOT FOUND THEN RETURN; END IF;
+  -- O código do erro (só o código, sem conteúdo da conversa) diz por que o pedido falhou; vencido por prazo, run_expired.
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-    VALUES('sophia.failed',p_actor_id::text,'backend','sophia_runs',p_request_id::text,'');
+    VALUES('sophia.failed',p_actor_id::text,'backend','sophia_runs',p_request_id::text,coalesce(code,CASE WHEN p_note IS NULL THEN 'run_expired' ELSE '' END));
 END;
 $$;
 

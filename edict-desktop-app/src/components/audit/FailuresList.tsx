@@ -1,0 +1,83 @@
+import {useCallback,useEffect,useState} from 'react';
+import {failureMessages,originLabels,stateLabels,type FailureIssue,type FailureSummary,type IssueFilters,type IssueOrigin,type IssueState} from '../../../shared/failure-issues';
+import {currentPeriod,periodRange} from '../../../shared/audit';
+import {IconButton} from '../../design-system/primitives';
+import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
+import {SummaryCards} from '../data/SummaryCards';
+import {TableFilters,type FilterValues} from '../data/TableFilters';
+import {formatUpdatedAt} from '../data/TableStructure';
+import {useInfiniteData} from '../data/useInfiniteData';
+import {StatusChip} from '../StatusChip';
+import {toast} from '../toast';
+import {FailureIssueModal} from './FailureIssueModal';
+import {failureTableColumns} from './table-layouts';
+
+const numbers=new Intl.NumberFormat('pt-BR');
+const fixed=(options:{value:string;label:string}[])=>async()=>({options,nextOffset:null});
+const loadStates=fixed((Object.keys(stateLabels) as IssueState[]).map(value=>({value,label:stateLabels[value]})));
+const loadOrigins=fixed((Object.keys(originLabels) as IssueOrigin[]).map(value=>({value,label:originLabels[value]})));
+const readFilters=(values:FilterValues):IssueFilters=>({...(values.state?.value?{state:values.state.value as IssueState}:{}),
+ ...(values.origin?.value?{origin:values.origin.value as IssueOrigin}:{}),...(values.search?.value?{search:values.search.value}:{})});
+
+/**
+ * Auditoria → Falhas: what broke in any part of the Edict, the same failure grouped with how many times and since when,
+ * newest first, 100 at a time; open by default. Skill docs/skills/edict-observability.
+ */
+export default function FailuresList(){
+ const [values,setValues]=useState<FilterValues>({state:{value:'open',label:stateLabels.open}});
+ const [open,setOpen]=useState<FailureIssue|null>(null),[busy,setBusy]=useState(false);
+ const [summary,setSummary]=useState<FailureSummary|null|undefined>(undefined);
+ const loadSummary=useCallback(()=>{
+  const {from,to}=periodRange({period:'month',...currentPeriod()});
+  void window.edict?.failureIssues.summary({from,to}).then(result=>setSummary(result?.ok?result.data:null),()=>setSummary(null));
+ },[]);
+ useEffect(loadSummary,[loadSummary]);
+ const loader=useCallback(async(after:string|null)=>{
+  const result=await window.edict?.failureIssues.list({after,filters:readFilters(values)});
+  if(!result?.ok)throw new Error(failureMessages[result?.code??'unavailable']);
+  return result.data;
+ },[values]);
+ const filters=readFilters(values);
+ const data=useInfiniteData(loader,true,row=>(!filters.state||row.state===filters.state)&&(!filters.origin||row.origin===filters.origin));
+ const setState=async(issue:FailureIssue,state:IssueState)=>{
+  setBusy(true);
+  try{
+   const result=await window.edict?.failureIssues.setState({id:issue.id,state});
+   if(!result?.ok){toast.error(failureMessages[result?.code??'unavailable']);return;}
+   data.upsert([result.data]);setOpen(current=>current?.id===issue.id?result.data:current);loadSummary();
+   toast.success(state==='resolved'?'Falha marcada como resolvida.':state==='ignored'?'Falha ignorada.':'Falha reaberta.');
+  }catch{toast.error(failureMessages.unavailable);}
+  finally{setBusy(false);}
+ };
+ const renderers:Record<typeof failureTableColumns[number]['key'],TableColumn<FailureIssue>['render']>={
+  place:row=>row.place,
+  code:row=><span className="audit-action-failed">{row.code}</span>,
+  origin:row=>originLabels[row.origin]+(row.client?` · ${row.client}`:''),
+  occurrences:row=>numbers.format(row.occurrences),
+  last_seen_at:row=>formatUpdatedAt(row.last_seen_at),
+  state:row=><StatusChip status={row.state==='open'?'active':'inactive'} activeLabel={stateLabels.open} inactiveLabel={stateLabels[row.state]}/>,
+  actions:row=><TableRowActions>
+   <IconButton size="sm" label={`Ver falha ${row.code} em ${row.place}`} icon="eye" variant="blue-hover" onClick={()=>setOpen(row)}/>
+   {row.state==='open'
+    ?<IconButton size="sm" label="Marcar como resolvida" icon="check" variant="blue-hover" disabled={busy} onClick={()=>void setState(row,'resolved')}/>
+    :<IconButton size="sm" label="Reabrir" icon="refresh" variant="blue-hover" disabled={busy} onClick={()=>void setState(row,'open')}/>}
+  </TableRowActions>,
+ };
+ const columns=failureTableColumns.map(column=>({...column,render:renderers[column.key]}));
+ return <>
+  <SummaryCards label="Resumo das falhas" loading={summary===undefined} count={4} items={[
+   {label:'Falhas abertas',lead:true,value:summary?numbers.format(summary.open_issues):'—',tone:summary?.open_issues?'danger':'default',detail:summary?undefined:failureMessages.unavailable},
+   {label:'Ocorrências no mês',value:summary?numbers.format(summary.occurrences):'—'},
+   {label:'Falhas diferentes no mês',value:summary?numbers.format(summary.issues_in_period):'—'},
+   {label:'Pessoas afetadas no mês',value:summary?numbers.format(summary.people):'—'},
+  ]}/>
+  <DataTable label="Falhas" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
+   emptyMessage={filters.state==='open'&&!filters.origin&&!filters.search?'Nenhuma falha aberta.':'Nenhuma falha encontrada para estes filtros.'}
+   actions={<TableFilters filters={[
+    {key:'search',kind:'text',label:'Onde ou código',selected:values.search},
+    {key:'state',label:'Estado',selected:values.state,loadOptions:loadStates,emptyOption:false},
+    {key:'origin',label:'Origem',selected:values.origin,loadOptions:loadOrigins,emptyOption:false},
+   ]} onApply={setValues} onClear={()=>setValues({})}/>}/>
+  <FailureIssueModal issue={open} busy={busy} onClose={()=>setOpen(null)} onState={(issue,state)=>void setState(issue,state)}/>
+ </>;
+}

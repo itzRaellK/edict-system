@@ -12,6 +12,8 @@ import { WakeHost } from './wake.cjs';
 import { WakeModel } from './wake-model.cjs';
 import { appendFile } from 'node:fs/promises';
 import { WAKE_PHRASES } from '../shared/voice.js';
+import { errorReport, failedBridgeResult, failureReport, FailureReporter, newTraceId } from '../shared/failures.js';
+import { callTrace } from './correlation.cjs';
 
 const appDirectory = app.getAppPath();
 if (!app.isPackaged) {
@@ -32,6 +34,30 @@ const backendConnection=new BackendConnection(backendSession?join(appDirectory,'
 const entryFile = join(appDirectory, 'dist/index.html');
 const developmentUrl = !app.isPackaged && process.env.EDICT_DEV_SERVER_URL === 'http://127.0.0.1:1420'
   ? process.env.EDICT_DEV_SERVER_URL : null;
+
+/**
+ * Global failure record of the desktop: every IPC channel registered below goes through this wrapper, so a call of the
+ * bridge that throws, or answers unavailable/failed, reaches the audit with its channel; no channel reports by itself.
+ */
+const failures=new FailureReporter(report=>auth?auth.reportFailure(report,app.getVersion()):Promise.resolve());
+const registerHandler=ipcMain.handle.bind(ipcMain);
+ipcMain.handle=((channel:string,listener:(event:IpcMainInvokeEvent,...args:any[])=>unknown)=>registerHandler(channel,(event,...args)=>{
+  // One request id per call (a Sophia request keeps its own id): it goes to the backend as traceparent and with the failure.
+  const traceId=newTraceId((args[0] as {requestId?:unknown}|undefined)?.requestId);
+  return callTrace.run({traceId},async()=>{
+    try{
+      const result=await listener(event,...args);
+      const code=failedBridgeResult(result);
+      if(code)failures.report({where:'bridge',place:channel,code,correlationId:traceId});
+      return result;
+    }catch(error){
+      if(!(error instanceof Error&&error.message==='Acesso não permitido.'))failures.report(errorReport('bridge',channel,error,traceId));
+      throw error;
+    }
+  });
+})) as typeof ipcMain.handle;
+process.on('unhandledRejection',error=>failures.report(errorReport('main','unhandledRejection',error)));
+process.on('uncaughtExceptionMonitor',error=>failures.report(errorReport('main','uncaughtException',error)));
 
 function assertTrusted(event: IpcMainInvokeEvent) {
   const frame = event.senderFrame;
@@ -97,6 +123,8 @@ void app.whenReady().then(() => {
   },loginMemory,()=>backendConnection.wait());
   // Chat attachments report their progress on the same channel as the folder uploads (token = document id).
   auth.documentProgress=(token,sent,total)=>{if(window&&!window.isDestroyed())window.webContents.send('client-documents:progress',{token,sent,total});};
+  // Failures of the screen (page errors and React), sent by the page through the bridge.
+  ipcMain.handle('failures:report',(event,input:unknown)=>{assertTrusted(event);const report=failureReport({...(input as object),where:'screen'});if(report)failures.report(report);});
   ipcMain.handle('clipboard:write-text', (event, value: unknown) => {
     assertTrusted(event);
     if (typeof value !== 'string') throw new Error('Texto inválido.');
@@ -176,6 +204,9 @@ void app.whenReady().then(() => {
   }
   for(const operation of ['list','save','state','start','stop','billing'] as const) {
     ipcMain.handle('runpod:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageRunPod(operation,input);});
+  }
+  for(const operation of ['list','occurrences','related','summary','setState'] as const) {
+    ipcMain.handle('failure-issues:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.readFailures(operation,input);});
   }
   for(const operation of ['list','options','counts','snapshot'] as const) {
     ipcMain.handle('audit:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.readAudit(operation,input);});

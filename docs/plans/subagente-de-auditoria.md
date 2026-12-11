@@ -1,6 +1,6 @@
 # Plano: subagente de auditoria e erros com detalhe
 
-Proposta registrada em 11/12/2026, a pedido do usuário. **Ainda não implementada.**
+Proposta registrada em 11/12/2026, a pedido do usuário. **Parte 1 implementada em 11/12/2026** (erros com detalhe); partes 2 e 3 pendentes.
 
 ## Objetivo
 
@@ -20,7 +20,13 @@ Mudanças propostas:
 - **`sophia.fail_run`** recebe o código do erro (`provider_unavailable`, `access_denied`, `run_timeout`...) e o grava nas notas do evento. Muda a assinatura da função (DDL, com autorização).
 - **Evento `sophia.tool_failed`**, gravado pelo backend quando uma ferramenta ou um subagente falha: nome da ferramenta, código do erro e o pedido. Sem conteúdo da conversa. Origem `backend.sophia_runs`; a política de inserção do `edict_backend` no audit precisa aceitar o novo tipo.
 
+Como ficou: `fail_run` ganhou `p_code` (aplicado no Supabase). Em vez de um evento só, são dois, ambos com ação "Falha" na Auditoria (terminam em `.failed`): `sophia.tool.failed` (ferramenta ou subagente que falhou, gravado a partir do rastro do pedido) e `sophia.record.failed` (item recusado ao confirmar um cadastro, como a conversão de lead, que não falha o pedido). Nenhuma mudança de política foi necessária: a origem `backend.sophia_runs` já aceitava novos tipos. Falhas de requisição da API já iam para `backend.request.failed`.
+
+Depois, a pedido do usuário, tudo isso virou um **registro global de falhas** reutilizável em qualquer parte (`edict-backend/src/failures.ts`), que também capta jobs do worker, tarefas em segundo plano, erros não tratados e o desktop inteiro (tela, processo principal e cada chamada da ponte). O `audit_inspector` lê todos esses eventos pela mesma view.
+
 ## 2. Subagente `audit_inspector`
+
+**Aplicado em 11/12/2026** como ferramenta de leitura (`edict-backend/src/audit-inspector.ts`), no molde do `context_manager`: uma ferramenta com quatro perguntas (`overview`, `events`, `record_history`, `failures`), montada em código, sem chamada de modelo, na sessão de quem pergunta. Movimentações vêm de `audit`; falhas, do schema `failures`. RPC nova `audit.event_breakdown` (por origem e por pessoa). A tabela abaixo era a proposta.
 
 Só leitura, na sessão de quem pergunta (`users.session_access`). Ferramentas tipadas:
 
@@ -43,7 +49,7 @@ Regras:
 
 O subagente de cadastros (`record_management`, contrato universal) já cuida de leads, clientes, movimentações e demandas, inclusive a conversão de lead em cliente. O pedido do usuário é concentrar nele toda a gestão de registros da aplicação.
 
-- **Primeiro:** achar o erro da conversão de lead pela voz. O usuário vai reproduzir pelo chat escrito, que guarda os traces.
+- **Primeiro:** achar o erro da conversão de lead. Voz e chat escrito são o mesmo fluxo (a voz só fala a resposta), então nada é exclusivo de um modo nem depende de reproduzir pelo outro (correção do usuário em 11/12/2026). Com o `sophia.tool_failed` da parte 1 gravado no audit, que não é apagado com a conversa de voz, a falha fica visível venha de onde vier.
 - **Depois:** acrescentar ao contrato universal os cadastros que ainda faltam (processos, origens, catálogos), cada um só declarando a sua `EntityDefinition`.
 - O tratamento de documentos continua no subagente próprio (`document_prepare`): é um fluxo pesado e diferente de cadastro.
 

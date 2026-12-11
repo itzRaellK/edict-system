@@ -29,7 +29,7 @@ async function loadOptions(field:AuditOptionField,search:string,offset:number){
  const label=field==='action'?(value:string,fallback:string)=>actionLabels[value as keyof typeof actionLabels]??fallback:field==='source'?sourceLabel:(_:string,fallback:string)=>fallback;
  return {...result.data,options:result.data.options.map(option=>({value:option.value,label:label(option.value,option.label)}))};
 }
-const loadActions=(search:string,offset:number)=>loadOptions('action',search,offset);
+const loadActions=async(search:string,offset:number)=>{const page=await loadOptions('action',search,offset);return {...page,options:page.options.filter(option=>option.value!=='failed')};};
 const loadSources=(search:string,offset:number)=>loadOptions('source',search,offset);
 
 /** Same filters for the chart and for the table; each keeps its own values. Month and year show the current ones. */

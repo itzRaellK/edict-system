@@ -78,7 +78,7 @@ export class Conversations {
   }
   private async rpc<T>(name:string,args:unknown[]):Promise<T>{
     const calls:Record<string,string>={register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
-      finish_run:'$1,$2,$3,$4,$5',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6',fail_run:'$1,$2,$3,$4,$5',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
+      finish_run:'$1,$2,$3,$4,$5',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6',fail_run:'$1,$2,$3,$4,$5,$6',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
     if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
     try{return (await this.database.query(`SELECT sophia.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;}
     catch(error){throw publicError(error);}
@@ -101,9 +101,12 @@ export class Conversations {
       [actor.authId,actor.id,input.conversationId,input.requestId,recordCommand?{...result,recordCommand}:result,...(knowledgeEvent?[knowledgeEvent]:[])]);
     return result;
   }
-  /** note: a specific notice (such as a provider without credit); null keeps the generic failure text. */
-  async fail(actor:Pick<Actor,'id'|'authId'>,input:RunInput,note:string|null=null){
-    await this.rpc('fail_run',[actor.authId,actor.id,input.conversationId,input.requestId,note]);
+  /**
+   * note: a specific notice (such as a provider without credit); null keeps the generic failure text.
+   * code: the error code that goes to the audit event of the failure (never the conversation's content).
+   */
+  async fail(actor:Pick<Actor,'id'|'authId'>,input:RunInput,note:string|null=null,code:string|null=null){
+    await this.rpc('fail_run',[actor.authId,actor.id,input.conversationId,input.requestId,note,code&&/^[a-z_]{3,60}$/.test(code)?code:null]);
   }
   /**
    * Cancels a request of the conversation still without a reply, at the person's request: its reply becomes the notice

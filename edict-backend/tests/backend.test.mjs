@@ -13,6 +13,7 @@ import {AgentRuntime} from '../dist/agents/runtime.js';
 import {RunInputSchema} from '../dist/contracts.js';
 import {Identity} from '../dist/auth.js';
 import {Audit} from '../dist/audit.js';
+import {failureItem} from '../dist/failures.js';
 import {databaseOptions} from '../dist/database.js';
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Teste',role:'admin'};
@@ -153,6 +154,8 @@ test('every failed request goes to audit with route, status, code and what the o
   assert.equal(failures.length,2);
   assert.deepEqual({...failures[0],requestId:undefined},{requestId:undefined,actorId:actor.id,method:'GET',route:'/v1/runpod/pods/:id',status:502,code:'provider_unavailable',detail:'RunPod respondeu 400: stopAt is required',cause:null});
   assert.equal(JSON.stringify(failures).includes(id),false);
-  assert.equal(failures[1].code,'unavailable');assert.equal(failures[1].cause.startsWith('Error'),true);assert.equal(JSON.stringify(failures[1]).includes('DO_NOT_RETURN'),false);
+  assert.equal(failures[1].code,'unavailable');assert.equal(failures[1].cause.startsWith('Error'),true);
+  // The record cleans the cause: the address with the password never reaches the audit.
+  assert.equal(JSON.stringify(failureItem({origin:'request',where:'POST /v1/sophia/runs',code:failures[1].code,detail:failures[1].cause})).includes('DO_NOT_RETURN'),false);
  }finally{await app.close();}
 });

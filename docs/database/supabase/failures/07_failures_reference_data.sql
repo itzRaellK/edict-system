@@ -1,0 +1,2 @@
+-- Edict | schema failures | reference data
+-- Sem cadastros fixos: issues e ocorrencias sao geradas pelo registro global de falhas.

@@ -41,7 +41,7 @@ const sourceLabels:Record<string,string>={
  'sophia.conversations':'Conversas da Sophia','sophia.memories':'Memórias','sophia.trainings':'Treinamentos','sophia.skills':'Skills','sophia.folders':'Pastas da Sophia',
  'backend.sophia_runs':'Pedidos da Sophia','backend.document_uploads':'Envios de documentos','users.users':'Usuários','users.sectors':'Setores','users.units':'Unidades',
  'users.job_positions':'Cargos','users.contract_types':'Tipos de contrato','users.roles':'Papéis','integrations.integrations':'Integrações','integrations.secrets':'Secrets',
- 'context.demands':'Demandas','context.interactions':'Movimentações do cliente','runpod.pods':'Pods de GPU','backend.requests':'Falhas do backend','runpod.balances':'Saldo do RunPod','runpod.charges':'Gastos do RunPod',
+ 'context.demands':'Demandas','context.interactions':'Movimentações do cliente','runpod.pods':'Pods de GPU','backend.requests':'Falhas do backend','backend.jobs':'Falhas do worker','backend.desktop':'Falhas do desktop','runpod.balances':'Saldo do RunPod','runpod.charges':'Gastos do RunPod',
 };
 export function sourceLabel(source:string){return sourceLabels[source]??source.replace('.',' · ');}
 export const monthNames=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -65,6 +65,11 @@ const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof va
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const text=(value:unknown,max=4096):value is string=>typeof value==='string'&&value.length<=max;
 const actions=Object.keys(actionLabels) as AuditAction[];
+/**
+ * Movimentações show the audit trail only: failures live in the schema failures (Auditoria → Falhas). The *.failed events
+ * recorded in audit before 11/12/2026 stay there (immutable) and are left out here.
+ */
+export const movementActions=actions.filter(action=>action!=='failed');
 const optionFields:AuditOptionField[]=['action','source','actor'];
 const offsetValid=(value:unknown)=>value===undefined||Number.isSafeInteger(value)&&(value as number)>=0&&(value as number)<=2147483627;
 const select='id,occurred_at,event_type,action,source,record_id,notes,actor,record_label';
@@ -106,7 +111,7 @@ export function auditRequest(operation:AuditOperation,input:unknown={}){
  const {from,to}=periodRange(filters);
  if(operation==='counts'){
   return {rpc:'event_counts' as const,args:{p_from:from,p_to:to,p_bucket:filters.period==='month'?'day':'month',
-   p_actions:filters.action?[filters.action]:null,p_sources:filters.source?[filters.source]:null,p_actor:filters.actor??null,p_search:filters.search??null}};
+   p_actions:filters.action?[filters.action]:movementActions,p_sources:filters.source?[filters.source]:null,p_actor:filters.actor??null,p_search:filters.search??null}};
  }
  if(operation!=='list')return null;
  const after=input.after===undefined||input.after===null?null:readCursor(input.after);
@@ -115,7 +120,7 @@ export function auditRequest(operation:AuditOperation,input:unknown={}){
  query.order=['-occurred_at','-id'];
  where(query,'occurred_at',from,'gte');where(query,'occurred_at',to,'lt');
  if(after)query.filters.push({column:'',operator:'or',value:`occurred_at.lt.${JSON.stringify(after.at)},and(occurred_at.eq.${JSON.stringify(after.at)},id.lt.${after.id})`});
- if(filters.action)where(query,'action',filters.action);
+ where(query,'action',filters.action??'failed',filters.action?'eq':'neq');
  if(filters.source)where(query,'source',filters.source);
  if(filters.actor)where(query,'actor_id',filters.actor);
  if(filters.search)searchable(query,filters.search.toLocaleLowerCase('pt-BR'),['search']);

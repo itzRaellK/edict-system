@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import {guard,recordFailures} from './failures.js';
 import {clientRemoval,deleteClient} from './client-removal.js';
 import {z} from 'zod';
 import type {Actor} from './contracts.js';
@@ -81,7 +82,7 @@ export async function withSession<T>(database:Pick<pg.Pool,'connect'>,actor:Acto
       const result=await work({query:db.query.bind(db) as RecordDatabase['query'],onCommit:task=>{tasks.push(task);}});
       if(options.readOnly)void db.query('COMMIT').catch(()=>{});
       else await db.query('COMMIT');
-      for(const task of tasks)void task().catch(()=>console.warn(JSON.stringify({event:'records.after_commit.failed'})));
+      for(const task of tasks)guard(task(),'Cadastros · tarefa depois da confirmação',actor.id);
       return result;
     }catch(error){
       await db.query('ROLLBACK').catch(()=>{});
@@ -133,6 +134,11 @@ export class RecordManagement {
           const outcome=outcomes.find(entry=>entry.key===item.key);
           return outcome?{...item,result:outcome.result,error:outcome.error}:item;
         });
+        // An item refused on confirmation (a lead that could not be converted, for example) goes to audit with its reason,
+        // in the same transaction; long numbers (documents, phones) are left out.
+        const refused=(outcomes||[]).filter(outcome=>outcome.result==='failed');
+        await recordFailures(db,refused.map(outcome=>({origin:'record' as const,where:`Cadastro ${change.entity} · ${change.operation} · item ${outcome.key}`,
+          code:'record_refused',detail:outcome.error,actorId:actor.id,correlationId:requestId})));
       }
       const result={...change,...(items?{items}:{}),state:decision==='apply'?'applied':'discarded'} satisfies RecordChange;
       await db.query(`UPDATE sophia.messages SET response=jsonb_set(response-'recordCommand','{reply,recordChange}',$2::jsonb) WHERE id=$1`,[row.id,JSON.stringify(result)]);

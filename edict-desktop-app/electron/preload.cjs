@@ -89,6 +89,16 @@ contextBridge.exposeInMainWorld('edict', {
     remove: input => ipcRenderer.invoke('client-documents:remove',input),
     change: input => ipcRenderer.invoke('client-documents:change',input),
   },
+  failureIssues: {
+    list: input => ipcRenderer.invoke('failure-issues:list',input),
+    occurrences: input => ipcRenderer.invoke('failure-issues:occurrences',input),
+    related: input => ipcRenderer.invoke('failure-issues:related',input),
+    summary: input => ipcRenderer.invoke('failure-issues:summary',input),
+    setState: input => ipcRenderer.invoke('failure-issues:setState',input),
+  },
+  failures: {
+    report: input => ipcRenderer.invoke('failures:report',input),
+  },
   runpod: {
     list: () => ipcRenderer.invoke('runpod:list'),
     save: input => ipcRenderer.invoke('runpod:save',input),

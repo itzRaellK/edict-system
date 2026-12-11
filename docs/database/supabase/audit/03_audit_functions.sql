@@ -115,3 +115,17 @@ BEGIN
   RAISE EXCEPTION 'Fotos de auditoria nao sao alteradas.' USING ERRCODE='42501';
 END;
 $$;
+
+-- Resumo do periodo para o audit_inspector: movimentacoes por origem e por pessoa (as dez maiores), contagem por RPC.
+CREATE FUNCTION audit.event_breakdown(p_from timestamptz, p_to timestamptz)
+RETURNS TABLE(kind text, value text, label text, total bigint)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+  (SELECT 'source',e.source_schema||'.'||e.source_table,NULL::text,count(*) FROM audit.events e
+    WHERE e.occurred_at>=p_from AND e.occurred_at<p_to AND audit.event_action(e.event_type)<>'failed' AND (SELECT allowed FROM users.session_access)
+    GROUP BY 2 ORDER BY 4 DESC LIMIT 10)
+  UNION ALL
+  (SELECT 'actor',e.actor_id,coalesce(a.name,'Edict'),count(*) FROM audit.events e
+    LEFT JOIN users.users a ON a.id=CASE WHEN e.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN e.actor_id::uuid END
+    WHERE e.occurred_at>=p_from AND e.occurred_at<p_to AND audit.event_action(e.event_type)<>'failed' AND (SELECT allowed FROM users.session_access)
+    GROUP BY 2,3 ORDER BY 4 DESC LIMIT 10);
+$$;

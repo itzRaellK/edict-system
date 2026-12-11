@@ -20,6 +20,12 @@ import type { RunPodControl } from './integrations/runpod.js';
 import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './record-management.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
+export const DesktopFailureSchema=z.object({
+  where:z.enum(['screen','main','bridge']),place:z.string().trim().min(1).max(200),code:z.string().max(60),
+  message:z.string().max(500).optional(),stack:z.string().max(2000).optional(),
+  client:z.enum(['desktop','web','mobile']).optional(),appVersion:z.string().max(40).optional(),correlationId:z.string().max(120).optional(),
+}).strict();
+export type DesktopFailure=z.infer<typeof DesktopFailureSchema>;
 export interface RequestFailure {requestId:string;actorId:string|null;method:string;route:string;status:number;code:string;detail:string|null;cause:string|null}
 export interface AppServices {
   archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'|'listByCpf'>>;
@@ -40,15 +46,27 @@ export interface AppServices {
   podChanged?(actor:Actor,event:'runpod.pod_start'|'runpod.pod_stop',podId:string):Promise<void>;
   /** Every failed request becomes an immutable event in audit (route, status, code and, when known, what the outside service answered). */
   requestFailed?(failure:RequestFailure):Promise<void>;
+  /** A failure of the desktop (screen, main process or bridge), recorded by the global failure record. */
+  desktopFailure?(actorId:string|null,failure:DesktopFailure):Promise<void>;
+}
+/**
+ * The id of a request, end to end (skill edict-observability): the trace id of the client's W3C traceparent when it sends
+ * one, so the failure of the screen, of the API and of the trace of the same request share it; otherwise a new one, in
+ * the same 32-hex shape.
+ */
+export function correlationId(traceparent:unknown):string{
+  const match=typeof traceparent==='string'?/^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/.exec(traceparent.trim()):null;
+  return match&&!/^0+$/.test(match[1]!)?match[1]!:randomUUID().replace(/-/g,'');
 }
 export async function createApp(services:AppServices,origins:readonly string[]=[]) {
   const app=Fastify({
     logger:{level:'info',redact:['req.headers.authorization','req.headers.apikey','res.headers["set-cookie"]']},
-    logController:new LogController({disableRequestLogging:true}),genReqId:()=>randomUUID(),bodyLimit:executionSettings.server.bodyLimitBytes,
+    logController:new LogController({disableRequestLogging:true}),genReqId:request=>correlationId(request.headers.traceparent),bodyLimit:executionSettings.server.bodyLimitBytes,
     requestTimeout:executionSettings.server.requestTimeoutMs,connectionTimeout:executionSettings.server.connectionTimeoutMs,
   });
   app.decorateRequest('actor',null);
-  await app.register(cors,{origin:[...origins],methods:['GET','POST'],allowedHeaders:['Authorization','Content-Type']});
+  app.addHook('onSend',async(request,reply)=>{reply.header('x-correlation-id',request.id);});
+  await app.register(cors,{origin:[...origins],methods:['GET','POST'],allowedHeaders:['Authorization','Content-Type','traceparent'],exposedHeaders:['x-correlation-id']});
   // Chat attachments go up to the storage limit; material read by the Sophia keeps the reading limit in the archive.
   await app.register(multipart,{limits:{files:1,fields:0,fileSize:executionSettings.documents.maxStoredFileBytes,parts:1}});
   // Client files arrive as a raw stream and go straight to storage, so large files never sit in memory.
@@ -66,9 +84,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const detail=error instanceof ServiceError&&error.detail?error.detail.slice(0,500):null;
     request.log.warn({event:'request.failed',requestId:request.id,code,status:http,...origin,...(detail?{detail}:{})});
     // Kept for good in audit, so a failure can be looked at later; writing it never changes the answer.
-    // Addresses (which may carry a password) and long numbers (documents, phones) never reach the permanent record.
-    const scrub=(text:string)=>text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi,'[endereço]').replace(/\d[\d.\-\/]{5,}\d/g,'[número]');
-    const cause=origin.cause?[origin.cause,origin.causeCode,origin.causeMessage&&scrub(origin.causeMessage)].filter(Boolean).join(' · '):null;
+    const cause=origin.cause?[origin.cause,origin.causeCode,origin.causeMessage].filter(Boolean).join(' · '):null;
     await services.requestFailed?.({requestId:request.id,actorId:request.actor?.id??null,method:request.method,route:request.routeOptions.url??'unknown',status:http,code,detail,cause}).catch(()=>{});
     return reply.code(http).send({error:code,requestId:request.id});
   });
@@ -76,6 +92,8 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     if(request.method==='OPTIONS'||request.routeOptions.url==='/health/live')return;
     const origin=request.headers.origin;
     if(origin&&!origins.includes(origin))throw new ServiceError('origin_denied',403);
+    // A failure of the desktop is recorded even without a session (login screen, expired session): its author is then the Edict.
+    if(request.routeOptions.url==='/v1/failures'){request.actor=request.headers.authorization?await services.authenticate(request.headers.authorization).catch(()=>null):null;return;}
     request.actor=await services.authenticate(request.headers.authorization);
   });
   app.get('/health/live',async()=>({status:'ok'}));
@@ -200,7 +218,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     if(!created&&stored.activeUntil&&stored.activeUntil>Date.now())
       return reply.code(202).send({requestId:input.requestId,status:'active'});
     try{return reply.code(202).send(await services.runs.submit(actor,input));}
-    catch(error){if(created)await services.conversations.fail(actor,input);throw error;}
+    catch(error){if(created)await services.conversations.fail(actor,input,null,publicError(error).code);throw error;}
   });
   app.get('/v1/sophia/runs/:id',async request=>{
     const idParsed=z.object({id:z.uuid()}).strict().safeParse(request.params);
@@ -211,7 +229,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const stored=await services.conversations.storedResult(actor,conversationId,id);
     if(stored.result)return {requestId:id,status:stored.result.reply?.kind==='error'?'failed':'completed',result:stored.result};
     if(stored.activeUntil&&stored.activeUntil<=Date.now()) {
-      await services.conversations.fail(actor,{requestId:id,conversationId,message:''});
+      await services.conversations.fail(actor,{requestId:id,conversationId,message:''},null,'run_timeout');
       return {requestId:id,status:'failed',result:(await services.conversations.storedResult(actor,conversationId,id)).result,error:'run_timeout'};
     }
     try{
@@ -230,7 +248,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     }catch(error){if(!(error instanceof ServiceError)||error.code!=='run_not_found')throw error;
       if(stored.activeUntil&&stored.activeUntil>Date.now())return {requestId:id,status:'active'};
     }
-    await services.conversations.fail(actor,{requestId:id,conversationId,message:''});
+    await services.conversations.fail(actor,{requestId:id,conversationId,message:''},null,'run_failed');
     return {requestId:id,status:'failed',result:(await services.conversations.storedResult(actor,conversationId,id)).result,error:'run_failed'};
   });
   app.get('/v1/sophia/conversations',async request=>{
@@ -309,6 +327,12 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     });
   }
   const pods=()=>{if(!services.pods)throw new ServiceError('unavailable');return services.pods;};
+  app.post('/v1/failures',{config:{rateLimit:{max:60,timeWindow:'1 minute'}}},async(request,reply)=>{
+    const failure=DesktopFailureSchema.safeParse(request.body);
+    if(!failure.success)throw new ServiceError('invalid_request',400);
+    await services.desktopFailure?.(request.actor?.id??null,failure.data);
+    return reply.code(204).send();
+  });
   app.get('/v1/runpod/billing',async(_request,reply)=>{
     reply.header('Cache-Control','private, no-store');
     return pods().billing(AbortSignal.timeout(15000));

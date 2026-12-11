@@ -2,6 +2,7 @@ import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {monthNames,type AuditCounts} from '../../../shared/audit';
 import {TableFilters,type FilterValues} from '../data/TableFilters';
 import {Skeleton} from '../Skeleton';
+import {SummaryCards} from '../data/SummaryCards';
 import {toast} from '../toast';
 import {auditFilterDefinitions,auditMessages,periodTitle,readFilters} from './audit-filters';
 
@@ -52,7 +53,7 @@ export function AuditChart(){
  const line=(key:'total'|'failed')=>points.map((point,index)=>(index?'L':'M')+x(index).toFixed(1)+' '+y(point[key]).toFixed(1)).join(' ');
  // Day labels: 1st, every fifth day and the last; all twelve months.
  const ticks=points.map((_,index)=>index).filter(index=>counts?.bucket==='month'||index===0||index===points.length-1||(index+1)%5===0&&points.length-1-index>=2);
- const total=points.reduce((sum,point)=>sum+point.total,0),failed=points.reduce((sum,point)=>sum+point.failed,0);
+ const total=points.reduce((sum,point)=>sum+point.total,0);
  function move(event:React.PointerEvent<SVGSVGElement>){
   if(!points.length)return;
   const left=event.currentTarget.getBoundingClientRect().left;
@@ -64,36 +65,28 @@ export function AuditChart(){
  const ready=!(loading&&!counts);
 
  return <section className="audit-overview" aria-label="Resumo da auditoria">
-  <div className="audit-cards">
-   <article className="audit-card"><span>Movimentações</span><strong>{ready?numbers.format(total):<Skeleton width={64}/>}</strong><small>{periodTitle(filters)}</small></article>
-   <article className="audit-card audit-card-failed"><span>Erros</span><strong>{ready?numbers.format(failed):<Skeleton width={40}/>}</strong>
-    <small>{ready&&total?`${(failed/total*100).toLocaleString('pt-BR',{maximumFractionDigits:1})}% das movimentações`:periodTitle(filters)}</small></article>
-  </div>
+  <SummaryCards label="Movimentações do período" loading={!ready} count={1} items={[{label:'Movimentações',lead:true,value:numbers.format(total),detail:periodTitle(filters)}]}/>
   <div className="audit-chart">
    <header className="audit-chart-header">
-    <div><h2>{title}</h2>
-     <ul className="audit-legend" aria-label="Legenda"><li className="audit-legend-total">Movimentações</li><li className="audit-legend-failed">Erros</li></ul></div>
+    <div><h2>{title}</h2></div>
     <TableFilters filters={auditFilterDefinitions(values)} onApply={setValues} onClear={()=>setValues({})}/>
    </header>
    <div ref={box} className="audit-chart-plot" style={{height:HEIGHT}} aria-busy={loading}>
     {!ready?<Skeleton variant="field" height={HEIGHT} className="audit-chart-skeleton"/>:
     // Size set on the element itself: page rules sized for icons must not shrink the chart.
     <svg width={width} height={HEIGHT} style={{width,height:HEIGHT}} role="img"
-     aria-label={`${title}: ${plural(total,'movimentação','movimentações')}, ${plural(failed,'erro','erros')}`} onPointerMove={move} onPointerLeave={()=>setHover(null)}>
+     aria-label={`${title}: ${plural(total,'movimentação','movimentações')}`} onPointerMove={move} onPointerLeave={()=>setHover(null)}>
      {[0,1,2,3,4].map(step=>{const value=top*step/4,level=y(value);return <g key={step} className="audit-grid">
       <line x1={PAD.left} x2={width-PAD.right} y1={level} y2={level}/><text x={PAD.left-8} y={level} dy="0.32em" textAnchor="end">{numbers.format(value)}</text></g>;})}
      {ticks.map(index=><text key={index} className="audit-axis" x={x(index)} y={HEIGHT-8} textAnchor="middle">
       {counts?.bucket==='day'?Number(points[index]!.date.slice(8,10)):monthNames[index]!.slice(0,3)}</text>)}
      <path className={`audit-line audit-line-total${loading?' is-loading':''}`} d={line('total')}/>
-     <path className={`audit-line audit-line-failed${loading?' is-loading':''}`} d={line('failed')}/>
      {current&&<g className="audit-hover"><line x1={x(hover!)} x2={x(hover!)} y1={PAD.top} y2={PAD.top+plotHeight}/>
-      <circle className="audit-dot-total" cx={x(hover!)} cy={y(current.total)} r={4.5}/>
-      <circle className="audit-dot-failed" cx={x(hover!)} cy={y(current.failed)} r={4.5}/></g>}
+      <circle className="audit-dot-total" cx={x(hover!)} cy={y(current.total)} r={4.5}/></g>}
     </svg>}
     {current&&<div className="audit-tooltip" role="status" style={{left:Math.min(Math.max(x(hover!),80),width-80),top:Math.max(y(current.total)-12,4)}}>
      <span className="audit-tooltip-date">{counts&&pointLabel(counts,current.date)}</span>
      <span className="audit-legend-total">{plural(current.total,'movimentação','movimentações')}</span>
-     <span className="audit-legend-failed">{plural(current.failed,'erro','erros')}</span>
     </div>}
    </div>
   </div>

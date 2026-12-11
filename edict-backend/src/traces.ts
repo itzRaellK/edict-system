@@ -1,7 +1,8 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID} from 'node:crypto';
 import type pg from 'pg';
-import {publicError} from './errors.js';
+import {publicError,ServiceError} from './errors.js';
+import {recordFailures} from './failures.js';
 import {currentPersonalData} from './privacy/personal-data.js';
 
 /**
@@ -14,6 +15,8 @@ type Outcome='completed'|'failed'|'cancelled';
 interface Step {
   id:string;parentId:string|null;sequence:number;kind:StepKind;name:string;model:string|null;inputTokens:number|null;outputTokens:number|null;
   startedAt:Date;durationMs:number;outcome:Outcome;errorCode:string|null;input:string|null;output:string|null;
+  /** What an outside service answered (ServiceError.detail); only for the audit event, never stored in traces. */
+  errorDetail?:string|null;
 }
 export interface StepDescription {output:string|null;model?:string;inputTokens?:number;outputTokens?:number}
 class Trace {readonly steps:Step[]=[];sequence=0;}
@@ -45,7 +48,7 @@ export async function traceStep<T>(kind:StepKind,name:string,input:string|null,w
     if(kind==='model_call'){step.model=described.model??null;step.inputTokens=described.inputTokens??null;step.outputTokens=described.outputTokens??null;}
     return result;
   }catch(error){
-    Object.assign(step,outcomeOf(error));
+    Object.assign(step,outcomeOf(error),{errorDetail:error instanceof ServiceError?error.detail??null:null});
     throw error;
   }finally{
     step.durationMs=Math.max(0,Math.round(performance.now()-started));
@@ -96,9 +99,26 @@ export class TraceWriter {
       await client?.query('ROLLBACK').catch(()=>{});
       // Only the code: the trace content stays out of the log.
       console.warn(JSON.stringify({event:'trace.write_failed',requestId:run.requestId,code:(error as {code?:string})?.code??null}));
-    }finally{client?.release();}
+    }
+    // Apart from the trace: a failure reaches audit even when the trace could not be written.
+    try{if(client)await this.auditFailures(client,run,trace.steps);}finally{client?.release();}
   }
 
+  /**
+   * A tool or subagent that failed inside the request becomes sophia.tool.failed in audit, which outlives the
+   * conversation (a voice conversation and its trace are deleted when it ends). Only the deepest failures: a step whose
+   * failure came from a failed child is not repeated. Notes carry the path of names, the code and what an outside
+   * service answered; never the texts of the conversation.
+   */
+  private async auditFailures(client:pg.PoolClient,run:TraceRun,steps:Step[]){
+    const failed=steps.filter(step=>step.outcome==='failed'&&step.kind!=='model_call');
+    const roots=failed.filter(step=>!failed.some(child=>child.parentId===step.id));
+    if(!roots.length)return;
+    const byId=new Map(steps.map(step=>[step.id,step]));
+    const path=(step:Step)=>{const names=[step.name];for(let parent=step.parentId&&byId.get(step.parentId);parent;parent=parent.parentId?byId.get(parent.parentId):undefined)names.unshift(parent.name);return names.join(' › ');};
+    await recordFailures(client,roots.map(step=>({origin:'tool' as const,where:`${step.kind==='subagent'?'Subagente':'Ferramenta'} ${path(step)}`,
+      code:step.errorCode??'other',detail:step.errorDetail??null,actorId:run.actorId,correlationId:run.requestId})));
+  }
   /** Retention of 30 days (traces.purge_expired), from the daily cleanup. */
   async purgeExpired(){
     const client=await this.database.connect();

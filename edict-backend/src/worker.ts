@@ -12,6 +12,7 @@ import { VaultSecrets } from './integrations/vault.js';
 import { createModelProvider } from './agents/model-router.js';
 import { RunPodControl,podSchedules } from './integrations/runpod.js';
 import { Audit } from './audit.js';
+import { captureProcessFailures,reportFailure,useFailureDatabase } from './failures.js';
 import { sophiaFlow } from './agents/flows.js';
 import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
@@ -26,9 +27,11 @@ import {RecordManagement} from './record-management.js';
 import {recordSearchTool} from './record-search.js';
 import {clientContextTool} from './context-read.js';
 import {contextManagerTool} from './context-manager.js';
+import {auditInspectorTool} from './audit-inspector.js';
 
 async function main() {
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
+  useFailureDatabase(database);captureProcessFailures('worker');
   const documents=new Documents(config.settings.documentsDirectory);
   const identity=new Identity(config,database);
   const vault=new VaultSecrets(database),pod=new RunPodControl(vault,podSchedules(database)),provider=createModelProvider(vault,pod);
@@ -40,7 +43,7 @@ async function main() {
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
-    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),
+    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),auditInspector:(actor,authorize)=>auditInspectorTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const worker=new Worker<RunTask,RunResult,'sophia'>(queueNames.sophia,async job=>{
@@ -84,15 +87,20 @@ async function main() {
     }
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
     return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs)
-      +await preparedFiles.cleanup(config.settings.documents.retentionMs),traces:await traces.purgeExpired(),snapshots:await traces.purgeSnapshots()};
+      +await preparedFiles.cleanup(config.settings.documents.retentionMs),traces:await traces.purgeExpired(),snapshots:await traces.purgeSnapshots(),
+      failures:(await database.query<{removed:number}>('SELECT failures.purge_expired() AS removed')).rows[0]?.removed??0};
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);
+  // Maintenance and schedules (cleanup, GPU opening): each failed attempt is recorded with the job's own reason.
+  maintenance.on('failed',(job,error)=>{void reportFailure({origin:'job',where:`Worker · ${job?.name??'manutenção'}`,code:/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:'other',
+    detail:error?String(error.message).slice(0,200):null,correlationId:job?.id?`job-${job.id}`:null});});
   worker.on('failed',job=>{
     // Only internal codes (like agent_step_limit) are logged; other messages may carry data and stay out.
     const reason=job?.failedReason&&/^[a-z_]{3,60}$/.test(job.failedReason)?job.failedReason:'other';
     console.warn(JSON.stringify({event:'sophia.failed',requestId:job?.data.input.requestId,reason}));
-    if(job)void conversations.fail({id:job.data.actorId,authId:job.data.authId},job.data.input,billingNotice(reason)).catch(()=>{});
+    if(job)void conversations.fail({id:job.data.actorId,authId:job.data.authId},job.data.input,billingNotice(reason),reason).catch(()=>{});
+    if(job)void reportFailure({origin:'job',where:'Worker · pedido da Sophia',code:reason,actorId:job.data.actorId,correlationId:job.data.input.requestId});
   });
   await operations.upsertJobScheduler('documents.cleanup',{pattern:config.settings.documents.cleanupCron,tz:config.settings.documents.cleanupTimezone},{
     name:'documents.cleanup',data:{},

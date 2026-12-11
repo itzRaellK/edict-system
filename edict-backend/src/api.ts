@@ -17,6 +17,7 @@ import {Trainings} from './trainings.js';
 import {ClientDocuments} from './client-documents.js';
 import {Voice} from './voice.js';
 import {RunPodControl,podSchedules} from './integrations/runpod.js';
+import {captureProcessFailures,recordFailure,useFailureDatabase} from './failures.js';
 import {RecordManagement} from './record-management.js';
 import {clientRecordAdapter} from './client-records.js';
 import {leadRecordAdapter} from './lead-records.js';
@@ -24,6 +25,7 @@ import {demandRecordAdapter,interactionRecordAdapter} from './context-records.js
 
 async function main(){
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
+  useFailureDatabase(database);captureProcessFailures('api');
   const identity=new Identity(config,database),audit=new Audit(database);
   const documents=new Documents(config.settings.documentsDirectory),vault=new VaultSecrets(database);
   const pods=new RunPodControl(vault,podSchedules(database)),provider=createModelProvider(vault,pods);
@@ -43,7 +45,11 @@ async function main(){
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
       pods,podChanged:(actor,event,id)=>audit.pod(actor.id,event,id,event==='runpod.pod_start'?'Ligado à mão em Integrações → RunPod.':'Desligado à mão em Integrações → RunPod.'),
-      requestFailed:failure=>audit.requestFailed(failure),
+      requestFailed:failure=>recordFailure(database,{origin:'request',where:`${failure.method} ${failure.route} → ${failure.status}`,code:failure.code,
+        detail:[failure.detail,failure.cause?'Origem: '+failure.cause:null].filter(Boolean).join('\n')||null,actorId:failure.actorId,correlationId:failure.requestId}),
+      desktopFailure:(actorId,failure)=>recordFailure(database,{origin:'client',client:failure.client??'desktop',
+        where:`${({screen:'tela',main:'processo principal',bridge:'ponte'} as const)[failure.where]} · ${failure.place}`,code:failure.code,actorId,
+        correlationId:failure.correlationId??null,exceptionMessage:failure.message??null,exceptionStacktrace:failure.stack??null,appVersion:failure.appVersion??null}),
     },config.settings.server.webOrigins);
     app.addHook('onClose',async()=>{await runs.close();await database.end();});
     for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void app.close();});

@@ -10,10 +10,10 @@ GRANT EXECUTE ON FUNCTION sophia.log_movement() TO edict_backend;
 
 -- Funcoes agrupadas: sem EXECUTE para clientes ou acesso publico por UUID.
 REVOKE ALL ON FUNCTION sophia.register_run(uuid,uuid,uuid,uuid,text),sophia.prepare_run(uuid,uuid,uuid,uuid,integer),
-  sophia.finish_run(uuid,uuid,uuid,uuid,jsonb),sophia.fail_run(uuid,uuid,uuid,uuid,text),sophia.get_run_result(uuid,uuid,uuid,uuid),
+  sophia.finish_run(uuid,uuid,uuid,uuid,jsonb),sophia.fail_run(uuid,uuid,uuid,uuid,text,text),sophia.get_run_result(uuid,uuid,uuid,uuid),
   sophia.save_run_summary(uuid,uuid,uuid,text,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION sophia.register_run(uuid,uuid,uuid,uuid,text),sophia.prepare_run(uuid,uuid,uuid,uuid,integer),
-  sophia.finish_run(uuid,uuid,uuid,uuid,jsonb),sophia.fail_run(uuid,uuid,uuid,uuid,text),sophia.get_run_result(uuid,uuid,uuid,uuid),
+  sophia.finish_run(uuid,uuid,uuid,uuid,jsonb),sophia.fail_run(uuid,uuid,uuid,uuid,text,text),sophia.get_run_result(uuid,uuid,uuid,uuid),
   sophia.save_run_summary(uuid,uuid,uuid,text,integer,integer) TO edict_backend;
 
 GRANT SELECT,INSERT,UPDATE ON sophia.folders TO edict_backend;

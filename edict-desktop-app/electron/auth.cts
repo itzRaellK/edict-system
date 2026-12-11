@@ -5,6 +5,9 @@ import {postalDigits,type PostalResult} from '../shared/postal-code.js';
 import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult} from '../shared/client-documents.js';
 import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
 import {auditRequest,auditResponse,type AuditOperation,type AuditResult} from '../shared/audit.js';
+import {newTraceId,traceparentOf,type DesktopFailureReport} from '../shared/failures.js';
+import {callTrace} from './correlation.cjs';
+import {failureRequest,failureResponse,type FailureOperation,type FailureResult} from '../shared/failure-issues.js';
 import {runPodRequest,runPodPod,runPodPods,runPodState,runPodBilling,runPodBackendFailure,uuid as isRunPodId,type RunPodOperation,type RunPodResult} from '../shared/runpod.js';
 import {caseRequest,caseResponse,caseRowQuery,caseValues,firstStage,firstStageQuery,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields,type CaseTrack} from '../shared/cases.js';
 import {applyWrite,writeTable} from './write-table.cjs';
@@ -322,6 +325,20 @@ export class DesktopAuth {
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
     }catch{return {ok:false,code:'unavailable'};}
   }
+  /** Auditoria → Falhas: issues and occurrences by the views, numbers by RPC, and the state of an issue written straight. */
+  async readFailures(operation:FailureOperation,input?:unknown):Promise<FailureResult<unknown>> {
+    const request=failureRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    try{
+      const {data,error}='view' in request?await readView(client,request):'rpc' in request?await client.schema('failures').rpc(request.rpc,request.args):await applyWrite(client,request);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error)return {ok:false,code:error.code==='42501'?'denied':error.code==='P0002'?'not_found':'unavailable'};
+      const result=failureResponse(operation,data);
+      return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
   async manageCases(operation:CaseOperation,input?:unknown):Promise<CaseResult<unknown>> {
     const request=caseRequest(operation,input);
     if(!request)return {ok:false,code:'validation'};
@@ -397,6 +414,12 @@ export class DesktopAuth {
     return {id:saved};
   }
 
+  /** Sends a failure of the desktop to the global failure record, with the session when there is one (login screen: without). */
+  async reportFailure(report:DesktopFailureReport,appVersion?:string):Promise<void> {
+    const headers:Record<string,string>={'content-type':'application/json'};
+    try{const session=this.client&&this.account?(await this.client.auth.getSession()).data.session:null;if(session)headers.authorization='Bearer '+session.access_token;}catch{ /* Sent without a session. */ }
+    await fetch(backendAddress+'/v1/failures',{method:'POST',headers,body:JSON.stringify({...report,client:'desktop',...(appVersion?{appVersion}:{})}),redirect:'error',signal:AbortSignal.timeout(10000)});
+  }
   /** Authenticated call to the local backend with the current session; null when the session changed. */
   async backendFetch(path:string,init:RequestInit&{duplex?:'half'}={}):Promise<Response|null> {
     const client=this.client,account=this.account,version=this.sessionVersion;if(!client||!account)return null;
@@ -404,6 +427,8 @@ export class DesktopAuth {
     const {data,error}=await client.auth.getSession();if(error||!data.session||data.session.user.id!==account.id)return null;
     if(this.client!==client||version!==this.sessionVersion)return null;
     const headers=new Headers(init.headers);headers.set('authorization','Bearer '+data.session.access_token);
+    // The request id of the bridge call (main.cts), end to end: the backend adopts it, so both sides of a failure match.
+    headers.set('traceparent',traceparentOf(callTrace.getStore()?.traceId??newTraceId()));
     return fetch(backendAddress+path,{...init,headers,redirect:'error'});
   }
 

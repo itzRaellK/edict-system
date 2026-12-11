@@ -7,7 +7,10 @@ import './design-system/tailwind.css';
 import './design-system/tokens.css';
 import './styles.css';
 import './design-system/density.css';
+import { captureScreenFailures, reactFailureOptions } from './failures';
 
-createRoot(document.getElementById('root')!).render(
+captureScreenFailures();
+
+createRoot(document.getElementById('root')!,reactFailureOptions).render(
   <StrictMode><ThemeProvider><ExperienceProvider><App /></ExperienceProvider></ThemeProvider></StrictMode>,
 );

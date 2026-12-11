@@ -17,3 +17,8 @@ GRANT EXECUTE ON FUNCTION audit.event_counts(timestamptz,timestamptz,text,text[]
 
 GRANT SELECT ON audit.event_snapshots_overview TO authenticated;
 GRANT EXECUTE ON FUNCTION audit.purge_snapshots() TO edict_backend;
+
+-- audit_inspector (11/12/2026): o backend le a trilha na sessao de quem pergunta; resumo por origem e por pessoa.
+GRANT EXECUTE ON FUNCTION audit.event_breakdown(timestamptz,timestamptz) TO authenticated, edict_backend;
+GRANT SELECT ON audit.events_overview, audit.event_snapshots_overview TO edict_backend;
+GRANT EXECUTE ON FUNCTION audit.event_counts(timestamptz,timestamptz,text,text[],text[],uuid,text) TO edict_backend;

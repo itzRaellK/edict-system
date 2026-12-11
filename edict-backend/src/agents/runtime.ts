@@ -40,6 +40,8 @@ export interface RuntimeServices {
  clientContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** The context administrator: what the Sophia asks about a person (replaces client_context at her level). */
  contextManager?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
+ /** What happened in the Edict: audit trail and failure record, read in the session of whoever asks. */
+ auditInspector?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -198,6 +200,7 @@ export class AgentRuntime {
        [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize)])]:[]),
      ...(this.services.recordSearch?[this.services.recordSearch(actor,authorize)]:[]),
      ...(this.services.contextManager?[this.services.contextManager(actor,authorize)]:this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
+     ...(this.services.auditInspector?[this.services.auditInspector(actor,authorize)]:[]),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
      ...consult,
@@ -234,7 +237,7 @@ export class AgentRuntime {
     return declined;
    }
   }catch(error){
-   try{await this.services.conversations.fail(actor,task.input,billingNotice(publicError(error).code));}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
+   try{const code=publicError(error).code;await this.services.conversations.fail(actor,task.input,billingNotice(code),code);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
    throw signal.aborted?new ServiceError('run_timeout',504):publicError(error);
   }finally{
    mark('total');

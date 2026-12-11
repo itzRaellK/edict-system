@@ -6,6 +6,8 @@ import type { ClientsBridge, OriginsBridge } from './clients.js';
 import type { CasesBridge } from './cases.js';
 import type { AuditBridge } from './audit.js';
 import type { RunPodBridge } from './runpod.js';
+import type { FailuresBridge } from './failures.js';
+import type { FailuresReadBridge } from './failure-issues.js';
 import type { ClientDocumentsBridge } from './client-documents.js';
 import type {DocumentsBridge} from './documents.js';
 import type { SophiaBridge } from './sophia.js';
@@ -34,6 +36,8 @@ export interface DesktopBridge {
   cases: CasesBridge;
   audit: AuditBridge;
   runpod: RunPodBridge;
+  failures: FailuresBridge;
+  failureIssues: FailuresReadBridge;
   voice?: VoiceBridge;
   clientDocuments: ClientDocumentsBridge;
   origins: OriginsBridge;

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Edict — falhas, logs, auditoria e rastros"
+  short_description: "Registre falhas e eventos do Edict num padrão só, em qualquer cliente"
+  default_prompt: "Use $edict-observability para capturar falhas, registrar eventos de auditoria ou criar uma integração, rota, job, tela ou cliente do Edict no padrão comum."

@@ -4,7 +4,7 @@ import {viewQuery,type ViewQuery} from './view-query.js';
  * and fills the universal columns. Only builders with fixed schema/table/column names reach the executor.
  * `row` is the view read after the write (filtered by the written id), so the screens get the same row as in the list.
  */
-export type TableSchema='users'|'customers'|'matters'|'documents'|'runpod';
+export type TableSchema='users'|'customers'|'matters'|'documents'|'runpod'|'failures';
 export type TableWrite=
  |{write:'insert';schema:TableSchema;table:string;values:Record<string,unknown>;row?:ViewQuery}
  |{write:'update';schema:TableSchema;table:string;id:string;values:Record<string,unknown>;row?:ViewQuery}
