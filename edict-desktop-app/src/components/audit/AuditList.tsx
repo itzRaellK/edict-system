@@ -38,7 +38,7 @@ export default function AuditList(){
  const filtered=Object.keys(values).some(key=>values[key]!==undefined);
  return <>
   <DataTable label={`Eventos de ${periodTitle(filters)}`} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
-   emptyMessage={filtered?'Nenhum evento encontrado para estes filtros.':'Nenhum evento neste mês.'}
+   emptyMessage={filtered?'Nenhum evento encontrado para estes filtros.':`Nenhum evento em ${periodTitle(filters)}.`}
    actions={<TableFilters filters={auditFilterDefinitions(values)} onApply={setValues} onClear={()=>setValues({})}/>}/>
   <Modal open={!!open} size="form" title="Evento de auditoria" onClose={()=>setOpen(null)} footer={<Button onClick={()=>setOpen(null)}>Fechar</Button>}>
    {open&&<dl className="audit-detail">
