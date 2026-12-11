@@ -64,7 +64,9 @@ export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,on
     <div className="data-viewport overflow-auto" ref={viewport} tabIndex={0} role="region" aria-label={label}>
       <table ref={table} style={{minWidth:tableMinimumWidth(columns)}} className="w-full border-collapse text-center text-detail" aria-label={label} aria-busy={loading}><TableColumnGroup columns={columns}/><thead><tr>{columns.map(column=><th key={column.key} scope="col" className={column.className}>{column.title}</th>)}</tr></thead>
         <tbody ref={body}>{rows.map(row=><tr key={rowKey(row)} data-row-key={rowKey(row)} className="data-row">{columns.map(column=><td key={column.key} className={column.className}>{column.render(row)}</td>)}</tr>)}</tbody>
-        {loading&&<tbody className="data-skeleton-body" aria-hidden="true"><TableSkeletonRows columns={columns}/></tbody>}
+        {/* First load: twenty rows fill the area. Next page: a single row at the end, so the scroll stops there until the
+            rows arrive instead of running through placeholders. */}
+        {loading&&<tbody className="data-skeleton-body" aria-hidden="true"><TableSkeletonRows columns={columns} rows={rows.length?1:20}/></tbody>}
       </table>
       {!loading&&!error&&!rows.length&&<p className="data-empty">{emptyMessage}</p>}
       {error&&<div className="data-load-error" role="alert"><span>{error}</span><Button variant="text" onClick={onLoadMore}>Tentar novamente</Button></div>}
