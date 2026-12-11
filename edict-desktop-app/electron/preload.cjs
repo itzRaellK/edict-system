@@ -89,6 +89,11 @@ contextBridge.exposeInMainWorld('edict', {
     remove: input => ipcRenderer.invoke('client-documents:remove',input),
     change: input => ipcRenderer.invoke('client-documents:change',input),
   },
+  audit: {
+    list: input => ipcRenderer.invoke('audit:list',input),
+    options: input => ipcRenderer.invoke('audit:options',input),
+    counts: input => ipcRenderer.invoke('audit:counts',input),
+  },
   cases: {
     list: input => ipcRenderer.invoke('cases:list',input),
     options: input => ipcRenderer.invoke('cases:options',input),

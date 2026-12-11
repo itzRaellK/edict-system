@@ -1,0 +1,25 @@
+@layer components {
+ .audit-chart { display:flex; flex-direction:column; gap:var(--component-gap); flex:none; margin-bottom:var(--section-margin-bottom); }
+ .audit-chart-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+ .audit-chart-header h2 { margin:0; font-size:var(--font-body); font-weight:500; color:var(--color-text); }
+ .audit-chart-header p { margin:2px 0 0; font-size:var(--font-caption); color:var(--color-text-muted); font-variant-numeric:tabular-nums; }
+ .audit-chart-plot { position:relative; width:100%; min-width:0; }
+ .audit-chart-plot svg { display:block; overflow:visible; touch-action:none; }
+ .audit-chart-skeleton { width:100%; border-radius:12px; }
+ .audit-grid line { stroke:var(--color-border); stroke-width:1; }
+ .audit-grid text, .audit-axis { fill:var(--color-text-muted); font-size:var(--font-caption); font-variant-numeric:tabular-nums; }
+ .audit-line { fill:none; stroke:var(--color-accent); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:opacity .2s ease; }
+ .audit-line.is-loading { opacity:.45; }
+ .audit-hover line { stroke:var(--color-border-strong); stroke-width:1; }
+ .audit-hover circle { fill:var(--color-accent); stroke:var(--color-background); stroke-width:2; }
+ .audit-tooltip { position:absolute; transform:translate(-50%,-100%); pointer-events:none; white-space:nowrap; padding:6px 10px; border-radius:10px;
+  background:var(--color-surface-solid); border:1px solid var(--color-border); color:var(--color-text); font-size:var(--font-caption); box-shadow:0 6px 18px rgb(0 0 0 / .18); }
+ .audit-tooltip span { margin-left:6px; color:var(--color-text-muted); }
+ .audit-action-failed { color:var(--color-danger); }
+ .audit-detail { display:grid; grid-template-columns:max-content 1fr; gap:10px 16px; margin:0; font-size:var(--font-body); }
+ .audit-detail dt { color:var(--color-text-secondary); }
+ .audit-detail dd { margin:0; color:var(--color-text); overflow-wrap:anywhere; }
+ .audit-detail-muted { color:var(--color-text-muted); font-size:var(--font-caption); }
+ .audit-detail-notes { white-space:pre-wrap; }
+ @media (prefers-reduced-motion: reduce) { .audit-line { transition:none; } }
+}

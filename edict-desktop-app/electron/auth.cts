@@ -4,6 +4,7 @@ import {lookupPostalAddress} from './postal-code.cjs';
 import {postalDigits,type PostalResult} from '../shared/postal-code.js';
 import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult} from '../shared/client-documents.js';
 import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
+import {auditRequest,auditResponse,type AuditOperation,type AuditResult} from '../shared/audit.js';
 import {caseRequest,caseResponse,caseRowQuery,caseValues,firstStage,firstStageQuery,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields,type CaseTrack} from '../shared/cases.js';
 import {applyWrite,writeTable} from './write-table.cjs';
 import {timelineRequest,timelinePage,type ContextResult,type TimelineEvent} from '../shared/context.js';
@@ -266,6 +267,21 @@ export class DesktopAuth {
   }
 
   /** Processos (matters.cases): any active profile; reads use the views, writes go straight to the tables (RLS, triggers). */
+  /** Auditoria: read only (view and options paginated in the database, counts by RPC); events are immutable. */
+  async readAudit(operation:AuditOperation,input?:unknown):Promise<AuditResult<unknown>> {
+    const request=auditRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    const current=()=>version===this.sessionVersion&&client===this.client&&this.account?.id===account.id;
+    try{
+      const {data,error}='view' in request?await readView(client,request):await client.schema('audit').rpc(request.rpc,request.args);
+      if(!current())return {ok:false,code:'denied'};
+      if(error)return {ok:false,code:error.code==='42501'?'denied':'unavailable'};
+      const result=auditResponse(operation,data,input);
+      return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
   async manageCases(operation:CaseOperation,input?:unknown):Promise<CaseResult<unknown>> {
     const request=caseRequest(operation,input);
     if(!request)return {ok:false,code:'validation'};

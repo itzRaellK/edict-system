@@ -15,9 +15,11 @@ import { Toaster } from './components/Toaster';
 
 const ClientsPage=lazy(()=>import('./components/clients/ClientsPage'));
 const CasesPage=lazy(()=>import('./components/cases/CasesPage'));
+const AuditPage=lazy(()=>import('./components/audit/AuditPage'));
 const CommercialPage=lazy(async()=>({default:(await import('./components/commercial/CommercialPage')).CommercialPage}));
-function currentPage():'home'|'clients'|'cases'|'commercial'|'settings'{
+function currentPage():'home'|'clients'|'cases'|'commercial'|'settings'|'audit'{
   if(location.hash.startsWith('#/configuracoes'))return 'settings';
+  if(location.hash.startsWith('#/auditoria'))return 'audit';
   if(location.hash.startsWith('#/comercial'))return 'commercial';
   if(location.hash.startsWith('#/clientes'))return 'clients';
   if(location.hash.startsWith('#/processos'))return 'cases';
@@ -64,7 +66,7 @@ export function App() {
 
   function navigate(next: ReturnType<typeof currentPage>) {
     setPage(next);
-    const hash=next==='settings'?'#/configuracoes/usuarios':next==='clients'?'#/clientes':next==='cases'?'#/processos':next==='commercial'?'#/comercial':'#/inicio';
+    const hash=next==='settings'?'#/configuracoes/usuarios':next==='audit'?'#/auditoria':next==='clients'?'#/clientes':next==='cases'?'#/processos':next==='commercial'?'#/comercial':'#/inicio';
     if (location.hash!==hash) location.hash=hash;
   }
   useEffect(() => {
@@ -72,7 +74,7 @@ export function App() {
     window.addEventListener('hashchange',update);
     return () => window.removeEventListener('hashchange',update);
   },[]);
-  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='clients'?'Clientes':page==='cases'?'Processos':page==='commercial'?'Comercial':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
+  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='audit'?'Auditoria':page==='clients'?'Clientes':page==='cases'?'Processos':page==='commercial'?'Comercial':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
 
   function signalError() {
     play('error');
@@ -155,11 +157,12 @@ export function App() {
 
   return <ApplicationShell authenticated={!!account}>
     {account ? <div className="workspace-layout">
-      <Sidebar profile={account.profile} page={page} signingOut={signingOut} onSettings={() => { navigate('settings'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
+      <Sidebar profile={account.profile} page={page} signingOut={signingOut} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
       <HomePage key={account.id} profile={account.profile} visible={page==='home'} error={error} homeRequest={homeRequest} />
       {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='cases' && <Suspense fallback={null}><CasesPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='commercial' && <Suspense fallback={null}><CommercialPage key={account.id} profile={account.profile}/></Suspense>}
+      {page==='audit' && <Suspense fallback={null}><AuditPage key={account.id}/></Suspense>}
       {page==='settings' && <SettingsPage key={account.id} profile={account.profile} />}
       <UploadPanel />
       <Toaster />

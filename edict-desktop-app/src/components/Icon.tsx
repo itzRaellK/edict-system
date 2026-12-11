@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'mic' | 'paperclip' | 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'copy' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'download' | 'chevron-left' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search' | 'target' | 'grid' | 'list' | 'scale';
+export type IconName = 'mic' | 'paperclip' | 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'copy' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'download' | 'chevron-left' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search' | 'target' | 'grid' | 'list' | 'scale' | 'activity';
 
 const paths: Record<IconName, React.ReactNode> = {
   search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
@@ -53,6 +53,7 @@ const paths: Record<IconName, React.ReactNode> = {
   list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
   scale: <><path d="M12 3v18M7 21h10M4 7h16" /><path d="m6 7-3 7a3 3 0 0 0 6 0L6 7Zm12 0-3 7a3 3 0 0 0 6 0l-3-7Z" /></>,
   target: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="1" fill="currentColor" /></>,
+  activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
 };
 
 export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {

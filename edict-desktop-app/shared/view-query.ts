@@ -1,11 +1,11 @@
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 export interface ViewQuery {
- schema:'users'|'integrations'|'customers'|'documents'|'matters'|'context';view:string;select:string;
- filters:{column:string;operator:'eq'|'neq'|'is'|'gt'|'or';value:string|null}[];
+ schema:'users'|'integrations'|'customers'|'documents'|'matters'|'context'|'audit'|'runpod';view:string;select:string;
+ filters:{column:string;operator:'eq'|'neq'|'is'|'gt'|'gte'|'lt'|'or';value:string|null}[];
  order:string[];limit:number;offset?:number;single?:boolean;
 }
 export function viewQuery(schema:ViewQuery['schema'],view:string,select:string,limit=TABLE_BATCH_SIZE):ViewQuery{return {schema,view,select,filters:[],order:['id'],limit};}
-export function where(query:ViewQuery,column:string,value:string|null,operator:'eq'|'neq'|'is'|'gt'='eq'){
+export function where(query:ViewQuery,column:string,value:string|null,operator:'eq'|'neq'|'is'|'gt'|'gte'|'lt'='eq'){
  query.filters.push({column,operator:value===null?'is':operator,value});return query;
 }
 /**

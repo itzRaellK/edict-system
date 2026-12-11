@@ -10,7 +10,8 @@ export type FilterValues=Record<string,SelectedOption|undefined>;
 export function includesText(value:string|null|undefined,term:string|null|undefined){return (value??'').toLocaleLowerCase('pt-BR').includes((term??'').trim().toLocaleLowerCase('pt-BR'));}
 /** Options come from the database in pages; text is typed freely and searched when applied. */
 export type FilterDefinition={key:string;label:string;selected:SelectedOption|undefined}&(
-  {kind?:'options';loadOptions(search:string,offset:number,limit:typeof FILTER_BATCH_SIZE):Promise<OptionPage>}|{kind:'text';maxLength?:number});
+  {kind?:'options';loadOptions(search:string,offset:number,limit:typeof FILTER_BATCH_SIZE):Promise<OptionPage>;
+   /** Offers Vazio (NULL); off where an empty choice means nothing, such as a period. */ emptyOption?:boolean}|{kind:'text';maxLength?:number});
 export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:FilterDefinition[];onApply(values:FilterValues):void;onClear():void;disabled?:boolean}) {
   const [open,setOpen]=useState(false);
   const present=usePresence(open);
@@ -55,7 +56,7 @@ export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:F
         ?<FormInput key={filter.key} type="search" label={filter.label} containerClassName="filter-text" disabled={!open} maxLength={filter.maxLength??160} autoComplete="off" value={draft[filter.key]?.label??''}
           onChange={event=>{const text=event.target.value;setDraft(current=>({...current,[filter.key]:text.trim()?{value:text.trim(),label:text}:undefined}));}}
           onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();apply();}}}/>
-        :<SearchableSelect disabled={!open} key={filter.key} label={filter.label} selected={draft[filter.key]} loadOptions={filter.loadOptions} onChange={value=>setDraft(current=>({...current,[filter.key]:value}))} />)}
+        :<SearchableSelect disabled={!open} key={filter.key} label={filter.label} selected={draft[filter.key]} loadOptions={filter.loadOptions} emptyOption={filter.emptyOption} onChange={value=>setDraft(current=>({...current,[filter.key]:value}))} />)}
       <div className="filters-footer flex justify-between gap-3"><Button variant="text" disabled={!canClear} onClick={()=>{setDraft({});if(active)onClear();}}>Limpar filtros</Button><Button disabled={!changed} onClick={apply}>Aplicar</Button></div>
     </div>}
   </div>;

@@ -7,6 +7,8 @@ export async function readView(client:SupabaseClient,request:ViewQuery){
  for(const filter of request.filters){
   if(filter.operator==='or')query=query.or(filter.value!);
   else if(filter.operator==='is')query=query.is(filter.column,null);
+  else if(filter.operator==='gte')query=query.gte(filter.column,filter.value!);
+  else if(filter.operator==='lt')query=query.lt(filter.column,filter.value!);
   else query=query[filter.operator](filter.column,filter.value!);
  }
  // A leading '-' orders that column descending (newest first, for example).

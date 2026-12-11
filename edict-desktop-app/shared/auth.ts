@@ -4,6 +4,7 @@ import type { LeadsBridge } from './leads.js';
 import type { ContextBridge } from './context.js';
 import type { ClientsBridge, OriginsBridge } from './clients.js';
 import type { CasesBridge } from './cases.js';
+import type { AuditBridge } from './audit.js';
 import type { ClientDocumentsBridge } from './client-documents.js';
 import type {DocumentsBridge} from './documents.js';
 import type { SophiaBridge } from './sophia.js';
@@ -30,6 +31,7 @@ export interface DesktopBridge {
   context: ContextBridge;
   clients: ClientsBridge;
   cases: CasesBridge;
+  audit: AuditBridge;
   voice?: VoiceBridge;
   clientDocuments: ClientDocumentsBridge;
   origins: OriginsBridge;
