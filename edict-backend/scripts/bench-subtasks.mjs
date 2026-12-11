@@ -9,11 +9,9 @@ import {readConfig} from '/app/dist/config.js';
 import {createDatabase} from '/app/dist/database.js';
 import {VaultSecrets} from '/app/dist/integrations/vault.js';
 import {createModelProvider} from '/app/dist/agents/model-router.js';
-import {localModelUrl} from '/app/dist/settings.js';
 import {RunPodControl,podSchedules} from '/app/dist/integrations/runpod.js';
 
 const rounds=Number(process.argv[2]??1);
-const LOCAL_TEXT='openai/gpt-oss-20b';
 const tasks=[
   {id:'extracao',instructions:'Extraia os dados do comprovante. Use null quando o dado não aparecer.',
     schema:z.object({titular:z.string().nullable(),endereco:z.string().nullable(),cep:z.string().nullable(),emissao:z.string().nullable(),valor:z.string().nullable()}).strict(),
@@ -33,11 +31,12 @@ const tasks=[
 ];
 
 const config=readConfig(),database=createDatabase(config),vault=new VaultSecrets(database),pod=new RunPodControl(vault,podSchedules(database)),cloud=createModelProvider(vault,pod);
-const local=new OpenAI({apiKey:await vault.local(),baseURL:localModelUrl(LOCAL_TEXT,(await pod.main()).podId),maxRetries:0,timeout:120000});
+const endpoint=await pod.modelEndpoint('text',AbortSignal.timeout(120000));
+const local=new OpenAI({apiKey:await vault.local(),baseURL:endpoint.url,maxRetries:0,timeout:120000});
 async function runLocal(task){
   const format=zodTextFormat(task.schema,task.id);
   const started=performance.now();
-  const response=await local.chat.completions.create({model:LOCAL_TEXT,temperature:0,max_tokens:2000,
+  const response=await local.chat.completions.create({model:endpoint.model,temperature:0,max_tokens:2000,
     messages:[{role:'system',content:task.instructions},{role:'user',content:task.text}],
     response_format:{type:'json_schema',json_schema:{name:format.name,schema:format.schema,strict:true}}});
   return {ms:performance.now()-started,text:response.choices[0]?.message?.content??'',tokens:response.usage?.completion_tokens};
@@ -47,7 +46,7 @@ async function runCloud(task,tier){
   const result=await cloud.respond({model:{provider:'openai',tier},schema:task.schema,schemaName:task.id,instructions:task.instructions,input:[{role:'user',content:task.text}],signal:AbortSignal.timeout(120000)});
   return {ms:performance.now()-started,text:result.text,tokens:result.outputTokens};
 }
-const runners={[LOCAL_TEXT]:runLocal,'openai fast':task=>runCloud(task,'fast'),'openai balanced':task=>runCloud(task,'balanced')};
+const runners={[endpoint.model]:runLocal,'openai fast':task=>runCloud(task,'fast'),'openai balanced':task=>runCloud(task,'balanced')};
 try{
   for(let round=1;round<=rounds;round++)for(const task of tasks){
     console.log(`\n== ${task.id} (rodada ${round})`);

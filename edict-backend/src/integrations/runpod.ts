@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import {executionSettings} from '../settings.js';
+import {executionSettings,localModelUrl,type LocalCapability} from '../settings.js';
 import {ServiceError} from '../errors.js';
 import type {VaultSecrets} from './vault.js';
 
@@ -26,6 +26,7 @@ function refusal(data:unknown):string{
 
 /** Configuration of a pod, edited in Integrações → RunPod (runpod.pods); times in Brasília time, weekdays 1 = Monday … 7 = Sunday. */
 export interface PodSchedule {id:string;podId:string;name:string;automatic:boolean;startTime:string;stopTime:string;weekdays:number[];idleMinutes:number}
+export interface LocalEndpoint {pod:PodSchedule;url:string;model:string}
 /** What the RunPod panel shows: read from the RunPod API when asked, never stored. */
 export interface PodState {id:string;name:string;status:PodStatus;gpu:string|null;gpuCount:number|null;costPerHour:number|null;startedAt:string|null;stopAt:string|null}
 interface PodInventory {pods:PodState[];nextCursor:string|null}
@@ -80,8 +81,9 @@ export function stopTime(at:Date,schedule:Pick<PodSchedule,'startTime'|'stopTime
  * use. The configuration comes from runpod.pods; the API key is the RUNPOD_API_KEY secret.
  */
 export class RunPodControl{
-  private starting:Promise<void>|null=null;
-  private touched=0;
+  private readonly starting=new Map<string,Promise<string>>();
+  private readonly touched=new Map<string,number>();
+  private readonly available=new Map<LocalCapability,{endpoint:LocalEndpoint;at:number}>();
   private cached:{at:number;pods:PodSchedule[]}|null=null;
   constructor(
     private readonly vault:Pick<VaultSecrets,'runpod'|'local'>,
@@ -126,11 +128,38 @@ export class RunPodControl{
     return data;
   }
   /** The model answers on the pod (the pod may be RUNNING while vLLM is still loading the weights). */
-  async serving(baseUrl:string,signal?:AbortSignal):Promise<boolean>{
+  private async servedModel(baseUrl:string,signal?:AbortSignal):Promise<string|null>{
     try{
       const response=await this.request(baseUrl+'/models',{headers:{Authorization:'Bearer '+await this.vault.local()},signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
-      return response.ok;
-    }catch(error){if(signal?.aborted)throw error;return false;}
+      if(!response.ok)return null;
+      const body=await response.json() as {data?:{id?:unknown}[]};
+      const model=Array.isArray(body?.data)&&body.data.length===1?body.data[0]?.id:null;
+      return typeof model==='string'&&model.trim()?model:null;
+    }catch{if(signal?.aborted)throw new ServiceError('run_timeout',504);return null;}
+  }
+  /** Prefer a pod already serving the requested model, even when it was started manually. */
+  async modelEndpoint(capability:LocalCapability,signal:AbortSignal,refresh=false):Promise<LocalEndpoint>{
+    const pods=await this.pods(refresh);
+    if(!pods.length)throw new ServiceError('integration_not_configured');
+    if(signal.aborted)throw new ServiceError('run_timeout',504);
+    const cached=this.available.get(capability);
+    if(!refresh&&cached&&Date.now()-cached.at<this.settings.configCacheMs){
+      const pod=pods.find(item=>item.podId===cached.endpoint.pod.podId);
+      if(pod)return {...cached.endpoint,pod};
+    }
+    this.available.delete(capability);
+    const candidates=await Promise.all(pods.map(async pod=>{
+      const url=localModelUrl(capability,pod.podId);
+      return {pod,url,model:await this.servedModel(url,signal)};
+    }));
+    if(signal.aborted)throw new ServiceError('run_timeout',504);
+    const ready=candidates.find(candidate=>candidate.model);
+    const selected=ready??candidates.find(candidate=>candidate.pod.automatic);
+    if(!selected)throw new ServiceError('provider_unavailable',502,'Nenhum pod cadastrado anunciou um modelo para '+capability+'.');
+    const model=selected.model??await this.ensure(selected.pod,capability,signal);
+    const endpoint={...selected,model};
+    this.available.set(capability,{endpoint,at:Date.now()});
+    return endpoint;
   }
   /**
    * Starts the pod. With stopAt (automatic control), a pod already running only has the stopAt pushed forward; without it
@@ -216,13 +245,12 @@ export class RunPodControl{
    * The model in use: pushes the automatic stop forward (at most once per minute; it is fire and forget). The pod only
    * stops after the idle time with no reading, or at the end of the working hours.
    */
-  touch(){
+  touch(schedule:PodSchedule){
+    if(!schedule.automatic)return;
     const at=this.now().getTime();
-    if(at-this.touched<60000)return;
-    this.touched=at;
-    void this.main().then(async schedule=>{
-      if(!schedule.automatic)return;
-      const pod=await this.pod(schedule.podId);
+    if(at-(this.touched.get(schedule.podId)??0)<60000)return;
+    this.touched.set(schedule.podId,at);
+    void this.pod(schedule.podId).then(async pod=>{
       if(pod.status==='RUNNING')await this.extend(schedule.podId,stopTime(this.now(),schedule).toISOString());
     }).catch(()=>{});
   }
@@ -230,26 +258,39 @@ export class RunPodControl{
    * Makes sure the model answers: starts the pod when stopped and waits for vLLM to load (a few minutes). Calls at the
    * same time share one start.
    */
-  async ensure(baseUrl:string,signal?:AbortSignal):Promise<void>{
+  private async ensure(schedule:PodSchedule,capability:LocalCapability,signal:AbortSignal):Promise<string>{
+    const baseUrl=localModelUrl(capability,schedule.podId);
     // With the automatic control off, a stopped pod makes the reading fail; it is started in Integrações → RunPod.
-    if(!(await this.main()).automatic)throw new ServiceError('provider_unavailable',502);
+    if(!schedule.automatic)throw new ServiceError('provider_unavailable',502);
+    if(signal?.aborted)throw new ServiceError('run_timeout',504);
     // The shared start is bounded by startWaitMs, not by the signal of whoever came first.
-    this.starting??=(async()=>{
-      try{
-        const started=performance.now();
-        await this.start();
-        const until=Date.now()+this.settings.startWaitMs;
-        while(!(await this.serving(baseUrl))){
-          if(Date.now()>until){console.warn(JSON.stringify({event:'gpu.start_timeout'}));throw new ServiceError('provider_unavailable',502);}
-          await this.pause(this.settings.pollMs);
-        }
-        this.touched=this.now().getTime();
-        console.info(JSON.stringify({event:'gpu.ready',ms:Math.round(performance.now()-started)}));
-      }finally{this.starting=null;}
-    })();
-    if(!signal)return this.starting;
-    if(signal.aborted)throw new ServiceError('run_timeout',504);
-    await Promise.race([this.starting,new Promise<never>((_,reject)=>signal.addEventListener('abort',()=>reject(new ServiceError('run_timeout',504)),{once:true}))]);
+    let starting=this.starting.get(baseUrl);
+    if(!starting){
+      starting=(async()=>{
+        try{
+          const started=performance.now();
+          await this.startPod(schedule,stopTime(this.now(),schedule).toISOString());
+          const until=Date.now()+this.settings.startWaitMs;
+          let model=await this.servedModel(baseUrl);
+          while(!model){
+            if(Date.now()>until){console.warn(JSON.stringify({event:'gpu.start_timeout'}));throw new ServiceError('provider_unavailable',502);}
+            await this.pause(this.settings.pollMs);
+            model=await this.servedModel(baseUrl);
+          }
+          this.touched.set(schedule.podId,this.now().getTime());
+          console.info(JSON.stringify({event:'gpu.ready',ms:Math.round(performance.now()-started)}));
+          return model;
+        }finally{this.starting.delete(baseUrl);}
+      })();
+      this.starting.set(baseUrl,starting);
+    }
+    let abort:()=>void=()=>{};
+    try{
+      return await Promise.race([starting,new Promise<never>((_,reject)=>{
+        abort=()=>reject(new ServiceError('run_timeout',504));
+        signal.addEventListener('abort',abort,{once:true});
+      })]);
+    }finally{signal.removeEventListener('abort',abort);}
   }
   /** Worker schedule (every openingStepMinutes): at the opening of the working hours, the pod is started with its stopAt. */
   async openingHours(){

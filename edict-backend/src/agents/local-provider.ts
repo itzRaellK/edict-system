@@ -7,8 +7,8 @@ import OpenAI from 'openai';
 import {zodTextFormat} from 'openai/helpers/zod';
 import type {RunResult} from '../contracts.js';
 import type {VaultSecrets} from '../integrations/vault.js';
-import {executionSettings,localModelUrl,resolveModel} from '../settings.js';
-import type {RunPodControl} from '../integrations/runpod.js';
+import {executionSettings,resolveModel} from '../settings.js';
+import type {LocalEndpoint,RunPodControl} from '../integrations/runpod.js';
 import {ServiceError} from '../errors.js';
 import type {ModelCall,ModelProvider} from './provider.js';
 import {neutralMessages,type NeutralPart} from './model-input.js';
@@ -61,7 +61,7 @@ export class LocalProvider implements ModelProvider {
     private readonly vault:Pick<VaultSecrets,'local'>,
     private readonly createClient:ClientFactory=(apiKey,baseURL)=>new OpenAI({apiKey,baseURL,maxRetries:0,timeout:executionSettings.agents.requestTimeoutMs}),
     /** The pod of our own models (runpod.pods): its address, the start when stopped and the automatic stop while in use. */
-    private readonly pod:Pick<RunPodControl,'ensure'|'touch'|'main'>,
+    private readonly pod:Pick<RunPodControl,'modelEndpoint'|'touch'>,
   ){}
   private async parts(part:NeutralPart,signal:AbortSignal):Promise<ChatPart[]>{
     if(part.kind==='text')return [{type:'text',text:part.text}];
@@ -71,9 +71,8 @@ export class LocalProvider implements ModelProvider {
   async respond(call:ModelCall):Promise<RunResult>{
     const model=resolveModel(call.model);
     if(model?.provider!=='local')throw new ServiceError('model_not_configured');
-    const url=localModelUrl(model.id,(await this.pod.main()).podId);
-    const client=this.createClient(await this.vault.local(),url);
-    this.pod.touch();
+    const apiKey=await this.vault.local();
+    const endpoint=await this.pod.modelEndpoint(model.capability,call.signal);
     const started=performance.now();
     const messages:OpenAI.ChatCompletionMessageParam[]=[{role:'system',content:call.instructions}];
     for(const message of neutralMessages(call.input)){
@@ -82,14 +81,17 @@ export class LocalProvider implements ModelProvider {
     }
     const format=call.schema?zodTextFormat(call.schema,call.schemaName??'local_response'):undefined;
     const limit=call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
-    const once=async():Promise<RunResult>=>{try{
+    const once=async({pod,url,model}:LocalEndpoint):Promise<RunResult>=>{
+      this.pod.touch(pod);
+      const client=this.createClient(apiKey,url);
+      try{
       // Streamed: the RunPod proxy closes a request that sends nothing for ~100 s (524), and a dense page takes longer.
       const generate=async(penalty:number)=>{
         const stream=await client.chat.completions.create({
-          model:model.id,messages,temperature:0,max_tokens:limit,stream:true,frequency_penalty:penalty,stream_options:{include_usage:true},
+          model,messages,temperature:0,max_tokens:limit,stream:true,frequency_penalty:penalty,stream_options:{include_usage:true},
           ...(format?{response_format:{type:'json_schema',json_schema:{name:format.name,schema:format.schema as Record<string,unknown>,strict:true}}}:{}),
         },{signal:call.signal,...(call.timeoutMs?{timeout:call.timeoutMs}:{})});
-        const result={text:'',finish:null as string|null,served:model.id,inputTokens:0,outputTokens:0,loop:false};
+        const result={text:'',finish:null as string|null,served:model,inputTokens:0,outputTokens:0,loop:false};
         for await(const chunk of stream){
           result.served=chunk.model||result.served;
           const choice=chunk.choices[0];
@@ -106,47 +108,42 @@ export class LocalProvider implements ModelProvider {
       const local=executionSettings.integrations.local;
       let result=await generate(local.frequencyPenalty);
       if(result.loop){
-        console.warn(JSON.stringify({event:'provider.repetition',model:model.id,retry:local.loopPenalty}));
+        console.warn(JSON.stringify({event:'provider.repetition',model,retry:local.loopPenalty}));
         result=await generate(local.loopPenalty);
         if(result.loop){
-          console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:'repetition',outputTokens:null,limit}));
+          console.warn(JSON.stringify({event:'provider.incomplete',model,status:'repetition',outputTokens:null,limit}));
           throw new ServiceError('model_incomplete',502);
         }
       }
       const {text,finish,served,inputTokens,outputTokens}=result;
       if(finish==='length'||!text.trim()){
-        console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:finish,outputTokens,limit}));
+        console.warn(JSON.stringify({event:'provider.incomplete',model,status:finish,outputTokens,limit}));
         throw new ServiceError('model_incomplete',502);
       }
       if(call.schema){
         let parsed:unknown;try{parsed=JSON.parse(text);}catch{parsed=undefined;}
         if(!call.schema.safeParse(parsed).success){
-          console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:'schema_mismatch',outputTokens,limit}));
+          console.warn(JSON.stringify({event:'provider.incomplete',model,status:'schema_mismatch',outputTokens,limit}));
           throw new ServiceError('model_incomplete',502);
         }
       }
-      console.info(JSON.stringify({event:'provider.completed',model:model.id,ms:Math.round(performance.now()-started),inputTokens,outputTokens}));
+      console.info(JSON.stringify({event:'provider.completed',model,ms:Math.round(performance.now()-started),inputTokens,outputTokens}));
       return {text,model:served,inputTokens,outputTokens};
     }catch(error){
       if(error instanceof ServiceError)throw error;
       if(call.signal.aborted)throw new ServiceError('run_timeout',504);
       const status=error instanceof OpenAI.APIError?error.status??null:null;
-      const reason=status===400&&error instanceof Error?error.message.replace(/\d{4,}/g,'#').slice(0,400):undefined;
-      console.warn(JSON.stringify({event:'provider.failed',model:model.id,kind:error instanceof Error?error.constructor.name:'unknown',status,...(reason?{reason}:{})}));
+      console.warn(JSON.stringify({event:'provider.failed',model,kind:error instanceof Error?error.constructor.name:'unknown',status}));
       if(status===401||status===403)throw new ServiceError('integration_unavailable');
       if(status===429)throw new ServiceError('provider_limit',429);
-      if(status&&status>=400&&status<500&&status!==408)throw new ServiceError('provider_request_invalid',502);
-      // Pod stopped or still loading the model (502/503/connection refused).
-      throw new ServiceError('provider_unavailable',502);
+      if(status&&status>=400&&status<500&&status!==404&&status!==408)throw new ServiceError('provider_request_invalid',502,`vLLM respondeu HTTP ${status}.`);
+      // A stopped or replaced pod can return 404 from the proxy.
+      throw new ServiceError('provider_unavailable',502,status?`Endpoint do vLLM respondeu HTTP ${status}.`:undefined);
     }};
-    try{return await once();}
+    try{return await once(endpoint);}
     catch(error){
-      // A stopped pod is started (a few minutes with the model loading) and the call goes once more.
       if(!(error instanceof ServiceError)||error.code!=='provider_unavailable')throw error;
-      // Without the RunPod key (or with the start refused), the reading keeps failing as the provider unavailable.
-      try{await this.pod.ensure(url,call.signal);}
-      catch(failure){if(failure instanceof ServiceError&&failure.code==='run_timeout')throw failure;throw error;}
-      return once();
+      return once(await this.pod.modelEndpoint(model.capability,call.signal,true));
     }
   }
 }

@@ -16,7 +16,7 @@ test('flows ask for tiers: MODEL_PROVIDER serves them unless a flow names its ow
   const router=new ModelRouter({openai,anthropic,local});
   for(const tier of ['fast','balanced','strong']){
     assert.equal((await router.respond({model:tier,instructions:'',input:[],signal})).text,MODEL_PROVIDER);
-    for(const provider of Object.keys(PROVIDER_MODELS))
+    for(const provider of [...Object.keys(PROVIDER_MODELS),'local'])
       assert.equal((await router.respond({model:{provider,tier},instructions:'',input:[],signal})).text,provider);
   }
   assert.equal(resolveModel('strong').id,PROVIDER_MODELS[MODEL_PROVIDER].strong);
@@ -108,7 +108,7 @@ test('local provider: chat API with the schema guided on the server, text as it 
     {model:'Qwen/Qwen2.5-VL-7B-Instruct',choices:[],usage:{prompt_tokens:10,completion_tokens:5}},
   ];
   let answer=reply('{"tipo":"RG"}');
-  const provider=new LocalProvider({async local(){return 'key';}},()=>({chat:{completions:{async create(body){requests.push(body);return (async function*(){yield* answer;})();}}}}),{async ensure(){},touch(){},async main(){return {podId:'pod'};}});
+  const provider=new LocalProvider({async local(){return 'key';}},()=>({chat:{completions:{async create(body){requests.push(body);return (async function*(){yield* answer;})();}}}}),{touch(){},async modelEndpoint(){return {pod:{podId:'pod'},url:'https://pod-8000.proxy.runpod.net/v1',model:'vision-test'};}});
   const schema=z.object({tipo:z.string()}).strict();
   const result=await withPersonalData(()=>provider.respond({model:{provider:'local',tier:'balanced'},schema,schemaName:'leitura',instructions:'Leia.',input:[{role:'user',content:'CPF 529.982.247-25'}],signal}));
   assert.equal(result.text,'{"tipo":"RG"}');

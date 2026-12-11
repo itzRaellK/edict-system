@@ -7,7 +7,7 @@ import {readConfig} from '/app/dist/config.js';
 import {createDatabase} from '/app/dist/database.js';
 import {VaultSecrets} from '/app/dist/integrations/vault.js';
 import {RunPodControl,podSchedules} from '/app/dist/integrations/runpod.js';
-import {executionSettings,localModelUrl} from '/app/dist/settings.js';
+import {executionSettings} from '/app/dist/settings.js';
 
 const [command='status',...rest]=process.argv.slice(2);
 const config=readConfig(),database=createDatabase(config),vault=new VaultSecrets(database),pod=new RunPodControl(vault,podSchedules(database));
@@ -26,9 +26,9 @@ try{
   else if(command==='stop'){const {status,data}=await api('POST','/pods/'+settings.id+'/action',{action:'stop'});console.log(status,JSON.stringify(summary(data)??data));}
   else if(command==='ready'){
     const started=performance.now();
-    for(const model of Object.keys(executionSettings.integrations.local.servers)){
-      await pod.ensure(localModelUrl(model,settings.id));
-      console.log(model,'pronto em',Math.round((performance.now()-started)/1000),'s');
+    for(const capability of Object.keys(executionSettings.integrations.local.ports)){
+      const endpoint=await pod.modelEndpoint(capability,AbortSignal.timeout(settings.startWaitMs+15000),true);
+      console.log(capability,endpoint.model,endpoint.pod.name,'pronto em',Math.round((performance.now()-started)/1000),'s');
     }
   }
   else if(command==='set-args'){

@@ -11,9 +11,7 @@ export type ModelTier = 'fast' | 'balanced' | 'strong';
 export const PROVIDER_MODELS = {
   openai: { fast: 'gpt-5.6-luna', balanced: 'gpt-5.6-sol', strong: 'gpt-5.6-terra' },
   anthropic: { fast: 'claude-haiku-5-5', balanced: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
-  // Our own vision model on a rented GPU (vLLM); one model serves every tier. Only document flows use it.
-  local: { fast: 'Qwen/Qwen2.5-VL-7B-Instruct', balanced: 'Qwen/Qwen2.5-VL-7B-Instruct', strong: 'Qwen/Qwen2.5-VL-7B-Instruct' },
-} as const satisfies Record<ModelProviderName, Record<ModelTier, string>>;
+} as const satisfies Record<Exclude<ModelProviderName,'local'>, Record<ModelTier, string>>;
 export const PROVIDER_LABELS: Record<ModelProviderName, string> = { openai: 'OpenAI', anthropic: 'Anthropic', local: 'Modelo próprio' };
 /** Providers the person may choose in the chat; the own model only reads documents. */
 export const CHAT_PROVIDERS = ['openai', 'anthropic'] as const satisfies readonly ModelProviderName[];
@@ -44,20 +42,21 @@ export const FLOW_MODELS = {
   trainings: 'balanced', // teachings, skills and trained tasks
 } satisfies Record<string, ModelChoice>;
 export type FlowName = keyof typeof FLOW_MODELS;
-/** Address of the vLLM server of one of our own models on the GPU pod (RunPod proxy, one port per model). */
-export function localModelUrl(model: string, podId: string): string {
-  const port = executionSettings.integrations.local.servers[model];
-  if (!port) throw new Error('local_model_without_server');
+export type LocalCapability = 'vision' | 'text';
+/** The port identifies the capability. The server announces the model it runs. */
+export function localModelUrl(capability: LocalCapability, podId: string): string {
+  const port = executionSettings.integrations.local.ports[capability];
   return `https://${podId}-${port}.proxy.runpod.net/v1`;
 }
-/** Provider and model id of a choice; null when the choice names no known provider or tier. */
-export function resolveModel(choice: unknown): { provider: ModelProviderName; tier: ModelTier; id: string } | null {
+/** Cloud models are configured per tier. The local vision model is discovered at runtime. */
+type ResolvedModel = { provider: 'openai' | 'anthropic'; tier: ModelTier; id: string } | { provider: 'local'; tier: ModelTier; capability: 'vision' };
+export function resolveModel(choice: unknown): ResolvedModel | null {
   const { provider, tier } = typeof choice === 'string' ? { provider: currentModelProvider() as string, tier: choice }
     : choice && typeof choice === 'object' ? choice as { provider?: unknown; tier?: unknown } : { provider: null, tier: null };
-  if (typeof provider !== 'string' || typeof tier !== 'string' || !Object.hasOwn(PROVIDER_MODELS, provider)) return null;
-  const models = PROVIDER_MODELS[provider as ModelProviderName];
-  if (!Object.hasOwn(models, tier)) return null;
-  return { provider: provider as ModelProviderName, tier: tier as ModelTier, id: models[tier as ModelTier] };
+  if (tier !== 'fast' && tier !== 'balanced' && tier !== 'strong') return null;
+  if (provider === 'local') return { provider, tier, capability: 'vision' };
+  if (provider !== 'openai' && provider !== 'anthropic') return null;
+  return { provider, tier, id: PROVIDER_MODELS[provider][tier] };
 }
 export type ExecutionMode = 'development' | 'production';
 
@@ -203,8 +202,8 @@ export const executionSettings = {
     anthropicSecretName: 'EDICT-SYSTEM',
     /** vLLM pod on RunPod (OpenAI-compatible); the key is the RUNPOD_VLLM_KEY secret in the Vault. */
     local: {
-      /** Each model is its own vLLM server on the pod, on its own port (one model per vLLM process). */
-      servers: { 'Qwen/Qwen2.5-VL-7B-Instruct': 8000, 'openai/gpt-oss-20b': 8001 } as Record<string, number>,
+      /** Each vLLM endpoint advertises one model for its capability. */
+      ports: { vision: 8000, text: 8001 } satisfies Record<LocalCapability,number>,
       secretName: 'RUNPOD_VLLM_KEY',
       /**
        * Start and stop of the pod (RunPod REST API v2, key in the RUNPOD_API_KEY secret). The pod, its automatic control,

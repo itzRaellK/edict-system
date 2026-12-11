@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import OpenAI from 'openai';
 import {RunPodControl,RunPodRefused,stopTime,workingHoursEnd,openingWindow} from '../dist/integrations/runpod.js';
 import {LocalProvider} from '../dist/agents/local-provider.js';
 import {localModelUrl} from '../dist/settings.js';
@@ -56,7 +57,7 @@ function fakeApi(initial){
     const method=init.method??'GET',body=init.body?JSON.parse(init.body):undefined;
     calls.push({url,method,body});
     const json=(code,data)=>new Response(JSON.stringify(data),{status:code});
-    if(url.endsWith('/models')){modelChecks++;if(modelChecks>=2)serving=true;return json(serving?200:502,{});}
+    if(url.endsWith('/models')){modelChecks++;if(status==='RUNNING'&&modelChecks>=2)serving=true;return json(serving?200:502,{data:[{id:'vision-test'}]});}
     if(url.endsWith('/action')){status=body.action==='stop'?'EXITED':'RUNNING';return json(200,{id:'p',status,stopAt:body.stopAt??null,actions:[]});}
     if(method==='PATCH')return json(200,{id:'p',status,stopAt:body.stopAt,actions:[]});
     return json(200,{id:'p',status,stopAt:null,actions:[],gpu:{id:'NVIDIA A40',count:1},cost:0.59,startedAt:'2026-12-10T12:00:00Z'});
@@ -68,7 +69,9 @@ const vault={async runpod(){return 'api';},async local(){return 'vllm';}};
 test('gpu pod: a stopped pod is started once with its stopAt, and the wait ends when the model answers', async () => {
   const api=fakeApi('EXITED');
   const pod=new RunPodControl(vault,schedules(),api.request,()=>at('2026-12-10T13:00:00Z'),async()=>{});
-  await Promise.all([pod.ensure('https://x/v1'),pod.ensure('https://x/v1')]);
+  const signal=AbortSignal.timeout(5000);
+  const endpoints=await Promise.all([pod.modelEndpoint('vision',signal),pod.modelEndpoint('vision',signal)]);
+  assert.deepEqual(endpoints.map(endpoint=>endpoint.model),['vision-test','vision-test']);
   const starts=api.calls.filter(call=>call.url.endsWith('/action'));
   assert.equal(starts.length,1);
   assert.deepEqual(starts[0].body,{action:'start',stopAt:'2026-12-10T23:00:00.000Z'});
@@ -102,29 +105,39 @@ test('gpu pod by hand: started without automatic stop, stopped, and its state re
   await assert.rejects(pod.stateOf('00000000-0000-4000-8000-000000000000'),/pod_not_found/);
 });
 
-test('local provider: stopped pod → started, then the call goes once more; each model on its own server', async () => {
-  assert.equal(localModelUrl('openai/gpt-oss-20b','4aiuw7hmsygvcr'),'https://4aiuw7hmsygvcr-8001.proxy.runpod.net/v1');
-  let attempts=0,ensured=0;const urls=[];
+test('local provider discovers the advertised model and switches pods after a proxy 404', async () => {
+  assert.equal(localModelUrl('text','replacement'),'https://replacement-8001.proxy.runpod.net/v1');
+  let ready='previous';
+  const calls=[];
+  const pods=async()=>['previous','replacement'].map(podId=>schedule({podId,automatic:false}));
+  const control=new RunPodControl(vault,pods,async url=>{
+    assert.match(url,/-8000\.proxy\.runpod\.net\/v1\/models$/);
+    return url===localModelUrl('vision',ready)+'/models'
+      ?Response.json({data:[{id:ready+'-model'}]})
+      :new Response(null,{status:404});
+  });
   const chunks=[{model:'m',choices:[{delta:{content:'ok'},finish_reason:'stop'}]}];
-  const provider=new LocalProvider({async local(){return 'key';}},(key,url)=>{urls.push(url);return {chat:{completions:{async create(){
-    if(++attempts===1)throw Object.assign(new Error('connect ECONNREFUSED'),{});
+  const provider=new LocalProvider(vault,(key,url)=>({chat:{completions:{async create({model}){
+    calls.push({url,model});
+    if(url!==localModelUrl('vision',ready))throw new OpenAI.NotFoundError(404,undefined,'Not Found',new Headers());
     return (async function*(){yield* chunks;})();
-  }}}};},{async ensure(){ensured++;},touch(){},async main(){return schedule();}});
-  const result=await provider.respond({model:{provider:'local',tier:'fast'},instructions:'',input:[{role:'user',content:'x'}],signal:AbortSignal.timeout(5000)});
-  assert.equal(result.text,'ok');
-  assert.equal(ensured,1);
-  assert.equal(attempts,2);
-  assert.equal(urls[0],'https://4aiuw7hmsygvcr-8000.proxy.runpod.net/v1');
+  }}}}),control);
+  const call={model:{provider:'local',tier:'fast'},instructions:'',input:[{role:'user',content:'x'}],signal:AbortSignal.timeout(5000)};
+  assert.equal((await provider.respond(call)).text,'ok');
+  ready='replacement';
+  assert.equal((await provider.respond(call)).text,'ok');
+  assert.deepEqual(calls.map(call=>call.model),['previous-model','previous-model','replacement-model']);
+  assert.equal(calls.at(-1).url,localModelUrl('vision','replacement'));
 });
 
 test('gpu pod with the automatic control off: never started by a reading, the opening or the use', async () => {
   const calls=[];
   const control=new RunPodControl(vault,schedules({automatic:false}),async(url,init)=>{calls.push(init?.method??'GET');return new Response('{}',{status:200});},()=>at('2026-12-10T10:55:00Z'),async()=>{});
-  await assert.rejects(control.ensure('https://x/v1'),/provider_unavailable/);
+  await assert.rejects(control.modelEndpoint('vision',AbortSignal.timeout(5000)),/provider_unavailable/);
   assert.deepEqual(await control.openingHours(),{started:false});
-  control.touch();
+  control.touch(schedule({automatic:false}));
   await new Promise(resolve=>setTimeout(resolve,10));
-  assert.deepEqual(calls,[]);
+  assert.deepEqual(calls,['GET']);
 });
 
 test('gpu pod: a refusal keeps what RunPod answered (status and message) for the log and audit', async () => {
