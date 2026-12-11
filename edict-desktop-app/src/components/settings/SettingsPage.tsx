@@ -17,7 +17,7 @@ const pages=[
  {id:'contract_types',path:'#/configuracoes/tipos-de-contratos',label:'Tipos de contratos',Page:catalogPage('contract_types'),columns:catalogTableColumns},
  {id:'roles',path:'#/configuracoes/papeis',label:'Papéis',Page:catalogPage('roles'),columns:rolesTableColumns},
  {id:'origins',path:'#/configuracoes/origens',label:'Origens',Page:lazy(()=>import('../clients/OriginsList')),columns:originsTableColumns},
- {id:'integrations',path:'#/configuracoes/integracoes',label:'Integrações',Page:lazy(()=>import('./IntegrationsPage')),columns:integrationsTableColumns},
+ {id:'secrets',path:'#/configuracoes/secrets',label:'Secrets',Page:lazy(()=>import('./IntegrationsPage')),columns:integrationsTableColumns},
 ];
 export function SettingsPage({profile}:{profile:UserProfile}) {
   const [path,setPath]=useState(()=>location.hash);

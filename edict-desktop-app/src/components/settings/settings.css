@@ -1,4 +1,6 @@
 @layer components {
+.workspace-stage.settings-page.workspace-scroll { overflow-y:auto; scrollbar-gutter:stable; }
+.workspace-scroll .settings-content, .workspace-scroll .settings-section-content { flex:none; }
 .workspace-stage.settings-page { display:flex; flex-direction:column; overflow:hidden; padding: var(--page-padding-y) clamp(20px,4vw,64px) 32px calc(var(--sidebar-width) + 30px); }
 .settings-content { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; min-width:0; max-width: clamp(1000px, calc(100vw - 360px), 1560px); margin-inline: auto; }
 .settings-content h1 { flex-shrink:0; font-size: var(--font-title); line-height: 1.4; letter-spacing: 0; outline: none; }

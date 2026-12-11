@@ -19,5 +19,7 @@ GRANT SELECT (id),
 GRANT USAGE ON SCHEMA runpod TO edict_backend;
 GRANT SELECT ON runpod.pods_overview, runpod.balances_overview, runpod.charges_overview TO edict_backend;
 GRANT SELECT (id,pod_id,automatic,start_time,stop_time,weekdays,idle_minutes,status) ON runpod.pods TO edict_backend;
+-- Sem sessao (agendamento e leitura de documentos): configuracao dos pods ativos.
+GRANT EXECUTE ON FUNCTION runpod.backend_pods() TO edict_backend;
 GRANT SELECT (id), INSERT (read_at,balance,currency) ON runpod.balances TO edict_backend;
 GRANT SELECT (id,pod_id,period_start), INSERT (pod_id,period_start,period_end,amount,currency), UPDATE (period_end,amount,currency) ON runpod.charges TO edict_backend;

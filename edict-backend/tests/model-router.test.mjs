@@ -108,7 +108,7 @@ test('local provider: chat API with the schema guided on the server, text as it 
     {model:'Qwen/Qwen2.5-VL-7B-Instruct',choices:[],usage:{prompt_tokens:10,completion_tokens:5}},
   ];
   let answer=reply('{"tipo":"RG"}');
-  const provider=new LocalProvider({async local(){return 'key';}},()=>({chat:{completions:{async create(body){requests.push(body);return (async function*(){yield* answer;})();}}}}));
+  const provider=new LocalProvider({async local(){return 'key';}},()=>({chat:{completions:{async create(body){requests.push(body);return (async function*(){yield* answer;})();}}}}),{async ensure(){},touch(){},async main(){return {podId:'pod'};}});
   const schema=z.object({tipo:z.string()}).strict();
   const result=await withPersonalData(()=>provider.respond({model:{provider:'local',tier:'balanced'},schema,schemaName:'leitura',instructions:'Leia.',input:[{role:'user',content:'CPF 529.982.247-25'}],signal}));
   assert.equal(result.text,'{"tipo":"RG"}');

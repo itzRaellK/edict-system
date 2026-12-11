@@ -60,8 +60,8 @@ export class LocalProvider implements ModelProvider {
   constructor(
     private readonly vault:Pick<VaultSecrets,'local'>,
     private readonly createClient:ClientFactory=(apiKey,baseURL)=>new OpenAI({apiKey,baseURL,maxRetries:0,timeout:executionSettings.agents.requestTimeoutMs}),
-    /** Starts the pod when stopped and keeps its automatic stop moving while in use; absent, the pod is managed by hand. */
-    private readonly pod?:Pick<RunPodControl,'ensure'|'touch'>,
+    /** The pod of our own models (runpod.pods): its address, the start when stopped and the automatic stop while in use. */
+    private readonly pod:Pick<RunPodControl,'ensure'|'touch'|'main'>,
   ){}
   private async parts(part:NeutralPart,signal:AbortSignal):Promise<ChatPart[]>{
     if(part.kind==='text')return [{type:'text',text:part.text}];
@@ -71,9 +71,9 @@ export class LocalProvider implements ModelProvider {
   async respond(call:ModelCall):Promise<RunResult>{
     const model=resolveModel(call.model);
     if(model?.provider!=='local')throw new ServiceError('model_not_configured');
-    const url=localModelUrl(model.id);
+    const url=localModelUrl(model.id,(await this.pod.main()).podId);
     const client=this.createClient(await this.vault.local(),url);
-    this.pod?.touch();
+    this.pod.touch();
     const started=performance.now();
     const messages:OpenAI.ChatCompletionMessageParam[]=[{role:'system',content:call.instructions}];
     for(const message of neutralMessages(call.input)){
@@ -142,7 +142,7 @@ export class LocalProvider implements ModelProvider {
     try{return await once();}
     catch(error){
       // A stopped pod is started (a few minutes with the model loading) and the call goes once more.
-      if(!this.pod||!(error instanceof ServiceError)||error.code!=='provider_unavailable')throw error;
+      if(!(error instanceof ServiceError)||error.code!=='provider_unavailable')throw error;
       // Without the RunPod key (or with the start refused), the reading keeps failing as the provider unavailable.
       try{await this.pod.ensure(url,call.signal);}
       catch(failure){if(failure instanceof ServiceError&&failure.code==='run_timeout')throw failure;throw error;}

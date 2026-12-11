@@ -12,7 +12,8 @@ import {AuditEventModal} from './AuditEventModal';
 
 /** What the event is about: the name of the client, lead or person when known, otherwise its id. */
 const recordLabel=(row:AuditEvent)=>row.record_label??row.record_id;
-const who=(row:AuditEvent)=>row.actor?.name??'Sistema';
+/** Events without a person (automatic tasks, the API itself) are the Edict's own. */
+const who=(row:AuditEvent)=>row.actor?.name??'Edict';
 
 /** Every event of the period (month or year), newest first, 100 at a time; its filters do not touch the chart. */
 export default function AuditList(){

@@ -87,3 +87,9 @@ Aplicado e conferido com autorização do usuário.
 - **`audit.event_snapshots`:** a foto do registro em texto puro (um campo por linha, `campo: valor`, sem os vazios; numa alteração, a primeira linha lista os campos alterados), ligada ao `event_id`. Por estar ligada ao evento e não à origem, continua depois que o registro é excluído. Não é alterada (trigger `reject_snapshot_update`).
 - **Prazo de 90 dias, em escada:** `audit.purge_snapshots()` apaga só as fotos vencidas, na limpeza diária do worker, e registra quantas apagou. O evento nunca é apagado; depois de 90 dias só a foto some.
 - **Leitura:** `audit.event_snapshots_overview`, uma linha por `event_id`, lida pelo modal do painel de Auditoria. Decisão do usuário: as fotos guardam os dados do registro como estão (sem marcadores), porque são apagadas em 90 dias e o sistema é fechado.
+
+## Falhas da API e pods (11/12/2026)
+
+- Toda requisição da API que falha grava `backend.request.failed` (`backend.requests`, ação "Falha"), pelo error handler único: método, rota em padrão (sem ids nem query), status, código e, quando houver, o que o serviço externo respondeu. A causa de erros inesperados vai sem endereços nem números longos. Sem pessoa na sessão, o autor gravado é `edict`, e a tela mostra "Edict" para todo evento sem pessoa (decisão do usuário em 11/12/2026).
+- Ligar e desligar pods gravam `runpod.pod_start`/`runpod.pod_stop` (`runpod.pods`); a abertura automática usa o autor `edict`.
+- A política `edict_backend_insert` foi ampliada no banco em 11/12/2026 só para essas duas origens.

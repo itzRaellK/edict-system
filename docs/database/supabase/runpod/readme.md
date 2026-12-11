@@ -1,12 +1,12 @@
 # Schema `runpod`
 
-**Estado: aplicado e conferido no Supabase em 10/12/2026**, com autorização do usuário. SQLs nas sete categorias desta pasta. O pod `4aiuw7hmsygvcr` ("Leitura de documentos") foi cadastrado na aplicação, ligado à integração RunPod; não é reference data.
+**Estado: aplicado e conferido no Supabase em 10/12/2026**, com autorização do usuário. SQLs nas sete categorias desta pasta. O pod `4aiuw7hmsygvcr` ("Leitura de documentos") foi cadastrado na aplicação, ligado à integração RunPod; não é reference data. Em 11/12/2026 ele foi inativado no cadastro e substituído pelo pod `twjzg3pfgy5413` (A40, Suécia); o antigo continua existindo no RunPod.
 
 ## Objetivo
 
 Schema próprio da integração com o RunPod, para tudo o que se refere ao site e às suas funcionalidades. `integrations` continua guardando o cadastro da integração e as secrets: um único conjunto "RunPod" com as duas chaves, `RUNPOD_API_KEY` (conta: pods, saldo, gastos) e `RUNPOD_VLLM_KEY` (acesso aos modelos). Um conjunto duplicado com o mesmo nome foi juntado ao original e excluído em 10/12/2026, com audit. Aqui ficam:
 
-- a configuração de cada pod de GPU (controle manual ou automático e horário), editada na aba GPU da página Auditoria;
+- a configuração de cada pod de GPU (controle manual ou automático e horário), editada em Integrações → RunPod;
 - o histórico de saldo e de gastos da conta, lido da API do RunPod, para acompanhar custos na própria aplicação.
 
 Outras integrações pagas poderão ter schema próprio no mesmo molde. Uma visão única de custos de todas elas pode vir depois, como view sobre esses schemas.
@@ -41,7 +41,7 @@ O estado do pod (ligado, parado, ligando) e a GPU não são gravados: vêm da AP
 
 ### `runpod.balances`
 
-Leituras do saldo da conta, gravadas pelo backend na sessão de quem abre ou atualiza a aba GPU. Uma recarga aparece como aumento de saldo entre duas leituras.
+Leituras do saldo da conta, gravadas pelo backend na sessão de quem abre ou atualiza Integrações → RunPod. Uma recarga aparece como aumento de saldo entre duas leituras.
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
@@ -69,14 +69,15 @@ Gasto por pod e por período, sincronizado da API (`GET /v2/billing/pods`).
 
 ## Views propostas
 
-- `runpod.pods_overview`: pods com configuração e última alteração, para a aba GPU.
+- `runpod.pods_overview`: pods com configuração e última alteração, para Integrações → RunPod.
 - `runpod.balances_overview` e `runpod.charges_overview`: histórico paginado no servidor, com filtros por período e pod.
 - Contagens e totais do painel (gasto no dia, no mês) por RPC, como combinado.
 
 ## Acesso
 
 - **Desktop (`authenticated`):** lê pelas views, totais por `runpod.charge_totals(de, até)` e escreve direto a configuração em `runpod.pods`, por `id` (grants por coluna: nome, automático, horários, dias, minutos sem uso e status). Não grava saldo nem gastos.
-- **Backend (`edict_backend`):** lê a configuração do pod e grava `balances` e `charges` na sessão da pessoa (RLS por `users.current_actor_id()`). Não altera a configuração do pod.
+- **Backend (`edict_backend`):** lê a configuração do pod e grava `balances` e `charges` na sessão da pessoa (RLS por `users.current_actor_id()`). Não altera a configuração do pod. Sem pessoa na sessão (agendamento do worker e leitura de documentos), lê os pods ativos por `runpod.backend_pods()`, `SECURITY DEFINER` com EXECUTE só para `edict_backend` (aplicada em 11/12/2026), guardada por um minuto em memória.
+- **Ligar e desligar:** rotas da API (`GET /v1/runpod/pods/:id`, `POST …/start`, `POST …/stop`), com a chave do RunPod só no backend. Cada ação grava `runpod.pod_start`/`runpod.pod_stop` em `audit.events` (`source runpod.pods`); a abertura pelo automático grava com autor `system`.
 - **Audit:** `runpod.log_change` registra criação, alteração, inativação e exclusão das três tabelas.
 
 ## Valores monetários (regra de 10/12/2026)
@@ -87,5 +88,5 @@ Valores de uso cobrados por tempo, tokens ou caracteres usam `numeric(18,6)` com
 
 - A chave `RUNPOD_API_KEY` precisa da permissão **Billing → Read** para ler saldo e gastos. Hoje só tem Pods.
 - A API v2 do RunPod está em beta. Os campos exatos da resposta de saldo e de gastos serão conferidos antes do SQL.
-- Com o automático ligado, o backend vai precisar ler a configuração e gravar leituras sem pessoa na sessão (agendamento). Definir então uma função restrita ao `edict_backend` para isso.
-- Com o automático ligado e a configuração vindo do banco, as constantes `pod.id`, `pod.hours`, `pod.automatic` e `idleMinutes` de `settings.ts` deixam de existir. Ficam lá só o endereço da API e os intervalos técnicos.
+- A configuração já vem do banco: as constantes `pod.id`, `pod.hours`, `pod.automatic` e `idleMinutes` saíram de `settings.ts` (11/12/2026), onde ficam só o endereço da API e os intervalos técnicos.
+- Gravar saldo e gastos sem pessoa na sessão (sincronização pelo worker) ainda vai precisar de uma função própria, junto com a etapa de saldo e gastos.

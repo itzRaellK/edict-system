@@ -1,6 +1,6 @@
 -- Edict | schema runpod | rls
 -- Configuracao do pod: escrita direta por usuario logado e ativo (users.current_actor_id()).
--- Saldo e gastos: gravados pelo backend na sessao de quem abre ou atualiza a aba GPU.
+-- Saldo e gastos: gravados pelo backend na sessao de quem abre ou atualiza a pagina Integracoes (aba RunPod).
 ALTER TABLE runpod.pods ENABLE ROW LEVEL SECURITY;
 ALTER TABLE runpod.balances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE runpod.charges ENABLE ROW LEVEL SECURITY;

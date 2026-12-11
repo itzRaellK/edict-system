@@ -141,3 +141,18 @@ test('API e worker abrem as sessões aquecidas na largada e param a verificaçã
  await pool.end();
  assert.equal(ended,true);
 });
+test('every failed request goes to audit with route, status, code and what the outside service answered, never the address or the error message',async()=>{
+ const failures=[];
+ const pods={stateOf:async()=>{throw new ServiceError('provider_unavailable',502,'RunPod respondeu 400: stopAt is required');},startByHand:async()=>{},stopByHand:async()=>{}};
+ const app=await createApp(services({pods,requestFailed:async failure=>{failures.push(failure);},runs:{submit:async()=>{throw new Error('postgres://admin:DO_NOT_RETURN@host/database');},get:async()=>{}}}));
+ try {
+  const id=randomUUID();
+  const response=await app.inject({method:'GET',url:`/v1/runpod/pods/${id}`,headers});
+  assert.equal(response.statusCode,502);assert.equal(response.body.includes('stopAt'),false);
+  await app.inject({method:'POST',url:'/v1/sophia/runs',headers,payload:input()});
+  assert.equal(failures.length,2);
+  assert.deepEqual({...failures[0],requestId:undefined},{requestId:undefined,actorId:actor.id,method:'GET',route:'/v1/runpod/pods/:id',status:502,code:'provider_unavailable',detail:'RunPod respondeu 400: stopAt is required',cause:null});
+  assert.equal(JSON.stringify(failures).includes(id),false);
+  assert.equal(failures[1].code,'unavailable');assert.equal(failures[1].cause.startsWith('Error'),true);assert.equal(JSON.stringify(failures[1]).includes('DO_NOT_RETURN'),false);
+ }finally{await app.close();}
+});

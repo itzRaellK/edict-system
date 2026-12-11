@@ -10,6 +10,7 @@ import {createDatabase} from '/app/dist/database.js';
 import {VaultSecrets} from '/app/dist/integrations/vault.js';
 import {createModelProvider} from '/app/dist/agents/model-router.js';
 import {localModelUrl} from '/app/dist/settings.js';
+import {RunPodControl,podSchedules} from '/app/dist/integrations/runpod.js';
 
 const rounds=Number(process.argv[2]??1);
 const LOCAL_TEXT='openai/gpt-oss-20b';
@@ -31,8 +32,8 @@ const tasks=[
     text:'Laudo médico pericial emitido em 22/10/2026 pelo Dr. Fictício, CRM-MG 00000, atestando incapacidade laboral parcial e permanente por lombalgia crônica.'},
 ];
 
-const config=readConfig(),database=createDatabase(config),vault=new VaultSecrets(database),cloud=createModelProvider(vault);
-const local=new OpenAI({apiKey:await vault.local(),baseURL:localModelUrl(LOCAL_TEXT),maxRetries:0,timeout:120000});
+const config=readConfig(),database=createDatabase(config),vault=new VaultSecrets(database),pod=new RunPodControl(vault,podSchedules(database)),cloud=createModelProvider(vault,pod);
+const local=new OpenAI({apiKey:await vault.local(),baseURL:localModelUrl(LOCAL_TEXT,(await pod.main()).podId),maxRetries:0,timeout:120000});
 async function runLocal(task){
   const format=zodTextFormat(task.schema,task.id);
   const started=performance.now();

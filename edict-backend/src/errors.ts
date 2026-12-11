@@ -1,5 +1,9 @@
 export class ServiceError extends Error {
-  constructor(public readonly code: string, public readonly status = 503) { super(code); }
+  /**
+   * detail: what the outside service answered (status and its own message), for the log and the audit event of the
+   * failure. Never a credential, a document's content or personal data; it does not reach the person's screen.
+   */
+  constructor(public readonly code: string, public readonly status = 503, public readonly detail?: string) { super(code); }
 }
 /**
  * Lack of credit at a paid provider (models, voice): the code names the provider, so the failure notice tells the person

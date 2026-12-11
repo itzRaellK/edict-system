@@ -5,6 +5,7 @@ import {postalDigits,type PostalResult} from '../shared/postal-code.js';
 import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult} from '../shared/client-documents.js';
 import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
 import {auditRequest,auditResponse,type AuditOperation,type AuditResult} from '../shared/audit.js';
+import {runPodRequest,runPodPod,runPodPods,runPodState,runPodBilling,runPodBackendFailure,uuid as isRunPodId,type RunPodOperation,type RunPodResult} from '../shared/runpod.js';
 import {caseRequest,caseResponse,caseRowQuery,caseValues,firstStage,firstStageQuery,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields,type CaseTrack} from '../shared/cases.js';
 import {applyWrite,writeTable} from './write-table.cjs';
 import {timelineRequest,timelinePage,type ContextResult,type TimelineEvent} from '../shared/context.js';
@@ -280,6 +281,44 @@ export class DesktopAuth {
       if(error)return {ok:false,code:error.code==='42501'?'denied':'unavailable'};
       const result=auditResponse(operation,data,input);
       if(operation==='snapshot'&&data===null)return {ok:true,data:null};
+      return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+  /**
+   * Configurações → RunPod: the configuration is read from runpod.pods_overview and written straight to runpod.pods
+   * (column grants, audit by trigger); state, start and stop go through the backend, which keeps the RunPod key.
+   */
+  async manageRunPod(operation:RunPodOperation,input?:unknown):Promise<RunPodResult<unknown>> {
+    if(operation==='billing'){
+      try{
+        const response=await this.backendFetch('/v1/runpod/billing',{method:'GET',signal:AbortSignal.timeout(30000)});
+        if(!response)return {ok:false,code:'denied'};
+        const body=await response.json().catch(()=>null) as {error?:unknown}|null;
+        if(!response.ok)return {ok:false,code:runPodBackendFailure(body?.error)};
+        const billing=runPodBilling(body);
+        return billing?{ok:true,data:billing}:{ok:false,code:'failed'};
+      }catch{return {ok:false,code:'unavailable'};}
+    }
+    if(operation==='state'||operation==='start'||operation==='stop'){
+      const id=(input as {id?:unknown})?.id;if(!isRunPodId(id))return {ok:false,code:'validation'};
+      try{
+        const response=await this.backendFetch(`/v1/runpod/pods/${id}`+(operation==='state'?'':'/'+operation),{method:operation==='state'?'GET':'POST',signal:AbortSignal.timeout(45000)});
+        if(!response)return {ok:false,code:'denied'};
+        const body=await response.json().catch(()=>null) as {error?:unknown}|null;
+        if(!response.ok)return {ok:false,code:runPodBackendFailure(body?.error)};
+        const state=runPodState(body);
+        return state?{ok:true,data:state}:{ok:false,code:'failed'};
+      }catch{return {ok:false,code:'unavailable'};}
+    }
+    const request=runPodRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    try{
+      const {data,error}='view' in request?await readView(client,request):await applyWrite(client,request);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error){const failure=this.failure(error);return {ok:false,code:failure==='denied'||failure==='not_found'||failure==='validation'?failure:'unavailable'};}
+      const result=operation==='list'?runPodPods(data):runPodPod(data);
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
     }catch{return {ok:false,code:'unavailable'};}
   }

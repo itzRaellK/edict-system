@@ -41,7 +41,7 @@ const sourceLabels:Record<string,string>={
  'sophia.conversations':'Conversas da Sophia','sophia.memories':'Memórias','sophia.trainings':'Treinamentos','sophia.skills':'Skills','sophia.folders':'Pastas da Sophia',
  'backend.sophia_runs':'Pedidos da Sophia','backend.document_uploads':'Envios de documentos','users.users':'Usuários','users.sectors':'Setores','users.units':'Unidades',
  'users.job_positions':'Cargos','users.contract_types':'Tipos de contrato','users.roles':'Papéis','integrations.integrations':'Integrações','integrations.secrets':'Secrets',
- 'context.demands':'Demandas','context.interactions':'Movimentações do cliente','runpod.pods':'Pods de GPU','runpod.balances':'Saldo do RunPod','runpod.charges':'Gastos do RunPod',
+ 'context.demands':'Demandas','context.interactions':'Movimentações do cliente','runpod.pods':'Pods de GPU','backend.requests':'Falhas do backend','runpod.balances':'Saldo do RunPod','runpod.charges':'Gastos do RunPod',
 };
 export function sourceLabel(source:string){return sourceLabels[source]??source.replace('.',' · ');}
 export const monthNames=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
@@ -94,7 +94,8 @@ export function auditRequest(operation:AuditOperation,input:unknown={}){
  if(!object(input))return null;
  if(operation==='snapshot'){
   if(!uuid(input.eventId))return null;
-  const query=viewQuery('audit','event_snapshots_overview','event_id,content,created_at',1);where(query,'event_id',input.eventId);query.single=true;return query;
+  // The view has no id column: the default order (id) would make every reading fail.
+  const query=viewQuery('audit','event_snapshots_overview','event_id,content,created_at',1);query.order=['event_id'];where(query,'event_id',input.eventId);query.single=true;return query;
  }
  if(operation==='options'){
   if(!optionFields.includes(input.field as AuditOptionField)||input.search!==undefined&&!text(input.search,120)||!offsetValid(input.offset))return null;

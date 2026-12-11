@@ -182,4 +182,11 @@ Se um modelo pequeno der conta:
 
 ### Controle automático desligado (10/12/2026)
 
-Decisão do usuário: o pod volta a ser ligado e desligado à mão até existir o painel de controle na aplicação. A chave `pod.automatic` (em `settings.ts`) fica `false`: o agendamento das 7h55 não liga o pod, a leitura com o pod parado falha como provedor indisponível e o uso não empurra o horário de parada. O código do controle automático continua pronto. Próximo passo: aba RunPod em Configurações, para ligar, desligar e ativar o automático (`controle-dos-pods.md`).
+Decisão do usuário: o pod volta a ser ligado e desligado à mão até existir o painel de controle na aplicação. A chave `pod.automatic` (em `settings.ts`) fica `false`: o agendamento das 7h55 não liga o pod, a leitura com o pod parado falha como provedor indisponível e o uso não empurra o horário de parada. O código do controle automático continua pronto. Próximo passo: aba RunPod em Configurações, para ligar, desligar e ativar o automático (`controle-dos-pods.md`). Feito em 11/12/2026: a chave saiu de `settings.ts` e passou a ser `runpod.pods.automatic`, ligada pela aba.
+
+### Pod novo na Suécia (11/12/2026)
+
+- A máquina do pod `4aiuw7hmsygvcr` (A40, CA-MTL-1) ficou sem GPU livre. Foi criado o pod `twjzg3pfgy5413` (`edict-vlm-a40-se`): A40 48 GB, nuvem segura, EU-SE-1, US$ 0,59/h, com o mesmo volume global `edict-models` em `/workspace` (volume global não tem restrição de data center) e as mesmas variáveis (`HF_HOME`, `VLLM_API_KEY`). A RTX A6000 escolhida pelo usuário acabou entre a consulta e a criação.
+- Os dois modelos no mesmo pod: o Qwen2.5-VL na porta 8000 (`--gpu-memory-utilization 0.47`) e, depois que ele responde, o gpt-oss-20b na 8001 (0.45, `--max-model-len 32768`). O comando de início é `bash -c` com os dois processos.
+- No cadastro, o pod novo é o ativo de `runpod.pods`; o antigo ficou inativo no cadastro e não foi excluído no RunPod (decisão do usuário).
+- Para conferir catálogo e estoque, a `RUNPOD_API_KEY` passou a ter Pods (leitura e escrita), Volumes (leitura e escrita), Templates, Billing, Catalog e Account (leitura). O saldo vem de `GET /v2/billing/balance`; a especificação completa fica em `https://api.runpod.io/v2/openapi.json`.

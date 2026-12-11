@@ -2,6 +2,12 @@
 @layer components {
 .data-table { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; min-width:0; margin-top: var(--table-margin-top); }
 .data-table table { table-layout:fixed; }
+/*
+ * Pages with content above the table (WorkspacePage scroll): the whole page scrolls, and the table grows with its
+ * rows up to about 50 of them before scrolling inside (where the next pages load), so it is never squeezed.
+ */
+.workspace-scroll .data-table { flex:none; min-height:0; }
+.workspace-scroll .data-viewport { flex:none; max-height:calc(50 * (var(--table-cell-padding-y) * 2 + 1.6em + 1px) + 3em); }
 .data-toolbar { flex-shrink:0; min-height:var(--action-size-md); margin-bottom: var(--table-toolbar-gap); }
 .data-viewport { flex:1; min-height:0; scrollbar-gutter: stable; outline-offset: 3px; }
 .data-table th { position: sticky; top: 0; z-index: 1; background: var(--color-background); color: var(--color-text-secondary); font-size: var(--font-caption); font-weight: 500; white-space: nowrap; }

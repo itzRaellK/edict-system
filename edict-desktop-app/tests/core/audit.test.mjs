@@ -58,3 +58,8 @@ test('auditoria: a foto do registro é lida pelo ID do evento, uma linha só', (
   assert.deepEqual(auditResponse('snapshot',{event_id:id(7),content:'nome: Fulano',created_at:'2026-12-11T10:00:00+00:00'},{}),{content:'nome: Fulano',created_at:'2026-12-11T10:00:00+00:00'});
   assert.equal(auditResponse('snapshot',{content:5},{}),null);
 });
+
+test('auditoria: a cópia do registro é lida pela view sem coluna id (ordem por event_id)', () => {
+  const query=auditRequest('snapshot',{eventId:'00000000-0000-4000-8000-000000000001'});
+  assert.deepEqual(query.order,['event_id']);
+});

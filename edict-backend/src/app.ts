@@ -16,9 +16,11 @@ import type {Conversations} from './conversations.js';
 import type {Trainings} from './trainings.js';
 import { CHAT_PROVIDERS, executionSettings, MODEL_PROVIDER, PROVIDER_LABELS } from './settings.js';
 import type { Voice } from './voice.js';
+import type { RunPodControl } from './integrations/runpod.js';
 import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './record-management.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
+export interface RequestFailure {requestId:string;actorId:string|null;method:string;route:string;status:number;code:string;detail:string|null;cause:string|null}
 export interface AppServices {
   archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'|'listByCpf'>>;
   preparedDocuments?:Pick<PreparedDocuments,'locate'|'read'|'forDeletion'|'remove'>;
@@ -33,6 +35,11 @@ export interface AppServices {
   clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
   records?:Pick<RecordManagement,'decide'>&Partial<Pick<RecordManagement,'clientRemoval'|'deleteClient'>>;
+  /** GPU pods of Integrações → RunPod: the RunPod key never leaves the backend; each start and stop goes to audit. */
+  pods?:Pick<RunPodControl,'stateOf'|'startByHand'|'stopByHand'|'billing'>;
+  podChanged?(actor:Actor,event:'runpod.pod_start'|'runpod.pod_stop',podId:string):Promise<void>;
+  /** Every failed request becomes an immutable event in audit (route, status, code and, when known, what the outside service answered). */
+  requestFailed?(failure:RequestFailure):Promise<void>;
 }
 export async function createApp(services:AppServices,origins:readonly string[]=[]) {
   const app=Fastify({
@@ -47,16 +54,22 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   // Client files arrive as a raw stream and go straight to storage, so large files never sit in memory.
   app.addContentTypeParser('application/octet-stream',(_request,payload,done)=>done(null,payload));
   await app.register(rateLimit,{global:true,max:executionSettings.server.requestsPerMinute,timeWindow:'1 minute',hook:'preHandler',keyGenerator:request=>request.actor?.id??request.ip});
-  app.setErrorHandler((error,request,reply)=>{
+  app.setErrorHandler(async(error,request,reply)=>{
     const known=publicError(error);
     const status=(error as {statusCode?:number}).statusCode;
     const code=status===413?'request_too_large':status===429?'rate_limited':status===400||status===415?'invalid_request':known.code;
     const http=status===400||status===413||status===415||status===429?status:known.status;
     // For unexpected failures, the kind and driver code of the original error (never its message or data) say where it broke.
-    const origin=code==='unavailable'&&!(error instanceof ServiceError)?{cause:(error as Error)?.constructor?.name??'unknown',causeCode:typeof (error as {code?:unknown})?.code==='string'?(error as {code:string}).code.slice(0,40):null,
+    const origin:{cause?:string;causeCode?:string|null;causeMessage?:string}=code==='unavailable'&&!(error instanceof ServiceError)?{cause:(error as Error)?.constructor?.name??'unknown',causeCode:typeof (error as {code?:unknown})?.code==='string'?(error as {code:string}).code.slice(0,40):null,
       // Errors without a code come from libraries (such as the multipart reader), whose messages carry no data.
       ...(typeof (error as {code?:unknown})?.code!=='string'?{causeMessage:String((error as Error)?.message??'').slice(0,120)}:{})}:{};
-    request.log.warn({event:'request.failed',requestId:request.id,code,status:http,...origin});
+    const detail=error instanceof ServiceError&&error.detail?error.detail.slice(0,500):null;
+    request.log.warn({event:'request.failed',requestId:request.id,code,status:http,...origin,...(detail?{detail}:{})});
+    // Kept for good in audit, so a failure can be looked at later; writing it never changes the answer.
+    // Addresses (which may carry a password) and long numbers (documents, phones) never reach the permanent record.
+    const scrub=(text:string)=>text.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi,'[endereço]').replace(/\d[\d.\-\/]{5,}\d/g,'[número]');
+    const cause=origin.cause?[origin.cause,origin.causeCode,origin.causeMessage&&scrub(origin.causeMessage)].filter(Boolean).join(' · '):null;
+    await services.requestFailed?.({requestId:request.id,actorId:request.actor?.id??null,method:request.method,route:request.routeOptions.url??'unknown',status:http,code,detail,cause}).catch(()=>{});
     return reply.code(http).send({error:code,requestId:request.id});
   });
   app.addHook('onRequest',async request=>{
@@ -295,6 +308,21 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
       return trainings().edit(actor,kind,id,changes);
     });
   }
+  const pods=()=>{if(!services.pods)throw new ServiceError('unavailable');return services.pods;};
+  app.get('/v1/runpod/billing',async(_request,reply)=>{
+    reply.header('Cache-Control','private, no-store');
+    return pods().billing(AbortSignal.timeout(15000));
+  });
+  app.get('/v1/runpod/pods/:id',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store');
+    return pods().stateOf(recordId(request.params),AbortSignal.timeout(15000));
+  });
+  for(const action of ['start','stop'] as const)app.post('/v1/runpod/pods/:id/'+action,async request=>{
+    const actor=request.actor!,id=recordId(request.params);
+    const state=action==='start'?await pods().startByHand(id,AbortSignal.timeout(30000)):await pods().stopByHand(id,AbortSignal.timeout(30000));
+    await services.podChanged?.(actor,action==='start'?'runpod.pod_start':'runpod.pod_stop',id);
+    return state;
+  });
   app.setNotFoundHandler((_request,reply)=>reply.code(404).send({error:'not_found'}));
   return app;
 }

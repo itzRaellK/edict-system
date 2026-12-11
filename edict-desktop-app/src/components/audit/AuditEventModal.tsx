@@ -32,7 +32,7 @@ export function AuditEventModal({event,onClose}:{event:AuditEvent|null;onClose()
     <span className={`audit-chip audit-chip-${event.action}`}>{actionLabels[event.action]}</span>
     <time dateTime={event.occurred_at}>{formatUpdatedAt(event.occurred_at)}</time>
    </div>
-   <p className="audit-event-summary"><strong>{event.actor?.name??'O sistema'}</strong> {verbs[event.action]} <strong>{sourceLabel(event.source)}</strong>.</p>
+   <p className="audit-event-summary"><strong>{event.actor?.name??'Edict'}</strong> {verbs[event.action]} <strong>{sourceLabel(event.source)}</strong>.</p>
    <section className="audit-event-record" aria-label="Registro">
     <span>Registro</span>
     <div>

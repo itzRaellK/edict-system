@@ -6,12 +6,12 @@
 import {readConfig} from '/app/dist/config.js';
 import {createDatabase} from '/app/dist/database.js';
 import {VaultSecrets} from '/app/dist/integrations/vault.js';
-import {RunPodControl} from '/app/dist/integrations/runpod.js';
+import {RunPodControl,podSchedules} from '/app/dist/integrations/runpod.js';
 import {executionSettings,localModelUrl} from '/app/dist/settings.js';
 
 const [command='status',...rest]=process.argv.slice(2);
-const config=readConfig(),database=createDatabase(config),vault=new VaultSecrets(database),pod=new RunPodControl(vault);
-const settings=executionSettings.integrations.local.pod;
+const config=readConfig(),database=createDatabase(config),vault=new VaultSecrets(database),pod=new RunPodControl(vault,podSchedules(database));
+const settings={...executionSettings.integrations.local.pod,id:(await pod.main()).podId};
 const api=async(method,path,body)=>{
   const response=await fetch(settings.apiUrl+path,{method,headers:{Authorization:'Bearer '+await vault.runpod(),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
   const data=await response.json().catch(()=>null);
@@ -22,12 +22,12 @@ const summary=data=>data&&({id:data.id,name:data.name,status:data.status,stopAt:
   ports:data.ports,gpu:data.gpu,cost:data.cost,disk:data.disk,mounts:data.mounts,env:data.env&&Object.keys(data.env)});
 try{
   if(command==='status'||command==='config'){const {status,data}=await api('GET','/pods/'+settings.id);console.log(status,JSON.stringify(summary(data)??data,null,2));}
-  else if(command==='start')console.log(JSON.stringify(summary(await pod.start())));
+  else if(command==='start')console.log(JSON.stringify(await pod.startByHand((await pod.main()).id)));
   else if(command==='stop'){const {status,data}=await api('POST','/pods/'+settings.id+'/action',{action:'stop'});console.log(status,JSON.stringify(summary(data)??data));}
   else if(command==='ready'){
     const started=performance.now();
     for(const model of Object.keys(executionSettings.integrations.local.servers)){
-      await pod.ensure(localModelUrl(model));
+      await pod.ensure(localModelUrl(model,settings.id));
       console.log(model,'pronto em',Math.round((performance.now()-started)/1000),'s');
     }
   }

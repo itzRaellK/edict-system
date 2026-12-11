@@ -1,42 +1,90 @@
+import type pg from 'pg';
 import {executionSettings} from '../settings.js';
 import {ServiceError} from '../errors.js';
 import type {VaultSecrets} from './vault.js';
 
 type PodStatus='PROVISIONING'|'STARTING'|'RUNNING'|'EXITED'|'ERROR'|'TERMINATED';
-type Pod={id:string;status:PodStatus;stopAt:string|null;actions:string[]};
+type Pod={id:string;status:PodStatus;stopAt:string|null;actions:string[];startedAt?:string|null;cost?:number|null;gpu?:{id?:string;count?:number}|null};
 type Fetch=typeof fetch;
 
-/** Hour, minute and weekday (0 = Sunday) of an instant in the working hours' time zone. */
-function localTime(at:Date,timeZone:string){
-  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone,hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit'})
+/** A refusal of the RunPod API, with what RunPod answered (status and its message, never the key), for the log and audit. */
+export class RunPodRefused extends ServiceError {
+  constructor(code:string,status:number,readonly providerStatus:number,readonly providerMessage:string){
+    super(code,status,`RunPod respondeu ${providerStatus}${providerMessage?': '+providerMessage:''}`);
+  }
+}
+/** RunPod's own message of an error answer (their JSON carries error, message or detail), cut short. */
+function refusal(data:unknown):string{
+  if(typeof data==='string')return data.slice(0,300);
+  // The most specific text first (RunPod sends a generic title, like "Bad Request", and the reason in detail or errors).
+  const body=data as {error?:unknown;message?:unknown;detail?:unknown;title?:unknown;errors?:unknown}|null;
+  const parts=[body?.detail,body?.message,body?.error,body?.errors].filter(item=>item!==undefined&&item!==null&&item!=='')
+    .map(item=>typeof item==='string'?item:JSON.stringify(item));
+  const text=parts.length?parts.join(' · '):typeof body?.title==='string'?body.title:data?JSON.stringify(data):'';
+  return text.slice(0,500);
+}
+
+/** Configuration of a pod, edited in Integrações → RunPod (runpod.pods); times in Brasília time, weekdays 1 = Monday … 7 = Sunday. */
+export interface PodSchedule {id:string;podId:string;name:string;automatic:boolean;startTime:string;stopTime:string;weekdays:number[];idleMinutes:number}
+/** What the RunPod panel shows: read from the RunPod API when asked, never stored. */
+export interface PodState {id:string;name:string;status:PodStatus;gpu:string|null;gpuCount:number|null;costPerHour:number|null;startedAt:string|null;stopAt:string|null}
+export type PodSchedules=()=>Promise<PodSchedule[]>;
+/** Balance and spend of the RunPod account for the panel, read from the RunPod API when asked (amounts in its currency, USD). */
+export interface RunPodBilling {
+  balance:number|null;billingMode:string|null;currency:'USD';
+  today:number;month:number;monthGpu:number;monthDisk:number;from:string;
+}
+
+/** Active pods read without a person in the session (worker schedule, document reading), by a function restricted to edict_backend. */
+export const podSchedules=(database:Pick<pg.Pool,'query'>):PodSchedules=>async()=>{
+  const {rows}=await database.query<{id:string;pod_id:string;name:string;automatic:boolean;start_time:string;stop_time:string;weekdays:number[];idle_minutes:number}>('SELECT * FROM runpod.backend_pods()');
+  return rows.map(row=>({id:row.id,podId:row.pod_id,name:row.name,automatic:row.automatic,startTime:row.start_time,stopTime:row.stop_time,weekdays:row.weekdays.map(Number),idleMinutes:row.idle_minutes}));
+};
+
+const minutesOf=(time:string)=>{const [hour,minute]=time.split(':').map(Number);return hour*60+minute;};
+/** Minute of the day and ISO weekday (1 = Monday … 7 = Sunday) of an instant in Brasília time. */
+function localTime(at:Date){
+  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:executionSettings.integrations.local.pod.timeZone,hour12:false,weekday:'short',hour:'2-digit',minute:'2-digit'})
     .formatToParts(at).map(part=>[part.type,part.value]));
-  return {day:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(parts.weekday),minutes:(Number(parts.hour)%24)*60+Number(parts.minute)};
+  return {day:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(parts.weekday)+1,minutes:(Number(parts.hour)%24)*60+Number(parts.minute)};
 }
 /** Inside the working hours (weekday and time), the instant they end; otherwise null. */
-export function workingHoursEnd(at:Date,hours=executionSettings.integrations.local.pod.hours):Date|null{
-  const {day,minutes}=localTime(at,hours.timeZone);
-  if(!hours.days.includes(day)||minutes<hours.start*60||minutes>=hours.end*60)return null;
-  return new Date(at.getTime()+(hours.end*60-minutes)*60000-at.getSeconds()*1000-at.getMilliseconds());
+export function workingHoursEnd(at:Date,schedule:Pick<PodSchedule,'startTime'|'stopTime'|'weekdays'>):Date|null{
+  const {day,minutes}=localTime(at),start=minutesOf(schedule.startTime),end=minutesOf(schedule.stopTime);
+  if(!schedule.weekdays.includes(day)||minutes<start||minutes>=end)return null;
+  return new Date(at.getTime()+(end-minutes)*60000-at.getSeconds()*1000-at.getMilliseconds());
+}
+/**
+ * Opening moment of the working hours: the few minutes before the start, so the model is loaded when the day begins. The
+ * worker checks every openingStepMinutes, and the window has that same length, so exactly one check falls in it.
+ */
+export function openingWindow(at:Date,schedule:Pick<PodSchedule,'startTime'|'weekdays'>):boolean{
+  const {day,minutes}=localTime(at),start=minutesOf(schedule.startTime),lead=executionSettings.integrations.local.pod.openingStepMinutes;
+  return schedule.weekdays.includes(day)&&minutes>=start-lead&&minutes<start;
 }
 /**
  * When the pod should stop on its own (RunPod's stopAt): at the end of the working hours, or after the idle time,
  * whichever comes later. RunPod stops it even if this service is down, so a forgotten pod never runs all night.
  */
-export function stopTime(at:Date,settings=executionSettings.integrations.local.pod):Date{
-  const idle=new Date(at.getTime()+settings.idleMinutes*60000);
-  const end=workingHoursEnd(at,settings.hours);
+export function stopTime(at:Date,schedule:Pick<PodSchedule,'startTime'|'stopTime'|'weekdays'|'idleMinutes'>):Date{
+  const idle=new Date(at.getTime()+schedule.idleMinutes*60000);
+  const end=workingHoursEnd(at,schedule)??(openingWindow(at,schedule)?workingHoursEnd(new Date(at.getTime()+executionSettings.integrations.local.pod.openingStepMinutes*60000),schedule):null);
   return end&&end>idle?end:idle;
 }
 
 /**
- * Our GPU pod on RunPod (REST API v2): started on demand or at the start of the working hours, stopped by RunPod at the
- * stopAt this class keeps pushing forward while the model is in use. The API key is the RUNPOD_API_KEY secret.
+ * Our GPU pod on RunPod (REST API v2). By hand, from Integrações → RunPod: started and stopped by a person, with no
+ * automatic stop. With the automatic control on (same tab): started at the opening of the working hours and on demand when
+ * a reading finds it stopped, and stopped by RunPod at the stopAt this class keeps pushing forward while the model is in
+ * use. The configuration comes from runpod.pods; the API key is the RUNPOD_API_KEY secret.
  */
 export class RunPodControl{
   private starting:Promise<void>|null=null;
   private touched=0;
+  private cached:{at:number;pods:PodSchedule[]}|null=null;
   constructor(
     private readonly vault:Pick<VaultSecrets,'runpod'|'local'>,
+    private readonly schedules:PodSchedules,
     private readonly request:Fetch=fetch,
     private readonly now=()=>new Date(),
     private readonly pause=(ms:number,signal?:AbortSignal)=>new Promise<void>((resolve,reject)=>{
@@ -45,16 +93,35 @@ export class RunPodControl{
     }),
   ){}
   private get settings(){return executionSettings.integrations.local.pod;}
+  /** Active pods; kept for a minute, so a change in the panel reaches the reading and the schedule within that time. */
+  async pods(fresh=false):Promise<PodSchedule[]>{
+    const at=Date.now();
+    if(fresh||!this.cached||at-this.cached.at>this.settings.configCacheMs)this.cached={at,pods:await this.schedules()};
+    return this.cached.pods;
+  }
+  /** The pod of our own models (the first active one). */
+  async main(fresh=false):Promise<PodSchedule>{
+    const pod=(await this.pods(fresh))[0];
+    if(!pod)throw new ServiceError('integration_not_configured');
+    return pod;
+  }
+  private async find(id:string):Promise<PodSchedule>{
+    const pod=(await this.pods(true)).find(item=>item.id===id);
+    if(!pod)throw new ServiceError('pod_not_found',404);
+    return pod;
+  }
   private async api<T>(method:string,path:string,body?:unknown,signal?:AbortSignal):Promise<{status:number;data:T|null}>{
     const response=await this.request(this.settings.apiUrl+path,{method,signal,headers:{Authorization:'Bearer '+await this.vault.runpod(),'Content-Type':'application/json'},
       ...(body===undefined?{}:{body:JSON.stringify(body)})});
-    const data=response.status===204?null:await response.json().catch(()=>null) as T|null;
-    if(response.status===401||response.status===403)throw new ServiceError('integration_unavailable');
+    const raw=response.status===204?'':await response.text().catch(()=>'');
+    let data:T|null=null;try{data=raw?JSON.parse(raw) as T:null;}catch{data=raw as unknown as T;}
+    if(response.status>=400)console.warn(JSON.stringify({event:'gpu.api_refused',method,path:path.replace(/\/pods\/[a-z0-9]+/,'/pods/:id'),status:response.status,message:refusal(data)}));
+    if(response.status===401||response.status===403)throw new RunPodRefused('integration_unavailable',503,response.status,refusal(data));
     return {status:response.status,data};
   }
-  async pod(signal?:AbortSignal):Promise<Pod>{
-    const {status,data}=await this.api<Pod>('GET','/pods/'+this.settings.id,undefined,signal);
-    if(status!==200||!data)throw new ServiceError('provider_unavailable',502);
+  async pod(podId:string,signal?:AbortSignal):Promise<Pod>{
+    const {status,data}=await this.api<Pod>('GET','/pods/'+podId,undefined,signal);
+    if(status!==200||!data)throw new RunPodRefused('provider_unavailable',502,status,refusal(data));
     return data;
   }
   /** The model answers on the pod (the pod may be RUNNING while vLLM is still loading the weights). */
@@ -64,45 +131,99 @@ export class RunPodControl{
       return response.ok;
     }catch(error){if(signal?.aborted)throw error;return false;}
   }
-  /** Starts the pod with its stopAt; a pod already running only has the stopAt pushed forward. */
-  async start(signal?:AbortSignal):Promise<Pod>{
-    const pod=await this.pod(signal);
-    const stopAt=stopTime(this.now()).toISOString();
+  /**
+   * Starts the pod. With stopAt (automatic control), a pod already running only has the stopAt pushed forward; without it
+   * (by hand), the pod stays on until someone stops it.
+   */
+  private async startPod(schedule:PodSchedule,stopAt:string|null,signal?:AbortSignal):Promise<Pod>{
+    const pod=await this.pod(schedule.podId,signal);
     if(pod.status==='TERMINATED')throw new ServiceError('integration_not_configured');
     if(pod.status==='EXITED'||pod.status==='ERROR'){
-      const {status,data}=await this.api<Pod>('POST','/pods/'+this.settings.id+'/action',{action:'start',stopAt},signal);
+      const {status,data}=await this.api<Pod>('POST','/pods/'+schedule.podId+'/action',{action:'start',...(stopAt?{stopAt}:{})},signal);
       // 409: started meanwhile by another process, or no GPU free on the machine right now.
       if(status===200&&data){console.info(JSON.stringify({event:'gpu.started',stopAt}));return data;}
-      if(status!==409)throw new ServiceError('provider_unavailable',502);
-      const again=await this.pod(signal);
-      if(again.status==='EXITED'||again.status==='ERROR'){console.warn(JSON.stringify({event:'gpu.start_refused'}));throw new ServiceError('provider_unavailable',502);}
+      // No GPU free on the pod's machine: RunPod answers 400 with that reason (409 in older answers).
+      if(status!==409&&!/not enough free gpus|no (gpu|machine)s? available|insufficient capacity/i.test(refusal(data)))throw new RunPodRefused('provider_unavailable',502,status,refusal(data));
+      if(status!==409)throw new RunPodRefused('gpu_unavailable',409,status,refusal(data));
+      const again=await this.pod(schedule.podId,signal);
+      if(again.status==='EXITED'||again.status==='ERROR'){console.warn(JSON.stringify({event:'gpu.start_refused'}));throw new RunPodRefused('gpu_unavailable',409,status,refusal(data));}
       return again;
     }
-    await this.extend(stopAt,signal);
+    if(stopAt)await this.extend(schedule.podId,stopAt,signal);
     return pod;
   }
-  private async extend(stopAt:string,signal?:AbortSignal){
-    const {status}=await this.api('PATCH','/pods/'+this.settings.id,{stopAt},signal);
+  /** Automatic start: with the stopAt of the working hours or of the idle time. */
+  async start(signal?:AbortSignal):Promise<Pod>{
+    const schedule=await this.main();
+    return this.startPod(schedule,stopTime(this.now(),schedule).toISOString(),signal);
+  }
+  private async extend(podId:string,stopAt:string,signal?:AbortSignal){
+    const {status}=await this.api('PATCH','/pods/'+podId,{stopAt},signal);
     if(status!==200)console.warn(JSON.stringify({event:'gpu.extend_failed',status}));
+  }
+  private state(schedule:PodSchedule,pod:Pod):PodState{
+    return {id:schedule.id,name:schedule.name,status:pod.status,gpu:pod.gpu?.id??null,gpuCount:pod.gpu?.count??null,
+      costPerHour:typeof pod.cost==='number'?pod.cost:null,startedAt:pod.startedAt??null,stopAt:pod.stopAt??null};
+  }
+  /**
+   * Balance and spend of the account: today and this month in Brasília time, by hourly buckets of RunPod's pod billing
+   * (GPU and disk of every pod, the stopped ones included). Needs Billing → Read on the key.
+   */
+  async billing(signal?:AbortSignal):Promise<RunPodBilling>{
+    const now=this.now(),local=new Date(now.getTime()-3*3600000);
+    const day=local.toISOString().slice(0,10),monthStart=`${day.slice(0,7)}-01T00:00:00-03:00`,dayStart=`${day}T00:00:00-03:00`;
+    const [balance,spend]=await Promise.all([
+      this.api<{balanceAmount?:number;billingMode?:string}>('GET','/billing/balance',undefined,signal),
+      this.api<{records?:{startTime:string;totalAmount?:number;gpuAmount?:number;diskAmount?:number}[]}>('GET','/billing/pods?bucketSize=hour&startTime='+encodeURIComponent(monthStart)+'&endTime='+encodeURIComponent(now.toISOString()),undefined,signal),
+    ]);
+    if(spend.status!==200||!spend.data)throw new RunPodRefused('provider_unavailable',502,spend.status,refusal(spend.data));
+    const sum=(items:{totalAmount?:number;gpuAmount?:number;diskAmount?:number}[],key:'totalAmount'|'gpuAmount'|'diskAmount')=>items.reduce((total,item)=>total+(Number(item[key])||0),0);
+    const records=spend.data.records??[],today=records.filter(item=>Date.parse(item.startTime)>=Date.parse(dayStart));
+    return {balance:balance.status===200&&typeof balance.data?.balanceAmount==='number'?balance.data.balanceAmount:null,billingMode:balance.data?.billingMode??null,currency:'USD',
+      today:sum(today,'totalAmount'),month:sum(records,'totalAmount'),monthGpu:sum(records,'gpuAmount'),monthDisk:sum(records,'diskAmount'),from:monthStart};
+  }
+  /** Current state of a pod for the panel. */
+  async stateOf(id:string,signal?:AbortSignal):Promise<PodState>{
+    const schedule=await this.find(id);
+    return this.state(schedule,await this.pod(schedule.podId,signal));
+  }
+  /** Started by hand from the panel: no automatic stop (the automatic control, when on, keeps its own stop moving). */
+  async startByHand(id:string,signal?:AbortSignal):Promise<PodState>{
+    const schedule=await this.find(id);
+    const pod=await this.startPod(schedule,schedule.automatic?stopTime(this.now(),schedule).toISOString():null,signal);
+    return this.state(schedule,pod.status==='RUNNING'||pod.status==='STARTING'?pod:await this.pod(schedule.podId,signal));
+  }
+  /** Stopped by hand from the panel; a pod already stopped stays as it is. */
+  async stopByHand(id:string,signal?:AbortSignal):Promise<PodState>{
+    const schedule=await this.find(id);
+    const pod=await this.pod(schedule.podId,signal);
+    if(pod.status==='EXITED'||pod.status==='TERMINATED')return this.state(schedule,pod);
+    const {status,data}=await this.api<Pod>('POST','/pods/'+schedule.podId+'/action',{action:'stop'},signal);
+    if(status!==200&&status!==409)throw new RunPodRefused('provider_unavailable',502,status,refusal(data));
+    console.info(JSON.stringify({event:'gpu.stopped'}));
+    return this.state(schedule,await this.pod(schedule.podId,signal));
   }
   /**
    * The model in use: pushes the automatic stop forward (at most once per minute; it is fire and forget). The pod only
    * stops after the idle time with no reading, or at the end of the working hours.
    */
   touch(){
-    if(!this.settings.automatic)return;
     const at=this.now().getTime();
     if(at-this.touched<60000)return;
     this.touched=at;
-    void this.pod().then(pod=>pod.status==='RUNNING'?this.extend(stopTime(this.now()).toISOString()):undefined).catch(()=>{});
+    void this.main().then(async schedule=>{
+      if(!schedule.automatic)return;
+      const pod=await this.pod(schedule.podId);
+      if(pod.status==='RUNNING')await this.extend(schedule.podId,stopTime(this.now(),schedule).toISOString());
+    }).catch(()=>{});
   }
   /**
    * Makes sure the model answers: starts the pod when stopped and waits for vLLM to load (a few minutes). Calls at the
    * same time share one start.
    */
   async ensure(baseUrl:string,signal?:AbortSignal):Promise<void>{
-    // Started by hand while the automatic control is off: a stopped pod makes the reading fail, as before.
-    if(!this.settings.automatic)throw new ServiceError('provider_unavailable',502);
+    // With the automatic control off, a stopped pod makes the reading fail; it is started in Integrações → RunPod.
+    if(!(await this.main()).automatic)throw new ServiceError('provider_unavailable',502);
     // The shared start is bounded by startWaitMs, not by the signal of whoever came first.
     this.starting??=(async()=>{
       try{
@@ -121,10 +242,10 @@ export class RunPodControl{
     if(signal.aborted)throw new ServiceError('run_timeout',504);
     await Promise.race([this.starting,new Promise<never>((_,reject)=>signal.addEventListener('abort',()=>reject(new ServiceError('run_timeout',504)),{once:true}))]);
   }
-  /** Start of the working hours (worker schedule): the pod is ready before the first document arrives. */
+  /** Worker schedule (every openingStepMinutes): at the opening of the working hours, the pod is started with its stopAt. */
   async openingHours(){
-    if(!this.settings.automatic)return {started:false};
-    if(!workingHoursEnd(this.now()))return {started:false};
+    const schedule=await this.main(true);
+    if(!schedule.automatic||!openingWindow(this.now(),schedule))return {started:false};
     await this.start();
     return {started:true};
   }

@@ -45,10 +45,10 @@ export const FLOW_MODELS = {
 } satisfies Record<string, ModelChoice>;
 export type FlowName = keyof typeof FLOW_MODELS;
 /** Address of the vLLM server of one of our own models on the GPU pod (RunPod proxy, one port per model). */
-export function localModelUrl(model: string): string {
+export function localModelUrl(model: string, podId: string): string {
   const port = executionSettings.integrations.local.servers[model];
   if (!port) throw new Error('local_model_without_server');
-  return `https://${executionSettings.integrations.local.pod.id}-${port}.proxy.runpod.net/v1`;
+  return `https://${podId}-${port}.proxy.runpod.net/v1`;
 }
 /** Provider and model id of a choice; null when the choice names no known provider or tier. */
 export function resolveModel(choice: unknown): { provider: ModelProviderName; tier: ModelTier; id: string } | null {
@@ -207,23 +207,20 @@ export const executionSettings = {
       servers: { 'Qwen/Qwen2.5-VL-7B-Instruct': 8000, 'openai/gpt-oss-20b': 8001 } as Record<string, number>,
       secretName: 'RUNPOD_VLLM_KEY',
       /**
-       * Start and stop of the pod (RunPod REST API v2, key in the RUNPOD_API_KEY secret). Started at the start of the
-       * working hours and on demand when a reading finds it stopped; RunPod stops it by itself (stopAt) at the end of the
-       * working hours or after idleMinutes without use, whichever is later.
+       * Start and stop of the pod (RunPod REST API v2, key in the RUNPOD_API_KEY secret). The pod, its automatic control,
+       * working hours, weekdays and idle minutes come from runpod.pods, edited in Integrações → RunPod; here stay only
+       * the API address and the technical intervals.
        */
       pod: {
-        /**
-         * Automatic start and stop (working hours, on demand, stopAt). Off on 10/12/2026 by the user's decision: the pod is
-         * started and stopped by hand until its control panel exists; the code below stays ready for when it is turned on.
-         */
-        automatic: false,
-        id: '4aiuw7hmsygvcr',
         apiUrl: 'https://api.runpod.io/v2',
         apiSecretName: 'RUNPOD_API_KEY',
-        hours: { timeZone: 'America/Sao_Paulo', days: [1, 2, 3, 4, 5], start: 8, end: 20 },
-        /** Weekdays at 07:55 (São Paulo): the model is loaded when the day starts. */
-        openingCron: '0 55 7 * * 1-5',
-        idleMinutes: 30,
+        /** Working hours of runpod.pods are in Brasília time. */
+        timeZone: 'America/Sao_Paulo',
+        /** The worker checks the opening of the working hours this often, and starts the pod in the minutes before it. */
+        openingStepMinutes: 5,
+        openingCron: '0 */5 * * * *',
+        /** A change in the panel reaches the reading and the schedule within this time. */
+        configCacheMs: 60 * 1000,
         /** Pod start plus model loading; past this, the reading fails as provider unavailable. */
         startWaitMs: 10 * 60 * 1000,
         pollMs: 5000,

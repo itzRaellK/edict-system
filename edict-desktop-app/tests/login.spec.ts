@@ -795,8 +795,8 @@ test('configura integrações na rota própria sem devolver valores salvos', asy
   await enterSophia();
   await page.getByLabel('Mensagem para a Sophia').fill('Rascunho que deve permanecer');
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
-  await expect(page).toHaveURL(/#\/configuracoes\/integracoes$/);
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
+  await expect(page).toHaveURL(/#\/configuracoes\/secrets$/);
   await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toBeVisible();
   await expect(page.getByText('Você ainda não cadastrou secrets.')).toBeVisible();
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();
@@ -837,7 +837,7 @@ test('configura integrações na rota própria sem devolver valores salvos', asy
   await page.getByRole('button',{name:'Início',exact:true}).click();
   await expect(page.getByLabel('Mensagem para a Sophia')).toHaveValue('Rascunho que deve permanecer');
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   await page.reload();
   await expect(page.getByRole('button',{name:'Editar Serviço renomeado',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Excluir Serviço renomeado',exact:true}).click();
@@ -858,8 +858,8 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',asy
   test.setTimeout(60_000);seedIntegrationRows(235);await enterSophia();
   expect(integrationRequests).toHaveLength(0);
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
-  const table=page.getByRole('table',{name:'Integrações',exact:true});
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
+  const table=page.getByRole('table',{name:'Secrets',exact:true});
   await expect(table.locator('tbody tr')).toHaveCount(100);
   expect(integrationRequests.filter(r=>r.operation==='list_secrets')).toHaveLength(1);
   const viewport=table.locator('..');
@@ -932,7 +932,7 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',asy
 test('recupera falhas de consulta e ignora opções de buscas anteriores',async()=>{
   test.setTimeout(60_000);seedIntegrationRows(235);failList=true;await enterSophia();
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');
   await page.getByRole('button',{name:'Tentar novamente',exact:true}).click();
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(100);
@@ -966,7 +966,7 @@ test('recupera falhas de consulta e ignora opções de buscas anteriores',async(
 test('mantém tabela e filtros legíveis nos três temas e em telas compactas',async()=>{
   test.setTimeout(90_000);seedIntegrationRows(12);await enterSophia();
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(12);
   await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
   for(const theme of ['dark-gray','dark-blue','light']) {
@@ -1064,7 +1064,7 @@ test('usa a mesma superfície e fonte, mantém a esfera visível e modal compact
     expect(pixels).toBeGreaterThan(8);
     await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-corrected-${theme}.png`)});
     await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
     expect(await page.locator('main[aria-label="Configurações"]').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(styles.background);
     await expect(page.getByRole('button',{name:'Nova secret',exact:true})).toHaveCSS('border-radius','9999px');
     if(theme==='light') {
@@ -1095,7 +1095,7 @@ test('usa a mesma superfície e fonte, mantém a esfera visível e modal compact
 
 test('cria duas secrets do Backblaze a partir da lista de rascunhos',async()=>{
   test.setTimeout(90_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   await page.evaluate(()=>localStorage.setItem('edict.theme','light'));await page.reload();
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();
   const modal=page.getByRole('dialog',{name:'Secrets',exact:true});
@@ -1136,7 +1136,7 @@ test('cria duas secrets do Backblaze a partir da lista de rascunhos',async()=>{
 
 test('edita e remove rascunhos, recusa repetição e cancela sem gravar',async()=>{
   test.setTimeout(45_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
   await page.getByLabel('Nome da integração').fill('Backblaze');await page.getByLabel('Nome da secret').fill('key_id');await page.getByLabel('Valor da secret').fill('SYNTHETIC-ONE');
   await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
   await page.getByLabel('Nome da secret').fill(' key_id ');await page.getByLabel('Valor da secret').fill('SYNTHETIC-TWO');
@@ -1154,7 +1154,7 @@ test('edita e remove rascunhos, recusa repetição e cancela sem gravar',async()
 
 test('mantém posição e tamanho do modal com doze rascunhos e rolagem interna',async()=>{
   test.setTimeout(90_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   await electronApp.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].setMinimumSize(280,300);BrowserWindow.getAllWindows()[0].setSize(1360,760);});
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();
   const modal=page.getByRole('dialog',{name:'Secrets',exact:true});
@@ -1187,8 +1187,8 @@ test('mantém posição e tamanho do modal com doze rascunhos e rolagem interna'
 test('atualiza apenas linhas afetadas, preserva a paginação e usa ações e chips compartilhados',async()=>{
   test.setTimeout(90_000);seedIntegrationRows(120);await enterSophia();
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
-  const table=page.getByRole('table',{name:'Integrações',exact:true});
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
+  const table=page.getByRole('table',{name:'Secrets',exact:true});
   await expect(table.locator('tbody tr')).toHaveCount(100);
   await page.evaluate(()=>{localStorage.setItem('edict.theme','light');});await page.reload();
   await expect(table.locator('tbody tr')).toHaveCount(100);
@@ -1254,7 +1254,7 @@ test('atualiza apenas linhas afetadas, preserva a paginação e usa ações e ch
 
 test('reconcilia alterações com filtros aplicados sem repetir a consulta',async()=>{
   test.setTimeout(60_000);seedIntegrationRows(4);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   await page.getByRole('button',{name:'Filtros',exact:true}).click();
   const name=page.getByRole('searchbox',{name:'Nome',exact:true});await expect(name).toHaveAttribute('placeholder','Nome');
   await name.fill('Serviço 001');
@@ -1286,7 +1286,7 @@ test('reconcilia alterações com filtros aplicados sem repetir a consulta',asyn
 test('preserva criação durante consulta em andamento e não duplica ao paginar',async()=>{
   test.setTimeout(60_000);seedIntegrationRows(120);await enterSophia();holdList=true;
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();await expect.poll(()=>releaseLists.length).toBe(1);
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();await expect.poll(()=>releaseLists.length).toBe(1);
   await page.getByRole('button',{name:'Nova secret',exact:true}).click();await page.getByLabel('Nome da integração').fill('Durante consulta');
   await page.getByLabel('Nome da secret').fill('concorrente');await page.getByLabel('Valor da secret').fill('SYNTHETIC-IN-FLIGHT');
   await page.getByRole('button',{name:'Salvar',exact:true}).click();await expect(page.locator('.app-modal')).toHaveCount(0);
@@ -1300,7 +1300,7 @@ test('preserva criação durante consulta em andamento e não duplica ao paginar
 
 test('anima entrada e saída de modais e filtros, mantendo geometria e foco',async()=>{
   test.setTimeout(60_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   const add=page.getByRole('button',{name:'Nova secret',exact:true});await add.click();
   const modal=page.locator('.app-modal');await expect(modal).toHaveAttribute('data-state','open');
   const baseline=await modal.boundingBox();
@@ -1333,7 +1333,7 @@ test('filtra por integração com opções distintas e encontra secrets sem vín
   for(const index of [0,1])Object.assign(secrets[index],{integration_id:'10000000-0000-4000-8000-000000000001',integration_name:'Backblaze'});
   Object.assign(secrets[2],{integration_id:'10000000-0000-4000-8000-000000000002',integration_name:'OpenAI'});
   await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(4);
   await page.getByRole('button',{name:'Filtros',exact:true}).click();
   const integration=page.getByRole('combobox',{name:'Integração',exact:true});await integration.click();
@@ -1383,10 +1383,10 @@ test('compacta fontes e controles por largura ou altura, preservando estado ao r
     await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-density-${theme}-1360x760.png`)});
   }
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
-  await page.getByRole('link',{name:'Integrações',exact:true}).click();
+  await page.getByRole('link',{name:'Secrets',exact:true}).click();
   const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(18);
   await expect(page.getByRole('heading',{name:'Configurações',exact:true})).toHaveCSS('font-size','15px');
-  await expect(page.getByRole('heading',{name:'Integrações',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Secrets',exact:true})).toHaveCount(0);
   await expect(table.locator('td').first()).toHaveCSS('font-size','10px');await expect(table.locator('th').first()).toHaveCSS('font-size','10px');await expect(table.locator('.status-chip').first()).toHaveCSS('font-size','10px');
   const compactRow=await table.locator('tbody tr').first().evaluate(el=>el.getBoundingClientRect().height);
   await page.getByRole('button',{name:'Filtros',exact:true}).click();const name=page.getByRole('combobox',{name:'Integração',exact:true});await name.click();

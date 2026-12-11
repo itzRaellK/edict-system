@@ -16,6 +16,7 @@ import {Conversations} from './conversations.js';
 import {Trainings} from './trainings.js';
 import {ClientDocuments} from './client-documents.js';
 import {Voice} from './voice.js';
+import {RunPodControl,podSchedules} from './integrations/runpod.js';
 import {RecordManagement} from './record-management.js';
 import {clientRecordAdapter} from './client-records.js';
 import {leadRecordAdapter} from './lead-records.js';
@@ -25,7 +26,7 @@ async function main(){
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   const identity=new Identity(config,database),audit=new Audit(database);
   const documents=new Documents(config.settings.documentsDirectory),vault=new VaultSecrets(database);
-  const provider=createModelProvider(vault);
+  const pods=new RunPodControl(vault,podSchedules(database)),provider=createModelProvider(vault,pods);
   const storage=new Backblaze(vault);
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
   const preparedDocuments=new PreparedDocuments(database,new TemporaryDocuments(config.settings.documentsDirectory,'prepared'));
@@ -41,6 +42,8 @@ async function main(){
       records:new RecordManagement(database,[clientRecordAdapter(null,removeObjects),leadRecordAdapter(),interactionRecordAdapter(),demandRecordAdapter()],removeObjects),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
+      pods,podChanged:(actor,event,id)=>audit.pod(actor.id,event,id,event==='runpod.pod_start'?'Ligado à mão em Integrações → RunPod.':'Desligado à mão em Integrações → RunPod.'),
+      requestFailed:failure=>audit.requestFailed(failure),
     },config.settings.server.webOrigins);
     app.addHook('onClose',async()=>{await runs.close();await database.end();});
     for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void app.close();});

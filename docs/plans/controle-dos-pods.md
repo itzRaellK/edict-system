@@ -1,6 +1,6 @@
-# Plano: controle dos pods do RunPod em Configurações
+# Plano: controle dos pods do RunPod (página Integrações)
 
-Proposta registrada em 11/12/2026, a pedido do usuário. **Ainda não implementada.** Substitui a ideia anterior de uma aba GPU na Auditoria: a Auditoria fica só para acompanhar eventos.
+Proposta registrada em 11/12/2026, a pedido do usuário. **Etapas 1 a 3 implementadas em 11/12/2026** (estado, ligar e desligar, horário e Automático vindos do banco); a etapa 4 (saldo e gastos) aguarda a permissão Billing. Substitui a ideia anterior de uma aba GPU na Auditoria: a Auditoria fica só para acompanhar eventos.
 
 ## Objetivo
 
@@ -9,7 +9,7 @@ Uma aba **RunPod** em Configurações para controlar os pods de GPU (hoje, o que
 ## O que já existe
 
 - **Schema `runpod`** (aplicado em 10/12/2026): `pods` (configuração: automático, `start_time`, `stop_time`, `weekdays`, `idle_minutes`), `balances` (saldo) e `charges` (gasto por período), com views e a RPC `charge_totals`. Pod `4aiuw7hmsygvcr` cadastrado, automático desligado, das 7h às 19h, de segunda a sexta.
-- **Backend** (`integrations/runpod.ts`): API REST v2 do RunPod com a chave `RUNPOD_API_KEY` do Vault (permissão Pods). Já sabe ler o estado do pod, ligar com horário de parada (`stopAt`), estender a parada e esperar o modelo responder. O controle automático está desligado por `pod.automatic=false` em `settings.ts`, até este painel existir.
+- **Backend** (`integrations/runpod.ts`): API REST v2 do RunPod com a chave `RUNPOD_API_KEY` do Vault (permissão Pods). Já sabe ler o estado do pod, ligar com horário de parada (`stopAt`), estender a parada e esperar o modelo responder. Até 11/12/2026, o controle automático ficava desligado por `pod.automatic=false` em `settings.ts`; agora vem de `runpod.pods.automatic`.
 
 ## Aba RunPod
 
@@ -25,6 +25,13 @@ Uma aba **RunPod** em Configurações para controlar os pods de GPU (hoje, o que
 - **Configuração vinda do banco:** o controle automático passa a ler `runpod.pods` (automático, horário, dias, minutos sem uso) em vez das constantes `pod.id`, `pod.hours`, `pod.automatic` e `idleMinutes` de `settings.ts`, que saem. Ficam em `settings.ts` só o endereço da API e os intervalos técnicos.
 - **Agendamento sem pessoa na sessão:** o worker liga o pod no horário e sincroniza saldo e gastos. Para ler a configuração e gravar sem sessão, uma função restrita ao `edict_backend` (decisão a tomar na implementação).
 - **Leitura de documento com o pod parado:** com o automático ativo, liga e espera, como o código já faz. Com o automático desligado, a leitura falha como provedor indisponível e a pessoa liga pela aba.
+
+## Como ficou (11/12/2026)
+
+- **Banco:** `runpod.backend_pods()` (SECURITY DEFINER, só `edict_backend`) entrega a configuração dos pods ativos sem pessoa na sessão. O backend guarda por um minuto, então uma mudança na aba chega à leitura e ao agendamento em até um minuto.
+- **Backend:** `RunPodControl` lê o pod e o horário do banco. Rotas `GET /v1/runpod/pods/:id` (estado), `POST …/start` e `POST …/stop`, com audit `runpod.pod_start`/`runpod.pod_stop`. Ligar à mão não define `stopAt` (com o automático ativo, usa o do horário). O worker confere a cada 5 minutos e liga o pod nos 5 minutos antes da hora de ligar, nos dias marcados, com `stopAt` no fim do horário; o uso empurra o `stopAt` só com o automático ativo. GPU indisponível no RunPod devolve `gpu_unavailable`.
+- **Desktop:** a aba saiu de Configurações e virou a primeira da página **Integrações** (sidebar, abaixo da Auditoria; `#/integracoes/runpod`), no molde comum a todas as integrações: cartões de resumo (pods ligados, custo por hora agora, automático), tabela de pods (estado, GPU, custo por hora, horário do automático, atualizado em) com Ligar/Desligar e editar, e modal com Automático, hora de ligar e de desligar (30 em 30 min), minutos sem uso e dias, gravados direto em `runpod.pods`. Enquanto um pod liga, o estado é lido a cada 10 s. A aba Integrações de Configurações passou a se chamar Secrets.
+- **Billing:** a `RUNPOD_API_KEY` foi recriada com Pods (leitura e escrita) e Billing → Read em 11/12/2026; `GET /v2/billing/pods?bucketSize=day` responde com os gastos por dia. O endpoint do saldo ainda será localizado na etapa 4.
 
 ## Ordem
 
