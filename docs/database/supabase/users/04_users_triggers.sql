@@ -62,3 +62,8 @@ FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 CREATE TRIGGER check_user BEFORE INSERT OR UPDATE ON users.users FOR EACH ROW EXECUTE FUNCTION users.check_user();
 CREATE TRIGGER require_active_references BEFORE INSERT OR UPDATE ON users.users FOR EACH ROW EXECUTE FUNCTION users.require_active_references(
   'unit_id:users.units','sector_id:users.sectors','role_id:users.roles','job_position_id:users.job_positions','contract_type_id:users.contract_types');
+
+-- Dados de RH no audit (11/12/2026, decisao do usuario): trigger unico, com foto do registro por 90 dias.
+CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON users.salaries FOR EACH ROW EXECUTE FUNCTION audit.log_change();
+CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON users.bank_accounts FOR EACH ROW EXECUTE FUNCTION audit.log_change();
+CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON users.pix FOR EACH ROW EXECUTE FUNCTION audit.log_change();
