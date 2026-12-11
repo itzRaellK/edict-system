@@ -24,6 +24,7 @@ const documentModel = (tier: ModelTier): ModelChoice => LOCAL_DOCUMENTS ? { prov
 export const DOCUMENT_INSPECTION_PROFILES = {
   'single-4': { concurrentCalls: 4, pagesPerCall: 1 },
   'single-8': { concurrentCalls: 8, pagesPerCall: 1 },
+  'single-12': { concurrentCalls: 12, pagesPerCall: 1 },
   'batch-2': { concurrentCalls: 4, pagesPerCall: 2 },
   'batch-4': { concurrentCalls: 4, pagesPerCall: 4 },
 } as const;

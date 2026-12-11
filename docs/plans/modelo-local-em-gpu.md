@@ -205,10 +205,45 @@ Decisão do usuário: o pod volta a ser ligado e desligado à mão até existir 
 
 ### Perfis de inspeção visual
 
-`DOCUMENT_INSPECTION_PROFILE`, em `edict-backend/src/settings.ts`, seleciona a estratégia da inspeção usada pelo tratamento. `single-4` é o padrão com quatro chamadas simultâneas de uma página. `single-8` aumenta a concorrência para oito. `batch-2` e `batch-4` mantêm quatro chamadas simultâneas e enviam duas ou quatro páginas por chamada. Páginas ausentes ou com numeração duplicada são inspecionadas individualmente. Se a resposta contiver páginas de fora do lote, o Edict inspeciona as páginas do lote separadamente.
+`DOCUMENT_INSPECTION_PROFILE`, em `edict-backend/src/settings.ts`, seleciona a estratégia da inspeção usada pelo tratamento. `single-4` é o padrão com quatro chamadas simultâneas de uma página. `single-8` e `single-12` aumentam a concorrência para oito e doze. `batch-2` e `batch-4` mantêm quatro chamadas simultâneas e enviam duas ou quatro páginas por chamada. Páginas ausentes ou com numeração duplicada são inspecionadas individualmente. Se a resposta contiver páginas de fora do lote, o Edict inspeciona as páginas do lote separadamente.
 
-O script `edict-backend/scripts/bench-document-inspection.mjs` executa dentro da imagem do backend, com o script montado em `/app/bench-document-inspection.mjs` e o PDF montado para leitura. Recebe caminho do PDF, ID do pod autorizado, `48` ou `all` e, opcionalmente, os perfis a comparar. A amostra padrão usa os mesmos seis blocos de oito páginas para todos os perfis. O script mede tempo, chamadas por tamanho de lote e divergências de tipo, titular e rotação em relação a `single-4`. As divergências orientam a revisão de qualidade. O benchmark mantém o resultado em memória e emite somente contagens e métricas.
+O script `edict-backend/scripts/bench-document-inspection.mjs` executa dentro da imagem do backend, com o script montado em `/app/bench-document-inspection.mjs` e o PDF montado para leitura. Recebe caminho do PDF, ID do pod autorizado, `48` ou `all` e, opcionalmente, os perfis a comparar. A amostra padrão usa os mesmos seis blocos de oito páginas para todos os perfis. O script mede tempo, chamadas por tamanho de lote, preenchimento e divergências de tipo, titular e rotação entre cada par de perfis. Quando a camada de texto contém um único valor rotulado como CPF/CNPJ na página, o script mede a concordância do valor retornado com essa referência. Essa evidência confere o número no texto. A titularidade e as demais classificações exigem validação própria. O benchmark mantém o resultado em memória e emite somente contagens e métricas.
 
 Na L40S Texas com Qwen2.5-VL 7B, a mesma amostra de 48 páginas levou 64 s em `single-4`, 39 s em `single-8`, 67 s em `batch-2` e 79 s em `batch-4`. Os lotes de duas e quatro páginas precisaram de seis e oito chamadas individuais adicionais, respectivamente. Na comparação com `single-4`, os documentos de titular (CPF/CNPJ) divergiram em 4 páginas com `single-8`, 18 com `batch-2` e 25 com `batch-4`. A referência também veio do modelo, sem gabarito humano.
 
 No PDF inteiro, a inspeção de 376 páginas levou 5 min 03 s em `single-8`, ante 8 min 35 s no teste anterior de `single-4`. A medição cobre a inspeção visual. Os experimentos rodaram em imagem isolada com o perfil padrão configurado como `single-4`.
+
+### Comparação integral de chamadas individuais
+
+As três rodadas processaram as mesmas 376 páginas na L40S Texas (Secure Cloud) com `Qwen/Qwen2.5-VL-7B-Instruct`. Cada perfil fez 376 chamadas, com uma página por chamada e imagens com até 1.600 px no lado maior. A execução foi sequencial, em um contêiner de diagnóstico com 2 CPUs e 2 GB de RAM, restrita à inspeção visual. Os tempos cobrem o processamento local e a inferência, com o modelo já disponível. Agrupamento, criação de contexto e gravação na pasta do cliente ficaram fora da medição.
+
+| Perfil | Tempo | Páginas por minuto | CPF/CNPJ coincidente no texto | Ausente | Diferente |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `single-4` | 8 min 23 s | 45 | 3 de 16 | 2 | 11 |
+| `single-8` | 5 min 08 s | 73 | 4 de 16 | 1 | 11 |
+| `single-12` | 4 min 08 s | 91 | 3 de 16 | 1 | 12 |
+
+| Perfis comparados | Tipo | Rotação | Nome do titular | Documento do titular |
+| --- | ---: | ---: | ---: | ---: |
+| 4 e 8 | 6 | 3 | 11 | 25 |
+| 4 e 12 | 8 | 4 | 14 | 24 |
+| 8 e 12 | 8 | 1 | 7 | 18 |
+
+As diferenças são contagens de páginas com respostas distintas. A coincidência de CPF/CNPJ é a comparação com o número rotulado na camada de texto de 16 páginas. O número pode pertencer a outra pessoa citada na página. As medições demonstram ganho de tempo e quantificam variação nas respostas. A avaliação da exatidão por campo precisa de gabarito de titularidade, tipo e rotação.
+
+| Perfil | Tipo preenchido | Rotação definida | Nome do titular preenchido | CPF/CNPJ preenchido | Tokens de entrada | Tokens de saída |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `single-4` | 376 | 374 | 364 | 238 | 1.001.666 | 52.579 |
+| `single-8` | 376 | 373 | 366 | 245 | 1.001.666 | 52.666 |
+| `single-12` | 376 | 373 | 366 | 243 | 1.001.666 | 52.791 |
+
+### Proposta de comparação com outros modelos (11/12/2026)
+
+O primeiro candidato para visão e entendimento de texto é o **Qwen3.8-27B-FP8**, um modelo multimodal com pesos públicos e opção de desligar o raciocínio na chamada. O checkpoint oficial ocupa 30,9 GB em disco. A L40S tem 48 GB de VRAM, mas o processo visual atual recebe 52% do orçamento, cerca de 25 GB. Para medir o 27B, usar a GPU dedicada ao candidato em ambiente isolado e verificar a memória real de pesos, cache e execução sob concorrência. O tamanho em disco serve de referência para planejar o teste. [Ficha do modelo](https://huggingface.co/Qwen/Qwen3.8-27B-FP8) · [Arquivos do checkpoint](https://huggingface.co/Qwen/Qwen3.8-27B-FP8/tree/main) · [Especificações da L40S](https://www.nvidia.com/en-us/data-center/l40s/)
+
+- **Qwen3.5-9B** como candidato mais leve. O checkpoint ocupa 19,3 GB em disco e o modelo aceita imagem e texto. Medir se consegue melhorar a leitura ou o raciocínio mantendo vazão próxima à do Qwen2.5-VL 7B. [Ficha do modelo](https://huggingface.co/Qwen/Qwen3.5-9B) · [Arquivos do checkpoint](https://huggingface.co/Qwen/Qwen3.5-9B/tree/main)
+- **PaddleOCR-VL-1.8** como alternativa especializada para transcrição e estruturas como tabelas. Avaliar sua saída como evidência para um modelo de contexto, junto da camada de texto nativa quando disponível. A tarefa de decidir titular, agrupar páginas e produzir contexto continua sendo avaliada separadamente. [Ficha do modelo](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8)
+
+Para a primeira comparação, manter uma página por chamada, `single-8`, a resolução do teste anterior e o mesmo schema de inspeção. Verificar primeiro, com dados fictícios, que o candidato no vLLM entrega JSON válido no contrato do Edict. Começar com o raciocínio desligado na etapa visual. Comparar em uma amostra anotada com páginas densas, páginas giradas e casos em que o CPF de um terceiro está visível. Medir acerto por campo, atribuição incorreta de titular, abstenções e tempo. Os candidatos que superarem o critério de qualidade seguem para as 376 páginas, com tempo total, falhas e memória medidos.
+
+Para entendimento e geração de contexto, fornecer a mesma transcrição aos candidatos e ao fluxo atual `documentAnalysis`. Conferir se cada fato está sustentado pela página indicada, se o modelo distingue as pessoas citadas, se agrupa corretamente frente e verso e se preserva datas, divergências e incertezas. O mesmo modelo pode atender às duas etapas em chamadas separadas e avançar em apenas uma delas se os resultados justificarem. Esta seção registra a proposta. As medições concluídas deste checkpoint são as do Qwen2.5-VL 7B acima.
