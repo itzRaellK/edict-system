@@ -5,7 +5,7 @@ import type {ResponseInputItem} from 'openai/resources/responses/responses';
 import type {ModelProvider} from '../agents/provider.js';
 import type {Usage,ReportRunProgress} from '../contracts.js';
 import {ServiceError} from '../errors.js';
-import {executionSettings} from '../settings.js';
+import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,executionSettings,type DocumentInspectionProfile} from '../settings.js';
 import type {Extraction} from './extract.js';
 import {readWithRetry} from './reading.js';
 import {inParallel} from '../parallel.js';
@@ -139,7 +139,7 @@ export function documentHolder(holders:readonly {name:string|null;document:strin
 }
 
 export class DocumentQuality {
-  constructor(private readonly provider:ModelProvider){}
+  constructor(private readonly provider:ModelProvider,private readonly inspectionProfile:DocumentInspectionProfile=DOCUMENT_INSPECTION_PROFILE){}
 
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
@@ -172,30 +172,56 @@ export class DocumentQuality {
 
     const total=pdf?.getPageCount()??1;
     await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:0,total}}:{})});
-    // One page per request, a few at once (settings): each page that ends frees its place for the next one, instead of
-    // long blocks read one after the other. Grouping (front and back) still waits for every page.
-    let completed=0;
-    const reviewed=await inParallel(Array.from({length:total},(_,index)=>index),executionSettings.documents.parallelReadings,async index=>{
+    const {concurrentCalls,pagesPerCall}=DOCUMENT_INSPECTION_PROFILES[this.inspectionProfile];
+    const indices=Array.from({length:total},(_,index)=>index);
+    const batches:number[][]=[];
+    for(let start=0;start<total;start+=pagesPerCall)batches.push(indices.slice(start,start+pagesPerCall));
+
+    const inspectPages=async(indices:number[])=>{
       let visual;
       if(pdf){
-        const single=await PDFDocument.create();
-        for(const page of await single.copyPages(pdf,[index]))single.addPage(page);
-        visual={type:'input_file' as const,filename:'inspecao.pdf',file_data:'data:application/pdf;base64,'+Buffer.from(await single.save()).toString('base64')};
+        const block=await PDFDocument.create();
+        for(const page of await block.copyPages(pdf,indices))block.addPage(page);
+        visual={type:'input_file' as const,filename:'inspecao.pdf',file_data:'data:application/pdf;base64,'+Buffer.from(await block.save()).toString('base64')};
       }else{
         visual={type:'input_image' as const,image_url:'data:'+source.mimeType+';base64,'+source.bytes!.toString('base64'),detail:'high' as const};
       }
-      const answer=await this.ask(visualReview,'document_quality_pages',reviewInstructions,[{role:'user',content:[
-        visual,{type:'input_text',text:JSON.stringify({originalPages:[index+1],displayedPdfRotations:pdf?[pdf.getPage(index).getRotation().angle]:[],
-          task:'Inspecione esta página e use o número original informado.'})},
+      const originalPages=indices.map(index=>index+1);
+      return this.ask(visualReview,'document_quality_pages',reviewInstructions,[{role:'user',content:[
+        visual,{type:'input_text',text:JSON.stringify({originalPages,displayedPdfRotations:pdf?indices.map(index=>pdf.getPage(index).getRotation().angle):[],
+          task:indices.length===1?'Inspecione esta página e use o número original informado.'
+            :'As imagens correspondem, na ordem, a originalPages. Inspecione cada imagem separadamente. Retorne exatamente um item por página, com seu número original no campo page. Não misture os titulares, os tipos nem os achados das páginas.'})},
       ]}],scope,usage);
+    };
+    const inspectPage=async(index:number)=>{
+      const answer=await inspectPages([index]);
       // The page asked for; a single answer is that page, whatever number the model wrote.
       const page=answer.pages.find(item=>item.page===index+1)??(answer.pages.length===1?answer.pages[0]:undefined);
       if(!page)throw new ServiceError('invalid_model_response',502);
-      completed++;
-      if(pdf)await scope.progress?.({stage:'checking_document',pages:{completed,total}});
       return {...page,page:index+1};
+    };
+    let completed=0;
+    const reviewed=await inParallel(batches,concurrentCalls,async batch=>{
+      let candidates:QualityReport['pages']=[];
+      if(batch.length>1){
+        try{
+          const {pages}=await inspectPages(batch);
+          if(pages.every(page=>batch.includes(page.page-1)))candidates=pages;
+        }catch(error){
+          scope.signal.throwIfAborted();
+          if(!(error instanceof ServiceError)||!['invalid_model_response','model_incomplete','provider_request_invalid'].includes(error.code))throw error;
+        }
+      }
+      const pages:QualityReport['pages']=[];
+      for(const index of batch){
+        const matches=candidates.filter(page=>page.page===index+1);
+        pages.push(matches.length===1?matches[0]!:await inspectPage(index));
+      }
+      completed+=pages.length;
+      if(pdf)await scope.progress?.({stage:'checking_document',pages:{completed,total}});
+      return pages;
     });
-    report.pages.push(...reviewed);
+    report.pages=reviewed.flat();
     return {report,usage};
   }
 

@@ -21,6 +21,14 @@ export const CHAT_PROVIDERS = ['openai', 'anthropic'] as const satisfies readonl
  */
 export const LOCAL_DOCUMENTS = true;
 const documentModel = (tier: ModelTier): ModelChoice => LOCAL_DOCUMENTS ? { provider: 'local', tier } : tier;
+export const DOCUMENT_INSPECTION_PROFILES = {
+  'single-4': { concurrentCalls: 4, pagesPerCall: 1 },
+  'single-8': { concurrentCalls: 8, pagesPerCall: 1 },
+  'batch-2': { concurrentCalls: 4, pagesPerCall: 2 },
+  'batch-4': { concurrentCalls: 4, pagesPerCall: 4 },
+} as const;
+export type DocumentInspectionProfile = keyof typeof DOCUMENT_INSPECTION_PROFILES;
+export const DOCUMENT_INSPECTION_PROFILE: DocumentInspectionProfile = 'single-4';
 /** Default provider of the tiers; a request may name another one (the provider chosen in the chat). */
 export const MODEL_PROVIDER: ModelProviderName = 'openai';
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();

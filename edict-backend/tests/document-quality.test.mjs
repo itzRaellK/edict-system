@@ -25,6 +25,25 @@ const output=value=>({...usage,text:JSON.stringify(value)});
 const scope=()=>({signal:AbortSignal.timeout(10000),authorize:async()=>{}});
 const fakeCpf='00000000000';
 
+test('inspection batches preserve page mapping and retry only missing or duplicate pages',async()=>{
+  const requests=[];
+  const quality=new DocumentQuality({respond:async call=>{
+    const [visual,metadata]=call.input[0].content;
+    const {originalPages,displayedPdfRotations}=JSON.parse(metadata.text);
+    const block=await PDFDocument.load(Buffer.from(visual.file_data.split(',')[1],'base64'));
+    assert.equal(block.getPageCount(),originalPages.length);
+    assert.deepEqual(block.getPages().map(page=>page.getRotation().angle),displayedPdfRotations);
+    requests.push(originalPages);
+    return output({pages:originalPages.length===4?[reviewed.pages[0],reviewed.pages[1],reviewed.pages[1],reviewed.pages[3]]
+      :originalPages.map(number=>reviewed.pages[number-1])});
+  }},'batch-4');
+  const progress=[];
+  const result=await quality.analyze(await pdfInput(),{...scope(),progress:({pages})=>progress.push(pages.completed)});
+  assert.deepEqual(requests,[[1,2,3,4],[2],[3]]);
+  assert.deepEqual(result.report.pages,reviewed.pages);
+  assert.deepEqual(progress,[0,4]);
+});
+
 test('prepares a compound PDF, corrects rotation, and retains the source-page mapping',async()=>{
   const source=await pdfInput();
   const quality=new DocumentQuality({respond:async call=>output(call.schemaName==='document_quality_grouping'?grouping:reviewed)});

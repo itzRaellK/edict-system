@@ -202,3 +202,13 @@ Decisão do usuário: o pod volta a ser ligado e desligado à mão até existir 
 
 - Os fluxos visuais pedem a capacidade de visão. O backend consulta `/v1/models` nos pods ativos do cadastro, com a credencial do Vault, na porta definida para cada capacidade (8000 para visão, 8001 para texto). Cada porta deve anunciar um único modelo. O identificador retornado pelo servidor é usado na inferência e o modelo servido aparece no rastro.
 - Se houver vários pods prontos, o backend prefere o que já selecionou no minuto corrente e usa a ordem do cadastro na próxima descoberta. Se o endpoint selecionado ficar indisponível, inclusive com HTTP 404 do proxy, a próxima tentativa consulta o cadastro e os endpoints novamente. Sem modelo disponível, a partida sob demanda só é tentada em pod marcado como automático.
+
+### Perfis de inspeção visual
+
+`DOCUMENT_INSPECTION_PROFILE`, em `edict-backend/src/settings.ts`, seleciona a estratégia da inspeção usada pelo tratamento. `single-4` é o padrão com quatro chamadas simultâneas de uma página. `single-8` aumenta a concorrência para oito. `batch-2` e `batch-4` mantêm quatro chamadas simultâneas e enviam duas ou quatro páginas por chamada. Páginas ausentes ou com numeração duplicada são inspecionadas individualmente. Se a resposta contiver páginas de fora do lote, o Edict inspeciona as páginas do lote separadamente.
+
+O script `edict-backend/scripts/bench-document-inspection.mjs` executa dentro da imagem do backend, com o script montado em `/app/bench-document-inspection.mjs` e o PDF montado para leitura. Recebe caminho do PDF, ID do pod autorizado, `48` ou `all` e, opcionalmente, os perfis a comparar. A amostra padrão usa os mesmos seis blocos de oito páginas para todos os perfis. O script mede tempo, chamadas por tamanho de lote e divergências de tipo, titular e rotação em relação a `single-4`. As divergências orientam a revisão de qualidade. O benchmark mantém o resultado em memória e emite somente contagens e métricas.
+
+Na L40S Texas com Qwen2.5-VL 7B, a mesma amostra de 48 páginas levou 64 s em `single-4`, 39 s em `single-8`, 67 s em `batch-2` e 79 s em `batch-4`. Os lotes de duas e quatro páginas precisaram de seis e oito chamadas individuais adicionais, respectivamente. Na comparação com `single-4`, os documentos de titular (CPF/CNPJ) divergiram em 4 páginas com `single-8`, 18 com `batch-2` e 25 com `batch-4`. A referência também veio do modelo, sem gabarito humano.
+
+No PDF inteiro, a inspeção de 376 páginas levou 5 min 03 s em `single-8`, ante 8 min 35 s no teste anterior de `single-4`. A medição cobre a inspeção visual. Os experimentos rodaram em imagem isolada com o perfil padrão configurado como `single-4`.
