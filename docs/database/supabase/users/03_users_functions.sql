@@ -292,7 +292,42 @@ BEGIN
   IF NEW.corporate_email IS NOT NULL AND (char_length(NEW.corporate_email)>320 OR NEW.corporate_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$') THEN
     RAISE EXCEPTION 'invalid_email' USING ERRCODE='22023';
   END IF;
+  IF NEW.gender IS NOT NULL AND (TG_OP='INSERT' OR NEW.gender IS DISTINCT FROM OLD.gender)
+     AND NOT EXISTS (SELECT 1 FROM users.gender_types g WHERE g.name=NEW.gender AND g.status='active') THEN
+    RAISE EXCEPTION 'invalid_gender' USING ERRCODE='22023';
+  END IF;
   IF TG_OP='UPDATE' THEN
+    IF NEW.personal_email IS DISTINCT FROM OLD.personal_email AND NEW.personal_email IS NOT NULL
+       AND (char_length(NEW.personal_email)>320 OR NEW.personal_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$') THEN
+      RAISE EXCEPTION 'invalid_personal_email' USING ERRCODE='22023';
+    END IF;
+    IF NEW.birth_date IS DISTINCT FROM OLD.birth_date AND NEW.birth_date IS NOT NULL
+       AND (NEW.birth_date<date '0001-01-01' OR NEW.birth_date>(clock_timestamp() AT TIME ZONE 'America/Sao_Paulo')::date) THEN
+      RAISE EXCEPTION 'invalid_birth_date' USING ERRCODE='22023';
+    END IF;
+    IF NEW.phone IS DISTINCT FROM OLD.phone AND NEW.phone IS NOT NULL AND NEW.phone !~ '^[0-9]{10,13}$' THEN
+      RAISE EXCEPTION 'invalid_phone' USING ERRCODE='22023';
+    END IF;
+    IF NEW.postal_code IS DISTINCT FROM OLD.postal_code AND NEW.postal_code IS NOT NULL AND NEW.postal_code !~ '^[0-9]{5}-?[0-9]{3}$' THEN
+      RAISE EXCEPTION 'invalid_postal_code' USING ERRCODE='22023';
+    END IF;
+    IF NEW.city_id IS DISTINCT FROM OLD.city_id AND NEW.city_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM geo.cities c JOIN geo.states st ON st.id=c.state_id
+      WHERE c.id=NEW.city_id AND c.status='active' AND st.status='active'
+    ) THEN
+      RAISE EXCEPTION 'invalid_city' USING ERRCODE='22023';
+    END IF;
+    IF EXISTS (
+      SELECT 1 FROM (VALUES
+        (OLD.address,NEW.address,240),(OLD.address_number,NEW.address_number,32),
+        (OLD.address_complement,NEW.address_complement,120),(OLD.neighborhood,NEW.neighborhood,120),
+        (OLD.clothing_size,NEW.clothing_size,32)
+      ) f(previous,current_value,max_length)
+      WHERE f.current_value IS DISTINCT FROM f.previous
+        AND (char_length(f.current_value)>f.max_length OR f.current_value ~ '[[:cntrl:]]')
+    ) THEN
+      RAISE EXCEPTION 'invalid_personal_details' USING ERRCODE='22023';
+    END IF;
     -- Perfil com acesso: o e-mail corporativo é o da conta de login.
     IF NEW.auth_user_id IS NOT NULL AND NEW.corporate_email IS DISTINCT FROM OLD.corporate_email
        AND NOT EXISTS(SELECT 1 FROM auth.users a WHERE a.id=NEW.auth_user_id AND lower(a.email)=lower(NEW.corporate_email)) THEN

@@ -8,7 +8,7 @@ Após autenticar e validar o perfil, abrir Início no modo Sophia. A composiçã
 
 A aplicação tem uma única barra superior. Marca à esquerda; após entrar, notificações e tema à direita, seguidos de um divisor vertical sutil e dos controles nativos de minimizar, maximizar/restaurar e fechar. Sem ponte desktop, os controles nativos e o divisor não aparecem. No login, o sino não aparece.
 
-A navegação usa uma sidebar flutuante de 44 px, sobreposta à página, com raio de 16 px e afastada das bordas, com botões de ícones e rótulos acessíveis/dicas. Início fica no topo. Na base, perfil fica acima de Configurações (engrenagem), seguido de Sair da conta. A saída usa sempre `--color-close` (`#C33E54`) e ícone branco em qualquer tema. Ela encerra a sessão pela ponte existente e limpa o estado do usuário. Perfil consulta o contexto já validado; a edição ainda não foi implementada. Notificações continuam sem serviço conectado.
+A navegação usa uma sidebar flutuante de 44 px, sobreposta à página, com raio de 16 px e afastada das bordas, com botões de ícones e rótulos acessíveis/dicas. Início fica no topo. Na base, perfil fica acima de Configurações (engrenagem), seguido de Sair da conta. A saída usa sempre `--color-close` (`#C33E54`) e ícone branco em qualquer tema. Ela encerra a sessão pela ponte existente e limpa o estado do usuário. Notificações continuam sem serviço conectado.
 
 ## Contrato de navegação
 
@@ -52,6 +52,8 @@ Na timeline, o usuário poderá escrever mensagens e anexar imagens, vídeos e G
 Os atalhos para abrir outras páginas podem permanecer como na primeira proposta visual, enquanto a navegação é refinada. Isso não torna a disposição dos atalhos uma decisão definitiva.
 
 ## Auth e perfil
+
+**Meu perfil** abre `#/perfil` pela sidebar, com `WorkspacePage` e a navegação compartilhada de Configurações e Auditoria. O título e as abas mantêm a posição ao alternar. **Meus dados** reúne dados pessoais e endereço em duas colunas quando há espaço, com vínculo profissional na largura do conteúdo. A ação de salvar usa o botão circular com ícone, alinhado à direita abaixo das abas. Nome, gênero, nascimento, e-mail pessoal, celular, endereço e tamanho de roupa são editáveis pelo titular. Gênero é opcional e usa o seletor global com Masculino, Feminino e Outros. CPF, e-mail corporativo e vínculo profissional são de consulta. **Privacidade e LGPD** abre `#/perfil/privacidade` e preserva o rascunho ao alternar as abas. O aviso também está disponível no login. [Projeção e regras do perfil](../database/supabase/users/readme.md#meu-perfil--11122026).
 
 O Supabase Auth autentica. O cadastro em `users.users` é vinculado por `auth_user_id`, distinto do ID do perfil. Usuário e papel precisam estar ativos para entrar. A RPC `users.get_my_profile()` resolve exclusivamente `auth.uid()`, sem parâmetro que permita escolher outro usuário.
 

@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld('edict', {
   },
   runpod: {
     list: () => ipcRenderer.invoke('runpod:list'),
+    inventory: input => ipcRenderer.invoke('runpod:inventory',input),
     save: input => ipcRenderer.invoke('runpod:save',input),
     state: input => ipcRenderer.invoke('runpod:state',input),
     start: input => ipcRenderer.invoke('runpod:start',input),
@@ -180,6 +181,8 @@ contextBridge.exposeInMainWorld('edict', {
     getRemembered: () => ipcRenderer.invoke('auth:remembered'),
     forget: () => ipcRenderer.invoke('auth:forget'),
     getAccount: () => ipcRenderer.invoke('auth:get-account'),
+    getPersonalProfile: () => ipcRenderer.invoke('auth:get-personal-profile'),
+    savePersonalProfile: fields => ipcRenderer.invoke('auth:save-personal-profile', fields),
     signIn: (credentials) => ipcRenderer.invoke('auth:sign-in', credentials),
     signOut: () => ipcRenderer.invoke('auth:sign-out'),
     onAccountChanged: (callback) => {

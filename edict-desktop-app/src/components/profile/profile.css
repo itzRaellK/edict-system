@@ -1,0 +1,76 @@
+@layer components {
+  .profile-page .settings-content {
+    max-width: 1000px;
+  }
+
+  .profile-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: calc(2 * var(--component-gap));
+    row-gap: var(--section-margin-bottom);
+  }
+
+  .profile-field,
+  .profile-detail {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    line-height: 1.4;
+  }
+
+  .profile-section-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--component-gap);
+  }
+
+  .profile-field-wide {
+    grid-column: 1 / -1;
+  }
+
+  .profile-form .postal-code-field input {
+    padding-right: calc(var(--action-size-xs) + 16px);
+  }
+
+  .profile-form .searchable-select {
+    margin: 0;
+  }
+
+  .profile-form .profile-save-error {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .profile-page .profile-professional {
+    margin-top: var(--section-margin-bottom);
+  }
+
+  .profile-work-details {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--component-gap) calc(2 * var(--component-gap));
+    margin: 0;
+  }
+
+  .profile-privacy {
+    max-width: 720px;
+    line-height: 1.65;
+  }
+
+  .profile-privacy p {
+    margin: 4px 0 var(--component-gap);
+  }
+
+  @media (max-width: 760px) {
+    .profile-form,
+    .profile-section-fields {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .profile-work-details {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}

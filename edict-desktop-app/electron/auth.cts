@@ -8,7 +8,7 @@ import {auditRequest,auditResponse,type AuditOperation,type AuditResult} from '.
 import {newTraceId,traceparentOf,type DesktopFailureReport} from '../shared/failures.js';
 import {callTrace} from './correlation.cjs';
 import {failureRequest,failureResponse,type FailureOperation,type FailureResult} from '../shared/failure-issues.js';
-import {runPodRequest,runPodPod,runPodPods,runPodState,runPodBilling,runPodBackendFailure,uuid as isRunPodId,type RunPodOperation,type RunPodResult} from '../shared/runpod.js';
+import {runPodRequest,runPodPod,runPodPods,runPodState,runPodBilling,runPodInventory,runPodBackendFailure,uuid as isRunPodId,type RunPodOperation,type RunPodResult} from '../shared/runpod.js';
 import {caseRequest,caseResponse,caseRowQuery,caseValues,firstStage,firstStageQuery,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields,type CaseTrack} from '../shared/cases.js';
 import {applyWrite,writeTable} from './write-table.cjs';
 import {timelineRequest,timelinePage,type ContextResult,type TimelineEvent} from '../shared/context.js';
@@ -24,6 +24,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Account, SignInResult } from '../shared/auth.js';
 import { LoginMemory } from './login-memory.cjs';
 import { isUserProfile } from '../shared/profile.js';
+import { personalProfileColumns, personalProfileUpdate, readPersonalProfile, type PersonalProfileResult } from '../shared/personal-profile.js';
 import { integrationRequest, integrationPage, secretSummary, secretBatchSummary, type IntegrationAction, type IntegrationResult, type SecretSummary, type SecretPage, type FilterOptionsPage, type SecretBatchSummary } from '../shared/integrations.js';
 
 interface PublicConfiguration { supabaseUrl: string; supabasePublishableKey: string }
@@ -132,6 +133,33 @@ export class DesktopAuth {
     this.account = { ...account, profile };
     if (JSON.stringify(account.profile) !== JSON.stringify(profile)) this.changed(this.account);
     return this.account;
+  }
+
+  async personalProfile(save?: { fields: unknown }): Promise<PersonalProfileResult> {
+    const client = this.client, account = this.account, version = this.sessionVersion;
+    if (!client || !account) return { ok: false, code: 'denied' };
+    const changes = save ? personalProfileUpdate(save.fields) : null;
+    if (save && !changes) return { ok: false, code: 'validation' };
+    try {
+      const profile = client.schema('users').from('my_personal_profile');
+      const request = changes ? profile.update(changes).select(personalProfileColumns) : profile.select(personalProfileColumns);
+      const { data, error } = await request.eq('id', account.profile.id).retry(false).maybeSingle();
+      const current = this.account;
+      if (client !== this.client || version !== this.sessionVersion || current?.id !== account.id) return { ok: false, code: 'denied' };
+      if (error) {
+        if (error.code === '42501') return { ok: false, code: 'denied' };
+        const invalid = ['22023', '22001', '22007', '22008', '23514', '23502'].includes(error.code);
+        return { ok: false, code: invalid ? 'validation' : 'unavailable' };
+      }
+      if (!data) return { ok: false, code: 'denied' };
+      const saved = readPersonalProfile(data);
+      if (!saved) return { ok: false, code: 'failed' };
+      if (saved.name !== current.profile.name) {
+        this.account = { ...current, profile: { ...current.profile, name: saved.name } };
+        this.changed(this.account);
+      }
+      return { ok: true, data: saved };
+    } catch { return { ok: false, code: 'unavailable' }; }
   }
 
   async integration(action: IntegrationAction, input?: unknown): Promise<IntegrationResult<SecretPage | FilterOptionsPage | SecretSummary | SecretBatchSummary | null>> {
@@ -292,14 +320,17 @@ export class DesktopAuth {
    * (column grants, audit by trigger); state, start and stop go through the backend, which keeps the RunPod key.
    */
   async manageRunPod(operation:RunPodOperation,input?:unknown):Promise<RunPodResult<unknown>> {
-    if(operation==='billing'){
+    if(operation==='billing'||operation==='inventory'){
+      const cursor=(input as {cursor?:unknown}|undefined)?.cursor;
+      if(cursor!==undefined&&(typeof cursor!=='string'||!cursor||cursor.length>2048))return {ok:false,code:'validation'};
+      const path=operation==='billing'?'/v1/runpod/billing':'/v1/runpod/pods'+(cursor?'?'+new URLSearchParams({cursor}):'');
       try{
-        const response=await this.backendFetch('/v1/runpod/billing',{method:'GET',signal:AbortSignal.timeout(30000)});
+        const response=await this.backendFetch(path,{method:'GET',signal:AbortSignal.timeout(30000)});
         if(!response)return {ok:false,code:'denied'};
         const body=await response.json().catch(()=>null) as {error?:unknown}|null;
         if(!response.ok)return {ok:false,code:runPodBackendFailure(body?.error)};
-        const billing=runPodBilling(body);
-        return billing?{ok:true,data:billing}:{ok:false,code:'failed'};
+        const data=operation==='billing'?runPodBilling(body):runPodInventory(body);
+        return data?{ok:true,data}:{ok:false,code:'failed'};
       }catch{return {ok:false,code:'unavailable'};}
     }
     if(operation==='state'||operation==='start'||operation==='stop'){

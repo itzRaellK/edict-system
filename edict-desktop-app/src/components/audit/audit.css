@@ -1,11 +1,5 @@
 @layer components {
  .audit-overview { display:flex; flex-direction:column; gap:var(--component-gap); flex:none; margin-bottom:var(--section-margin-bottom); }
- .audit-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:var(--component-gap); }
- .audit-card { display:flex; flex-direction:column; gap:4px; padding:14px 16px; border:1px solid var(--color-border); border-radius:14px; background:var(--color-surface); }
- .audit-card span { font-size:var(--font-caption); color:var(--color-text-secondary); }
- .audit-card strong { font-size:var(--font-title); font-weight:600; color:var(--color-text); font-variant-numeric:tabular-nums; }
- .audit-card small { font-size:var(--font-caption); color:var(--color-text-muted); }
- .audit-card-failed span::before { content:''; display:inline-block; width:8px; height:8px; margin-right:6px; border-radius:50%; background:var(--color-danger); }
  .audit-chart { display:flex; flex-direction:column; gap:var(--component-gap); }
  .audit-chart-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
  .audit-chart-header h2 { margin:0; font-size:var(--font-body); font-weight:500; color:var(--color-text); }

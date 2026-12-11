@@ -26,6 +26,10 @@ BEFORE INSERT OR UPDATE ON users.job_positions
 FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 
 CREATE TRIGGER set_record_metadata
+BEFORE INSERT OR UPDATE ON users.gender_types
+FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
+
+CREATE TRIGGER set_record_metadata
 BEFORE INSERT OR UPDATE ON users.users
 FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 
@@ -56,6 +60,9 @@ FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 CREATE TRIGGER audit_catalog_change AFTER INSERT OR UPDATE OR DELETE ON users.contract_types
 FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 CREATE TRIGGER audit_catalog_change AFTER INSERT OR UPDATE OR DELETE ON users.roles
+FOR EACH ROW EXECUTE FUNCTION audit.log_change();
+
+CREATE TRIGGER audit_catalog_change AFTER INSERT OR UPDATE OR DELETE ON users.gender_types
 FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 
 -- Validacoes das escritas diretas.

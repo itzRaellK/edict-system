@@ -1,5 +1,5 @@
 import {useCallback,useState} from 'react';
-import {actionLabels,sourceLabel,type AuditEvent} from '../../../shared/audit';
+import {actionLabels,displayAuditAction,sourceLabel,type AuditEvent} from '../../../shared/audit';
 import {IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
@@ -29,7 +29,10 @@ export default function AuditList(){
  const data=useInfiniteData(loader);
  const renderers:Record<typeof auditTableColumns[number]['key'],TableColumn<AuditEvent>['render']>={
   occurred_at:row=>formatUpdatedAt(row.occurred_at),
-  action:row=><span className={`audit-action audit-action-${row.action}`}>{actionLabels[row.action]}</span>,
+  action:row=>{
+   const action=displayAuditAction(row);
+   return <span className={`audit-action audit-action-${action}`}>{actionLabels[action]}</span>;
+  },
   source:row=>sourceLabel(row.source),
   record:row=>recordLabel(row),
   actor:row=>who(row),

@@ -12,14 +12,16 @@ export interface RunPodPod {
 }
 export type RunPodStatus='PROVISIONING'|'STARTING'|'RUNNING'|'EXITED'|'ERROR'|'TERMINATED';
 export interface RunPodState {id:string;name:string;status:RunPodStatus;gpu:string|null;gpuCount:number|null;costPerHour:number|null;startedAt:string|null;stopAt:string|null}
+export interface RunPodInventory {pods:RunPodState[];nextCursor:string|null}
 export interface RunPodSchedule {automatic:boolean;start_time:string;stop_time:string;weekdays:number[];idle_minutes:number}
 /** Balance and spend of the RunPod account (USD), read from RunPod when asked: today and this month in Brasília time. */
 export interface RunPodBilling {balance:number|null;billingMode:string|null;currency:'USD';today:number;month:number;monthGpu:number;monthDisk:number;from:string}
-export type RunPodOperation='list'|'save'|'state'|'start'|'stop'|'billing';
+export type RunPodOperation='list'|'inventory'|'save'|'state'|'start'|'stop'|'billing';
 export type RunPodFailure='denied'|'validation'|'not_found'|'unavailable'|'not_configured'|'gpu_unavailable'|'failed';
 export type RunPodResult<T>={ok:true;data:T}|{ok:false;code:RunPodFailure};
 export interface RunPodBridge {
  list():Promise<RunPodResult<RunPodPod[]>>;
+ inventory(input:{cursor?:string}):Promise<RunPodResult<RunPodInventory>>;
  save(input:{id:string;values:RunPodSchedule}):Promise<RunPodResult<RunPodPod>>;
  state(input:{id:string}):Promise<RunPodResult<RunPodState>>;
  start(input:{id:string}):Promise<RunPodResult<RunPodState>>;
@@ -76,10 +78,18 @@ const statuses:RunPodStatus[]=['PROVISIONING','STARTING','RUNNING','EXITED','ERR
 const nullable=<T>(value:unknown,check:(item:unknown)=>item is T):T|null=>value===null||value===undefined?null:check(value)?value:null;
 const isText=(value:unknown):value is string=>typeof value==='string'&&value.length<=200;
 const isNumber=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value);
-export function runPodState(value:unknown):RunPodState|null {
- if(!object(value)||!uuid(value.id)||typeof value.name!=='string'||!statuses.includes(value.status as RunPodStatus))return null;
+export function runPodState(value:unknown,validId=uuid):RunPodState|null {
+ if(!object(value)||!validId(value.id)||typeof value.name!=='string'||!statuses.includes(value.status as RunPodStatus))return null;
  return {id:value.id,name:value.name,status:value.status as RunPodStatus,gpu:nullable(value.gpu,isText),gpuCount:nullable(value.gpuCount,isNumber),
   costPerHour:nullable(value.costPerHour,isNumber),startedAt:nullable(value.startedAt,isText),stopAt:nullable(value.stopAt,isText)};
+}
+const remoteId=(value:unknown):value is string=>typeof value==='string'&&/^[a-z0-9_-]{1,80}$/i.test(value);
+export function runPodInventory(value:unknown):RunPodInventory|null {
+ if(!object(value)||!Array.isArray(value.pods)||value.pods.length>100)return null;
+ if(value.nextCursor!==null&&(typeof value.nextCursor!=='string'||!value.nextCursor||value.nextCursor.length>2048))return null;
+ const pods=value.pods.map(pod=>runPodState(pod,remoteId));
+ if(!pods.every((pod):pod is RunPodState=>pod!==null))return null;
+ return {pods,nextCursor:value.nextCursor};
 }
 export function runPodBilling(value:unknown):RunPodBilling|null {
  if(!object(value)||value.currency!=='USD'||typeof value.from!=='string')return null;

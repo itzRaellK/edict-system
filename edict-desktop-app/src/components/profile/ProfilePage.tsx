@@ -1,0 +1,257 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
+import { formatPostalCode } from '../../../shared/clients';
+import { formatCpf } from '../../../shared/cpf';
+import { dateFromBrazilian, dateToBrazilian, formatBrazilianDateInput } from '../../../shared/dates';
+import { personalProfileUpdate, type PersonalProfile, type PersonalProfileFields, type PersonalProfileResult } from '../../../shared/personal-profile';
+import { postalDigits } from '../../../shared/postal-code';
+import type { UserProfile } from '../../../shared/profile';
+import { Button, FormInput, IconButton } from '../../design-system/primitives';
+import { formatPhone, phoneDigits } from '../commercial/LeadFields';
+import { SearchableSelect } from '../data/SearchableSelect';
+import { PrivacyNoticeContent } from '../privacy/PrivacyNotice';
+import { toast } from '../toast';
+import { ProfileLayout, ProfileSkeleton, profileTab } from './ProfileLayout';
+
+type Field = { key: keyof PersonalProfileFields; label: string; wide?: boolean } & InputHTMLAttributes<HTMLInputElement>;
+const personalFields: Field[] = [
+  { key: 'name', label: 'Nome', maxLength: 120, autoComplete: 'name', required: true, wide: true },
+  { key: 'gender', label: 'Gênero' },
+  { key: 'birth_date', label: 'Data de nascimento', placeholder: 'DD/MM/AAAA', maxLength: 10, inputMode: 'numeric', autoComplete: 'bday' },
+  { key: 'personal_email', label: 'E-mail pessoal', type: 'email', maxLength: 320, autoComplete: 'email' },
+  { key: 'phone', label: 'Celular', type: 'tel', maxLength: 21, autoComplete: 'tel' },
+  { key: 'clothing_size', label: 'Tamanho de roupa', maxLength: 32 },
+];
+const addressFields: Field[] = [
+  { key: 'address', label: 'Logradouro', maxLength: 240, autoComplete: 'address-line1', wide: true },
+  { key: 'address_number', label: 'Número', maxLength: 32 },
+  { key: 'address_complement', label: 'Complemento', maxLength: 120, autoComplete: 'address-line2' },
+  { key: 'neighborhood', label: 'Bairro', maxLength: 120, autoComplete: 'address-level3', wide: true },
+];
+const editableKeys = [...personalFields.map(field => field.key), ...addressFields.map(field => field.key), 'postal_code', 'city_id'] as const;
+type Draft = Record<keyof PersonalProfileFields, string> & { city_label: string };
+
+function toDraft(profile: PersonalProfile): Draft {
+  return {
+    ...Object.fromEntries(editableKeys.map(key => [key, profile[key] ?? ''])) as Record<keyof PersonalProfileFields, string>,
+    city_label: profile.city_label ?? '', birth_date: dateToBrazilian(profile.birth_date),
+    phone: formatPhone(profile.phone), postal_code: formatPostalCode(profile.postal_code),
+  };
+}
+
+const errors: Record<Extract<PersonalProfileResult, { ok: false }>['code'], string> = {
+  denied: 'Sua sessão não está disponível. Entre novamente para acessar seu perfil.',
+  validation: 'Confira os dados do perfil antes de salvar.',
+  unavailable: 'Não foi possível conectar agora. Tente novamente.',
+  failed: 'Não foi possível ler o retorno do perfil.',
+};
+
+async function loadCities(search: string, offset: number) {
+  const result = await window.edict?.users.options({ field: 'city', purpose: 'form', search, offset });
+  if (!result?.ok) throw new Error('Não foi possível consultar as cidades.');
+  return result.data;
+}
+
+async function loadGenders(search: string, offset: number) {
+  const result = await window.edict?.users.options({ field: 'gender', purpose: 'form', search, offset });
+  if (!result?.ok) throw new Error('Não foi possível consultar os tipos de gênero.');
+  return result.data;
+}
+
+function ReadOnly({ label, value }: { label: string; value: string | null }) {
+  return <div className="profile-detail">
+    <dt className="text-ink-secondary">{label}</dt><dd className="m-0 wrap-anywhere">{value || '—'}</dd>
+  </div>;
+}
+
+export default function ProfilePage({ profile }: { profile: UserProfile }) {
+  const [tab, setTab] = useState(profileTab);
+  const [dataVisited, setDataVisited] = useState(() => tab === 'data');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [record, setRecord] = useState<PersonalProfile | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [lookup, setLookup] = useState({ busy: false, message: '' });
+  const lookupRequest = useRef(0);
+  const errorElement = useRef<HTMLParagraphElement>(null);
+  const scope = useId();
+  const formId = `${scope}-form`;
+  const initial = record && toDraft(record);
+
+  useEffect(() => {
+    function updateTab() {
+      const next = profileTab();
+      setTab(next);
+      if (next === 'data') setDataVisited(true);
+    }
+    window.addEventListener('hashchange', updateTab);
+    return () => window.removeEventListener('hashchange', updateTab);
+  }, []);
+
+  useEffect(() => {
+    if (!dataVisited) return;
+    let active = true;
+    async function load() {
+      try {
+        const result = await window.edict?.auth.getPersonalProfile();
+        if (!active) return;
+        if (!result?.ok) { setLoadError(errors[result?.code ?? 'unavailable']); return; }
+        const values = toDraft(result.data);
+        setRecord(result.data);
+        setDraft(values);
+      } catch {
+        if (active) setLoadError(errors.unavailable);
+      }
+    }
+    void load();
+    return () => { active = false; lookupRequest.current++; };
+  }, [dataVisited, loadAttempt]);
+
+  useLayoutEffect(() => { if (saveError && tab === 'data') errorElement.current?.scrollIntoView({ block: 'nearest' }); }, [saveError, tab]);
+
+  const dirty = initial && draft && editableKeys.some(key => draft[key] !== initial[key]);
+
+  function discard() {
+    lookupRequest.current++;
+    setDraft(initial);
+    setSaveError('');
+    setLookup({ busy: false, message: '' });
+  }
+
+  function edit(key: keyof PersonalProfileFields, value: string) {
+    setDraft(current => current && { ...current, [key]: value });
+    setSaveError('');
+  }
+
+  async function findPostalCode() {
+    const start = draft;
+    const digits = postalDigits(start?.postal_code);
+    if (!start || !digits) { setLookup({ busy: false, message: 'Informe um CEP com oito dígitos.' }); return; }
+    const request = ++lookupRequest.current;
+    setLookup({ busy: true, message: '' });
+    const result = await window.edict?.users.lookupPostalCode({ postalCode: digits }).catch(() => undefined);
+    if (lookupRequest.current !== request) return;
+    if (!result?.ok) {
+      setLookup({ busy: false, message: result?.code === 'not_found' ? 'CEP não encontrado.' : 'Não foi possível consultar o CEP.' });
+      return;
+    }
+    const { address, neighborhood, city } = result.data;
+    setDraft(current => {
+      if (!current || postalDigits(current.postal_code) !== digits) return current;
+      return {
+        ...current,
+        address: address && current.address === start.address ? address : current.address,
+        neighborhood: neighborhood && current.neighborhood === start.neighborhood ? neighborhood : current.neighborhood,
+        ...(city && current.city_id === start.city_id ? { city_id: city.id, city_label: city.name } : {}),
+      };
+    });
+    setLookup({ busy: false, message: city ? '' : 'Selecione a cidade no catálogo.' });
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft || !initial || !dirty || saving || lookup.busy) return;
+    const changes: Record<string, string | null> = {};
+    for (const key of editableKeys) {
+      if (initial[key] === draft[key]) continue;
+      const value = key === 'birth_date' ? dateFromBrazilian(draft[key]) : key === 'phone' ? phoneDigits(draft[key]) : draft[key];
+      if (value === undefined) { setSaveError('Informe uma data de nascimento válida em DD/MM/AAAA.'); return; }
+      changes[key] = value;
+    }
+    const update = personalProfileUpdate(changes);
+    if (!update) { setSaveError(errors.validation); return; }
+    setSaving(true);
+    setSaveError('');
+    try {
+      const result = await window.edict?.auth.savePersonalProfile(update);
+      if (!result?.ok) { setSaveError(errors[result?.code ?? 'unavailable']); return; }
+      const values = toDraft(result.data);
+      setRecord(result.data);
+      setDraft(values);
+      toast.success('Perfil atualizado.');
+    } catch {
+      setSaveError(errors.unavailable);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function renderField({ key, label, wide, ...input }: Field) {
+    if (key === 'gender') {
+      const gender = draft?.gender;
+      return <div className="profile-field" key={key}>
+        <span className="text-ink-secondary" aria-hidden="true">{label}</span>
+        <SearchableSelect label={label} selected={gender ? { value: gender, label: gender } : undefined}
+          loadOptions={loadGenders} disabled={saving} onChange={option => edit(key, option?.value ?? '')} />
+      </div>;
+    }
+    const id = `${scope}-${key}`;
+    return <div className={wide ? 'profile-field profile-field-wide' : 'profile-field'} key={key}>
+      <label className="text-ink-secondary" htmlFor={id} aria-hidden="true">{label}</label>
+      <FormInput id={id} label={label} placeholder="" {...input} value={draft?.[key] ?? ''} disabled={saving} onChange={event => {
+        const text = event.target.value;
+        edit(key, key === 'birth_date' ? formatBrazilianDateInput(text) : key === 'phone' ? formatPhone(text) : text);
+      }} />
+    </div>;
+  }
+
+  return <ProfileLayout tab={tab} actions={tab === 'data' && <>
+    {dirty && <IconButton icon="refresh" label="Descartar alterações" disabled={saving} onClick={discard} />}
+    <IconButton type="submit" icon="save" label="Salvar alterações" title={saving ? 'Salvando…' : 'Salvar alterações'}
+      className="settings-add" form={formId} disabled={!dirty || saving || lookup.busy} aria-busy={saving} />
+  </>}>
+    {tab === 'privacy' ? <div className="profile-privacy"><PrivacyNoticeContent /></div> : loadError ? <div>
+      <p className="settings-error" role="alert">{loadError}</p>
+      <Button type="button" variant="secondary" className="w-auto" onClick={() => { setLoadError(''); setLoadAttempt(attempt => attempt + 1); }}>Tentar novamente</Button>
+    </div> : draft && record ? <>
+      <form id={formId} className="profile-form" onSubmit={event => void save(event)} aria-busy={saving}>
+        {saveError && <p ref={errorElement} className="settings-error profile-save-error" role="alert">{saveError}</p>}
+        <fieldset className="user-field-group" disabled={saving}>
+          <legend>Dados pessoais</legend>
+          <div className="profile-section-fields">
+            {personalFields.map(renderField)}
+            <dl className="m-0 self-center"><ReadOnly label="CPF" value={record.cpf ? formatCpf(record.cpf) : null} /></dl>
+          </div>
+        </fieldset>
+        <fieldset className="user-field-group" disabled={saving}>
+          <legend>Endereço</legend>
+          <div className="profile-section-fields">
+            <div className="profile-field">
+              <label className="text-ink-secondary" htmlFor={`${scope}-postal_code`} aria-hidden="true">CEP</label>
+              <div className="postal-code-field">
+                <FormInput id={`${scope}-postal_code`} label="CEP" placeholder="00000-000" autoComplete="postal-code" inputMode="numeric" maxLength={9} value={draft.postal_code} onChange={event => {
+                  lookupRequest.current++;
+                  edit('postal_code', formatPostalCode(event.target.value));
+                  setLookup({ busy: false, message: '' });
+                }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void findPostalCode(); } }} />
+                <IconButton size="xs" label="Buscar CEP" icon="search" disabled={saving || lookup.busy} onClick={() => void findPostalCode()} />
+              </div>
+            </div>
+            <div className="profile-field">
+              <span className="text-ink-secondary" aria-hidden="true">Cidade e UF</span>
+              <SearchableSelect label="Cidade e UF" selected={draft.city_id ? { value: draft.city_id, label: draft.city_label } : undefined}
+                loadOptions={loadCities} disabled={saving} onChange={city => {
+                  setDraft(current => current && { ...current, city_id: city?.value ?? '', city_label: city?.value ? city.label : '' });
+                  setSaveError('');
+                }} />
+            </div>
+            {lookup.message && <span className="profile-field-wide text-ink-secondary" role="status">{lookup.message}</span>}
+            {addressFields.map(renderField)}
+          </div>
+        </fieldset>
+      </form>
+      <fieldset className="user-field-group profile-professional">
+          <legend>Vínculo profissional</legend>
+          <dl className="profile-work-details">
+            <ReadOnly label="Cargo" value={record.job_position} />
+            <ReadOnly label="Tipo de contrato" value={record.contract_type} />
+            <ReadOnly label="E-mail corporativo" value={record.corporate_email} />
+            <ReadOnly label="Setor" value={profile.sector.name} />
+            <ReadOnly label="Unidade" value={profile.unit.name} />
+            <ReadOnly label="Papel" value={profile.role.name} />
+          </dl>
+      </fieldset>
+    </> : <ProfileSkeleton />}
+  </ProfileLayout>;
+}

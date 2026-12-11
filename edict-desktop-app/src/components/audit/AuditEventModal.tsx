@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {actionLabels,sourceLabel,type AuditAction,type AuditEvent,type AuditSnapshot} from '../../../shared/audit';
+import {actionLabels,displayAuditAction,sourceLabel,type AuditAction,type AuditEvent,type AuditSnapshot} from '../../../shared/audit';
 import {Skeleton} from '../Skeleton';
 import {IconButton} from '../../design-system/primitives';
 import {Modal} from '../Modal';
@@ -7,7 +7,8 @@ import {formatUpdatedAt} from '../data/TableStructure';
 
 /** What the person did, as a verb: "criou", "excluiu"... (for a Sophia request, what happened to it). */
 const verbs:Record<AuditAction,string>={created:'criou um registro em',updated:'alterou um registro em',deleted:'excluiu um registro de',inactivated:'inativou um registro de',
- reactivated:'reativou um registro de',started:'iniciou um pedido em',completed:'concluiu um pedido em',failed:'teve uma falha em',other:'movimentou'};
+ reactivated:'reativou um registro de',started:'iniciou um pedido em',completed:'concluiu um pedido em',
+ pod_start:'ligou um pod em',pod_stop:'desligou um pod em',failed:'teve uma falha em',other:'movimentou'};
 /** Notes that only repeat the movement ("insert", "delete") say nothing new. */
 const plainNotes=new Set(['insert','update','delete','created','updated','deleted','inactivated','reactivated','started','completed','failed']);
 
@@ -26,13 +27,14 @@ export function AuditEventModal({event,onClose}:{event:AuditEvent|null;onClose()
   try{await window.edict?.clipboard.writeText(value);setCopied(true);setTimeout(()=>setCopied(false),1600);}catch{setCopied(false);}
  }
  const notes=event&&!plainNotes.has(event.notes.trim().toLowerCase())?event.notes.trim():'';
+ const action=event?displayAuditAction(event):'other';
  return <Modal open={!!event} size="form" title="Evento de auditoria" onClose={onClose}>
   {event&&<div className="audit-event">
    <div className="audit-event-head">
-    <span className={`audit-chip audit-chip-${event.action}`}>{actionLabels[event.action]}</span>
+    <span className={`audit-chip audit-chip-${action}`}>{actionLabels[action]}</span>
     <time dateTime={event.occurred_at}>{formatUpdatedAt(event.occurred_at)}</time>
    </div>
-   <p className="audit-event-summary"><strong>{event.actor?.name??'Edict'}</strong> {verbs[event.action]} <strong>{sourceLabel(event.source)}</strong>.</p>
+   <p className="audit-event-summary"><strong>{event.actor?.name??'Edict'}</strong> {verbs[action]} <strong>{sourceLabel(event.source)}</strong>.</p>
    <section className="audit-event-record" aria-label="Registro">
     <span>Registro</span>
     <div>

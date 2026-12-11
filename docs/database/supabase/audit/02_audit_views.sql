@@ -33,7 +33,8 @@ WITH RECURSIVE sources AS (
 )
 SELECT 'action'::text AS field,a.value,a.label FROM (VALUES
   ('created','Criado'),('updated','Alterado'),('deleted','Excluído'),('inactivated','Inativado'),('reactivated','Reativado'),
-  ('started','Pedido iniciado'),('completed','Pedido concluído'),('failed','Falha'),('other','Outro')) AS a(value,label)
+  ('started','Pedido iniciado'),('completed','Pedido concluído'),('pod_start','Pod ligado'),('pod_stop','Pod desligado'),
+  ('failed','Falha'),('other','Outro')) AS a(value,label)
 WHERE (SELECT allowed FROM users.session_access)
 UNION ALL
 SELECT 'source',s.source_schema||'.'||s.source_table,s.source_schema||'.'||s.source_table FROM sources s
@@ -44,5 +45,11 @@ WHERE (SELECT allowed FROM users.session_access);
 
 -- Foto de um evento, lida pelo modal do painel (uma linha por event_id).
 CREATE VIEW audit.event_snapshots_overview WITH (security_invoker=false,security_barrier=true) AS
-SELECT event_id,content,created_at FROM audit.event_snapshots
+SELECT s.event_id,
+  CASE WHEN e.source_schema='users' AND e.source_table='users'
+       AND e.record_id IS DISTINCT FROM (SELECT users.current_actor_id())::text
+       AND s.content ~ '(^|\n)(gender|personal_email|birth_date|phone|postal_code|address|address_number|address_complement|neighborhood|city_id|clothing_size): '
+    THEN 'Foto disponível apenas ao titular dos dados pessoais.' ELSE s.content END AS content,
+  s.created_at
+FROM audit.event_snapshots s JOIN audit.events e ON e.id=s.event_id
 WHERE (SELECT allowed FROM users.session_access);

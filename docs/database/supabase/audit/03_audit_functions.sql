@@ -17,6 +17,8 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
     WHEN p_event_type='updated' OR p_event_type LIKE '%.update' THEN 'updated'
     WHEN p_event_type='deleted' OR p_event_type LIKE '%.delete' THEN 'deleted'
     WHEN p_event_type IN ('inactivated','reactivated') THEN p_event_type
+    WHEN p_event_type='runpod.pod_start' THEN 'pod_start'
+    WHEN p_event_type='runpod.pod_stop' THEN 'pod_stop'
     WHEN p_event_type LIKE '%.started' THEN 'started'
     WHEN p_event_type LIKE '%.completed' THEN 'completed'
     WHEN p_event_type LIKE '%.failed' THEN 'failed'

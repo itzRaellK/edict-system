@@ -30,6 +30,9 @@
         autoGainControl: true,
       },
       video: false,
+    }).catch((error) => {
+      model.terminate();
+      throw error;
     });
     const context = new AudioContext({ sampleRate: SAMPLE_RATE });
     const source = context.createMediaStreamSource(stream),
@@ -115,15 +118,14 @@
 
   host.onStart((input) => {
     if (listening) return;
-    start(input).catch((error) =>
-      host.failed(
-        error && error.name === "NotAllowedError"
-          ? "NotAllowedError"
-          : error && error.message === "model_failed"
-            ? "model_failed"
-            : "unavailable",
-      ),
-    );
+    start(input).catch((error) => {
+      const name = error?.name;
+      if (name === "NotAllowedError" || name === "NotFoundError") {
+        host.failed(name);
+        return;
+      }
+      host.failed(error?.message === "model_failed" ? "model_failed" : "unavailable");
+    });
   });
   host.onStop(() => {
     listening?.stop();

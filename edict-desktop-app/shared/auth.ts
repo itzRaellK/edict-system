@@ -12,6 +12,7 @@ import type { ClientDocumentsBridge } from './client-documents.js';
 import type {DocumentsBridge} from './documents.js';
 import type { SophiaBridge } from './sophia.js';
 import type { UserProfile } from './profile.js';
+import type { PersonalProfileFields, PersonalProfileResult } from './personal-profile.js';
 import type { WindowBridge } from './window.js';
 import type { WorkspaceBridge } from './workspace.js';
 import type { IntegrationsBridge } from './integrations.js';
@@ -50,6 +51,8 @@ export interface DesktopBridge {
     getRemembered(): Promise<{email:string}|null>;
     forget():Promise<void>;
     getAccount(): Promise<Account | null>;
+    getPersonalProfile(): Promise<PersonalProfileResult>;
+    savePersonalProfile(fields: Partial<PersonalProfileFields>): Promise<PersonalProfileResult>;
     signIn(credentials: { email: string; password: string; remember?:boolean }): Promise<SignInResult>;
     signOut(): Promise<void>;
     onAccountChanged(callback: (account: Account | null) => void): () => void;

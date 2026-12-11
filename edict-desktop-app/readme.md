@@ -66,6 +66,8 @@ O login utiliza uma conta já existente no Supabase Auth. O acesso exige um perf
 
 A autenticação acontece no processo principal. A interface recebe identificador e e-mail da conta mais o contexto validado do perfil (nome, unidade, setor, papel e permissões); tokens ficam em memória no processo principal e não são persistidos em SQLite, localStorage ou arquivos. Fechar completamente o aplicativo encerra a sessão local. Persistência segura de sessão será uma decisão posterior.
 
+**Privacidade e LGPD** abre a prévia do aviso a partir do login ou de **Meu perfil**. A prévia está em revisão, com a identificação da organização reservada. O estado do registro de acessos e da confirmação de ciência está no [recorte de privacidade](../docs/application/28-privacidade-e-lgpd.md).
+
 ## Organização
 
 | Pasta | Responsabilidade |

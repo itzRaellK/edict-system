@@ -5,6 +5,18 @@
 CREATE VIEW users.session_access WITH (security_barrier=true) AS
 SELECT EXISTS(SELECT 1 FROM users.users u WHERE u.auth_user_id=auth.uid() AND u.status='active') AS allowed;
 
+-- Projecao atualizavel para dados pessoais, com identidade resolvida pelo banco.
+CREATE VIEW users.my_personal_profile WITH (security_invoker=false,security_barrier=true) AS
+SELECT u.id,u.name,u.gender,u.personal_email,u.birth_date,
+       u.phone,u.postal_code,u.address,u.address_number,u.address_complement,u.neighborhood,u.city_id,u.clothing_size,
+       u.cpf,u.corporate_email,u.is_sector_leader,u.is_unit_manager,
+       (SELECT c.name||' - '||s.abbreviation FROM geo.cities c JOIN geo.states s ON s.id=c.state_id WHERE c.id=u.city_id) AS city_label,
+       (SELECT j.name FROM users.job_positions j WHERE j.id=u.job_position_id) AS job_position,
+       (SELECT t.name FROM users.contract_types t WHERE t.id=u.contract_type_id) AS contract_type
+FROM users.users u
+WHERE u.status='active' AND u.id=(SELECT users.current_actor_id())
+WITH LOCAL CHECK OPTION;
+
 -- cpf (somente digitos) atende o filtro "Nome, CPF ou e-mail".
 CREATE VIEW users.user_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT u.id,u.name,u.corporate_email,u.status,u.updated_at,
@@ -77,6 +89,8 @@ SELECT DISTINCT c.purpose,c.field,c.value AS value,c.label AS label FROM (
  UNION ALL
  SELECT 'form','city',c.id::text,c.name||' - '||st.abbreviation FROM geo.cities c JOIN geo.states st ON st.id=c.state_id
  WHERE c.status='active' AND st.status='active'
+ UNION ALL
+ SELECT 'form','gender',g.name,g.name FROM users.gender_types g WHERE g.status='active'
 ) c WHERE c.value IS NOT NULL AND (SELECT allowed FROM users.session_access);
 
 -- Projecao profissional privada: sem papel, Auth ou dados de RH. Somente RPCs do executor.

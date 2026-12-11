@@ -1,6 +1,6 @@
 # Schema `runpod`
 
-**Estado: aplicado e conferido no Supabase em 10/12/2026**, com autorização do usuário. SQLs nas sete categorias desta pasta. O pod `4aiuw7hmsygvcr` ("Leitura de documentos") foi cadastrado na aplicação, ligado à integração RunPod; não é reference data. Em 11/12/2026 ele foi inativado no cadastro e substituído pelo pod `twjzg3pfgy5413` (A40, Suécia); o antigo continua existindo no RunPod.
+**Estado: aplicado e conferido no Supabase em 10/12/2026**, com autorização do usuário. SQLs nas sete categorias desta pasta. Em 11/12/2026, os dois cadastros de pods foram mantidos ativos a pedido do usuário, o original `4aiuw7hmsygvcr` e o `twjzg3pfgy5413` (A40, Suécia), ambos com automático desligado. São cadastros operacionais, fora de reference data.
 
 ## Objetivo
 
@@ -38,6 +38,8 @@ Um registro por pod que o Edict controla.
 | campos universais | | `status`, `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at`, `inactivated_by` |
 
 O estado do pod (ligado, parado, ligando) e a GPU não são gravados: vêm da API do RunPod na hora em que a aba é aberta.
+
+**Inventário em Integrações → RunPod.** O backend consulta a lista paginada de pods de GPU da conta. A tabela inclui os pods criados por migração e associa os cadastros ativos por `pod_id`. Os controles de edição, ligar e desligar usam o cadastro ativo. A descoberta de um pod na conta não muda o destino usado pela Sophia nem habilita seu agendamento.
 
 ### `runpod.balances`
 
@@ -77,7 +79,7 @@ Gasto por pod e por período, sincronizado da API (`GET /v2/billing/pods`).
 
 - **Desktop (`authenticated`):** lê pelas views, totais por `runpod.charge_totals(de, até)` e escreve direto a configuração em `runpod.pods`, por `id` (grants por coluna: nome, automático, horários, dias, minutos sem uso e status). Não grava saldo nem gastos.
 - **Backend (`edict_backend`):** lê a configuração do pod e grava `balances` e `charges` na sessão da pessoa (RLS por `users.current_actor_id()`). Não altera a configuração do pod. Sem pessoa na sessão (agendamento do worker e leitura de documentos), lê os pods ativos por `runpod.backend_pods()`, `SECURITY DEFINER` com EXECUTE só para `edict_backend` (aplicada em 11/12/2026), guardada por um minuto em memória.
-- **Ligar e desligar:** rotas da API (`GET /v1/runpod/pods/:id`, `POST …/start`, `POST …/stop`), com a chave do RunPod só no backend. Cada ação grava `runpod.pod_start`/`runpod.pod_stop` em `audit.events` (`source runpod.pods`); a abertura pelo automático grava com autor `system`.
+- **Inventário, estado e controle:** rotas da API (`GET /v1/runpod/pods`, `GET /v1/runpod/pods/:id`, `POST …/start`, `POST …/stop`), com a chave do RunPod só no backend. Cada ação grava `runpod.pod_start`/`runpod.pod_stop` em `audit.events` (`source runpod.pods`); a abertura pelo automático grava com autor `edict`.
 - **Audit:** `runpod.log_change` registra criação, alteração, inativação e exclusão das três tabelas.
 
 ## Valores monetários (regra de 10/12/2026)

@@ -1,5 +1,9 @@
 # Supabase central
 
+## Privacidade
+
+O [schema proposto de privacidade](privacy/readme.md) descreve a guarda de acessos com consulta administrativa, versões do aviso e ciência dos colaboradores. O desenho está em descoberta e ainda não foi aplicado.
+
 ## Contexto do cliente
 
 O schema [context](context/readme.md) foi aplicado em 08/12/2026: demandas da pessoa (cada assunto, que pode virar processo), movimentações (atendimentos, visitas, ligações, análises) e ligações de movimentações e documentos às demandas, com leitura em camadas para os agentes. A integração com a Sophia e a tela vem em seguida.

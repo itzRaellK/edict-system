@@ -10,7 +10,8 @@ import {toast} from '../../toast';
 import {RunPodModal} from './RunPodModal';
 import {runPodTableColumns} from './table-layouts';
 
-type Row=RunPodPod&{state:RunPodState|null|undefined};
+type Row={podId:string;name:string;configuration?:RunPodPod;state:RunPodState|null|undefined};
+const inventoryRow=(state:RunPodState,configuration?:RunPodPod):Row=>({podId:state.id,name:configuration?.name??state.name,configuration,state});
 const statusLabels:Record<RunPodState['status'],string>={PROVISIONING:'Preparando',STARTING:'Ligando',RUNNING:'Ligado',EXITED:'Desligado',ERROR:'Com erro',TERMINATED:'Excluído no RunPod'};
 const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'USD'});
 const fail=(code:RunPodFailure|undefined)=>toast.error(runPodMessages[code??'unavailable']);
@@ -33,42 +34,72 @@ export default function RunPodIntegration(){
  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [acting,setActing]=useState<string|null>(null),[editing,setEditing]=useState<RunPodPod|null>(null);
  const [billing,setBilling]=useState<RunPodBilling|null|undefined>(undefined);
+ const [nextCursor,setNextCursor]=useState<string|null>(null),[paging,setPaging]=useState(false);
+ const configurations=useRef(new Map<string,RunPodPod>());
  const generation=useRef(0);
- const readState=useCallback(async(id:string)=>{
-  const result=await window.edict?.runpod.state({id}).catch(()=>undefined);
-  setRows(current=>current.map(row=>row.id===id?{...row,state:result?.ok?result.data:row.state===undefined?null:row.state}:row));
+ const readState=useCallback(async(pod:RunPodPod)=>{
+  const turn=generation.current;
+  const result=await window.edict?.runpod.state({id:pod.id}).catch(()=>undefined);
+  if(turn===generation.current)setRows(current=>current.map(row=>row.podId===pod.pod_id?{...row,state:result?.ok?result.data:row.state??null}:row));
   return result;
  },[]);
  const load=useCallback(async()=>{
-  const turn=++generation.current;setLoading(true);setError('');
+  const turn=++generation.current;setLoading(true);setPaging(false);setError('');setNextCursor(null);
   // Balance and spend come apart from the pods: a refusal there never hides the table.
   void window.edict?.runpod.billing().then(result=>{if(turn===generation.current)setBilling(result?.ok?result.data:null);},()=>{if(turn===generation.current)setBilling(null);});
   try{
-   const result=await window.edict?.runpod.list();
+   const [registered,inventory]=await Promise.all([
+    window.edict?.runpod.list().catch(()=>undefined),
+    window.edict?.runpod.inventory({}).catch(()=>undefined),
+   ]);
    if(turn!==generation.current)return;
-   if(!result?.ok){setError(runPodMessages[result?.code??'unavailable']);return;}
-   setRows(result.data.map(pod=>({...pod,state:undefined})));
+   if(registered?.ok)configurations.current=new Map(registered.data.map(pod=>[pod.pod_id,pod]));
+   const available=inventory?.ok?inventory.data.pods:[];
+   const availableIds=new Set(available.map(pod=>pod.id));
+   const missing=[...configurations.current.values()].filter(pod=>!availableIds.has(pod.pod_id));
+   setRows([
+    ...available.map(pod=>inventoryRow(pod,configurations.current.get(pod.id))),
+    ...missing.map(pod=>({podId:pod.pod_id,name:pod.name,configuration:pod,state:undefined})),
+   ]);
+   if(inventory?.ok)setNextCursor(inventory.data.nextCursor);
+   else setError(runPodMessages[inventory?.code??'unavailable']);
+   if(!registered?.ok&&inventory?.ok)fail(registered?.code);
    setLoading(false);
-   const states=await Promise.all(result.data.map(pod=>readState(pod.id)));
+   const states=await Promise.all(missing.map(readState));
    const failed=states.find(item=>!item?.ok);
-   if(turn===generation.current&&states.some(item=>!item?.ok))fail(failed&&!failed.ok?failed.code:'unavailable');
+   if(turn===generation.current&&inventory?.ok&&states.some(item=>!item?.ok))fail(failed&&!failed.ok?failed.code:'unavailable');
   }catch{if(turn===generation.current)setError(runPodMessages.unavailable);}
   finally{if(turn===generation.current)setLoading(false);}
  },[readState]);
  useEffect(()=>{void load();},[load]);
+ const loadMore=useCallback(async()=>{
+  if(!nextCursor||error){await load();return;}
+  if(loading||paging)return;
+  const turn=generation.current;
+  setPaging(true);
+  try{
+   const result=await window.edict?.runpod.inventory({cursor:nextCursor});
+   if(turn!==generation.current)return;
+   if(!result?.ok){setError(runPodMessages[result?.code??'unavailable']);return;}
+   const mapped=result.data.pods.map(pod=>inventoryRow(pod,configurations.current.get(pod.id)));
+   setRows(current=>[...new Map([...current,...mapped].map(row=>[row.podId,row])).values()]);
+   setNextCursor(result.data.nextCursor===nextCursor?null:result.data.nextCursor);
+  }catch{if(turn===generation.current)setError(runPodMessages.unavailable);}
+  finally{if(turn===generation.current)setPaging(false);}
+ },[error,load,loading,nextCursor,paging]);
  // Pods getting ready are read again until they settle.
- const waiting=rows.filter(row=>pending(row.state)).map(row=>row.id).join(',');
+ const waiting=rows.filter(row=>row.configuration&&pending(row.state)).map(row=>row.podId).join(',');
  useEffect(()=>{
   if(!waiting)return;
-  const timer=setInterval(()=>{for(const id of waiting.split(','))void readState(id);},WAIT_MS);
+  const timer=setInterval(()=>{for(const id of waiting.split(',')){const pod=configurations.current.get(id);if(pod)void readState(pod);}},WAIT_MS);
   return()=>clearInterval(timer);
  },[waiting,readState]);
 
- const act=async(row:Row,action:'start'|'stop')=>{
-  setActing(row.id);
+ const act=async(pod:RunPodPod,action:'start'|'stop')=>{
+  setActing(pod.id);
   try{
-   const result=await window.edict?.runpod[action]({id:row.id});
-   if(result?.ok){setRows(current=>current.map(item=>item.id===row.id?{...item,state:result.data}:item));toast.success(action==='start'?`Pedido de ligar ${row.name} enviado ao RunPod.`:`${row.name} desligado.`);}
+   const result=await window.edict?.runpod[action]({id:pod.id});
+   if(result?.ok){setRows(current=>current.map(item=>item.podId===pod.pod_id?{...item,state:result.data}:item));toast.success(action==='start'?`Pedido de ligar ${pod.name} enviado ao RunPod.`:`${pod.name} desligado.`);}
    else fail(result?.code);
   }catch{fail('unavailable');}
   finally{setActing(null);}
@@ -80,15 +111,17 @@ export default function RunPodIntegration(){
    :<StatusChip status={row.state.status==='RUNNING'?'active':'inactive'} activeLabel={statusLabels.RUNNING} inactiveLabel={statusLabels[row.state.status]}/>,
   gpu:row=>row.state===undefined?<Skeleton width="80px"/>:row.state?.gpu?`${row.state.gpuCount&&row.state.gpuCount>1?row.state.gpuCount+' × ':''}${row.state.gpu}`:'—',
   cost:row=>row.state===undefined?<Skeleton width="48px"/>:row.state?.costPerHour!=null?money.format(row.state.costPerHour):'—',
-  automatic:row=>row.automatic?`${shortTime(row.start_time)} às ${shortTime(row.stop_time)}, ${weekdaysText(row.weekdays)}`:'Desligado',
-  updated_at:row=>formatUpdatedAt(row.updated_at),
+  automatic:({configuration:pod})=>pod?(pod.automatic?`${shortTime(pod.start_time)} às ${shortTime(pod.stop_time)}, ${weekdaysText(pod.weekdays)}`:'Desligado'):'Sem configuração ativa',
+  updated_at:row=>row.configuration?formatUpdatedAt(row.configuration.updated_at):'—',
   actions:row=>{
-   const running=on(row.state),busy=acting===row.id;
+   const pod=row.configuration;
+   if(!pod)return '—';
+   const running=on(row.state),busy=acting===pod.id;
    return <TableRowActions>
     {running
-     ?<IconButton size="sm" label={`Desligar ${row.name}`} icon="pause" variant="danger-hover" disabled={busy||!row.state} aria-busy={busy} onClick={()=>void act(row,'stop')}/>
-     :<IconButton size="sm" label={`Ligar ${row.name}`} icon="play" variant="blue-hover" disabled={busy||!row.state||row.state.status==='TERMINATED'} aria-busy={busy} onClick={()=>void act(row,'start')}/>}
-    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>setEditing(row)}/>
+     ?<IconButton size="sm" label={`Desligar ${row.name}`} icon="pause" variant="danger-hover" disabled={busy||!row.state} aria-busy={busy} onClick={()=>void act(pod,'stop')}/>
+     :<IconButton size="sm" label={`Ligar ${row.name}`} icon="play" variant="blue-hover" disabled={busy||!row.state||row.state.status==='TERMINATED'} aria-busy={busy} onClick={()=>void act(pod,'start')}/>}
+    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>setEditing(pod)}/>
    </TableRowActions>;
   },
  };
@@ -100,15 +133,15 @@ export default function RunPodIntegration(){
  const monthName=new Intl.DateTimeFormat('pt-BR',{month:'long',timeZone:'America/Sao_Paulo'}).format(new Date());
 
  return <>
-  <SummaryCards label="Resumo do RunPod" loading={statesLoading} count={4} items={[
+  <SummaryCards label="Resumo do RunPod" loading={statesLoading} items={[
    {label:'Saldo',lead:true,value:billing?.balance!=null?money.format(billing.balance):'—',detail:billing?billing.billingMode==='PREPAID'?'Pré-pago':billing.billingMode??undefined:'Não consegui ler o saldo'},
    {label:'Gasto hoje',value:billing?money.format(billing.today):'—'},
    {label:'Gasto no mês',value:billing?money.format(billing.month):'—',detail:billing?`GPU ${money.format(billing.monthGpu)} · disco ${money.format(billing.monthDisk)}`:monthName},
    {label:'Custo por hora agora',value:money.format(cost),tone:running.length?'active':'default',detail:running.length?`${running.length} de ${rows.length} ${rows.length===1?'pod ligado':'pods ligados'}`:'Nenhum pod ligado'},
   ]}/>
- <DataTable label="Pods do RunPod" columns={columns} rows={rows} rowKey={row=>row.id} loading={loading} hasMore={false} error={error} onLoadMore={()=>void load()}
-   emptyMessage="Nenhum pod cadastrado."
+ <DataTable label="Pods do RunPod" columns={columns} rows={rows} rowKey={row=>row.podId} loading={loading||paging} hasMore={!!nextCursor} error={error} onLoadMore={loadMore}
+   emptyMessage="Nenhum pod encontrado no RunPod."
    actions={<IconButton label="Atualizar estado" icon="refresh" disabled={loading||!!acting} onClick={()=>void load()}/>}/>
-  <RunPodModal pod={editing} onClose={()=>setEditing(null)} onSaved={pod=>{setRows(current=>current.map(row=>row.id===pod.id?{...pod,state:row.state}:row));setEditing(null);}}/>
+  <RunPodModal pod={editing} onClose={()=>setEditing(null)} onSaved={pod=>{configurations.current.set(pod.pod_id,pod);setRows(current=>current.map(row=>row.podId===pod.pod_id?{...row,configuration:pod}:row));setEditing(null);}}/>
  </>;
 }

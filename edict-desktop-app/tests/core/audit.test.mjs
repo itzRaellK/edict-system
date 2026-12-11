@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {auditRequest,auditResponse,currentPeriod,periodRange,sourceLabel} from '../../dist-electron/shared/audit.js';
+import {actionLabels,auditRequest,auditResponse,currentPeriod,displayAuditAction,periodRange,sourceLabel} from '../../dist-electron/shared/audit.js';
 
 const month={period:'month',year:2026,month:12};
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
@@ -48,6 +48,21 @@ test('auditoria: contagem por dia no mês e por mês no ano, com zero onde não 
 test('auditoria: nomes legíveis das origens, com reserva para as desconhecidas', () => {
   assert.equal(sourceLabel('customers.clients'),'Clientes');
   assert.equal(sourceLabel('nav.messages'),'nav · messages');
+});
+
+test('auditoria: ligar e desligar pods têm rótulos e filtros próprios', () => {
+  for(const [action,label] of [['pod_start','Pod ligado'],['pod_stop','Pod desligado']]){
+    const event={...row(1),event_type:`runpod.${action}`,source:'runpod.pods'};
+    const previous=auditResponse('list',[{...event,action:'other'}],{}).rows[0];
+    const current=auditResponse('list',[{...event,action}],{}).rows[0];
+    assert.equal(actionLabels[displayAuditAction(previous)],label);
+    assert.equal(actionLabels[displayAuditAction(current)],label);
+    const filters={...month,action};
+    assert.ok(auditRequest('list',{filters}).filters.some(filter=>filter.column==='action'&&filter.value===action));
+    assert.deepEqual(auditRequest('counts',{filters}).args.p_actions,[action]);
+    assert.ok(auditRequest('counts',{filters:month}).args.p_actions.includes(action));
+  }
+  assert.equal(displayAuditAction({...row(1),action:'other'}),'other');
 });
 
 test('auditoria: a foto do registro é lida pelo ID do evento, uma linha só', () => {

@@ -65,7 +65,7 @@ export default function FailuresList(){
  };
  const columns=failureTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  <SummaryCards label="Resumo das falhas" loading={summary===undefined} count={4} items={[
+  <SummaryCards label="Resumo das falhas" loading={summary===undefined} items={[
    {label:'Falhas abertas',lead:true,value:summary?numbers.format(summary.open_issues):'—',tone:summary?.open_issues?'danger':'default',detail:summary?undefined:failureMessages.unavailable},
    {label:'Ocorrências no mês',value:summary?numbers.format(summary.occurrences):'—'},
    {label:'Falhas diferentes no mês',value:summary?numbers.format(summary.issues_in_period):'—'},

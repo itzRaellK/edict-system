@@ -4,7 +4,7 @@ import {ServiceError} from '../errors.js';
 import type {VaultSecrets} from './vault.js';
 
 type PodStatus='PROVISIONING'|'STARTING'|'RUNNING'|'EXITED'|'ERROR'|'TERMINATED';
-type Pod={id:string;status:PodStatus;stopAt:string|null;actions:string[];startedAt?:string|null;cost?:number|null;gpu?:{id?:string;count?:number}|null};
+type Pod={id:string;name?:string;status:PodStatus;stopAt:string|null;actions:string[];startedAt?:string|null;cost?:number|null;gpu?:{id?:string;count?:number}|null};
 type Fetch=typeof fetch;
 
 /** A refusal of the RunPod API, with what RunPod answered (status and its message, never the key), for the log and audit. */
@@ -28,6 +28,7 @@ function refusal(data:unknown):string{
 export interface PodSchedule {id:string;podId:string;name:string;automatic:boolean;startTime:string;stopTime:string;weekdays:number[];idleMinutes:number}
 /** What the RunPod panel shows: read from the RunPod API when asked, never stored. */
 export interface PodState {id:string;name:string;status:PodStatus;gpu:string|null;gpuCount:number|null;costPerHour:number|null;startedAt:string|null;stopAt:string|null}
+interface PodInventory {pods:PodState[];nextCursor:string|null}
 export type PodSchedules=()=>Promise<PodSchedule[]>;
 /** Balance and spend of the RunPod account for the panel, read from the RunPod API when asked (amounts in its currency, USD). */
 export interface RunPodBilling {
@@ -115,7 +116,7 @@ export class RunPodControl{
       ...(body===undefined?{}:{body:JSON.stringify(body)})});
     const raw=response.status===204?'':await response.text().catch(()=>'');
     let data:T|null=null;try{data=raw?JSON.parse(raw) as T:null;}catch{data=raw as unknown as T;}
-    if(response.status>=400)console.warn(JSON.stringify({event:'gpu.api_refused',method,path:path.replace(/\/pods\/[a-z0-9]+/,'/pods/:id'),status:response.status,message:refusal(data)}));
+    if(response.status>=400)console.warn(JSON.stringify({event:'gpu.api_refused',method,path:path.split('?')[0]!.replace(/\/pods\/[a-z0-9]+/,'/pods/:id'),status:response.status,message:refusal(data)}));
     if(response.status===401||response.status===403)throw new RunPodRefused('integration_unavailable',503,response.status,refusal(data));
     return {status:response.status,data};
   }
@@ -161,9 +162,17 @@ export class RunPodControl{
     const {status}=await this.api('PATCH','/pods/'+podId,{stopAt},signal);
     if(status!==200)console.warn(JSON.stringify({event:'gpu.extend_failed',status}));
   }
-  private state(schedule:PodSchedule,pod:Pod):PodState{
-    return {id:schedule.id,name:schedule.name,status:pod.status,gpu:pod.gpu?.id??null,gpuCount:pod.gpu?.count??null,
+  private state(pod:Pod,id=pod.id,name=pod.name??pod.id):PodState{
+    return {id,name,status:pod.status,gpu:pod.gpu?.id??null,gpuCount:pod.gpu?.count??null,
       costPerHour:typeof pod.cost==='number'?pod.cost:null,startedAt:pod.startedAt??null,stopAt:pod.stopAt??null};
+  }
+  async inventory(cursor:string|undefined,signal?:AbortSignal):Promise<PodInventory>{
+    const query=new URLSearchParams({limit:'100'});
+    if(cursor)query.set('cursor',cursor);
+    const {status,data}=await this.api<{pods:Pod[];pagination:{hasNextPage:boolean;nextCursor:string|null}}>('GET','/pods?'+query,undefined,signal);
+    if(status!==200||!Array.isArray(data?.pods))throw new RunPodRefused('provider_unavailable',502,status,refusal(data));
+    return {pods:data.pods.filter(pod=>pod.gpu).map(pod=>this.state(pod)),
+      nextCursor:data.pagination?.hasNextPage?data.pagination.nextCursor:null};
   }
   /**
    * Balance and spend of the account: today and this month in Brasília time, by hourly buckets of RunPod's pod billing
@@ -185,23 +194,23 @@ export class RunPodControl{
   /** Current state of a pod for the panel. */
   async stateOf(id:string,signal?:AbortSignal):Promise<PodState>{
     const schedule=await this.find(id);
-    return this.state(schedule,await this.pod(schedule.podId,signal));
+    return this.state(await this.pod(schedule.podId,signal),schedule.id,schedule.name);
   }
   /** Started by hand from the panel: no automatic stop (the automatic control, when on, keeps its own stop moving). */
   async startByHand(id:string,signal?:AbortSignal):Promise<PodState>{
     const schedule=await this.find(id);
     const pod=await this.startPod(schedule,schedule.automatic?stopTime(this.now(),schedule).toISOString():null,signal);
-    return this.state(schedule,pod.status==='RUNNING'||pod.status==='STARTING'?pod:await this.pod(schedule.podId,signal));
+    return this.state(pod.status==='RUNNING'||pod.status==='STARTING'?pod:await this.pod(schedule.podId,signal),schedule.id,schedule.name);
   }
   /** Stopped by hand from the panel; a pod already stopped stays as it is. */
   async stopByHand(id:string,signal?:AbortSignal):Promise<PodState>{
     const schedule=await this.find(id);
     const pod=await this.pod(schedule.podId,signal);
-    if(pod.status==='EXITED'||pod.status==='TERMINATED')return this.state(schedule,pod);
+    if(pod.status==='EXITED'||pod.status==='TERMINATED')return this.state(pod,schedule.id,schedule.name);
     const {status,data}=await this.api<Pod>('POST','/pods/'+schedule.podId+'/action',{action:'stop'},signal);
     if(status!==200&&status!==409)throw new RunPodRefused('provider_unavailable',502,status,refusal(data));
     console.info(JSON.stringify({event:'gpu.stopped'}));
-    return this.state(schedule,await this.pod(schedule.podId,signal));
+    return this.state(await this.pod(schedule.podId,signal),schedule.id,schedule.name);
   }
   /**
    * The model in use: pushes the automatic stop forward (at most once per minute; it is fire and forget). The pod only

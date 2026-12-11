@@ -12,7 +12,7 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 
 - Onze tabelas, 23 funções, 31 triggers, doze views (onze projeções de leitura e settings_access privada), RLS habilitada e sete arquivos organizados por categoria. Gestão administrativa acrescentada em 02/12/2026. O primeiro perfil administrador solicitado foi configurado no banco; seus registros não são versionados.
 - Todas as tabelas mantêm estado, criação, atualização e inativação com data e autoria. O banco define os metadados; valores de autoria enviados livremente na gravação não são aceitos como identidade do executor.
-- Nome limitado a 120 caracteres, dois e-mails e um celular. Campos pessoais sem obrigatoriedade confirmada permanecem opcionais; não foram impostos catálogos de gênero, vestuário, bancos ou tipos de Pix.
+- Nome limitado a 120 caracteres, dois e-mails e um celular. Campos pessoais sem obrigatoriedade confirmada permanecem opcionais. Gênero usa o catálogo de tipos. Vestuário, bancos e tipos de Pix continuam sem catálogo.
 - Unidades/setores/cargos/contratos não têm coluna code. Códigos técnicos de papéis e permissões são internos e únicos em todos os estados. CPF e chave Pix ainda não recebem unicidade, pois sua regra não foi fechada. E-mail corporativo é único entre usuários ativos; `auth_user_id` permanece globalmente único.
 - Salários preservam valor e moeda e permitem somente um registro ativo por usuário. A troca deve inativar o anterior e inserir o novo na mesma transação; ainda não existe RPC operacional de alteração salarial.
 - Pix exige usuário e conta pertencente ao mesmo usuário, por FK composta. Não há array nem indicador de conta/chave principal.
@@ -124,7 +124,7 @@ O bloco comum acima se aplica integralmente. Salários, contas bancárias e chav
 | `name`            | `varchar(120)` | Sim                | Nome completo, com limite de 120 caracteres         |
 | `cpf`             | `text`         | A validar          | CPF do usuário                                      |
 | `birth_date`      | `date`         | A validar          | Data de nascimento; campo proposto, ainda a validar |
-| `gender`          | `text`         | A validar          | Gênero; opções de preenchimento a validar           |
+| `gender`          | `text`         | Opcional           | Nome do tipo de gênero em `users.gender_types`      |
 | `corporate_email` | `text`         | Para acesso        | E-mail corporativo utilizado no login               |
 | `personal_email`  | `text`         | A validar          | E-mail pessoal de contato                           |
 | `phone`           | `text`         | A validar          | Um único telefone celular                           |
@@ -493,6 +493,28 @@ Foram removidas as seis RPCs de leitura list_users, user_options, get_user, list
 Limites 100/20 são aplicados nos construtores fixos de consulta na ponte, com cursor id para tabelas e offset estável para opções; o servidor aplica os filtros e LIMIT/OFFSET recebidos. Não há LIMIT fixo dentro da view que corte o universo antes dos filtros. Buscas escapam sintaxe PostgREST e os metacaracteres da busca por expressão regular; colunas, schemas e views não são escolhidos livremente pelo renderer. Para instalações novas: users.01 e geo.01 antes de users.02; em seguida funções/triggers/RLS/grants conforme as dependências existentes. Não criar grants de escrita nas views.
 
 Validação final da leitura direta: build, 46 testes de núcleo e dez cenários afetados de interface aprovados nas execuções finais; 144 verificações de catálogos, 48 de usuários e 12 de política no Supabase, com fixtures/eventos revertidos. Confirmados GETs das views e uma única consulta de perfil no login ao navegar pelas sete abas, ausência das oito RPCs removidas, 31 funções restantes nos dois schemas idênticas aos SQLs canônicos, grants somente de leitura e autorização em InitPlan com no máximo uma execução por consulta. Buscas verificadas com acentos, aspas, %/_/* e barra invertida.
+
+## Meu perfil — 11/12/2026
+
+Aplicado e conferido no Supabase de desenvolvimento. Os registros usados na validação foram revertidos antes de confirmar a estrutura.
+
+O primeiro recorte de edição do titular contemplou `name`, `gender`, `personal_email` e `birth_date`. Nome é obrigatório. Gênero é opcional e a interface usa DD/MM/AAAA para nascimento, com ISO no transporte. E-mail pessoal é contato independente do login. Dados ausentes permanecem nulos.
+
+### Tipos de gênero
+
+O catálogo `users.gender_types` foi aplicado ao Supabase de desenvolvimento em 11/12/2026. Segue os campos universais e guarda `id` UUID e `name` único. A coluna existente `users.users.gender` referencia `name`, preservando seu tipo e mantendo o campo opcional. Os tipos iniciais são Masculino, Feminino e Outros. `user_filter_options` fornece os tipos ativos ao seletor de perfil. Uma referência existente inativa pode permanecer durante a edição de outros campos. O catálogo tem leitura pela projeção autenticada e a atualização do perfil continua pela projeção do titular.
+
+`users.my_personal_profile` é uma projeção atualizável do próprio perfil ativo, delimitada por `users.current_actor_id()` e `WITH LOCAL CHECK OPTION`. O cliente envia somente o delta por `UPDATE` da projeção, que escreve em `users.users` com grants por coluna. Os triggers existentes validam dados, mantêm a autoria e registram a movimentação. Configurações mantém seu recorte administrativo.
+
+Quando uma foto de `users.users` contém gênero, e-mail pessoal ou nascimento, somente o titular vê seu conteúdo integral na Auditoria. Para outras sessões, a projeção preserva o evento e informa a restrição de leitura da foto. Os comprovantes de privacidade e o histórico administrativo de acessos pertencem ao desenho separado de [privacidade](../privacy/readme.md).
+
+### Página de perfil
+
+Estrutura ampliada e conferida no Supabase de desenvolvimento em 11/12/2026. As alterações de dados usadas nos testes foram revertidas. A validação no Electron conferiu a troca de abas, o vínculo para consulta e o salvamento do perfil.
+
+A página tem as abas **Meus dados** e **Privacidade e LGPD**. A primeira agrupa dados pessoais, endereço e vínculo profissional. Nome, gênero, nascimento, e-mail pessoal, celular, endereço e tamanho de roupa são editáveis. CPF, e-mail corporativo, cargo, tipo de contrato, setor, unidade e papel são exibidos para consulta. Cidade e UF são apresentadas juntas a partir do vínculo com o catálogo do IBGE.
+
+Para instalação nova, crie `users.current_actor_id()` e as tabelas de `geo` antes de `users.my_personal_profile`. Os campos de endereço e contato do titular seguem a mesma proteção das fotos de gênero e nascimento na Auditoria.
 
 
 ## Campos operacionais em Configurações — revisão de 02/12/2026

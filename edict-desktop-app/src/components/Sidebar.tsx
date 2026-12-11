@@ -1,9 +1,7 @@
-import { type UserProfile } from '../../shared/profile';
 import { IconButton } from '../design-system/primitives';
-import { ProfileAction } from './WorkspaceActions';
 
-export function Sidebar({ profile, signingOut, onHome, onClients, onCases, onCommercial, onSignOut, onSettings, onAudit, onIntegrations, page }: {
-  page: 'home' | 'clients' | 'cases' | 'commercial' | 'settings' | 'audit' | 'integrations'; onAudit(): void; onIntegrations(): void; onClients(): void; onCases(): void; onCommercial(): void; onSettings(): void; profile: UserProfile; signingOut: boolean; onHome(): void; onSignOut(): void;
+export function Sidebar({ signingOut, onHome, onClients, onCases, onCommercial, onSignOut, onSettings, onAudit, onIntegrations, onProfile, page }: {
+  page: 'home' | 'clients' | 'cases' | 'commercial' | 'settings' | 'audit' | 'integrations' | 'profile'; onAudit(): void; onIntegrations(): void; onClients(): void; onCases(): void; onCommercial(): void; onSettings(): void; onProfile(): void; signingOut: boolean; onHome(): void; onSignOut(): void;
 }) {
   return <nav className="workspace-sidebar" aria-label="Navegação da aplicação">
     <div className="sidebar-primary">
@@ -12,7 +10,8 @@ export function Sidebar({ profile, signingOut, onHome, onClients, onCases, onCom
       <IconButton className={page==='cases'?'sidebar-selected':''} label="Processos" icon="scale" aria-current={page==='cases'?'page':undefined} onClick={onCases} />
       <IconButton className={page==='commercial'?'sidebar-selected':''} label="Comercial" icon="store" aria-current={page==='commercial'?'page':undefined} onClick={onCommercial} />
     </div>
-    <div className="sidebar-account"><ProfileAction profile={profile} />
+    <div className="sidebar-account">
+      <IconButton className={page==='profile'?'sidebar-selected':''} label="Meu perfil" icon="profile" aria-current={page==='profile'?'page':undefined} onClick={onProfile} />
       <IconButton className={page==='audit'?'sidebar-selected':''} label="Auditoria" icon="activity" aria-current={page==='audit'?'page':undefined} onClick={onAudit} />
       <IconButton className={page==='integrations'?'sidebar-selected':''} label="Integrações" icon="plug" aria-current={page==='integrations'?'page':undefined} onClick={onIntegrations} />
       <IconButton className={page==='settings'?'sidebar-selected':''} label="Configurações" icon="settings" aria-current={page==='settings'?'page':undefined} onClick={onSettings} />

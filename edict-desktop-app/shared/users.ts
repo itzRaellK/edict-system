@@ -17,7 +17,7 @@ export interface ManagedUser {
 export interface UserDetail {row:ManagedUser;fields:UserFields}
 export type UserFilterKey='search'|'status'|'unit'|'sector'|'role';
 export type UserFilters=Partial<Record<UserFilterKey,string|null>>;
-export type UserOptionField=Exclude<UserFilterKey,'search'>|'contract_type'|'job_position'|'city';
+export type UserOptionField=Exclude<UserFilterKey,'search'>|'contract_type'|'job_position'|'city'|'gender';
 export type UserOperation='list'|'get'|'options'|'save'|'setStatus'|'remove';
 export type UserFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'last_admin'|'email_mismatch'|'unavailable'|'failed';
 export type UserResult<T>={ok:true;data:T}|{ok:false;code:UserFailure};
@@ -37,7 +37,7 @@ export interface UsersBridge {
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const text=(value:unknown,max=4096):value is string=>typeof value==='string'&&value.length<=max;
-const optionFields=['name','status','unit','sector','role','contract_type','job_position','city'];
+const optionFields=['name','status','unit','sector','role','contract_type','job_position','city','gender'];
 const filterFields=['search','status','unit','sector','role'];
 /** Users search the name or the corporate e-mail as text, and the CPF as digits. */
 export const userSearch=(text:string)=>personSearch(text,'cpf',['name','corporate_email']);
@@ -121,7 +121,7 @@ export function userPage(operation:'list'|'options',value:unknown,input:unknown)
  const field=(input as UserOptionsInput).field;
  const options:{value:string;label:string}[]=[];
  for(const item of value){
-  if(!object(item)||!text(item.value,120)||!text(item.label)||!['name','status'].includes(field)&&!uuid(item.value)||field==='status'&&!['active','inactive'].includes(item.value as string))return null;
+  if(!object(item)||!text(item.value,120)||!text(item.label)||!['name','status','gender'].includes(field)&&!uuid(item.value)||field==='status'&&!['active','inactive'].includes(item.value as string))return null;
   options.push({value:item.value,label:item.label});
  }
  if(new Set(options.map(option=>option.value)).size!==options.length)return null;

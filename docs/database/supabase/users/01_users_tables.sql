@@ -92,13 +92,29 @@ CREATE TABLE users.job_positions (
   )
 );
 
+CREATE TABLE users.gender_types (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL UNIQUE CHECK (char_length(btrim(name)) BETWEEN 1 AND 120 AND name=btrim(name)),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);
+
 CREATE TABLE users.users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   auth_user_id uuid UNIQUE REFERENCES auth.users (id) ON DELETE RESTRICT,
   name varchar(120) NOT NULL CHECK (btrim(name) <> ''),
   cpf text,
   birth_date date,
-  gender text,
+  gender text CONSTRAINT users_gender_fkey REFERENCES users.gender_types (name) ON UPDATE RESTRICT ON DELETE RESTRICT,
   corporate_email text,
   personal_email text,
   phone text,
@@ -215,6 +231,11 @@ ALTER TABLE users.contract_types
   ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
 
 ALTER TABLE users.job_positions
+  ADD FOREIGN KEY (created_by) REFERENCES users.users (id) ON DELETE SET NULL,
+  ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
+  ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
+
+ALTER TABLE users.gender_types
   ADD FOREIGN KEY (created_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;

@@ -133,6 +133,8 @@ void app.whenReady().then(() => {
   ipcMain.handle('auth:remembered', event=>{assertTrusted(event);return loginMemory.summary();});
   ipcMain.handle('auth:forget', async event=>{assertTrusted(event);await loginMemory.clear();});
   ipcMain.handle('auth:get-account', (event) => { assertTrusted(event); return auth.refreshAccount(); });
+  ipcMain.handle('auth:get-personal-profile', event => { assertTrusted(event); return auth.personalProfile(); });
+  ipcMain.handle('auth:save-personal-profile', (event, fields: unknown) => { assertTrusted(event); return auth.personalProfile({ fields }); });
   ipcMain.handle('auth:sign-in', (event, input: unknown) => { assertTrusted(event); return auth.signIn(input); });
   ipcMain.handle('auth:sign-out', (event) => { assertTrusted(event); return auth.signOut(); });
   ipcMain.handle('sophia:upload-document',(event,input:unknown)=>{assertTrusted(event);return auth.document('upload',input);});
@@ -202,7 +204,7 @@ void app.whenReady().then(() => {
     ipcMain.handle('leads:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageLeads(operation,input);});
     ipcMain.handle('users:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageUsers(operation,input);});
   }
-  for(const operation of ['list','save','state','start','stop','billing'] as const) {
+  for(const operation of ['list','inventory','save','state','start','stop','billing'] as const) {
     ipcMain.handle('runpod:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageRunPod(operation,input);});
   }
   for(const operation of ['list','occurrences','related','summary','setState'] as const) {

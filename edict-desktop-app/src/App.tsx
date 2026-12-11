@@ -12,19 +12,23 @@ import { Sidebar } from './components/Sidebar';
 import { SettingsPage } from './components/settings/SettingsPage';
 import { UploadPanel } from './components/clients/UploadPanel';
 import { Toaster } from './components/Toaster';
+import { PrivacyNotice } from './components/privacy/PrivacyNotice';
+import { ProfilePageSkeleton } from './components/profile/ProfileLayout';
 
 const ClientsPage=lazy(()=>import('./components/clients/ClientsPage'));
 const CasesPage=lazy(()=>import('./components/cases/CasesPage'));
 const AuditPage=lazy(()=>import('./components/audit/AuditPage'));
 const IntegrationsPage=lazy(()=>import('./components/integrations/IntegrationsPage'));
+const ProfilePage=lazy(()=>import('./components/profile/ProfilePage'));
 const CommercialPage=lazy(async()=>({default:(await import('./components/commercial/CommercialPage')).CommercialPage}));
-function currentPage():'home'|'clients'|'cases'|'commercial'|'settings'|'audit'|'integrations'{
+function currentPage():'home'|'clients'|'cases'|'commercial'|'settings'|'audit'|'integrations'|'profile'{
   if(location.hash.startsWith('#/configuracoes'))return 'settings';
   if(location.hash.startsWith('#/auditoria'))return 'audit';
   if(location.hash.startsWith('#/integracoes'))return 'integrations';
   if(location.hash.startsWith('#/comercial'))return 'commercial';
   if(location.hash.startsWith('#/clientes'))return 'clients';
   if(location.hash.startsWith('#/processos'))return 'cases';
+  if(location.hash==='#/perfil'||location.hash.startsWith('#/perfil/'))return 'profile';
   return 'home';
 }
 
@@ -58,6 +62,7 @@ export function App() {
   const [error, setError] = useState('');
   const [fields, setFields] = useState<{ email?: string; password?: string }>({});
   const [helpOpen, setHelpOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [page,setPage] = useState(currentPage);
   const [homeRequest, setHomeRequest] = useState(0);
@@ -68,7 +73,7 @@ export function App() {
 
   function navigate(next: ReturnType<typeof currentPage>) {
     setPage(next);
-    const hash=next==='settings'?'#/configuracoes/usuarios':next==='audit'?'#/auditoria':next==='integrations'?'#/integracoes/runpod':next==='clients'?'#/clientes':next==='cases'?'#/processos':next==='commercial'?'#/comercial':'#/inicio';
+    const hash=next==='settings'?'#/configuracoes/usuarios':next==='audit'?'#/auditoria':next==='integrations'?'#/integracoes/runpod':next==='clients'?'#/clientes':next==='cases'?'#/processos':next==='commercial'?'#/comercial':next==='profile'?'#/perfil':'#/inicio';
     if (location.hash!==hash) location.hash=hash;
   }
   useEffect(() => {
@@ -76,7 +81,7 @@ export function App() {
     window.addEventListener('hashchange',update);
     return () => window.removeEventListener('hashchange',update);
   },[]);
-  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='audit'?'Auditoria':page==='integrations'?'Integrações':page==='clients'?'Clientes':page==='cases'?'Processos':page==='commercial'?'Comercial':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
+  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='audit'?'Auditoria':page==='integrations'?'Integrações':page==='clients'?'Clientes':page==='cases'?'Processos':page==='commercial'?'Comercial':page==='profile'?'Meu perfil':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
 
   function signalError() {
     play('error');
@@ -159,13 +164,14 @@ export function App() {
 
   return <ApplicationShell authenticated={!!account}>
     {account ? <div className="workspace-layout">
-      <Sidebar profile={account.profile} page={page} signingOut={signingOut} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onIntegrations={() => { navigate('integrations'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
+      <Sidebar page={page} signingOut={signingOut} onProfile={() => { navigate('profile'); play('tap'); }} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onIntegrations={() => { navigate('integrations'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
       <HomePage key={account.id} profile={account.profile} visible={page==='home'} error={error} homeRequest={homeRequest} />
       {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='cases' && <Suspense fallback={null}><CasesPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='commercial' && <Suspense fallback={null}><CommercialPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='audit' && <Suspense fallback={null}><AuditPage key={account.id}/></Suspense>}
       {page==='integrations' && <Suspense fallback={null}><IntegrationsPage key={account.id}/></Suspense>}
+      {page==='profile' && <Suspense fallback={<ProfilePageSkeleton />}><ProfilePage key={account.id} profile={account.profile}/></Suspense>}
       {page==='settings' && <SettingsPage key={account.id} profile={account.profile} />}
       <UploadPanel />
       <Toaster />
@@ -191,11 +197,15 @@ export function App() {
                 {error && <div className="form-message" role="alert">{error}</div>}
                 <Button className="sign-in-button relative text-center" type="submit" disabled={busy}>{busy ? <><span className="spinner" /> Entrando…</> : <><span>Entrar</span><Icon name="arrow" className="pointer-events-none absolute right-4" /></>}</Button>
               </form>
-              <div className="access-help"><Button variant="text" onClick={() => { play('tap'); setHelpOpen(true); }}>Solicitar redefinição de senha <Icon name="arrow" /></Button></div>
+              <div className="access-help flex-wrap gap-x-4">
+                <Button variant="text" onClick={() => { play('tap'); setHelpOpen(true); }}>Solicitar redefinição de senha</Button>
+                <Button variant="text" aria-haspopup="dialog" onClick={() => { play('tap'); setPrivacyOpen(true); }}>Privacidade e LGPD</Button>
+              </div>
             </div>}
         </section>
       </div>
     </main>}
     <AccessHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+    <PrivacyNotice open={!account && privacyOpen} onClose={() => setPrivacyOpen(false)} />
   </ApplicationShell>;
 }

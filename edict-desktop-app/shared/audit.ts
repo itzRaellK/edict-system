@@ -6,7 +6,7 @@ import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
  * first), filter options through audit.event_filter_options (20 per page) and the chart through audit.event_counts.
  * Every reading is bound to a month or a year, in Brasília time.
  */
-export type AuditAction='created'|'updated'|'deleted'|'inactivated'|'reactivated'|'started'|'completed'|'failed'|'other';
+export type AuditAction='created'|'updated'|'deleted'|'inactivated'|'reactivated'|'started'|'completed'|'pod_start'|'pod_stop'|'failed'|'other';
 export interface AuditEvent {
  id:string;occurred_at:string;event_type:string;action:AuditAction;source:string;record_id:string;notes:string;
  actor:{id:string;name:string}|null;record_label:string|null;
@@ -32,7 +32,15 @@ export interface AuditBridge {
 }
 
 export const actionLabels:Record<AuditAction,string>={created:'Criado',updated:'Alterado',deleted:'Excluído',inactivated:'Inativado',reactivated:'Reativado',
- started:'Pedido iniciado',completed:'Pedido concluído',failed:'Falha',other:'Outro'};
+ started:'Pedido iniciado',completed:'Pedido concluído',pod_start:'Pod ligado',pod_stop:'Pod desligado',failed:'Falha',other:'Outro'};
+
+/** Recognize pod actions in events returned by the previous database classification. */
+export function displayAuditAction(event:Pick<AuditEvent,'action'|'event_type'>):AuditAction {
+ if(event.action!=='other')return event.action;
+ if(event.event_type==='runpod.pod_start')return 'pod_start';
+ if(event.event_type==='runpod.pod_stop')return 'pod_stop';
+ return event.action;
+}
 /** Readable names of the most common origins; others show as schema · table. */
 const sourceLabels:Record<string,string>={
  'customers.clients':'Clientes','customers.leads':'Leads','customers.origins':'Origens','matters.cases':'Processos','matters.case_progress':'Andamento de processos',

@@ -10,6 +10,24 @@ const schedule=(changes={})=>({id:'b3eb824c-18c5-46c2-ab25-c00070a86691',podId:'
   startTime:'08:00:00',stopTime:'20:00:00',weekdays:[1,2,3,4,5],idleMinutes:30,...changes});
 const schedules=(changes)=>async()=>[schedule(changes)];
 
+test('gpu inventory includes migrated pods and returns only the metadata used by the panel',async()=>{
+  const request=async(url,init)=>{
+    const path=new URL(url);
+    assert.equal(path.pathname,'/v2/pods');
+    assert.equal(path.searchParams.get('limit'),'100');
+    assert.equal(path.searchParams.get('cursor'),'opaque+/cursor');
+    assert.equal(init.method,'GET');
+    return Response.json({pods:[
+      {id:'migrated',name:'edict-vlm-migration',status:'EXITED',gpu:{id:'NVIDIA A40',count:1},cost:0.59,env:{secret:'private'},args:'private'},
+      {id:'cpu',name:'Processamento sem GPU',status:'EXITED'},
+    ],pagination:{nextCursor:'next',hasNextPage:true}});
+  };
+  const control=new RunPodControl({runpod:async()=> 'test-key'},schedules(),request);
+  assert.deepEqual(await control.inventory('opaque+/cursor'),{pods:[
+    {id:'migrated',name:'edict-vlm-migration',status:'EXITED',gpu:'NVIDIA A40',gpuCount:1,costPerHour:0.59,startedAt:null,stopAt:null},
+  ],nextCursor:'next'});
+});
+
 test('gpu pod: automatic stop at the end of the working hours, or after the idle time outside them', () => {
   const hours=schedule();
   assert.equal(workingHoursEnd(at('2026-12-10T13:00:00Z'),hours).toISOString(),'2026-12-10T23:00:00.000Z'); // 10:00 → 20:00

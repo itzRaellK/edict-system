@@ -42,7 +42,7 @@ export interface AppServices {
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
   records?:Pick<RecordManagement,'decide'>&Partial<Pick<RecordManagement,'clientRemoval'|'deleteClient'>>;
   /** GPU pods of Integrações → RunPod: the RunPod key never leaves the backend; each start and stop goes to audit. */
-  pods?:Pick<RunPodControl,'stateOf'|'startByHand'|'stopByHand'|'billing'>;
+  pods?:Pick<RunPodControl,'inventory'|'stateOf'|'startByHand'|'stopByHand'|'billing'>;
   podChanged?(actor:Actor,event:'runpod.pod_start'|'runpod.pod_stop',podId:string):Promise<void>;
   /** Every failed request becomes an immutable event in audit (route, status, code and, when known, what the outside service answered). */
   requestFailed?(failure:RequestFailure):Promise<void>;
@@ -336,6 +336,12 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   app.get('/v1/runpod/billing',async(_request,reply)=>{
     reply.header('Cache-Control','private, no-store');
     return pods().billing(AbortSignal.timeout(15000));
+  });
+  app.get('/v1/runpod/pods',async(request,reply)=>{
+    const query=z.object({cursor:z.string().min(1).max(2048).optional()}).safeParse(request.query);
+    if(!query.success)throw new ServiceError('invalid_request',400);
+    reply.header('Cache-Control','private, no-store');
+    return pods().inventory(query.data.cursor,AbortSignal.timeout(15000));
   });
   app.get('/v1/runpod/pods/:id',async(request,reply)=>{
     reply.header('Cache-Control','private, no-store');

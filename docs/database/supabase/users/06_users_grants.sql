@@ -32,6 +32,11 @@ GRANT EXECUTE ON FUNCTION users.current_actor_id(),users.set_record_metadata() T
 -- Escrita direta nas tabelas: RLS e set_record_metadata identificam o usuario da sessao.
 GRANT EXECUTE ON FUNCTION users.current_actor_id() TO authenticated;
 
+-- Dados pessoais do proprio titular. Nenhum grant para essas colunas na tabela.
+GRANT SELECT ON users.my_personal_profile TO authenticated;
+GRANT UPDATE (name,gender,personal_email,birth_date,phone,postal_code,address,address_number,address_complement,neighborhood,city_id,clothing_size)
+ON users.my_personal_profile TO authenticated;
+
 -- BEGIN USER MANAGEMENT
 -- Gestao de usuarios: leitura pelas views; escrita direta com grants por coluna (fim do arquivo).
 REVOKE ALL ON users.user_overview FROM PUBLIC,anon,authenticated,service_role;

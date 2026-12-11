@@ -1,4 +1,5 @@
 import {viewRead} from './view-fixture';
+import type { PersonalProfile } from '../shared/personal-profile';
 import {resetSophiaFixture,serveSophiaFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,sophiaCalls,sophiaStatusCalls,sophiaProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,memoryListCalls,sophiaHistoryCalls,sophiaHistoryDelivered,holdNextHistoryFixture,delaySophiaFixture,sophiaFixtures,failSophiaBatchOnce,failSophiaReplyOnce,suggestMemoryOnce,documentFixtures,folderFixtures,memoryFixtures,trainingFixtures} from './sophia-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
@@ -19,6 +20,17 @@ let requests: { email?: string; password?: string }[];
 let responseMode: 'success' | 'invalid' | 'unavailable';
 let responseDelay = 0;
 let profileMode: 'active' | 'denied' | 'unavailable' = 'active';
+const profileCity = { value: '00000000-0000-4000-8000-000000000138', label: 'São Paulo - SP' };
+const samplePersonalProfile: PersonalProfile = {
+  name: 'Pessoa de Teste', gender: null, personal_email: null, birth_date: '1996-03-05', phone: null, postal_code: null,
+  address: null, address_number: null, address_complement: null, neighborhood: null, city_id: null, clothing_size: null,
+  cpf: '12345678901', corporate_email: 'colaborador@example.com', city_label: null, job_position: 'Analista',
+  contract_type: 'CLT',
+};
+let personalProfile: PersonalProfile;
+let personalWrites: Record<string, unknown>[];
+let personalReadGate: Promise<void> | undefined;
+let releasePersonalRead: (() => void) | undefined;
 const testProfile = {
   id: 'test-profile', name: 'Pessoa de Teste',
   unit: { id: 'test-unit', name: 'Unidade de Teste' },
@@ -33,11 +45,29 @@ let integrationCounter=0,failBatch=false;
 let failList=false, failOptions=false;
 let holdList=false;
 let releaseLists:(()=>void)[]=[];
+const configuredPod={id:'10000000-0000-4000-8000-000000000901',pod_id:'configured-pod',name:'Leitura de documentos',
+  automatic:false,start_time:'07:00:00',stop_time:'19:00:00',weekdays:[1,2,3,4,5],idle_minutes:30,status:'active',updated_at:'2026-12-11T12:00:00Z'};
+const cloudPod=(id:string,name:string,status='EXITED')=>({id,name,status,gpu:'NVIDIA A40',gpuCount:1,costPerHour:0.59,startedAt:null,stopAt:null});
 
 
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json');
+    if(request.url?.startsWith('/v1/runpod/')) {
+      const {pathname,searchParams}=new URL(request.url,'http://localhost');
+      if(pathname==='/v1/runpod/pods'){
+        const result=searchParams.has('cursor')?{pods:[cloudPod('original-pod','edict-vlm')],nextCursor:null}
+          :{pods:[cloudPod('configured-pod','edict-vlm-a40-se'),cloudPod('migrated-pod','edict-vlm-migration')],nextCursor:'second-page'};
+        response.end(JSON.stringify(result));return;
+      }
+      if(pathname===`/v1/runpod/pods/${configuredPod.id}/start`&&request.method==='POST'){
+        response.end(JSON.stringify(cloudPod(configuredPod.id,configuredPod.name,'RUNNING')));return;
+      }
+      if(pathname==='/v1/runpod/billing'){
+        response.end(JSON.stringify({balance:10,billingMode:'PREPAID',currency:'USD',today:1,month:2,monthGpu:1,monthDisk:1,from:'2026-12-01'}));return;
+      }
+      response.writeHead(404).end('{}');return;
+    }
     if(request.url?.startsWith('/v1/sophia/')||request.url?.startsWith('/v1/documents')) {await serveSophiaFixture(request,response);return;}
     if (request.url?.startsWith('/auth/v1/token')) {
       let body = '';
@@ -61,7 +91,24 @@ test.beforeAll(async () => {
       for await (const chunk of request) body += chunk;
       profileRequests.push({ authorized: Boolean(request.headers.authorization?.startsWith('Bearer eyJ')), schema: request.headers['content-profile'] as string | undefined, body: body ? JSON.parse(body) : {} });
       if (profileMode === 'unavailable') response.writeHead(503).end(JSON.stringify({ message: 'Profile unavailable' }));
-      else response.end(JSON.stringify(profileMode === 'denied' ? null : testProfile));
+      else response.end(JSON.stringify(profileMode === 'denied' ? null : { ...testProfile, name: personalProfile.name }));
+    } else if (request.url?.startsWith('/rest/v1/my_personal_profile')) {
+      const query = new URL(request.url, 'http://localhost').searchParams;
+      if (query.get('id') !== 'eq.' + testProfile.id) { response.writeHead(403).end('{}'); return; }
+      if (request.method === 'PATCH') {
+        let body = ''; for await (const chunk of request) body += chunk;
+        const changes = JSON.parse(body);
+        personalWrites.push(changes);
+        personalProfile = { ...personalProfile, ...changes };
+        if ('city_id' in changes) personalProfile.city_label = changes.city_id === profileCity.value ? profileCity.label : null;
+      } else if (personalReadGate) await personalReadGate;
+      response.end(JSON.stringify([personalProfile]));
+    } else if (request.url?.startsWith('/rest/v1/user_filter_options') && new URL(request.url, 'http://localhost').searchParams.get('field') === 'eq.city') {
+      response.end(JSON.stringify([profileCity]));
+    } else if (request.url?.startsWith('/rest/v1/user_filter_options') && new URL(request.url, 'http://localhost').searchParams.get('field') === 'eq.gender') {
+      response.end(JSON.stringify(['Masculino', 'Feminino', 'Outros'].map(label => ({value:label,label}))));
+    } else if(request.url?.startsWith('/rest/v1/pods_overview')) {
+      response.end(JSON.stringify([configuredPod]));
     } else if(request.url?.startsWith('/rest/v1/user_overview')) {viewRead(request);response.end('[]');
     } else if (request.url?.startsWith('/rest/v1/')) {
       let body=''; for await (const chunk of request) body+=chunk;
@@ -113,7 +160,9 @@ test.beforeEach(async ({}, testInfo) => {
   requests = [];
   responseMode = 'success';
   responseDelay = 0;
-  profileMode = 'active'; profileRequests = []; secrets=[]; integrationRequests=[]; secretCounter=0;integrationCounter=0;failBatch=false;failList=false;failOptions=false;holdList=false;releaseLists=[];
+  personalReadGate = undefined;
+  releasePersonalRead = undefined;
+  profileMode = 'active'; profileRequests = []; personalProfile = { ...samplePersonalProfile }; personalWrites = []; secrets=[]; integrationRequests=[]; secretCounter=0;integrationCounter=0;failBatch=false;failList=false;failOptions=false;holdList=false;releaseLists=[];
   const environment: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== 'ELECTRON_RUN_AS_NODE') environment[name] = value;
   launchEnvironment={
@@ -134,8 +183,20 @@ test.beforeEach(async ({}, testInfo) => {
   await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
 });
 
-test.afterEach(async () => {holdList=false;for(const release of releaseLists)release(); if (!closed) await electronApp?.close(); });
+test.afterEach(async () => {holdList=false;for(const release of releaseLists)release();releasePersonalRead?.();if (!closed) await electronApp?.close(); });
 test.afterAll(async () => { await new Promise<void>((resolve) => server.close(() => resolve())); });
+
+test('Integrações mostra o pod migrado e preserva o controle do pod cadastrado', async()=>{
+  await enterSophia();
+  await page.evaluate(()=>{location.hash='#/integracoes/runpod';});
+  const migrated=page.getByRole('row').filter({hasText:'edict-vlm-migration'});
+  await expect(migrated.getByText('Sem configuração ativa')).toBeVisible();
+  await expect(migrated.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('row').filter({has:page.getByText('edict-vlm',{exact:true})})).toBeVisible();
+  const configured=page.getByRole('row').filter({hasText:'Leitura de documentos'});
+  await configured.getByRole('button',{name:'Ligar Leitura de documentos'}).click();
+  await expect(configured.getByText('Ligado',{exact:true})).toBeVisible();
+});
 
 test('valida os campos, permite conferir a senha e exibe ajuda acessível', async () => {
   await page.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -153,6 +214,123 @@ test('valida os campos, permite conferir a senha e exibe ajuda acessível', asyn
   await expect(page.getByRole('dialog')).not.toBeVisible();
 });
 
+test('a prévia de privacidade pode ser lida antes do login e pelo perfil', async () => {
+  const loginPrivacy = page.getByRole('button', { name: 'Privacidade e LGPD', exact: true });
+  const notice = page.getByRole('dialog', { name: 'Privacidade e LGPD', exact: true });
+  const email = page.getByLabel('E-mail corporativo');
+  await email.fill('colaborador@example.com');
+  await loginPrivacy.click();
+  await expect(notice.getByText('ORGANIZAÇÃO SERÁ INCLUIDA AQUI', { exact: true })).toBeVisible();
+  await expect(notice.getByRole('heading', { name: 'Leads, clientes e processos' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(notice).toHaveCount(0);
+  await expect(loginPrivacy).toBeFocused();
+  await expect(email).toHaveValue('colaborador@example.com');
+  expect(requests).toHaveLength(0);
+
+  await page.getByLabel('Senha', { exact: true }).fill('senha apenas para o teste');
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await dismissVoicePrompt();
+  const profile = page.getByRole('button', { name: 'Meu perfil', exact: true });
+  await profile.click();
+  const profilePage = page.getByRole('main', { name: 'Meu perfil', exact: true });
+  await expect(profilePage.getByRole('link', { name: 'Meus dados' })).toHaveAttribute('aria-current', 'page');
+  await profilePage.getByRole('link', { name: 'Privacidade e LGPD' }).click();
+  await expect(profilePage.getByRole('heading', { name: 'Seus direitos', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#\/perfil\/privacidade$/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+});
+
+test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, testInfo) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await enterSophia();
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1120, 660));
+  personalReadGate = new Promise(resolve => { releasePersonalRead = resolve; });
+  await page.getByRole('button', { name: 'Meu perfil', exact: true }).click();
+  const profile = page.getByRole('main', { name: 'Meu perfil', exact: true });
+  await expect(profile.getByRole('status', { name: 'Carregando dados do perfil' })).toBeVisible();
+  releasePersonalRead?.();
+  const name = profile.getByLabel('Nome', { exact: true });
+  const gender = profile.getByRole('combobox', { name: 'Gênero' });
+  const birth = profile.getByLabel('Data de nascimento');
+  const save = profile.getByRole('button', { name: 'Salvar alterações' });
+  await expect(name).toHaveValue('Pessoa de Teste');
+  await expect(birth).toHaveValue('05/03/1996');
+  const work = profile.getByRole('group', { name: 'Vínculo profissional' });
+  await expect(work).toContainText('Setor de Teste');
+  await expect(work).toContainText('Analista');
+  await expect(work).toContainText('colaborador@example.com');
+  await expect(work.getByText(/Líder de setor|Gestor de unidade/)).toHaveCount(0);
+  await expect(work.getByRole('textbox')).toHaveCount(0);
+  await expect(profile.getByText('123.456.789-01', { exact: true })).toBeVisible();
+  await expect(save).toBeDisabled();
+  const saveBox = (await save.boundingBox())!;
+  expect(saveBox.width).toBe(saveBox.height);
+  const address = profile.getByRole('group', { name: 'Endereço' });
+  const personal = profile.getByRole('group', { name: 'Dados pessoais' });
+  await expect.poll(async () => {
+    const first = await personal.boundingBox(), second = await address.boundingBox();
+    return first && second && second.x > first.x && Math.abs(second.y - first.y) < 1;
+  }).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('perfil-dark-gray.png') });
+  await birth.fill('31/02/1996');
+  await save.click();
+  await expect(profile.getByRole('alert')).toContainText('data de nascimento válida');
+  expect(personalWrites).toHaveLength(0);
+  await name.fill('Pessoa Atualizada');
+  await gender.click();
+  const genderOptions = page.getByRole('listbox', { name: 'Opções de Gênero' });
+  for (const option of ['Masculino', 'Feminino', 'Outros']) {
+    await expect(genderOptions.getByRole('option', { name: option, exact: true })).toBeVisible();
+  }
+  await genderOptions.getByRole('option', { name: 'Outros' }).click();
+  await profile.getByLabel('E-mail pessoal').fill('pessoa@example.com');
+  await birth.fill('29/02/1996');
+  await profile.getByLabel('Celular').fill('11999990000');
+  await profile.getByLabel('Tamanho de roupa').fill('M');
+  await profile.getByLabel('CEP', { exact: true }).fill('01001000');
+  await profile.getByLabel('Logradouro').fill('Praça da Sé');
+  await profile.getByRole('combobox', { name: 'Cidade e UF' }).fill('São Paulo');
+  await page.getByRole('listbox', { name: 'Opções de Cidade e UF' }).getByRole('option', { name: 'São Paulo - SP' }).click();
+  const heading = profile.getByRole('heading', { name: 'Meu perfil', exact: true });
+  const privacyTab = profile.getByRole('link', { name: 'Privacidade e LGPD' });
+  const [dataHeading, dataTab] = await Promise.all([heading.boundingBox(), privacyTab.boundingBox()]);
+  await privacyTab.click();
+  await expect(save).toHaveCount(0);
+  expect(await heading.boundingBox()).toEqual(dataHeading);
+  expect(await privacyTab.boundingBox()).toEqual(dataTab);
+  await profile.getByRole('link', { name: 'Meus dados' }).click();
+  await expect(name).toHaveValue('Pessoa Atualizada');
+  await save.click();
+  await expect(page.getByText('Perfil atualizado.', { exact: true })).toBeVisible();
+  expect(personalWrites).toEqual([{
+    name: 'Pessoa Atualizada', gender: 'Outros', personal_email: 'pessoa@example.com', birth_date: '1996-02-29',
+    phone: '11999990000', postal_code: '01001000', address: 'Praça da Sé', city_id: profileCity.value, clothing_size: 'M',
+  }]);
+  const rejected = await page.evaluate(() => window.edict!.auth.savePersonalProfile({ id: 'outro' } as never));
+  expect(rejected).toEqual({ ok: false, code: 'validation' });
+  await page.getByRole('button', { name: 'Início', exact: true }).click();
+  await page.getByRole('button', { name: 'Meu perfil', exact: true }).click();
+  await expect(name).toHaveValue('Pessoa Atualizada');
+  await expect(birth).toHaveValue('29/02/1996');
+  await expect(gender).toHaveValue('Outros');
+  await expect(profile.getByRole('combobox', { name: 'Cidade e UF' })).toHaveValue('São Paulo - SP');
+  const theme = page.getByRole('button', { name: 'Alternar tema', exact: true });
+  await theme.click();
+  await theme.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.screenshot({ path: testInfo.outputPath('perfil-light.png') });
+  await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(640, 600));
+  await expect.poll(async () => {
+    const first = await personal.boundingBox(), second = await address.boundingBox();
+    return first && second && second.y > first.y && Math.abs(second.x - first.x) < 1;
+  }).toBe(true);
+  expect(await profile.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('perfil-light-compacto.png') });
+});
+
 test('autentica pelo processo principal e encerra a sessão sem expor tokens à interface', async () => {
   await page.getByLabel('E-mail corporativo').fill('colaborador@example.com');
   await page.getByLabel('Senha', { exact: true }).fill('senha apenas para o teste');
@@ -168,6 +346,7 @@ test('autentica pelo processo principal e encerra a sessão sem expor tokens à 
   expect(profileRequests.every(request => request.authorized && request.schema === 'users' && JSON.stringify(request.body) === '{}')).toBe(true);
   expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
   expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
+  await dismissVoicePrompt();
   await page.getByRole('button', { name: 'Sair da conta', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Entrar', exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.edict!.auth.getAccount())).toBeNull();
@@ -719,11 +898,8 @@ test('mantém contraste dos textos sobre a esfera e saída vermelha nos três te
   await enterSophia();
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
   await page.getByRole('button', { name: 'Meu perfil', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Meu perfil' })).toContainText('Setor de Teste');
-  await page.getByRole('region', { name: 'Meu perfil' }).getByRole('heading').click();
-  await expect(page.getByRole('region', { name: 'Meu perfil' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Meu perfil', exact: true })).toBeFocused();
+  await expect(page.getByRole('main', { name: 'Meu perfil', exact: true })).toContainText('Setor de Teste');
+  await page.getByRole('button', { name: 'Início', exact: true }).click();
   for (const theme of ['dark-gray', 'dark-blue', 'light']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

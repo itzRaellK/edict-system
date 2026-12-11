@@ -471,7 +471,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const [wakeMuted,setWakeMuted]=useState(false);
   const decideWake=(value:'on'|'off')=>{setWakeConsent(value);if(value==='on')localStorage.setItem('edict.voice.wake','on');else localStorage.removeItem('edict.voice.wake');setWakeMuted(false);if(value==='off')releaseWakeModel();play('tap');};
   const toggleWake=()=>{
-    if(wakeConsent!=='on'){decideWake('on');toast.info('Ativação por voz ligada: diga "Sophia" ou "Ei Sophia".');return;}
+    if(wakeConsent!=='on'){decideWake('on');return;}
     const next=!wakeMuted;setWakeMuted(next);if(next)releaseWakeModel();play('tap');
   };
   const wakeOn=wakeConsent==='on'&&!wakeMuted;
@@ -490,6 +490,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     onUnavailable:code=>{
       if(code==='NotAllowedError'){decideWake('off');toast.error('Permita o uso do microfone nas configurações de privacidade do Windows para a ativação por voz.');return;}
       setWakeMuted(true);
+      if(code==='NotFoundError'){toast.error('Nenhum microfone encontrado. Conecte um microfone e tente de novo.');return;}
       toast.error(code==='model_unavailable'?'Não consegui baixar o modelo de ativação por voz. Confira a internet e tente de novo.':'Não consegui ligar a ativação por voz.');
     }});
   const orbState=currentPulse?.state??(activeRun

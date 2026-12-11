@@ -23,9 +23,18 @@ export const AuditInspectorRequest=z.object({
 type Request=z.infer<typeof AuditInspectorRequest>;
 type Row=Record<string,any>;
 
-const actionNames:Record<string,string>={created:'criou',updated:'alterou',deleted:'excluiu',inactivated:'inativou',reactivated:'reativou',started:'iniciou um pedido',completed:'concluiu um pedido',other:'outro'};
+const actionNames:Record<string,string>={created:'criou',updated:'alterou',deleted:'excluiu',inactivated:'inativou',reactivated:'reativou',
+  started:'iniciou um pedido',completed:'concluiu um pedido',pod_start:'ligou um pod',pod_stop:'desligou um pod',other:'outro'};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const movements=Object.keys(actionNames);
+
+function actionName(row:Row):string {
+  if(row.action==='other'){
+    if(row.event_type==='runpod.pod_start')return actionNames.pod_start!;
+    if(row.event_type==='runpod.pod_stop')return actionNames.pod_stop!;
+  }
+  return actionNames[row.action]??row.action;
+}
 
 /** Start and end (exclusive) of the period in Brasília time (UTC-3), and its name. */
 export function auditPeriod(request:Pick<Request,'year'|'month'>,now=new Date()){
@@ -52,13 +61,13 @@ async function overview(db:RecordDatabase,period:ReturnType<typeof auditPeriod>)
 
 async function events(db:RecordDatabase,period:ReturnType<typeof auditPeriod>,request:Request){
   const search=request.search?.toLocaleLowerCase('pt-BR')??null;
-  const list=await db.query<Row>(`SELECT occurred_at,action,source,record_id,record_label,actor,notes FROM audit.events_overview
+  const list=await db.query<Row>(`SELECT occurred_at,event_type,action,source,record_id,record_label,actor,notes FROM audit.events_overview
       WHERE occurred_at>=$1 AND occurred_at<$2 AND action<>'failed' AND ($3::text IS NULL OR source=$3) AND ($4::text IS NULL OR search LIKE '%'||$4||'%')
       ORDER BY occurred_at DESC,id DESC LIMIT 20`,[period.from,period.to,request.source,search&&literal(search)]);
   const counts=await db.query<{total:string}>('SELECT total FROM audit.event_counts($1,$2,$3,$4,$5,NULL,$6)',[period.from,period.to,period.bucket,movements,request.source?[request.source]:null,search]);
   const total=counts.rows.reduce((sum,row)=>sum+Number(row.total),0);
   return {periodo:period.name,total,mostrando:list.rows.length,completo:list.rows.length>=total,
-    movimentacoes:list.rows.map(row=>({quando:row.occurred_at,quem:row.actor?.name??'Edict',acao:actionNames[row.action]??row.action,origem:row.source,
+    movimentacoes:list.rows.map(row=>({quando:row.occurred_at,quem:row.actor?.name??'Edict',acao:actionName(row),origem:row.source,
       registro:row.record_label??row.record_id,nota:row.notes&&row.notes!==row.action?String(row.notes).slice(0,300):undefined}))};
 }
 
@@ -71,11 +80,11 @@ async function recordHistory(db:RecordDatabase,request:Request){
   if(!candidates.length)return {observacao:'Nenhum registro com esse nome na auditoria. Confira a grafia, ou peça o id.'};
   if(candidates.length>1)return {observacao:'Há mais de um registro com esse nome. Pergunte qual deles.',registros:candidates.slice(0,10).map(row=>({nome:row.record_label,origem:row.source,id:row.record_id}))};
   const target=candidates[0]!;
-  const {rows}=await db.query<Row>(`SELECT e.id,e.occurred_at,e.action,e.source,e.record_label,e.actor,s.content
+  const {rows}=await db.query<Row>(`SELECT e.id,e.occurred_at,e.event_type,e.action,e.source,e.record_label,e.actor,s.content
     FROM audit.events_overview e LEFT JOIN audit.event_snapshots_overview s ON s.event_id=e.id
     WHERE e.record_id=$1 AND e.action<>'failed' ORDER BY e.occurred_at DESC,e.id DESC LIMIT 20`,[target.record_id]);
   return {registro:{nome:rows[0]?.record_label??target.record_label,origem:rows[0]?.source??target.source,id:target.record_id},
-    mostrando:rows.length,historia:rows.reverse().map(row=>({quando:row.occurred_at,quem:row.actor?.name??'Edict',acao:actionNames[row.action]??row.action,
+    mostrando:rows.length,historia:rows.reverse().map(row=>({quando:row.occurred_at,quem:row.actor?.name??'Edict',acao:actionName(row),
       comoFicou:row.content?String(row.content).slice(0,1500):'Sem cópia guardada deste momento.'}))};
 }
 

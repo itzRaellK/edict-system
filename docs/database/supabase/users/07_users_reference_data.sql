@@ -1,2 +1,3 @@
 -- Edict | schema users | reference_data
--- Fase de desenvolvimento (05/12/2026): sem catalogo de permissoes; nenhum dado de referencia.
+-- Tipos iniciais aprovados para o perfil.
+INSERT INTO users.gender_types (name) VALUES ('Masculino'), ('Feminino'), ('Outros');
