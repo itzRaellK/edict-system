@@ -1,0 +1,3 @@
+-- Edict | schema runpod | reference data
+-- Sem cadastros fixos: o pod de cada ambiente e cadastrado pela aba GPU (ou na criacao do ambiente),
+-- ligado ao registro RunPod de integrations.integrations.
