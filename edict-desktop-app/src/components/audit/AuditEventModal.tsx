@@ -1,0 +1,43 @@
+import {useState} from 'react';
+import {actionLabels,sourceLabel,type AuditAction,type AuditEvent} from '../../../shared/audit';
+import {IconButton} from '../../design-system/primitives';
+import {Modal} from '../Modal';
+import {formatUpdatedAt} from '../data/TableStructure';
+
+/** What the person did, as a verb: "criou", "excluiu"... (for a Sophia request, what happened to it). */
+const verbs:Record<AuditAction,string>={created:'criou um registro em',updated:'alterou um registro em',deleted:'excluiu um registro de',inactivated:'inativou um registro de',
+ reactivated:'reativou um registro de',started:'iniciou um pedido em',completed:'concluiu um pedido em',failed:'teve uma falha em',other:'movimentou'};
+/** Notes that only repeat the movement ("insert", "delete") say nothing new. */
+const plainNotes=new Set(['insert','update','delete','created','updated','deleted','inactivated','reactivated','started','completed','failed']);
+
+/** One audit event, read: a sentence of what happened, the record and, apart, the technical details. */
+export function AuditEventModal({event,onClose}:{event:AuditEvent|null;onClose():void}){
+ const [copied,setCopied]=useState(false);
+ async function copy(value:string){
+  try{await window.edict?.clipboard.writeText(value);setCopied(true);setTimeout(()=>setCopied(false),1600);}catch{setCopied(false);}
+ }
+ const notes=event&&!plainNotes.has(event.notes.trim().toLowerCase())?event.notes.trim():'';
+ return <Modal open={!!event} size="compact" title="Evento de auditoria" onClose={onClose}>
+  {event&&<div className="audit-event">
+   <div className="audit-event-head">
+    <span className={`audit-chip audit-chip-${event.action}`}>{actionLabels[event.action]}</span>
+    <time dateTime={event.occurred_at}>{formatUpdatedAt(event.occurred_at)}</time>
+   </div>
+   <p className="audit-event-summary"><strong>{event.actor?.name??'O sistema'}</strong> {verbs[event.action]} <strong>{sourceLabel(event.source)}</strong>.</p>
+   <section className="audit-event-record" aria-label="Registro">
+    <span>Registro</span>
+    <div>
+     {event.record_label&&<strong>{event.record_label}</strong>}
+     <code>{event.record_id}</code>
+    </div>
+    <IconButton size="xs" label="Copiar ID do registro" title={copied?'Copiado':'Copiar ID do registro'} icon={copied?'check':'copy'} variant="blue-hover" onClick={()=>void copy(event.record_id)}/>
+   </section>
+   {notes&&<p className="audit-event-notes">{notes}</p>}
+   <dl className="audit-event-tech">
+    <dt>Tipo gravado</dt><dd><code>{event.event_type}</code></dd>
+    <dt>Origem técnica</dt><dd><code>{event.source}</code></dd>
+    <dt>ID do evento</dt><dd><code>{event.id}</code></dd>
+   </dl>
+  </div>}
+ </Modal>;
+}

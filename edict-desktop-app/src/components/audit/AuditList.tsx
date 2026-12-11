@@ -1,14 +1,14 @@
 import {useCallback,useState} from 'react';
 import {actionLabels,sourceLabel,type AuditEvent} from '../../../shared/audit';
-import {Button,IconButton} from '../../design-system/primitives';
+import {IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
-import {Modal} from '../Modal';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,type FilterValues} from '../data/TableFilters';
 import {formatUpdatedAt} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {auditFilterDefinitions,auditMessages,periodTitle,readFilters} from './audit-filters';
 import {auditTableColumns} from './table-layouts';
+import {AuditEventModal} from './AuditEventModal';
 
 /** What the event is about: the name of the client, lead or person when known, otherwise its id. */
 const recordLabel=(row:AuditEvent)=>row.record_label??row.record_id;
@@ -40,16 +40,6 @@ export default function AuditList(){
   <DataTable label={`Eventos de ${periodTitle(filters)}`} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={filtered?'Nenhum evento encontrado para estes filtros.':`Nenhum evento em ${periodTitle(filters)}.`}
    actions={<TableFilters filters={auditFilterDefinitions(values)} onApply={setValues} onClear={()=>setValues({})}/>}/>
-  <Modal open={!!open} size="form" title="Evento de auditoria" onClose={()=>setOpen(null)} footer={<Button onClick={()=>setOpen(null)}>Fechar</Button>}>
-   {open&&<dl className="audit-detail">
-    <dt>Data e hora</dt><dd>{formatUpdatedAt(open.occurred_at)}</dd>
-    <dt>Movimentação</dt><dd>{actionLabels[open.action]}</dd>
-    <dt>Tipo gravado</dt><dd>{open.event_type}</dd>
-    <dt>Origem</dt><dd>{sourceLabel(open.source)} <span className="audit-detail-muted">({open.source})</span></dd>
-    <dt>Registro</dt><dd>{open.record_label?<>{open.record_label} <span className="audit-detail-muted">({open.record_id})</span></>:open.record_id}</dd>
-    <dt>Pessoa</dt><dd>{who(open)}</dd>
-    <dt>Notas</dt><dd className="audit-detail-notes">{open.notes||'Sem notas.'}</dd>
-   </dl>}
-  </Modal>
+  <AuditEventModal event={open} onClose={()=>setOpen(null)}/>
  </>;
 }
