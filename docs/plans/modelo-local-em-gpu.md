@@ -247,3 +247,45 @@ O primeiro candidato para visão e entendimento de texto é o **Qwen3.8-27B-FP8*
 Para a primeira comparação, manter uma página por chamada, `single-8`, a resolução do teste anterior e o mesmo schema de inspeção. Verificar primeiro, com dados fictícios, que o candidato no vLLM entrega JSON válido no contrato do Edict. Começar com o raciocínio desligado na etapa visual. Comparar em uma amostra anotada com páginas densas, páginas giradas e casos em que o CPF de um terceiro está visível. Medir acerto por campo, atribuição incorreta de titular, abstenções e tempo. Os candidatos que superarem o critério de qualidade seguem para as 376 páginas, com tempo total, falhas e memória medidos.
 
 Para entendimento e geração de contexto, fornecer a mesma transcrição aos candidatos e ao fluxo atual `documentAnalysis`. Conferir se cada fato está sustentado pela página indicada, se o modelo distingue as pessoas citadas, se agrupa corretamente frente e verso e se preserva datas, divergências e incertezas. O mesmo modelo pode atender às duas etapas em chamadas separadas e avançar em apenas uma delas se os resultados justificarem. Esta seção registra a proposta. As medições concluídas deste checkpoint são as do Qwen2.5-VL 7B acima.
+
+### Gabarito privado para a próxima comparação
+
+Foi preparada uma referência local para o PDF de 376 páginas usado na medição. O índice cobre 30 blocos. A amostra anotada, descontadas as cópias, tem 116 páginas com pelo menos um critério validado, 111 rótulos de tipo, 49 rótulos de orientação e 29 referências escalares de CPF/CNPJ verificadas. Há 11 perguntas de contexto com respostas e páginas de evidência. A referência foi produzida com texto incorporado, conferência do PDF renderizado e OCR local complementar.
+
+Medir separadamente transcrição do número, associação do número à pessoa e omissão. Páginas com vários participantes entram na avaliação de papéis quando a saída comportar essa estrutura. Excluir campos incertos, campos sem anotação e ocorrências duplicadas da taxa de exatidão. Medir a deduplicação à parte. O JSON e a leitura comentada ficam na pasta local ignorada `edict-backend/.cache/gabarito-pa/`. Os dados pessoais e os documentos de origem ficam fora do Git. Este registro documenta a referência preparada para os testes de modelos.
+
+### Comparação de modelos na L40S (11/12/2026)
+
+O benchmark dos candidatos usa 48 páginas do PDF real, uma página por chamada, até oito chamadas simultâneas e o contrato visual atual do Edict. Há 29 casos com CPF/CNPJ validado, 24 casos com orientação validada e cinco páginas sem titular individual avaliável. A tabela de titular exige que CPF/CNPJ e nome correspondam juntos. Tipos são comparados por igualdade normalizada do rótulo. A igualdade literal pode divergir de uma classificação semanticamente correta, portanto o número bruto de rótulos coincidentes fica fora da decisão principal. Uma resposta incompleta conta como falha do modelo naquela página, com continuidade das demais. O teste de contexto usa 27 trechos de páginas, um índice técnico de duplicatas e 11 perguntas de alternativas com citação. Mede compreensão guiada e a capacidade de citar as páginas de referência.
+
+Os critérios e os dados reais ficam nos arquivos locais de referência. O script `edict-backend/scripts/bench-document-models.mjs` usa o PDF e o gabarito em montagens de leitura, valida o SHA-256 e exige o ID do pod autorizado. O script confirma Secure Cloud e autenticação no endpoint antes de iniciar a inferência. Registra contagens e tempos. Para visão, executa uma página fictícia para aquecer o caminho e verificar o schema antes de medir as páginas reais.
+
+| Modelo visual | Tempo de 48 páginas | CPF/CNPJ | Nome e número juntos | Orientação |
+| --- | ---: | ---: | ---: | ---: |
+| Qwen2.5-VL-7B-Instruct | 41,63 s | 19/29 | 18/29 | 12/24 |
+| Qwen3.8-27B-FP8 | 140,30 s | 28/29 | 27/29 | 22/24 |
+| Qwen3.5-9B | 68,92 s | 5/29 | 5/29 | 14/24 |
+| Gemma 4 12B IT | 71,99 s | 3/29 | 1/29 | 12/24 |
+| Ministral 3 14B Instruct | 88,30 s | 7/29 | 5/29 | 12/24 |
+| Qwen3.6-27B-FP8 | 145,08 s | 26/29 | 25/29 | 13/24 |
+
+| Modelo de contexto | Tempo de inferência | Respostas corretas com citação |
+| --- | ---: | ---: |
+| gpt-oss-20b | 2,68 s | 11/11 |
+| Qwen3.8-27B-FP8 | 21,22 s | 11/11 |
+| Qwen3.5-9B | 10,65 s | 11/11 |
+| Gemma 4 12B IT | 12,17 s | 11/11 |
+| Ministral 3 14B Instruct | 8,00 s | 11/11 |
+| Qwen3.6-27B-FP8 | 21,35 s | 11/11 |
+
+O Qwen2.5-VL 7B, o Qwen3.8 27B e o Qwen3.5 9B emitiram um identificador em uma das cinco páginas marcadas como sem titular individual aplicável. O Gemma teve duas respostas visuais incompletas. O Qwen3.5 9B omitiu 23 dos 29 CPF/CNPJ e o Ministral omitiu 20. O Qwen3.6 27B omitiu três e acertou os outros 26. No teste fictício de subtarefas, o GPT-OSS confundiu o emissor com o titular de uma conta e indicou que o cliente era o titular de uma certidão do filho, apesar de extrair o nome do filho. A pontuação de contexto guiado e a extração livre medem trechos diferentes do fluxo.
+
+Os candidatos foram separados do pod ativo em outra L40S Secure Cloud, no Texas, com vLLM `0.35.0` e desligamento programado. A versão `Qwen3.8-27B-FP8` (`c3a462c`) iniciou com contexto configurado para 16.384 tokens e até oito sequências. O vLLM informou cerca de 28,9 GiB de ocupação dos pesos e memória de execução fora do PyTorch, antes da reserva dos contextos. O endpoint exigiu credencial. O tempo de inicialização observado foi cerca de sete minutos. Os tempos da tabela são da inferência com o servidor disponível.
+
+As demais revisões medidas foram `c202236` (Qwen3.5), `43c9d01` (Gemma), `d5c22c8` (Ministral) e `a56219b` (Qwen3.6). Os checkpoints são públicos. A transferência Xet no disco local do pod resolveu o primeiro carregamento do Qwen3.5, que ficou parado no download pelo método anterior. Cada candidato rodou sozinho na GPU. [Arquivos do Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-9B/tree/main) · [Arquivos do Gemma](https://huggingface.co/google/gemma-4-12B-it/tree/main) · [Arquivos do Ministral](https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512/tree/main) · [Arquivos do Qwen3.6](https://huggingface.co/Qwen/Qwen3.6-27B-FP8/tree/main)
+
+Como as 11 questões guiadas empataram, foi acrescentada a etapa `context-open`, com 12 perguntas factuais sem alternativas. No GPT-OSS-20B, a primeira resposta não pôde ser analisada como JSON. Repetida a chamada com limite de 4.000 tokens de saída, o modelo respondeu em 19,09 s, com 9 respostas certas e 5 que também citaram uma página de referência. A comparação aberta do Qwen3.8 ficou pendente.
+
+O Nemotron Nano 12B v2 VL FP8 (`e9550fd`) encerrou durante a inicialização e ficou sem endpoint disponível. A tentativa de iniciar o pod com a revisão BF16 (`ca9543b`) foi recusada pela RunPod com HTTP 402 por saldo insuficiente. O mesmo bloqueio impediu a rodada integral do Qwen3.8, que ficou validado na amostra de 48 páginas. [Checkpoint FP8](https://huggingface.co/nvidia/NVIDIA-Nemotron-Nano-12B-v2-VL-FP8) · [Checkpoint BF16](https://huggingface.co/nvidia/NVIDIA-Nemotron-Nano-12B-v2-VL-BF16)
+
+Para repetir o teste, montar o script em `/app/bench-document-models.mjs` e disponibilizar o PDF e o diretório com os trechos de OCR. Montar `benchmark-context.json` no mesmo diretório do gabarito JSON. O arquivo de contexto e os dez trechos de OCR ficam em pastas privadas ignoradas do Git. A linha de argumentos é `<pod-autorizado> <vision|vision-full|context|context-open> <pdf> <gabarito.json> <diretório-de-OCR> <porta>`. Os perfis foram medidos em sequência. A convivência dos novos modelos com o GPT-OSS na mesma GPU não fez parte das medições. O pod temporário foi removido ao encerrar o teste.
