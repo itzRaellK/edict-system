@@ -9,3 +9,8 @@ REVOKE ALL ON ALL FUNCTIONS IN SCHEMA audit FROM PUBLIC, anon, authenticated, se
 -- Pre-requisito global: edict_backend. Sem SELECT, UPDATE ou DELETE.
 GRANT USAGE ON SCHEMA audit TO edict_backend;
 GRANT INSERT (event_type,actor_id,source_schema,source_table,record_id,notes) ON audit.events TO edict_backend;
+
+-- Painel de Auditoria (10/12/2026): leitura pelas views e contagem por RPC; eventos continuam imutaveis.
+GRANT USAGE ON SCHEMA audit TO authenticated;
+GRANT SELECT ON audit.events_overview, audit.event_filter_options TO authenticated;
+GRANT EXECUTE ON FUNCTION audit.event_counts(timestamptz,timestamptz,text,text[],text[],uuid,text) TO authenticated;

@@ -13,3 +13,8 @@ CREATE TABLE audit.events (
   record_id text NOT NULL,
   notes text NOT NULL
 );
+
+-- Painel de Auditoria (10/12/2026): periodo e paginacao por data, do mais recente para o mais antigo.
+CREATE INDEX events_occurred_idx ON audit.events (occurred_at DESC, id DESC);
+-- Origens distintas sem ler a tabela inteira (varredura por saltos no indice).
+CREATE INDEX events_source_idx ON audit.events (source_schema, source_table);

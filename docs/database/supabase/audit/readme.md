@@ -67,3 +67,14 @@ users.users registra created/updated/inactivated/reactivated/deleted na mesma tr
 ## Catalogos de users - 02/12/2026
 
 users.log_catalog_change registra automaticamente movimentacoes de sectors, units, job_positions, contract_types, roles e role_permissions. Os seis triggers sao AFTER, na mesma transacao da origem: ON CONFLICT sem alteracao nao produz falso evento de criacao do vinculo. record_id usa UUID do catalogo ou role_id:permission_id da associacao, sem valores pessoais ou credenciais. Erro, FK bloqueante ou protecao do admin reverte movimentacao e evento. Permissoes removidas inativam a associacao. Nao altera campos, imutabilidade, RLS ou grants de audit.events.
+
+## Painel de Auditoria - 10/12/2026
+
+Aplicado e conferido com autorização do usuário. Leitura para qualquer usuário ativo logado (`users.session_access`), sem nenhuma escrita: os eventos continuam imutáveis.
+
+- **Índices:** `events_occurred_idx` (data e id, do mais recente) para período e paginação; `events_source_idx` para listar as origens sem ler a tabela inteira.
+- **`audit.event_action(tipo)`:** agrupa os tipos gravados pelas origens em movimentações legíveis: `created`, `updated`, `deleted`, `inactivated`, `reactivated`, `started`, `completed`, `failed` e `other`.
+- **`audit.events_overview`:** a tabela do painel, paginada no servidor (100 por página, ordem por data e id, do mais recente). Traz a movimentação, a origem (`schema.tabela`), o autor (`users.users`) e o nome do registro quando é cliente, lead ou usuário. A coluna `search` junta tipo, origem, notas, autor, nome do registro e id, para a busca livre.
+- **`audit.event_filter_options`:** opções dos filtros (20 por página): movimentações, origens existentes e pessoas.
+- **`audit.event_counts(de, até, 'day'|'month', movimentações, origens, autor, busca)`:** contagem do gráfico por dia ou por mês em horário de Brasília, no máximo 13 meses por chamada. Sem busca livre, lê só a tabela pelo índice de data; com busca, usa a view.
+- **API de dados:** `audit` e `runpod` foram acrescentados a `pgrst.db_schemas` do papel `authenticator`.
