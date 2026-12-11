@@ -2,19 +2,7 @@
 -- Sem RPC de CRUD (06/12/2026): criar, editar, inativar e excluir sao escritas diretas nas tabelas (ver readme).
 -- Aqui ficam o audit, as validacoes em triggers e o avanco do fluxo (advance_case).
 
-CREATE FUNCTION matters.log_change()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor uuid:=users.current_actor_id(); kind text; target uuid;
-BEGIN
-  IF TG_OP='DELETE' THEN kind:='deleted';target:=OLD.id;
-  ELSIF TG_OP='INSERT' THEN kind:='created';target:=NEW.id;
-  ELSE target:=NEW.id;kind:=CASE WHEN OLD.status IS DISTINCT FROM NEW.status THEN CASE WHEN NEW.status='inactive' THEN 'inactivated' ELSE 'reactivated' END ELSE 'updated' END; END IF;
-  INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-  VALUES(kind,coalesce(actor::text,'system'),TG_TABLE_SCHEMA,TG_TABLE_NAME,target::text,'Movimentacao de catalogo: '||kind||'.');
-  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
-  RETURN NEW;
-END;
-$$;
+-- matters.log_change foi substituida pelo trigger unico audit.log_change() em 11/12/2026.
 
 -- Validacoes e efeitos das escritas diretas.
 CREATE FUNCTION matters.check_matter_type()

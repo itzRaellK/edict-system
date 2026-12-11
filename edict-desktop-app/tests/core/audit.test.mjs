@@ -49,3 +49,12 @@ test('auditoria: nomes legíveis das origens, com reserva para as desconhecidas'
   assert.equal(sourceLabel('customers.clients'),'Clientes');
   assert.equal(sourceLabel('nav.messages'),'nav · messages');
 });
+
+test('auditoria: a foto do registro é lida pelo ID do evento, uma linha só', () => {
+  const query=auditRequest('snapshot',{eventId:id(7)});
+  assert.equal(query.view,'event_snapshots_overview');assert.equal(query.single,true);
+  assert.deepEqual(query.filters,[{column:'event_id',operator:'eq',value:id(7)}]);
+  assert.equal(auditRequest('snapshot',{eventId:'x'}),null);
+  assert.deepEqual(auditResponse('snapshot',{event_id:id(7),content:'nome: Fulano',created_at:'2026-12-11T10:00:00+00:00'},{}),{content:'nome: Fulano',created_at:'2026-12-11T10:00:00+00:00'});
+  assert.equal(auditResponse('snapshot',{content:5},{}),null);
+});

@@ -55,3 +55,63 @@ BEGIN
   END IF;
 END;
 $$;
+
+-- Registro em texto puro: um campo por linha ("campo: valor"), sem os vazios; numa alteracao, a primeira linha diz
+-- quais campos mudaram (fora a data e o autor da alteracao).
+CREATE FUNCTION audit.snapshot_text(p_row jsonb, p_previous jsonb DEFAULT NULL)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
+  SELECT left(concat_ws(E'\n',
+    CASE WHEN p_previous IS NOT NULL THEN 'Campos alterados: '||coalesce((
+      SELECT string_agg(key,', ' ORDER BY key) FROM jsonb_each(p_row) n
+      WHERE key NOT IN ('updated_at','updated_by') AND n.value IS DISTINCT FROM p_previous->key),'nenhum') END,
+    (SELECT string_agg(key||': '||CASE jsonb_typeof(value) WHEN 'string' THEN value#>>'{}' ELSE value::text END,E'\n' ORDER BY key)
+     FROM jsonb_each(p_row) WHERE jsonb_typeof(value)<>'null')),50000);
+$$;
+
+-- Trigger unico de auditoria para qualquer tabela de qualquer schema: grava o evento (criado, alterado, inativado,
+-- reativado ou excluido, com o autor da sessao) e a foto do registro. O autor fica guardado na transacao para
+-- operacoes encadeadas sem sessao (cascatas). Serve como BEFORE ou AFTER.
+CREATE FUNCTION audit.log_change()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE actor uuid:=users.current_actor_id(); kind text; entry jsonb; event uuid;
+BEGIN
+  IF actor IS NOT NULL THEN PERFORM set_config('edict.audit_actor',actor::text,true);
+  ELSE actor:=nullif(current_setting('edict.audit_actor',true),'')::uuid; END IF;
+  IF TG_OP='DELETE' THEN kind:='deleted';entry:=to_jsonb(OLD);
+  ELSIF TG_OP='INSERT' THEN kind:='created';entry:=to_jsonb(NEW);
+  ELSE entry:=to_jsonb(NEW);
+    kind:=CASE WHEN entry->'status' IS DISTINCT FROM to_jsonb(OLD)->'status'
+      THEN CASE WHEN entry->>'status'='inactive' THEN 'inactivated' ELSE 'reactivated' END ELSE 'updated' END;
+  END IF;
+  INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
+  VALUES(kind,coalesce(actor::text,'system'),TG_TABLE_SCHEMA,TG_TABLE_NAME,coalesce(entry->>'id',''),kind)
+  RETURNING id INTO event;
+  INSERT INTO audit.event_snapshots(event_id,content)
+  VALUES(event,audit.snapshot_text(entry,CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD) END));
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Escada de 90 dias: apaga so as fotos vencidas, da limpeza diaria do backend; registra quantas apagou.
+CREATE FUNCTION audit.purge_snapshots()
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE removed integer;
+BEGIN
+  DELETE FROM audit.event_snapshots WHERE created_at < clock_timestamp() - interval '90 days';
+  GET DIAGNOSTICS removed = ROW_COUNT;
+  IF removed > 0 THEN
+    INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
+      VALUES('audit.snapshots_purged','backend','audit','event_snapshots','retention',removed::text||' fotos com mais de 90 dias');
+  END IF;
+  RETURN removed;
+END;
+$$;
+
+-- Fotos nao sao alteradas; so a limpeza de 90 dias as apaga.
+CREATE FUNCTION audit.reject_snapshot_update()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+  RAISE EXCEPTION 'Fotos de auditoria nao sao alteradas.' USING ERRCODE='42501';
+END;
+$$;

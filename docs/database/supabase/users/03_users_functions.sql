@@ -107,23 +107,7 @@ AS $$
 
 $$;
 
-CREATE FUNCTION users.log_user_change()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor uuid:=users.current_actor_id(); kind text; target uuid;
-BEGIN
-  IF actor IS NOT NULL THEN PERFORM set_config('edict.users_actor',actor::text,true);
-  ELSE actor:=nullif(current_setting('edict.users_actor',true),'')::uuid; END IF;
-  IF TG_OP='INSERT' THEN kind:='created';target:=NEW.id;
-  ELSIF TG_OP='DELETE' THEN kind:='deleted';target:=OLD.id;
-  ELSE target:=NEW.id;kind:=CASE WHEN OLD.status IS DISTINCT FROM NEW.status
-    THEN CASE WHEN NEW.status='inactive' THEN 'inactivated' ELSE 'reactivated' END ELSE 'updated' END; END IF;
-  INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-  VALUES(kind,coalesce(actor::text,'system'),'users','users',target::text,
-    'Movimentacao de usuario: '||kind||'. Dados pessoais nao registrados.');
-  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
-  RETURN NEW;
-END;
-$$;
+-- users.log_user_change foi substituida pelo trigger unico audit.log_change() em 11/12/2026.
 
 -- Consulta de cidade oficial pelo IBGE recebido do ViaCEP; nao importa CEPs.
 CREATE FUNCTION users.resolve_postal_city(p_ibge_code text,p_state text)
@@ -283,32 +267,7 @@ END;
 $$;
 -- END ORGANIZATION QUERY
 
-CREATE FUNCTION users.log_catalog_change()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-
-DECLARE actor uuid:=users.current_actor_id();kind text;entry jsonb;target text;
-
-BEGIN
-
-  IF TG_OP='DELETE' THEN entry:=to_jsonb(OLD);kind:='deleted';
-
-  ELSIF TG_OP='INSERT' THEN entry:=to_jsonb(NEW);kind:='created';
-
-  ELSE entry:=to_jsonb(NEW);kind:=CASE WHEN OLD.status IS DISTINCT FROM NEW.status THEN CASE WHEN NEW.status='inactive' THEN 'inactivated' ELSE 'reactivated' END ELSE 'updated' END; END IF;
-
-  target:=entry->>'id';
-
-  INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-
-  VALUES(kind,coalesce(actor::text,'system'),TG_TABLE_SCHEMA,TG_TABLE_NAME,target,'Movimentacao de catalogo: '||kind||'.');
-
-  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
-
-  RETURN NEW;
-
-END;
-
-$$;
+-- users.log_catalog_change foi substituida pelo trigger unico audit.log_change() em 11/12/2026.
 
 -- Sem RPC de CRUD (06/12/2026): escritas diretas nas tabelas; validacoes em triggers.
 CREATE FUNCTION users.require_active_references()

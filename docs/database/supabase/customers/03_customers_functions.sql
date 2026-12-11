@@ -1,20 +1,7 @@
 -- Edict | schema customers | functions
 -- Sem RPC de CRUD (06/12/2026): leads, clientes, origens, guias e situacoes sao escritas diretas nas tabelas; aqui ficam audit, validacoes e CEP.
 
--- Eventos sem dados pessoais: somente tipo, autor, origem e identificador.
-CREATE FUNCTION customers.log_change()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor uuid:=users.current_actor_id(); kind text; target uuid;
-BEGIN
-  IF TG_OP='DELETE' THEN kind:='deleted';target:=OLD.id;
-  ELSIF TG_OP='INSERT' THEN kind:='created';target:=NEW.id;
-  ELSE target:=NEW.id;kind:=CASE WHEN OLD.status IS DISTINCT FROM NEW.status THEN CASE WHEN NEW.status='inactive' THEN 'inactivated' ELSE 'reactivated' END ELSE 'updated' END; END IF;
-  INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-  VALUES(kind,coalesce(actor::text,'system'),TG_TABLE_SCHEMA,TG_TABLE_NAME,target::text,'Movimentacao em customers: '||kind||'. Dados pessoais nao registrados.');
-  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
-  RETURN NEW;
-END;
-$$;
+-- customers.log_change foi substituida pelo trigger unico audit.log_change() em 11/12/2026.
 
 -- CEP do cliente: cidade oficial pelo IBGE devolvido pelo ViaCEP, para qualquer usuario ativo; nao importa CEPs.
 CREATE FUNCTION customers.resolve_postal_city(p_ibge_code text,p_state text)

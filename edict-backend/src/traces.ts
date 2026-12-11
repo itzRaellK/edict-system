@@ -105,4 +105,10 @@ export class TraceWriter {
     try{const {rows}=await client.query<{removed:number}>('SELECT traces.purge_expired() AS removed');return rows[0]?.removed??0;}
     finally{client.release();}
   }
+  /** Copies of the records in the audit (audit.event_snapshots) are kept 90 days; the events themselves stay. */
+  async purgeSnapshots(){
+    const client=await this.database.connect();
+    try{const {rows}=await client.query<{removed:number}>('SELECT audit.purge_snapshots() AS removed');return rows[0]?.removed??0;}
+    finally{client.release();}
+  }
 }

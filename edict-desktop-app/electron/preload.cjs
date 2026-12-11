@@ -93,6 +93,7 @@ contextBridge.exposeInMainWorld('edict', {
     list: input => ipcRenderer.invoke('audit:list',input),
     options: input => ipcRenderer.invoke('audit:options',input),
     counts: input => ipcRenderer.invoke('audit:counts',input),
+    snapshot: input => ipcRenderer.invoke('audit:snapshot',input),
   },
   cases: {
     list: input => ipcRenderer.invoke('cases:list',input),

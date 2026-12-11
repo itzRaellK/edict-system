@@ -18,3 +18,13 @@ CREATE TABLE audit.events (
 CREATE INDEX events_occurred_idx ON audit.events (occurred_at DESC, id DESC);
 -- Origens distintas sem ler a tabela inteira (varredura por saltos no indice).
 CREATE INDEX events_source_idx ON audit.events (source_schema, source_table);
+
+-- Fotos dos registros (11/12/2026): o registro em texto puro no momento do evento, ligado ao evento (nao a origem),
+-- entao continua depois que o registro e excluido. Guardadas por 90 dias e apagadas em escada (audit.purge_snapshots);
+-- o evento em si nunca e apagado.
+CREATE TABLE audit.event_snapshots (
+  event_id uuid PRIMARY KEY REFERENCES audit.events (id),
+  content text NOT NULL CHECK (length(content) <= 50000),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX event_snapshots_created_idx ON audit.event_snapshots (created_at);

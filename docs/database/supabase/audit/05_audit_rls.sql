@@ -8,3 +8,6 @@ ALTER TABLE audit.events ENABLE ROW LEVEL SECURITY;
 -- Apenas eventos automaticos do executor, nunca CRUD manual de clientes.
 CREATE POLICY edict_backend_insert ON audit.events FOR INSERT TO edict_backend
   WITH CHECK (source_schema='backend' AND source_table IN ('sophia_runs','document_uploads'));
+
+ALTER TABLE audit.event_snapshots ENABLE ROW LEVEL SECURITY;
+-- Sem politicas: gravadas pelo trigger unico, lidas pela view e apagadas so pela limpeza de 90 dias.

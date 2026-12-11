@@ -174,7 +174,7 @@ void app.whenReady().then(() => {
     ipcMain.handle('leads:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageLeads(operation,input);});
     ipcMain.handle('users:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageUsers(operation,input);});
   }
-  for(const operation of ['list','options','counts'] as const) {
+  for(const operation of ['list','options','counts','snapshot'] as const) {
     ipcMain.handle('audit:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.readAudit(operation,input);});
   }
   for(const operation of ['list','options','progress','save','advance','setSituation','setStatus','remove'] as const) {

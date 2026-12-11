@@ -78,3 +78,12 @@ Aplicado e conferido com autorização do usuário. Leitura para qualquer usuár
 - **`audit.event_filter_options`:** opções dos filtros (20 por página): movimentações, origens existentes e pessoas.
 - **`audit.event_counts(de, até, 'day'|'month', movimentações, origens, autor, busca)`:** contagem do gráfico por dia ou por mês em horário de Brasília, no máximo 13 meses por chamada. Sem busca livre, lê só a tabela pelo índice de data; com busca, usa a view.
 - **API de dados:** `audit` e `runpod` foram acrescentados a `pgrst.db_schemas` do papel `authenticator`.
+
+## Trigger único e fotos dos registros - 11/12/2026
+
+Aplicado e conferido com autorização do usuário.
+
+- **`audit.log_change()`:** trigger único de auditoria para qualquer tabela de qualquer schema, inclusive as futuras. Grava o evento (`created`, `updated`, `inactivated`, `reactivated`, `deleted`, com o autor da sessão, guardado na transação para cascatas sem sessão) e a foto do registro. Serve como BEFORE ou AFTER. Substituiu `customers.log_change`, `context.log_change`, `matters.log_change`, `runpod.log_change`, `users.log_catalog_change` e `users.log_user_change` (28 triggers). Continuam com função própria: `sophia` e `documents` (volume e conteúdo privado da Sophia, sem foto) e `integrations` (secrets, exige sessão). **Tabela nova usa `audit.log_change()`; não criar outra função de log por schema.**
+- **`audit.event_snapshots`:** a foto do registro em texto puro (um campo por linha, `campo: valor`, sem os vazios; numa alteração, a primeira linha lista os campos alterados), ligada ao `event_id`. Por estar ligada ao evento e não à origem, continua depois que o registro é excluído. Não é alterada (trigger `reject_snapshot_update`).
+- **Prazo de 90 dias, em escada:** `audit.purge_snapshots()` apaga só as fotos vencidas, na limpeza diária do worker, e registra quantas apagou. O evento nunca é apagado; depois de 90 dias só a foto some.
+- **Leitura:** `audit.event_snapshots_overview`, uma linha por `event_id`, lida pelo modal do painel de Auditoria. Decisão do usuário: as fotos guardam os dados do registro como estão (sem marcadores), porque são apagadas em 90 dias e o sistema é fechado.

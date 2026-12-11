@@ -1,5 +1,6 @@
-import {useState} from 'react';
-import {actionLabels,sourceLabel,type AuditAction,type AuditEvent} from '../../../shared/audit';
+import {useEffect,useState} from 'react';
+import {actionLabels,sourceLabel,type AuditAction,type AuditEvent,type AuditSnapshot} from '../../../shared/audit';
+import {Skeleton} from '../Skeleton';
 import {IconButton} from '../../design-system/primitives';
 import {Modal} from '../Modal';
 import {formatUpdatedAt} from '../data/TableStructure';
@@ -13,11 +14,19 @@ const plainNotes=new Set(['insert','update','delete','created','updated','delete
 /** One audit event, read: a sentence of what happened, the record and, apart, the technical details. */
 export function AuditEventModal({event,onClose}:{event:AuditEvent|null;onClose():void}){
  const [copied,setCopied]=useState(false);
+ // The record as it was at the event (kept 90 days), read when the modal opens.
+ const [snapshot,setSnapshot]=useState<AuditSnapshot|null|'loading'|'failed'>('loading');
+ useEffect(()=>{
+  if(!event)return;
+  let current=true;setSnapshot('loading');
+  void window.edict?.audit.snapshot({eventId:event.id}).then(result=>{if(current)setSnapshot(result?.ok?result.data:'failed');},()=>{if(current)setSnapshot('failed');});
+  return()=>{current=false;};
+ },[event?.id]);
  async function copy(value:string){
   try{await window.edict?.clipboard.writeText(value);setCopied(true);setTimeout(()=>setCopied(false),1600);}catch{setCopied(false);}
  }
  const notes=event&&!plainNotes.has(event.notes.trim().toLowerCase())?event.notes.trim():'';
- return <Modal open={!!event} size="compact" title="Evento de auditoria" onClose={onClose}>
+ return <Modal open={!!event} size="form" title="Evento de auditoria" onClose={onClose}>
   {event&&<div className="audit-event">
    <div className="audit-event-head">
     <span className={`audit-chip audit-chip-${event.action}`}>{actionLabels[event.action]}</span>
@@ -33,6 +42,13 @@ export function AuditEventModal({event,onClose}:{event:AuditEvent|null;onClose()
     <IconButton size="xs" label="Copiar ID do registro" title={copied?'Copiado':'Copiar ID do registro'} icon={copied?'check':'copy'} variant="blue-hover" onClick={()=>void copy(event.record_id)}/>
    </section>
    {notes&&<p className="audit-event-notes">{notes}</p>}
+   <section className="audit-event-data" aria-label="Dados do registro">
+    <span>Dados do registro</span>
+    {snapshot==='loading'?<div className="audit-event-data-loading"><Skeleton width="70%"/><Skeleton width="55%"/><Skeleton width="62%"/></div>
+     :snapshot==='failed'?<p className="audit-event-data-empty">Não consegui carregar os dados deste registro.</p>
+     :snapshot?<pre>{snapshot.content}</pre>
+     :<p className="audit-event-data-empty">Sem cópia dos dados deste evento. A cópia é guardada por 90 dias, desde 11/12/2026; conversas da Sophia, documentos e secrets não guardam cópia.</p>}
+   </section>
    <dl className="audit-event-tech">
     <dt>Tipo gravado</dt><dd><code>{event.event_type}</code></dd>
     <dt>Origem técnica</dt><dd><code>{event.source}</code></dd>

@@ -41,3 +41,8 @@ WHERE (SELECT allowed FROM users.session_access)
 UNION ALL
 SELECT 'actor',u.id::text,u.name FROM users.users u
 WHERE (SELECT allowed FROM users.session_access);
+
+-- Foto de um evento, lida pelo modal do painel (uma linha por event_id).
+CREATE VIEW audit.event_snapshots_overview WITH (security_invoker=false,security_barrier=true) AS
+SELECT event_id,content,created_at FROM audit.event_snapshots
+WHERE (SELECT allowed FROM users.session_access);

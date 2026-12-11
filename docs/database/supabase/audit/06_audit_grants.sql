@@ -14,3 +14,6 @@ GRANT INSERT (event_type,actor_id,source_schema,source_table,record_id,notes) ON
 GRANT USAGE ON SCHEMA audit TO authenticated;
 GRANT SELECT ON audit.events_overview, audit.event_filter_options TO authenticated;
 GRANT EXECUTE ON FUNCTION audit.event_counts(timestamptz,timestamptz,text,text[],text[],uuid,text) TO authenticated;
+
+GRANT SELECT ON audit.event_snapshots_overview TO authenticated;
+GRANT EXECUTE ON FUNCTION audit.purge_snapshots() TO edict_backend;

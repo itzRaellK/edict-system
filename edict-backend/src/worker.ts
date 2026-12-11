@@ -79,7 +79,7 @@ async function main() {
     }
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
     return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs)
-      +await preparedFiles.cleanup(config.settings.documents.retentionMs),traces:await traces.purgeExpired()};
+      +await preparedFiles.cleanup(config.settings.documents.retentionMs),traces:await traces.purgeExpired(),snapshots:await traces.purgeSnapshots()};
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);

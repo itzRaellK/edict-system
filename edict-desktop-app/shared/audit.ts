@@ -15,14 +15,17 @@ export type AuditPeriod='month'|'year';
 /** Filters of the chart and of the table (each keeps its own). */
 export interface AuditFilters {period:AuditPeriod;year:number;month:number;action?:AuditAction;source?:string;actor?:string;search?:string}
 export type AuditOptionField='action'|'source'|'actor';
-export type AuditOperation='list'|'options'|'counts';
+export type AuditOperation='list'|'options'|'counts'|'snapshot';
 export type AuditFailure='denied'|'validation'|'unavailable'|'failed';
 export type AuditResult<T>={ok:true;data:T}|{ok:false;code:AuditFailure};
 export interface AuditPage {rows:AuditEvent[];nextCursor:string|null}
 export interface AuditOptionPage {options:{value:string;label:string}[];nextOffset:number|null}
 /** One point per day (month period) or per month (year period), zeros included: every movement and, apart, the failures. */
 export interface AuditCounts {bucket:'day'|'month';points:{date:string;total:number;failed:number}[]}
+/** The record in plain text at the moment of the event (kept 90 days); null when there is no copy. */
+export interface AuditSnapshot {content:string;created_at:string}
 export interface AuditBridge {
+ snapshot(input:{eventId:string}):Promise<AuditResult<AuditSnapshot|null>>;
  list(input:{after?:string|null;filters:AuditFilters}):Promise<AuditResult<AuditPage>>;
  options(input:{field:AuditOptionField;search?:string;offset?:number}):Promise<AuditResult<AuditOptionPage>>;
  counts(input:{filters:AuditFilters}):Promise<AuditResult<AuditCounts>>;
@@ -89,6 +92,10 @@ function readCursor(value:unknown):{at:string;id:string}|null {
 
 export function auditRequest(operation:AuditOperation,input:unknown={}){
  if(!object(input))return null;
+ if(operation==='snapshot'){
+  if(!uuid(input.eventId))return null;
+  const query=viewQuery('audit','event_snapshots_overview','event_id,content,created_at',1);where(query,'event_id',input.eventId);query.single=true;return query;
+ }
  if(operation==='options'){
   if(!optionFields.includes(input.field as AuditOptionField)||input.search!==undefined&&!text(input.search,120)||!offsetValid(input.offset))return null;
   const query=optionsQuery('audit','event_filter_options',Number(input.offset??0));where(query,'field',input.field as string);
@@ -133,7 +140,11 @@ function fillPoints(filters:AuditFilters,rows:{bucket:string;total:number;failed
  return {bucket:'day',points:Array.from({length:days},(_,index)=>at(`${filters.year}-${pad(filters.month)}-${pad(index+1)}`))};
 }
 
-export function auditResponse(operation:AuditOperation,value:unknown,input:unknown):AuditPage|AuditOptionPage|AuditCounts|null {
+export function auditResponse(operation:AuditOperation,value:unknown,input:unknown):AuditPage|AuditOptionPage|AuditCounts|AuditSnapshot|null {
+ if(operation==='snapshot'){
+  // No row (no copy) is told apart by the bridge, which reads the null before this check.
+  return object(value)&&text(value.content,50000)&&text(value.created_at,64)&&!Number.isNaN(Date.parse(value.created_at))?{content:value.content,created_at:value.created_at}:null;
+ }
  if(operation==='options'){
   if(!Array.isArray(value)||value.length>FILTER_BATCH_SIZE)return null;
   const list=value.map(item=>object(item)&&text(item.value,200)&&text(item.label,400)?{value:item.value,label:item.label}:null);

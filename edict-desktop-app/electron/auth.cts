@@ -279,6 +279,7 @@ export class DesktopAuth {
       if(!current())return {ok:false,code:'denied'};
       if(error)return {ok:false,code:error.code==='42501'?'denied':'unavailable'};
       const result=auditResponse(operation,data,input);
+      if(operation==='snapshot'&&data===null)return {ok:true,data:null};
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
     }catch{return {ok:false,code:'unavailable'};}
   }
