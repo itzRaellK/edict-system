@@ -111,19 +111,19 @@ export class LocalProvider implements ModelProvider {
         console.warn(JSON.stringify({event:'provider.repetition',model,retry:local.loopPenalty}));
         result=await generate(local.loopPenalty);
         if(result.loop){
-          console.warn(JSON.stringify({event:'provider.incomplete',model,status:'repetition',outputTokens:null,limit}));
+          console.warn(JSON.stringify({event:'provider.incomplete',model,schema:call.schemaName,status:'repetition',outputTokens:null,limit}));
           throw new ServiceError('model_incomplete',502);
         }
       }
       const {text,finish,served,inputTokens,outputTokens}=result;
       if(finish==='length'||!text.trim()){
-        console.warn(JSON.stringify({event:'provider.incomplete',model,status:finish,outputTokens,limit}));
+        console.warn(JSON.stringify({event:'provider.incomplete',model,schema:call.schemaName,status:finish,outputTokens,limit}));
         throw new ServiceError('model_incomplete',502);
       }
       if(call.schema){
         let parsed:unknown;try{parsed=JSON.parse(text);}catch{parsed=undefined;}
         if(!call.schema.safeParse(parsed).success){
-          console.warn(JSON.stringify({event:'provider.incomplete',model,status:'schema_mismatch',outputTokens,limit}));
+          console.warn(JSON.stringify({event:'provider.incomplete',model,schema:call.schemaName,status:'schema_mismatch',outputTokens,limit}));
           throw new ServiceError('model_incomplete',502);
         }
       }

@@ -47,5 +47,5 @@ export class TemporaryDocuments {
   await this.remove(key);
   return true;
  }
- async cleanup(age:number){let count=0;await mkdir(this.root,{recursive:true,mode:0o700});for(const actor of await readdir(this.root)){if(!/^[0-9a-f-]{36}$/i.test(actor))continue;for(const key of await this.keys(actor)){if(await this.expire(key,age))count++;}}return count;}
+ async cleanup(age:number,retained:ReadonlySet<string>=new Set()){let count=0;await mkdir(this.root,{recursive:true,mode:0o700});for(const actor of await readdir(this.root)){if(!/^[0-9a-f-]{36}$/i.test(actor))continue;for(const key of await this.keys(actor)){if(!retained.has(key)&&await this.expire(key,age))count++;}}return count;}
 }

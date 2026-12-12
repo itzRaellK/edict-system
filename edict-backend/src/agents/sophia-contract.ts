@@ -47,7 +47,7 @@ export interface SophiaReply {
 }
 export interface StoredMessage {
   id:string; requestId:string; turn:number; role:'user'|'assistant'; text:string;
-  createdAt:string; reply:SophiaReply|null;
+  createdAt:string; reply:SophiaReply|null; backgroundProcessing?:true;
 }
 export interface ConversationContext {
   summary:string; summarizedThroughTurn:number; messages:StoredMessage[];

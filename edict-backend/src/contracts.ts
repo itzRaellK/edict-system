@@ -15,10 +15,15 @@ export const RunInputSchema = z.object({
   documentAction:z.enum(['treat','store']).optional(),
 }).strict().refine(value=>!!value.message||!!value.documentIds?.length).refine(value=>!value.documentIds||new Set(value.documentIds).size===value.documentIds.length);
 export type RunInput = z.infer<typeof RunInputSchema>;
+export const backgroundDocumentRun=(input:RunInput)=>Boolean(input.documentIds?.length&&input.purpose!=='training'&&input.purpose!=='voice');
 export interface Actor {
   id:string; authId:string; name:string; role:string;
 }
-export interface RunTask { actorId:string; authId:string; input:RunInput; fingerprint:string }
+export interface RunTask { actorId:string; authId:string; input:RunInput; fingerprint:string; background?:true; visualAttachments?:boolean }
+export interface DocumentProcessingTask {
+  actorId:string;authId:string;conversationId:string;requestId:string;fingerprint:string;
+  provider?:RunInput['provider'];documentAction?:RunInput['documentAction'];
+}
 export interface Usage {model:string;inputTokens:number;outputTokens:number}
 export interface RunResult {
   text:string;model:string;inputTokens:number;outputTokens:number;
@@ -40,4 +45,5 @@ export type ReportRunProgress=(progress:Omit<RunProgress,'sequence'>)=>Promise<v
 export interface RunView {
   requestId:string;status:'waiting'|'active'|'completed'|'failed';
   result?:RunResult;error?:string;progress?:RunProgress;
+  background?:true;
 }

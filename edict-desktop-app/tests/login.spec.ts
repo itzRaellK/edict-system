@@ -2020,7 +2020,7 @@ test('anexa sem mensagem e mantém o anexo no contexto da conversa',async()=>{
  await page.reload();await expect(page.getByRole('button',{name:'Anexo: relatorio.txt',exact:true})).toBeDisabled();
 });
 
-test('movimentações acompanham a densidade e recolhem a lista ao concluir com sucesso',async()=>{
+test('movimentações acompanham a densidade e retiram itens concluídos após cinco segundos',async()=>{
  await enterSophia();
  await page.emulateMedia({reducedMotion:'no-preference'});
  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
@@ -2051,14 +2051,21 @@ test('movimentações acompanham a densidade e recolhem a lista ao concluir com 
   await expect(panel.getByRole('button',{name:'Recolher movimentações'})).toBeVisible();
  }finally{releaseUpload();}
  await expect(panel.getByRole('status')).toHaveText('1 movimentação concluída');
- await expect(panel.getByRole('button',{name:'Mostrar movimentações'})).toBeVisible();
- await expect(panel.getByRole('list')).toHaveCount(0);
- await expect(panel).toBeVisible();
- await page.emulateMedia({reducedMotion:'reduce'});
- await expect(panel.locator('.upload-panel-collapse')).toHaveCSS('transition-property','none');
- await panel.getByRole('button',{name:'Mostrar movimentações'}).click();
- await expect(panel.getByRole('listitem')).toContainText('minuta-teste.txt');
- await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
+ const row=panel.getByRole('listitem');
+ await expect(row).toContainText('minuta-teste.txt');
+ await expect(row.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
+ await row.evaluate(element=>{
+  const observer=new MutationObserver(()=>{
+   if(element.getAttribute('data-exiting')==='true'){document.body.dataset.movementExited='true';observer.disconnect();}
+  });
+  observer.observe(element,{attributes:true,attributeFilter:['data-exiting']});
+ });
+ await expect(panel).toBeHidden();
+ await expect(page.locator('body')).toHaveAttribute('data-movement-exited','true');
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'movimentacao-nova.txt',mimeType:'text/plain',buffer:Buffer.from('Outro arquivo fictício.')});
+ await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
+ await expect(panel.getByRole('listitem')).toContainText('movimentacao-nova.txt');
+ await expect(panel.getByText('minuta-teste.txt')).toHaveCount(0);
 });
 
 test('confirma uma alteração cadastral e mantém a exclusão bloqueada disponível para descarte',async()=>{
@@ -2116,6 +2123,50 @@ test('mostra páginas lidas e muda a esfera com o andamento real da Sophia',asyn
  await expect(page.locator('.sophia-message-pending')).toHaveCount(0);
 });
 
+test('deixa conversar enquanto o PDF roda e recebe o resultado no mesmo chat',async()=>{
+ test.setTimeout(50000);
+ const {completeBackgroundDocumentFixture}=await import('./sophia-fixture');
+ await enterSophia();
+ await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'fila.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7')});
+ const composer=page.getByLabel('Mensagem para a Sophia');
+ const send=page.getByRole('button',{name:'Enviar mensagem',exact:true});
+ await composer.fill('Trate este PDF em segundo plano.');
+ await send.click();
+ const acknowledgement=page.getByText('Recebi os documentos. Vou avisar aqui quando terminar.');
+ await expect(acknowledgement).toBeVisible();
+ await expect(page.locator('.sophia-message-pending')).toHaveCount(0);
+ const requestId=sophiaCalls[0].body.requestId;
+ const panel=page.getByRole('region',{name:'Movimentações de documentos'});
+ const task=panel.getByRole('listitem').filter({hasText:'Tratamento · Na fila'});
+ let secondRequestId:string|undefined;
+ try{
+  await expect(task).toContainText('fila.pdf');
+  await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'fila-2.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7')});
+  await composer.fill('Trate o PDF do segundo cliente.');
+  await send.click();
+  await expect(acknowledgement).toHaveCount(2);
+  const history=page.getByRole('region',{name:'Histórico da conversa'});
+  await expect(history.locator('article').nth(0)).toContainText('fila.pdf');
+  await expect(history.locator('article').nth(1)).toContainText('Recebi os documentos.');
+  await expect(history.locator('article').nth(2)).toContainText('fila-2.pdf');
+  await expect(history.locator('article').nth(3)).toContainText('Recebi os documentos.');
+  secondRequestId=sophiaCalls[1].body.requestId;
+  sophiaProgressFixtures.set(requestId,{sequence:1,stage:'checking_document',pages:{completed:2,total:4}});
+  const progress=panel.getByRole('listitem').filter({hasText:'Conferindo a qualidade · 2 de 4 páginas'});
+  await expect(progress.getByRole('progressbar')).toHaveAttribute('aria-valuenow','50');
+  await page.getByRole('button',{name:'Configurações',exact:true}).click();
+  await expect(progress).toBeVisible();
+  await page.getByRole('button',{name:'Início',exact:true}).click();
+  await composer.fill('Posso continuar conversando?');
+  await send.click();
+  await expect(page.getByText('Resposta de integração da interface.',{exact:true})).toHaveCount(1);
+  await expect(acknowledgement).toHaveCount(2);
+ }finally{completeBackgroundDocumentFixture(requestId);if(secondRequestId)completeBackgroundDocumentFixture(secondRequestId);}
+ await expect(page.getByText('Resposta de integração da interface.',{exact:true})).toHaveCount(3);
+ await expect(acknowledgement).toHaveCount(2);
+ await expect(panel.getByText('Tratamento concluído')).toHaveCount(2);
+});
+
 function seedClientPdf(){
  const objects=[
   '<< /Type /Catalog /Pages 2 0 R >>',
@@ -2146,9 +2197,14 @@ async function captureDownload(){
 
 test('Sophia oferece download abaixo somente quando encontra um PDF guardado',async()=>{
  const file=seedClientPdf();
+ const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString();
+ const {data,cpf,...document}=documentFixtures.get(file.id)!;
+ const text='Encontrei a CNH para esse CPF.';
+ sophiaFixtures.set(conversationId,{id:conversationId,title:'Consulta de documento',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages:[
+  {id:randomUUID(),requestId,turn:1,role:'user',text:'Traga a CNH do CPF 000.000.000-00.',createdAt,reply:null},
+  {id:randomUUID(),requestId,turn:1,role:'assistant',text,createdAt,reply:{version:1,conversationId,requestId,kind:'reply',text,sources:[],handoff:null,retrievedDocuments:[document]}},
+ ]});
  await enterSophia();
- await page.getByLabel('Mensagem para a Sophia').fill('Traga a CNH do CPF 000.000.000-00.');
- await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
  const reply=page.locator('.sophia-message-assistant:not(.sophia-message-pending)');
  await expect(reply.locator('.sophia-message-text')).toHaveText('Encontrei a CNH para esse CPF.');
  const download=reply.getByRole('button',{name:'Baixar '+file.name,exact:true});
@@ -2158,6 +2214,9 @@ test('Sophia oferece download abaixo somente quando encontra um PDF guardado',as
  await captureDownload();
  await download.click();
  await expect(page.locator('body')).toHaveAttribute('data-download-name',file.name);
+ const panel=page.getByRole('region',{name:'Movimentações de documentos'});
+ await expect(panel.getByRole('status')).toHaveText('1 movimentação concluída');
+ await expect(panel.getByRole('listitem')).toContainText('Download concluído');
 });
 
 test('lista PDFs preparados e informa que ainda não pode salvar na ficha do cliente',async()=>{
@@ -2262,7 +2321,7 @@ test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o
  expect(documentUploadCalls).toHaveLength(2);expect(documentUploadCalls[0]).toBe(documentUploadCalls[1]);expect(sophiaCalls).toHaveLength(1);
  await expect(sent.getByRole('button',{name:'Anexo: conferencia.txt',exact:true})).toBeDisabled();
  await expect(panel.getByRole('status')).toHaveText('1 movimentação concluída');
- await expect(panel.getByRole('button',{name:'Mostrar movimentações'})).toBeVisible();
+ await expect(panel.getByRole('listitem')).toContainText('conferencia.txt');
 });
 
 test('lote de leads: tira um item, bloqueia cliente existente e mostra o resultado de cada lead',async()=>{

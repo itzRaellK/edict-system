@@ -8,7 +8,7 @@ import {ServiceError} from '../errors.js';
 import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,DOCUMENT_INSPECTION_STRATEGY,executionSettings,
   type DocumentInspectionProfile,type DocumentInspectionStrategy} from '../settings.js';
 import type {Extraction} from './extract.js';
-import {readWithRetry} from './reading.js';
+import {incompleteDocumentResponse,readWithRetry} from './reading.js';
 import {inParallel} from '../parallel.js';
 import {startTriage,type PageRoute} from './triage.js';
 
@@ -32,6 +32,8 @@ const pageReview=z.object({
   holder:z.object({name:z.string().trim().max(200).nullable(),document:z.string().trim().max(20).nullable()}).strict(),
 }).strict();
 const visualReview=z.object({pages:z.array(pageReview).max(executionSettings.documents.pdfBatchPages)}).strict();
+const briefVisualReview=visualReview.extend({pages:z.array(pageReview.extend({identification:z.string().trim().max(320),
+  findings:z.array(z.object({kind:issues,detail:z.string().trim().min(1).max(160)}).strict()).max(3)})).length(1)});
 const grouping=z.object({
   documents:z.array(z.object({type:z.string().trim().min(1).max(100),pages:z.array(z.number().int().positive()).min(1)}).strict()),
   reviewPages:z.array(z.number().int().positive()),
@@ -198,7 +200,7 @@ export class DocumentQuality {
       for(let start=0;start<queue.length;start+=pagesPerCall)batches.push(queue.slice(start,start+pagesPerCall));
     }
 
-    const inspectPages=async(indices:number[])=>{
+    const inspectPages=async(indices:number[],brief=false)=>{
       let visual;
       if(pdf){
         const block=await PDFDocument.create();
@@ -208,14 +210,18 @@ export class DocumentQuality {
         visual={type:'input_image' as const,image_url:'data:'+source.mimeType+';base64,'+source.bytes!.toString('base64'),detail:'high' as const};
       }
       const originalPages=indices.map(index=>index+1);
-      return this.ask(visualReview,'document_quality_pages',reviewInstructions,[{role:'user',content:[
+      return this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+(brief?
+        ' Seja breve. Em identification escreva até 320 caracteres, sem transcrever a página. Preserve a orientação e os campos do titular; inclua até três achados.':''),[{role:'user',content:[
         visual,{type:'input_text',text:JSON.stringify({originalPages,displayedPdfRotations:pdf?indices.map(index=>pdf.getPage(index).getRotation().angle):[],
           task:indices.length===1?'Inspecione esta página e use o número original informado.'
             :'As imagens correspondem, na ordem, a originalPages. Inspecione cada imagem separadamente. Retorne exatamente um item por página, com seu número original no campo page. Não misture os titulares, os tipos nem os achados das páginas.'})},
       ]}],scope,usage);
     };
     const inspectPage=async(index:number)=>{
-      const answer=await inspectPages([index]);
+      const answer=await inspectPages([index]).catch(error=>{
+        if(!incompleteDocumentResponse(error))throw error;
+        return inspectPages([index],true);
+      });
       // The page asked for; a single answer is that page, whatever number the model wrote.
       const page=answer.pages.find(item=>item.page===index+1)??(answer.pages.length===1?answer.pages[0]:undefined);
       if(!page)throw new ServiceError('invalid_model_response',502);
@@ -240,7 +246,7 @@ export class DocumentQuality {
             if(pages.every(page=>visual.includes(page.page-1)))candidates=pages;
           }catch(error){
             scope.signal.throwIfAborted();
-            if(!(error instanceof ServiceError)||!['invalid_model_response','model_incomplete','provider_request_invalid'].includes(error.code))throw error;
+            if(!incompleteDocumentResponse(error)&&!(error instanceof ServiceError&&error.code==='provider_request_invalid'))throw error;
           }
         }
         for(const index of visual){

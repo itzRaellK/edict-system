@@ -25,6 +25,20 @@ const output=value=>({...usage,text:JSON.stringify(value)});
 const scope=()=>({signal:AbortSignal.timeout(10000),authorize:async()=>{}});
 const fakeCpf='00000000000';
 
+test('visual quality retries a truncated page with a short structured answer and preserves page order',async()=>{
+  const requests=[];
+  const quality=new DocumentQuality({respond:async call=>{
+    const {originalPages:[number]}=JSON.parse(call.input[0].content[1].text);
+    requests.push([number,call.schemaName]);
+    if(number===2&&call.schemaName==='document_quality_pages')throw new ServiceError('model_incomplete',502);
+    return output({pages:[reviewed.pages[number-1]]});
+  }},'single-4','vision');
+  const {report}=await quality.analyze(await pdfInput(),scope());
+  assert.deepEqual(report.pages.map(entry=>entry.page),[1,2,3,4]);
+  assert.deepEqual(requests.filter(([number])=>number===2),[[2,'document_quality_pages'],[2,'document_quality_page_brief']]);
+  assert.equal(requests.length,5);
+});
+
 test('inspection batches preserve page mapping and retry only missing or duplicate pages',async()=>{
   const requests=[];
   const quality=new DocumentQuality({respond:async call=>{

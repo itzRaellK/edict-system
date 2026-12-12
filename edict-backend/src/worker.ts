@@ -3,7 +3,7 @@ import {Trainings} from './trainings.js';
 import {PreparedDocuments} from './document-processing/prepared.js';
 import {DocumentArchive} from './document-processing/archive.js';
 import {Backblaze} from './integrations/backblaze.js';
-import { Queue,Worker } from 'bullmq';
+import { Queue,Worker,type Job } from 'bullmq';
 import { readConfig } from './config.js';
 import { createDatabase,keepDatabaseWarm } from './database.js';
 import { Identity } from './auth.js';
@@ -18,9 +18,10 @@ import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
 import {OrganizationDirectory} from './organization-directory.js';
 import { AgentRuntime } from './agents/runtime.js';
-import { queueNames,redisConnection } from './jobs.js';
-import type { RunTask,RunResult,ReportRunProgress } from './contracts.js';
-import { billingNotice, publicError } from './errors.js';
+import { documentProcessingJob,queueNames,redisConnection } from './jobs.js';
+import type { DocumentProcessingTask,RunTask,RunResult,ReportRunProgress } from './contracts.js';
+import { billingNotice, documentRunNotice, publicError } from './errors.js';
+import { LOCAL_DOCUMENTS } from './settings.js';
 import { TraceWriter } from './traces.js';
 import {ClientDocuments} from './client-documents.js';
 import {RecordManagement} from './record-management.js';
@@ -42,23 +43,31 @@ async function main() {
   const conversations=new Conversations(database),traces=new TraceWriter(database);
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
+    documentWindow:LOCAL_DOCUMENTS?signal=>pod.requireDocumentWindow(signal):undefined,
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
     traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),auditInspector:(actor,authorize)=>auditInspectorTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
-  const worker=new Worker<RunTask,RunResult,'sophia'>(queueNames.sophia,async job=>{
+  const progressOf=(job:Pick<Job,'updateProgress'>):ReportRunProgress=>{
     let sequence=0,last='';
-    const progress:ReportRunProgress=async update=>{
+    return async update=>{
       const signature=JSON.stringify(update);
       if(signature===last)return;
       last=signature;
       await job.updateProgress({...update,sequence:++sequence}).catch(()=>{});
     };
+  };
+  const worker=new Worker<RunTask,RunResult,'sophia'>(queueNames.sophia,async job=>{
     // Time between the API queueing the request and this worker picking it up.
     console.info(JSON.stringify({event:'run.picked',requestId:job.data.input.requestId,queuedMs:Date.now()-job.timestamp}));
-    try{return await runtime.run(job.data,progress);}
+    try{return await runtime.run(job.data,progressOf(job));}
     catch(error){throw new Error(publicError(error).code);}
   },{connection,concurrency:config.settings.workers.concurrency,maxStalledCount:0});
+  const processing=new Worker<DocumentProcessingTask,void,typeof documentProcessingJob>(queueNames.processing,async job=>{
+    if(job.name!==documentProcessingJob)throw new Error('unknown_processing_job');
+    const task=await conversations.backgroundTask(job.data);
+    if(task)await runtime.run(task,progressOf(job));
+  },{connection,concurrency:config.settings.workers.processingConcurrency,maxStalledCount:0});
   const operations=new Queue(queueNames.operations,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
     // Start of the working hours: the GPU pod of our own model is up before the first document arrives.
@@ -86,12 +95,21 @@ async function main() {
       return {removed};
     }
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
-    return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs)
+    const protectedKeys=await conversations.pendingDocumentKeys();
+    return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs,protectedKeys)
       +await preparedFiles.cleanup(config.settings.documents.retentionMs),traces:await traces.purgeExpired(),snapshots:await traces.purgeSnapshots(),
       failures:(await database.query<{removed:number}>('SELECT failures.purge_expired() AS removed')).rows[0]?.removed??0};
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);
+  processing.on('error',connectionFailed);
+  processing.on('failed',(job,error)=>{
+    if(!job)return;
+    const code=publicError(error).code;
+    const {actorId,authId,conversationId,requestId}=job.data;
+    void conversations.fail({id:actorId,authId},{requestId,conversationId,message:''},documentRunNotice(code),code).catch(()=>{});
+    void reportFailure({origin:'job',where:'Worker · tratamento documental',code,actorId,correlationId:requestId});
+  });
   // Maintenance and schedules (cleanup, GPU opening): each failed attempt is recorded with the job's own reason.
   maintenance.on('failed',(job,error)=>{void reportFailure({origin:'job',where:`Worker · ${job?.name??'manutenção'}`,code:/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:'other',
     detail:error?String(error.message).slice(0,200):null,correlationId:job?.id?`job-${job.id}`:null});});
@@ -118,7 +136,7 @@ async function main() {
   let closing=false;
   const close=async()=>{
     if(closing)return;closing=true;
-    await Promise.all([worker.close(),maintenance.close()]);
+    await Promise.all([worker.close(),processing.close(),maintenance.close()]);
     await operations.close();await database.end();
   };
   for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void close();});

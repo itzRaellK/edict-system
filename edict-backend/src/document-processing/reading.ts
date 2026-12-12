@@ -2,6 +2,10 @@ import {setTimeout} from 'node:timers/promises';
 import type {ModelCall,ModelProvider} from '../agents/provider.js';
 import {ServiceError} from '../errors.js';
 
+export function incompleteDocumentResponse(error:unknown):boolean {
+  return error instanceof ServiceError&&['model_incomplete','invalid_model_response'].includes(error.code);
+}
+
 export function readingUnavailable(error:unknown):boolean {
   return error instanceof ServiceError&&[
     'provider_unavailable','provider_limit','provider_request_invalid','model_incomplete','invalid_model_response',

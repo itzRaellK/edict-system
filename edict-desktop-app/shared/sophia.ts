@@ -39,7 +39,7 @@ export interface SophiaDocument {id:string;name:string;mimeType:string;bytes:num
 export interface PreparedSophiaDocument {id:string;name:string;sourcePages:number[];saved?:boolean}
 export interface PreparedBatchLocator {conversationId:string;requestId:string}
 export interface PreparedLocator extends PreparedBatchLocator {id:string}
-export interface StoredSophiaMessage {documents?:SophiaDocument[];id:string;requestId:string;turn:number;role:'user'|'assistant';text:string;createdAt:string;reply:SophiaReply|null}
+export interface StoredSophiaMessage {documents?:SophiaDocument[];id:string;requestId:string;turn:number;role:'user'|'assistant';text:string;createdAt:string;reply:SophiaReply|null;backgroundProcessing?:true}
 export interface ConversationPage {items:{id:string;title:string;folderId?:string|null;updatedAt:string}[];nextCursor:string|null}
 export type MemoryScope='personal'|'organization';
 export interface MemoryRecord {id:string;ownerId?:string;scope?:MemoryScope;truncated?:boolean;content:string;sourceConversationId:string|null;confirmed:boolean;status:string;updatedAt:string}
@@ -62,7 +62,11 @@ export interface SophiaProgress {
   activity?:string;
   files?:{completed:number;total:number};
 }
-export interface SophiaRun {progress?:SophiaProgress;requestId:string;status:'waiting'|'active'|'completed'|'failed';result?:{text:string;reply?:SophiaReply};error?:string}
+export interface SophiaRun {progress?:SophiaProgress;requestId:string;status:'waiting'|'active'|'completed'|'failed';background?:true;result?:{text:string;reply?:SophiaReply};error?:string}
+export interface SophiaDocumentTask {
+  kind:'document_processing';requestId:string;conversationId:string;name:string|null;fileCount:number;
+  createdAt:string;finishedAt:string|null;status:SophiaRun['status'];progress?:SophiaProgress;
+}
 export type SophiaResult<T> = {ok:true;data:T}|{ok:false;code:string};
 export interface SophiaBridge {
   /** The file itself goes to the preload, which streams it from disk (or sends the bytes of pasted content). */
@@ -91,6 +95,7 @@ export interface SophiaBridge {
   submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'|'voice';documentAction?:'treat'|'store';provider?:string}):Promise<SophiaResult<SophiaRun>>;
   /** Model providers the chat can choose, and the backend default. */
   providers():Promise<SophiaResult<SophiaProviders>>;
+  documentTasks?():Promise<SophiaResult<{items:SophiaDocumentTask[]}>>;
   status(input:{conversationId:string;requestId:string;wait?:boolean;after?:number}):Promise<SophiaResult<SophiaRun>>;
   decideRecordChange(input:RecordChangeDecision):Promise<SophiaResult<{change:RecordChange}>>;
   /** Historical bridge name; permanently deletes the owner’s chats. */
@@ -101,6 +106,7 @@ export interface SophiaProviders {default:string;providers:{id:string;label:stri
 export type SophiaOperation = Exclude<keyof SophiaBridge,'uploadDocument'|'downloadDocument'>;
 const uuid = (value:unknown):value is string => typeof value==='string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null {
+  if(operation==='documentTasks')return input===undefined?{path:'/v1/sophia/document-tasks',method:'GET'}:null;
   if(input!==undefined && (!input || typeof input!=='object' || Array.isArray(input)))return null;
   const value=(input??{}) as Record<string,unknown>;
   if(operation==='decideRecordChange'){
@@ -110,7 +116,7 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
     if(skip!==undefined&&(!Array.isArray(skip)||skip.length>50||skip.some(key=>typeof key!=='string'||!/^\d{1,8}$/.test(key))))return null;
     return {method:'POST',path:`/v1/sophia/conversations/${conversationId}/record-changes/${requestId}`,body:JSON.stringify(skip?.length?{decision,skip}:{decision})};
   }
-  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction','provider'],providers:[],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'|'documentTasks'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction','provider'],providers:[],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
   const catalog=operation==='trainings'||operation==='skills';

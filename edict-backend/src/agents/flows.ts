@@ -133,7 +133,7 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
             output=>({output:output.text}));
           console.info(JSON.stringify({event:'specialist.completed',id:specialist.id,ms:Math.round(performance.now()-started)}));
           if(result.specialistId!==specialist.id)throw new ServiceError('invalid_specialist_result',502);
-          const {contextItems:_,preparedDocuments:files,preparedDestination,retrievedDocuments:retrieved,...evidence}=result;
+          const {contextItems:_,preparedDocuments:files,preparedDestination,retrievedDocuments:retrieved,usage:toolUsage,...evidence}=result;
           for(const document of retrieved??[])retrievedDocuments.set(document.id,document);
           if(files?.length){
             preparedDocuments.push(...files);
@@ -143,7 +143,7 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
           if(JSON.stringify(conversationResult).length>executionSettings.agents.maxSpecialistResultCharacters ||
             JSON.stringify([...results,conversationResult]).length>executionSettings.agents.maxSpecialistContextCharacters)
             throw new ServiceError('specialist_context_too_large',413);
-          results.push(conversationResult);usage.push(...conversationResult.usage??[]);
+          results.push(conversationResult);usage.push(...toolUsage??[]);
         }
         // Every result of this round is already the answer (a record card): end without another reply call.
         const round=results.slice(state.results.length);

@@ -1,10 +1,10 @@
 import { SophiaDocumentCards } from './SophiaDocumentCards';
 import { clientFileProblem } from '../../../shared/client-documents';
-import { useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, lazy, Suspense, type ReactNode } from 'react';
+import { Fragment, useCallback, useMemo, useEffect, useLayoutEffect, useReducer, useRef, useState, lazy, Suspense, type ReactNode } from 'react';
 import { firstName, type UserProfile } from '../../../shared/profile';
 import type { SophiaBridge, SophiaRun, SophiaProgress, MemoryRecord, SophiaDocument, RecordChangeDecision, SophiaProviders } from '../../../shared/sophia';
 import { SophiaFeedbackTracker } from '../../../shared/sophia-feedback';
-import { createSophiaSession, elapsedTime, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
+import { createSophiaSession, elapsedTime, messagesInTimeline, sophiaReducer, type SophiaAction, type SophiaMessage } from '../../../shared/sophia-workspace';
 import { OrbBackdrop } from '../OrbBackdrop';
 import { orbStateByProgress } from '../../ambient/sophiaOrbState';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
@@ -19,7 +19,7 @@ import { RecordChangeCard } from './RecordChangeCard';
 import { SophiaConversationList } from './SophiaConversationList';
 import { useExperience } from '../../feedback/ExperienceProvider';
 import './sophia.css';
-import { uploads } from '../clients/upload-queue';
+import { saveClientDownload, uploads } from '../clients/upload-queue';
 import { toast } from '../toast';
 import { useVoiceConversation, warmVoice } from '../voice/useVoiceConversation';
 import { VoiceOrb } from '../voice/VoiceOrb';
@@ -33,7 +33,7 @@ const MESSAGE_FAILURE='Não consegui enviar sua mensagem.';
 // Each failure says what did not work; MESSAGE_FAILURE is only for a message the person actually sent.
 const failed = (what:string) => (_code:string) => 'Não consegui '+what+'. Tente novamente.';
 
-type RunPhase='sending'|'waiting'|'active';
+type RunPhase='sending'|'waiting'|'active'|'background';
 const progressLabels:Record<SophiaProgress['stage'],string>={
   preparing:'Analisando o pedido…',
   opening_document:'Abrindo documento…',
@@ -68,12 +68,18 @@ function RetrievedFiles({files}:{files:SophiaDocument[]}) {
   async function download(file:SophiaDocument){
     if(busy)return;
     setBusy(file.id);
+    const session=uploads.currentSession();
+    const movement=uploads.track({token:crypto.randomUUID(),kind:'download',name:file.name,size:file.bytes});
     try{
       const result=await window.edict?.documents?.download({id:file.id});
+      if(session!==uploads.currentSession())return;
       if(!result?.ok)throw new Error(result?.code??'unavailable');
       downloadFile(result.data);
+      movement.done();
       play('success');
     }catch{
+      if(session!==uploads.currentSession())return;
+      movement.fail();
       toast.error('Não consegui baixar o arquivo. Tente novamente.');
       play('error');
     }finally{setBusy(null);}
@@ -121,11 +127,12 @@ function CopyMessage({text,duration}: {text: string; duration?: string|null}) {
  * The conversation. Requests may run in parallel: a reply that arrives after newer messages shows the request it answers,
  * and each request still in progress has its own waiting line at the end.
  */
-export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memoryStates={}, onMemory, onDocument, failedRequestId, onRetry,onRecordDecision }: {failedRequestId?:string|null;onRetry?(message:SophiaMessage):void;onDocument?(document:SophiaDocument):void; messages: readonly SophiaMessage[]; pendingRuns?:readonly {requestId:string;phase?:RunPhase;progress?:SophiaProgress}[]; freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;onMemory?(id:string,action:'confirm'|'forget'):Promise<void>;onRecordDecision?(input:RecordChangeDecision):Promise<string|null> }) {
+export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memoryStates={}, onMemory, onDocument, failedRequestId, onRetry,onRecordDecision }: {failedRequestId?:string|null;onRetry?(message:SophiaMessage):void;onDocument?(document:SophiaDocument):void; messages: readonly SophiaMessage[]; pendingRuns?:readonly {requestId:string;phase?:RunPhase;progress?:SophiaProgress}[];freshRequestId?:string;memoryStates?:Record<string,{status:string;confirmed:boolean}>;onMemory?(id:string,action:'confirm'|'forget'):Promise<void>;onRecordDecision?(input:RecordChangeDecision):Promise<string|null> }) {
+  const timeline=useMemo(()=>messagesInTimeline(messages),[messages]);
   const asked=(requestId?:string)=>messages.find(item=>item.role==='user'&&item.requestId===requestId);
   const quote=(text:string)=>'“'+(text.length>80?text.slice(0,77)+'…':text)+'”';
-  return <div className="sophia-message-list">{messages.map((message,index) => <article key={message.requestId?`${message.role}:${message.requestId}`:message.id} className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
-    <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3>{message.role==='assistant'&&messages[index-1]?.requestId!==message.requestId&&asked(message.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(message.requestId)!.text)}</p>}<div className="sophia-attachments">{message.documents?.map(document=><button type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
+  return <div className="sophia-message-list">{timeline.map((message,index) => <Fragment key={message.requestId?`${message.role}:${message.requestId}`:message.id}><article className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
+    <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3>{message.role==='assistant'&&timeline[index-1]?.requestId!==message.requestId&&asked(message.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(message.requestId)!.text)}</p>}<div className="sophia-attachments">{message.documents?.map(document=><button type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
     {message.reply?.preparedDocuments?.length ? <PreparedFiles files={message.reply.preparedDocuments} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area==='client') ? <SophiaDocumentCards files={message.reply.retrievedDocuments.filter(file=>file.area==='client')} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area!=='client') ? <RetrievedFiles files={message.reply.retrievedDocuments.filter(file=>file.area!=='client')} /> : null}
@@ -134,7 +141,8 @@ export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memor
     {message.reply?.handoff && <details className="sophia-handoff"><summary>Rascunho para {message.reply.handoff.recipientName} · não enviado</summary><SophiaMessageText text={message.reply.handoff.summary} formatted /></details>}
     {message.reply?.memorySuggestions?.map(item=><MemorySuggestion key={item.id} item={item} state={memoryStates[item.id]} onAction={onMemory}/>)}
     {message.reply?.recordChange&&onRecordDecision&&<RecordChangeCard change={message.reply.recordChange} onDecision={(decision,skip)=>onRecordDecision({conversationId:message.reply!.conversationId,requestId:message.reply!.requestId,decision,...(skip?.length?{skip}:{})})}/>}
-  </article>)}{pendingRuns.length===1&&<article className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3><SophiaPendingStatus phase={pendingRuns[0]!.phase} progress={pendingRuns[0]!.progress}/></article>}
+  </article>{message.role==='user'&&message.backgroundProcessing&&<article className="sophia-message sophia-message-assistant sophia-message-acknowledgement" role="status"><h3>Sophia</h3><p>Recebi os documentos. Vou avisar aqui quando terminar.</p></article>}</Fragment>)}
+  {pendingRuns.length===1&&<article className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3><SophiaPendingStatus phase={pendingRuns[0]!.phase} progress={pendingRuns[0]!.progress}/></article>}
   {pendingRuns.length>1&&<article className="sophia-message sophia-message-assistant sophia-message-pending"><h3>Sophia</h3>
    {/* Several requests at once: one block, one short line per request with its real stage. */}
    <ul className="sophia-pending-list">{pendingRuns.map(run=><li key={run.requestId}><span className="sophia-pending-request">{asked(run.requestId)?.text?quote(asked(run.requestId)!.text):'Pedido'}</span><SophiaPendingStatus phase={run.phase} progress={run.progress}/></li>)}</ul>
@@ -152,7 +160,11 @@ function VoiceDocuments({items,onClose}:{items:ViewerItem[];onClose():void}){
   const [index,setIndex]=useState(0);
   const folder=window.edict?.clientDocuments;
   return <FileViewer open items={items} index={Math.min(index,items.length-1)} onIndex={setIndex} onClose={onClose}
-    onDownload={item=>{void folder?.save({id:item.id}).then(result=>{if(result.ok&&result.data.saved)toast.success('Documento salvo no computador.');else if(!result.ok)toast.error('Não consegui baixar o documento. Tente novamente.');});}}
+    onDownload={item=>{const session=uploads.currentSession();void saveClientDownload(item).then(result=>{
+      if(session!==uploads.currentSession())return;
+      if(result?.ok){if(result.data.saved)toast.success('Documento salvo no computador.');}
+      else toast.error('Não consegui baixar o documento. Tente novamente.');
+    });}}
     load={async item=>{const result=await folder?.preview({id:item.id});return result?.ok?result:{ok:false,message:result?.code==='too_large'?'Arquivo grande demais para visualizar no aplicativo. Baixe para abrir no computador.':'Não consegui abrir o documento.'};}}/>;
 }
 
@@ -286,23 +298,29 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     pulseTimer.current=setTimeout(()=>{if(live.current)setPulse(null);},1400);
   };
   useEffect(()=>{setPulse(null);if(pulseTimer.current)clearTimeout(pulseTimer.current);},[active.id,visible]);
+  const latestPhases=useRef(phases);latestPhases.current=phases;
   const receive = (id:string,run:SophiaRun) => {
     const chat=latest.current.conversations.find(item=>item.id===id);
     if(!chat||chat.status!=='active'||!(chat.running??[]).includes(run.requestId))return;
+    const acknowledged=chat.messages.some(message=>message.role==='user'&&message.requestId===run.requestId&&message.backgroundProcessing);
+    if(run.background&&!acknowledged)dispatch({type:'background-accepted',id,requestId:run.requestId});
     if(run.status!=='completed'&&run.status!=='failed'){
       // Phases are kept per request: several requests of one conversation may run at once.
       if(run.status==='waiting'||run.status==='active')setPhases(previous=>{
         const current=previous[run.requestId];
-        const phase=run.status==='active'||current?.phase==='active'?'active':'waiting';
-        const progress=run.progress&&(run.progress.sequence>(current?.progress?.sequence??0))?run.progress:current?.progress;
+        const phase=run.background||current?.phase==='background'?'background':run.status==='active'||current?.phase==='active'?'active':'waiting';
+        const progress=phase==='background'?undefined:run.progress&&(run.progress.sequence>(current?.progress?.sequence??0))?run.progress:current?.progress;
         return current?.phase===phase&&current?.progress===progress?previous:{...previous,[run.requestId]:{requestId:run.requestId,phase,progress}};
       });
       if(chat.pending===run.requestId)dispatch({type:'error',id,error:null});return;
     }
     const cue=feedback.current.completion({...chat,pending:run.requestId},run);
+    const background=acknowledged||latestPhases.current[run.requestId]?.phase==='background';
+    if(background)uploads.refreshTasks();
     setPhases(previous=>{const next={...previous};delete next[run.requestId];return next;});
     if(run.result)dispatch({type:'received',id,requestId:run.requestId,text:run.result.text,reply:run.result.reply});
     else{dispatch({type:'settled',id,requestId:run.requestId});toast.error('Não consegui concluir uma resposta. Você pode enviar a mensagem de novo.');}
+    if(background&&cue==='reply'&&(id!==latest.current.activeId||!visibleNow.current))toast.info('O resultado dos documentos chegou na conversa de origem.');
     setConnection('Conectado');if(cue)signal(id,run.requestId,cue);
   };
   const pendingKey=session.conversations.filter(chat=>chat.running?.length&&chat.status==='active').flatMap(chat=>chat.running!.map(requestId=>chat.id+':'+requestId)).join('|');
@@ -323,7 +341,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
           const response=await sophia.status({conversationId:id,requestId,wait:processing,...(processing&&sequence!==undefined?{after:sequence}:{})});
           if(!live.current||!still())return;
           if(response.ok){
-            receive(id,response.data);processing=response.data.status==='active';
+            receive(id,response.data);processing=response.data.status==='active'||response.data.background===true;
             if(response.data.progress)sequence=Math.max(sequence??0,response.data.progress.sequence);
             if(response.data.status==='completed'||response.data.status==='failed')return;
           // The message was sent: a failure to follow it is a connection problem, retried here (not "could not send").
@@ -371,9 +389,10 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         documents=stored;
       }
       await writes.current.get(id)?.catch(()=>{});if(pending)pending.submitted=true;
+      if(!live.current)return;
       const response=await sophia.submit({conversationId:id,requestId,message,...(intent?{purpose:intent}:{}),...(providerRef.current?{provider:providerRef.current}:{}),...(documents?.length?{documentIds:documents.map(item=>item.id)}:{})});
       if(!live.current)return;
-      if(response.ok){outgoing.current.delete(requestId);setConnection('Conectado');receive(id,response.data);}
+      if(response.ok){if(response.data.background)uploads.refreshTasks();outgoing.current.delete(requestId);setConnection('Conectado');receive(id,response.data);}
       else throw new Error(response.code);
     }catch{if(live.current){dispatch({type:'error',id,error:MESSAGE_FAILURE});setConnection('Indisponível');if(feedback.current.connectionFailure(id,requestId))signal(id,requestId,'error');}}
     finally{submitting.current.delete(id);uploadingRef.current.delete(id);if(live.current)setUploading(new Set(uploadingRef.current));}
@@ -386,14 +405,16 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     setAttachNotice('');setSelectedFiles(current=>({...current,[active.id]:[...existing,...files.map(file=>({id:crypto.randomUUID(),file}))]}));play('tap');
   };
   const downloadDocument=async(attachment:SophiaDocument)=>{
-    const response=await sophia.downloadDocument({id:attachment.id});if(!live.current)return;
-    if(!response.ok){toast.error(failed('baixar o documento')(response.code));play('error');return;}
-    downloadFile(response.data);
+    const movement=uploads.track({token:crypto.randomUUID(),kind:'download',name:attachment.name,size:attachment.bytes});
+    const response=await sophia.downloadDocument({id:attachment.id}).catch(()=>null);
+    if(!live.current)return;
+    if(!response?.ok){movement.fail();toast.error(failed('baixar o documento')(response?.code??'unavailable'));play('error');return;}
+    downloadFile(response.data);movement.done();
   };
   const send = () => {
     const id=active.id,files=selectedFiles[id]??[];
     // Up to three requests run at once in a conversation; a failed send waits for its retry first.
-    if(!active.draft.trim()&&!files.length||(active.running?.length??0)>=3||active.error&&active.pending||submitting.current.has(id)||loadingHistory||deleting.current.has(id))return;
+    if(!active.draft.trim()&&!files.length||(active.running??[]).filter(id=>phases[id]?.phase!=='background'&&!active.messages.some(message=>message.requestId===id&&message.backgroundProcessing)).length>=3||active.error&&active.pending||submitting.current.has(id)||loadingHistory||deleting.current.has(id))return;
     const requestId=crypto.randomUUID(),message=active.draft.trim(),documents:SophiaDocument[]=files.map(file=>file.stored??{id:file.id,name:file.file.name,mimeType:file.file.type,bytes:file.file.size,state:'uploading',coverage:'pending',retention:'chat'});
     outgoing.current.set(requestId,{files,submitted:false});
     dispatch({type:'send',conversationId:id,messageId:requestId,documents,text:message});dispatch({type:'pending',id,requestId});
@@ -457,7 +478,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     }catch{if(live.current)play('error');return 'Não foi possível excluir a pasta.';}
     finally{for(const chat of members)deleting.current.delete(chat.id);if(live.current){setDeletingChats(new Set(deleting.current));setDeletingFolders(previous=>new Set([...previous].filter(value=>value!==id)));}}
   };
-  const pendingRuns=(active.error?(active.running??[]).filter(id=>id!==active.pending):active.running??[]).map(requestId=>({requestId,phase:phases[requestId]?.phase,progress:phases[requestId]?.progress}));
+
+  const pendingRuns=(active.running??[]).filter(id=>phases[id]?.phase!=='background'&&!active.messages.some(message=>message.requestId===id&&message.backgroundProcessing)&&(!active.error||id!==active.pending)).map(requestId=>({requestId,phase:phases[requestId]?.phase,progress:phases[requestId]?.progress}));
   const activeRun=[...pendingRuns].reverse().find(run=>run.phase==='active');
   const currentPulse=pulse?.id===active.id?pulse:null;
   // Voice conversation: temporary, outside the chat list, and deleted when it ends (see useVoiceConversation).
@@ -517,7 +539,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
         footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
         <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>
       </Modal>
-      <div className="sophia-writing-area"><SophiaComposer providers={providers?.providers??[]} provider={provider} onProvider={chooseProvider} wakeOn={wakeOn} onWakeToggle={voice.available?toggleWake:undefined} voiceActive={voice.phase!=='off'} onVoice={voice.available?()=>{if(voice.phase==='off')void voice.start();else voice.stop();}:undefined} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={(active.running?.length??0)>=3||!!(active.error&&active.pending)||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
+      <div className="sophia-writing-area"><SophiaComposer providers={providers?.providers??[]} provider={provider} onProvider={chooseProvider} wakeOn={wakeOn} onWakeToggle={voice.available?toggleWake:undefined} voiceActive={voice.phase!=='off'} onVoice={voice.available?()=>{if(voice.phase==='off')void voice.start();else voice.stop();}:undefined} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={pendingRuns.length>=3||!!(active.error&&active.pending)||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
 
       </div>
     </div>

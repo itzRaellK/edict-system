@@ -10,7 +10,7 @@ import {DocumentThumbnail} from './DocumentThumbnail';
 import {Modal} from '../Modal';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {SearchableSelect} from '../data/SearchableSelect';
-import {uploads,useUploads} from './upload-queue';
+import {saveClientDownload,uploads,useUploads} from './upload-queue';
 import './client-folder.css';
 import {canTreat,treatInFolder} from './folder-treatment';
 import {toast} from '../toast';
@@ -105,7 +105,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
 
  function open(item:ClientDocument){const index=visibleFiles.findIndex(entry=>entry.id===item.id);setViewing(index<0?null:index);play('tap');}
  async function save(item:ClientDocument){
-  const result=await bridge?.save({id:item.id});
+  const result=await saveClientDownload(item);
   if(!alive.current)return;
   if(result?.ok){if(result.data.saved){setNotice('Documento salvo no computador.');play('success');}}else fail(result?.code??'unavailable');
  }

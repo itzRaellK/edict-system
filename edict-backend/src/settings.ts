@@ -135,6 +135,7 @@ export const executionSettings = {
     retainedJobs: 500,
     retentionSeconds: 86400,
     maintenanceConcurrency: 1,
+    processingConcurrency: 1,
   },
   documents: {
     maxFileBytes: 10 * 1024 * 1024,

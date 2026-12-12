@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {sophiaReducer,createSophiaSession}=require('../../dist-electron/shared/sophia-workspace.js');
+const {sophiaReducer,createSophiaSession,messagesInTimeline}=require('../../dist-electron/shared/sophia-workspace.js');
 
 test('a conversation follows up to three requests at once, and each reply settles only its own',()=>{
  let state=createSophiaSession('chat');
@@ -20,6 +20,18 @@ test('loading a conversation restores all of its requests in progress',()=>{
  let state=createSophiaSession('chat');
  state=sophiaReducer(state,{type:'loaded',detail:{id:'chat',title:'T',updatedAt:'',activeRequestId:'y',activeRequestIds:['x','y'],messages:[],beforeTurn:null}});
  assert.deepEqual(state.conversations[0].running,['x','y']);assert.equal(state.conversations[0].pending,'y');
+});
+
+test('reopening a chat keeps document receipts with their requests and late results in arrival order',()=>{
+ const messages=[
+  {id:'first',requestId:'a',role:'user',createdAt:'2026-12-12T15:00:00Z',backgroundProcessing:true},
+  {id:'late',requestId:'a',role:'assistant',createdAt:'2026-12-12T15:12:00Z'},
+  {id:'second',requestId:'b',role:'user',createdAt:'2026-12-12T15:01:00Z',backgroundProcessing:true},
+  {id:'quick',requestId:'b',role:'assistant',createdAt:'2026-12-12T15:02:00Z'},
+ ];
+ const timeline=messagesInTimeline(messages);
+ assert.deepEqual(timeline.map(message=>message.id),['first','second','quick','late']);
+ assert.deepEqual(timeline.filter(message=>message.backgroundProcessing).map(message=>message.requestId),['a','b']);
 });
 
 test('the voice sends the action confirmed for the files (treat or store) with the attachments, and nothing else',()=>{

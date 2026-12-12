@@ -18,6 +18,13 @@ export function billingNotice(code:string|undefined|null):string|null{
   if(!provider||!Object.hasOwn(BILLING_PROVIDERS,provider))return null;
   return `A ${BILLING_PROVIDERS[provider as BillingProvider]} recusou o pedido por falta de crédito na conta. Troque o provedor ou recarregue o saldo e tente de novo.`;
 }
+export function documentRunNotice(code:string):string|null {
+  if(code==='gpu_window_too_short')return 'O horário programado para desligar o modelo está próximo. Ligue o modelo com uma janela maior e tente novamente.';
+  if(code==='document_model_unavailable'||code==='gpu_unavailable'||code==='provider_unavailable')return 'O modelo de documentos ficou indisponível. Você pode tentar quando ele estiver pronto.';
+  if(code==='document_read_failed')return 'A leitura dos documentos foi interrompida. Você pode tentar o tratamento novamente quando o modelo estiver disponível.';
+  if(code==='document_transcription_incomplete')return 'O modelo não conseguiu terminar a transcrição visual de um dos anexos.';
+  return billingNotice(code);
+}
 export function publicError(error: unknown): ServiceError {
   if(error instanceof ServiceError)return error;
   const driver=error as {code?:string;message?:string}|null;

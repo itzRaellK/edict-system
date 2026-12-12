@@ -43,6 +43,7 @@ CREATE TABLE sophia.messages (
   response jsonb,
   -- Prazo da execução do pedido, na mensagem da pessoa: nulo até começar.
   run_until timestamptz CHECK(role='user' OR run_until IS NULL),
+  background_processing boolean NOT NULL DEFAULT false CHECK(role='user' OR NOT background_processing),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,

@@ -45,6 +45,24 @@ test('Sophia delegates only to an available specialist and includes confirmed so
  assert.equal(invoked,1);assert.equal(calls.length,2);assert.match(JSON.stringify(calls[1].input),/Perfil confirmado/);
  assert.equal(result.reply.sources[0].id,'profile-record');assert.equal(result.inputTokens,4);
 });
+test('a long document keeps its per-page usage out of the reply context and counts every call',async()=>{
+ const ctx=context('Colaborador','Trate este PDF.'),calls=[];
+ const usage=Array.from({length:376},()=>({model:'fixture-vision-gguf-for-per-page-ocr',inputTokens:31,outputTokens:7}));
+ assert.ok(JSON.stringify(usage).length>20000);
+ ctx.specialists=[{id:'document_prepare',kind:'agent',description:'Preparar PDF',run:async()=>({
+  contractVersion:1,specialistId:'document_prepare',status:'completed',text:'Um PDF foi guardado.',sources:[],usage,
+ })}];
+ const result=await sophiaFlow({respond:async call=>{
+  calls.push(call);
+  return output(calls.length===1?decision('',{kind:'delegate',delegations:[{specialistId:'document_prepare',request:'Preparar o PDF'}]}):decision('O PDF foi guardado.'));
+ }}).run(ctx);
+ assert.equal(calls.length,2);
+ assert.match(JSON.stringify(calls[1].input),/Um PDF foi guardado/);
+ assert.doesNotMatch(JSON.stringify(calls[1].input),/fixture-vision-gguf-for-per-page-ocr/);
+ assert.equal(result.inputTokens,376*31+4);
+ assert.equal(result.outputTokens,376*7+2);
+ assert.equal(result.usage.length,378);
+});
 test('Sophia refuses unknown tools, invented references and malformed structured responses',async()=>{
  for(const value of [
   decision('',{kind:'delegate',delegations:[{specialistId:'invented',request:'Fazer algo'}]}),

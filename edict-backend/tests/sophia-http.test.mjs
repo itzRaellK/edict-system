@@ -23,6 +23,18 @@ test('HTTP replays a persisted reply without queueing or invoking the provider a
   assert.equal(response.json().result.text,'Already completed');assert.equal(submitted,0);
  } finally {await app.close();}
 });
+test('HTTP returns the persisted failure when a document job settles during submission',async()=>{
+ const service=services(),request={...input(),documentIds:[randomUUID()]};
+ const result={text:'Modelo indisponível',reply:{kind:'error'}};
+ service.runs.submit=async()=>({requestId:request.requestId,status:'failed',background:true});
+ service.conversations.storedResult=async()=>({result,activeUntil:null});
+ const app=await createApp(service);
+ try{
+  const response=await app.inject({method:'POST',url:'/v1/sophia/runs',headers,payload:request});
+  assert.equal(response.statusCode,202);
+  assert.deepEqual(response.json(),{requestId:request.requestId,status:'failed',background:true,result});
+ }finally{await app.close();}
+});
 test('HTTP expires a crashed active run even when Redis still reports it as active',async()=>{
  const service=services(),request=input();let failed=false,queueReads=0;
  service.conversations.storedResult=async()=>({result:failed?{text:'Failure',reply:{kind:'error'}}:null,activeUntil:Date.now()-1000});
@@ -42,6 +54,34 @@ test('HTTP does not allow query parameters to replace the requested operation id
   assert.equal(response.statusCode,400);
   assert.equal((await app.inject({method:'GET',url:'/v1/sophia/conversations?ownerId='+randomUUID(),headers})).statusCode,400);
  } finally {await app.close();}
+});
+
+test('HTTP document tasks use the authenticated owner and expose only the stage and counts',async()=>{
+ const service=services(),other={...actor,id:randomUUID(),authId:randomUUID()},request=input();
+ const progress={stage:'checking_document',sequence:3,pages:{completed:5,total:10}};
+ const task={requestId:request.requestId,conversationId:request.conversationId,name:'fixture.pdf',fileCount:1,
+  createdAt:new Date().toISOString(),finishedAt:null,failed:false};
+ service.authenticate=async header=>{
+  if(header===headers.authorization)return actor;
+  if(header==='Bearer other-fixture')return other;
+  throw new ServiceError('unauthorized',401);
+ };
+ service.conversations.documentTasks=async owner=>owner.id===actor.id?[task]:[];
+ service.runs.get=async(owner,id,conversation)=>{
+  assert.equal(owner,actor);assert.equal(id,task.requestId);assert.equal(conversation,task.conversationId);
+  return {status:'active',progress,result:{text:'private reply'}};
+ };
+ const app=await createApp(service),url='/v1/sophia/document-tasks';
+ try{
+  assert.equal((await app.inject({url})).statusCode,401);
+  const own=await app.inject({url,headers});
+  assert.equal(own.statusCode,200);
+  assert.equal(own.headers['cache-control'],'private, no-store');
+  assert.deepEqual(own.json().items,[{kind:'document_processing',requestId:task.requestId,conversationId:task.conversationId,
+   name:task.name,fileCount:1,createdAt:task.createdAt,finishedAt:null,status:'active',progress}]);
+  const foreign=await app.inject({url:url+'?ownerId='+actor.id,headers:{authorization:'Bearer other-fixture'}});
+  assert.deepEqual(foreign.json(),{items:[]});
+ }finally{await app.close();}
 });
 
 

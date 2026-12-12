@@ -12,7 +12,7 @@ import type {ModelProvider} from './provider.js';
 import {PreparedDestinationSchema,type SourceReference,type Specialist,type SpecialistResult} from './sophia-contract.js';
 import type {ReportRunProgress} from '../contracts.js';
 import type {PreparedDocuments} from '../document-processing/prepared.js';
-import {ServiceError} from '../errors.js';
+import {ServiceError,publicError} from '../errors.js';
 import {executionSettings} from '../settings.js';
 import type {DeliveredDocuments} from '../client-documents.js';
 import type {ContextItem} from './context-contribution.js';
@@ -116,7 +116,7 @@ function describePages(numbers:readonly number[],pages:readonly SourcePage[],sin
 }
 
 export function documentPreparationAgent(
-  provider:ModelProvider,scope:AgentExecutionScope,references:readonly SourceReference[],
+  provider:ModelProvider,scope:AgentExecutionScope&{background?:true},references:readonly SourceReference[],
   read:(id:string)=>Promise<QualityInput>,stage:PreparedDocuments['stage'],
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},
@@ -281,6 +281,10 @@ export function documentPreparationAgent(
             return clarify('Não consegui fixar os campos de formulário de '+(loaded.inputs.length===1?loaded.inputs[0]!.name:'um dos PDFs')+'. Trate os demais anexos sem ele e guarde esse PDF como está, sem tratamento.');
           if(readingUnavailable(error)){
             batch.forEach(id=>originals?.retain(id));
+            if(scope.background){
+              if(error instanceof ServiceError&&error.code.startsWith('provider_billing_'))throw error;
+              throw new ServiceError('document_read_failed',502,publicError(error).code);
+            }
             return clarify('A leitura visual dos arquivos falhou. Posso tentar preparar os mesmos arquivos novamente.');
           }
           throw error;

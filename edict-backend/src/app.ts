@@ -6,7 +6,7 @@ import multipart from '@fastify/multipart';
 import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { RunInputSchema,type Actor } from './contracts.js';
+import { backgroundDocumentRun,RunInputSchema,type Actor } from './contracts.js';
 import { ServiceError,publicError } from './errors.js';
 import type { Runs } from './jobs.js';
 import type { Documents } from './documents.js';
@@ -34,7 +34,7 @@ export interface AppServices {
   trainings?:Pick<Trainings,'list'|'get'|'listSkills'|'getSkill'|'edit'|'create'|'remove'>;
   authenticate(header:unknown):Promise<Actor>;
   runs:Runs;
-  conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'|'inactivateMany'>;
+  conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'|'inactivateMany'>&Partial<Pick<Conversations,'documentTasks'>>;
   documents:Pick<Documents,'upload'|'assertAvailable'>;
   ready():Promise<void>;
   documentUploaded(actor:Actor,id:string):Promise<void>;
@@ -208,16 +208,41 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   // Providers the chat can choose for a request, and the default one (no credential or model id leaves the server).
   app.get('/v1/sophia/providers',async()=>({default:MODEL_PROVIDER,providers:CHAT_PROVIDERS.map(id=>({id,label:PROVIDER_LABELS[id]}))}));
+  app.get('/v1/sophia/document-tasks',async(request,reply)=>{
+    if(!services.conversations.documentTasks)throw new ServiceError('not_found',404);
+    const actor=request.actor!;
+    const tasks=await services.conversations.documentTasks(actor);
+    const items=await Promise.all(tasks.map(async ({finishedAt,failed,...task})=>{
+      const identity={...task,kind:'document_processing' as const,finishedAt};
+      if(finishedAt)return {...identity,status:failed?'failed':'completed'};
+      const run=await services.runs.get(actor,task.requestId,task.conversationId).catch(error=>{
+        if(!(error instanceof ServiceError)||error.code!=='run_not_found')throw error;
+        return null;
+      });
+      return {...identity,status:run?.status==='failed'?'failed':run?.status==='active'||run?.status==='completed'?'active':'waiting',progress:run?.progress};
+    }));
+    return reply.header('Cache-Control','private, no-store').send({items});
+  });
   app.post('/v1/sophia/runs',{config:{rateLimit:{max:executionSettings.server.runsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     const parsed=RunInputSchema.safeParse(request.body);
     if(!parsed.success)throw new ServiceError('invalid_request',400);
     const actor=request.actor!,input=parsed.data;
     const stored=await services.conversations.register(actor,input);
     const created=stored.created;
-    if(stored.result)return reply.code(202).send({requestId:input.requestId,status:stored.result.reply?.kind==='error'?'failed':'completed',result:stored.result});
+    const background=backgroundDocumentRun(input)?{background:true as const}:{};
+    if(stored.result)return reply.code(202).send({requestId:input.requestId,status:stored.result.reply?.kind==='error'?'failed':'completed',result:stored.result,...background});
     if(!created&&stored.activeUntil&&stored.activeUntil>Date.now())
-      return reply.code(202).send({requestId:input.requestId,status:'active'});
-    try{return reply.code(202).send(await services.runs.submit(actor,input));}
+      return reply.code(202).send({requestId:input.requestId,status:'active',...background});
+    try{
+      const run=await services.runs.submit(actor,input);
+      if(run.background&&(run.status==='completed'||run.status==='failed')){
+        // A document job can settle during submission. Redis keeps its status, while the reply belongs to the conversation.
+        const latest=await services.conversations.storedResult(actor,input.conversationId,input.requestId);
+        if(latest.result)return reply.code(202).send({requestId:input.requestId,status:latest.result.reply?.kind==='error'?'failed':'completed',result:latest.result,...background});
+        return reply.code(202).send({requestId:input.requestId,status:'active',...background});
+      }
+      return reply.code(202).send(run);
+    }
     catch(error){if(created)await services.conversations.fail(actor,input,null,publicError(error).code);throw error;}
   });
   app.get('/v1/sophia/runs/:id',async request=>{

@@ -1,6 +1,6 @@
 import type {KnowledgeEvent,KnowledgeProposal} from './agents/knowledge.js';
 import type pg from 'pg';
-import type { Actor, RunInput, RunResult, RunTask } from './contracts.js';
+import {backgroundDocumentRun,RunInputSchema,type Actor,type DocumentProcessingTask,type RunInput,type RunResult,type RunTask} from './contracts.js';
 import type { ConversationContext, StoredMessage, SourceReference } from './agents/sophia-contract.js';
 import {parseOrganization,type OrganizationContext} from './organization.js';
 import { ServiceError,publicError } from './errors.js';
@@ -11,6 +11,7 @@ export interface ConversationSummary {id:string;title:string;updatedAt:string}
 export interface PendingRequest {requestId:string;turn:number;text:string}
 const message = (row:Record<string,any>):StoredMessage => ({
   id:row.id,requestId:row.request_id,turn:row.turn_index,role:row.role,text:row.content,
+  ...(row.background_processing?{backgroundProcessing:true as const}:{}),
   ...(row.documents?.length?{documents:row.documents}:{}),createdAt:new Date(row.created_at).toISOString(),reply:row.response?.reply??null,
 });
 type StoredRun={result:(RunResult&{recordCommand?:unknown})|null;activeUntil:number|null};
@@ -42,7 +43,7 @@ export class Conversations {
       nextCursor:result.rows.length>100&&last?Buffer.from(JSON.stringify({updatedAt:last.cursor_time,id:last.id})).toString('base64url'):null};
   }
   async get(actor:Actor,id:string,before?:number) {
-    // Requests still without a reply, oldest first (up to three run at once); the newest is kept apart for older clients.
+    // Requests still without a reply, oldest first. The newest is kept apart for older clients.
     const found=await this.database.query(`SELECT c.*,coalesce((SELECT jsonb_agg(u.request_id ORDER BY u.turn_index) FROM sophia.messages u WHERE u.conversation_id=c.id AND u.role='user' AND u.status='active'
       AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant')),'[]'::jsonb) AS active_request_ids
       FROM sophia.conversations c WHERE c.id=$1 AND c.owner_id=$2 AND c.status='active'`,[id,actor.id]);
@@ -77,15 +78,62 @@ export class Conversations {
       messages:rows.map(message),beforeTurn:result.rows.length>rows.length?rows[0].turn_index:null};
   }
   private async rpc<T>(name:string,args:unknown[]):Promise<T>{
-    const calls:Record<string,string>={register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
+    const calls:Record<string,string>={register_processing_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
       finish_run:'$1,$2,$3,$4,$5',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6',fail_run:'$1,$2,$3,$4,$5,$6',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
     if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
     try{return (await this.database.query(`SELECT sophia.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;}
     catch(error){throw publicError(error);}
   }
   async register(actor:Actor,input:RunInput){
-    return publicResult(await this.rpc<StoredRun&{created:boolean}>(input.documentIds?.length?'register_document_run':'register_run',
+    return publicResult(await this.rpc<StoredRun&{created:boolean}>(backgroundDocumentRun(input)?'register_processing_run':input.documentIds?.length?'register_document_run':'register_run',
       [actor.authId,actor.id,input.conversationId,input.requestId,input.message,...(input.documentIds?.length?[input.documentIds]:[])]));
+  }
+  async backgroundTask(job:DocumentProcessingTask):Promise<RunTask|null>{
+    const {rows}=await this.database.query<{message:string;documents:string[];visual_attachments:boolean}>(`
+      SELECT u.content AS message,attachments.documents,attachments.visual_attachments
+      FROM sophia.messages u JOIN sophia.conversations c ON c.id=u.conversation_id
+      CROSS JOIN LATERAL (
+        SELECT array_agg(md.document_id ORDER BY md.position) AS documents,
+          coalesce(bool_or(d.mime_type='application/pdf' OR d.mime_type LIKE 'image/%'),false) AS visual_attachments
+        FROM documents.message_documents md JOIN documents.document_overview d ON d.id=md.document_id AND d.owner_id=c.owner_id
+        WHERE md.message_id=u.id AND md.status='active'
+      ) attachments
+      WHERE u.conversation_id=$1 AND u.request_id=$2 AND c.owner_id=$3 AND c.status='active' AND u.role='user'
+        AND u.status='active' AND u.background_processing
+        AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=c.id AND a.request_id=u.request_id AND a.role='assistant')`,
+      [job.conversationId,job.requestId,job.actorId]);
+    const row=rows[0];
+    if(!row)return null;
+    const input=RunInputSchema.parse({conversationId:job.conversationId,requestId:job.requestId,message:row.message,
+      documentIds:row.documents,provider:job.provider,documentAction:job.documentAction});
+    return {actorId:job.actorId,authId:job.authId,fingerprint:job.fingerprint,input,background:true,visualAttachments:row.visual_attachments};
+  }
+  async pendingDocumentKeys(){
+    const {rows}=await this.database.query<{original_key:string}>(`
+      SELECT DISTINCT d.original_key FROM sophia.messages u
+      JOIN documents.message_documents md ON md.message_id=u.id AND md.status='active'
+      JOIN documents.document_overview d ON d.id=md.document_id AND d.retention='chat' AND d.original_key IS NOT NULL
+      WHERE u.role='user' AND u.status='active' AND u.background_processing
+        AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant')`);
+    return new Set(rows.map(row=>row.original_key));
+  }
+  async documentTasks(actor:Actor){
+    const {rows}=await this.database.query<{
+      request_id:string;conversation_id:string;name:string|null;file_count:number;created_at:Date;finished_at:Date|null;failed:boolean;
+    }>(`SELECT u.request_id,u.conversation_id,u.created_at,a.created_at AS finished_at,
+      coalesce(a.response->'reply'->>'kind'='error',false) AS failed,files.name,files.file_count
+      FROM sophia.conversations c JOIN sophia.messages u ON u.conversation_id=c.id
+      LEFT JOIN sophia.messages a ON a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant'
+      LEFT JOIN LATERAL (
+        SELECT (array_agg(d.name ORDER BY md.position))[1] AS name,count(*)::integer AS file_count
+        FROM documents.message_documents md JOIN documents.document_overview d ON d.id=md.document_id AND d.owner_id=c.owner_id
+        WHERE md.message_id=u.id AND md.status='active'
+      ) files ON true
+      WHERE c.owner_id=$1 AND c.status='active' AND u.role='user' AND u.status='active' AND u.background_processing
+        AND (a.id IS NULL OR a.created_at>=now()-interval '1 hour')
+      ORDER BY (a.id IS NOT NULL),coalesce(a.created_at,u.created_at) DESC LIMIT 40`,[actor.id]);
+    return rows.map(row=>({requestId:row.request_id,conversationId:row.conversation_id,
+      name:row.name,fileCount:row.file_count,createdAt:row.created_at.toISOString(),finishedAt:row.finished_at?.toISOString()??null,failed:row.failed}));
   }
   async prepare(task:RunTask){
     const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;pendingRequests?:PendingRequest[];pendingKnowledge?:KnowledgeProposal|null;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',

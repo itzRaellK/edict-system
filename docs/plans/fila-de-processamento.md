@@ -1,0 +1,73 @@
+# Fila de processamento em segundo plano
+
+## Primeira entrega
+
+O backend usa BullMQ e Redis com AOF. A fila `edict-sophia` executa as conversas, `edict-operations` cuida da manutenção e `edict-processing` executa trabalhos em segundo plano. O primeiro tipo é `documents.process`, usado pelos pedidos do chat com anexos. O Redis guarda referências do pedido e a resposta final fica no histórico da conversa. O Desktop confirma o recebimento, mantém o compositor disponível e exibe a resposta quando o worker termina. O processamento continua com o Desktop fechado.
+
+A fila documental aceita um trabalho ativo por vez e usa o perfil visual `single-4` do backend. O pod dedicado oferece até oito vagas de inferência. Pedidos comuns têm limite de dois minutos e o processamento ativo com anexos tem limite de 30 minutos. O tempo em fila fica fora desse limite. A inspeção de referência do Qwen3.6, com oito chamadas simultâneas, levou 819,55 segundos para 376 páginas.
+
+Os contratos e as etapas abaixo descrevem a evolução prevista. Retomada por página, espera automática por GPU ou crédito, estimativa e integração com o sino seguem pendentes.
+
+Em 12/12/2026, o teste no Electron confirmou o recebimento de um PDF fictício, uma resposta do chat durante o processamento e a entrega posterior na mesma conversa. Os testes com Redis confirmaram capacidade independente, deduplicação e limite de um trabalho ativo. Uma transação revertida no Supabase verificou que o registro documental mantém as três vagas de conversa disponíveis.
+
+No Desktop, o painel de movimentações reúne anexos, envios, downloads e tratamentos. A consulta dos tratamentos usa o dono da conversa autenticado e recupera trabalhos ativos e conclusões da última hora, até 40 itens por consulta, com prioridade para os ativos. O painel mostra a etapa e a contagem medida pelo worker quando ela está disponível. Ao trocar de conta, o Desktop limpa as movimentações locais da sessão anterior e descarta respostas atrasadas. A resposta final do tratamento continua no chat de origem.
+
+Cada envio aceito pela fila tem sua própria confirmação abaixo da mensagem de origem. A resposta final entra na sequência em que ficou pronta e indica o pedido a que se refere quando houve outras mensagens nesse intervalo. Em tratamento em segundo plano, os anexos oferecidos às ferramentas documentais vêm do pedido em execução.
+
+O painel mostra até cinco linhas por vez. Um item concluído recebe um destaque discreto por cinco segundos, depois desliza para a direita e desaparece. Uma tarefa nova reabre o painel sem trazer de volta concluídos vencidos ou dispensados. Falhas permanecem visíveis até serem dispensadas.
+
+O teste de 376 páginas em 12/12/2026 chegou ao salvamento em 13 min 34 s. A resposta falhou com `specialist_context_too_large` porque a entrada do coordenador incluía as medições de consumo por chamada. A contabilização passou a receber esses dados separadamente do relatório que a Sophia usa para responder.
+
+Em outro lote de cinco arquivos, quatro leituras terminaram. A transcrição preliminar de um JPEG atingiu os 8.000 tokens de saída e interrompeu o lote antes do salvamento. A leitura agora tenta novamente só a imagem ou página afetada, com resposta curta e cobertura parcial. Se a transcrição curta de uma imagem também falhar, o tratamento em segundo plano mantém o original disponível para a inspeção visual. A inspeção de qualidade também admite uma tentativa curta por página quando a resposta vem truncada ou inválida.
+
+A recuperação foi verificada com quatro JPEGs e um PDF fictícios. O teste simulou o corte na primeira transcrição de um JPEG, executou a leitura curta e a inspeção com o Qwen3.6 na GPU e completou o fluxo de preparação com agrupamento simulado e armazenamento em memória.
+
+Antes da leitura de PDFs e imagens pelo modelo próprio, o worker verifica se a GPU está disponível e se há tempo até um desligamento configurado. Um pod em modo manual sem horário de desligamento segue em uso até ser desligado pelo operador. Se já houver um horário manual próximo, o pedido recebe um aviso antes de ler páginas. A extensão de prazo só ocorre com o controle automático habilitado. Uma falha do modelo durante a leitura interrompe o pedido e aparece no painel como tratamento não concluído.
+
+## Contrato dos trabalhos
+
+Uma fila de trabalhos da aplicação, `edict-processing`, usa o Redis existente. Cada tipo registra seu contrato de entrada, etapas, resultado, capacidade necessária e regras de retomada. O primeiro tipo é tratamento de documentos. O chat e a manutenção seguem usando as filas de execução existentes. Uma requisição da Sophia pode criar um trabalho e terminar assim que a criação tiver sido persistida.
+
+| Registro proposto | Dados necessários |
+| --- | --- |
+| Trabalho | ID, tipo, versão do contrato, solicitante, conversa e pedido de origem, referências das entradas, estado de execução, etapa, contadores, prazo estimado quando houver, última tentativa, próximo horário de tentativa e referência do resultado. |
+| Etapa | ID do trabalho, chave da etapa ou do intervalo de páginas, tentativa, estado, prazo da reserva de execução e referência do resultado parcial. |
+| Evento de entrega | ID do trabalho, destinatário, destino no chat, tipo do evento e marca de entrega. A chave estável por trabalho e evento torna o envio repetível sem duplicar a mensagem. |
+
+Os estados propostos são aguardando, em execução, aguardando recurso, concluído, falhou e cancelado. O estado de execução fica em campo próprio. Os registros de negócio seguem os campos universais de autoria e inativação. Proposta, estrutura e permissões passam por revisão antes da criação do schema.
+
+O PostgreSQL guarda o estado consultável e a intenção de enfileirar, na mesma transação. Um despachante pode reconstruir os envios pendentes para o BullMQ. O Redis recebe IDs e metadados operacionais. PDF, imagens, texto e resultado ficam no armazenamento privado. O worker revalida o solicitante e os vínculos de acesso antes de ler ou publicar. A limpeza respeita as referências de trabalhos ativos e mantém a retenção prevista para resultados e arquivos.
+
+## Tratamento e volta ao chat
+
+1. A Sophia resolve os anexos e o destino e registra o trabalho. A resposta do turno traz o ID, o estado inicial e a confirmação de que vai avisar quando concluir.
+2. O worker lê o PDF, conta as páginas e prepara a inspeção. Pode aproveitar texto embutido ou testar OCR de páginas escaneadas. Páginas que exigem análise visual passam pelo modelo disponível no pod.
+3. O worker grava os resultados por intervalos. Depois, consolida titularidade, agrupamento e contexto com referências ao arquivo, à página física e ao hash do original. A publicação na pasta mantém as regras existentes de titularidade e confirmação.
+4. Ao concluir, o worker publica um resumo persistente na conversa de origem, com acesso ao resultado. O sino pode mostrar o mesmo evento. A Sophia usa o resumo e as referências quando a pessoa volta a perguntar. A janela do chat pode estar fechada durante toda a execução.
+
+Cada chamada tem tempo limite e cada etapa tem um checkpoint. O trabalho segue após a próxima tentativa sem refazer páginas confirmadas. Uma reserva expirada permite retomada depois da queda de um worker. O resultado e a publicação usam chaves idempotentes. Falta de GPU ou de crédito deixa o trabalho aguardando recurso, com retentativas espaçadas e aviso quando precisar de intervenção. Cancelamento e perda de autorização encerram o trabalho. As falhas seguem a captura central do Edict, com correlação pelo ID do pedido de origem.
+
+## Capacidade da GPU
+
+A configuração de partida da L40S é de **oito requisições visuais simultâneas no pod inteiro**. Um PDF ativo pode usar as oito. Dois PDFs podem avançar juntos com quatro cada, ou usar as vagas livres um do outro. O escalonador distribui vagas entre os trabalhos elegíveis e evita que um PDF longo ocupe toda a capacidade quando houver outros usuários na fila. O limite é compartilhado entre workers e também vale para caminhos visuais acionados pelo chat.
+
+O limite inicial de ativação proposto é um trabalho documental por GPU até validar a concorrência e a retomada. Para liberar dois, medir oito vagas para um PDF por vez contra quatro para cada PDF em paralelo, com a mesma amostra e o mesmo gabarito. Agrupamento, OCR e preparação têm limites próprios porque concorrem por outros recursos. O worker mantém a GPU disponível enquanto houver páginas ativas, com desligamento após o período ocioso configurado.
+
+A estimativa combina páginas por etapa, vazão observada no perfil ativo, trabalho à frente e aquecimento do pod. A interface pode exibir uma faixa e atualizar após a contagem de páginas e ao longo da execução. Durante falta de crédito ou capacidade, o estado de espera substitui a estimativa.
+
+### Ensaio no pod dedicado
+
+Dois PDFs fictícios de 16 páginas rasterizadas cada foram processados pelo Qwen3.6-35B Q4 no pod dedicado. A comparação usou o build atual do backend, desativou o cache de prompt por requisição e completou as 32 páginas nos dois regimes.
+
+| Regime | Primeiro PDF pronto | Ambos prontos | Pico total de chamadas |
+| --- | ---: | ---: | ---: |
+| Um PDF por vez, oito chamadas | 26,78 s | 52,91 s | 8 |
+| Dois juntos, quatro chamadas por PDF | 56,92 s | 56,92 s | 8 |
+
+O segundo regime confirmou que dois documentos podem progredir juntos dentro do limite do pod. Nessa amostra curta, o regime sequencial entregou o primeiro e os dois documentos antes. A primeira validação da fila pode usar um documento por vez, com retomada e aviso de resultado. A decisão de intercalar PDFs de usuários diferentes depende de medições com cargas e tamanhos representativos.
+
+## Validação antes de ativar o fluxo
+
+- Dois PDFs fictícios com conteúdo diferente, processados sequencialmente e em paralelo. Medir vazão total, tempo de cada PDF, erros, VRAM e volume máximo de requisições ativas.
+- PDFs escaneados reais fornecidos para o teste, incluindo páginas retas, giradas e de baixa legibilidade. Comparar texto, nome e CPF/CNPJ, orientação e evidência por página no OCR e na visão. O PDF pessoal da rodada anterior tem autorização restrita ao pod em que foi testado.
+- Reiniciar o worker durante um documento e conferir retomada, entrega única e preservação de acesso. Simular falta de GPU ou crédito. Verificar que uma conversa nova continua respondendo enquanto o trabalho anterior executa.

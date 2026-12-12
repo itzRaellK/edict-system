@@ -7,7 +7,7 @@ import {KnowledgeTurn} from './knowledge.js';
 import type {Workspace} from '../workspace.js';
 import type {Actor,RunResult,RunTask,ReportRunProgress} from '../contracts.js';
 import type {Specialist} from './sophia-contract.js';
-import {ServiceError,billingNotice,publicError} from '../errors.js';
+import {ServiceError,billingNotice,documentRunNotice,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
 import type {Conversations} from '../conversations.js';
 import {currentModelProvider,executionSettings,withModelProvider} from '../settings.js';
@@ -29,6 +29,7 @@ import type {RecordManagement} from '../record-management.js';
 import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
+ documentWindow?:(signal:AbortSignal)=>Promise<void>;
  documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'extractedText'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
@@ -86,10 +87,11 @@ export class AgentRuntime {
   const retainedOriginals=new Set<string>();
   const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
   try{
+   if(task.background&&task.visualAttachments&&task.input.documentAction!=='store')await this.services.documentWindow?.(signal);
    const allowPdfFallback=!!this.provider&&task.input.purpose!=='training';
    // Independent reads, in parallel: the database is far and each one is at least one round trip.
    const [documents,teaching]=await Promise.all([
-    this.services.documents?this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,task.input.documentAction==='treat'):{facts:[],usage:[]},
+    this.services.documents?this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,task.input.documentAction==='treat',task.background):{facts:[],usage:[]},
     this.services.trainings?this.services.trainings.current(actor,task.input.conversationId):null,
    ]);
    mark('documents');
@@ -118,7 +120,7 @@ export class AgentRuntime {
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
    ]);
    const archive=this.services.documents;
-   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
+   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background};
    // Record proposals need the rows themselves (a spreadsheet of people), not the analysis of the file: the full extracted
    // text of this turn's attachments, or of the earlier ones of the conversation when none was attached now.
    const recordsEnabled=Boolean(this.services.records&&this.provider&&task.input.purpose!=='voice');
@@ -133,24 +135,25 @@ export class AgentRuntime {
    // Client folder: find documents by the CPF/CNPJ the person typed and open one (its context is built once and kept).
    const consult=archive?.clientContext&&this.services.clientDocuments?clientFolderConsult(this.services.clientDocuments,{clientContext:archive.clientContext.bind(archive)},documentScope,userMessages):[];
    // Each document saved to a client folder (treated or as it is) gets its context with the client in view (whose it
-   // is, relation, condition), in the background: the reply does not wait for it. The transcription already made of the
+   // is, relation, condition). A background document job waits for this step before publishing its reply. The transcription of the
    // attachments it came from is reused (only its pages); only the analysis is made again. Without that reading, the
    // saved file itself is read.
    const linkContexts=async(delivered:DeliveredDocuments,origin?:(ref:string)=>{parts:{sourceId:string;pages?:number[]}[]}|undefined)=>{
     if(!archive?.clientContext)return;
-    for(const saved of delivered.saved){
-     const signal=AbortSignal.timeout(executionSettings.documents.processingTimeoutMs);
+    const indexing=Promise.all(delivered.saved.map(async saved=>{
+     const contextSignal=task.background?signal:AbortSignal.timeout(executionSettings.documents.processingTimeoutMs);
      const parts=saved.ref!==undefined?origin?.(saved.ref)?.parts:undefined;
-     void (async()=>{
-      const reused=parts?.length&&archive.clientContextFromReading?await archive.clientContextFromReading(actor,saved.id,parts,signal).catch(error=>{
+     try{
+      const reused=parts?.length&&archive.clientContextFromReading?await archive.clientContextFromReading(actor,saved.id,parts,contextSignal).catch(error=>{
        console.warn(JSON.stringify({event:'document.context.reuse_failed',document:saved.id,reason:error instanceof Error?(error as {code?:string}).code??error.constructor.name:'unknown'}));return null;
       }):null;
       if(!parts?.length)console.info(JSON.stringify({event:'document.context.read_again',document:saved.id,reason:'no_origin'}));
-      if(reused===null)await archive.clientContext!(actor,saved.id,signal);
-     })().catch(()=>{
+      if(reused===null)await archive.clientContext!(actor,saved.id,contextSignal);
+     }catch{
       // Read again the first time someone opens the document.
-     });
-    }
+     }
+    }));
+    if(task.background)await indexing;
    };
    // Attachments of this conversation (any type) can be saved as they are to the client's folder.
    const attachments=documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>({id:source.id.slice(9),name:source.label}));
@@ -237,7 +240,7 @@ export class AgentRuntime {
     return declined;
    }
   }catch(error){
-   try{const code=publicError(error).code;await this.services.conversations.fail(actor,task.input,billingNotice(code),code);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
+   try{const code=publicError(error).code;await this.services.conversations.fail(actor,task.input,task.background?documentRunNotice(code):billingNotice(code),code);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
    throw signal.aborted?new ServiceError('run_timeout',504):publicError(error);
   }finally{
    mark('total');

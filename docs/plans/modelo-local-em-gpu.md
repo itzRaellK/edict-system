@@ -440,3 +440,23 @@ Com thinking ligado, todas as 376 respostas seguiram o esquema, com 788.670 toke
 Para a configuração inicial do Edict, o perfil de oito chamadas sem thinking preserva o melhor resultado observado em titularidade e o menor tempo entre os perfis que chegaram a 27/29. O perfil de 12 chamadas sem thinking foi o mais rápido e ficou em 26/29. A aplicação do perfil segue separada do benchmark.
 
 Ao final, as duas APIs originais voltaram a anunciar os modelos com a credencial de operação. O pod retornou ao estado desligado em que estava antes da rodada. A credencial temporária e o contêiner que continha o PDF foram removidos.
+
+### Pod dedicado do Edict
+
+O pod `edict-documentos-prod` foi criado no Secure Cloud do Texas (US-TX-4) com uma L40S, ao custo de US$ 1,09/h enquanto ligado. O cadastro ativo aparece em Integrações → RunPod como **Edict · Processamento de documentos**, com acionamento manual nesta etapa. O backend continua descobrindo o modelo anunciado pela porta de visão 8000.
+
+O [inicializador versionado](../../edict-backend/scripts/runpod/edict-documents-qwen36.sh) serve o Qwen3.6-35B Q4_K_M com oito sessões, thinking desligado e o projetor Q8_0. O launcher usa a revisão fixa do modelo e valida o SHA-256 dos dois arquivos ao preparar a pasta `/workspace/edict-models` no volume já contratado. O acesso à porta de inferência usa a credencial de modelo local do Vault. O primeiro carregamento reaproveitou somente os pesos públicos do benchmark.
+
+O backend do Edict descobriu o novo pod e o modelo esperado em uma consulta autenticada da capacidade de visão. As medições de concorrência usaram apenas PDFs fictícios rasterizados. Após a validação, o pod foi desligado e a referência temporária ao cache de benchmark foi removida. Os pesos verificados ficaram na pasta da aplicação para as próximas inicializações.
+
+Após confirmação do usuário, os três pods anteriores foram excluídos da RunPod e seus cadastros foram inativados no Edict. O `edict-documentos-prod` é o único pod ativo no cadastro da integração e manteve o volume global com os pesos.
+
+Em 12/12/2026, o pod do Texas foi substituído por uma L40S no Secure Cloud do Missouri (US-MO-1), à mesma tarifa de US$ 1,09/h. O novo pod reutilizou o volume global e o cadastro existente do Edict. Antes da troca no cadastro, a API recusou acesso anônimo com HTTP 401 e o Qwen3.6 concluiu a leitura de um PDF fictício. O backend confirmou a seleção do novo destino e o inventário confirmou um único pod. O desligamento da janela inicial ficou programado para 17h05 de Brasília.
+
+Mais tarde, a RunPod recusou religar o pod do Missouri por falta de GPU no host. Após a confirmação da troca, ele foi substituído por uma L40S em US-TX-3, no Secure Cloud, a US$ 1,09/h. O cadastro do Edict foi atualizado para o novo destino. O inventário confirmou um único pod e o volume global continuou montado em `/workspace`. Depois de carregar os pesos, o Qwen3.6-35B Q4 respondeu a uma chamada de texto fictícia e recusou acesso anônimo com HTTP 401. A janela inicial ficou programada até 18h26 de Brasília.
+
+O horário das 18h26 havia sido definido durante a troca do pod sem solicitação do usuário. A GPU parou durante um tratamento de 376 páginas, e o trabalho seguinte encontrou o modelo indisponível. O usuário confirmou manter a L40S em modo manual, com cobrança até desligá-la e sem horário de desligamento definido pelo Edict.
+
+Após novas recusas por falta de GPU no host do Texas, o usuário autorizou substituir o pod por uma RTX 6000 Ada de 48 GB no Secure Cloud de Washington (US-WA-1), a US$ 1,09/h. A RunPod confirmou um único pod e a montagem do mesmo volume global em `/workspace`. O Edict passou a apontar para o novo pod com controle manual e sem horário de desligamento. O Qwen3.6-35B Q4 identificou corretamente a cor de uma imagem fictícia, o endpoint recusou acesso sem chave com HTTP 401 e o worker confirmou que conseguia usar o novo destino.
+
+A [proposta de fila de processamento](fila-de-processamento.md) descreve como compartilhar as oito vagas da GPU, preservar o trabalho entre reinícios e publicar o resultado na conversa quando concluir.

@@ -1,6 +1,6 @@
 import type { ConversationDetail, ConversationPage, SophiaReply, SophiaDocument, RecordChange } from './sophia.js';
 /** Durable workspace is hydrated through the backend; UI edits remain local until acknowledged. */
-export interface SophiaMessage { documents?:SophiaDocument[]; id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: SophiaReply | null; createdAt?: string }
+export interface SophiaMessage { documents?:SophiaDocument[]; id: string; role: 'user' | 'assistant'; text: string; requestId?: string; reply?: SophiaReply | null; createdAt?: string; backgroundProcessing?:true }
 
 /**
  * Time a reply took, as the person felt it: from the message sent to the reply received (queue and reading included).
@@ -37,6 +37,7 @@ export type SophiaAction =
   /** One request ended without a reply to show (the toaster tells it); the others go on. */
   | { type:'settled'; id:string; requestId:string }
   | {type:'documents-stored';id:string;requestId:string;documents:SophiaDocument[]}
+  | {type:'background-accepted';id:string;requestId:string}
   | {type:'record-decided';id:string;requestId:string;change:RecordChange}
   | { type:'received'; id:string; requestId:string; text:string; reply?:SophiaReply }
   | { type:'error'; id:string; error:string|null }
@@ -66,6 +67,11 @@ function mergeRecordDecisions(messages:ConversationDetail['messages'],current:re
   });
 }
 
+export function messagesInTimeline(messages:readonly SophiaMessage[]):readonly SophiaMessage[]{
+  if(messages.some(message=>!Number.isFinite(Date.parse(message.createdAt??''))))return messages;
+  return [...messages].sort((a,b)=>Date.parse(a.createdAt!)-Date.parse(b.createdAt!));
+}
+
 export function sophiaReducer(state: SophiaSession, action: SophiaAction): SophiaSession {
   const active = state.conversations.find(chat => chat.id === state.activeId && chat.status === 'active');
   switch (action.type) {
@@ -88,6 +94,8 @@ export function sophiaReducer(state: SophiaSession, action: SophiaAction): Sophi
       messages:action.older?[...mergeRecordDecisions(action.detail.messages,chat.messages),...chat.messages.filter(message=>!action.detail.messages.some(old=>old.id===message.id))]:mergeRecordDecisions(action.detail.messages,chat.messages),
     })};
     case 'documents-stored': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,messages:chat.messages.map(message=>message.role==='user'&&message.requestId===action.requestId?{...message,documents:action.documents}:message)})};
+    case 'background-accepted': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,
+      messages:chat.messages.map(message=>message.role==='user'&&message.requestId===action.requestId?{...message,backgroundProcessing:true}:message)})};
     case 'record-decided': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,messages:chat.messages.map(message=>
       message.role==='assistant'&&message.requestId===action.requestId&&message.reply?.recordChange?{...message,reply:{...message.reply,recordChange:action.change}}:message)})};
     case 'pending': return {...state,conversations:state.conversations.map(chat=>chat.id!==action.id?chat:{...chat,error:action.error??null,

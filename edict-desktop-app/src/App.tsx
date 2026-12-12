@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { Account, AuthFailure } from '../shared/auth';
 import type { NeuralState } from './ambient/NeuralRenderer';
 import { Icon } from './components/Icon';
@@ -11,6 +11,7 @@ import { HomePage } from './components/HomePage';
 import { Sidebar } from './components/Sidebar';
 import { SettingsPage } from './components/settings/SettingsPage';
 import { UploadPanel } from './components/clients/UploadPanel';
+import { uploads } from './components/clients/upload-queue';
 import { Toaster } from './components/Toaster';
 import { PrivacyNotice } from './components/privacy/PrivacyNotice';
 import { ProfilePageSkeleton } from './components/profile/ProfileLayout';
@@ -111,6 +112,7 @@ export function App() {
     setHomeRequest(0);
 
   }, [account?.id]);
+  useLayoutEffect(()=>{uploads.setAccount(account?.id??null);},[account?.id]);
 
   useEffect(() => {
     const bridge = window.edict;
@@ -173,7 +175,7 @@ export function App() {
       {page==='integrations' && <Suspense fallback={null}><IntegrationsPage key={account.id}/></Suspense>}
       {page==='profile' && <Suspense fallback={<ProfilePageSkeleton />}><ProfilePage key={account.id} profile={account.profile}/></Suspense>}
       {page==='settings' && <SettingsPage key={account.id} profile={account.profile} />}
-      <UploadPanel />
+      <UploadPanel key={account.id} />
       <Toaster />
     </div> : <main className="access-stage">
       <OrbBackdrop state={neuralState} className="access-backdrop" />

@@ -179,7 +179,7 @@ export class RunPodControl{
       if(again.status==='EXITED'||again.status==='ERROR'){console.warn(JSON.stringify({event:'gpu.start_refused'}));throw new RunPodRefused('gpu_unavailable',409,status,refusal(data));}
       return again;
     }
-    if(stopAt)await this.extend(schedule.podId,stopAt,signal);
+    if(stopAt&&(!pod.stopAt||Date.parse(stopAt)>Date.parse(pod.stopAt)))await this.extend(schedule.podId,stopAt,signal);
     return pod;
   }
   /** Automatic start: with the stopAt of the working hours or of the idle time. */
@@ -190,6 +190,20 @@ export class RunPodControl{
   private async extend(podId:string,stopAt:string,signal?:AbortSignal){
     const {status}=await this.api('PATCH','/pods/'+podId,{stopAt},signal);
     if(status!==200)console.warn(JSON.stringify({event:'gpu.extend_failed',status}));
+    return status===200;
+  }
+  /** Reserve the processing time before using any document pages. Manual shutdown limits are respected. */
+  async requireDocumentWindow(signal:AbortSignal) {
+    let schedule:PodSchedule;
+    try{({pod:schedule}=await this.modelEndpoint('vision',signal));}
+    catch(error){if(error instanceof ServiceError&&error.code==='provider_unavailable')throw new ServiceError('document_model_unavailable',503);throw error;}
+    const pod=await this.pod(schedule.podId,signal);
+    if(pod.status!=='RUNNING')throw new ServiceError('document_model_unavailable',503);
+    if(!pod.stopAt)return;
+    const deadline=this.now().getTime()+executionSettings.documents.processingTimeoutMs;
+    if(Date.parse(pod.stopAt)>=deadline)return;
+    if(!schedule.automatic)throw new ServiceError('gpu_window_too_short',409);
+    if(!await this.extend(schedule.podId,new Date(deadline).toISOString(),signal))throw new ServiceError('document_model_unavailable',503);
   }
   private state(pod:Pod,id=pod.id,name=pod.name??pod.id):PodState{
     return {id,name,status:pod.status,gpu:pod.gpu?.id??null,gpuCount:pod.gpu?.count??null,
@@ -251,7 +265,8 @@ export class RunPodControl{
     if(at-(this.touched.get(schedule.podId)??0)<60000)return;
     this.touched.set(schedule.podId,at);
     void this.pod(schedule.podId).then(async pod=>{
-      if(pod.status==='RUNNING')await this.extend(schedule.podId,stopTime(this.now(),schedule).toISOString());
+      const end=stopTime(this.now(),schedule);
+      if(pod.status==='RUNNING'&&(!pod.stopAt||end.getTime()>Date.parse(pod.stopAt)))await this.extend(schedule.podId,end.toISOString());
     }).catch(()=>{});
   }
   /**

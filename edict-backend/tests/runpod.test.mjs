@@ -66,6 +66,30 @@ function fakeApi(initial){
 }
 const vault={async runpod(){return 'api';},async local(){return 'vllm';}};
 
+test('gpu document window respects a manual limit and keeps only automatic runs alive',async()=>{
+ const now=at('2026-12-10T13:00:00Z'),signal=AbortSignal.timeout(5000);
+ for(const automatic of [false,true]){
+  let stopAt='2026-12-10T13:10:00.000Z';
+  const writes=[];
+  const request=async(url,init={})=>{
+   if(url.endsWith('/models'))return Response.json({data:[{id:'vision-test'}]});
+   if(init.method==='PATCH'){stopAt=JSON.parse(init.body).stopAt;writes.push(stopAt);}
+   return Response.json({id:'p',status:'RUNNING',stopAt,actions:[]});
+  };
+  const control=new RunPodControl(vault,schedules({automatic}),request,()=>now);
+  if(automatic){
+   await control.requireDocumentWindow(signal);
+   assert.deepEqual(writes,['2026-12-10T13:30:00.000Z']);
+  }else{
+   await assert.rejects(control.requireDocumentWindow(signal),{code:'gpu_window_too_short'});
+   assert.deepEqual(writes,[]);
+   stopAt=null;
+   await control.requireDocumentWindow(signal);
+   assert.deepEqual(writes,[]);
+  }
+ }
+});
+
 test('gpu pod: a stopped pod is started once with its stopAt, and the wait ends when the model answers', async () => {
   const api=fakeApi('EXITED');
   const pod=new RunPodControl(vault,schedules(),api.request,()=>at('2026-12-10T13:00:00Z'),async()=>{});

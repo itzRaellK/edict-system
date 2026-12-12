@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('edict', {
     },
     downloadDocument: input => ipcRenderer.invoke('sophia:download-document',input),
     providers: () => ipcRenderer.invoke('sophia:providers'),
+    documentTasks: () => ipcRenderer.invoke('sophia:documentTasks'),
     folders: input => ipcRenderer.invoke('sophia:folders',input),
     saveFolder: input => ipcRenderer.invoke('sophia:saveFolder',input),
     deleteFolder: input => ipcRenderer.invoke('sophia:deleteFolder',input),

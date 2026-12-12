@@ -2,7 +2,51 @@ import JSZip from 'jszip';
 import {test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID,createHash} from 'node:crypto';import {Readable} from 'node:stream';
 import {PDFDocument,StandardFonts} from 'pdf-lib';import ExcelJS from 'exceljs';
 import {inspectFile,extract,sections} from '../dist/document-processing/extract.js';import {DocumentArchive} from '../dist/document-processing/archive.js';import {Backblaze} from '../dist/integrations/backblaze.js';import {RunInputSchema} from '../dist/contracts.js';
+import {ServiceError} from '../dist/errors.js';
 const signal=()=>AbortSignal.timeout(30000),analysis={kind:'Relatório',summary:'Entendimento do documento.',points:['Ponto verificável'],uncertainties:[]};
+
+test('a truncated JPEG is retried alone and the five-file batch proceeds even without its preliminary transcription',async()=>{
+ const actor={id:randomUUID(),authId:randomUUID()},conversationId=randomUUID();
+ for(const shortReadWorks of [true,false]){
+  const rows=new Map(),originals=new Map(),attempts=[];
+  const ids=Array.from({length:5},(_,index)=>{
+   const id=randomUUID(),key=actor.id+'/'+id+'.jpeg',bytes=Buffer.from([255,216,255,index]);
+   rows.set(id,{id,owner_id:actor.id,name:`fixture-${index}.jpeg`,mime_type:'image/jpeg',retention:'chat',conversation_id:conversationId,
+    original_key:key,original_file_id:'temporary',byte_size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),processing_state:'stored',coverage:'pending'});
+   originals.set(key,bytes);
+   return id;
+  });
+  const database={query:async(sql,args)=>{
+   if(sql.includes('SELECT DISTINCT'))return {rows:args[2].map(id=>rows.get(id))};
+   if(sql.includes('SELECT * FROM documents.document_overview'))return {rows:[rows.get(args[0])]};
+   if(sql.includes('claim_processing'))return {rows:[{data:rows.get(args[2])}]};
+   if(sql.includes('finish_processing')){
+    const result=JSON.parse(args[4]),row=rows.get(args[2]);
+    Object.assign(row,result.error?{processing_state:'failed',error_code:result.error}:{processing_state:'ready',...result});
+    return {rows:[{data:null}]};
+   }
+   throw new Error('unexpected_query');
+  }};
+  const provider={respond:async call=>{
+   const transcription=call.schemaName.startsWith('document_transcription');
+   if(transcription){
+    const index=Buffer.from(call.input[0].content[0].image_url.split(',')[1],'base64').at(-1);
+    attempts.push([index,call.schemaName,call.maxOutputTokens]);
+    if(index===1&&(call.schemaName==='document_transcription'||!shortReadWorks))throw new ServiceError('model_incomplete',502);
+   }
+   return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify(transcription?{text:'Texto fictício',description:'',complete:true,issues:[]}:analysis)};
+  }};
+  const archive=new DocumentArchive(database,{},provider,{get:async key=>originals.get(key)});
+  const result=await archive.context(actor,conversationId,ids,signal(),async()=>{},undefined,true,false,true);
+  assert.equal(result.facts.length,5);
+  assert.equal([...rows.values()].filter(row=>row.coverage==='full').length,4);
+  assert.deepEqual(attempts.filter(([index])=>index===1),[[1,'document_transcription',8000],[1,'document_transcription_brief',3500]]);
+  const affected=rows.get(ids[1]);
+  if(shortReadWorks){assert.equal(affected.coverage,'partial');assert.match(affected.extraction.issues.at(-1),/limite de texto/);}
+  else{assert.equal(affected.error_code,'document_transcription_incomplete');assert.match(result.facts[1].text,/arquivo original/);}
+  assert.deepEqual((await archive.qualityInput(actor,conversationId,ids[1],signal())).bytes,originals.get(affected.original_key));
+ }
+});
 test('file-only turn accepts bounded unique attachment IDs without injecting a message',()=>{const value={requestId:randomUUID(),conversationId:randomUUID(),message:'',documentIds:[randomUUID()]};assert.equal(RunInputSchema.parse(value).message,'');assert.equal(RunInputSchema.safeParse({...value,documentIds:undefined}).success,false);assert.equal(RunInputSchema.safeParse({...value,documentIds:[value.documentIds[0],value.documentIds[0]]}).success,false);assert.equal(RunInputSchema.safeParse({...value,documentIds:Array.from({length:20},randomUUID)}).success,true);assert.equal(RunInputSchema.safeParse({...value,documentIds:Array.from({length:21},randomUUID)}).success,false);});
 test('readers retain the final page, all worksheets, CSV quoted newlines and overlapping full-text sections',async()=>{
  const pdf=await PDFDocument.create(),font=await pdf.embedFont(StandardFonts.Helvetica);pdf.addPage().drawText('First page',{font});pdf.addPage().drawText('Last page sentinel',{font});const bytes=Buffer.from(await pdf.save());inspectFile('report.pdf',bytes);const result=await extract(bytes,'pdf',signal());assert.equal(result.units.length,2);assert.match(result.units[1].text,/Last page sentinel/);

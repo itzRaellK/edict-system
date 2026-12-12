@@ -59,7 +59,7 @@ $$;
 CREATE FUNCTION sophia.has_pending(p_conversation_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
   SELECT EXISTS(SELECT 1 FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.role='user' AND u.status='active'
-    AND (u.run_until>clock_timestamp() OR (u.run_until IS NULL AND u.created_at>clock_timestamp()-interval '10 minutes'))
+    AND (u.run_until>clock_timestamp() OR (u.run_until IS NULL AND (u.background_processing OR u.created_at>clock_timestamp()-interval '10 minutes')))
     AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant'));
 $$;
 
@@ -80,11 +80,12 @@ RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE stale uuid;
 BEGIN
   FOR stale IN SELECT u.request_id FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.role='user' AND u.status='active'
-      AND (u.run_until<=clock_timestamp() OR (u.run_until IS NULL AND u.created_at<=clock_timestamp()-interval '10 minutes'))
+      AND (u.run_until<=clock_timestamp() OR (NOT u.background_processing AND u.run_until IS NULL AND u.created_at<=clock_timestamp()-interval '10 minutes'))
       AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant') LOOP
     PERFORM sophia.fail_run(p_auth_id,p_actor_id,p_conversation_id,stale);
   END LOOP;
   IF (SELECT count(*) FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.role='user' AND u.status='active'
+      AND NOT u.background_processing
       AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant'))>=3
   THEN RAISE EXCEPTION 'conversation_busy' USING ERRCODE='P0001'; END IF;
 END;
@@ -419,6 +420,20 @@ BEGIN
   UPDATE sophia.conversations SET
     title=CASE WHEN position=1 THEN left(regexp_replace(display_message,'\s+',' ','g'),120) ELSE title END WHERE id=p_conversation_id;
   RETURN jsonb_build_object('created',true,'result',NULL,'activeUntil',NULL);
+END;
+$$;
+
+CREATE FUNCTION sophia.register_processing_run(p_auth uuid,p_actor uuid,p_conversation uuid,p_request uuid,p_message text,p_documents uuid[])
+RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE result jsonb;
+BEGIN
+  result:=sophia.register_document_run(p_auth,p_actor,p_conversation,p_request,p_message,p_documents);
+  IF (result->>'created')::boolean THEN
+    PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
+    UPDATE sophia.messages SET background_processing=true
+    WHERE conversation_id=p_conversation AND request_id=p_request AND role='user';
+  END IF;
+  RETURN result;
 END;
 $$;
 

@@ -34,6 +34,8 @@ export const sophiaProgressFixtures=new Map<string,SophiaProgress>();
 export const sophiaCalls:{body:any;authorized:boolean}[]=[];
 export let sophiaDelay=0;let failBatch=false;let failReply=false;
 const timers=new Set<ReturnType<typeof setTimeout>>();
+const backgroundDocumentJobs=new Map<string,()=>void>();
+export function completeBackgroundDocumentFixture(requestId:string){backgroundDocumentJobs.get(requestId)?.();}
 export function failSophiaReplyOnce(){failReply=true;}
 export function failSophiaBatchOnce(){failBatch=true;}
 export function resetSophiaFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();skillFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();sophiaFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;sophiaCalls.length=0;sophiaStatusCalls.length=0;sophiaProgressFixtures.clear();sophiaHistoryCalls.length=0;sophiaHistoryDelivered.length=0;sophiaDelay=0;failBatch=false;failReply=false;}
@@ -152,6 +154,16 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
  if(url.pathname==='/v1/sophia/conversations'){
   response.end(JSON.stringify({items:[...sophiaFixtures.values()].map(({id,title,updatedAt,folderId})=>({id,title,updatedAt,folderId:folderId??null})),nextCursor:null}));return;
  }
+ if(url.pathname==='/v1/sophia/document-tasks'){
+  const items=[...sophiaFixtures.values()].flatMap(chat=>chat.messages.flatMap((message:any)=>{
+   if(message.role!=='user'||!message.backgroundProcessing)return [];
+   const answer=chat.messages.find((item:any)=>item.role==='assistant'&&item.requestId===message.requestId);
+   const progress=sophiaProgressFixtures.get(message.requestId);
+   return [{kind:'document_processing',requestId:message.requestId,conversationId:chat.id,name:message.documents[0].name,fileCount:message.documents.length,
+    createdAt:message.createdAt,finishedAt:answer?.createdAt??null,status:answer?'completed':progress?'active':'waiting',progress}];
+  }));
+  response.end(JSON.stringify({items}));return;
+ }
  if(url.pathname==='/v1/sophia/runs'&&request.method==='POST'){
   let raw='';for await(const chunk of request)raw+=chunk;
   const input=JSON.parse(raw);sophiaCalls.push({body:input,authorized:true});
@@ -201,6 +213,11 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
    chat.messages.push({id:randomUUID(),requestId:input.requestId,turn,role:'assistant',text,createdAt:new Date().toISOString(),reply});
    chat.activeRequestId=null;return {requestId:input.requestId,status:'completed',result:{text,reply}};
   };
+  if(input.documentIds?.some((id:string)=>/^fila(?:-2)?\.pdf$/.test(documentFixtures.get(id)?.name??''))){
+   chat.messages.at(-1).backgroundProcessing=true;
+   backgroundDocumentJobs.set(input.requestId,()=>{backgroundDocumentJobs.delete(input.requestId);complete();});
+   response.writeHead(202).end(JSON.stringify({requestId:input.requestId,status:'waiting',background:true}));return;
+  }
   if(sophiaDelay){
    const timer=setTimeout(()=>{timers.delete(timer);complete();},sophiaDelay);timers.add(timer);
    response.writeHead(202).end(JSON.stringify({requestId:input.requestId,status:'waiting'}));return;
@@ -250,7 +267,7 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
   }
   if(response.destroyed)return;
   const answer=chat?.messages.find((item:any)=>item.requestId===parts[4]&&item.role==='assistant');
-  response.end(JSON.stringify(answer?{requestId:parts[4],status:'completed',result:{text:answer.text,reply:answer.reply}}:{requestId:parts[4],status:'active',progress:sophiaProgressFixtures.get(parts[4])}));return;
+  response.end(JSON.stringify(answer?{requestId:parts[4],status:'completed',result:{text:answer.text,reply:answer.reply}}:backgroundDocumentJobs.has(parts[4])?{requestId:parts[4],status:'active',background:true}:{requestId:parts[4],status:'active',progress:sophiaProgressFixtures.get(parts[4])}));return;
  }
  response.writeHead(404).end('{}');
 }
