@@ -289,3 +289,154 @@ Como as 11 questões guiadas empataram, foi acrescentada a etapa `context-open`,
 O Nemotron Nano 12B v2 VL FP8 (`e9550fd`) encerrou durante a inicialização e ficou sem endpoint disponível. A tentativa de iniciar o pod com a revisão BF16 (`ca9543b`) foi recusada pela RunPod com HTTP 402 por saldo insuficiente. O mesmo bloqueio impediu a rodada integral do Qwen3.8, que ficou validado na amostra de 48 páginas. [Checkpoint FP8](https://huggingface.co/nvidia/NVIDIA-Nemotron-Nano-12B-v2-VL-FP8) · [Checkpoint BF16](https://huggingface.co/nvidia/NVIDIA-Nemotron-Nano-12B-v2-VL-BF16)
 
 Para repetir o teste, montar o script em `/app/bench-document-models.mjs` e disponibilizar o PDF e o diretório com os trechos de OCR. Montar `benchmark-context.json` no mesmo diretório do gabarito JSON. O arquivo de contexto e os dez trechos de OCR ficam em pastas privadas ignoradas do Git. A linha de argumentos é `<pod-autorizado> <vision|vision-full|context|context-open> <pdf> <gabarito.json> <diretório-de-OCR> <porta>`. Os perfis foram medidos em sequência. A convivência dos novos modelos com o GPT-OSS na mesma GPU não fez parte das medições. O pod temporário foi removido ao encerrar o teste.
+
+### Triagem prévia à inspeção visual (11/12/2026)
+
+O checkpoint `a2111ce` registra a comparação anterior. A triagem é experimental e pode ser escolhida em `DOCUMENT_INSPECTION_STRATEGY`, em `edict-backend/src/settings.ts`. O padrão é `visual`. A ferramenta de parecer de qualidade visual continua fazendo inspeção visual quando solicitada. A triagem altera a etapa de leitura do tratamento. O agrupamento e a montagem continuam usando o fluxo existente.
+
+O Poppler lê o texto com posições e mede as imagens da página. Texto nativo pode resolver formulários com título conhecido e nome e CPF/CNPJ associados por campos explícitos. O número passa pela validação dos dígitos verificadores. Uma imagem que ocupa quase toda a página, com pouco texto nativo aproveitável, pode passar pelo Tesseract local, com confiança mínima nos campos usados. Imagens que ocupam apenas parte da página, conteúdo misto relevante e dados ambíguos encaminham a página inteira à visão. O OCR e a visão das páginas já classificadas rodam em paralelo. Se o OCR ficar inconclusivo, a visão recebe a página original. O relatório registra a limitação quando uma página foi decidida apenas por texto ou OCR. A triagem não gera nem grava PDFs. Se o tratamento for confirmado, a montagem copia as páginas do PDF original.
+
+O benchmark usa `vision-triage` para as 48 páginas da amostra ou `vision-full-triage` para as 376 páginas. A variante `local triage-local` mede a triagem no PDF inteiro com OCR local e avalia apenas as páginas resolvidas sem GPU. Os modos de visão usam uma página por chamada e oito chamadas simultâneas, com aquecimento fictício excluído do cronômetro. O benchmark usa a leitura de páginas, sem agrupar, alterar ou gravar o documento na pasta da cliente. O ensaio `context-open` usa 12 perguntas abertas com citações a partir de trechos textuais de referência. O modo `vision-context-triage` usa as mesmas perguntas a partir de observações produzidas pela triagem e visão, com o ID do pod de contexto autorizado no último argumento.
+
+A primeira versão do filtro encaminhou as 376 páginas à visão, após 58,72 s de triagem local. O filtro foi ajustado para ler rótulos tabulares e para iniciar o OCR em paralelo às chamadas de visão. A rodada integral de referência do Qwen2.5-VL-7B levou 304,91 s, com 19/29 CPF/CNPJ, 18/29 pares de nome e CPF/CNPJ e 36/49 orientações. A repetição de contexto aberto do GPT-OSS-20B levou 19,05 s, com 9/12 respostas corretas e 5/12 corretas com citação de referência.
+
+Na medição local da versão final, houve 74 candidatas a OCR e 0 páginas que passaram pelos critérios completos de texto nativo ou OCR. As 376 ficaram reservadas para visão. O tempo local para chegar a essa decisão foi 73,52 s. No fluxo híbrido, esse trabalho pode se sobrepor à inferência das demais páginas. Em testes controlados, um PDF digital foi resolvido por texto nativo, uma declaração fictícia escaneada foi resolvida pelo serviço Tesseract com CPF correto e uma página mista acionou a visão. O caso real não demonstrou economia de chamadas nem validação do atalho em páginas reais.
+
+| Leitura das 376 páginas | Tempo | Chamadas visuais | CPF/CNPJ | Nome e número juntos | Orientação |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen2.5-VL-7B, visão | 304,91 s | 376 | 19/29 | 18/29 | 36/49 |
+| Qwen3.8-27B-FP8, visão | 1.056,80 s | 376 | 27/29 | 26/29 | 47/49 |
+| Qwen3.8-27B-FP8, triagem e visão | 1.063,71 s | 376 | 27/29 | 26/29 | 46/49 |
+
+As rodadas integrais do Qwen3.8 usaram a mesma L40S temporária no Secure Cloud do Texas. Ambas entregaram 376 respostas de página completas e indicaram CPF/CNPJ em um dos cinco casos sem titular individual aplicável. A rodada híbrida levou 6,91 s a mais, com o mesmo número de chamadas. Uma passagem por modo não mede a variabilidade de latência do servidor. O Qwen3.8 acertou mais casos de titularidade e orientação que o Qwen2.5. Os tipos coincidiram literalmente em 7/111 no Qwen3.8 e 13/111 no Qwen2.5. A igualdade de rótulo usa a normalização descrita na comparação anterior.
+
+A rodada híbrida começou antes do ajuste que passou a contar palavras longas mesmo quando há preposições curtas entre elas. A medição local da versão final confirmou a mesma distribuição de rotas no arquivo inteiro.
+
+| Contexto aberto | Evidência fornecida | Inferência de contexto | Corretas | Corretas com citação |
+| --- | --- | ---: | ---: | ---: |
+| GPT-OSS-20B | Trechos de referência | 19,05 s | 9/12 | 5/12 |
+| Qwen3.8-27B-FP8 | Os mesmos trechos de referência | 26,36 s | 12/12 | 12/12 |
+| GPT-OSS-20B após Qwen3.8-27B-FP8 | Observações da leitura de 27 páginas de referência | 3,41 s | 10/12 | 6/12 |
+
+Na terceira linha, o Qwen levou 75,11 s para ler as 27 páginas da amostra, todas pela visão. O GPT-OSS recebeu tipos, identificações e titulares produzidos nessa leitura e os mesmos marcadores técnicos de duplicatas. O tempo de 3,41 s cobre a etapa de contexto, executada no pod do GPT-OSS. Os dois primeiros resultados isolam a troca de modelo com a mesma evidência. A terceira linha mede uma entrada diferente, produzida pelo fluxo de inspeção. Nesta rodada, o Qwen3.8 foi o mais preciso no contexto com os mesmos trechos e o GPT-OSS completou a etapa de contexto mais rapidamente.
+
+### Qwen4, Gemma 31B, Granite Docling e GPT-OSS-120B
+
+A nova rodada usa exclusivamente o pod já autorizado no Texas para a inferência com o PDF real. A tentativa de alocar outra L40S no Texas foi recusada por falta de capacidade. A janela na L40S ativa foi autorizada para testar os modelos em sequência. Os pesos públicos foram baixados antes da troca de configuração. A chave temporária dos endpoints isola os ensaios dos atendimentos do Edict durante a janela.
+
+Os modelos visuais usam a mesma amostra de 48 páginas, o mesmo gabarito e o perfil de oito chamadas simultâneas. Os modos `docling` e `ocr` medem OCR e interpretação de titularidade separadamente. Incluem as 48 páginas de avaliação e acrescentam as páginas de referência necessárias ao ensaio de contexto. A interpretação usa apenas o conteúdo transcrito, portanto não mede orientação visual. O modo `ocr-transcript` mede somente se o OCR preserva os nomes e números esperados na amostra, antes da interpretação. O GPT-OSS-120B ficou pendente do teste de contexto aberto em uma GPU com memória suficiente para inferência sem descarregar camadas em CPU. A [ficha da OpenAI](https://openai.com/index/introducing-gpt-oss/) indica 80 GB.
+
+O Qwen4 em GGUF Q4_K_M apresentou cerca de 23,2 GiB de VRAM em uso após carregar no servidor llama.cpp. O endpoint autenticou corretamente, mas as chamadas fictícias de imagem e texto não terminaram no primeiro ensaio. O servidor usava leitura sob demanda de tensores a partir do volume global e a GPU estava ociosa na verificação durante a espera. Nenhuma pontuação em documentos reais foi atribuída a essa tentativa. A primeira inicialização do Gemma 31B NVFP4 ficou em extração da imagem do vLLM e ultrapassou o limite de oito minutos de prontidão.
+
+Na retomada de 12/12/2026, a configuração original do pod foi conferida com a cópia privada. A RunPod recusou duas tentativas de partida por falta de GPU naquela máquina e aceitou a terceira. O ensaio local do Docling em CPU foi interrompido após a primeira saída incompleta, em 337,36 s, sem pontuação. A rodada retomada usa somente inferência em GPU. O PDF e o gabarito foram passados por fluxo binário para a memória de um contêiner temporário, sem montagem de diretório do host. O script valida o SHA-256 antes da inferência.
+
+O Qwen4 voltou a responder nos testes fictícios após o carregamento com `--load-mode none` e `--lazy-mode off`. O ensaio usou pesos GGUF Q4_K_M, projetor visual Q8_0, oito sessões e cache K/V Q8_0 no llama.cpp com CUDA. A L40S acusou 23,2 GiB usados antes das requisições.
+
+| Visão nas mesmas 48 páginas | Tempo | CPF/CNPJ | Nome e número juntos | Orientação | Número em página sem titular individual |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen3.8-27B-FP8, referência | 140,30 s | 28/29 | 27/29 | 22/24 | 1/5 |
+| Qwen4-35B-A3B Q4_K_M | 105,89 s | 26/29 | 25/29 | 19/24 | 0/5 |
+| Gemma 4 31B IT QAT GGUF Q4_0 | 141,64 s | 18/29 | 16/29 | 12/24 | 1/5 |
+
+O Qwen4 entregou as 48 respostas no esquema. Entre os 29 casos de CPF/CNPJ com resposta esperada, omitiu um número, atribuiu um identificador de outra pessoa conhecida em um caso e informou um número diferente em outro. Nas 12 perguntas abertas com os trechos de referência, acertou 12/12 e citou a página esperada em 11/12, em 5,17 s. O Qwen3.8 fez 12/12 com a citação esperada em 26,36 s.
+
+O [Gemma 4 31B QAT em GGUF](https://huggingface.co/google/gemma-4-31B-it-qat-q4_0-gguf) carregou com o projetor visual oficial no llama.cpp com CUDA e usou 30.385 MiB de VRAM antes das chamadas. Entregou as 48 respostas no esquema. Entre os 29 identificadores esperados, omitiu dois, atribuiu a outra pessoa conhecida em um caso e informou números diferentes em oito casos. Nas perguntas de contexto com trechos fixos, acertou 12/12, com as citações esperadas em 11/12, em 14,82 s. A variante NVFP4 no vLLM ultrapassou novamente o tempo de prontidão da imagem e ficou sem pontuação. O Docling V2 2B com Qwen3.8 também ultrapassou a janela de prontidão durante a extração da imagem do vLLM.
+
+| Visão nas 376 páginas | Tempo | CPF/CNPJ | Nome e número juntos | Orientação | Número em página sem titular individual |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen2.5-VL-7B | 304,91 s | 19/29 | 18/29 | 36/49 | 1/5 |
+| Qwen3.8-27B-FP8 | 1.056,80 s | 27/29 | 26/29 | 47/49 | 1/5 |
+| Qwen4-35B-A3B Q4_K_M | 812,92 s | 25/29 | 24/29 | 45/49 | 1/5 |
+
+O Qwen4 completou as 376 chamadas em 13 min 33 s, com todas as respostas no esquema. A inspeção visual foi 23,1% mais rápida que a do Qwen3.8 na rodada integral. O Qwen4 omitiu três identificadores e informou um número diferente entre os 29 esperados. Os rótulos de tipo coincidiram literalmente em 13/111 páginas. O ensaio não incluiu agrupamento, execução das ações da Sophia ou gravação na pasta da cliente. Os tempos de contexto da amostra usam trechos fixos de referência.
+
+### Mais candidatos com pesos públicos (12/12/2026)
+
+Os 13 candidatos abaixo são adicionais aos modelos desta rodada. As variantes indicadas são candidatas à L40S. A quantidade de páginas simultâneas e a memória alocada para o contexto ainda precisam ser medidas com o servidor e a revisão escolhidos. A inferência do PDF real permanece no pod do Texas já autorizado.
+
+| Candidato | Papel no teste | Variante ou configuração inicial |
+| --- | --- | --- |
+| [Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B-FP8) | Visão, titularidade e contexto | FP8, com 37,5 GB em arquivos. Medir a margem para o cache e oito chamadas simultâneas. O Qwen3.6 anterior era o 27B denso. |
+| [Gemma 4 26B A4B IT](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | Visão e contexto com um modelo MoE | QAT GGUF de 4 bits, com projetor visual. |
+| [Mistral Small 3.2 24B](https://huggingface.co/RedHatAI/Mistral-Small-3.2-24B-Instruct-2506-FP8) | Inspeção estruturada e entendimento de texto | FP8 visual da Red Hat. |
+| [InternVL3.5-14B-HF](https://huggingface.co/OpenGVLab/InternVL3_5-14B-HF) | Leitura de rótulos, fotos e campos de formulários | Variante HF com precisão BF16 como ponto de partida. |
+| [GLM-4.6V-Flash](https://huggingface.co/zai-org/GLM-4.6V-Flash) | Visão e perguntas sobre documentos com um modelo mais leve | Pesos oficiais e contexto limitado ao ensaio. |
+| [North Micro Vision Instruct](https://huggingface.co/CohereLabs/North-Micro-Vision-Instruct) | Inspeção leve de páginas inteiras, com foco em OCR | Modelo de 2,4B com suporte a páginas A4 em resolução nativa. |
+| [PaddleOCR-VL-1.8](https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8) | OCR, layout e ordem de leitura em escaneamentos e fotos | Reconhecedor 0,9B e pipeline oficial de layout. |
+| [Nemotron 3.5 Parse](https://huggingface.co/nvidia/Nemotron-3.5-Parse) | Extração de texto, tabelas e posições | Modelo 0,631B. Medir o drafter à parte, se ativado. |
+| [GLM-OCR](https://huggingface.co/zai-org/GLM-OCR) | Transcrição leve para verificar a leitura de nomes e números | 0,9B. Comparar BF16 no vLLM e [GGUF Q8_0](https://huggingface.co/ggml-org/GLM-OCR-GGUF) no llama.cpp com CUDA. |
+| [DeepSeek-OCR-2](https://huggingface.co/deepseek-ai/DeepSeek-OCR-2) | OCR e ordem de leitura | Pesos oficiais com o prompt de conversão documental. |
+| [MinerU2.5-Pro-2604](https://huggingface.co/opendatalab/MinerU2.5-Pro-2604-1.2B) | Layout, ordem de leitura e recortes de regiões | 1,2B, com o pipeline oficial. |
+| [Granite Vision 5.0 4B](https://huggingface.co/ibm-granite/granite-vision-5.0-4b) | Leitura estruturada de campos e tabelas | Modelo visual da IBM. O Docling V2 usa outro contrato de saída. |
+| [Unlimited OCR 2](https://huggingface.co/baidu/Unlimited-OCR-2) | OCR de páginas densas e documentos longos | Pesos oficiais, com a pilha de inferência indicada pelo autor. |
+
+Para os modelos multimodais de uso geral, repetir as 48 páginas e as 12 perguntas abertas. Para os leitores especializados, avaliar primeiro a presença de nome e número no texto e, em seguida, a atribuição correta ao titular após o mesmo modelo de interpretação. Registrar tempo de OCR, tempo de interpretação e páginas que precisaram de visão. Priorizar PaddleOCR-VL-1.8, GLM-OCR e Nemotron 3.5 Parse para reduzir o tempo de extração, e Qwen3.6-35B-A3B e Gemma 4 26B A4B para comparar leitura e contexto no mesmo modelo.
+
+#### GLM-OCR Q8_0 com Qwen4
+
+O GLM-OCR GGUF Q8_0 com projetor Q8_0 e o Qwen4 Q4_K_M rodaram no mesmo pod em dois servidores llama.cpp com CUDA, oito sessões por servidor e as camadas dos dois modelos carregadas na GPU. Antes das chamadas, ocupavam 29.502 MiB. O OCR usou o prompt `OCR` e as mesmas dimensões de imagem da inspeção visual.
+
+| Etapa | Escopo | Tempo | Resultado |
+| --- | --- | ---: | --- |
+| Transcrição GLM-OCR | 61 páginas, incluindo as 48 da avaliação e 13 páginas de referência adicionais | 72,49 s | Nome e CPF/CNPJ esperados presentes no texto em 28/29. Uma transcrição incompleta. |
+| Titularidade com Qwen4 | 48 páginas avaliadas a partir das transcrições | 34,52 s | 27/29 CPF/CNPJ e 26/29 pares de nome e número. Informou um identificador em um dos cinco casos sem titular individual. |
+| Contexto com Qwen4 | 12 perguntas abertas com trechos transcritos e índice de duplicatas | 5,39 s | 12/12 respostas corretas, com citação esperada em 11/12. |
+
+OCR e titularidade somaram 107,01 s, incluindo as 13 páginas extras transcritas para contexto. Nas 48 páginas, o par GLM-OCR e Qwen4 acertou mais pares de nome e número que o Qwen4 visual sozinho (26/29 e 25/29, respectivamente). A transcrição mede presença dos campos e a etapa de titularidade mede atribuição. Orientação não foi avaliada nesse fluxo. O desempenho nas 376 páginas, com recuperação visual de transcrições incompletas e páginas giradas, ainda precisa ser medido.
+
+No encerramento, a configuração original do pod foi restaurada. O Qwen2.5-VL-7B transcreveu uma imagem fictícia e o GPT-OSS-20B completou a solicitação de texto fictícia, ambos com HTTP 200. Os contêineres temporários e a credencial de inferência do ensaio foram removidos. O desligamento do pod ficou programado para 08h24 de Brasília.
+
+### Comparação integral com os novos candidatos (12/12/2026)
+
+O modo `ocr-full` transcreve as 376 páginas do PDF, identifica o titular a partir do texto de cada página e gera respostas às 12 perguntas de contexto usando os trechos transcritos. O modo `vision-full` inspeciona as mesmas 376 páginas com uma página por requisição e até oito em paralelo. Para os modelos que fazem visão e contexto, o teste `context-open` fornece os mesmos trechos de referência já usados no comparativo. As duas formas de fornecer evidência ao teste de contexto são registradas com o resultado.
+
+A RunPod informou US$ 1,09/h para a L40S do pod autorizado. O custo estimado por PDF é proporcional ao tempo de inferência medido, incluindo as chamadas de contexto quando concluídas. Preparação de pesos, inicialização, espera e restauração fazem parte do custo da sessão da GPU e ficam fora do custo por PDF. A comparação principal usa os 29 casos anotados com nome e CPF/CNPJ do titular, seguida pelas respostas corretas com a página esperada e pelo tempo. A orientação é medida para os modelos visuais. O fluxo OCR desta rodada mede transcrição e titularidade.
+
+O GLM-OCR GGUF Q8_0 + Qwen4 Q4_K_M completou o PDF em 646,46 s (US$ 0,196). A transcrição levou 419,03 s, a titularidade 221,85 s e o contexto 5,58 s. Houve oito transcrições incompletas. O texto continha o nome esperado em 36/38 casos e o nome junto com o número em 26/29 casos. Depois da interpretação, o resultado foi 25/29 para CPF/CNPJ, 24/29 para o par de nome e número e 12/12 no contexto, com a citação esperada em 11/12. O tempo de transcrição e titularidade somou 640,88 s, ante 812,92 s para a inspeção visual do Qwen4, com 24/29 pares corretos nas duas configurações. A diferença de 21,2% se refere a essas etapas. A orientação está incluída no ensaio visual.
+
+Os pesos preparados para a sequência foram [Qwen3.6-35B Q4_K_M](https://huggingface.co/ggml-org/Qwen3.6-35B-A3B-GGUF/tree/52f9f9b), [Gemma 4 26B QAT Q4_0](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf/tree/d1c082be), [Mistral Small 3.2 Q4_K_M](https://huggingface.co/unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF/tree/b750ec2), [GLM-4.6V-Flash Q4_K_M](https://huggingface.co/ggml-org/GLM-4.6V-Flash-GGUF/tree/8166025), [InternVL3.5-14B HF BF16](https://huggingface.co/OpenGVLab/InternVL3_5-14B-HF/tree/226b96d) e [North Micro Vision BF16](https://huggingface.co/CohereLabs/North-Micro-Vision-Instruct/tree/fa548d9). Os GGUF usam o projetor da mesma revisão e llama.cpp com CUDA. Os checkpoints BF16 são servidos pelo vLLM.
+
+| Configuração | Leitura e titularidade | Contexto | CPF/CNPJ | Nome e número juntos | Orientação | Contexto com citação | Custo por PDF |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen3.6-35B-A3B Q4_K_M | 819,55 s | 4,27 s | 28/29 | 27/29 | 37/49 | 12/12 | US$ 0,249 |
+| Qwen3.8-27B-FP8 | 1.056,80 s | 26,36 s | 27/29 | 26/29 | 47/49 | 12/12 | US$ 0,328 |
+| GLM-OCR Q8_0 + Qwen4 Q4_K_M | 640,88 s | 5,58 s | 25/29 | 24/29 | — | 11/12 | US$ 0,196 |
+| Qwen4-35B-A3B Q4_K_M | 812,92 s | 5,17 s | 25/29 | 24/29 | 45/49 | 11/12 | US$ 0,248 |
+| Qwen2.5-VL-7B | 304,91 s | — | 19/29 | 18/29 | 36/49 | — | US$ 0,092 |
+| Mistral Small 3.2 24B Q4_K_M | 792,98 s | 18,19 s | 19/29 | 17/29 | 36/49 | 11/12 | US$ 0,246 |
+| GLM-4.6V-Flash Q4_K_M | 608,83 s | 6,22 s | 16/29 | 15/29 | 38/49 | 12/12 | US$ 0,186 |
+| Gemma 4 26B A4B QAT Q4_0 | 610,66 s | 4,74 s | 8/29 | 7/29 | 37/49 | 11/12 | US$ 0,186 |
+
+O Qwen3.6-35B completou as 376 chamadas com respostas no esquema, em 819,55 s. Informou um CPF/CNPJ diferente dos 29 esperados e um identificador em uma das cinco páginas sem titular individual. Respondeu corretamente às 12 perguntas com as páginas esperadas nos trechos fixos.
+
+O Gemma 4 26B teve uma resposta de página fora do esquema. Entre os 29 CPF/CNPJ esperados, omitiu 16 e informou cinco números diferentes. No contexto com os trechos fixos, acertou 12/12 e citou a página esperada em 11/12.
+
+O Mistral Small 3.2 entregou as 376 respostas no esquema e se absteve nos cinco casos sem titular individual. Omitiu dois números e informou oito números diferentes entre os 29 esperados. Acertou 12/12 perguntas de contexto com os trechos fixos, com as páginas esperadas em 11/12.
+
+O GLM-4.6V-Flash teve duas respostas de página fora do esquema. Omitiu sete identificadores e informou seis números diferentes entre os 29 esperados. Também se absteve nos cinco casos sem titular individual. Acertou 12/12 perguntas de contexto com as páginas esperadas nos trechos fixos.
+
+A RunPod recusou a reinicialização na troca para o InternVL e deixou o pod desligado. Os pesos do InternVL e do North Micro Vision estavam completos. Foi preparada uma sequência interna ao mesmo contêiner vLLM para os dois, mas a RunPod recusou as partidas subsequentes por falta de GPU livre na máquina autorizada. Ambos ficaram sem inferência e sem pontuação. A imagem, os argumentos e o ambiente originais foram restaurados e verificados pela API da RunPod com o pod desligado. Os contêineres locais e a credencial temporária da rodada foram removidos. O PDF real permaneceu restrito ao pod autorizado no Texas.
+
+### Ajuste do Qwen3.6-35B-A3B Q4_K_M
+
+A referência é o ensaio integral de 819,55 s, com oito requisições simultâneas, thinking desligado no servidor, 27/29 pares de nome e CPF/CNPJ e 37/49 orientações. O contexto de referência foi de 4,27 s e 12/12 acertos com a página esperada.
+
+O cabeçalho do próprio [GGUF da revisão usada](https://huggingface.co/ggml-org/Qwen3.6-35B-A3B-GGUF/tree/52f9f9b) confirma que o template implementa `enable_thinking`. O template encerra o bloco de raciocínio na entrada quando a opção é falsa e o abre quando é verdadeira. Ele não usa `reasoning_effort` para distinguir níveis como `low` e `high`. O [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) oferece um limite de tokens de raciocínio aplicado no servidor.
+
+A comparação preparada usa as mesmas 376 páginas e o mesmo gabarito, com uma página por chamada. A primeira rodada usa `single-12` e `enable_thinking=false`. A segunda usa `single-12`, `enable_thinking=true` e `--reasoning-budget 96`. As duas repetem as perguntas de contexto com os mesmos trechos fixos. O script usa `EDICT_BENCH_INSPECTION_PROFILE` e `EDICT_BENCH_QWEN_THINKING` somente no benchmark. O modo `tune-probe` inspeciona o template aplicado e testa o contrato JSON com uma entrada fictícia antes de enviar páginas reais.
+
+Na L40S, o servidor com 12 sessões, 196.608 tokens de contexto total e cache K/V Q8_0 usou 23.893 MiB de VRAM antes dos testes. Na entrada fictícia, as quatro variantes retornaram o resultado correto no esquema. Thinking desligado usou 12 tokens de saída e levou 0,64 s. Thinking ligado com orçamento 96 usou 114 tokens de saída e levou 1,13 s. Acrescentar `effort=low` ou `effort=high` manteve o mesmo prompt aplicado e os mesmos 114 tokens de saída. Esses tempos da entrada fictícia incluem a chamada ao endpoint.
+
+| Perfil do Qwen3.6 Q4_K_M | Inspeção das 376 páginas | CPF/CNPJ | Nome e número juntos | Orientação | Contexto com citação |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 chamadas, thinking desligado, referência | 819,55 s | 28/29 | 27/29 | 37/49 | 12/12 em 4,27 s |
+| 12 chamadas, thinking desligado | 789,36 s | 28/29 | 26/29 | 37/49 | 12/12 em 4,38 s |
+| 12 chamadas, thinking ligado, limite de 96 tokens | 841,30 s | 28/29 | 27/29 | 38/49 | 12/12 em 5,06 s |
+
+As 12 chamadas com thinking desligado reduziram a inspeção em 30,19 s (3,7%). Todas as 376 respostas seguiram o esquema, com 789.422 tokens de entrada e 114.555 de saída. Houve um CPF/CNPJ omitido entre os 29 esperados. Na referência com oito chamadas, houve um número diferente entre os mesmos casos. Os totais de orientação ficaram iguais.
+
+Com thinking ligado, todas as 376 respostas seguiram o esquema, com 788.670 tokens de entrada e 137.742 de saída. Com as mesmas 12 chamadas simultâneas, essa rodada levou 51,94 s a mais, acertou mais um par nome e número e mais uma orientação. Em relação à referência de oito chamadas sem thinking, manteve 27/29 em titularidade e acertou mais uma orientação em 21,75 s adicionais. Os três perfis acertaram as 12 perguntas com a página esperada. Cada perfil teve uma execução integral.
+
+Para a configuração inicial do Edict, o perfil de oito chamadas sem thinking preserva o melhor resultado observado em titularidade e o menor tempo entre os perfis que chegaram a 27/29. O perfil de 12 chamadas sem thinking foi o mais rápido e ficou em 26/29. A aplicação do perfil segue separada do benchmark.
+
+Ao final, as duas APIs originais voltaram a anunciar os modelos com a credencial de operação. O pod retornou ao estado desligado em que estava antes da rodada. A credencial temporária e o contêiner que continha o PDF foram removidos.

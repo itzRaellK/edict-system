@@ -5,10 +5,12 @@ import type {ResponseInputItem} from 'openai/resources/responses/responses';
 import type {ModelProvider} from '../agents/provider.js';
 import type {Usage,ReportRunProgress} from '../contracts.js';
 import {ServiceError} from '../errors.js';
-import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,executionSettings,type DocumentInspectionProfile} from '../settings.js';
+import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,DOCUMENT_INSPECTION_STRATEGY,executionSettings,
+  type DocumentInspectionProfile,type DocumentInspectionStrategy} from '../settings.js';
 import type {Extraction} from './extract.js';
 import {readWithRetry} from './reading.js';
 import {inParallel} from '../parallel.js';
+import {startTriage,type PageRoute} from './triage.js';
 
 export interface QualityInput {
   id:string;
@@ -38,7 +40,7 @@ const grouping=z.object({
 export interface QualityReport {
   version:1;
   source:{id:string;name:string;sha256:string};
-  inspection:'visual'|'extraction_only';
+  inspection:'visual'|'hybrid'|'extraction_only';
   pages:z.output<typeof pageReview>[];
   limitations:string[];
 }
@@ -46,6 +48,7 @@ interface QualityScope {
   signal:AbortSignal;
   authorize():Promise<void>;
   progress?:ReportRunProgress;
+  inspectionRoutes?(routes:readonly PageRoute['kind'][]):void;
 }
 
 const imageTypes=new Set(['image/jpeg','image/png','image/webp']);
@@ -139,7 +142,8 @@ export function documentHolder(holders:readonly {name:string|null;document:strin
 }
 
 export class DocumentQuality {
-  constructor(private readonly provider:ModelProvider,private readonly inspectionProfile:DocumentInspectionProfile=DOCUMENT_INSPECTION_PROFILE){}
+  constructor(private readonly provider:ModelProvider,private readonly inspectionProfile:DocumentInspectionProfile=DOCUMENT_INSPECTION_PROFILE,
+    private readonly inspectionStrategy:DocumentInspectionStrategy=DOCUMENT_INSPECTION_STRATEGY){}
 
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
@@ -156,7 +160,7 @@ export class DocumentQuality {
     return this.inspect(source,pdf,scope);
   }
 
-  private async inspect(source:QualityInput,pdf:PDFDocument|undefined,scope:QualityScope){
+  private async inspect(source:QualityInput,pdf:PDFDocument|undefined,scope:QualityScope,flattened=false){
     const usage:Usage[]=[];
     const report:QualityReport={
       version:1,source:{id:source.id,name:source.name,sha256:source.sha256},inspection:'visual',pages:[],limitations:[],
@@ -172,10 +176,27 @@ export class DocumentQuality {
 
     const total=pdf?.getPageCount()??1;
     await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:0,total}}:{})});
+    let triage:Awaited<ReturnType<typeof startTriage>>|undefined;
+    const triageAbort=new AbortController();
+    if(this.inspectionStrategy==='triage'&&pdf&&!flattened&&!pdf.getForm().getFields().length){
+      await scope.authorize();
+      try{triage=await startTriage(source.bytes,total,AbortSignal.any([scope.signal,triageAbort.signal]));}
+      catch{scope.signal.throwIfAborted();}
+    }
+    const routes=triage?.completed.catch(()=>undefined);
+    const byPage=new Array<QualityReport['pages'][number]>(total);
+    for(const [index,route] of (triage?.initial??[]).entries()){
+      if(route&&route.kind!=='vision')byPage[index]=route.review;
+    }
+    let completed=byPage.filter(Boolean).length;
     const {concurrentCalls,pagesPerCall}=DOCUMENT_INSPECTION_PROFILES[this.inspectionProfile];
-    const indices=Array.from({length:total},(_,index)=>index);
+    const indices=Array.from({length:total},(_,index)=>index).filter(index=>!byPage[index]);
+    const known=indices.filter(index=>!triage||triage.initial[index]!==undefined);
+    const pending=triage?indices.filter(index=>triage.initial[index]===undefined):[];
     const batches:number[][]=[];
-    for(let start=0;start<total;start+=pagesPerCall)batches.push(indices.slice(start,start+pagesPerCall));
+    for(const queue of [known,pending]){
+      for(let start=0;start<queue.length;start+=pagesPerCall)batches.push(queue.slice(start,start+pagesPerCall));
+    }
 
     const inspectPages=async(indices:number[])=>{
       let visual;
@@ -200,28 +221,51 @@ export class DocumentQuality {
       if(!page)throw new ServiceError('invalid_model_response',502);
       return {...page,page:index+1};
     };
-    let completed=0;
-    const reviewed=await inParallel(batches,concurrentCalls,async batch=>{
-      let candidates:QualityReport['pages']=[];
-      if(batch.length>1){
-        try{
-          const {pages}=await inspectPages(batch);
-          if(pages.every(page=>batch.includes(page.page-1)))candidates=pages;
-        }catch(error){
+    try{
+      if(pdf&&completed)await scope.progress?.({stage:'checking_document',pages:{completed,total}});
+      await inParallel(batches,concurrentCalls,async batch=>{
+        if(triage&&triage.initial[batch[0]!]===undefined){
+          const scanned=await routes;
           scope.signal.throwIfAborted();
-          if(!(error instanceof ServiceError)||!['invalid_model_response','model_incomplete','provider_request_invalid'].includes(error.code))throw error;
+          for(const index of batch){
+            const route=scanned?.[index];
+            if(route?.kind==='ocr')byPage[index]=route.review;
+          }
         }
+        const visual=batch.filter(index=>!byPage[index]);
+        let candidates:QualityReport['pages']=[];
+        if(visual.length>1){
+          try{
+            const {pages}=await inspectPages(visual);
+            if(pages.every(page=>visual.includes(page.page-1)))candidates=pages;
+          }catch(error){
+            scope.signal.throwIfAborted();
+            if(!(error instanceof ServiceError)||!['invalid_model_response','model_incomplete','provider_request_invalid'].includes(error.code))throw error;
+          }
+        }
+        for(const index of visual){
+          const matches=candidates.filter(page=>page.page===index+1);
+          byPage[index]=matches.length===1?matches[0]!:await inspectPage(index);
+        }
+        completed+=batch.length;
+        if(pdf)await scope.progress?.({stage:'checking_document',pages:{completed,total}});
+      });
+      const resolved=await routes;
+      scope.signal.throwIfAborted();
+      const kinds=Array.from({length:total},(_,index)=>resolved?.[index]?.kind??triage?.initial[index]?.kind??'vision');
+      const localPages=kinds.filter(kind=>kind!=='vision').length;
+      if(localPages){
+        await scope.authorize();
+        scope.signal.throwIfAborted();
+        report.inspection='hybrid';
+        report.limitations.push(localPages+' página(s) decidida(s) por texto ou OCR sem inspeção visual de defeitos.');
       }
-      const pages:QualityReport['pages']=[];
-      for(const index of batch){
-        const matches=candidates.filter(page=>page.page===index+1);
-        pages.push(matches.length===1?matches[0]!:await inspectPage(index));
-      }
-      completed+=pages.length;
-      if(pdf)await scope.progress?.({stage:'checking_document',pages:{completed,total}});
-      return pages;
-    });
-    report.pages=reviewed.flat();
+      scope.inspectionRoutes?.(kinds);
+    }finally{
+      triageAbort.abort();
+      await routes;
+    }
+    report.pages=byPage;
     return {report,usage};
   }
 
@@ -249,9 +293,10 @@ export class DocumentQuality {
     scope.signal.throwIfAborted();
     await scope.authorize();
     const pdf=await PDFDocument.load(source.bytes,{updateMetadata:false});
+    const hadForm=this.inspectionStrategy==='triage'&&pdf.getForm().getFields().length>0;
     flattenForm(pdf);
 
-    const {report,usage}=await this.inspect(source,pdf,scope);
+    const {report,usage}=await this.inspect(source,pdf,scope,hadForm);
     await scope.progress?.({stage:'consolidating'});
     const plan=await this.ask(grouping,'document_quality_grouping',
       'Separe as páginas em documentos completos. Mantenha frente e verso juntos: o verso de documentos de identidade costuma não trazer o nome do titular e mostrar a filiação, o órgão emissor e a data de emissão; frente e verso do mesmo tipo de documento formam um documento só, mesmo que os nomes lidos em cada lado sejam diferentes. O mesmo tipo pode aparecer em vários documentos distintos. Use apenas as páginas fornecidas. Use reviewPages para páginas que não conseguiu agrupar. Se uma página ruim pertence a um documento identificável, mantenha o grupo completo para que possa ser encaminhado à revisão como um conjunto. Cada página deve aparecer exatamente uma vez. Use nomes curtos de tipos de documento, sem nomes de pessoas ou números de identificação. Escreva o tipo como um título de arquivo em português, com acentos, primeira letra maiúscula e palavras separadas por espaço, por exemplo: Histórico escolar, Carteira de identidade, Comprovante de residência, Certidão de nascimento.',

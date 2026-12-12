@@ -11,13 +11,13 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 export type PersonalKind='CPF'|'CNPJ'|'RG'|'PIS'|'TELEFONE'|'EMAIL'|'CEP'|'MATRICULA'|'DNV';
 
 const digits=(value:string)=>value.replace(/\D/g,'');
-function validCpf(value:string){
+export function validCpf(value:string){
  const d=digits(value);
  if(d.length!==11||/^(\d)\1{10}$/.test(d))return false;
  const check=(length:number)=>{let sum=0;for(let i=0;i<length;i++)sum+=Number(d[i])*(length+1-i);const rest=(sum*10)%11;return rest===10?0:rest;};
  return check(9)===Number(d[9])&&check(10)===Number(d[10]);
 }
-function validCnpj(value:string){
+export function validCnpj(value:string){
  const d=digits(value);
  if(d.length!==14||/^(\d)\1{13}$/.test(d))return false;
  const check=(length:number)=>{const weights=length===12?[5,4,3,2,9,8,7,6,5,4,3,2]:[6,5,4,3,2,9,8,7,6,5,4,3,2];

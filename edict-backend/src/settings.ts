@@ -30,6 +30,8 @@ export const DOCUMENT_INSPECTION_PROFILES = {
 } as const;
 export type DocumentInspectionProfile = keyof typeof DOCUMENT_INSPECTION_PROFILES;
 export const DOCUMENT_INSPECTION_PROFILE: DocumentInspectionProfile = 'single-4';
+export type DocumentInspectionStrategy = 'visual' | 'triage';
+export const DOCUMENT_INSPECTION_STRATEGY: DocumentInspectionStrategy = 'visual';
 /** Default provider of the tiers; a request may name another one (the provider chosen in the chat). */
 export const MODEL_PROVIDER: ModelProviderName = 'openai';
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();

@@ -48,7 +48,7 @@ export function documentQualityAgent(provider:ModelProvider,scope:AgentExecution
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
   const requestSchema=z.object({documentId:z.enum(ids as [string,...string[]])}).strict();
-  const quality=new DocumentQuality(provider);
+  const quality=new DocumentQuality(provider,undefined,'visual');
   return {
     id:'document_quality',kind:'agent',requestSchema,
     description:'Inspecionar a qualidade visual e a legibilidade de um PDF ou imagem da conversa. Aponta achados por página. Use o ID do arquivo realmente solicitado. A consulta não salva nem modifica arquivos.',
@@ -226,7 +226,10 @@ export function documentPreparationAgent(
           // Treatable files go through the preparation; signed PDFs are only named and kept byte for byte, after them.
           const rest=loaded.inputs.filter(input=>!loaded.signed.has(input.id)),kept=loaded.inputs.filter(input=>loaded.signed.has(input.id));
           let pages:SourcePage[]=[];
-          const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'reviewPages'|'usage'>&{report:{pages:QualityReport['pages']}}={documents:[],held:[],reviewPages:[],usage:[],report:{pages:[]}};
+          const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'reviewPages'|'usage'>&
+            {report:Pick<QualityReport,'pages'|'limitations'>}={
+              documents:[],held:[],reviewPages:[],usage:[],report:{pages:[],limitations:[]},
+            };
           if(rest.length){
             const merged=await mergeSources(rest);pages=merged.pages;
             const clientName=destination==='client_documents'&&clientOf?(await clientOf(scope.actor,cpf!))?.name??null:null;
@@ -267,6 +270,7 @@ export function documentPreparationAgent(
             documentIds:[...new Set(item.pages.map(number=>pages[number-1]!.sourceId))]}));
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,
             text:JSON.stringify({count:prepared.length,types,rotatedPages:describePages(rotated,pages,single),reviewPages:describePages(result.reviewPages,pages,single),destination,...(clientFolder?{clientFolder}:{}),
+              ...(result.report.limitations.length?{inspectionLimitations:result.report.limitations}:{}),
               ...(keptAsIs?{keptAsIs:{saved:keptAsIs.saved.map(item=>item.name),failed:keptAsIs.failed,unavailable:keptAsIs.unavailable},keptNote:'Arquivos que não são PDF nem imagem foram guardados como estão, sem tratamento.'}
                 :keep.length?{notTreated:keep.map(item=>item.name),notTreatedNote:'Estes arquivos não são tratados; para guardá-los na pasta do cliente, use destination=client_documents.'}:{}),
               ...(unconverted.length?{unconverted,unconvertedNote:'Estas imagens não puderam ser convertidas para tratamento e foram guardadas como estão.'}:{}),
