@@ -2219,6 +2219,25 @@ test('Sophia oferece download abaixo somente quando encontra um PDF guardado',as
  await expect(panel.getByRole('listitem')).toContainText('Download concluído');
 });
 
+test('mostra os anexos preparados sem expor resumos de respostas anteriores',async()=>{
+ const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString();
+ const text='Separei os documentos.';
+ sophiaFixtures.set(conversationId,{id:conversationId,title:'Tratamento fictício',updatedAt:createdAt,activeRequestId:null,beforeTurn:null,messages:[
+  {id:randomUUID(),requestId,turn:1,role:'user',text:'Trate os dois arquivos.',createdAt,reply:null},
+  {id:randomUUID(),requestId,turn:1,role:'assistant',text,createdAt,reply:{version:1,conversationId,requestId,kind:'reply',text,sources:[],handoff:null,
+   preparedDocuments:[{id:randomUUID(),name:'Identidade.pdf',sourcePages:[1,2],summary:'Filiação e órgão emissor fictícios.'},
+    {id:randomUUID(),name:'Processo administrativo.pdf',sourcePages:[3,4],summary:'Pedido e decisão fictícios.'}]}},
+ ]});
+ await enterSophia();
+ const files=page.getByRole('list',{name:'PDFs preparados'});
+ const identity=files.getByRole('listitem').filter({hasText:'Identidade.pdf'});
+ await expect(identity).toBeVisible();
+ await expect(files.getByRole('listitem')).toHaveCount(2);
+ await expect(files.getByText('Ver resumo')).toHaveCount(0);
+ await expect(files.getByText('Filiação e órgão emissor fictícios.')).toHaveCount(0);
+ await expect(files.getByText('Pedido e decisão fictícios.')).toHaveCount(0);
+});
+
 test('lista PDFs preparados e informa que ainda não pode salvar na ficha do cliente',async()=>{
  await enterSophia();
  const composer=page.getByLabel('Mensagem para a Sophia');

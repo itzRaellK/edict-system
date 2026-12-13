@@ -49,6 +49,7 @@ export interface QualityReport {
 interface QualityScope {
   signal:AbortSignal;
   authorize():Promise<void>;
+  beforeVision?():Promise<void>;
   progress?:ReportRunProgress;
   inspectionRoutes?(routes:readonly PageRoute['kind'][]):void;
 }
@@ -201,6 +202,7 @@ export class DocumentQuality {
     }
 
     const inspectPages=async(indices:number[],brief=false)=>{
+      await scope.beforeVision?.();
       let visual;
       if(pdf){
         const block=await PDFDocument.create();
@@ -210,7 +212,8 @@ export class DocumentQuality {
         visual={type:'input_image' as const,image_url:'data:'+source.mimeType+';base64,'+source.bytes!.toString('base64'),detail:'high' as const};
       }
       const originalPages=indices.map(index=>index+1);
-      return this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+(brief?
+      return this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+
+        ' Em identification, anote os campos legíveis que ajudam a resumir o documento. Em identidades, separe RG, pai, mãe, órgão e data de emissão. Em processos administrativos, inclua número, assunto, ato, pedido, decisão e datas ou prazos visíveis, sem completar o que faltar.'+(brief?
         ' Seja breve. Em identification escreva até 320 caracteres, sem transcrever a página. Preserve a orientação e os campos do titular; inclua até três achados.':''),[{role:'user',content:[
         visual,{type:'input_text',text:JSON.stringify({originalPages,displayedPdfRotations:pdf?indices.map(index=>pdf.getPage(index).getRotation().angle):[],
           task:indices.length===1?'Inspecione esta página e use o número original informado.'
@@ -290,7 +293,7 @@ export class DocumentQuality {
     const pdf=await PDFDocument.load(source.bytes,{updateMetadata:false});
     const {report,usage}=await this.inspect(source,pdf,scope);
     const type=documentType(report.pages.find(page=>page.type.trim())?.type??'')||'Documento assinado';
-    return {document:{name:formattedCpf+' - '+type+'.pdf',type,bytes:Buffer.from(source.bytes)},pageCount:pdf.getPageCount(),usage};
+    return {document:{name:formattedCpf+' - '+type+'.pdf',type,bytes:Buffer.from(source.bytes)},pageCount:pdf.getPageCount(),usage,report};
   }
 
   async preparePdf(source:QualityInput&{bytes:Buffer},cpf:string,scope:QualityScope,{acceptHeld=false,acceptHolder=false,clientName=null}:{acceptHeld?:boolean;acceptHolder?:boolean;clientName?:string|null}={}){

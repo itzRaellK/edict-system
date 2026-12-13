@@ -2,10 +2,11 @@ import {z} from 'zod';
 import {withPersonalData} from '../privacy/personal-data.js';
 import {CommonCapabilities,documentCapabilities,memoryCapabilities} from './capabilities.js';
 import type {Trainings} from '../trainings.js';
-import type {DocumentArchive} from '../document-processing/archive.js';
+import type {DocumentArchive,TreatmentReading} from '../document-processing/archive.js';
 import {KnowledgeTurn} from './knowledge.js';
 import type {Workspace} from '../workspace.js';
 import type {Actor,RunResult,RunTask,ReportRunProgress} from '../contracts.js';
+import {documentTreatmentRequested} from '../contracts.js';
 import type {Specialist} from './sophia-contract.js';
 import {ServiceError,billingNotice,documentRunNotice,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
@@ -30,7 +31,7 @@ import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
  documentWindow?:(signal:AbortSignal)=>Promise<void>;
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'extractedText'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'extractedText'|'summarizeTreatment'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'> & Partial<Pick<ClientDocuments,'clientByDocument'>>;
@@ -87,11 +88,15 @@ export class AgentRuntime {
   const retainedOriginals=new Set<string>();
   const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
   try{
-   if(task.background&&task.visualAttachments&&task.input.documentAction!=='store')await this.services.documentWindow?.(signal);
+   const treatment=documentTreatmentRequested(task.input);
+   let visionWindow:Promise<void>|undefined;
+   const beforeVision=task.background&&task.visualAttachments&&task.input.documentAction!=='store'&&this.services.documentWindow
+    ?()=>visionWindow??=this.services.documentWindow!(signal):undefined;
+   if(!treatment)await beforeVision?.();
    const allowPdfFallback=!!this.provider&&task.input.purpose!=='training';
    // Independent reads, in parallel: the database is far and each one is at least one round trip.
    const [documents,teaching]=await Promise.all([
-    this.services.documents?this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,task.input.documentAction==='treat',task.background):{facts:[],usage:[]},
+    this.services.documents?this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,treatment,task.background):{facts:[],usage:[]},
     this.services.trainings?this.services.trainings.current(actor,task.input.conversationId):null,
    ]);
    mark('documents');
@@ -120,7 +125,7 @@ export class AgentRuntime {
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
    ]);
    const archive=this.services.documents;
-   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background};
+   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision};
    // Record proposals need the rows themselves (a spreadsheet of people), not the analysis of the file: the full extracted
    // text of this turn's attachments, or of the earlier ones of the conversation when none was attached now.
    const recordsEnabled=Boolean(this.services.records&&this.provider&&task.input.purpose!=='voice');
@@ -138,12 +143,17 @@ export class AgentRuntime {
    // is, relation, condition). A background document job waits for this step before publishing its reply. The transcription of the
    // attachments it came from is reused (only its pages); only the analysis is made again. Without that reading, the
    // saved file itself is read.
-   const linkContexts=async(delivered:DeliveredDocuments,origin?:(ref:string)=>{parts:{sourceId:string;pages?:number[]}[]}|undefined)=>{
+   const linkContexts=async(delivered:DeliveredDocuments,origin?:(ref:string)=>{parts:{sourceId:string;pages?:number[]}[];reading?:TreatmentReading}|undefined)=>{
     if(!archive?.clientContext)return;
     const indexing=Promise.all(delivered.saved.map(async saved=>{
      const contextSignal=task.background?signal:AbortSignal.timeout(executionSettings.documents.processingTimeoutMs);
-     const parts=saved.ref!==undefined?origin?.(saved.ref)?.parts:undefined;
+     const source=saved.ref!==undefined?origin?.(saved.ref):undefined;
      try{
+      if(source?.reading&&archive.linkClientContext){
+       await archive.linkClientContext(actor,saved.id,source.reading,contextSignal);
+       return;
+      }
+      const parts=source?.parts;
       const reused=parts?.length&&archive.clientContextFromReading?await archive.clientContextFromReading(actor,saved.id,parts,contextSignal).catch(error=>{
        console.warn(JSON.stringify({event:'document.context.reuse_failed',document:saved.id,reason:error instanceof Error?(error as {code?:string}).code??error.constructor.name:'unknown'}));return null;
       }):null;
@@ -172,7 +182,7 @@ export class AgentRuntime {
       this.services.clientDocuments?async(owner,cpf,files)=>{
        const delivered=await this.services.clientDocuments!.deliverPrepared(owner,cpf,files.map((file,index)=>({name:file.name,bytes:file.bytes,ref:String(index)})));
        // The reading of the attachments becomes the context of each prepared document, only with its own pages.
-       await linkContexts(delivered,ref=>{const file=files[Number(ref)];return file&&{parts:file.parts,kind:file.type};});
+       await linkContexts(delivered,ref=>files[Number(ref)]);
        return delivered;
       }:undefined,
       this.services.clientDocuments?(owner,name)=>this.services.clientDocuments!.clientsByName(owner,name):undefined,
@@ -182,7 +192,8 @@ export class AgentRuntime {
         {...documentScope,conversationId:task.input.conversationId},attachments,files,cpf,id=>savedOriginals.add(id),delivered=>linkContexts(delivered,ref=>({parts:[{sourceId:ref}]})));
        return {client:result.client,saved:result.saved,failed:result.failed,unavailable};
       }:undefined,
-      this.services.clientDocuments?.clientByDocument?(owner,cpf)=>this.services.clientDocuments!.clientByDocument!(owner,cpf):undefined):null;
+      this.services.clientDocuments?.clientByDocument?(owner,cpf)=>this.services.clientDocuments!.clientByDocument!(owner,cpf):undefined,
+      archive.summarizeTreatment?(extraction,kind)=>archive.summarizeTreatment!(extraction,kind,signal,authorize):undefined):null;
    // Other requests of this conversation still being worked on, in parallel with this one.
    const pending=(prepared.pendingRequests??[]).filter(item=>typeof item.requestId==='string'&&item.requestId!==task.input.requestId).slice(0,5);
    const conversations=this.services.conversations;

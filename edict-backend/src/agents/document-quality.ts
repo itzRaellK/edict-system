@@ -1,12 +1,15 @@
 import {z} from 'zod';
 import {createHash} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
-import {findCpfs} from '../cpf.js';
+import {findCpfs,formatCpf} from '../cpf.js';
+import {inParallel} from '../parallel.js';
+import {extract,type Extraction} from '../document-processing/extract.js';
+import type {TreatmentReading} from '../document-processing/archive.js';
 import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-folder.js';
 import {fileTypeOf,type FileType} from '../file-types.js';
 import {imageToPng} from '../document-processing/convert.js';
 import {readingUnavailable} from '../document-processing/reading.js';
-import {DocumentQuality,flattenForm,isSigned,type QualityInput,type QualityReport} from '../document-processing/quality.js';
+import {DocumentQuality,documentType,flattenForm,isSigned,type QualityInput,type QualityReport} from '../document-processing/quality.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {ModelProvider} from './provider.js';
 import {PreparedDestinationSchema,type SourceReference,type Specialist,type SpecialistResult} from './sophia-contract.js';
@@ -71,7 +74,7 @@ export function documentQualityAgent(provider:ModelProvider,scope:AgentExecution
 /** A merged page and where it came from: the attachment and its own page number. */
 interface SourcePage {sourceId:string;name:string;page:number}
 /** One file sent to the client folder, with the attachments and pages it was made from, to link their reading as its context. */
-export interface PreparedDelivery {name:string;bytes:Buffer;type:string;parts:{sourceId:string;pages:number[]}[]}
+export interface PreparedDelivery {name:string;bytes:Buffer;type:string;parts:{sourceId:string;pages:number[]}[];reading?:TreatmentReading}
 
 /** Title of a file kept as it is when the model gave none: its name without extension and separators. */
 const titleFromName=(name:string)=>name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120)||'Documento';
@@ -115,8 +118,22 @@ function describePages(numbers:readonly number[],pages:readonly SourcePage[],sin
   return numbers.map(number=>{const page=pages[number-1]!;return page.page>1||pages.filter(item=>item.sourceId===page.sourceId).length>1?page.name+', página '+page.page:page.name;});
 }
 
+function preparedEvidence(numbers:readonly number[],pages:readonly SourcePage[],native:ReadonlyMap<string,Extraction>,reviews:ReadonlyMap<number,QualityReport['pages'][number]>):Extraction {
+  let complete=true;
+  const units=numbers.map((number,index)=>{
+    const origin=pages[number-1]!,extraction=native.get(origin.sourceId);
+    const text=extraction?.units[origin.page-1]?.text.trim();
+    if(!text||extraction?.coverage!=='full')complete=false;
+    const review=reviews.get(number);
+    const evidence=[review?.identification,review?.holder.name&&`Titular: ${review.holder.name}`,
+      review?.holder.document&&`CPF/CNPJ do titular: ${review.holder.document}`].filter(Boolean).join(' · ');
+    return {label:`Página ${index+1}`,text:text||evidence};
+  });
+  return {units,coverage:complete?'full':units.some(unit=>unit.text)?'partial':'none',issues:complete?[]:['O resumo usa os elementos legíveis disponíveis na inspeção. Parte do arquivo pode não ter sido transcrita.']};
+}
+
 export function documentPreparationAgent(
-  provider:ModelProvider,scope:AgentExecutionScope&{background?:true},references:readonly SourceReference[],
+  provider:ModelProvider,scope:AgentExecutionScope&{background?:true;beforeVision?():Promise<void>},references:readonly SourceReference[],
   read:(id:string)=>Promise<QualityInput>,stage:PreparedDocuments['stage'],
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},
@@ -128,6 +145,7 @@ export function documentPreparationAgent(
   keepOriginals?:(actor:AgentExecutionScope['actor'],cpf:string,files:OriginalFile[])=>Promise<{client:{name:string}|null;saved:{name:string;category:string}[];failed:string[];unavailable:string[]}>,
   /** The client with this CPF, to check whose each treated document is before saving it in the client's folder. */
   clientOf?:(actor:AgentExecutionScope['actor'],cpf:string)=>Promise<{name:string}|null>,
+  summarize?:(extraction:Extraction,kind:string|null)=>Promise<TreatmentReading>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
@@ -223,6 +241,17 @@ export function documentPreparationAgent(
               ??{documentId:item.id,title:titleFromName(item.name),category:defaultCategory(item.type)}));
           }
           const single=loaded.inputs.length===1;
+          const native=new Map<string,Extraction>();
+          const saveClientContext=Boolean(summarize&&destination==='client_documents'&&deliver);
+          if(summarize)await inParallel(saveClientContext?loaded.inputs:loaded.inputs.filter(input=>loaded.signed.has(input.id)),2,async input=>{
+            if(input.extraction?.coverage==='full')native.set(input.id,input.extraction);
+            else if(input.mimeType==='application/pdf'){
+              const reading=await extract(input.bytes,'pdf',scope.signal).catch(()=>null);
+              scope.signal.throwIfAborted();
+              if(reading?.units.some(unit=>unit.text.trim()))native.set(input.id,reading);
+              else if(input.extraction)native.set(input.id,input.extraction);
+            }else if(input.extraction)native.set(input.id,input.extraction);
+          });
           // Treatable files go through the preparation; signed PDFs are only named and kept byte for byte, after them.
           const rest=loaded.inputs.filter(input=>!loaded.signed.has(input.id)),kept=loaded.inputs.filter(input=>loaded.signed.has(input.id));
           let pages:SourcePage[]=[];
@@ -235,17 +264,30 @@ export function documentPreparationAgent(
             const clientName=destination==='client_documents'&&clientOf?(await clientOf(scope.actor,cpf!))?.name??null:null;
             Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress},{acceptHeld,acceptHolder,clientName}));
           }
+          const readings=new Map<number,TreatmentReading>();
+          const reviews=new Map(result.report.pages.map(page=>[page.page,page]));
           for(const input of kept){
-            const signed=await quality.keepSigned(input,cpf!,{...scope,progress});
+            const embedded=native.get(input.id);
+            const canUseText=embedded?.coverage==='full'&&embedded.units.length>0&&embedded.units.every(unit=>unit.text.trim().length>=80);
+            const reading=summarize&&canUseText?await summarize(embedded,null):undefined;
+            const type=reading?.analysis.kind!=='Documento'&&reading&&documentType(reading.analysis.kind);
+            const signed=type&&embedded?{document:{name:formatCpf(cpf!)+' - '+type+'.pdf',type,bytes:Buffer.from(input.bytes)},pageCount:embedded.units.length,usage:[],report:null}:
+              await quality.keepSigned(input,cpf!,{...scope,progress});
             const offset=pages.length,numbers=Array.from({length:signed.pageCount},(_,index)=>offset+index+1);
             pages=[...pages,...numbers.map((_,index)=>({sourceId:input.id,name:input.name,page:index+1}))];
+            if(reading&&type)readings.set(result.documents.length,reading);
+            for(const page of signed.report?.pages??[])reviews.set(offset+page.page,page);
             result.documents=[...result.documents,{...signed.document,sourcePages:numbers}];
             result.usage=[...result.usage,...signed.usage];
           }
+          if(summarize&&saveClientContext)await inParallel(result.documents,2,async(document,index)=>{
+            if(!readings.has(index))readings.set(index,await summarize(preparedEvidence(document.sourcePages,pages,native,reviews),document.type));
+          });
+          for(const reading of readings.values())result.usage.push(...reading.usage);
           const prepared=result.documents.length?await stage(scope.actor,result.documents,scope.signal):[];
           const used=new Set(result.documents.flatMap(document=>document.sourcePages.map(page=>pages[page-1]!.sourceId)));
           // An attachment with a page held for confirmation keeps its original, to be prepared again if the person confirms.
-          const heldSources=new Set(result.held.flatMap(item=>item.pages.map(page=>pages[page-1]!.sourceId)));
+          const heldSources=new Set([...result.reviewPages,...result.held.flatMap(item=>item.pages)].map(page=>pages[page-1]!.sourceId));
           batch.forEach(id=>keepIds.has(id)?undefined:used.has(id)&&!heldSources.has(id)?originals?.prepared(id):originals?.retain(id));
           const preparedPages=new Set(result.documents.flatMap(document=>document.sourcePages));
           const rotated=result.report.pages.filter(page=>preparedPages.has(page.page)&&page.rotationCorrection).map(page=>page.page);
@@ -255,10 +297,10 @@ export function documentPreparationAgent(
           if(destination==='client_documents'&&deliver&&result.documents.length){
             await scope.authorize();
             await progress?.({stage:'saving_documents'});
-            delivery=await deliver(scope.actor,cpf!,result.documents.map(document=>{
+            delivery=await deliver(scope.actor,cpf!,result.documents.map((document,index)=>{
               const parts=new Map<string,number[]>();
               for(const number of document.sourcePages){const page=pages[number-1]!;parts.set(page.sourceId,[...parts.get(page.sourceId)??[],page.page]);}
-              return {name:document.name,bytes:document.bytes,type:document.type,parts:[...parts].map(([sourceId,pages])=>({sourceId,pages}))};
+              return {name:document.name,bytes:document.bytes,type:document.type,parts:[...parts].map(([sourceId,pages])=>({sourceId,pages})),reading:readings.get(index)};
             }));
           }
           const clientFolder=delivery&&(delivery.client

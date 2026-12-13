@@ -16,6 +16,13 @@ export const RunInputSchema = z.object({
 }).strict().refine(value=>!!value.message||!!value.documentIds?.length).refine(value=>!value.documentIds||new Set(value.documentIds).size===value.documentIds.length);
 export type RunInput = z.infer<typeof RunInputSchema>;
 export const backgroundDocumentRun=(input:RunInput)=>Boolean(input.documentIds?.length&&input.purpose!=='training'&&input.purpose!=='voice');
+export function documentTreatmentRequested(input:RunInput):boolean {
+  if(input.documentAction)return input.documentAction==='treat';
+  if(!backgroundDocumentRun(input))return false;
+  const message=input.message.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  return /^(?:(?:por favor|tambem|agora|eu|quero|preciso|de|que|voce|pode|poderia)\b[\s,]+)*(?:tratar|trate|tratasse|preparar|prepare)\b/.test(message)
+    && !/\b(?:transcrev\w*|transcri\w*|tradu\w*|extrair|extraia|copie|resumo)\b/.test(message);
+}
 export interface Actor {
   id:string; authId:string; name:string; role:string;
 }

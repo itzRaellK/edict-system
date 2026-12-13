@@ -1,9 +1,31 @@
 import JSZip from 'jszip';
 import {test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID,createHash} from 'node:crypto';import {Readable} from 'node:stream';
 import {PDFDocument,StandardFonts} from 'pdf-lib';import ExcelJS from 'exceljs';
-import {inspectFile,extract,sections} from '../dist/document-processing/extract.js';import {DocumentArchive} from '../dist/document-processing/archive.js';import {Backblaze} from '../dist/integrations/backblaze.js';import {RunInputSchema} from '../dist/contracts.js';
+import {inspectFile,extract,sections} from '../dist/document-processing/extract.js';import {DocumentArchive} from '../dist/document-processing/archive.js';import {Backblaze} from '../dist/integrations/backblaze.js';import {RunInputSchema,documentTreatmentRequested} from '../dist/contracts.js';
 import {ServiceError} from '../dist/errors.js';
 const signal=()=>AbortSignal.timeout(30000),analysis={kind:'Relatório',summary:'Entendimento do documento.',points:['Ponto verificável'],uncertainties:[]};
+
+test('clear treatment commands can skip transcription while reading and training still get the original text',()=>{
+ const input={documentIds:[randomUUID()]};
+ assert.equal(documentTreatmentRequested({...input,message:'Também quero tratar e salvar os documentos.'}),true);
+ assert.equal(documentTreatmentRequested({...input,message:'Pode tratar os arquivos?',documentAction:'store'}),false);
+ assert.equal(documentTreatmentRequested({...input,message:'Trate e transcreva todo o documento.'}),false);
+ assert.equal(documentTreatmentRequested({...input,message:'Não trate, só leia.'}),false);
+ assert.equal(documentTreatmentRequested({...input,message:'Trate este exemplo de treinamento.',purpose:'training'}),false);
+});
+
+test('short identification context uses one bounded text request, with a compact summary of the right pages',async()=>{
+ const calls=[];
+ const archive=new DocumentArchive({}, {}, {respond:async call=>{
+  calls.push(call);return {model:'fixture',inputTokens:10,outputTokens:12,text:JSON.stringify({...analysis,kind:'RG'})};
+ }});
+ const result=await archive.summarizeTreatment({coverage:'partial',issues:[],units:[{label:'Página 1',text:'Titular fictício'},{label:'Página 2',text:'Filiação fictícia'}]},'RG',signal(),async()=>{});
+ assert.equal(calls.length,1);
+ assert.match(calls[0].instructions,/pai, mãe, órgão emissor/);
+ assert.match(JSON.stringify(calls[0].input),/Filiação fictícia/);
+ assert.equal(calls[0].schema.safeParse({...analysis,summary:'x'.repeat(461)}).success,false);
+ assert.equal(result.analysis.kind,'RG');
+});
 
 test('a truncated JPEG is retried alone and the five-file batch proceeds even without its preliminary transcription',async()=>{
  const actor={id:randomUUID(),authId:randomUUID()},conversationId=randomUUID();

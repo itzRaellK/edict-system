@@ -212,7 +212,8 @@ test('an OCR failure leaves the PDF available to prepare after asking for the CP
   // One inspection per page (4 pages), the retry of the page that failed, and the grouping.
   assert.equal(calls,6);
   assert.equal(documents.length,2);
-  assert.deepEqual(prepared,[source.id]);
+  assert.deepEqual(prepared,[]);
+  assert.deepEqual(retained,[source.id,source.id]);
   await assert.rejects(archive.qualityInput(actor,randomUUID(),source.id,execution.signal),/document_not_found/);
 });
 
@@ -260,12 +261,17 @@ test('a requested treatment joins photos of the front and back in one rotated PD
   const delivered=[],prepared=[];
   const deliver=async(_who,_cpf,files)=>{delivered.push(...files);return {client:{id:randomUUID(),name:'Maria'},saved:files.map((file,index)=>({id:randomUUID(),name:file.name,category:'personal',ref:String(index)})),failed:[]};};
   const execution={...scope(),actor:{id:randomUUID(),authId:randomUUID()}};
-  const agent=documentPreparationAgent(provider,execution,refs,async id=>inputs.get(id),stage,['Trate os documentos, CPF 000.000.000-00'],undefined,{retain:()=>{},prepared:id=>prepared.push(id)},deliver);
+  const summarize=async(extraction,kind)=>({extraction,analysis:{kind,summary:`Resumo de ${kind}`,points:[],uncertainties:[]},usage:[]});
+  const agent=documentPreparationAgent(provider,execution,refs,async id=>inputs.get(id),stage,['Trate os documentos, CPF 000.000.000-00'],undefined,{retain:()=>{},prepared:id=>prepared.push(id)},deliver,undefined,undefined,undefined,summarize);
   const result=await agent.run(JSON.stringify({documentIds:[front.id,back.id,contract.id],cpf:fakeCpf,destination:'client_documents'}));
   assert.equal(result.status,'completed');
   assert.deepEqual(delivered.map(file=>file.name),['000.000.000-00 - RG.pdf','000.000.000-00 - Contrato.pdf']);
   assert.deepEqual(delivered[0].parts,[{sourceId:front.id,pages:[1]},{sourceId:back.id,pages:[1]}]);
   assert.deepEqual(delivered[1].parts,[{sourceId:contract.id,pages:[1,2,3,4]}]);
+  assert.ok(result.preparedDocuments.every(file=>!Object.hasOwn(file,'summary')));
+  assert.deepEqual(delivered.map(file=>file.reading.analysis.summary),['Resumo de RG','Resumo de Contrato']);
+  assert.deepEqual(delivered[0].reading.extraction.units.map(unit=>unit.text),['RG','RG']);
+  assert.deepEqual(delivered[1].reading.extraction.units.map(unit=>unit.text),['Contrato','Contrato','Contrato','Contrato']);
   const rg=await PDFDocument.load(delivered[0].bytes);
   assert.equal(rg.getPageCount(),2);
   assert.equal(rg.getPage(0).getRotation().angle,90);
@@ -330,6 +336,30 @@ test('an invisible signature field no longer blocks the treatment, and a signed 
  assert.equal(unsigned.getForm().getFields().length,0);assert.equal(unsigned.getPage(0).node.Annots()?.size()??0,0);
  const signed=await invisibleSignaturePdf(true);
  assert.equal(isSigned(signed),true);
+});
+
+test('a signed PDF with readable text keeps the same bytes and produces a summary without vision',async()=>{
+ const signed=await invisibleSignaturePdf(true);
+ const native='Processo administrativo fictício número 123, com pedido de revisão, despacho de deferimento e prazo de dez dias.';
+ signed.getPage(0).drawText(native,{x:10,y:150,size:8});
+ const bytes=Buffer.from(await signed.save()),id=randomUUID();
+ const source={id,name:'assinatura.pdf',mimeType:'application/pdf',sha256:'a'.repeat(64),bytes};
+ const stage=async(_actor,files)=>{
+  assert.deepEqual(files[0].bytes,bytes);
+  return files.map(file=>({id:randomUUID(),name:file.name,bytes:file.bytes.length,sha256:'a'.repeat(64),sourcePages:file.sourcePages}));
+ };
+ let summaries=0;
+ const summarize=async(extraction,kind)=>{
+  summaries++;assert.equal(kind,null);assert.match(extraction.units[0].text,/Processo administrativo/);
+  return {extraction,analysis:{kind:'Processo administrativo',summary:'Pedido deferido no processo fictício 123.',points:[],uncertainties:[]},usage:[]};
+ };
+ const agent=documentPreparationAgent({respond:async()=>{throw new Error('unexpected_vision');}},
+  {...scope(),actor:{id:randomUUID(),authId:randomUUID()}},[{id:'document:'+id,label:source.name}],async()=>source,stage,['CPF 000.000.000-00'],
+  undefined,undefined,undefined,undefined,undefined,undefined,summarize);
+ const result=await agent.run(JSON.stringify({documentIds:[id],cpf:fakeCpf,destination:'unspecified'}));
+ assert.equal(summaries,1);
+ assert.match(result.preparedDocuments[0].name,/Processo administrativo/);
+ assert.equal(Object.hasOwn(result.preparedDocuments[0],'summary'),false);
 });
 
 test('document types become file names with spaces and a capital first letter', async () => {
