@@ -19,6 +19,7 @@ export function billingNotice(code:string|undefined|null):string|null{
   return `A ${BILLING_PROVIDERS[provider as BillingProvider]} recusou o pedido por falta de crédito na conta. Troque o provedor ou recarregue o saldo e tente de novo.`;
 }
 export function documentRunNotice(code:string):string|null {
+  if(code==='database_session_capacity')return 'O banco atingiu o limite de conexões durante o tratamento. Você pode tentar novamente em instantes.';
   if(code==='gpu_window_too_short')return 'O horário programado para desligar o modelo está próximo. Ligue o modelo com uma janela maior e tente novamente.';
   if(code==='document_model_unavailable'||code==='gpu_unavailable'||code==='provider_unavailable')return 'O modelo de documentos ficou indisponível. Você pode tentar quando ele estiver pronto.';
   if(code==='document_read_failed')return 'A leitura dos documentos foi interrompida. Você pode tentar o tratamento novamente quando o modelo estiver disponível.';
@@ -28,6 +29,10 @@ export function documentRunNotice(code:string):string|null {
 export function publicError(error: unknown): ServiceError {
   if(error instanceof ServiceError)return error;
   const driver=error as {code?:string;message?:string}|null;
+  if(driver?.code==='57014'&&/statement timeout/i.test(driver.message??''))
+    return new ServiceError('database_statement_timeout',503,'O banco interrompeu a operação ao atingir seu tempo limite.');
+  if(driver?.code==='53300'||(driver?.code==='XX000'&&/MaxClientsInSessionMode|pool_size.*session|max clients reached/i.test(driver.message??'')))
+    return new ServiceError('database_session_capacity',503,'Limite de conexões simultâneas do banco atingido.');
   if(driver?.code==='42501')return new ServiceError('access_denied',403);
   if(driver?.code==='23505')return new ServiceError('duplicate_record',409);
   const known:Record<string,number>={workflow_context_not_found:404,workflow_context_conflict:409,invalid_workflow_contribution:400,knowledge_conflict:409,knowledge_proposal_conflict:409,training_not_found:404,skill_not_found:404,skill_conflict:409,document_not_found:404,document_conflict:409,document_busy:409,folder_not_found:404,memory_not_found:404,memory_conflict:409,conversation_not_found:404,run_not_found:404,request_conflict:409,

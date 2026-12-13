@@ -12,7 +12,7 @@ import {ServiceError,billingNotice,documentRunNotice,publicError} from '../error
 import type {AgentFlow} from './flows.js';
 import type {Conversations} from '../conversations.js';
 import {currentModelProvider,executionSettings,withModelProvider} from '../settings.js';
-import type {TraceWriter} from '../traces.js';
+import {traceStep,type TraceWriter} from '../traces.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalAgent} from './organization.js';
 import {clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
@@ -75,15 +75,19 @@ export class AgentRuntime {
   mark('prepare');
   if(actor.id!==task.actorId||actor.authId!==task.authId)throw new ServiceError('access_denied',403);
   let firstBoundary=true;
+  let authorizationInFlight:Promise<void>|undefined;
   const authorize=async()=>{
    signal.throwIfAborted();
    if(firstBoundary){firstBoundary=false;return;}
-   // The two checks are independent: both go at once (the database is far). Access is checked first in the outcome.
-   const [current,running]=await Promise.all([this.services.profile(task.authId),
-    this.services.conversations.running?this.services.conversations.running(actor,task.input.conversationId,task.input.requestId):true]);
-   if(current.id!==task.actorId)throw new ServiceError('access_denied',403);
-   // Cancelled by the person (its reply is already the notice): the work stops here.
-   if(!running)throw new ServiceError('run_cancelled',409);
+   // Concurrent model calls in one request share the check only while it is pending.
+   authorizationInFlight??=(async()=>{
+    const current=await this.services.profile(task.authId);
+    if(current.id!==task.actorId)throw new ServiceError('access_denied',403);
+    if(this.services.conversations.running&&!await this.services.conversations.running(actor,task.input.conversationId,task.input.requestId))
+     throw new ServiceError('run_cancelled',409);
+   })().finally(()=>{authorizationInFlight=undefined;});
+   await authorizationInFlight;
+   signal.throwIfAborted();
   };
   const retainedOriginals=new Set<string>();
   const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
@@ -144,13 +148,15 @@ export class AgentRuntime {
    // attachments it came from is reused (only its pages); only the analysis is made again. Without that reading, the
    // saved file itself is read.
    const linkContexts=async(delivered:DeliveredDocuments,origin?:(ref:string)=>{parts:{sourceId:string;pages?:number[]}[];reading?:TreatmentReading}|undefined)=>{
-    if(!archive?.clientContext)return;
+    const contextPending:string[]=[],indexPending:string[]=[];
+    if(!archive?.clientContext)return {contextPending,indexPending};
     const indexing=Promise.all(delivered.saved.map(async saved=>{
      const contextSignal=task.background?signal:AbortSignal.timeout(executionSettings.documents.processingTimeoutMs);
      const source=saved.ref!==undefined?origin?.(saved.ref):undefined;
      try{
       if(source?.reading&&archive.linkClientContext){
-       await archive.linkClientContext(actor,saved.id,source.reading,contextSignal);
+       await traceStep('tool','document_context_publish',null,
+        ()=>archive.linkClientContext!(actor,saved.id,source.reading!,contextSignal),()=>({output:null}));
        return;
       }
       const parts=source?.parts;
@@ -159,18 +165,20 @@ export class AgentRuntime {
       }):null;
       if(!parts?.length)console.info(JSON.stringify({event:'document.context.read_again',document:saved.id,reason:'no_origin'}));
       if(reused===null)await archive.clientContext!(actor,saved.id,contextSignal);
-     }catch{
-      // Read again the first time someone opens the document.
+     }catch(error){
+      if(publicError(error).code==='document_context_index_pending')indexPending.push(saved.name);
+      else contextPending.push(saved.name);
      }
     }));
     if(task.background)await indexing;
+    return {contextPending,indexPending};
    };
    // Attachments of this conversation (any type) can be saved as they are to the client's folder.
    const attachments=documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>({id:source.id.slice(9),name:source.label}));
    const folderSave=archive?.openOriginal&&archive.discardOriginal&&this.services.clientDocuments
     ?clientFolderSave({openOriginal:archive.openOriginal.bind(archive),discardOriginal:archive.discardOriginal.bind(archive)},this.services.clientDocuments,
       {...documentScope,conversationId:task.input.conversationId},attachments,userMessages,id=>savedOriginals.add(id),
-      delivered=>linkContexts(delivered,ref=>({parts:[{sourceId:ref}]}))):null;
+      async delivered=>{await linkContexts(delivered,ref=>({parts:[{sourceId:ref}]}));}):null;
    const readDocument=(id:string)=>archive!.qualityInput(actor,task.input.conversationId,id,signal);
    const quality=this.provider&&archive?.qualityInput
     ?documentQualityAgent(this.provider,documentScope,documentReferences,readDocument,progress):null;
@@ -182,14 +190,14 @@ export class AgentRuntime {
       this.services.clientDocuments?async(owner,cpf,files)=>{
        const delivered=await this.services.clientDocuments!.deliverPrepared(owner,cpf,files.map((file,index)=>({name:file.name,bytes:file.bytes,ref:String(index)})));
        // The reading of the attachments becomes the context of each prepared document, only with its own pages.
-       await linkContexts(delivered,ref=>files[Number(ref)]);
-       return delivered;
+       const contextStatus=await linkContexts(delivered,ref=>files[Number(ref)]);
+       return {...delivered,...contextStatus};
       }:undefined,
       this.services.clientDocuments?(owner,name)=>this.services.clientDocuments!.clientsByName(owner,name):undefined,
       // Files of the batch that need no treatment are stored as they are, like the save tool does.
       archive?.openOriginal&&archive.discardOriginal&&this.services.clientDocuments?async(_owner,cpf,files)=>{
        const {result,unavailable}=await saveOriginals({openOriginal:archive.openOriginal!.bind(archive),discardOriginal:archive.discardOriginal!.bind(archive)},this.services.clientDocuments!,
-        {...documentScope,conversationId:task.input.conversationId},attachments,files,cpf,id=>savedOriginals.add(id),delivered=>linkContexts(delivered,ref=>({parts:[{sourceId:ref}]})));
+        {...documentScope,conversationId:task.input.conversationId},attachments,files,cpf,id=>savedOriginals.add(id),async delivered=>{await linkContexts(delivered,ref=>({parts:[{sourceId:ref}]}));});
        return {client:result.client,saved:result.saved,failed:result.failed,unavailable};
       }:undefined,
       this.services.clientDocuments?.clientByDocument?(owner,cpf)=>this.services.clientDocuments!.clientByDocument!(owner,cpf):undefined,

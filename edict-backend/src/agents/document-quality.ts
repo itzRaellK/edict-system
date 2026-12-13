@@ -304,10 +304,12 @@ export function documentPreparationAgent(
             }));
           }
           const clientFolder=delivery&&(delivery.client
-            ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.category})),failed:delivery.failed}
+            ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.category})),failed:delivery.failed,
+              ...(delivery.contextPending?.length?{contextPending:delivery.contextPending,contextNote:'Os PDFs desta lista foram salvos. Informe que o contexto ainda está pendente.'}:{}),
+              ...(delivery.indexPending?.length?{indexPending:delivery.indexPending,indexNote:'Os PDFs e resumos desta lista estão disponíveis. A busca por conteúdo ainda está pendente.'}:{})}
             :{client:null,note:'Nenhum cliente cadastrado com este CPF; os PDFs ficaram disponíveis para download. Cadastre o cliente para guardá-los na pasta dele.'});
           // Documents held for confirmation: what they are, why, and the attachments to send again if the person confirms.
-          const reasonText={rotation:'não deu para ter certeza do lado certo da página',blank:'página em branco',unreadable:'trecho ilegível',holder:'o titular do documento parece ser outra pessoa, não o cliente'} as const;
+          const reasonText={rotation:'não deu para ter certeza do lado certo da página',blank:'página em branco',unreadable:'trecho ilegível',holder:'o titular do documento parece ser outra pessoa, não o cliente',holder_unverified:'a leitura visual não confirmou a titularidade do passaporte'} as const;
           const heldDocuments=result.held.map(item=>({type:item.type,pages:describePages(item.pages,pages,single),reasons:item.reasons.map(reason=>reasonText[reason]),...(item.holder?{holder:item.holder}:{}),
             documentIds:[...new Set(item.pages.map(number=>pages[number-1]!.sourceId))]}));
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,
@@ -317,7 +319,7 @@ export function documentPreparationAgent(
                 :keep.length?{notTreated:keep.map(item=>item.name),notTreatedNote:'Estes arquivos não são tratados; para guardá-los na pasta do cliente, use destination=client_documents.'}:{}),
               ...(unconverted.length?{unconverted,unconvertedNote:'Estas imagens não puderam ser convertidas para tratamento e foram guardadas como estão.'}:{}),
               ...(kept.length?{keptSigned:kept.map(input=>input.name),signedNote:'PDFs assinados digitalmente foram guardados sem alteração, para a assinatura continuar válida; só receberam o nome padrão.'}:{}),
-              ...(heldDocuments.length?{heldDocuments,note:'Diga quais documentos ficaram retidos e por quê, e pergunte se a pessoa quer salvar assim mesmo. Com a confirmação, chame document_prepare de novo só com os documentIds desses documentos: acceptHolder=true quando o único motivo for o titular, acceptHeld=true nos demais casos.'}:{})})};
+              ...(heldDocuments.length?{heldDocuments,note:'Diga quais documentos ficaram retidos e por quê. Com a confirmação, chame document_prepare de novo só com os documentIds correspondentes. Use acceptHolder=true se a pessoa confirmar a titularidade ou autorizar guardar o documento na pasta indicada, e acceptHeld=true se também confirmar outros problemas de qualidade.'}:{})})};
         } catch(error) {
           if(error instanceof ServiceError&&error.code==='document_requires_review')
             return clarify('Não consegui fixar os campos de formulário de '+(loaded.inputs.length===1?loaded.inputs[0]!.name:'um dos PDFs')+'. Trate os demais anexos sem ele e guarde esse PDF como está, sem tratamento.');

@@ -14,6 +14,29 @@ test('clear treatment commands can skip transcription while reading and training
  assert.equal(documentTreatmentRequested({...input,message:'Trate este exemplo de treinamento.',purpose:'training'}),false);
 });
 
+test('treatment checks the five originals in one database call before opening them',async()=>{
+ const actor={id:randomUUID(),authId:randomUUID()},conversationId=randomUUID();
+ const ids=Array.from({length:5},()=>randomUUID());
+ const originals=ids.map(id=>({id,visual:true,mime_type:'image/jpeg',name:'fixture.jpeg'}));
+ let visible=originals;
+ const queries=[];
+ const archive=new DocumentArchive({query:async(sql,args)=>{
+  queries.push(sql);
+  if(sql.includes('AS visual')){
+   assert.deepEqual(args,[ids,actor.id]);
+   return {rows:visible};
+  }
+  assert.match(sql,/SELECT DISTINCT/);
+  return {rows:originals};
+ }},{},{});
+ const result=await archive.context(actor,conversationId,ids,signal(),undefined,undefined,false,true,true);
+ assert.equal(result.facts.length,5);
+ assert.equal(queries.length,2);
+ visible=originals.slice(1);
+ await assert.rejects(archive.context(actor,conversationId,ids,signal(),undefined,undefined,false,true,true),/document_not_found/);
+ assert.equal(queries.length,3);
+});
+
 test('short identification context uses one bounded text request, with a compact summary of the right pages',async()=>{
  const calls=[];
  const archive=new DocumentArchive({}, {}, {respond:async call=>{
@@ -23,8 +46,54 @@ test('short identification context uses one bounded text request, with a compact
  assert.equal(calls.length,1);
  assert.match(calls[0].instructions,/pai, mãe, órgão emissor/);
  assert.match(JSON.stringify(calls[0].input),/Filiação fictícia/);
- assert.equal(calls[0].schema.safeParse({...analysis,summary:'x'.repeat(461)}).success,false);
+ assert.equal(calls[0].schema.safeParse({...analysis,personNames:[],summary:'x'.repeat(651)}).success,false);
  assert.equal(result.analysis.kind,'RG');
+});
+
+test('document context formats names and preserves acronyms across document types',async()=>{
+ const calls=[];
+ const input={coverage:'full',issues:[],units:[{label:'Página 1',text:'JOÃO DA COSTA requereu revisão de seu cadastro.'}]};
+ const archive=new DocumentArchive({}, {}, {respond:async call=>{
+  calls.push(call);
+  return {model:'fixture',inputTokens:10,outputTokens:12,text:JSON.stringify({kind:'Documento',
+   summary:'JOÃO DA COSTA apresentou o pedido ao INSS.',points:['A assinatura de ANA D’AVILA consta na página 1.'],
+   uncertainties:['O vínculo com JOÃO DA COSTA FILHO não foi estabelecido.'],personNames:['JOÃO DA COSTA','ANA D’AVILA','João da Costa Filho']})};
+ }});
+ for(const kind of ['RG','Processo administrativo','Declaração']){
+  const result=await archive.summarizeTreatment(input,kind,signal(),async()=>{});
+  assert.equal(result.analysis.summary,'João da Costa apresentou o pedido ao INSS.');
+  assert.deepEqual(result.analysis.points,['A assinatura de Ana D’Avila consta na página 1.']);
+  assert.deepEqual(result.analysis.uncertainties,['O vínculo com João da Costa Filho não foi estabelecido.']);
+  assert.equal(result.extraction,input);
+ }
+ assert.equal(calls.length,3);
+ assert.ok(calls.every(call=>call.instructions.includes('distinguindo o que foi pedido do que foi decidido')));
+});
+
+test('a truncated summary block gets a larger output budget without rereading the document',async()=>{
+ const budgets=[];
+ const archive=new DocumentArchive({}, {}, {respond:async call=>{
+  budgets.push(call.maxOutputTokens);
+  if(budgets.length===1)throw new ServiceError('model_incomplete',502);
+  return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify(analysis)};
+ }});
+ const result=await archive.summarizeTreatment({coverage:'full',issues:[],units:[{label:'Página 1',text:'Conteúdo de exemplo'}]},'Relatório',signal(),async()=>{});
+ assert.deepEqual(budgets,[2400,4800]);
+ assert.equal(result.analysis.summary,analysis.summary);
+});
+
+test('a failed block and a failed consolidation preserve the summaries of the completed blocks',async()=>{
+ const archive=new DocumentArchive({}, {}, {respond:async call=>{
+  const input=call.input[0].content;
+  if(input.startsWith('Consolide')||input.includes('TRECHO-INTERROMPIDO'))throw new ServiceError('model_incomplete',502);
+  const summary=input.includes('PRIMEIRO-TRECHO')?'A pessoa protocolou o pedido.':'A comissão notificou a parte interessada.';
+  return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({...analysis,summary,points:[]})};
+ }});
+ const units=['PRIMEIRO-TRECHO','TRECHO-INTERROMPIDO','TERCEIRO-TRECHO'].map((text,i)=>({label:`Página ${i+1}`,text:text+'x'.repeat(14000)}));
+ const result=await archive.summarizeTreatment({coverage:'full',issues:[],units},'Processo administrativo',signal(),async()=>{});
+ assert.equal(result.analysis.summary,'A pessoa protocolou o pedido.');
+ assert.deepEqual(result.analysis.points,['A comissão notificou a parte interessada.']);
+ assert.match(result.analysis.uncertainties[0],/Parte do conteúdo ficou fora/);
 });
 
 test('a truncated JPEG is retried alone and the five-file batch proceeds even without its preliminary transcription',async()=>{

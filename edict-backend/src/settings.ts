@@ -31,7 +31,6 @@ export const DOCUMENT_INSPECTION_PROFILES = {
 export type DocumentInspectionProfile = keyof typeof DOCUMENT_INSPECTION_PROFILES;
 export const DOCUMENT_INSPECTION_PROFILE: DocumentInspectionProfile = 'single-4';
 export type DocumentInspectionStrategy = 'visual' | 'triage';
-export const DOCUMENT_INSPECTION_STRATEGY: DocumentInspectionStrategy = 'visual';
 /** Default provider of the tiers; a request may name another one (the provider chosen in the chat). */
 export const MODEL_PROVIDER: ModelProviderName = 'openai';
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
@@ -112,23 +111,20 @@ export const executionSettings = {
   },
   database: {
     caFile: fileURLToPath(new URL('../certs/supabase-ca.crt', import.meta.url)),
-    // Connections per process (API and worker). The Supabase pooler in session mode takes at most 15 sessions of the
-    // edict_backend role at once (pool_size of the current plan): API + worker = 12, leaving room for scripts and checks.
-    // Sized for development (10/12/2026); production will revisit it (transaction mode or a larger pool).
-    poolSize: 6,
+    // The session pooler allows 15 connections. API and worker reserve at most 8 together, leaving room for reconnects.
+    poolSize: 4,
     // A slow connection can take seconds to open a new database session; idle ones are kept to avoid reopening.
     connectionTimeoutMs: 15000,
-    idleTimeoutMs: 300000,
+    idleTimeoutMs: 30000,
     statementTimeoutMs: 5000,
+    documentIndexTimeoutMs: 120000,
     // Opening a session through the pooler (TLS + authentication, ~230 ms per round trip to us-west-2) takes 1.6-6 s.
-    // The API and the worker keep this many sessions open and check them outside the requests, so no request pays it.
-    warmConnections: 3,
+    // Keep one warm connection per process for the first request and release excess idle connections.
+    warmConnections: 1,
     keepWarmMs: 60000,
   },
   workers: {
-    // Sophia requests running at once in the worker (each waits seconds on the model). Kept within the worker's pool
-    // (database.poolSize): a request may hold a session and ask for another one, so more requests than half the pool
-    // could wait on each other. Sized for development (10/12/2026).
+    // Sophia requests running at once in the worker. Model calls do not hold a session while awaiting a reply.
     concurrency: 4,
     maxPendingRuns: 500,
     runTimeoutMs: 120000,

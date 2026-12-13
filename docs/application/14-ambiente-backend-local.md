@@ -66,11 +66,11 @@ Decisão do usuário: o sistema deve atender muitos usuários logados (300 a 400
 | Conexões do banco (`max_connections`) | 60 | Supabase, pelo tamanho do compute contratado | Teto real, dividido entre serviços do Supabase, a API de dados usada pelo desktop (`authenticator`) e o backend |
 | `CONNECTION LIMIT` do papel `edict_backend` | 40 (era 12) | Nosso, no papel | Proteção: um vazamento de conexões no backend não toma o banco inteiro nem derruba o login, o painel e o acesso administrativo |
 | Sessões do pooler em modo sessão (`pool_size`) | 15 | Supabase, pelo plano | Teto que de fato limita o backend: no máximo 15 sessões do papel `edict_backend` ao mesmo tempo. Acima disso, `EMAXCONNSESSION` ("max clients reached") |
-| Conexões por processo (`database.poolSize`) | 6 (era 15) | Nosso, `settings.ts` | API + worker = 12, dentro das 15 do pooler, com folga para scripts |
-| Sessões aquecidas (`database.warmConnections`) | 3 por processo | Nosso | Nenhum pedido paga a abertura de sessão (1,6 a 6 s pelo pooler em `us-west-2`) |
-| Pedidos da Sophia simultâneos (`workers.concurrency`) | 4 (era 12) | Nosso, `settings.ts` | Cabe nas 6 conexões do worker: um pedido pode segurar uma sessão e pedir outra |
+| Conexões por processo (`database.poolSize`) | 4 | Nosso, `settings.ts` | API e worker usam até 8 das 15 sessões |
+| Sessões aquecidas (`database.warmConnections`) | 1 por processo | Nosso | Sessões ociosas acima desse mínimo fecham após 30 s |
+| Pedidos da Sophia simultâneos (`workers.concurrency`) | 4 (era 12) | Nosso, `settings.ts` | O trabalho documental usa sua própria fila e compartilha as consultas de autorização sobrepostas dentro de cada pedido |
 
-Com duas máquinas rodando o backend ao mesmo tempo com o mesmo papel, são até 24 sessões, acima das 15 do pooler: deixar o backend ligado em uma máquina só, ou reduzir `poolSize` antes.
+Com duas máquinas rodando API e worker com o mesmo papel, são até 16 sessões, acima das 15 do pooler.
 
 **Revisão de 10/12/2026 (decisão do usuário):** o projeto está em desenvolvimento, então os limites seguem o plano atual em vez da meta de produção. O teste do controle do pod de GPU mostrou que o pooler do Supabase em modo sessão aceita só 15 sessões do papel; com 15 por processo, a API e o worker podiam passar disso sob carga. `poolSize` caiu para 6 e `workers.concurrency` para 4. Para produção, as opções anotadas são o modo transação do pooler (porta 6543; conferir antes o `statement_timeout` enviado na abertura da sessão e as sessões aquecidas) ou um `pool_size` maior no plano.
 

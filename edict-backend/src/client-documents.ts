@@ -41,7 +41,7 @@ export function preparedCategory(title:string):'personal'|'office'|'financial'{
  if(/boleto|comprovante de pagamento|comprovante de transferencia|pix|recibo|nota fiscal|fatura|extrato/.test(text))return 'financial';
  return 'personal';
 }
-export interface DeliveredDocuments {client:{id:string;name:string}|null;saved:{id:string;name:string;category:string;ref?:string}[];failed:string[]}
+export interface DeliveredDocuments {client:{id:string;name:string}|null;saved:{id:string;name:string;category:string;ref?:string}[];failed:string[];contextPending?:string[];indexPending?:string[]}
 /** A file the Sophia sends to a client folder: its original name (for the extension), title, folder and content. */
 export interface FolderDelivery {fileName:string;title:string;category?:'personal'|'office'|'financial';ref?:string;open():Promise<AsyncIterable<Uint8Array>>}
 

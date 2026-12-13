@@ -5,7 +5,7 @@ import {mkdtemp,mkdir,writeFile,rm,utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createApp} from '../dist/app.js';
-import {ServiceError} from '../dist/errors.js';
+import {ServiceError,documentRunNotice,publicError} from '../dist/errors.js';
 import {VaultSecrets} from '../dist/integrations/vault.js';
 import {Documents} from '../dist/documents.js';
 import {sophiaFlow} from '../dist/agents/flows.js';
@@ -15,6 +15,30 @@ import {Identity} from '../dist/auth.js';
 import {Audit} from '../dist/audit.js';
 import {failureItem} from '../dist/failures.js';
 import {databaseOptions} from '../dist/database.js';
+
+test('concurrent visual calls share a pending Vault read and retry a failed read on the next call',async()=>{
+ let queries=0;
+ const vault=new VaultSecrets({query:async(_sql,[names])=>{
+  if(++queries===1)throw new Error('database temporarily unavailable');
+  return {rows:[{name:names[0],value:'test-inference-key'}]};
+ }});
+ const first=await Promise.allSettled(Array.from({length:8},()=>vault.local()));
+ assert.ok(first.every(read=>read.status==='rejected'));
+ assert.equal(queries,1);
+ const second=await Promise.all(Array.from({length:8},()=>vault.local()));
+ assert.deepEqual(second,Array(8).fill('test-inference-key'));
+ assert.equal(queries,2);
+ await vault.local();
+ assert.equal(queries,3);
+});
+
+test('a full Supavisor session pool gives document users a specific retry notice',()=>{
+ const error=publicError({code:'XX000',message:'MaxClientsInSessionMode: max clients reached'});
+ assert.equal(error.code,'database_session_capacity');
+ assert.equal(error.status,503);
+ assert.match(documentRunNotice(error.code),/limite de conexões/);
+ assert.equal(publicError({code:'XX000',message:'other database error'}).code,'unavailable');
+});
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Teste',role:'admin'};
 const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),message:'Olá'});
@@ -94,6 +118,24 @@ test('worker checks revocation before execution and does not invoke the model',a
  await assert.rejects(runtime.run({actorId:actor.id,authId:actor.authId,input:input(),fingerprint:'test'}),/access_denied/);
  assert.equal(invoked,false);
 });
+test('parallel document boundaries share authorization and recheck cancellation at the next boundary',async()=>{
+ const organization={userId:actor.id,name:actor.name,jobPosition:null,unit:null,sector:null,isSectorLeader:false,isUnitManager:false,sectorLeaders:[],unitManagers:[],sectorLeadersTotal:0,unitManagersTotal:0};
+ let profiles=0,runningChecks=0;
+ const runtime=new AgentRuntime({run:async({authorize})=>{
+  await authorize();
+  await Promise.all(Array.from({length:8},()=>authorize()));
+  assert.equal(profiles,1);
+  assert.equal(runningChecks,1);
+  await authorize();
+ }},{
+  profile:async()=>{profiles++;return actor;},
+  conversations:{prepare:async()=>({actor,organization,context:{summary:'',summarizedThroughTurn:0,messages:[]}}),
+   running:async()=>++runningChecks===1,fail:async()=>{}},
+ });
+ await assert.rejects(runtime.run({actorId:actor.id,authId:actor.authId,input:input(),fingerprint:'test'}),/run_cancelled/);
+ assert.equal(profiles,2);
+ assert.equal(runningChecks,2);
+});
 test('worker writes started/completed events with usage and no message content',async()=>{
  const events=[];
  const organization={userId:actor.id,name:actor.name,jobPosition:null,unit:null,sector:null,isSectorLeader:false,isUnitManager:false,sectorLeaders:[],unitManagers:[],sectorLeadersTotal:0,unitManagersTotal:0};
@@ -133,12 +175,12 @@ test('HTTP rate limits are per user, including users behind the same office IP',
 test('API e worker abrem as sessões aquecidas na largada e param a verificação ao encerrar',async()=>{
  const {keepDatabaseWarm}=await import('../dist/database.js');
  const options=databaseOptions({SUPABASE_DATABASE_CONNECTION_STRING:'postgresql://user:password@localhost/db'});
- assert.equal(options.min,3);assert.equal(options.keepAlive,true);
+ assert.equal(options.min,1);assert.equal(options.max,4);assert.equal(options.keepAlive,true);
  let queries=0,ended=false;
  const pool={ending:false,query:async sql=>{assert.equal(sql,'SELECT 1');queries++;},end:async()=>{ended=true;}};
  keepDatabaseWarm(pool);
  await new Promise(done=>setImmediate(done));
- assert.equal(queries,3);
+ assert.equal(queries,options.min);
  await pool.end();
  assert.equal(ended,true);
 });

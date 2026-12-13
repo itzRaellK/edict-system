@@ -34,6 +34,7 @@ Regra de produto em [documentos e acervo](../../../application/19-documentos-e-a
 **Funções.**
 - `claim_processing` aceita documentos da pasta do cliente para qualquer usuário ativo, além dos próprios documentos do usuário.
 - `finish_processing` exige, para documentos do cliente, o manifesto em `clients/{cliente}/contexts/{documento}.json`.
+- Em documentos do cliente, `publish_context` grava o resumo e os metadados do manifesto sob a mesma reserva de processamento, antes da indexação. `restore_context` publica um manifesto já verificado e encerra a reserva sem reconstruir o índice. A visão de Contexto e a consulta direta usam o resumo e o manifesto mesmo se a indexação estiver pendente ou falhar.
 - `delete_client_document` apaga também as seções e devolve o manifesto para remoção no Backblaze.
 
 **Removido.** O schema `workflows` (contexto de execução e job de qualidade, criados em 04/12/2026 e nunca usados).

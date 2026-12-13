@@ -25,6 +25,34 @@ const output=value=>({...usage,text:JSON.stringify(value)});
 const scope=()=>({signal:AbortSignal.timeout(10000),authorize:async()=>{}});
 const fakeCpf='00000000000';
 
+test('passport disagreements get a focused visual check, while uncertain or another holder stays in review',async()=>{
+ const pdf=await PDFDocument.create();
+ pdf.addPage();
+ const source={id:randomUUID(),name:'passaporte-ficticio.pdf',mimeType:'application/pdf',sha256:'a'.repeat(64),bytes:Buffer.from(await pdf.save())};
+ const options={cpf:'52998224725',clientName:'Lia Costa Prado'};
+ for(const [fields,expected] of [
+  [{givenNames:'Lia Costa',surname:'Prado',printedCpf:null},null],
+  [{givenNames:'Marta',surname:'Souza',printedCpf:null},'holder'],
+  [{givenNames:null,surname:null,printedCpf:null},'holder_unverified'],
+ ]){
+  const calls=[];
+  const quality=new DocumentQuality({respond:async call=>{
+   calls.push(call.schemaName);
+   if(call.schemaName==='document_passport_holder'){
+    assert.match(call.instructions,/Surname/);
+    assert.equal(call.input[0].content[0].type,'input_file');
+    return output(fields);
+   }
+   if(call.schemaName==='document_quality_grouping')return output({documents:[{type:'Passaporte',pages:[1]}],reviewPages:[]});
+   return output({pages:[{...page(1,'Passaporte',0),holder:{name:'Nome lido errado',document:'AB12345678901'}}]});
+  }});
+  const result=await quality.preparePdf(source,options.cpf,scope(),{clientName:options.clientName,acceptHeld:true});
+  assert.deepEqual(calls,['document_quality_pages','document_quality_grouping','document_passport_holder']);
+  if(expected){assert.equal(result.documents.length,0);assert.deepEqual(result.held[0].reasons,[expected]);}
+  else{assert.equal(result.held.length,0);assert.equal(result.documents.length,1);assert.equal(result.report.pages[0].holder.name,'Lia Costa Prado');}
+ }
+});
+
 test('visual quality retries a truncated page with a short structured answer and preserves page order',async()=>{
   const requests=[];
   const quality=new DocumentQuality({respond:async call=>{
@@ -384,6 +412,8 @@ test('whose the document is: same CPF, or same first and last name when no CPF i
   assert.equal(holderMatches({name:'FERNANDA OLIVEIRA PRATES',document:'529.982.247-25'},'52998224725','Fernanda Oliveira Prates'),true);
   assert.equal(holderMatches({name:'ISRAEL KESSLER RAMOS',document:'111.444.777-35'},'52998224725','Fernanda Oliveira Prates'),false);
   assert.equal(holderMatches({name:'Fernanda O. Prates',document:null},'52998224725','Fernanda Oliveira Prates'),true);
+  assert.equal(holderMatches({name:'Prates Fernanda Oliveira',document:'BR12345678901'},'52998224725','Fernanda Oliveira Prates'),true);
+  assert.equal(holderMatches({name:'Fernanda Oliveira Prates',document:'12345678901'},'52998224725','Fernanda Oliveira Prates'),true);
   assert.equal(holderMatches({name:'Israel Kessler Ramos',document:null},'52998224725','Fernanda Oliveira Prates'),false);
   assert.equal(holderMatches({name:'Israel Kessler Ramos',document:null},'52998224725',null),true);
 });
@@ -398,8 +428,8 @@ test('a treated document of another person is held for confirmation, then saved 
   assert.ok(bill.reasons.includes('holder'));
   assert.equal(bill.holder,'Outra Pessoa');
   assert.ok(!result.documents.some(document=>document.sourcePages.includes(3)));
-  const confirmed=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',acceptHeld:true});
-  assert.ok(confirmed.documents.some(document=>document.sourcePages.includes(3)));
+  const qualityOnly=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',acceptHeld:true});
+  assert.ok(qualityOnly.held.some(item=>item.pages.includes(3)&&item.reasons.includes('holder')));
   // Confirmed only for the holder (asked before the treatment): saved, without releasing other reasons.
   const holderOnly=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',acceptHolder:true});
   assert.ok(holderOnly.documents.some(document=>document.sourcePages.includes(3)));

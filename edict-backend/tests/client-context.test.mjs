@@ -34,7 +34,10 @@ test('a reading made in the chat becomes the context of the saved document, limi
   assert.equal(stored[0].key,`clients/${client}/contexts/${id}.json`);
   assert.deepEqual(stored[0].manifest.units.map(unit=>unit.label),['Página 2','Página 3']);
   assert.deepEqual(stored[0].manifest.issues,['OCR incompleto na página 3']);
-  const finish=calls.find(call=>call.sql.includes('finish_processing'));
+  const publish=calls.find(call=>call.sql.includes('finish_processing'));
+  assert.equal(JSON.parse(publish.args[4]).mode,'publish_context');
+  assert.deepEqual(JSON.parse(publish.args[5]),[]);
+  const finish=calls.findLast(call=>call.sql.includes('finish_processing'));
   const data=JSON.parse(finish.args[4]);
   assert.equal(data.key,`clients/${client}/contexts/${id}.json`);
   assert.equal(data.units,2);assert.equal(data.analysis.kind,'CNH');
@@ -47,6 +50,68 @@ test('a document that already has a context is not read again',async()=>{
   const archive=new DocumentArchive(database,{put:async()=>{puts++;}},{});
   assert.deepEqual(await archive.linkClientContext(actor,id,{extraction:{units:[],coverage:'full',issues:[]},analysis:{}},new AbortController().signal),[]);
   assert.equal(puts,0);
+});
+
+test('large contexts publish the summary before indexing with a transaction-local timeout',async()=>{
+  const id=randomUUID(),clientId=randomUUID(),sha='a'.repeat(64),queries=[];
+  const row={id,client_id:clientId,sha256:sha,area:'client',processing_state:'processing'};
+  const units=Array.from({length:376},(_,n)=>({label:`Página ${n+1}`,text:`Informação fictícia ${n}`}));
+  const manifest={version:1,documentId:id,sha256:sha,units,coverage:'full',issues:[],analysis:{kind:'Processo',summary:'Leitura existente.',points:[],uncertainties:[]}};
+  const db={query:async(sql,args)=>{
+    if(sql.includes('claim_processing'))return {rows:[{data:row}]};
+    if(sql.includes('finish_processing')){queries.push({sql:JSON.parse(args[4]).mode,args});return {rows:[{data:null}]};}
+    assert.fail('Unexpected query outside the indexing transaction');
+  },connect:async()=>({query:async(sql,args)=>{queries.push({sql,args});},release:()=>queries.push({sql:'release'})})};
+  const archive=new DocumentArchive(db,{put:async()=>{}},{embed:async texts=>{
+    assert.equal(queries[0].sql,'publish_context');
+    return {model:'fixture',inputTokens:texts.length,vectors:texts.map(()=>[0.5])};
+  }});
+  await archive.linkClientContext(actor,id,{extraction:manifest,analysis:manifest.analysis},new AbortController().signal);
+  assert.deepEqual(queries.map(({sql})=>sql),['publish_context','BEGIN',"SELECT set_config('statement_timeout',$1,true)",
+    'SELECT documents.finish_processing($1,$2,$3,$4,$5,$6)','COMMIT','release']);
+  assert.equal(JSON.parse(queries[0].args[4]).analysis.summary,'Leitura existente.');
+  assert.equal(JSON.parse(queries[3].args[5]).length,376);
+});
+
+test('an existing client summary can be restored without running OCR or embeddings',async()=>{
+  const id=randomUUID(),clientId=randomUUID(),sha256='a'.repeat(64),calls=[];
+  const row={id,client_id:clientId,sha256,area:'client',processing_state:'failed'};
+  const analysis={kind:'Processo',summary:'Leitura existente.',points:[],uncertainties:[]};
+  const manifest={version:1,documentId:id,sha256,units:[{label:'Página 1',text:'Trecho fictício'}],coverage:'full',issues:[],analysis};
+  const db={query:async(sql,args)=>{
+    if(sql.includes('SELECT id,client_id'))return {rows:[row]};
+    if(sql.includes('claim_processing'))return {rows:[{data:row}]};
+    if(sql.includes('finish_processing')){calls.push(args);return {rows:[{data:null}]};}
+    assert.fail(sql);
+  }};
+  const archive=new DocumentArchive(db,{get:async()=>Buffer.from(JSON.stringify(manifest))},{});
+  await archive.restoreClientContext(actor,id,new AbortController().signal);
+  assert.equal(calls.length,1);
+  assert.equal(JSON.parse(calls[0][4]).mode,'restore_context');
+  assert.equal(JSON.parse(calls[0][4]).analysis.summary,analysis.summary);
+  assert.equal(calls[0][5],'[]');
+});
+
+test('a later indexing failure leaves the summary available for direct document queries',async()=>{
+  const id=randomUUID(),manifest={units:[{label:'Página 1',text:'Trecho fictício'}],coverage:'full',issues:[]};
+  const analysis={kind:'Processo',summary:'Resumo publicado.',points:[],uncertainties:[]};
+  const row={id,client_id:randomUUID(),area:'client',retention:'archive',processing_state:'processing'};
+  const db={query:async(sql,args)=>{
+    if(sql.includes('claim_processing'))return {rows:[{data:row}]};
+    if(sql.includes('finish_processing')){
+      const data=JSON.parse(args[4]);
+      if(data.mode==='publish_context')Object.assign(row,{extracted_key:data.key,analysis:data.analysis});
+      else if(data.error)row.processing_state='failed';
+      return {rows:[{data:null}]};
+    }
+    return {rows:[row]};
+  }};
+  const archive=new DocumentArchive(db,{put:async()=>{},get:async()=>Buffer.from(JSON.stringify(manifest))},
+    {embed:async()=>{throw new Error('index unavailable');}});
+  const signal=new AbortController().signal;
+  await assert.rejects(archive.linkClientContext(actor,id,{extraction:manifest,analysis},signal),/document_context_index_pending/);
+  assert.equal((await archive.clientContext(actor,id,signal)).item.analysis.summary,analysis.summary);
+  assert.deepEqual((await archive.sources(actor,[id],signal))[0].units,manifest.units);
 });
 
 test('the Sophia finds client folder documents by the CPF the person typed and opens one with its context',async()=>{

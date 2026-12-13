@@ -65,6 +65,16 @@ BEGIN
     OR p_data->>'coverage' NOT IN ('full','partial','none') OR jsonb_typeof(p_data->'analysis') IS DISTINCT FROM 'object'
     OR jsonb_typeof(p_sections) IS DISTINCT FROM 'array' OR jsonb_array_length(p_sections)>40000
     THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  IF p_data->>'mode' IN ('publish_context','restore_context') THEN
+    IF item.area<>'client' OR jsonb_array_length(p_sections)<>0 THEN
+      RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+    UPDATE documents.documents SET extracted_key=p_data->>'key',unit_count=(p_data->>'units')::integer,
+      processed_units=(p_data->>'processed')::integer,coverage=p_data->>'coverage',analysis=p_data->'analysis',
+      processing_state=CASE WHEN p_data->>'mode'='restore_context' THEN 'stored' ELSE item.processing_state END,
+      processing_until=CASE WHEN p_data->>'mode'='restore_context' THEN NULL ELSE item.processing_until END,
+      error_code=NULL WHERE id=p_document;
+    RETURN;
+  END IF;
   FOR section IN SELECT value FROM jsonb_array_elements(p_sections) LOOP
     IF (section->>'ordinal')::integer<>expected THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
     INSERT INTO documents.sections(document_id,ordinal,unit_label,start_offset,end_offset,content,embedding)

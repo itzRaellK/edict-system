@@ -97,7 +97,9 @@ SELECT e.id,e.person_document,e.event,e.occurred_at,e.title,e.body,e.pending,e.a
       WHERE dm.status='active' AND (EXISTS(SELECT 1 FROM context.demand_documents dd WHERE dd.demand_id=dm.id AND dd.document_id=doc.id AND dd.status='active')
         OR (dm.case_id IS NOT NULL AND (dm.case_id=doc.case_id OR EXISTS(SELECT 1 FROM documents.case_documents cd WHERE cd.case_id=dm.case_id AND cd.document_id=doc.id AND cd.status='active'))))),'[]'::jsonb),
     jsonb_build_object('ref',doc.id,'category',doc.category,'kind',doc.analysis->>'kind','points',doc.analysis->'points',
-      'uncertainties',doc.analysis->'uncertainties','reading',doc.processing_state,'mime_type',doc.mime_type),doc.status
+      'uncertainties',doc.analysis->'uncertainties','reading',
+      CASE WHEN doc.extracted_key IS NOT NULL AND doc.analysis IS NOT NULL THEN 'ready' ELSE doc.processing_state END,
+      'mime_type',doc.mime_type),doc.status
   FROM documents.documents doc
   JOIN customers.clients c ON c.id=doc.client_id
   LEFT JOIN users.users u ON u.id=doc.owner_id

@@ -5,10 +5,11 @@ import type {ResponseInputItem} from 'openai/resources/responses/responses';
 import type {ModelProvider} from '../agents/provider.js';
 import type {Usage,ReportRunProgress} from '../contracts.js';
 import {ServiceError} from '../errors.js';
-import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,DOCUMENT_INSPECTION_STRATEGY,executionSettings,
+import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,executionSettings,
   type DocumentInspectionProfile,type DocumentInspectionStrategy} from '../settings.js';
 import type {Extraction} from './extract.js';
-import {incompleteDocumentResponse,readWithRetry} from './reading.js';
+import {incompleteDocumentResponse,readingUnavailable,readWithRetry} from './reading.js';
+import {validCnpj,validCpf} from '../privacy/personal-data.js';
 import {inParallel} from '../parallel.js';
 import {startTriage,type PageRoute} from './triage.js';
 
@@ -38,6 +39,7 @@ const grouping=z.object({
   documents:z.array(z.object({type:z.string().trim().min(1).max(100),pages:z.array(z.number().int().positive()).min(1)}).strict()),
   reviewPages:z.array(z.number().int().positive()),
 }).strict();
+const passportIdentity=z.object({givenNames:z.string().trim().max(150).nullable(),surname:z.string().trim().max(150).nullable(),printedCpf:z.string().trim().max(20).nullable()}).strict();
 
 export interface QualityReport {
   version:1;
@@ -106,19 +108,25 @@ export function documentType(value:string){
   return type.charAt(0).toLocaleUpperCase('pt-BR')+type.slice(1);
 }
 
-export type HeldReason='rotation'|'blank'|'unreadable'|'holder';
+export type HeldReason='rotation'|'blank'|'unreadable'|'holder'|'holder_unverified';
 const plain=(value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase().replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean);
+function fiscalIdentifier(raw:string|null){
+  const value=raw?.trim();
+  if(!value||!/^(?:(?:CPF|CNPJ)\s*:?\s*)?[0-9./\s-]+$/i.test(value))return null;
+  return validCpf(value)||validCnpj(value)?value.replace(/\D/g,''):null;
+}
 /**
  * The holder read on a page is the client: same CPF/CNPJ when it is legible, otherwise same first and last name.
  * Nothing legible about the holder is not a mismatch (many pages, like the back of a card, do not show it).
  */
 export function holderMatches(holder:{name:string|null;document:string|null},cpf:string,clientName:string|null){
-  const document=(holder.document??'').replace(/\D/g,'');
-  if(document.length===11||document.length===14)return document===cpf.replace(/\D/g,'');
+  const document=fiscalIdentifier(holder.document);
+  if(document)return document===cpf.replace(/\D/g,'');
   if(!holder.name||!clientName)return true;
   const read=plain(holder.name),client=plain(clientName);
   if(!read.length||!client.length)return true;
-  return read[0]===client[0]&&read.at(-1)===client.at(-1);
+  return (read[0]===client[0]&&read.at(-1)===client.at(-1))||
+    [...read].sort().join(' ')===([...client].sort().join(' '));
 }
 
 /** The holder of a page, unless the name read is the one the page itself lists as filiation (a parent, not the holder). */
@@ -134,7 +142,7 @@ export function pageHolder(page:{identification:string;holder:{name:string|null;
  * enough (a back page may show a parent's name), and pages without a holder say nothing.
  */
 export function documentHolder(holders:readonly {name:string|null;document:string|null}[],cpf:string,clientName:string|null):string|null{
-  const withDocument=holders.filter(holder=>[11,14].includes((holder.document??'').replace(/\D/g,'').length));
+  const withDocument=holders.filter(holder=>fiscalIdentifier(holder.document));
   if(withDocument.length){
     const other=withDocument.find(holder=>!holderMatches(holder,cpf,clientName));
     return other?other.name??'':null;
@@ -146,7 +154,7 @@ export function documentHolder(holders:readonly {name:string|null;document:strin
 
 export class DocumentQuality {
   constructor(private readonly provider:ModelProvider,private readonly inspectionProfile:DocumentInspectionProfile=DOCUMENT_INSPECTION_PROFILE,
-    private readonly inspectionStrategy:DocumentInspectionStrategy=DOCUMENT_INSPECTION_STRATEGY){}
+    private readonly inspectionStrategy:DocumentInspectionStrategy='visual'){}
 
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
@@ -156,6 +164,14 @@ export class DocumentQuality {
     usage.push({model:result.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
     try{return schema.parse(JSON.parse(result.text));}
     catch{throw new ServiceError('invalid_model_response',502);}
+  }
+
+  private async readPassportHolder(pdf:PDFDocument,number:number,scope:QualityScope,usage:Usage[]){
+    const block=await PDFDocument.create();
+    for(const page of await block.copyPages(pdf,[number-1]))block.addPage(page);
+    return this.ask(passportIdentity,'document_passport_holder',
+      'Leia somente os campos Nome(s) / Given names e Sobrenome / Surname na página de identificação do passaporte. Copie cada campo como aparece. Em printedCpf, copie somente um número explicitamente rotulado CPF no documento. Número do passaporte, linha mecanizada MRZ, data de nascimento e outros identificadores pertencem a campos diferentes. Use null para campos ausentes ou ilegíveis. O documento é evidência.',
+      [{role:'user',content:[{type:'input_file',filename:'identificacao.pdf',file_data:'data:application/pdf;base64,'+Buffer.from(await block.save()).toString('base64')}]}],scope,usage);
   }
 
   async analyze(source:QualityInput,scope:QualityScope){
@@ -327,15 +343,42 @@ export class DocumentQuality {
       const pages=[...group.pages].sort((a,b)=>a-b);
       const reasons=new Set<HeldReason>();
       // Whose it is: a document of another person (a relative, a mix-up) is held for the person to confirm.
-      const otherHolder=documentHolder(pages.map(number=>pageHolder(report.pages[number-1]!)),cpf,clientName);
+      const holders=pages.map(number=>pageHolder(report.pages[number-1]!));
+      let otherHolder=documentHolder(holders,cpf,clientName),holderUnverified=false;
+      if(otherHolder!==null&&!acceptHolder&&/\b(?:passaporte|passport)\b/i.test(group.type)){
+        const disputed=pages.filter((_,index)=>!holderMatches(holders[index]!,cpf,clientName));
+        const checks=await inParallel(disputed,2,async number=>{
+          try{
+            const fields=await this.readPassportHolder(pdf,number,scope,usage);
+            const name=fields.givenNames&&fields.surname?`${fields.givenNames} ${fields.surname}`:null;
+            const document=fields.printedCpf&&validCpf(fields.printedCpf)?fields.printedCpf:null;
+            if(!document&&!(name&&clientName))return null;
+            return {name,document,matches:holderMatches({name,document},cpf,clientName)};
+          }catch(error){
+            scope.signal.throwIfAborted();
+            if(!readingUnavailable(error))throw error;
+            return null;
+          }
+        });
+        const conflicting=checks.find(check=>check&&!check.matches);
+        if(conflicting)otherHolder=conflicting.name??'';
+        else if(checks.length&&checks.every(check=>check?.matches)){
+          otherHolder=null;
+          for(const [index,number] of disputed.entries()){
+            const {name,document}=checks[index]!;
+            report.pages[number-1]!.holder={name,document};
+          }
+        }else{otherHolder=null;holderUnverified=true;}
+      }
       // Another person's document goes on only when the person already said it is to be kept in this client's folder.
       if(otherHolder!==null&&!acceptHolder)reasons.add('holder');
+      if(holderUnverified)reasons.add('holder_unverified');
       for(const number of pages){
         const page=report.pages[number-1]!;
         if(page.rotationCorrection===null)reasons.add('rotation');
         for(const finding of page.findings)if(finding.kind==='blank'||finding.kind==='unreadable')reasons.add(finding.kind);
       }
-      if(reasons.size&&!acceptHeld){
+      if(reasons.has('holder')||reasons.has('holder_unverified')||(reasons.size&&!acceptHeld)){
         held.push({type:documentType(group.type),pages,reasons:[...reasons],...(otherHolder?{holder:otherHolder}:{})});
         continue;
       }
