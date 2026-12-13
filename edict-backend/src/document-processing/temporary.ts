@@ -8,7 +8,7 @@ const file=/^[0-9a-f-]{36}[.][a-z0-9]{1,8}$/i;
 import {ServiceError} from '../errors.js';
 export class TemporaryDocuments {
  readonly root:string;
- constructor(root:string,area:'transient'|'prepared'='transient'){this.root=resolve(root,area);}
+ constructor(root:string,area:'transient'|'prepared'|'analysis'='transient'){this.root=resolve(root,area);}
  private path(key:string){const [actor,name]=key.split('/');if(key.split('/').length!==2||!/^[0-9a-f-]{36}$/i.test(actor)||!file.test(name??''))throw new ServiceError('invalid_request',400);return join(this.root,...key.split('/'));}
  async put(key:string,bytes:Buffer){const path=this.path(key);await mkdir(resolve(path,'..'),{recursive:true,mode:0o700});const pending=path+'.'+randomUUID()+'.tmp';try{await writeFile(pending,bytes,{flag:'wx',mode:0o600});await rename(pending,path);}finally{await unlink(pending).catch(()=>{});}return {id:key.split('/')[1],key};}
  /** Streams a large file to disk while hashing it; nothing is kept in memory beyond the first bytes used to check the type. */

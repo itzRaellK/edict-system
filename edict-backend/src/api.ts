@@ -30,7 +30,7 @@ async function main(){
   const documents=new Documents(config.settings.documentsDirectory),vault=new VaultSecrets(database);
   const pods=new RunPodControl(vault,podSchedules(database)),provider=createModelProvider(vault,pods);
   const storage=new Backblaze(vault);
-  const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
+  const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory),new TemporaryDocuments(config.settings.documentsDirectory,'analysis'));
   const preparedDocuments=new PreparedDocuments(database,new TemporaryDocuments(config.settings.documentsDirectory,'prepared'));
   const runs=new RunQueue({redisUrl:config.settings.redisUrl,...config.settings.workers});
   const clientDocuments=new ClientDocuments(database,storage,config.settings.documentsDirectory);

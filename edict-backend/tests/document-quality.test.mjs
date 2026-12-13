@@ -25,6 +25,24 @@ const output=value=>({...usage,text:JSON.stringify(value)});
 const scope=()=>({signal:AbortSignal.timeout(10000),authorize:async()=>{}});
 const fakeCpf='00000000000';
 
+test('the same attachment can reuse completed visual evidence in another treatment',async()=>{
+ const source=await pdfInput(),saved=new Map();
+ let visualCalls=0;
+ const runner={respond:async call=>{
+  visualCalls++;
+  const requested=JSON.parse(call.input[0].content[1].text).originalPages;
+  return output({pages:reviewed.pages.filter(page=>requested.includes(page.page))});
+ }};
+ const checkpoints={read:async key=>saved.get(key),write:async(key,value)=>{saved.set(key,value);}};
+ await new DocumentQuality(runner).analyze(source,{...scope(),checkpoints});
+ assert.equal(visualCalls,4);
+ const id=randomUUID();
+ const retried=await new DocumentQuality(runner).analyze({...source,id},{...scope(),checkpoints,beforeVision:async()=>assert.fail('inspection was already completed')});
+ assert.equal(visualCalls,4);
+ assert.deepEqual(retried.report.pages,reviewed.pages);
+ assert.equal(retried.report.source.id,id);
+});
+
 test('passport disagreements get a focused visual check, while uncertain or another holder stays in review',async()=>{
  const pdf=await PDFDocument.create();
  pdf.addPage();

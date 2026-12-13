@@ -4,7 +4,7 @@ import {PDFDocument} from 'pdf-lib';
 import {findCpfs,formatCpf} from '../cpf.js';
 import {inParallel} from '../parallel.js';
 import {extract,type Extraction} from '../document-processing/extract.js';
-import type {TreatmentReading} from '../document-processing/archive.js';
+import type {TreatmentCheckpoints,TreatmentReading} from '../document-processing/archive.js';
 import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-folder.js';
 import {fileTypeOf,type FileType} from '../file-types.js';
 import {imageToPng} from '../document-processing/convert.js';
@@ -109,6 +109,7 @@ async function mergeSources(inputs:(QualityInput&{bytes:Buffer})[]){
   const bytes=Buffer.from(await merged.save());
   if(bytes.length>executionSettings.documents.maxExpandedBytes)throw new ServiceError('document_too_large',413);
   return {pages,input:{id:inputs[0]!.id,name:inputs.map(input=>input.name).join(', ').slice(0,240),mimeType:'application/pdf',
+    inspectionKey:createHash('sha256').update(JSON.stringify(inputs.map(input=>[input.sha256,input.mimeType]))).digest('hex'),
     sha256:createHash('sha256').update(bytes).digest('hex'),bytes}};
 }
 
@@ -133,7 +134,7 @@ function preparedEvidence(numbers:readonly number[],pages:readonly SourcePage[],
 }
 
 export function documentPreparationAgent(
-  provider:ModelProvider,scope:AgentExecutionScope&{background?:true;beforeVision?():Promise<void>},references:readonly SourceReference[],
+  provider:ModelProvider,scope:AgentExecutionScope&{background?:true;beforeVision?():Promise<void>;checkpoints?:TreatmentCheckpoints},references:readonly SourceReference[],
   read:(id:string)=>Promise<QualityInput>,stage:PreparedDocuments['stage'],
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},

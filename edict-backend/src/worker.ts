@@ -37,7 +37,8 @@ async function main() {
   const identity=new Identity(config,database);
   const vault=new VaultSecrets(database),pod=new RunPodControl(vault,podSchedules(database)),provider=createModelProvider(vault,pod);
   const storage=new Backblaze(vault);
-  const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory));
+  const analysisFiles=new TemporaryDocuments(config.settings.documentsDirectory,'analysis');
+  const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory),analysisFiles);
   const preparedFiles=new TemporaryDocuments(config.settings.documentsDirectory,'prepared');
   const preparedDocuments=new PreparedDocuments(database,preparedFiles);
   const conversations=new Conversations(database),traces=new TraceWriter(database);
@@ -97,7 +98,7 @@ async function main() {
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
     const protectedKeys=await conversations.pendingDocumentKeys();
     return {removed:await documents.cleanup()+await new TemporaryDocuments(config.settings.documentsDirectory).cleanup(config.settings.documents.retentionMs,protectedKeys)
-      +await preparedFiles.cleanup(config.settings.documents.retentionMs),traces:await traces.purgeExpired(),snapshots:await traces.purgeSnapshots(),
+      +await preparedFiles.cleanup(config.settings.documents.retentionMs)+await analysisFiles.cleanup(config.settings.documents.retentionMs),traces:await traces.purgeExpired(),snapshots:await traces.purgeSnapshots(),
       failures:(await database.query<{removed:number}>('SELECT failures.purge_expired() AS removed')).rows[0]?.removed??0};
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));

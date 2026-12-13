@@ -37,16 +37,18 @@ test('treatment checks the five originals in one database call before opening th
  assert.equal(queries.length,3);
 });
 
-test('short identification context uses one bounded text request, with a compact summary of the right pages',async()=>{
+test('short identification extracts cited facts and then writes one compact summary',async()=>{
  const calls=[];
  const archive=new DocumentArchive({}, {}, {respond:async call=>{
-  calls.push(call);return {model:'fixture',inputTokens:10,outputTokens:12,text:JSON.stringify({...analysis,kind:'RG'})};
+  calls.push(call);
+  const value=call.schemaName==='document_treatment_facts'?{facts:[{ref:2,text:'Filiação fictícia'}],limits:[]}:{...analysis,kind:'RG'};
+  return {model:'fixture',inputTokens:10,outputTokens:12,text:JSON.stringify(value)};
  }});
  const result=await archive.summarizeTreatment({coverage:'partial',issues:[],units:[{label:'Página 1',text:'Titular fictício'},{label:'Página 2',text:'Filiação fictícia'}]},'RG',signal(),async()=>{});
- assert.equal(calls.length,1);
- assert.match(calls[0].instructions,/pai, mãe, órgão emissor/);
- assert.match(JSON.stringify(calls[0].input),/Filiação fictícia/);
- assert.equal(calls[0].schema.safeParse({...analysis,personNames:[],summary:'x'.repeat(651)}).success,false);
+ assert.deepEqual(calls.map(call=>[call.schemaName,call.maxOutputTokens]),[['document_treatment_facts',1800],['document_treatment_summary',4200]]);
+ assert.match(calls[1].instructions,/pai, mãe, órgão emissor/);
+ assert.deepEqual(JSON.parse(calls[1].input[0].content).facts,[{source:'Página 2',text:'Filiação fictícia'}]);
+ assert.equal(calls[1].schema.safeParse({...analysis,personNames:[],summary:'x'.repeat(651)}).success,false);
  assert.equal(result.analysis.kind,'RG');
 });
 
@@ -55,6 +57,7 @@ test('document context formats names and preserves acronyms across document type
  const input={coverage:'full',issues:[],units:[{label:'Página 1',text:'JOÃO DA COSTA requereu revisão de seu cadastro.'}]};
  const archive=new DocumentArchive({}, {}, {respond:async call=>{
   calls.push(call);
+  if(call.schemaName==='document_treatment_facts')return {model:'fixture',inputTokens:1,outputTokens:1,text:'{"facts":[{"ref":1,"text":"Foi apresentado um pedido."}],"limits":[]}'};
   return {model:'fixture',inputTokens:10,outputTokens:12,text:JSON.stringify({kind:'Documento',
    summary:'JOÃO DA COSTA apresentou o pedido ao INSS.',points:['A assinatura de ANA D’AVILA consta na página 1.'],
    uncertainties:['O vínculo com JOÃO DA COSTA FILHO não foi estabelecido.'],personNames:['JOÃO DA COSTA','ANA D’AVILA','João da Costa Filho']})};
@@ -66,34 +69,37 @@ test('document context formats names and preserves acronyms across document type
   assert.deepEqual(result.analysis.uncertainties,['O vínculo com João da Costa Filho não foi estabelecido.']);
   assert.equal(result.extraction,input);
  }
- assert.equal(calls.length,3);
- assert.ok(calls.every(call=>call.instructions.includes('distinguindo o que foi pedido do que foi decidido')));
+ assert.equal(calls.length,6);
+ assert.ok(calls.filter(call=>call.schemaName==='document_treatment_summary').every(call=>call.instructions.includes('distinguindo o que foi pedido do que foi decidido')));
 });
 
-test('a truncated summary block gets a larger output budget without rereading the document',async()=>{
- const budgets=[];
- const archive=new DocumentArchive({}, {}, {respond:async call=>{
-  budgets.push(call.maxOutputTokens);
-  if(budgets.length===1)throw new ServiceError('model_incomplete',502);
-  return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify(analysis)};
- }});
- const result=await archive.summarizeTreatment({coverage:'full',issues:[],units:[{label:'Página 1',text:'Conteúdo de exemplo'}]},'Relatório',signal(),async()=>{});
- assert.deepEqual(budgets,[2400,4800]);
- assert.equal(result.analysis.summary,analysis.summary);
-});
-
-test('a failed block and a failed consolidation preserve the summaries of the completed blocks',async()=>{
- const archive=new DocumentArchive({}, {}, {respond:async call=>{
-  const input=call.input[0].content;
-  if(input.startsWith('Consolide')||input.includes('TRECHO-INTERROMPIDO'))throw new ServiceError('model_incomplete',502);
-  const summary=input.includes('PRIMEIRO-TRECHO')?'A pessoa protocolou o pedido.':'A comissão notificou a parte interessada.';
-  return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({...analysis,summary,points:[]})};
- }});
- const units=['PRIMEIRO-TRECHO','TRECHO-INTERROMPIDO','TERCEIRO-TRECHO'].map((text,i)=>({label:`Página ${i+1}`,text:text+'x'.repeat(14000)}));
- const result=await archive.summarizeTreatment({coverage:'full',issues:[],units},'Processo administrativo',signal(),async()=>{});
- assert.equal(result.analysis.summary,'A pessoa protocolou o pedido.');
- assert.deepEqual(result.analysis.points,['A comissão notificou a parte interessada.']);
- assert.match(result.analysis.uncertainties[0],/Parte do conteúdo ficou fora/);
+test('a failed block resumes in a new archive instance and the final call sees all cited facts',async()=>{
+ const saved=new Map(),calls=[];
+ const checkpoints={read:async key=>saved.get(key),write:async(key,value)=>{saved.set(key,value);}};
+ let interrupted=true;
+ const provider={respond:async call=>{
+  const input=JSON.parse(call.input[0].content);
+  if(call.schemaName==='document_treatment_summary'){
+   calls.push('summary');
+   assert.deepEqual(input.facts.map(fact=>fact.source),['Página 1','Página 2','Página 3']);
+   assert.equal(input.units,undefined);
+   return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify(analysis)};
+  }
+  const ref=input.units[0].ref;
+  calls.push(ref);
+  if(ref===2&&interrupted)return {model:'fixture',inputTokens:1,outputTokens:1,text:'{"facts":[{"ref":99,"text":"Referência inventada"}],"limits":[]}'};
+  return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({facts:[{ref,text:'Fato '+ref}],limits:[]})};
+ }};
+ const units=[1,2,3].map(ref=>({label:`Página ${ref}`,text:'x'.repeat(14000)}));
+ const extraction={coverage:'full',issues:[],units};
+ const first=await new DocumentArchive({}, {}, provider).summarizeTreatment(extraction,'Processo administrativo',signal(),async()=>{},checkpoints);
+ assert.match(first.analysis.summary,/ainda não foi concluído/);
+ assert.deepEqual(calls,[1,2,3]);
+ assert.equal(saved.size,2);
+ interrupted=false;
+ const second=await new DocumentArchive({}, {}, provider).summarizeTreatment(extraction,'Processo administrativo',signal(),async()=>{},checkpoints);
+ assert.equal(second.analysis.summary,analysis.summary);
+ assert.deepEqual(calls,[1,2,3,2,'summary']);
 });
 
 test('a truncated JPEG is retried alone and the five-file batch proceeds even without its preliminary transcription',async()=>{

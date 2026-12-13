@@ -8,6 +8,7 @@ import {ServiceError} from '../errors.js';
 import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,executionSettings,
   type DocumentInspectionProfile,type DocumentInspectionStrategy} from '../settings.js';
 import type {Extraction} from './extract.js';
+import type {TreatmentCheckpoints} from './archive.js';
 import {incompleteDocumentResponse,readingUnavailable,readWithRetry} from './reading.js';
 import {validCnpj,validCpf} from '../privacy/personal-data.js';
 import {inParallel} from '../parallel.js';
@@ -18,6 +19,7 @@ export interface QualityInput {
   name:string;
   mimeType:string;
   sha256:string;
+  inspectionKey?:string;
   bytes?:Buffer;
   extraction?:Extraction;
 }
@@ -52,6 +54,7 @@ interface QualityScope {
   signal:AbortSignal;
   authorize():Promise<void>;
   beforeVision?():Promise<void>;
+  checkpoints?:TreatmentCheckpoints;
   progress?:ReportRunProgress;
   inspectionRoutes?(routes:readonly PageRoute['kind'][]):void;
 }
@@ -194,6 +197,15 @@ export class DocumentQuality {
     }
 
     const total=pdf?.getPageCount()??1;
+    const checkpoints=this.inspectionStrategy==='visual'?scope.checkpoints:undefined;
+    const key=JSON.stringify(['visual-v1',source.inspectionKey??source.sha256,source.mimeType,flattened,this.inspectionProfile]);
+    const cached=z.array(pageReview).safeParse(await checkpoints?.read(key));
+    if(cached.success&&cached.data.length===total&&cached.data.every((page,index)=>page.page===index+1)){
+      await scope.authorize();
+      await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:total,total}}:{})});
+      report.pages=cached.data;
+      return {report,usage};
+    }
     await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:0,total}}:{})});
     let triage:Awaited<ReturnType<typeof startTriage>>|undefined;
     const triageAbort=new AbortController();
@@ -291,6 +303,8 @@ export class DocumentQuality {
       await routes;
     }
     report.pages=byPage;
+    scope.signal.throwIfAborted();
+    await checkpoints?.write(key,report.pages);
     return {report,usage};
   }
 

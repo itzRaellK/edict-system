@@ -31,7 +31,7 @@ import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
  documentWindow?:(signal:AbortSignal)=>Promise<void>;
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'extractedText'|'summarizeTreatment'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'extractedText'|'summarizeTreatment'|'treatmentCheckpoints'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'> & Partial<Pick<ClientDocuments,'clientByDocument'>>;
@@ -129,7 +129,8 @@ export class AgentRuntime {
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
    ]);
    const archive=this.services.documents;
-   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision};
+   const checkpoints=archive?.treatmentCheckpoints?.(actor);
+   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision,checkpoints};
    // Record proposals need the rows themselves (a spreadsheet of people), not the analysis of the file: the full extracted
    // text of this turn's attachments, or of the earlier ones of the conversation when none was attached now.
    const recordsEnabled=Boolean(this.services.records&&this.provider&&task.input.purpose!=='voice');
@@ -153,6 +154,7 @@ export class AgentRuntime {
     const indexing=Promise.all(delivered.saved.map(async saved=>{
      const contextSignal=task.background?signal:AbortSignal.timeout(executionSettings.documents.processingTimeoutMs);
      const source=saved.ref!==undefined?origin?.(saved.ref):undefined;
+     if(source?.reading?.summaryPending)contextPending.push(saved.name);
      try{
       if(source?.reading&&archive.linkClientContext){
        await traceStep('tool','document_context_publish',null,
@@ -167,7 +169,7 @@ export class AgentRuntime {
       if(reused===null)await archive.clientContext!(actor,saved.id,contextSignal);
      }catch(error){
       if(publicError(error).code==='document_context_index_pending')indexPending.push(saved.name);
-      else contextPending.push(saved.name);
+      else if(!source?.reading?.summaryPending)contextPending.push(saved.name);
      }
     }));
     if(task.background)await indexing;
@@ -201,7 +203,7 @@ export class AgentRuntime {
        return {client:result.client,saved:result.saved,failed:result.failed,unavailable};
       }:undefined,
       this.services.clientDocuments?.clientByDocument?(owner,cpf)=>this.services.clientDocuments!.clientByDocument!(owner,cpf):undefined,
-      archive.summarizeTreatment?(extraction,kind)=>archive.summarizeTreatment!(extraction,kind,signal,authorize):undefined):null;
+      archive.summarizeTreatment?(extraction,kind)=>archive.summarizeTreatment!(extraction,kind,signal,authorize,checkpoints):undefined):null;
    // Other requests of this conversation still being worked on, in parallel with this one.
    const pending=(prepared.pendingRequests??[]).filter(item=>typeof item.requestId==='string'&&item.requestId!==task.input.requestId).slice(0,5);
    const conversations=this.services.conversations;
