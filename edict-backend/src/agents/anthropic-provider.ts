@@ -44,14 +44,15 @@ export class AnthropicProvider implements ModelProvider {
     const messages=neutralMessages(call.input).map(message=>({role:message.role,content:message.parts.map(block)}));
     const schema=call.schema?personal.protectDeep(zodOutputFormat(call.schema).schema):undefined;
     const system=personal.protect(call.instructions)+(personal.size?MARKERS_NOTE:'');
-    const limit=call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
+    // Messages requires max_tokens. The configured Claude 5.5 family supports 128K on streaming requests.
+    const limit=call.maxOutputTokens===null?128000:call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
     // Strict structured output when the API can compile the schema; schemas it refuses as too large (the Sophia decision
     // with every capability) go in the instructions instead, and the answer is checked against the same Zod schema here.
     const strict=!!schema&&!LARGE_SCHEMAS.has(call.schemaName??'');
     const send=(useFormat:boolean)=>client.messages.stream({
       model:model.id,max_tokens:limit,messages,thinking:{type:'adaptive'},
       system:schema&&!useFormat?system+SCHEMA_NOTE+JSON.stringify(schema):system,
-      output_config:{effort:'low',...(schema&&useFormat?{format:{type:'json_schema' as const,schema}}:{})},
+      output_config:{...(call.maxOutputTokens===null?{}:{effort:'low' as const}),...(schema&&useFormat?{format:{type:'json_schema' as const,schema}}:{})},
     },{signal:call.signal,...(call.timeoutMs?{timeout:call.timeoutMs}:{})}).finalMessage();
     try{
       // Streamed so long document readings do not hit the request timeout; only the final message is used.

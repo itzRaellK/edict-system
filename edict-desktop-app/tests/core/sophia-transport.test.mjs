@@ -68,8 +68,15 @@ test('memory transport supports scoped pagination and long content without calle
 
 test('transporte aceita anexo sem texto, limita IDs e preserva o contrato de texto sem anexos',()=>{
  const input={requestId:randomUUID(),conversationId:randomUUID(),message:'',documentIds:[randomUUID()]};assert.equal(JSON.parse(sophiaRequest('submit',input).body).message,'');
- for(const documentIds of [[],[input.documentIds[0],input.documentIds[0]],['https://example.org/private'],Array.from({length:6},randomUUID)])assert.equal(sophiaRequest('submit',{...input,documentIds}),null);
+ for(const documentIds of [[],[input.documentIds[0],input.documentIds[0]],['https://example.org/private'],Array.from({length:21},randomUUID)])assert.equal(sophiaRequest('submit',{...input,documentIds}),null);
  assert.equal(sophiaRequest('submit',{...input,documentIds:undefined}),null);const old=JSON.parse(sophiaRequest('submit',{requestId:input.requestId,conversationId:input.conversationId,message:'Olá'}).body);assert.equal(Object.hasOwn(old,'documentIds'),false);
+});
+
+test('transporte preserva a ação de guardar os anexos enviados por voz',()=>{
+ const input={requestId:randomUUID(),conversationId:randomUUID(),message:'Guarde os anexos como estão.',
+  documentIds:Array.from({length:20},randomUUID),purpose:'voice',documentAction:'store'};
+ assert.deepEqual(JSON.parse(sophiaRequest('submit',input).body),input);
+ assert.equal(sophiaRequest('submit',{...input,documentIds:undefined}),null);
 });
 
 test('decisão de cadastro aceita a lista de itens retirados do lote, limitada e sem campos extras',()=>{

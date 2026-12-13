@@ -95,7 +95,7 @@ export async function contextIn(db:RecordDatabase,request:Request){
 
 export function clientContextTool(database:Pick<pg.Pool,'connect'>,actor:Actor,authorize:()=>Promise<void>):Specialist{
   return {id:'client_context',kind:'tool',requestSchema:ClientContextRequest,
-    description:'Contexto da pessoa (cliente ou lead) no escritório, montado das demandas e movimentações registradas: atendimentos, visitas, ligações e retornos com relato e pendências, documentos da pasta com a leitura de cada um (tipo, resumo, pontos e incertezas) e processos. Para o texto integral de um documento, use as ferramentas da pasta do cliente. Com matter_type, traz o assunto em foco (demandaAtual), o que é geral da pessoa e as outras demandas como antecedentes, que só servem para entender a pessoa. Sem matter_type, traz a visão geral. ref identifica demandas e movimentações para alterá-las. Somente leitura.',
+    description:'Contexto do cliente ou lead com demandas, movimentações, processos e leituras dos documentos na pasta. Para cruzar documentos, cite o que confirma a identidade e a fonte que declara o papel ou vínculo. Exemplo: use a identidade para identificar a pessoa e o contrato para confirmar que ela é locatária. Homônimos e documentos na mesma pasta não bastam para afirmar um vínculo. Para o texto integral, abra o documento da pasta. Com matter_type, respeite demandaAtual, geral e antecedentes. Sem esse campo, retorna a visão geral. ref identifica os registros consultados. Somente leitura.',
     async run(raw){
       let value:unknown;try{value=JSON.parse(raw);}catch{throw new ServiceError('invalid_request',400);}
       const request=ClientContextRequest.safeParse(value);

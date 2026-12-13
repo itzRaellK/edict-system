@@ -43,15 +43,15 @@ test('the same attachment can reuse completed visual evidence in another treatme
  assert.equal(retried.report.source.id,id);
 });
 
-test('passport disagreements get a focused visual check, while uncertain or another holder stays in review',async()=>{
+test('passport visual check names the identified person and allows an unidentified passport',async()=>{
  const pdf=await PDFDocument.create();
  pdf.addPage();
  const source={id:randomUUID(),name:'passaporte-ficticio.pdf',mimeType:'application/pdf',sha256:'a'.repeat(64),bytes:Buffer.from(await pdf.save())};
  const options={cpf:'52998224725',clientName:'Lia Costa Prado'};
  for(const [fields,expected] of [
-  [{givenNames:'Lia Costa',surname:'Prado',printedCpf:null},null],
-  [{givenNames:'Marta',surname:'Souza',printedCpf:null},'holder'],
-  [{givenNames:null,surname:null,printedCpf:null},'holder_unverified'],
+  [{givenNames:'Lia Costa',surname:'Prado',printedCpf:null},'Lia Costa Prado'],
+  [{givenNames:'Marta',surname:'Souza',printedCpf:null},'Marta Souza'],
+  [{givenNames:null,surname:null,printedCpf:null},null],
  ]){
   const calls=[];
   const quality=new DocumentQuality({respond:async call=>{
@@ -66,8 +66,10 @@ test('passport disagreements get a focused visual check, while uncertain or anot
   }});
   const result=await quality.preparePdf(source,options.cpf,scope(),{clientName:options.clientName,acceptHeld:true});
   assert.deepEqual(calls,['document_quality_pages','document_quality_grouping','document_passport_holder']);
-  if(expected){assert.equal(result.documents.length,0);assert.deepEqual(result.held[0].reasons,[expected]);}
-  else{assert.equal(result.held.length,0);assert.equal(result.documents.length,1);assert.equal(result.report.pages[0].holder.name,'Lia Costa Prado');}
+  assert.equal(result.held.length,0);
+  assert.equal(result.documents.length,1);
+  assert.equal(result.report.pages[0].holder.name,expected);
+  assert.equal(result.documents[0].name,'529.982.247-25 - Passaporte'+(expected?' - '+expected:'')+'.pdf');
  }
 });
 
@@ -217,6 +219,44 @@ test('Sophia prepares imperfect readable PDFs, withholds review pages and return
   assert.equal((await PDFDocument.load(staged[0].bytes)).getPage(0).getRotation().angle,0);
 });
 
+test('a mixed attachment saves independent documents by the person identified and can keep every page together on request',async()=>{
+ const source=await pdfInput(),actor={id:randomUUID(),authId:randomUUID()};
+ const conversationId=randomUUID(),cpf='52998224725',deliveries=[];
+ const identity='Carteira de identidade',lease='Contrato de locação';
+ const reviews=[
+  {...page(1,identity,0),holder:{name:'LIA DA COSTA',document:null}},
+  {...page(2,identity,0),holder:{name:'PEDRO COSTA',document:cpf}},
+  {...page(3,lease,0),holder:{name:'LIA DA COSTA',document:null}},
+  {...page(4,lease,0),holder:{name:'PEDRO COSTA',document:null}},
+ ];
+ const provider={respond:async call=>{
+  if(call.schemaName==='document_quality_grouping')return output({documents:[{type:identity,pages:[1]},{type:identity,pages:[2]},
+   {type:lease,pages:[3,4]}],reviewPages:[]});
+  return output({pages:reviews});
+ }};
+ const run=async(message,keepTogether)=>{
+  const agent=documentPreparationAgent(provider,{...scope(),actor,requestId:randomUUID(),conversationId},
+   [{id:'document:'+source.id,label:source.name}],async()=>source,
+   async(_actor,files)=>files.map(file=>({id:randomUUID(),name:file.name,sourcePages:file.sourcePages})),[message,'CPF '+cpf],undefined,
+   undefined,async(_actor,_cpf,files)=>{
+    deliveries.push(files);
+    return {client:{id:randomUUID(),name:'Pedro Costa'},saved:files.map((file,i)=>({id:randomUUID(),name:file.name,category:'personal',ref:String(i)})),failed:[]};
+   },undefined,undefined,async()=>({name:'Pedro Costa'}));
+  return agent.run(JSON.stringify({documentIds:[source.id],cpf,destination:'client_documents',keepTogether}));
+ };
+ const first=await run('Trate e salve na pasta do cliente.');
+ assert.equal(JSON.parse(first.text).heldDocuments,undefined);
+ assert.deepEqual(deliveries[0].map(file=>file.parts[0].pages),[[1],[2],[3,4]]);
+ assert.deepEqual(deliveries[0].map(file=>file.name),[
+  '529.982.247-25 - Carteira de identidade - Lia da Costa.pdf',
+  '529.982.247-25 - Carteira de identidade - Pedro Costa.pdf',
+  '529.982.247-25 - Contrato de locação.pdf',
+ ]);
+ const together=await run('juntas único PDF',true);
+ assert.equal(together.preparedDocuments.length,1);
+ assert.deepEqual(deliveries[1].map(file=>file.parts[0].pages),[[1,2,3,4]]);
+ assert.equal((await PDFDocument.load(deliveries[1][0].bytes)).getPageCount(),4);
+});
 
 test('an OCR failure leaves the PDF available to prepare after asking for the CPF',async()=>{
   const source=await pdfInput(),actor={id:randomUUID(),authId:randomUUID()};
@@ -436,22 +476,15 @@ test('whose the document is: same CPF, or same first and last name when no CPF i
   assert.equal(holderMatches({name:'Israel Kessler Ramos',document:null},'52998224725',null),true);
 });
 
-test('a treated document of another person is held for confirmation, then saved when the person confirms', async () => {
+test('a readable bill of another person is named and saved while unrelated unreadable pages remain in review',async()=>{
   const source=await pdfInput();
-  const other={name:'Outra Pessoa',document:'111.444.777-35'};
+  const other={name:'OUTRA PESSOA',document:'111.444.777-35'};
   const quality=new DocumentQuality({respond:async call=>output(call.schemaName==='document_quality_grouping'?grouping:
     {pages:reviewed.pages.map(item=>item.page===3?{...item,holder:other}:item)})});
   const result=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente'});
-  const bill=result.held.find(item=>item.pages.includes(3));
-  assert.ok(bill.reasons.includes('holder'));
-  assert.equal(bill.holder,'Outra Pessoa');
-  assert.ok(!result.documents.some(document=>document.sourcePages.includes(3)));
-  const qualityOnly=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',acceptHeld:true});
-  assert.ok(qualityOnly.held.some(item=>item.pages.includes(3)&&item.reasons.includes('holder')));
-  // Confirmed only for the holder (asked before the treatment): saved, without releasing other reasons.
-  const holderOnly=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',acceptHolder:true});
-  assert.ok(holderOnly.documents.some(document=>document.sourcePages.includes(3)));
-  assert.ok(holderOnly.held.every(item=>!item.reasons.includes('holder')));
+  assert.equal(result.held.length,0);
+  assert.deepEqual(result.reviewPages,[4]);
+  assert.equal(result.documents.find(document=>document.sourcePages.includes(3)).name,'000.000.000-00 - Conta de luz - Outra Pessoa.pdf');
 });
 
 test('whose a document is: a legible CPF decides; otherwise one page with the client name is enough', async () => {

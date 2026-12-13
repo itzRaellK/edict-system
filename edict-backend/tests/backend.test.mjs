@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {mkdtemp,mkdir,writeFile,rm,utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -8,6 +8,8 @@ import {createApp} from '../dist/app.js';
 import {ServiceError,documentRunNotice,publicError} from '../dist/errors.js';
 import {VaultSecrets} from '../dist/integrations/vault.js';
 import {Documents} from '../dist/documents.js';
+import {DocumentArchive} from '../dist/document-processing/archive.js';
+import {ClientDocuments} from '../dist/client-documents.js';
 import {sophiaFlow} from '../dist/agents/flows.js';
 import {AgentRuntime} from '../dist/agents/runtime.js';
 import {RunInputSchema} from '../dist/contracts.js';
@@ -146,6 +148,81 @@ test('worker writes started/completed events with usage and no message content',
  assert.deepEqual(events.map(event=>event[1]),['sophia.started','sophia.completed']);
  let query,args;await new Audit({query:async(q,a)=>{query=q;args=a;}}).event(actor,'sophia.completed',randomUUID(),{text:'CONFIDENTIAL',model:'test',inputTokens:10,outputTokens:2});
  assert.equal(args.some(value=>String(value).includes('CONFIDENTIAL')),false);assert.match(query,/INSERT INTO audit.events/);
+});
+test('direct storage by voice or chat delivers the original batch with the document model unavailable',async()=>{
+ for(const purpose of ['voice',undefined]){
+  const client={id:randomUUID(),name:'Cliente de Teste',document:'12345678900'};
+  const request={...input(),message:'Guarde como estão na pasta de Cliente de Teste.',purpose,documentAction:'store',documentIds:[randomUUID(),randomUUID()]};
+  const contents=[Buffer.from('%PDF-1.7\nDocumento fictício'),Buffer.from('Imagem fictícia')];
+  const attachments=new Map(request.documentIds.map((id,index)=>{
+   const name=['Relatório.pdf','Foto.jpg'][index];
+   return [id,{id,name,byte_size:contents[index].length,owner_id:actor.id,conversation_id:request.conversationId,retention:'chat',
+    original_key:id,mime_type:['application/pdf','image/jpeg'][index],processing_state:'stored',coverage:'pending'}];
+  }));
+  const saved=new Map(),discarded=[],stages=[];
+  const database={query:async(sql,args)=>{
+   if(sql.includes('documents.message_documents')){
+    assert.deepEqual(args,[request.conversationId,actor.id,request.documentIds]);
+    return {rows:[...attachments.values()]};
+   }
+   if(sql.includes('SELECT * FROM documents.document_overview'))return {rows:[attachments.get(args[0])]};
+   if(sql.includes('find_clients_by_name'))return {rows:[{data:[client]}]};
+   if(sql.includes('find_client_by_document')){assert.equal(args[2],client.document);return {rows:[{data:client}]};}
+   if(sql.includes('plan_client_document')){
+    assert.equal(args[2],client.id);
+    const id=randomUUID();
+    return {rows:[{data:{id,name:args[5]+'.'+args[6],title:args[5],key:id}}]};
+   }
+   if(sql.includes('save_client_document')){
+    const [, ,id,clientId,category,,,name,key,mimeType,size,sha256]=args;
+    assert.equal(clientId,client.id);
+    assert.equal(id,key);
+    saved.set(name,{category,mimeType,size,sha256,bytes:saved.get(key)});
+    saved.delete(key);
+    return {rows:[{data:{id,name}}]};
+   }
+   assert.fail('unexpected database query: '+sql);
+  }};
+  const archive=new DocumentArchive(database,{}, {},{
+   size:async id=>attachments.get(id).byte_size,
+   stream:async id=>(async function*(){yield contents[request.documentIds.indexOf(id)];})(),
+   remove:async id=>discarded.push(id),
+  });
+  const folders=new ClientDocuments(database,{putStream:async (key,stream)=>{
+   const blocks=[];for await(const chunk of stream)blocks.push(chunk);
+   const bytes=Buffer.concat(blocks);
+   saved.set(key,bytes);
+   return {id:key,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  }});
+  let calls=0;
+  const provider={respond:async call=>{
+   assert.equal(call.schemaName,'sophia_response');
+   const first=++calls===1;
+   const files=request.documentIds.map((documentId,index)=>({documentId,title:['Relatório','Foto'][index],category:'personal'}));
+   if(!first)for(const file of files)assert.match(JSON.stringify(call.input),new RegExp(file.title));
+   return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({kind:first?'delegate':'reply',
+    text:first?'':'Guardei os dois arquivos na pasta do cliente.',sourceIds:[],handoff:null,
+    ...(purpose?{requestFiles:null,endConversation:false}:{}),
+    delegations:first?[{specialistId:'client_folder_save',request:{client:client.name,cpf:null,files}}]:[]})};
+  }};
+  const organization={userId:actor.id,name:actor.name,jobPosition:null,unit:null,sector:null,isSectorLeader:false,isUnitManager:false,sectorLeaders:[],unitManagers:[],sectorLeadersTotal:0,unitManagersTotal:0};
+  let finished;
+  const runtime=new AgentRuntime(sophiaFlow(provider),{
+   profile:async()=>actor,documents:archive,clientDocuments:folders,
+   documentWindow:async()=>{throw new ServiceError('document_model_unavailable',503);},
+   conversations:{prepare:async()=>({actor,organization,context:{summary:'',summarizedThroughTurn:0,messages:[]}}),
+    finish:async(_actor,_input,result)=>{finished=result;}},
+  },undefined,provider);
+  const result=await runtime.run({actorId:actor.id,authId:actor.authId,input:request,fingerprint:'test',
+   ...(purpose?{}:{background:true,visualAttachments:true})},async stage=>{stages.push(stage);});
+  assert.equal(result,finished);
+  assert.equal(calls,2);
+  assert.deepEqual([...saved.values()].map(row=>row.bytes),contents);
+  assert.deepEqual([...saved.values()].map(row=>row.mimeType),['application/pdf','image/jpeg']);
+  assert.deepEqual(discarded,request.documentIds);
+  assert.ok(stages.some(stage=>stage.activity==='client_folder_save'));
+  assert.ok(!stages.some(stage=>stage.stage==='reading_document'||stage.stage==='opening_document'));
+ }
 });
 test('Supabase authentication is checked remotely, never a decoded JWT alone',async()=>{
  const original=globalThis.fetch;

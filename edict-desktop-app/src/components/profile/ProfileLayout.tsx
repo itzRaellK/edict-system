@@ -15,39 +15,38 @@ export function profileTab(): ProfileTab {
 }
 
 export function ProfileLayout({ tab, actions, children }: { tab: ProfileTab; actions?: ReactNode; children: ReactNode }) {
-  return <WorkspacePage key={tab} title="Meu perfil" className="profile-page" scroll
+  return <WorkspacePage key={tab} title="Meu perfil"
     navigation={<nav className="settings-sections" aria-label="Abas de Meu perfil">
       {profileTabs.map(item => <a key={item.id} id={`profile-${item.id}-tab`} href={item.path}
         aria-current={item.id === tab ? 'page' : undefined}>{item.label}</a>)}
     </nav>}>
     <section className="settings-section-content text-body" aria-labelledby={`profile-${tab}-tab`}>
       <div className="data-toolbar relative z-4 flex items-center justify-end gap-1.5">{actions}</div>
-      {children}
+      <div className="profile-content">{children}</div>
     </section>
   </WorkspacePage>;
 }
 
-function LoadingFields({ title, wideFields, readOnly }: { title: string; wideFields: number[]; readOnly?: boolean }) {
+function LoadingFields({ title, count, wideFields }: { title: string; count: number; wideFields: number[] }) {
   return <fieldset className="user-field-group" aria-hidden="true">
     <legend>{title}</legend>
     <div className="profile-section-fields">
-      {Array.from({ length: 6 }, (_, index) => <div className={wideFields.includes(index) ? 'profile-field profile-field-wide' : 'profile-field'} key={index}>
+      {Array.from({ length: count }, (_, index) => <div className={wideFields.includes(index) ? 'profile-field profile-field-wide' : 'profile-field'} key={index}>
         <Skeleton width={68} />
         <Skeleton variant="field" />
       </div>)}
-      {readOnly && <div className="profile-detail self-center"><Skeleton width={62} /><Skeleton width={95} /></div>}
     </div>
   </fieldset>;
 }
 
 export function ProfileSkeleton() {
   return <SkeletonGroup label="Carregando dados do perfil">
-    <div className="profile-form"><LoadingFields title="Dados pessoais" wideFields={[0]} readOnly /><LoadingFields title="Endereço" wideFields={[2, 5]} /></div>
+    <div className="profile-form"><LoadingFields title="Dados pessoais" count={7} wideFields={[0]} /><LoadingFields title="Endereço" count={6} wideFields={[2, 5]} /></div>
     <fieldset className="user-field-group profile-professional" aria-hidden="true">
       <legend>Vínculo profissional</legend>
       <div className="profile-work-details">
-        {Array.from({ length: 6 }, (_, index) => <div className="profile-detail" key={index}>
-          <Skeleton width={70} /><Skeleton width={105} />
+        {Array.from({ length: 6 }, (_, index) => <div className="profile-field" key={index}>
+          <Skeleton width={70} /><Skeleton variant="field" />
         </div>)}
       </div>
     </fieldset>

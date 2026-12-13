@@ -109,6 +109,8 @@ test.beforeAll(async () => {
       response.end(JSON.stringify(['Masculino', 'Feminino', 'Outros'].map(label => ({value:label,label}))));
     } else if(request.url?.startsWith('/rest/v1/pods_overview')) {
       response.end(JSON.stringify([configuredPod]));
+    } else if(request.url?.startsWith('/rest/v1/leads_overview?')) {
+      response.end('[]');
     } else if(request.url?.startsWith('/rest/v1/user_overview')) {viewRead(request);response.end('[]');
     } else if (request.url?.startsWith('/rest/v1/')) {
       let body=''; for await (const chunk of request) body+=chunk;
@@ -259,12 +261,15 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await expect(name).toHaveValue('Pessoa de Teste');
   await expect(birth).toHaveValue('05/03/1996');
   const work = profile.getByRole('group', { name: 'Vínculo profissional' });
-  await expect(work).toContainText('Setor de Teste');
-  await expect(work).toContainText('Analista');
-  await expect(work).toContainText('colaborador@example.com');
+  await expect(work.getByRole('textbox', { name: 'Setor', exact: true })).toHaveValue('Setor de Teste');
+  await expect(work.getByRole('textbox', { name: 'Cargo', exact: true })).toHaveValue('Analista');
+  await expect(work.getByRole('textbox', { name: 'E-mail corporativo', exact: true })).toHaveValue('colaborador@example.com');
   await expect(work.getByText(/Líder de setor|Gestor de unidade/)).toHaveCount(0);
-  await expect(work.getByRole('textbox')).toHaveCount(0);
-  await expect(profile.getByText('123.456.789-01', { exact: true })).toBeVisible();
+  await expect(work.getByRole('textbox')).toHaveCount(6);
+  await expect(work.locator('input[readonly]')).toHaveCount(6);
+  const cpf = profile.getByRole('textbox', { name: 'CPF', exact: true });
+  await expect(cpf).toHaveValue('123.456.789-01');
+  await expect(cpf).not.toBeEditable();
   await expect(save).toBeDisabled();
   const saveBox = (await save.boundingBox())!;
   expect(saveBox.width).toBe(saveBox.height);
@@ -329,6 +334,18 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   }).toBe(true);
   expect(await profile.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('perfil-light-compacto.png') });
+
+  await page.setViewportSize({ width: 1800, height: 900 });
+  const profileTabs = profile.getByRole('navigation', { name: 'Abas de Meu perfil' });
+  const bounds = (await profileTabs.boundingBox())!;
+  await page.getByRole('button', { name: 'Comercial', exact: true }).click();
+  const commercialTabs = page.getByRole('navigation', { name: 'Abas do Comercial' });
+  await expect(commercialTabs).toBeVisible();
+  const commercialBounds = (await commercialTabs.boundingBox())!;
+  expect(bounds.width).toBeGreaterThan(1000);
+  expect(commercialBounds.x).toBeCloseTo(bounds.x, 0);
+  expect(commercialBounds.y).toBeCloseTo(bounds.y, 0);
+  expect(commercialBounds.width).toBeCloseTo(bounds.width, 0);
 });
 
 test('autentica pelo processo principal e encerra a sessão sem expor tokens à interface', async () => {
@@ -898,7 +915,7 @@ test('mantém contraste dos textos sobre a esfera e saída vermelha nos três te
   await enterSophia();
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
   await page.getByRole('button', { name: 'Meu perfil', exact: true }).click();
-  await expect(page.getByRole('main', { name: 'Meu perfil', exact: true })).toContainText('Setor de Teste');
+  await expect(page.getByRole('main', { name: 'Meu perfil', exact: true }).getByRole('textbox', { name: 'Setor', exact: true })).toHaveValue('Setor de Teste');
   await page.getByRole('button', { name: 'Início', exact: true }).click();
   for (const theme of ['dark-gray', 'dark-blue', 'light']) {
     if (await page.locator('html').getAttribute('data-theme') !== theme) await page.getByRole('button', { name: 'Alternar tema', exact: true }).click();

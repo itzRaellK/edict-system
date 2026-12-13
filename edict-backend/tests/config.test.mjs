@@ -83,4 +83,7 @@ test('OpenAI provider serves the tiers with its approved models and obtains each
   assert.deepEqual(keys,['fixture-key-1','fixture-key-2','fixture-key-3']);
   await assert.rejects(provider.respond({model:'gpt-5.4-mini',instructions:'Fixture',input:[],signal:new AbortController().signal}),/model_not_configured/);
   assert.equal(reads,3);
+  await provider.respond({model:'balanced',instructions:'Fixture',input:[{role:'user',content:'Fixture'}],signal:new AbortController().signal,maxOutputTokens:null});
+  assert.equal(Object.hasOwn(calls.at(-1),'max_output_tokens'),false);
+  assert.equal(Object.hasOwn(calls.at(-1),'reasoning'),false);
 });

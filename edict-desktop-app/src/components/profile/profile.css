@@ -1,6 +1,7 @@
 @layer components {
-  .profile-page .settings-content {
-    max-width: 1000px;
+  .profile-content {
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .profile-form {
@@ -11,12 +12,31 @@
     row-gap: var(--section-margin-bottom);
   }
 
-  .profile-field,
-  .profile-detail {
+  .profile-field {
     display: grid;
     gap: 4px;
     min-width: 0;
     line-height: 1.4;
+  }
+
+  .profile-field-locked {
+    position: relative;
+    min-width: 0;
+  }
+
+  .profile-field-locked input {
+    padding-inline-end: calc(var(--action-glyph-small-size) + 20px);
+  }
+
+  .profile-field-locked > svg {
+    position: absolute;
+    inset-inline-end: 11px;
+    top: 50%;
+    width: var(--action-glyph-small-size);
+    height: var(--action-glyph-small-size);
+    transform: translateY(-50%);
+    color: var(--color-text-secondary);
+    pointer-events: none;
   }
 
   .profile-section-fields {
@@ -43,7 +63,7 @@
     margin: 0;
   }
 
-  .profile-page .profile-professional {
+  .profile-professional {
     margin-top: var(--section-margin-bottom);
   }
 

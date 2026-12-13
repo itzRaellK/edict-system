@@ -93,14 +93,16 @@ export class AgentRuntime {
   const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
   try{
    const treatment=documentTreatmentRequested(task.input);
+   const storeOriginals=task.input.documentAction==='store'&&Boolean(task.input.documentIds?.length);
    let visionWindow:Promise<void>|undefined;
-   const beforeVision=task.background&&task.visualAttachments&&task.input.documentAction!=='store'&&this.services.documentWindow
+   const beforeVision=task.background&&task.visualAttachments&&!storeOriginals&&this.services.documentWindow
     ?()=>visionWindow??=this.services.documentWindow!(signal):undefined;
    if(!treatment)await beforeVision?.();
    const allowPdfFallback=!!this.provider&&task.input.purpose!=='training';
    // Independent reads, in parallel: the database is far and each one is at least one round trip.
    const [documents,teaching]=await Promise.all([
-    this.services.documents?this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,treatment,task.background):{facts:[],usage:[]},
+    this.services.documents?this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,
+     storeOriginals?'none':treatment?'skipVisual':'all',task.background):{facts:[],usage:[]},
     this.services.trainings?this.services.trainings.current(actor,task.input.conversationId):null,
    ]);
    mark('documents');
@@ -124,7 +126,7 @@ export class AgentRuntime {
    let memoryCharacters=0;
    const memories=(prepared.memories??[]).filter(item=>typeof item.id==='string'&&typeof item.content==='string'&&(memoryCharacters+=item.content.length)<=6000);
    const shared=new CommonCapabilities({actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},[
-    ...documentCapabilities(this.services.documents?.tools(actor,signal,task.input.conversationId)??[]),
+    ...(storeOriginals?[]:documentCapabilities(this.services.documents?.tools(actor,signal,task.input.conversationId)??[])),
     ...this.services.trainings?.readTools()??[],
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
    ]);
@@ -135,7 +137,7 @@ export class AgentRuntime {
    // text of this turn's attachments, or of the earlier ones of the conversation when none was attached now.
    const recordsEnabled=Boolean(this.services.records&&this.provider&&task.input.purpose!=='voice');
    const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
-   const recordAttachments=recordsEnabled&&attachmentIds.length&&this.services.documents?.extractedText
+   const recordAttachments=!storeOriginals&&recordsEnabled&&attachmentIds.length&&this.services.documents?.extractedText
     ?await this.services.documents.extractedText(actor,task.input.conversationId,attachmentIds,signal,executionSettings.agents.maxSpecialistContextCharacters/2):'';
    const records=recordsEnabled?new RecordManagementTurn(this.services.records!,documentScope,task.input.message,recordAttachments):undefined;
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
@@ -180,12 +182,12 @@ export class AgentRuntime {
    const folderSave=archive?.openOriginal&&archive.discardOriginal&&this.services.clientDocuments
     ?clientFolderSave({openOriginal:archive.openOriginal.bind(archive),discardOriginal:archive.discardOriginal.bind(archive)},this.services.clientDocuments,
       {...documentScope,conversationId:task.input.conversationId},attachments,userMessages,id=>savedOriginals.add(id),
-      async delivered=>{await linkContexts(delivered,ref=>({parts:[{sourceId:ref}]}));}):null;
+      async delivered=>{if(!storeOriginals)await linkContexts(delivered,ref=>({parts:[{sourceId:ref}]}));}):null;
    const readDocument=(id:string)=>archive!.qualityInput(actor,task.input.conversationId,id,signal);
-   const quality=this.provider&&archive?.qualityInput
+   const quality=!storeOriginals&&this.provider&&archive?.qualityInput
     ?documentQualityAgent(this.provider,documentScope,documentReferences,readDocument,progress):null;
    const preparedDocuments=this.services.preparedDocuments;
-   const preparation=this.provider&&archive?.qualityInput&&preparedDocuments
+   const preparation=!storeOriginals&&this.provider&&archive?.qualityInput&&preparedDocuments
     ?documentPreparationAgent(this.provider,documentScope,documentReferences,readDocument,
       (...args)=>preparedDocuments.stage(...args),userMessages,progress,
       {retain:id=>retainedOriginals.add(id),prepared:id=>preparedOriginals.add(id)},

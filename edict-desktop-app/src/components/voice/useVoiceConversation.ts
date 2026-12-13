@@ -246,14 +246,13 @@ export function useVoiceConversation(){
   const live=()=>inflight.current.has(requestId)&&phaseRef.current!=='off'&&conversation.current===id;
   inflight.current.add(requestId);track();foreground.current=requestId;setForegroundProgress(undefined);setPhase('thinking');
   const end=()=>{inflight.current.delete(requestId);track();if(foreground.current===requestId){foreground.current=null;if(phaseRef.current==='thinking')setPhase('listening');}};
-  // She says she heard: files received (the action was confirmed before the window), or a neutral "um segundo" until the
-  // backend reports what is really being done (the greeting, if still playing, ends first).
+  // Acknowledge the files after upload, or acknowledge a spoken request until the backend reports progress.
   greeting.current?.stop();greeting.current=null;stopWaiting();
   const said=new Set<VoiceScope>();
   // A short reply of the person ("beleza", "valeu, era isso") gets a quick answer: no "um segundo" before it.
   const short=!intent&&text.trim().split(/\s+/).length<=3;
   const first:VoiceScope=intent?(intent.action==='treat'?'received_treat':'received_store'):'understanding';
-  said.add(first);if(!short)announce(requestId,first);
+  if(!intent){said.add(first);if(!short)announce(requestId,first);}
   // The temporary conversation was being created while she greeted; the request needs it.
   if(!await created.current){
    if(!live())return;
@@ -269,6 +268,7 @@ export function useVoiceConversation(){
    if(!result?.ok){stopWaiting();end();toast.error('Não consegui enviar '+file.name+'. Tente novamente.');return;}
    documentIds.push(result.data.id);
   }
+  if(intent){said.add(first);announce(requestId,first);}
   let run=await sophia.submit({conversationId:id,requestId,message:text,purpose:'voice',...(documentIds.length?{documentIds,...(intent?{documentAction:intent.action}:{})}:{})}).catch(()=>null);
   if(!live())return;
   if(run&&!run.ok&&run.code==='conversation_busy'){

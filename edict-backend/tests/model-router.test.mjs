@@ -52,6 +52,9 @@ test('Anthropic provider sends markers, schema and blocks, and restores the numb
   assert.deepEqual(sent.thinking,{type:'adaptive'});
   assert.equal(sent.messages[0].content[1].type,'image');
   assert.equal(JSON.parse(result.text).cpf,'529.982.247-25');
+  await provider.respond({model:{provider:'anthropic',tier:'balanced'},instructions:'Leia.',input:[{role:'user',content:'Teste'}],signal,maxOutputTokens:null});
+  assert.equal(sent.max_tokens,128000);
+  assert.equal(Object.hasOwn(sent.output_config,'effort'),false);
   await assert.rejects(provider.respond({model:{provider:'openai',tier:'balanced'},instructions:'',input:[],signal}),/model_not_configured/);
 });
 

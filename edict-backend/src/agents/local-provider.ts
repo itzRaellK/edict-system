@@ -80,7 +80,7 @@ export class LocalProvider implements ModelProvider {
       messages.push(message.role==='assistant'?{role:'assistant',content:content.map(part=>part.type==='text'?part.text:'').join('\n')}:{role:'user',content});
     }
     const format=call.schema?zodTextFormat(call.schema,call.schemaName??'local_response'):undefined;
-    const limit=call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
+    const limit=call.maxOutputTokens===null?undefined:call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
     const once=async({pod,url,model}:LocalEndpoint):Promise<RunResult>=>{
       this.pod.touch(pod);
       const client=this.createClient(apiKey,url);
@@ -88,7 +88,7 @@ export class LocalProvider implements ModelProvider {
       // Streamed: the RunPod proxy closes a request that sends nothing for ~100 s (524), and a dense page takes longer.
       const generate=async(penalty:number)=>{
         const stream=await client.chat.completions.create({
-          model,messages,temperature:0,max_tokens:limit,stream:true,frequency_penalty:penalty,stream_options:{include_usage:true},
+          model,messages,temperature:0,...(limit===undefined?{}:{max_tokens:limit}),stream:true,frequency_penalty:penalty,stream_options:{include_usage:true},
           ...(format?{response_format:{type:'json_schema',json_schema:{name:format.name,schema:format.schema as Record<string,unknown>,strict:true}}}:{}),
         },{signal:call.signal,...(call.timeoutMs?{timeout:call.timeoutMs}:{})});
         const result={text:'',finish:null as string|null,served:model,inputTokens:0,outputTokens:0,loop:false};

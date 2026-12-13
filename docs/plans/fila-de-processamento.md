@@ -38,7 +38,15 @@ Depois do checkpoint `c86a954`, o tratamento extrai até oito fatos curtos por b
 
 Na validação textual com 376 páginas sintéticas, o GPT-5.6 Sol extraiu 16 fatos em três blocos. Os blocos geraram 136 a 152 tokens de saída. A chamada final recebeu 801 tokens de entrada e gerou 252 tokens de saída. O teste de retomada simulou uma referência inválida, guardou os outros dois blocos e refez somente o bloco recusado antes da chamada final.
 
+Após `8fb321a`, a extração de fatos e o resumo final passaram a usar a capacidade do provedor, sem o teto de saída definido pelo Edict nem esforço reduzido imposto ao modelo. A chamada final recebe os fatos e responde com até cinco linhas curtas, incluindo as referências disponíveis. O contrato armazena essas linhas juntas no resumo, sem encurtar a resposta. A Anthropic exige `max_tokens` e recebe o teto nativo de 128 mil tokens da família Claude 5.5 configurada.
+
+Na validação desse contrato com 376 páginas fictícias, três chamadas extraíram 17 fatos e a chamada final produziu cinco linhas. A saída total reportada pela OpenAI para a chamada final foi de 296 tokens. O resumo citou a decisão registrada na última página.
+
 Depois do checkpoint `5aa4258`, a inspeção do fluxo de tratamento usa visão como padrão. A triagem por OCR tradicional é acionada apenas nos testes e benchmarks que escolhem explicitamente essa estratégia. Texto já embutido no PDF continua disponível como fonte, sem OCR. Na titularidade, só entram CPF ou CNPJ com forma e dígitos verificadores válidos. Uma divergência em passaporte pede uma segunda leitura visual focada em nomes, sobrenome e CPF explicitamente identificado. A revisão distingue divergência confirmada de titularidade ainda incerta.
+
+O tratamento organiza os arquivos por documento lógico. Páginas de uma mesma carta ou contrato podem citar pessoas diferentes. Quando a leitura identifica inequivocamente a pessoa principal, o título inclui seu nome em qualquer tipo documental. A pasta segue o cliente solicitado, e a identificação da pessoa no arquivo não exige confirmação. Um pedido explícito para manter tudo em PDF único preserva as páginas no conjunto. As relações são consultadas no Contexto com base nas fontes que registram cada papel, como o contrato que identifica um locatário.
+
+Na validação com páginas fictícias, o GPT-5.6 Sol agrupou duas identidades separadamente, manteve as duas páginas de um contrato de locação juntas e identificou a titular de um título de eleitor. O resumo do contrato manteve os papéis de locadora ou locador e locatária ou locatário conforme a evidência recebida.
 
 No worker atualizado, um passaporte fictício com divergência inicial simulada foi liberado após uma segunda leitura visual pelo Qwen3.6-35B Q4. O modelo confirmou os nomes e o sobrenome e deixou o CPF vazio. A chamada visual levou 1,4 s.
 

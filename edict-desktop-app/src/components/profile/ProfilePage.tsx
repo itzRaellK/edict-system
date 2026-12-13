@@ -8,6 +8,7 @@ import type { UserProfile } from '../../../shared/profile';
 import { Button, FormInput, IconButton } from '../../design-system/primitives';
 import { formatPhone, phoneDigits } from '../commercial/LeadFields';
 import { SearchableSelect } from '../data/SearchableSelect';
+import { Icon } from '../Icon';
 import { PrivacyNoticeContent } from '../privacy/PrivacyNotice';
 import { toast } from '../toast';
 import { ProfileLayout, ProfileSkeleton, profileTab } from './ProfileLayout';
@@ -57,9 +58,14 @@ async function loadGenders(search: string, offset: number) {
   return result.data;
 }
 
-function ReadOnly({ label, value }: { label: string; value: string | null }) {
-  return <div className="profile-detail">
-    <dt className="text-ink-secondary">{label}</dt><dd className="m-0 wrap-anywhere">{value || '—'}</dd>
+function ReadOnlyField({ label, value }: { label: string; value: string | null }) {
+  const id = useId();
+  return <div className="profile-field">
+    <label className="text-ink-secondary" htmlFor={id} aria-hidden="true">{label}</label>
+    <div className="profile-field-locked">
+      <FormInput id={id} label={label} aria-label={label} value={value ?? ''} placeholder="—" className="read-only:bg-raised" readOnly />
+      <Icon name="lock" />
+    </div>
   </div>;
 }
 
@@ -189,7 +195,7 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
     const id = `${scope}-${key}`;
     return <div className={wide ? 'profile-field profile-field-wide' : 'profile-field'} key={key}>
       <label className="text-ink-secondary" htmlFor={id} aria-hidden="true">{label}</label>
-      <FormInput id={id} label={label} placeholder="" {...input} value={draft?.[key] ?? ''} disabled={saving} onChange={event => {
+      <FormInput id={id} label={label} aria-label={label} placeholder="" {...input} value={draft?.[key] ?? ''} disabled={saving} onChange={event => {
         const text = event.target.value;
         edit(key, key === 'birth_date' ? formatBrazilianDateInput(text) : key === 'phone' ? formatPhone(text) : text);
       }} />
@@ -211,7 +217,7 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
           <legend>Dados pessoais</legend>
           <div className="profile-section-fields">
             {personalFields.map(renderField)}
-            <dl className="m-0 self-center"><ReadOnly label="CPF" value={record.cpf ? formatCpf(record.cpf) : null} /></dl>
+            <ReadOnlyField label="CPF" value={record.cpf ? formatCpf(record.cpf) : null} />
           </div>
         </fieldset>
         <fieldset className="user-field-group" disabled={saving}>
@@ -220,7 +226,7 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
             <div className="profile-field">
               <label className="text-ink-secondary" htmlFor={`${scope}-postal_code`} aria-hidden="true">CEP</label>
               <div className="postal-code-field">
-                <FormInput id={`${scope}-postal_code`} label="CEP" placeholder="00000-000" autoComplete="postal-code" inputMode="numeric" maxLength={9} value={draft.postal_code} onChange={event => {
+                <FormInput id={`${scope}-postal_code`} label="CEP" aria-label="CEP" placeholder="00000-000" autoComplete="postal-code" inputMode="numeric" maxLength={9} value={draft.postal_code} onChange={event => {
                   lookupRequest.current++;
                   edit('postal_code', formatPostalCode(event.target.value));
                   setLookup({ busy: false, message: '' });
@@ -243,14 +249,14 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
       </form>
       <fieldset className="user-field-group profile-professional">
           <legend>Vínculo profissional</legend>
-          <dl className="profile-work-details">
-            <ReadOnly label="Cargo" value={record.job_position} />
-            <ReadOnly label="Tipo de contrato" value={record.contract_type} />
-            <ReadOnly label="E-mail corporativo" value={record.corporate_email} />
-            <ReadOnly label="Setor" value={profile.sector.name} />
-            <ReadOnly label="Unidade" value={profile.unit.name} />
-            <ReadOnly label="Papel" value={profile.role.name} />
-          </dl>
+          <div className="profile-work-details">
+            <ReadOnlyField label="Cargo" value={record.job_position} />
+            <ReadOnlyField label="Tipo de contrato" value={record.contract_type} />
+            <ReadOnlyField label="E-mail corporativo" value={record.corporate_email} />
+            <ReadOnlyField label="Setor" value={profile.sector.name} />
+            <ReadOnlyField label="Unidade" value={profile.unit.name} />
+            <ReadOnlyField label="Papel" value={profile.role.name} />
+          </div>
       </fieldset>
     </> : <ProfileSkeleton />}
   </ProfileLayout>;

@@ -143,7 +143,8 @@ Transcrição em tempo real cobrada por tempo de áudio enviado (só depois da a
 
 - **Regra para qualquer pedido por voz:** a Sophia entende o pedido e resolve o que falta antes de agir, com uma pergunta curta por vez. Cliente dito pelo nome é localizado e o nome completo é confirmado. Ela só executa com tudo confirmado e conclui dizendo o resultado real. Está no `VOICE_MODE` de `flows.ts`.
 - **Envio de arquivos:** `requestFiles` deixou de ser um sinal solto. Agora é `{client, action:'treat'|'store'}` e só vem preenchido com cliente e ação já confirmados; sem eles vem `null`, e a janela não abre. A janela mostra o cliente e a ação. Os arquivos seguem com a intenção explícita: "Enviei os N arquivos pela janela para tratar e guardar na pasta do cliente X, como combinamos". A Sophia executa direto, sem perguntar de novo.
-- **Frases por etapa:** ao receber os arquivos, "Recebi os arquivos, vou tratar agora." ou "…vou guardar na pasta.". Há uma nova etapa real, `saving_documents`, antes de gravar na pasta do cliente: "Agora estou guardando na pasta do cliente.".
+- **Envio direto:** a ação `store` entrega o lote original pelo mesmo salvamento na pasta do cliente. A Sophia usa o nome do arquivo para identificá-lo quando não há leitura anterior. A leitura para gerar contexto pode ser solicitada depois, na consulta ao documento salvo.
+- **Frases por etapa:** depois que todos os anexos chegaram, a Sophia diz "Recebi os arquivos, vou tratar agora." ou "…vou guardar na pasta.". Ao acionar o salvamento, ela pode avisar que está guardando os arquivos na pasta do cliente.
 - **Conexão:** enquanto ela pensa ou fala, vai silêncio para a transcrição em vez de nada, e a conexão não fecha por inatividade. Queda ou limite de tempo reconecta sem encerrar a conversa: até 3 tentativas seguidas, e uma transcrição zera a contagem. Só erros de autorização ou cota encerram a voz.
 - **Ainda proposta:** falar durante o processamento, junto com interromper a fala.
 

@@ -9,7 +9,7 @@ import { ServiceError, billingError } from '../errors.js';
 import { currentPersonalData, PersonalData } from '../privacy/personal-data.js';
 
 export interface ModelCall {
-  schema?:z.ZodType;schemaName?:string;maxOutputTokens?:number;
+  schema?:z.ZodType;schemaName?:string;maxOutputTokens?:number|null;
   /** Longer limit for one request, such as reading many document pages; the general request limit otherwise. */
   timeoutMs?:number;
   model: ModelChoice; instructions: string; input: ResponseInputItem[]; signal: AbortSignal;
@@ -58,16 +58,17 @@ export class OpenAIProvider implements ModelProvider {
     const input=protectInput(personal,call.input);
     const format=call.schema?personal.protectDeep(zodTextFormat(call.schema,call.schemaName??'sophia_response')):undefined;
     const instructions=personal.protect(call.instructions)+(personal.size?MARKERS_NOTE:'');
+    const limit=call.maxOutputTokens===null?undefined:call.maxOutputTokens??executionSettings.agents.maxOutputTokens;
     try {
       const response = await client.responses.create({
         model: model.id, instructions, input,
-        store:false,max_output_tokens:call.maxOutputTokens??executionSettings.agents.maxOutputTokens,reasoning:{effort:'low'},
+        store:false,...(limit===undefined?{}:{max_output_tokens:limit,reasoning:{effort:'low' as const}}),
         ...(format?{text:{format}}:{}),
       }, { signal: call.signal, ...(call.timeoutMs?{timeout:call.timeoutMs}:{}) });
       if (response.status !== 'completed' || !response.output_text?.trim()) {
         // Status and reason only (for example max_output_tokens), never content.
         console.warn(JSON.stringify({event:'provider.incomplete',model:model.id,status:response.status,reason:response.incomplete_details?.reason??null,
-          outputTokens:response.usage?.output_tokens??null,reasoningTokens:response.usage?.output_tokens_details?.reasoning_tokens??null,limit:call.maxOutputTokens??executionSettings.agents.maxOutputTokens}));
+          outputTokens:response.usage?.output_tokens??null,reasoningTokens:response.usage?.output_tokens_details?.reasoning_tokens??null,limit:limit??null}));
         throw new ServiceError('model_incomplete', 502);
       }
       // Duration and size only, to follow the speed of the runs: no prompt or content reaches the log.

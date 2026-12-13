@@ -4,6 +4,8 @@
 
 O desktop tem uma prévia do aviso em **Privacidade e LGPD**, acessível no login e na segunda aba da página **Meu perfil**. A organização aparece como `ORGANIZAÇÃO SERÁ INCLUIDA AQUI`, conforme decisão do usuário. A identificação oficial da organização e o canal de privacidade serão definidos em uma etapa posterior.
 
+**Meu perfil** usa a mesma largura e margens das páginas da plataforma. Em **Meus dados**, CPF e vínculo profissional usam os campos compartilhados em modo somente leitura, com cadeado e valores selecionáveis.
+
 O usuário confirmou a direção de registrar acessos, aplicar a retenção legal pertinente, restringir a consulta a administradores com autorização específica e registrar a ciência dos colaboradores sobre o aviso. O [modelo proposto](../database/supabase/privacy/readme.md) descreve essas funções. A gravação, a consulta administrativa e a confirmação de ciência ainda estão em desenho. A prévia é informativa e pode ser fechada antes de entrar.
 
 ## Dados e finalidades a documentar
