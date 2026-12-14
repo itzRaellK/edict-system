@@ -32,7 +32,11 @@ A Sophia coordena o turno. Ela usa o contexto da conversa e delega pelo catálog
 
 O [Administrador de Contexto](26-administrador-de-contexto.md) e o [Inspetor de Auditoria](../plans/subagente-de-auditoria.md) são ferramentas de leitura no contrato atual. A Sophia usa os dados retornados para escrever a resposta. Busca em cadastros, leitura de documentos e histórico da conversa também entram como ferramentas. Propor e confirmar conhecimento continua na Sophia.
 
-O executor genérico dos subagentes ainda limita o texto da decisão a 6.000 caracteres e o conjunto de resultados de ferramentas a 32.000. O Inspetor de Auditoria ainda corta o JSON acima de 18.000 caracteres. Esses pontos ficam registrados para a revisão de cada capacidade.
+### Revisão dos limites de contexto
+
+O executor comum de Organização, Cadastros e Tarefas treinadas rejeitava a decisão acima de 6.000 caracteres e interrompia a execução quando os resultados das ferramentas somavam mais de 32.000. A revisão removeu esses tetos. A conclusão recebe uma instrução de concisão e as evidências consultadas atravessam o executor inteiro. Cada fonte e chamada de ferramenta continua sendo validada pelo contrato.
+
+Organização e Tarefas treinadas usam a capacidade de saída do provedor. Cadastros ainda configura 16.000 tokens de saída para propostas estruturadas e recebe até 16.000 caracteres extraídos dos anexos. As páginas de leitura continuam disponíveis por offset. O Inspetor de Auditoria ainda tem o corte de 18.000 caracteres na resposta da própria ferramenta.
 
 
 ## Continuidade do contexto entre etapas

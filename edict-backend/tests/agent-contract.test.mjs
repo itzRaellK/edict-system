@@ -16,6 +16,35 @@ test('separate actors do not share personal memory references',async()=>{
 });
 test('contract rejects unversioned or mismatched subagent results',async()=>{const context=scope();for(const result of [{specialistId:'bad',text:'invalid',sources:[]},{contractVersion:1,specialistId:'other',status:'completed',text:'invalid',sources:[]}])await assert.rejects(executeAgentTask({id:'expected',run:async()=>result},{objective:'run'},context),/invalid_specialist_result/);});
 
+test('the shared subagent passes complete evidence and a long conclusion through the execution contract',async()=>{
+ const context=scope();
+ const parts=[
+  {text:'A primeira parte apresenta as condições de aplicação. '.repeat(330).trim(),sources:[{id:'source:first',label:'Primeira parte'}]},
+  {text:'A segunda parte estabelece as condições de encerramento. '.repeat(330).trim(),sources:[{id:'source:second',label:'Segunda parte'}]},
+ ];
+ const conclusion='A revisão inclui o critério consultado e os dados que o sustentam. '.repeat(100).trim();
+ assert.ok(JSON.stringify(parts).length>32000);
+ assert.ok(conclusion.length>6000);
+ const tools=parts.map((part,index)=>({id:`read_${index}`,description:'Consultar a parte autorizada',run:async()=>part}));
+ let calls=0;
+ const provider={respond:async call=>{
+  calls++;
+  assert.equal(call.maxOutputTokens,null);
+  const {evidence}=JSON.parse(call.input[0].content);
+  const decision=calls===1
+   ?{kind:'tools',text:'',toolCalls:tools.map(tool=>({toolId:tool.id,request:'consultar'})),sourceIds:[]}
+   :{kind:'result',text:conclusion,toolCalls:[],sourceIds:parts.map(part=>part.sources[0].id)};
+  assert.deepEqual(evidence,calls===1?[]:parts);
+  return {text:JSON.stringify(decision),model:'synthetic',inputTokens:1,outputTokens:1};
+ }};
+ const agent=createSubagent({id:'review',description:'Revisar documentos',instructions:'Consulte os critérios.',model:'balanced',provider,tools,
+  signal:context.signal,authorize:context.authorize});
+ const result=await executeAgentTask(agent,{objective:'Compare as duas partes.'},context);
+ assert.equal(calls,2);
+ assert.equal(result.text,conclusion);
+ assert.deepEqual(result.sources,parts.flatMap(part=>part.sources));
+});
+
 // A closed tool format must be enforced before any mutation executor runs.
 test('Sophia validates tool-specific request format before invoking a mutation',async()=>{
  const {sophiaFlow}=await import('../dist/agents/flows.js');const {z}=await import('zod');let invoked=false;const context=scope();
