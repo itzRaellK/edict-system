@@ -36,7 +36,7 @@ O [Administrador de Contexto](26-administrador-de-contexto.md) e o [Inspetor de 
 
 O executor comum de Organização, Cadastros e Tarefas treinadas rejeitava a decisão acima de 6.000 caracteres e interrompia a execução quando os resultados das ferramentas somavam mais de 32.000. A revisão removeu esses tetos. A conclusão recebe uma instrução de concisão e as evidências consultadas atravessam o executor inteiro. Cada fonte e chamada de ferramenta continua sendo validada pelo contrato.
 
-Organização e Tarefas treinadas usam a capacidade de saída do provedor. Cadastros ainda configura 16.000 tokens de saída para propostas estruturadas e recebe até 16.000 caracteres extraídos dos anexos. As páginas de leitura continuam disponíveis por offset. O Inspetor de Auditoria ainda tem o corte de 18.000 caracteres na resposta da própria ferramenta.
+Organização, Tarefas treinadas e Cadastros usam a capacidade de saída do provedor. Cadastros divide anexos em [lotes de leitura com linhas inteiras e confirmação por cartão](25-contrato-universal-de-cadastros.md#cadastros-a-partir-de-anexos). O alvo de tamanho orienta a divisão. O Inspetor de Auditoria ainda tem o corte de 18.000 caracteres na resposta da própria ferramenta.
 
 
 ## Continuidade do contexto entre etapas

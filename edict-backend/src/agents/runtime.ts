@@ -31,11 +31,11 @@ import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
  documentWindow?:(signal:AbortSignal)=>Promise<void>;
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'extractedText'|'summarizeTreatment'|'treatmentCheckpoints'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'> & Partial<Pick<ClientDocuments,'clientByDocument'>>;
- records?:Pick<RecordManagement,'prepare'>;
+ records?:Pick<RecordManagement,'prepare'> & Partial<Pick<RecordManagement,'attachmentContinuation'>>;
  /** Read-only lookup of clients and leads, with the person's session (chat and voice). */
  recordSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** Read-only context of a person in layers (schema context), chat and voice. */
@@ -133,13 +133,16 @@ export class AgentRuntime {
    const archive=this.services.documents;
    const checkpoints=archive?.treatmentCheckpoints?.(actor);
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision,checkpoints};
-   // Record proposals need the rows themselves (a spreadsheet of people), not the analysis of the file: the full extracted
-   // text of this turn's attachments, or of the earlier ones of the conversation when none was attached now.
-   const recordsEnabled=Boolean(this.services.records&&this.provider&&task.input.purpose!=='voice');
+   // Cadastros loads the selected attachments only when the person asks to use them in a proposal.
+   const recordsService=task.input.purpose==='voice'?undefined:this.services.records;
    const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
-   const recordAttachments=!storeOriginals&&recordsEnabled&&attachmentIds.length&&this.services.documents?.extractedText
-    ?await this.services.documents.extractedText(actor,task.input.conversationId,attachmentIds,signal,executionSettings.agents.recordAttachmentCharacters):'';
-   const records=recordsEnabled?new RecordManagementTurn(this.services.records!,documentScope,task.input.message,recordAttachments):undefined;
+   const readRecordAttachments=archive?.recordAttachments?.bind(archive);
+   const recordAttachmentInput=!storeOriginals&&recordsService&&readRecordAttachments?{
+    documentIds:attachmentIds,
+    read:(ids:readonly string[])=>readRecordAttachments(actor,task.input.conversationId,ids,signal),
+    continuation:async()=>await recordsService.attachmentContinuation?.(actor,task.input.conversationId)??null,
+   }:undefined;
+   const records=recordsService&&this.provider?new RecordManagementTurn(recordsService,documentScope,task.input.message,recordAttachmentInput):undefined;
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
     ?task.input.message:undefined;

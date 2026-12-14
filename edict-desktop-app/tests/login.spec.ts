@@ -2412,7 +2412,7 @@ test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o
 
 test('lote de leads: tira um item, bloqueia cliente existente e mostra o resultado de cada lead',async()=>{
  const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString(),text='Preparei 7 leads para revisão.';
- const item=(key:string,title:string,extra:object={})=>({key,title,details:[{label:'CPF',value:`${key}${key}${key}.000.000-00`},{label:'Tipo de ação',value:'Pensão por morte'},{label:'Telefone',value:'(33) 98811-2041'}],blocked:null,notice:null,result:null,error:null,...extra});
+ const item=(key:string,title:string,extra:object={})=>({key,title,details:[{label:'CPF',value:`${key}${key}${key}.000.000-00`},{label:'Tipo de ação',value:'Pensão por morte'},{label:'Telefone',value:'(33) 98811-2041'},{label:'Cidade (texto livre)',value:'Distrito Fictício'}],blocked:null,notice:null,result:null,error:null,...extra});
  const recordChange={entity:'lead',operation:'create',title:'7 leads',details:[{label:'Canal',value:'Comercial externo'},{label:'Situação',value:'Pendente'}],state:'pending',items:[
   item('1','Ana Fictícia',{notice:'CPF já está em 2 leads.'}),item('2','Bruno Fictício'),item('3','Cliente Fictício',{blocked:'Já é cliente: o cadastro completo está na página Clientes.'}),item('4','Recusado Fictício'),
   item('5','Elisa Fictícia'),item('6','Fábio Fictício'),item('7','Gabi Fictícia')]};
@@ -2423,6 +2423,7 @@ test('lote de leads: tira um item, bloqueia cliente existente e mostra o resulta
  const card=page.getByRole('region',{name:'Proposta: criar leads'});
  const rows=card.locator('.sophia-record-item');
  await expect(card).toContainText('Comercial externo');
+ await expect(card.getByText('Canal',{exact:true})).toHaveCount(0);
  await expect(card).toContainText('1 bloqueado');
  // Five rows at a time, without an inner scroll.
  await expect(rows).toHaveCount(5);
@@ -2430,7 +2431,7 @@ test('lote de leads: tira um item, bloqueia cliente existente e mostra o resulta
  await card.getByRole('button',{name:'Mostrar mais 2 de 2'}).click();
  await expect(rows).toHaveCount(7);
  await expect(rows.nth(0).getByRole('img',{name:'CPF já está em 2 leads.'})).toBeVisible();
- await expect(rows.nth(0)).toContainText('111.000.000-00 · Pensão por morte');
+ await expect(rows.nth(0).locator('.sophia-record-item-head')).toContainText('111.000.000-00 · Pensão por morte');
  // Details stay in place, collapsed: they open and close with the height transition, out of the tab order while closed.
  const details=rows.nth(0).locator('.sophia-record-more-details');
  await expect(details).toHaveAttribute('aria-hidden','true');
@@ -2438,6 +2439,7 @@ test('lote de leads: tira um item, bloqueia cliente existente e mostra o resulta
  await rows.nth(0).getByRole('button',{name:'Ver todos os dados de Ana Fictícia'}).click();
  await expect(details).toHaveAttribute('aria-hidden','false');
  await expect(details.getByText('(33) 98811-2041')).toBeVisible();
+ await expect(details.getByText('Distrito Fictício')).toBeVisible();
  await card.screenshot({path:'.cache/screenshots/sophia-lead-batch.png'});
  await expect(rows.nth(2)).toContainText('Já é cliente');
  await expect(card.getByRole('button',{name:'Tirar Cliente Fictício do lote'})).toHaveCount(0);
@@ -2482,6 +2484,7 @@ test('movimentação do cliente usa o mesmo cartão, com a demanda e o resultado
   {id:randomUUID(),requestId,turn:1,role:'assistant',text,createdAt,reply:{version:1,kind:'reply',text,sources:[],handoff:null,conversationId,requestId,recordChange}}]});
  await enterSophia();
  const card=page.getByRole('region',{name:'Proposta: criar movimentações'});
+ await expect(card.getByText('Atendimento presencial · Luciana Fictícia',{exact:true})).toHaveCount(1);
  await card.getByRole('button',{name:'Ver todos os dados de Atendimento presencial · Luciana Fictícia'}).click();
  await expect(card.getByText('Salário-maternidade (nova)')).toBeVisible();
  await card.getByRole('button',{name:'Criar 1 movimentação'}).click();

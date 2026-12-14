@@ -4,7 +4,8 @@ import {test} from 'node:test';
 import {zodTextFormat} from 'openai/helpers/zod';
 import {RecordManagementTurn} from '../dist/agents/record-management.js';
 import {clientRecordAdapter} from '../dist/client-records.js';
-import {LeadRecordRequest,leadRecordAdapter} from '../dist/lead-records.js';
+import {LeadRecordRequest,leadDefinition,leadRecordAdapter} from '../dist/lead-records.js';
+import {contractAdapter} from '../dist/record-contract.js';
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Pessoa de Teste'};
 const conversationId=randomUUID(),requestId=randomUUID();
@@ -14,14 +15,16 @@ const lead=(name,cpf,extra=[])=>({target:null,fields:[f('name',name),f('cpf',cpf
 
 /** Fake database for the contract: catalog options, existing leads (overview + details), clients and the writes. */
 function database({clients=[],leads=[]}={}){
-  const ids={unit:randomUUID(),pending:randomUUID(),analysis:randomUUID(),type:randomUUID(),city:randomUUID()};
+  const ids={unit:randomUUID(),pending:randomUUID(),analysis:randomUUID(),type:randomUUID(),temporary:randomUUID(),city:randomUUID()};
   const catalog=[['unit',ids.unit,'Unidade Fictícia'],['situation',ids.pending,'Pendente'],['situation',ids.analysis,'Em análise'],
     ['matter_type',ids.type,'Aposentadoria por idade'],['matter_type',randomUUID(),'Aposentadoria por incapacidade permanente'],
-    ['matter_type',randomUUID(),'Auxílio-doença'],['city',ids.city,'Cidade Fictícia - MG']].map(([field,value,label])=>({field,value,label}));
+    ['matter_type',ids.temporary,'Auxílio por incapacidade temporária'],['matter_type',randomUUID(),'Benefício de Prestação Continuada (BPC/LOAS)'],
+    ['city',ids.city,'Cidade Fictícia - MG']].map(([field,value,label])=>({field,value,label}));
   const statements=[],catalogQueries=[];let refuse=null;
   const query=async(sql,params=[])=>{
     if(sql.includes('lead_options')){
       catalogQueries.push(sql);
+      if(sql.includes("WHERE field='matter_type'"))return {rows:catalog.filter(option=>option.field==='matter_type')};
       const [fields,patterns,written]=params,partial=sql.includes(' ~ ');
       return {rows:fields.flatMap((field,index)=>catalog.filter(item=>item.field===field&&(partial?new RegExp(plain(patterns[index]).replace(/\\m/g,'\\b')).test(plain(item.label)):plain(item.label)===plain(patterns[index])))
         .map(item=>({field,term:written[index],value:item.value,label:item.label})))};
@@ -43,14 +46,16 @@ function database({clients=[],leads=[]}={}){
 const existing=(name,document,extra={})=>({id:randomUUID(),name,document,status:'active',revision:'2026-12-08 12:00:00.000001+00',
   fields:{phone:'33988112041',notes:'Anotação antiga',cpf:document},labels:{situation:'Pendente',city:null},...extra});
 
-test('criar: canal dito pela pessoa, padrões, cliente existente bloqueado e CPF repetido como aviso',async()=>{
+test('criar: Comercial informado pela pessoa, padrões, cliente existente bloqueado e CPF repetido como aviso',async()=>{
   const {ids,db,catalogQueries}=database({clients:['22222222222'],leads:[existing('Outro','11111111111'),existing('Mais um','11111111111')]});
   const adapter=leadRecordAdapter({id:ids.unit,name:'Unidade Fictícia'});
   const base={operation:'create',shared:[f('matter_type','aposentadoria idade')],items:[lead('Ana Fictícia','111.111.111-11'),lead('Bruno Fictício','222.222.222-22'),lead('Carla Fictícia','333.333.333-33',[f('city','cidade ficticia - mg')])]};
-  assert.match((await adapter.prepare(db,base)).clarification,/Canal \(Comercial externo ou Comercial online\)/);
+  assert.match((await adapter.prepare(db,base)).clarification,/Comercial externo ou Comercial online/);
+  assert.ok(catalogQueries.length<=2);
+  catalogQueries.length=0;
   const {change,data}=await adapter.prepare(db,{...base,shared:[...base.shared,f('channel','externo')]});
   assert.equal(change.title,'3 leads');
-  assert.deepEqual(change.details.map(item=>item.label),['Canal','Unidade','Tipo de ação','Situação']);
+  assert.deepEqual(change.details.map(item=>item.label),['Comercial','Unidade','Tipo de processo','Situação']);
   const [ana,bruno,carla]=change.items;
   assert.match(ana.notice,/2 leads/);
   assert.match(bruno.blocked,/Já é cliente/);
@@ -60,6 +65,53 @@ test('criar: canal dito pela pessoa, padrões, cliente existente bloqueado e CPF
     {channel:'external',cpf:'11111111111',situation:ids.pending,type:ids.type});
   assert.equal(JSON.stringify(change).includes(ids.unit),false);
   assert.ok(catalogQueries.length<=2);
+});
+
+test('a criação reúne pendências de uma vez e lê as obrigações da definição atual',async()=>{
+  const {ids,db,statements}=database();
+  const unit={id:ids.unit,name:'Unidade Fictícia'};
+  const definition=leadDefinition(unit);
+  const request={operation:'create',shared:[f('matter_type','Benefício fictício')],items:[lead('Ana Fictícia','123')]};
+  const first=await contractAdapter(definition).prepare(db,request);
+  assert.match(first.clarification,/Comercial externo ou Comercial online/);
+  assert.doesNotMatch(first.clarification,/\bcanal\b/i);
+  assert.match(first.clarification,/Tipo de processo “Benefício fictício” não encontrado/);
+  assert.match(first.clarification,/CPF inválido/);
+  assert.doesNotMatch(first.clarification,/Unidade|Situação/);
+
+  const complete={operation:'create',shared:[f('matter_type','Aposentadoria por idade'),f('channel','externo')],items:[lead('Ana Fictícia','11111111111')]};
+  const phone=definition.fields.find(field=>field.key==='phone');
+  phone.required=true;
+  const changed=contractAdapter(definition);
+  assert.match(changed.proposalDescription,/phone \(Telefone\)/);
+  assert.match((await changed.prepare(db,complete)).clarification,/Informe Telefone/);
+  phone.required=false;
+  const restored=contractAdapter(definition);
+  assert.doesNotMatch(restored.proposalDescription,/phone \(Telefone\)/);
+  assert.equal((await restored.prepare(db,complete)).change.items.length,1);
+  assert.deepEqual(statements,[]);
+});
+
+test('lead resolve o tipo pela fala e oferece tipos reais do cadastro quando a escolha está incerta',async()=>{
+  const {ids,db,statements}=database();
+  const adapter=leadRecordAdapter({id:ids.unit,name:'Unidade Fictícia'});
+  const prepare=(type,{commercial=true}={})=>adapter.prepare(db,{operation:'create',shared:[],
+    items:[lead('Ana Fictícia','11111111111',[f('matter_type',type),...(commercial?[f('channel','externo')]:[])])]});
+
+  const missing=await prepare('auxilio temporario por incapacidade',{commercial:false});
+  assert.match(missing.clarification,/Comercial externo ou Comercial online/);
+  assert.doesNotMatch(missing.clarification,/Tipo de processo/);
+  const {change,data}=await prepare('auxilio temporario por incapacidade');
+  assert.equal(data.items[0].values.matter_type_id,ids.temporary);
+  assert.deepEqual(change.items[0].details.find(detail=>detail.label==='Tipo de processo'),
+    {label:'Tipo de processo',value:'Auxílio por incapacidade temporária'});
+
+  const ambiguous=await prepare('incapacidade');
+  assert.match(ambiguous.clarification,/Aposentadoria por incapacidade permanente.*Auxílio por incapacidade temporária/);
+  const approximate=await prepare('loas deficiente');
+  assert.match(approximate.clarification,/Opções cadastradas: Benefício de Prestação Continuada \(BPC\/LOAS\)\./);
+  assert.equal(approximate.change,undefined);
+  assert.deepEqual(statements,[]);
 });
 
 test('atualizar mostra antes e depois, recusa campo só de criação e só grava o que mudou',async()=>{

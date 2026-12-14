@@ -6,7 +6,6 @@ import {clientContext,clientContextTool} from '../dist/context-read.js';
 import {contextManagerTool} from '../dist/context-manager.js';
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Pessoa de Teste'};
-const plain=text=>text.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 
 test('movimentação liga à demanda ativa do mesmo tipo ou cria uma nova, sempre da mesma pessoa',async()=>{
   const maternity=randomUUID(),loas=randomUUID(),existing=randomUUID(),lead=randomUUID();
@@ -14,11 +13,7 @@ test('movimentação liga à demanda ativa do mesmo tipo ou cria uma nova, sempr
   const queries=[];
   const db={query:async(sql,params)=>{
     queries.push(sql);
-    if(sql.includes('context.options')){
-      const [fields,patterns,written]=params,partial=sql.includes(' ~ ');
-      return {rows:fields.flatMap((field,index)=>catalog.filter(([f,,label])=>f===field&&(partial?new RegExp(plain(patterns[index]).replace(/\\m/g,'\\b')).test(plain(label)):plain(label)===plain(patterns[index])))
-        .map(([,value,label])=>({field,term:written[index],value,label})))};
-    }
+    if(sql.includes('context.options'))return {rows:catalog.map(([,value,label])=>({value,label}))};
     if(sql.includes('FROM customers.leads_overview WHERE id'))return {rows:[{cpf:'90123456005'}]};
     if(sql.includes('context.demands_overview'))return {rows:params[1].includes(maternity)?[{id:existing,matter_type_id:maternity}]:[]};
     if(sql.startsWith('INSERT INTO context.demands'))return {rows:[{id:randomUUID()}]};

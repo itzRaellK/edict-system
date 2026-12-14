@@ -97,7 +97,7 @@ async function extractContent(bytes:Buffer,extension:string,signal:AbortSignal):
   result={units,coverage:issues.length?'partial':'full',issues};
  }else if(extension==='xlsx'){
   const workbook=new ExcelJS.Workbook();await workbook.xlsx.load(bytes as any);const units:Unit[]=[];
-  workbook.eachSheet(sheet=>{const lines:string[]=[];sheet.eachRow({includeEmpty:false},row=>{const cells:string[]=[];row.eachCell({includeEmpty:false},cell=>{const value=cell.value;if(value!==null)cells.push(cell.address+': '+(typeof value==='object'?JSON.stringify(value):String(value)));});lines.push(cells.join(' | '));});units.push({label:sheet.name,text:lines.join('\n')});});
+  workbook.eachSheet(sheet=>{const lines:string[]=[];sheet.eachRow({includeEmpty:false},row=>{const cells:string[]=[];row.eachCell({includeEmpty:false},cell=>{const value=cell.value;if(value!==null)cells.push(cell.address+': '+(typeof value==='object'||typeof value==='string'&&/[\r\n]/u.test(value)?JSON.stringify(value):String(value)));});lines.push(cells.join(' | '));});units.push({label:sheet.name,text:lines.join('\n')});});
   const names=inspectZip(bytes,'xlsx'),issues=[...names].some(name=>/^xl\/(media|charts|drawings|embeddings)\//.test(name))?['Gráficos, imagens e desenhos permanecem disponíveis no original; a extração inclui todas as células preenchidas, com fórmulas e resultados armazenados.']:[];
   result={units,coverage:issues.length?'partial':'full',issues};
  }else if(extension==='csv'){

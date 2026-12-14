@@ -165,11 +165,9 @@ export const executionSettings = {
     historyPageSize:20,
     memory: {recentTurns:8,recentCharacters:24000,summaryInputCharacters:32000,summaryOutputTokens:2000,maxCompactionsPerRun:4},
     maxDelegationRounds:3,
-    recordAttachmentCharacters:16000,
+    recordAttachmentBatchCharacters:16000,
     requestTimeoutMs: 90000,
     maxOutputTokens: 2400,
-    /** Record proposals carry every person of a list (up to 50 leads) in one structured call. */
-    recordOutputTokens: 16000,
     maxMessageCharacters: 12000,
   },
   /**

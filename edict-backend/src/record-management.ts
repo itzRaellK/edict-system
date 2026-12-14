@@ -8,6 +8,13 @@ import {ServiceError,publicError} from './errors.js';
 export const RecordOperationSchema=z.enum(['create','update','inactivate','reactivate','delete']);
 export const RecordDecisionSchema=z.enum(['apply','discard']);
 export const RECORD_BATCH_LIMIT=50;
+const AttachmentBatchSchema=z.object({
+  importId:z.uuid(),
+  documentIds:z.array(z.uuid()).min(1),
+  fingerprint:z.string().regex(/^[a-f0-9]{64}$/u),
+  index:z.number().int().positive(),
+  total:z.number().int().positive(),
+}).strict();
 const DetailsSchema=z.array(z.object({label:z.string(),value:z.string()}).strict()).max(20);
 /** One record of a batch. blocked: never written (reason shown); notice: informative only; result: outcome after the decision. */
 export const RecordItemSchema=z.object({
@@ -27,10 +34,13 @@ export const RecordChangeSchema=z.object({
   action:z.string().min(1).max(60).optional(),
   details:DetailsSchema,
   items:z.array(RecordItemSchema).max(RECORD_BATCH_LIMIT).optional(),
+  attachmentBatch:AttachmentBatchSchema.optional(),
   state:z.enum(['pending','applied','discarded']),
 }).strict();
 export const RecordSkipSchema=z.array(z.string().min(1).max(8)).max(RECORD_BATCH_LIMIT);
 export type RecordChange=z.infer<typeof RecordChangeSchema>;
+export type RecordAttachmentBatch=z.infer<typeof AttachmentBatchSchema>;
+export type RecordAttachmentContinuation={change:RecordChange&{attachmentBatch:RecordAttachmentBatch};originalMessage:string};
 export type RecordItem=z.infer<typeof RecordItemSchema>;
 export type RecordItemOutcome={key:string;result:'applied'|'failed'|'skipped';error:string|null};
 export type RecordProposal={change:RecordChange;data:Record<string,unknown>};
@@ -107,6 +117,28 @@ export class RecordManagement {
     return this.transaction(actor,db=>adapter.prepare(db,request));
   }
 
+  async attachmentContinuation(actor:Actor,conversationId:string):Promise<RecordAttachmentContinuation|null>{
+    return withSession(this.database,actor,async db=>{
+      const {rows:[row]}=await db.query<{change:unknown;original_message:string}>(`
+        WITH proposals AS (
+          SELECT m.turn_index,m.response#>'{reply,recordChange}' AS change
+          FROM sophia.messages m JOIN sophia.conversations c ON c.id=m.conversation_id
+          WHERE m.conversation_id=$1 AND c.owner_id=$2 AND c.status='active' AND m.status='active' AND m.role='assistant'
+            AND m.response#>'{reply,recordChange,attachmentBatch}' IS NOT NULL
+        ), latest AS (
+          SELECT change#>>'{attachmentBatch,importId}' AS import_id FROM proposals ORDER BY turn_index DESC LIMIT 1
+        )
+        SELECT p.change,original.content AS original_message
+        FROM latest JOIN proposals p ON p.change#>>'{attachmentBatch,importId}'=latest.import_id
+        JOIN sophia.messages original ON original.conversation_id=$1 AND original.role='user' AND original.status='active'
+          AND original.request_id::text=latest.import_id
+        ORDER BY (p.change#>>'{attachmentBatch,index}')::integer DESC,(p.change->>'state'='applied') DESC,p.turn_index DESC LIMIT 1`,[conversationId,actor.id]);
+      const change=RecordChangeSchema.safeParse(row?.change);
+      if(!row||!change.success||!change.data.attachmentBatch)return null;
+      return {change:{...change.data,attachmentBatch:change.data.attachmentBatch},originalMessage:row.original_message};
+    },{readOnly:true});
+  }
+
   async decide(actor:Actor,conversationId:string,requestId:string,decision:z.infer<typeof RecordDecisionSchema>,skip:readonly string[]=[]){
     return this.transaction(actor,async db=>{
       // Lock in the same order as conversation deletion, then serialize every decision on the proposal.
@@ -121,7 +153,15 @@ export class RecordManagement {
       if(change.state!=='pending')return {change};
       if(skip.some(key=>!change.items?.some(item=>item.key===key)))throw new ServiceError('invalid_request',400);
       let items=change.items;
-      if(decision==='apply'){
+      const batch=change.attachmentBatch;
+      const duplicate=decision==='apply'&&batch&&(await db.query(`
+        SELECT 1 FROM sophia.messages m WHERE m.conversation_id=$1 AND m.id<>$2 AND m.role='assistant'
+          AND m.response#>>'{reply,recordChange,state}'='applied'
+          AND m.response#>>'{reply,recordChange,attachmentBatch,importId}'=$3
+          AND m.response#>>'{reply,recordChange,attachmentBatch,index}'=$4 LIMIT 1`,
+      [conversationId,row.id,batch.importId,String(batch.index)])).rows.length>0;
+      if(duplicate)items=items?.map(item=>({...item,result:'skipped',error:'Este lote já foi confirmado nesta conversa.'}));
+      if(decision==='apply'&&!duplicate){
         const adapter=this.adapters.find(item=>item.entity===change.entity);
         if(!adapter||!row.data)throw new ServiceError('record_proposal_not_found',404);
         let outcomes:RecordItemOutcome[]|void;
@@ -140,7 +180,7 @@ export class RecordManagement {
         await recordFailures(db,refused.map(outcome=>({origin:'record' as const,where:`Cadastro ${change.entity} · ${change.operation} · item ${outcome.key}`,
           code:'record_refused',detail:outcome.error,actorId:actor.id,correlationId:requestId})));
       }
-      const result={...change,...(items?{items}:{}),state:decision==='apply'?'applied':'discarded'} satisfies RecordChange;
+      const result={...change,...(items?{items}:{}),state:decision==='apply'&&!duplicate?'applied':'discarded'} satisfies RecordChange;
       await db.query(`UPDATE sophia.messages SET response=jsonb_set(response-'recordCommand','{reply,recordChange}',$2::jsonb) WHERE id=$1`,[row.id,JSON.stringify(result)]);
       return {change:result};
     });

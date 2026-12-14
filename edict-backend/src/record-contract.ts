@@ -69,7 +69,8 @@ export interface EntityDefinition {
   summary?:string;
 }
 export interface EnrichItem {key:string;values:Values;details:RecordItem['details'];given:Set<string>}
-export type Lookup=(field:FieldDefinition,label:string)=>Promise<{value:string;label:string}|string>;
+type CatalogOption={value:string;label:string};
+export type Lookup=(field:FieldDefinition,label:string)=>Promise<CatalogOption|string>;
 
 const plain=(sql:string)=>`translate(lower(${sql}),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')`;
 const brief=(value:string)=>value.length>160?value.slice(0,159)+'…':value;
@@ -89,12 +90,36 @@ export function contractRequest(definition:EntityDefinition){
 type Request=z.infer<ReturnType<typeof contractRequest>>;
 type FieldInput=Request['shared'][number];
 
-/** Catalog names of the whole batch in at most two queries: exact (accent/case-insensitive), then words in order. */
+const normalize=(text:string)=>text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const connectors=new Set(['a','as','o','os','ao','aos','da','das','de','do','dos','e','em','na','nas','no','nos','para','por','com']);
+const processWords=(label:string)=>[...new Set((normalize(label).match(/[\p{L}\p{N}]+/gu)??[])
+  .filter(word=>!connectors.has(word)).map(word=>word.replace(/ari[ao]$/u,'ari')))];
+
+function matchProcessType(fieldLabel:string,label:string,options:CatalogOption[]):CatalogOption|string{
+  const describe=(matches:CatalogOption[])=>matches.slice(0,6).map(option=>option.label).join(' | ');
+  const exact=options.filter(option=>normalize(option.label)===normalize(label));
+  if(exact.length===1)return exact[0]!;
+  const words=processWords(label);
+  const scores=options.map(option=>{
+    const registered=processWords(option.label);
+    const score=words.filter(word=>registered.some(term=>term===word||(word.length>=3&&term.startsWith(word)))).length;
+    return {option,score};
+  });
+  const matches=exact.length||!words.length?exact:scores.filter(entry=>entry.score===words.length).map(entry=>entry.option);
+  if(matches.length===1)return matches[0]!;
+  if(matches.length>1)return `${fieldLabel} “${label}” pode ser: ${describe(matches)}. Qual deles corresponde ao pedido?`;
+  const best=Math.max(0,...scores.map(entry=>entry.score));
+  const suggestions=scores.filter(entry=>entry.score===best).map(entry=>entry.option);
+  return `${fieldLabel} “${label}” não encontrado.${suggestions.length?` Opções cadastradas: ${describe(suggestions)}.`:''}`;
+}
+
+/** Resolves names against the active catalog available to this record, in batches. */
 export async function lookupFor(db:RecordDatabase,definition:Pick<EntityDefinition,'options'>,pairs:{field:FieldDefinition;label:string}[]):Promise<Lookup>{
   const key=(option:string,label:string)=>option+'\u0000'+label.toLowerCase();
   const references=pairs.filter(pair=>pair.field.kind.type==='reference');
-  const wanted=[...new Map(references.map(pair=>[key((pair.field.kind as {option:string}).option,pair.label),pair])).values()];
-  const found=new Map<string,{value:string;label:string}[]>();
+  const otherReferences=references.filter(pair=>pair.field.kind.type==='reference'&&pair.field.kind.option!=='matter_type');
+  const wanted=[...new Map(otherReferences.map(pair=>[key((pair.field.kind as {option:string}).option,pair.label),pair])).values()];
+  const found=new Map<string,CatalogOption[]>();
   const fetch=async(match:string,terms:typeof wanted,pattern:(label:string)=>string)=>{
     if(!terms.length)return;
     const {rows}=await db.query<{field:string;term:string;value:string;label:string}>(`SELECT field,term,value,label FROM (
@@ -105,7 +130,12 @@ export async function lookupFor(db:RecordDatabase,definition:Pick<EntityDefiniti
       [terms.map(item=>(item.field.kind as {option:string}).option),terms.map(item=>pattern(item.label)),terms.map(item=>item.label)]);
     for(const row of rows){const id=key(row.field,row.term);found.set(id,[...found.get(id)??[],{value:row.value,label:row.label}]);}
   };
-  await fetch(`${plain('o.label')}=${plain('t.pattern')}`,wanted,label=>label);
+  const [,processTypes]=await Promise.all([
+    fetch(`${plain('o.label')}=${plain('t.pattern')}`,wanted,label=>label),
+    references.some(pair=>pair.field.kind.type==='reference'&&pair.field.kind.option==='matter_type')
+      ?db.query<CatalogOption>(`SELECT value,label FROM ${definition.options} WHERE field='matter_type' ORDER BY sort_order,label,value`).then(result=>result.rows)
+      :[],
+  ]);
   // People: by document digits or full name, among active clients and leads, in one query.
   const people=[...new Set(pairs.filter(pair=>pair.field.kind.type==='person').map(pair=>pair.label))];
   const persons=new Map<string,{kind:'client'|'lead';id:string;name:string;document:string}[]>();
@@ -122,6 +152,7 @@ export async function lookupFor(db:RecordDatabase,definition:Pick<EntityDefiniti
   await fetch(`${plain('o.label')} ~ ${plain('t.pattern')}`,wanted.filter(item=>(item.field.kind as {partial?:boolean}).partial&&!found.has(key((item.field.kind as {option:string}).option,item.label))),
     label=>label.split(/\s+/).filter(Boolean).map(word=>'\\m'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('.*'));
   return async(field,label)=>{
+    if(field.kind.type==='reference'&&field.kind.option==='matter_type')return matchProcessType(field.label,label,processTypes);
     if(field.kind.type==='person'){
       const matches=persons.get(label)??[];
       const clients=matches.filter(item=>item.kind==='client'),leads=matches.filter(item=>item.kind==='lead');
@@ -143,37 +174,38 @@ export async function lookupFor(db:RecordDatabase,definition:Pick<EntityDefiniti
 /** Resolves the fields of one item: values by column, visible details and the keys given. */
 async function resolveFields(definition:EntityDefinition,inputs:FieldInput[],lookup:Lookup,operation:Operation){
   const values:Values={},details:RecordItem['details']=[],given=new Set<string>(),virtuals:{field:FieldDefinition;raw:string}[]=[];
+  const problems=new Map<string,string>();
   for(const {field:key,value} of inputs){
     const field=definition.fields.find(item=>item.key===key)!;
-    if(given.has(key))return `${field.label} aparece mais de uma vez.`;
+    if(given.has(key)){problems.set(key,`${field.label} aparece mais de uma vez.`);continue;}
     given.add(key);
     const raw=value?.trim()??'';
     if(!raw){
       if(operation!=='update')continue;
-      if(field.required||field.createOnly)return `${field.label} não pode ficar vazio.`;
+      if(field.required||field.createOnly){problems.set(key,`${field.label} não pode ficar vazio.`);continue;}
       values[field.column]=null;details.push({label:field.label,value:'Remover'});continue;
     }
-    if(operation==='update'&&field.createOnly)return `${field.label} não pode ser alterado depois de criado.`;
+    if(operation==='update'&&field.createOnly){problems.set(key,`${field.label} não pode ser alterado depois de criado.`);continue;}
     let stored:string,shown:string;
     const kind=field.kind;
     if(kind.type==='virtual'){virtuals.push({field,raw});continue;}
     if(kind.type==='person'){
       const option=await lookup(field,raw);
-      if(typeof option==='string')return option;
+      if(typeof option==='string'){problems.set(key,option);continue;}
       const [type,id]=option.value.split(':');
       values.client_id=type==='client'?id!:null;values.lead_id=type==='lead'?id!:null;
       details.push({label:field.label,value:option.label});continue;
     }
     if(kind.type==='datetime'){
       const date=new Date(raw);
-      if(Number.isNaN(date.getTime()))return `${field.label} inválida (“${raw}”): use data e hora completas.`;
-      if(date.getTime()>Date.now()+60_000)return `${field.label} não pode estar no futuro.`;
+      if(Number.isNaN(date.getTime())){problems.set(key,`${field.label} inválida (“${raw}”): use data e hora completas.`);continue;}
+      if(date.getTime()>Date.now()+60_000){problems.set(key,`${field.label} não pode estar no futuro.`);continue;}
       values[field.column]=date.toISOString();
       details.push({label:field.label,value:date.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})});continue;
     }
     if(kind.type==='reference'){
       const option=await lookup(field,raw);
-      if(typeof option==='string')return option;
+      if(typeof option==='string'){problems.set(key,option);continue;}
       stored=option.value;shown=option.label;
     }else if(kind.type==='choice'){
       // The value, the whole label or a word that only one label has ("externo" for "Comercial externo").
@@ -182,21 +214,21 @@ async function resolveFields(definition:EntityDefinition,inputs:FieldInput[],loo
       const exact=entries.find(([value,label])=>value===raw||fold(label)===wanted);
       const partial=entries.filter(([,label])=>fold(label).split(/\s+/).includes(wanted));
       const choice=exact??(partial.length===1?partial[0]:undefined);
-      if(!choice)return `${field.label}: use ${Object.values(kind.choices).join(' ou ')}.`;
+      if(!choice){problems.set(key,`${field.label}: use ${Object.values(kind.choices).join(' ou ')}.`);continue;}
       [stored,shown]=choice;
     }else if(kind.type==='digits'){
       const digits=digitsOf(raw);
-      if(!kind.pattern.test(digits))return `${kind.invalid} (“${raw}”).`;
+      if(!kind.pattern.test(digits)){problems.set(key,`${kind.invalid} (“${raw}”).`);continue;}
       stored=digits;shown=kind.format?kind.format(digits):digits;
     }else{
-      if(raw.length>kind.limit)return `${field.label} passa de ${kind.limit} caracteres.`;
+      if(raw.length>kind.limit){problems.set(key,`${field.label} passa de ${kind.limit} caracteres.`);continue;}
       stored=raw;shown=brief(raw);
     }
     values[field.column]=stored;
     for(const column of field.clears??[])values[column]=null;
     details.push({label:field.label,value:shown});
   }
-  return {values,details,given,virtuals};
+  return {values,details,given,virtuals,problems};
 }
 
 /** Targets of a batch in one query: by reference, by document digits or by full name (accent/case-insensitive). */
@@ -227,7 +259,8 @@ function currentValue(definition:EntityDefinition,field:FieldDefinition,target:T
 const identify=(definition:EntityDefinition,target:Target)=>
   [definition.document.format(target.document),target.status==='inactive'?'inativo':null].filter(Boolean).join(' · ');
 
-type Prepared=RecordItem&{values:Values|null;target:Target|null;given?:Set<string>};
+type Prepared=RecordItem&{values:Values|null;target:Target|null;given?:Set<string>;problems?:Map<string,string>};
+const fieldLabel=(field:FieldDefinition)=>field.kind.type==='choice'?`${field.label} (${Object.values(field.kind.choices).join(' ou ')})`:field.label;
 
 async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Request):Promise<RecordPreparation>{
   const {operation}=request;
@@ -237,27 +270,21 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
   if(operation==='create'&&request.items.some(item=>item.target))return {clarification:'Na criação não há cadastro de referência; para alterar um existente, use a atualização.'};
   if(operation!=='create'&&request.items.some(item=>!item.target))return {clarification:'Indique cada cadastro pelo nome completo, pelo documento ou pela referência da consulta.'};
 
-  // Fields that are never supposed are asked before any query.
-  if(operation==='create'){
-    const said=(fields:FieldInput[],key:string)=>fields.some(entry=>entry.field===key&&entry.value?.trim());
-    const missing=definition.fields.filter(field=>field.mustBeStated&&!said(request.shared,field.key)&&request.items.some(item=>!said(item.fields,field.key)));
-    if(missing.length)return {clarification:`Confirme com a pessoa: ${missing.map(field=>field.label+(field.kind.type==='choice'?` (${Object.values(field.kind.choices).join(' ou ')})`:'')).join(', ')}. Esse dado não é suposto.`};
-  }
-
   const all=[...request.shared,...request.items.flatMap(item=>item.fields)];
   const lookup=await lookupFor(db,definition,[
     ...all.flatMap(({field,value})=>{const def=definition.fields.find(item=>item.key===field)!;return value?.trim()?[{field:def,label:value.trim()}]:[];}),
     ...(operation==='create'&&definition.defaults?await pendingDefaults(definition):[]),
   ]);
   const shared=await resolveFields(definition,request.shared,lookup,operation);
-  if(typeof shared==='string')return {clarification:'Nos dados comuns a todos: '+shared};
+  if(operation==='update'&&shared.problems.size)return {clarification:'Nos dados comuns a todos, '+[...shared.problems.values()].join(' ')};
   const defaults=operation==='create'&&definition.defaults?await definition.defaults(lookup):{};
   const targets=await findTargets(db,definition,request.items.flatMap((item,index)=>item.target?[{key:String(index+1),...item.target}]:[]));
 
   const items:Prepared[]=[];
+  let needsExplicitInput=false;
   for(const [index,input] of request.items.entries()){
     const key=String(index+1);
-    const nameInput=input.fields.find(item=>item.field==='name')?.value?.trim();
+    const nameInput=input.fields.find(item=>item.field==='name')?.value?.trim()??request.shared.find(item=>item.field==='name')?.value?.trim();
     const base={key,details:[] as RecordItem['details'],blocked:null as string|null,notice:null,result:null,error:null,values:null as Values|null,target:null as Target|null};
     let target:Target|null=null;
     if(input.target){
@@ -275,7 +302,8 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
       items.push({...base,title,target,values:{},details:[{label:definition.document.label,value:identify(definition,target!)},...extra]});continue;
     }
     const own=await resolveFields(definition,input.fields,lookup,operation);
-    if(typeof own==='string'){items.push({...base,title,target,blocked:own});continue;}
+    const problems=new Map([...shared.problems,...own.problems]);
+    if(operation==='update'&&problems.size){items.push({...base,title,target,blocked:[...problems.values()].join(' ')});continue;}
     const values:Values={...shared.values,...own.values};
     if(Object.keys(values).length)definition.derive?.(values);
     let details=[...own.details];
@@ -285,18 +313,23 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     for(const {field,raw} of [...shared.virtuals.filter(entry=>!own.virtuals.some(item=>item.field.key===entry.field.key)),...own.virtuals]){
       if(operation==='update'){refused=`${field.label} só é informado na criação.`;break;}
       const resolved=await definition.resolveVirtual!(db,field,raw,values);
-      if(typeof resolved==='string'){refused=resolved;break;}
+      if(typeof resolved==='string'){problems.set(field.key,resolved);continue;}
       values['@'+field.key]=resolved.stored;details.push({label:field.label,value:resolved.shown});
     }
     if(refused){items.push({...base,title,target,details,blocked:refused});continue;}
     if(operation==='create'){
+      const stated=new Set([...request.shared,...input.fields].filter(entry=>entry.value?.trim()).map(entry=>entry.field));
+      for(const field of definition.fields){
+        if(!field.mustBeStated||stated.has(field.key))continue;
+        needsExplicitInput=true;
+        problems.set(field.key,`Informe ${fieldLabel(field)}.`);
+      }
       for(const [field,value] of Object.entries(defaults)){
         const def=definition.fields.find(item=>item.key===field)!;
-        if(def.column in values)continue;
-        if(typeof value==='string'){items.push({...base,title,blocked:value});break;}
+        if(def.column in values||problems.has(field))continue;
+        if(typeof value==='string'){problems.set(field,value);continue;}
         values[def.column]=value.value;details.push({label:def.label,value:value.label});
       }
-      if(items.at(-1)?.key===key)continue;
       // Required fields are checked after the enrichment below, which may fill them (a lead's unit).
     }else{
       if(!Object.keys(values).length){items.push({...base,title,target,blocked:'Nenhum dado para alterar.'});continue;}
@@ -308,21 +341,26 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
       details=[{label:definition.document.label,value:identify(definition,target!)},...changed];
     }
     const shown=details.filter(detail=>!(operation==='create'&&detail.label==='Nome'));
-    items.push({...base,title:operation==='create'&&!nameInput?definition.itemTitle?.([...shared.details,...shown])??title:title,target,values,details:shown,given});
+    items.push({...base,title:operation==='create'&&!nameInput?definition.itemTitle?.([...shared.details,...shown])??title:title,target,values,details:shown,given,problems});
   }
 
   // Creation completed from registered data (a lead converted into a client), in one pass for the batch.
   let enriched=new Set<string>();
   if(operation==='create'&&definition.enrich){
-    const ready=items.filter(item=>item.values);
-    enriched=await definition.enrich.run(db,ready.map(item=>({key:item.key,values:item.values!,details:item.details,given:item.given!})));
+    // Let a ready item claim the source record before adding hints to an item with known problems.
+    const candidates=items.filter(item=>item.values).sort((a,b)=>Number(Boolean(a.problems?.size))-Number(Boolean(b.problems?.size)));
+    enriched=await definition.enrich.run(db,candidates.map(item=>({key:item.key,values:item.values!,details:item.details,given:item.given!})));
   }
   if(operation==='create')for(const item of items){
     const values=item.values;
     if(!values)continue;
-    const missing=definition.fields.filter(field=>field.required&&(field.kind.type==='person'?!values.client_id&&!values.lead_id:!values[field.column])).map(field=>field.label.toLowerCase());
-    if(missing.length){item.blocked='Falta '+missing.join(', ')+'.';item.values=null;}
+    const missing=definition.fields.filter(field=>field.required&&!item.problems?.has(field.key)
+      &&(field.kind.type==='person'?!values.client_id&&!values.lead_id:!values[field.kind.type==='virtual'?'@'+field.key:field.column]));
+    const reasons=[...item.problems?.values()??[],...(missing.length?[`Informe ${missing.map(fieldLabel).join(', ')}.`]:[])];
+    if(reasons.length){item.blocked=reasons.join(' ');item.values=null;}
   }
+
+  if(needsExplicitInput)return {clarification:items.filter(item=>item.blocked).map(item=>`${item.title}: ${item.blocked}`).join('\n')};
 
   // Entity rules (blocked or notice), and repeated documents inside the batch.
   const checks=definition.checks?await definition.checks(db,items.filter(item=>item.values).map(item=>({key:item.key,operation,values:item.values!,target:item.target}))):new Map();
@@ -358,7 +396,7 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
   const title=items.length===1?items[0]!.title:`${items.length} ${definition.noun[1]}`;
   return {
     change:{entity:definition.entity,operation,title,...(action?{action}:{}),details:header.slice(0,20),state:'pending',
-      items:items.map(({values:_,target:__,given:___,...item})=>({...item,details:item.details.slice(0,20)}))},
+    items:items.map(({values:_,target:__,given:___,problems:____,...item})=>({...item,details:item.details.slice(0,20)}))},
     data:{operation,items:items.map(item=>({key:item.key,values:item.values,id:item.target?.id??null,revision:item.target?.revision??null}))},
   };
 }
@@ -476,7 +514,13 @@ async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Ope
 /** The adapter of an entity under the contract: one tool for every operation, one executor for every confirmation. */
 export function contractAdapter(definition:EntityDefinition):RecordAdapter{
   const schema=contractRequest(definition);
-  return {entity:definition.entity,noun:definition.noun,summary:definition.summary,requestSchema:schema,proposalDescription:definition.description,
+  const required=definition.fields.filter(field=>field.required).map(field=>`${field.key} (${field.label})`);
+  const explicit=definition.fields.filter(field=>field.mustBeStated).map(field=>`${field.key}: ${fieldLabel(field)}`);
+  const proposalDescription=[definition.description,
+    ...(required.length?[`Campos obrigatórios na criação: ${required.join(', ')}. O servidor aplica padrões e dados de origem, quando disponíveis, antes de informar o que falta.`]:[]),
+    ...(explicit.length?[`Precisam vir da pessoa: ${explicit.join('; ')}.`]:[]),
+  ].join(' ');
+  return {entity:definition.entity,noun:definition.noun,summary:definition.summary,requestSchema:schema,proposalDescription,
     prepare:(db,request)=>prepare(db,definition,schema.parse(request)),
     apply:(db,operation,data,skip)=>apply(db,definition,operation as Operation,data,skip)};
 }

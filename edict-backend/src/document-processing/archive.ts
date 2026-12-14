@@ -17,6 +17,7 @@ import {extract,fileTypes,formatDocumentPoint,inspectAttachment,inspectFile,sect
 import type {QualityInput} from './quality.js';
 import {incompleteDocumentResponse,readingUnavailable,readWithRetry} from './reading.js';
 import {redactPages} from './redact.js';
+import type {RecordAttachment} from './record-attachments.js';
 export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
 const dto=(row:any):Attachment=>({id:row.id,name:row.name,mimeType:row.mime_type,bytes:Number(row.byte_size),state:row.processing_state,coverage:row.coverage,retention:row.retention??'archive'});
 /**
@@ -662,23 +663,19 @@ export class DocumentArchive {
   });
   return {usage,facts};
  }
- /** Opens a chat attachment of this conversation as a stream, for saving it as it is to a client folder. */
- /**
-  * Full extracted text of attachments of this conversation (a spreadsheet of people, for example), for an executor that
-  * needs the data itself rather than the analysis. Same access rules as document_read; at most `limit` characters in all.
-  */
- async extractedText(actor:Actor,conversationId:string,ids:readonly string[],signal:AbortSignal,limit:number){
-  const parts:string[]=[];let total=0;
+ /** Returns the stored extraction, with reading coverage, for the attachments authorized for this request. */
+ async *recordAttachments(actor:Actor,conversationId:string,ids:readonly string[],signal:AbortSignal):AsyncGenerator<RecordAttachment>{
   for(const id of ids){
+   signal.throwIfAborted();
    const item=await this.get(actor,id);
-   if(item.retention==='chat'&&item.conversation_id!==conversationId||item.processing_state!=='ready')continue;
-   const manifest=(item.retention==='chat'?item.extraction:JSON.parse((await this.store.get(item.extracted_key,signal)).toString())) as Extraction;
-   const text='['+item.name+']\n'+manifest.units.map(unit=>'['+unit.label+']\n'+unit.text).join('\n\n');
-   parts.push(text.slice(0,limit-total));total+=Math.min(text.length,limit-total);
-   if(total>=limit)break;
+   if(item.retention==='chat'&&item.conversation_id!==conversationId)throw new ServiceError('document_not_found',404);
+   const extraction=item.processing_state==='ready'
+    ?(item.retention==='chat'?item.extraction:JSON.parse((await this.store.get(item.extracted_key,signal)).toString())) as Extraction|null
+    :null;
+   yield {id,name:item.name,mimeType:item.mime_type,extraction};
   }
-  return parts.join('\n\n');
  }
+ /** Opens a chat attachment of this conversation as a stream, for saving it as it is to a client folder. */
  async openOriginal(actor:Actor,conversationId:string,id:string){
   const item=await this.get(actor,id);
   if(item.retention!=='chat'||item.conversation_id!==conversationId||item.owner_id!==actor.id||!this.temporary)throw new ServiceError('document_not_found',404);

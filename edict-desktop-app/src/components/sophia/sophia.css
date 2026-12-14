@@ -15,11 +15,15 @@
 .sophia-record-shared { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-4); margin:var(--space-2) 0 0; }
 .sophia-record-shared > span > span { color:var(--color-text-secondary); }
 .sophia-record-items { margin:var(--space-2) 0 0; padding:0; list-style:none; }
+.sophia-record-change[data-single] > .sophia-record-items:first-child { margin-top:0; }
+.sophia-record-change[data-single] > .sophia-record-items:first-child > .sophia-record-item { border-top:0; padding-top:0; }
 .sophia-record-item { padding:var(--space-2) 0; border-top:1px solid var(--color-border); transition:opacity 160ms ease; }
 .sophia-record-item:last-child { border-bottom:1px solid var(--color-border); }
 .sophia-record-item[data-state="skipped"], .sophia-record-item[data-state="blocked"] { opacity:.62; }
 .sophia-record-item-head { display:flex; align-items:center; gap:var(--space-2); min-height:28px; }
-.sophia-record-item-name { flex:1; min-width:0; display:flex; align-items:center; gap:var(--space-2); font-weight:600; }
+.sophia-record-item-content { flex:1; min-width:0; display:flex; flex-wrap:wrap; align-items:baseline; gap:var(--space-1) var(--space-2); }
+.sophia-record-item-name { display:inline-flex; align-items:center; gap:var(--space-2); font-weight:600; }
+.sophia-record-item-summary { min-width:0; color:var(--color-text-secondary); }
 .sophia-record-state { display:inline-flex; align-items:center; gap:var(--space-1); color:var(--color-text-secondary); white-space:nowrap; }
 .sophia-record-state[data-tone="done"] { color:var(--color-success); }
 .sophia-record-state[data-tone="danger"] { color:var(--color-danger); }

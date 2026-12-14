@@ -10,7 +10,7 @@ Todo cadastro do Edict é consultado e alterado pela Sophia do mesmo jeito: cons
 
 1. **Operações:** `create`, `update`, `inactivate`, `reactivate` e `delete`. A consulta é a ferramenta comum `record_search`, somente leitura.
 2. **Tudo em lote:** cada proposta tem de 1 a 50 itens da mesma operação. Dados comuns a todos os itens vão em `shared`.
-3. **Proposta antes da escrita:** a Sophia prepara, o cartão mostra cada item e a pessoa confirma ou descarta. A confirmação pode tirar itens. Nada é gravado sem confirmação.
+3. **Proposta antes da escrita:** a Sophia prepara, o cartão mostra cada item e a pessoa confirma ou descarta. Em um cartão com um único item, o nome aparece uma vez. CPF/CNPJ e tipo de ação ficam junto do nome quando há espaço, e os demais dados ficam na expansão. A confirmação pode tirar itens. Nada é gravado sem confirmação.
 4. **Alvo inequívoco:** atualizar, inativar, reativar e excluir apontam o registro por referência (`id`, vinda da consulta), por documento ou por nome completo (sem diferença de acento ou maiúsculas). Nenhum, ou mais de um, bloqueia o item com o motivo e os candidatos. A Sophia nunca escolhe por conta própria.
 5. **Itens bloqueados** aparecem no cartão com o motivo e nunca são gravados. **Avisos** informam sem bloquear, por exemplo "CPF já está em 2 leads".
 6. **Versão:** cada alvo guarda o `updated_at` lido na proposta. Se o registro mudou até a confirmação, o item não é gravado ("O cadastro mudou desde a proposta").
@@ -20,7 +20,19 @@ Todo cadastro do Edict é consultado e alterado pela Sophia do mesmo jeito: cons
 10. **Somente o que a pessoa disse:** a Sophia não inventa nem completa dados. Campos que nunca podem ser supostos (`mustBeStated`) pedem confirmação. Campos só de criação (`createOnly`) não são alterados depois.
 11. **Acesso:** papel `edict_backend` com políticas `sophia_<cadastro>_*` e grants por coluna. As leituras usam as mesmas views da tela.
 
+## Cadastros a partir de anexos
+
+Quando a pessoa pede para cadastrar dados de anexos, a Sophia lê a extração em lotes e apresenta um cartão por vez. CSV, Excel e texto são divididos por linhas inteiras. Em PDFs e outros documentos a divisão usa as unidades da extração, como páginas. Cada trecho informa o arquivo, a aba ou seção e, quando aplicável, o intervalo de linhas. A primeira linha de uma aba pode acompanhar os trechos posteriores como referência de colunas.
+
+A divisão usa como alvo até 16 mil caracteres e até 50 linhas. Uma linha ou unidade que passa do alvo vai inteira em um lote próprio. O cartão continua com até 50 cadastros e informa a posição da leitura, as linhas entregues e os itens preparados. Se um arquivo teve extração parcial ou indisponível, a resposta indica quais anexos precisam de atenção. O número de linhas inclui as linhas da fonte, como cabeçalhos, e pode diferir do número de cadastros.
+
+O próximo lote fica disponível após a decisão sobre o cartão atual. Confirmar avança para o próximo trecho. Descartar permite revisar o mesmo trecho. A continuação recupera o pedido original e confere que os anexos são os mesmos, mesmo depois de a conversa ser resumida. Uma confirmação repetida do mesmo lote reaproveita a decisão e propostas concorrentes do mesmo trecho de uma importação não duplicam a gravação.
+
+O executor usa a capacidade de saída do provedor. Os limites de cada campo e a confirmação antes da escrita seguem o contrato do cadastro.
+
 ## Definição de um cadastro
+
+No chat, a Sophia consulta o cadastro já no primeiro pedido de criação, mesmo quando faltam dados. A descrição recebida pelo subagente é gerada a partir de `required` e `mustBeStated` da definição. O executor aplica padrões e dados de origem, valida o que foi informado e devolve juntas as pendências de cada item. A Sophia pode pedir essas informações em uma única resposta e retomar o pedido com os dados anteriores.
 
 Cada cadastro declara uma `EntityDefinition` (`edict-backend/src/record-contract.ts`):
 
@@ -59,9 +71,10 @@ Clientes: nome e CPF/CNPJ obrigatórios, unidade padrão do solicitante, um clie
 
 ## Leads (primeira implementação)
 
-- **Campos:** canal (`createOnly`, `mustBeStated`), nome, CPF, telefone, endereço, bairro, cidade (IBGE ou texto livre), unidade, tipo de ação, situação, guia, origem e anotações.
+- **Campos:** Comercial externo ou Comercial online (`channel`, `createOnly`, `mustBeStated`), nome, CPF, telefone, endereço, bairro, cidade (IBGE ou texto livre), unidade, tipo de processo, situação, guia, origem e anotações.
+- **Tipos de processo:** Cadastros consulta as opções ativas do mesmo catálogo usado no formulário. A correspondência usa primeiro o nome cadastrado. A busca pelas palavras relevantes aceita outra ordem e variantes como “temporário” e “temporária”. Com várias correspondências, ou quando encontra só semelhanças, a Sophia apresenta opções cadastradas para confirmação.
 - **Padrões:** situação Pendente e unidade do perfil.
-- **Regras:** CPF de cliente bloqueia a criação e a troca de CPF; CPF repetido em outros leads só gera aviso; o canal não muda.
+- **Regras:** CPF de cliente bloqueia a criação e a troca de CPF; CPF repetido em outros leads só gera aviso; a escolha entre Comercial externo e Comercial online fica definida na criação.
 - **Acesso:** políticas `sophia_lead_select/insert/update/delete`; grants de leitura das views de lead e de `SELECT (id,status,updated_at)`, `INSERT`/`UPDATE` das colunas do formulário e `DELETE` em `customers.leads`.
 
 ## Próximas etapas

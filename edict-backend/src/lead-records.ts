@@ -9,11 +9,11 @@ type DefaultUnit={id:string;name:string};
 /** Leads under the universal record contract (docs/application/25-contrato-universal-de-cadastros.md). */
 export function leadDefinition(defaultUnit:DefaultUnit|null=null):EntityDefinition{
   return {
-    entity:'lead',noun:['lead','leads'],summary:'do Comercial, um ou vários, inclusive uma lista; canal Comercial externo ou online quando dito',
+    entity:'lead',noun:['lead','leads'],summary:'do Comercial, um ou vários, inclusive uma lista; Comercial externo ou Comercial online, quando informado',
     table:'customers.leads',overview:'customers.leads_overview',details:'customers.lead_edit_details',options:'customers.lead_options',
     document:{column:'cpf',label:'CPF',format:formatCpf},
     fields:[
-      {key:'channel',label:'Canal',column:'channel',kind:{type:'choice',choices:{external:'Comercial externo',online:'Comercial online'}},required:true,createOnly:true,mustBeStated:true},
+      {key:'channel',label:'Comercial',column:'channel',kind:{type:'choice',choices:{external:'Comercial externo',online:'Comercial online'}},required:true,createOnly:true,mustBeStated:true},
       {key:'name',label:'Nome',column:'name',kind:{type:'text',limit:120},required:true},
       {key:'cpf',label:'CPF',column:'cpf',kind:{type:'digits',pattern:/^\d{11}$/,invalid:'CPF inválido: são 11 dígitos',format:formatCpf},required:true},
       {key:'phone',label:'Telefone',column:'phone',kind:{type:'digits',pattern:/^\d{10,13}$/,invalid:'Telefone inválido: DDD e número',format:formatPhone}},
@@ -22,7 +22,7 @@ export function leadDefinition(defaultUnit:DefaultUnit|null=null):EntityDefiniti
       {key:'city',label:'Cidade',column:'city_id',kind:{type:'reference',option:'city',labelKey:'city'},clears:['city_name']},
       {key:'city_name',label:'Cidade (texto livre)',column:'city_name',kind:{type:'text',limit:120},clears:['city_id']},
       {key:'unit',label:'Unidade',column:'unit_id',kind:{type:'reference',option:'unit',labelKey:'unit'},required:true},
-      {key:'matter_type',label:'Tipo de ação',column:'matter_type_id',kind:{type:'reference',option:'matter_type',labelKey:'matter_type',partial:true},required:true},
+      {key:'matter_type',label:'Tipo de processo',column:'matter_type_id',kind:{type:'reference',option:'matter_type',labelKey:'matter_type',partial:true},required:true},
       {key:'situation',label:'Situação',column:'situation_id',kind:{type:'reference',option:'situation',labelKey:'situation'},required:true},
       {key:'guide',label:'Guia',column:'guide_id',kind:{type:'reference',option:'guide',labelKey:'guide',partial:true}},
       {key:'origin',label:'Origem',column:'origin_id',kind:{type:'reference',option:'origin',labelKey:'origin',partial:true}},
@@ -50,7 +50,7 @@ export function leadDefinition(defaultUnit:DefaultUnit|null=null):EntityDefiniti
       return result;
     },
     errors:error=>error.code==='23505'&&error.message==='lead_client_exists'?CLIENT_EXISTS:null,
-    description:`Leads do Comercial: criar, atualizar, inativar, reativar ou excluir definitivamente, de 1 a ${RECORD_BATCH_LIMIT} numa proposta (uma operação por proposta). shared: dados comuns a todos os itens; items: um por lead. Criação: target null; nome e CPF obrigatórios; channel (Comercial externo ou online) só se a pessoa disse; matter_type é o tipo de ação dito; situação sem informação fica Pendente e unidade fica a do solicitante. Atualização: target do lead e só os campos pedidos (value null remove um campo opcional). Inativar, reativar e excluir: só target, sem campos. target por id (referência da consulta record_search, preferível), document (CPF) ou name (nome completo). Cidade oficial em city como Cidade - UF; city_name é texto livre. Prepara a proposta sem gravar.`,
+    description:`Leads do Comercial: criar, atualizar, inativar, reativar ou excluir definitivamente, de 1 a ${RECORD_BATCH_LIMIT} numa proposta (uma operação por proposta). shared: dados comuns a todos os itens; items: um por lead. Criação: target null. Atualização: target do lead e só os campos pedidos (value null remove um campo opcional). Inativar, reativar e excluir: só target, sem campos. target por id (referência da consulta record_search, preferível), document (CPF) ou name (nome completo). Cidade oficial em city como Cidade - UF; city_name é texto livre. Prepara a proposta sem gravar.`,
   };
 }
 const leadSituation=leadDefinition().fields.find(field=>field.key==='situation')!;

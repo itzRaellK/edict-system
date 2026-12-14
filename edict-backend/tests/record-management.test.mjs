@@ -3,9 +3,12 @@ import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
 import {zodTextFormat} from 'openai/helpers/zod';
 import {RecordManagementTurn} from '../dist/agents/record-management.js';
+import {RecordManagement} from '../dist/record-management.js';
 import {ClientRecordRequest,clientRecordAdapter} from '../dist/client-records.js';
 import {createApp} from '../dist/app.js';
 import {ServiceError} from '../dist/errors.js';
+import {DocumentArchive} from '../dist/document-processing/archive.js';
+import {groupRecordAttachments} from '../dist/document-processing/record-attachments.js';
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Pessoa de Teste'};
 const conversationId=randomUUID(),requestId=randomUUID();
@@ -57,6 +60,104 @@ test('o subagente prepara um comando tipado para revisão, mantendo os dados de 
   assert.equal(values.person_type,'individual');
   assert.equal(values.unit_id,unit.id);
   assert.equal(queries.some(query=>/INSERT|UPDATE|DELETE/.test(query.sql)),false);
+});
+
+test('cadastros mantém linhas completas e continua pelo próximo arquivo após confirmação',async()=>{
+  const first=randomUUID(),second=randomUUID(),seen=[];
+  const documents=new Map([
+    [first,Array.from({length:50},(_,index)=>JSON.stringify({row:index+1,cells:[`Pessoa ${index+1}`,'x'.repeat(365)]})).join('\n')],
+    [second,JSON.stringify({row:1,cells:['Pessoa 51','Observação de segunda planilha']})],
+  ]);
+  const archive=new DocumentArchive({}, {}, {});
+  archive.get=async(_actor,id)=>({name:id+'.csv',mime_type:'text/csv',retention:'chat',conversation_id:conversationId,
+    processing_state:'ready',extraction:{coverage:'full',issues:[],units:[{label:'Planilha CSV',text:documents.get(id)}]}});
+  const records={prepare:async(_owner,adapter,request)=>{
+    const parsed=adapter.requestSchema.parse(request);
+    const items=parsed.items.map(({fields},index)=>({key:String(index+1),title:fields[0].value,details:[],blocked:null,notice:null,result:null,error:null}));
+    return {change:{entity:'client',operation:'create',title:'Clientes',items,details:[],state:'pending'},data:{items:[]}};
+  }};
+  const originalMessage='Cadastre as pessoas das duas planilhas.';
+  const provider={respond:async call=>{
+    assert.equal(call.maxOutputTokens,null);
+    assert.equal(call.maxOutputTokens,null);
+    const {toolContext}=JSON.parse(call.input[0].content);
+    assert.equal(toolContext.originalMessage,originalMessage);
+    const rows=toolContext.attachmentBatch.parts.flatMap(part=>part.text.split('\n').map(line=>JSON.parse(line)));
+    seen.push(...rows.map(row=>row.cells[0]));
+    const request=createRequest(...rows.map(row=>[{field:'name',value:row.cells[0]}]));
+    return {model:'synthetic',inputTokens:1,outputTokens:1,
+      text:JSON.stringify({kind:'tools',text:'',toolCalls:[{toolId:'prepare_client_change',request}],sourceIds:[]})};
+  }};
+  let previous=null;
+  const newTurn=message=>{
+    const scope={actor,conversationId,requestId:randomUUID(),signal:AbortSignal.timeout(10000),authorize:async()=>{}};
+    return new RecordManagementTurn(records,scope,message,{
+      documentIds:previous?[]:[first,second],
+      read:ids=>archive.recordAttachments(actor,conversationId,ids,scope.signal),
+      continuation:async()=>previous,
+    });
+  };
+  const request=attachments=>JSON.stringify({objective:'Prepare os cadastros.',attachments,documentIds:null});
+  const start=newTurn(originalMessage);
+  await start.agent(provider,[clientRecordAdapter()]).run(request('first'));
+  assert.equal(start.proposal.change.attachmentBatch.total,2);
+  assert.equal(start.proposal.change.items.length,39);
+  assert.match(start.complete({text:'',reply:{text:''}}).text,/Lote 1 de 2/);
+  previous={change:start.proposal.change,originalMessage};
+  const pending=await newTurn('Próximo lote').agent(provider,[clientRecordAdapter()]).run(request('next'));
+  assert.match(pending.text,/confirme ou descarte/);
+  assert.equal(seen.length,39);
+  previous={...previous,change:{...previous.change,state:'applied'}};
+  const next=newTurn('Próximo lote');
+  await next.agent(provider,[clientRecordAdapter()]).run(request('next'));
+  assert.equal(next.proposal.change.attachmentBatch.importId,start.proposal.change.attachmentBatch.importId);
+  assert.equal(next.proposal.change.attachmentBatch.index,2);
+  assert.equal(next.proposal.change.items.length,12);
+  assert.deepEqual(seen,Array.from({length:51},(_,index)=>`Pessoa ${index+1}`));
+});
+
+test('o alvo de tamanho cria outro lote sem partir uma célula ou linha grande',async()=>{
+  const wide='A1: Nome | B1: '+('um relato longo '.repeat(1500))+'\nContinuação da mesma célula.';
+  const following='A2: Próximo registro';
+  const files=[{id:randomUUID(),name:'dados.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    extraction:{coverage:'full',issues:[],units:[{label:'Aba 1',text:wide+'\n'+following}]}},
+    {id:randomUUID(),name:'pendente.pdf',mimeType:'application/pdf',extraction:null}];
+  const first=await groupRecordAttachments(files,16000,50,1);
+  const last=await groupRecordAttachments(files,16000,50,2);
+  assert.equal(first.total,2);
+  assert.equal(first.reading[0].text,wide);
+  assert.equal(last.reading[0].text,following);
+  assert.equal(last.reading[0].firstLine,2);
+  assert.equal(first.issues[0].name,'pendente.pdf');
+  assert.equal(first.fingerprint,last.fingerprint);
+});
+
+test('confirmar duas propostas concorrentes do mesmo lote grava os registros só uma vez',async()=>{
+  const batch={importId:randomUUID(),documentIds:[randomUUID()],fingerprint:'a'.repeat(64),index:2,total:3};
+  const duplicateId=randomUUID(),changes=new Map();
+  const proposal=()=>({entity:'client',operation:'create',title:'Clientes',details:[],state:'pending',attachmentBatch:batch,
+    items:[{key:'1',title:'Pessoa fictícia',details:[],blocked:null,notice:null,result:null,error:null}]});
+  changes.set(requestId,proposal());changes.set(duplicateId,proposal());
+  let applied=0;
+  const database={connect:async()=>({
+    async query(sql,args){
+      if(sql.startsWith('BEGIN'))return {rows:[{allowed:true}]};
+      if(sql.includes('FROM sophia.conversations'))return {rowCount:1};
+      if(sql.includes('AS change,response'))return {rows:[{id:args[1],change:changes.get(args[1]),data:{}}]};
+      if(sql.includes("attachmentBatch,index"))return {rows:[...changes.entries()]
+        .filter(([id,change])=>id!==args[1]&&change.state==='applied').map(()=>({exists:true}))};
+      if(sql.startsWith('UPDATE sophia.messages')){changes.set(args[0],JSON.parse(args[1]));return {rows:[]};}
+      if(sql==='COMMIT')return {rows:[]};
+      assert.fail(sql);
+    },
+    release(){},
+  })};
+  const records=new RecordManagement(database,[{entity:'client',apply:async()=>{applied++;return [{key:'1',result:'applied',error:null}];}}]);
+  assert.equal((await records.decide(actor,conversationId,requestId,'apply')).change.state,'applied');
+  const duplicate=await records.decide(actor,conversationId,duplicateId,'apply');
+  assert.equal(duplicate.change.state,'discarded');
+  assert.equal(duplicate.change.items[0].result,'skipped');
+  assert.equal(applied,1);
 });
 
 test('vários leads viram clientes numa proposta, com o vínculo e os dados de cada lead',async()=>{

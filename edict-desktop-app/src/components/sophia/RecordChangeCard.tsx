@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useId,useState} from 'react';
 import type {RecordChange,RecordChangeDecision,RecordChangeItem} from '../../../shared/sophia';
 import {Button,IconButton} from '../../design-system/primitives';
 import {Icon} from '../Icon';
@@ -24,16 +24,17 @@ const nouns:Record<string,{one:string;many:string;feminine:boolean}>={
 };
 const inflect=(word:string,feminine:boolean)=>feminine?word.replace(/o(s?)$/,'a$1'):word;
 const plural=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`;
+const detailLabel=(label:string)=>label==='Canal'?'Comercial':label;
 
 type Decide=(decision:RecordChangeDecision['decision'],skip?:string[])=>Promise<string|null>;
 
 function Details({details}:{details:RecordChange['details']}){
-  return details.length?<dl>{details.map(({label,value})=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>:null;
+  return details.length?<dl>{details.map(({label,value})=><div key={label}><dt>{detailLabel(label)}</dt><dd>{value}</dd></div>)}</dl>:null;
 }
 
 const PAGE=5;
 /** Summary of a record in its collapsed row; the other details open on demand. */
-const summary=['CPF','CPF/CNPJ','Tipo de ação','Cidade'];
+const summary=['CPF','CPF/CNPJ','Tipo de ação','Tipo de processo'];
 
 function ItemState({item,removed,creating,operation,feminine}:{item:RecordChangeItem;removed:boolean;creating:boolean;operation:RecordChange['operation'];feminine:boolean}){
   if(creating)return <span className="sophia-record-state" role="status"><Icon name="refresh" className="sophia-deleting-spinner"/>{words[operation].doing}</span>;
@@ -45,25 +46,28 @@ function ItemState({item,removed,creating,operation,feminine}:{item:RecordChange
 
 function BatchItem({item,operation,feminine,pending,busy,removed,revealed,onToggle}:{item:RecordChangeItem;operation:RecordChange['operation'];feminine:boolean;pending:boolean;busy:boolean;removed:boolean;revealed:boolean;onToggle():void}){
   const [open,setOpen]=useState(false);
+  const id=useId();
   const short=summary.flatMap(label=>item.details.filter(detail=>detail.label===label).map(detail=>detail.value));
   const more=item.details.filter(detail=>!summary.includes(detail.label));
   const reason=item.blocked??(item.result==='failed'?item.error:null);
   const state=item.blocked?'blocked':item.result??(removed?'skipped':'ready');
-  const id=`record-item-${item.key}`;
   return <li className="sophia-record-item" data-state={state} data-revealed={revealed||undefined}>
     <div className="sophia-record-item-head">
-      <span className="sophia-record-item-name"><span>{item.title}</span>
-        {item.notice&&<Tooltip content={item.notice}><span className="record-repeat-badge" tabIndex={0} role="img" aria-label={item.notice}>!</span></Tooltip>}</span>
+      <div className="sophia-record-item-content">
+        <span className="sophia-record-item-name">{item.title}
+          {item.notice&&<Tooltip content={item.notice}><span className="record-repeat-badge" tabIndex={0} role="img" aria-label={item.notice}>!</span></Tooltip>}</span>
+        {short.length>0&&<span className="sophia-record-item-summary">{short.join(' · ')}</span>}
+      </div>
       <ItemState item={item} operation={operation} feminine={feminine} removed={removed} creating={busy&&pending&&!item.blocked&&!removed}/>
       {more.length>0&&<IconButton size="xs" icon="chevron-down" className="sophia-record-expand" aria-expanded={open} aria-controls={id}
         label={open?`Recolher dados de ${item.title}`:`Ver todos os dados de ${item.title}`} onClick={()=>setOpen(value=>!value)}/>}
       {pending&&!item.blocked&&<IconButton size="xs" icon={removed?'plus':'close'} variant={removed?'blue-hover':'danger-hover'} disabled={busy}
         label={removed?`Voltar ${item.title} ao lote`:`Tirar ${item.title} do lote`} onClick={onToggle}/>}
     </div>
-    {reason?<p className="sophia-record-item-reason">{item.blocked&&<Icon name="lock"/>}{reason}</p>:short.length>0&&<p className="sophia-record-item-summary">{short.join(' · ')}</p>}
+    {reason&&<p className="sophia-record-item-reason">{item.blocked&&<Icon name="lock"/>}{reason}</p>}
     {/* Always rendered: the details open and close with the same smooth height transition as the folders. */}
     {more.length>0&&<div className={`sophia-record-more-details ${open?'is-expanded':''}`} aria-hidden={!open} inert={!open}>
-      <div className="sophia-record-more-clip"><dl id={id}>{more.map(({label,value})=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></div>
+      <div className="sophia-record-more-clip"><dl id={id}>{more.map(({label,value})=><div key={label}><dt>{detailLabel(label)}</dt><dd>{value}</dd></div>)}</dl></div>
     </div>}
   </li>;
 }
@@ -82,9 +86,10 @@ function RecordBatch({change,onDecision}:{change:RecordChange&{items:RecordChang
   };
   const created=change.items.filter(item=>item.result==='applied').length,failed=change.items.filter(item=>item.result==='failed').length;
   const blocked=change.items.filter(item=>item.blocked).length,hidden=change.items.length-shown;
-  return <section className="sophia-record-change" aria-label={`Proposta: ${words[change.operation].verb.toLowerCase()} ${noun[1]}`}>
-    <strong>{change.action??words[change.operation].verb} · {change.title}{blocked>0&&<span className="sophia-record-count"> · {plural(blocked,'bloqueado','bloqueados')}</span>}</strong>
-    {change.details.length>0&&<p className="sophia-record-shared">{change.details.map(({label,value})=><span key={label}><span>{label}</span> {value}</span>)}</p>}
+  const single=change.items.length===1;
+  return <section className="sophia-record-change" data-single={single||undefined} aria-label={`Proposta: ${change.action?.toLowerCase()??`${words[change.operation].verb.toLowerCase()} ${noun[1]}`}`}>
+    {!single&&<strong>{change.action??words[change.operation].verb} · {change.title}{blocked>0&&<span className="sophia-record-count"> · {plural(blocked,'bloqueado','bloqueados')}</span>}</strong>}
+    {change.details.length>0&&<p className="sophia-record-shared">{change.details.map(({label,value})=><span key={label}>{detailLabel(label)!=='Comercial'&&<span>{label} </span>}{value}</span>)}</p>}
     <ul className="sophia-record-items">
       {change.items.slice(0,shown).map((item,index)=><BatchItem key={item.key} item={item} operation={change.operation} feminine={feminine} pending={pending} busy={busy} removed={removed.has(item.key)} revealed={index>=PAGE} onToggle={()=>toggle(item.key)}/>)}
     </ul>
