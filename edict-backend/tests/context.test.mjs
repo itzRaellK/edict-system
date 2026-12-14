@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
 import {interactionDefinition,InteractionRecordRequest} from '../dist/context-records.js';
-import {clientContext} from '../dist/context-read.js';
+import {clientContext,clientContextTool} from '../dist/context-read.js';
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Pessoa de Teste'};
 const plain=text=>text.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -38,6 +38,8 @@ test('movimentação liga à demanda ativa do mesmo tipo ou cria uma nova, sempr
 
 test('contexto em camadas: assunto em foco, geral da pessoa e outras demandas só como antecedente',async()=>{
   const maternity=randomUUID(),loas=randomUUID();
+  const fullSummary='A identidade informa os dados de registro e a autoridade expedidora. '.repeat(320).trim();
+  const fullPoints=Array.from({length:20},(_,index)=>`Campo ${index+1} legível, PG. 1`);
   const interaction=(report,demands,when)=>({id:randomUUID(),occurred_at:when,kind:'Atendimento presencial',unit:'Unidade',report,pending:null,registered_by:'Pessoa',demands});
   const rows={
     person:[{kind:'lead',name:'Luciana Fictícia',document:'90123456005'}],
@@ -48,7 +50,7 @@ test('contexto em camadas: assunto em foco, geral da pessoa e outras demandas s�
       interaction('Atualizou o telefone',[],'2026-12-02T12:00:00Z')],
     documents:[
       {occurred_at:'2026-12-03T12:00:00Z',title:'Exame pré-natal',body:'Exame de 30 semanas',demands:[{id:maternity}],details:{ref:'d1',category:'personal',kind:'Exame',points:['Gestação de 30 semanas (p. 1)'],uncertainties:[],reading:'ready'}},
-      {occurred_at:'2026-12-03T12:00:00Z',title:'RG',body:'Documento de identidade',demands:[],details:{ref:'d2',category:'personal',kind:'RG',points:['Nome confere (p. 1)'],uncertainties:[],reading:'ready'}},
+      {occurred_at:'2026-12-03T12:00:00Z',title:'RG',body:fullSummary,demands:[],details:{ref:'d2',category:'personal',kind:'RG',points:fullPoints,uncertainties:[],reading:'ready'}},
       {occurred_at:'2026-11-03T12:00:00Z',title:'Laudo da mãe',body:'Laudo médico da mãe',demands:[{id:loas}],details:{ref:'d3',category:'personal',kind:'Laudo',points:['CID informado (p. 2)'],uncertainties:[],reading:'ready'}}],
   };
   const client={query:async sql=>{
@@ -71,9 +73,16 @@ test('contexto em camadas: assunto em foco, geral da pessoa e outras demandas s�
   assert.match(focus.regra,/antecedentes: só para entender a pessoa/);
   assert.deepEqual(focus.demandaAtual[0].documentos.map(item=>[item.titulo,item.pontos]),[['Exame pré-natal',['Gestação de 30 semanas (p. 1)']]]);
   assert.deepEqual(focus.documentosGerais.map(item=>item.titulo),['RG']);
+  assert.equal(focus.documentosGerais[0].resumo,fullSummary);
+  assert.deepEqual(focus.documentosGerais[0].pontos,fullPoints);
   assert.deepEqual(focus.antecedentes[0].documentos.map(item=>[item.titulo,item.pontos]),[['Laudo da mãe',[]]]);
   const overview=await clientContext(pool,actor,{person:'90123456005',matter_type:null});
   assert.deepEqual(overview.demandas.map(item=>item.movimentacoes.length),[1,1]);
+  const tool=clientContextTool(pool,actor,async()=>{});
+  const result=await tool.run(JSON.stringify({person:'90123456005',matter_type:null}));
+  const fromTool=JSON.parse(result.text);
+  assert.equal(fromTool.documentosGerais[0].resumo,fullSummary);
+  assert.deepEqual(fromTool.documentosGerais[0].pontos,fullPoints);
   const missing=await clientContext(pool,actor,{person:'luciana ficticia',matter_type:'aposentadoria'});
   assert.match(missing.observacao,/não tem demanda de “aposentadoria”/);
 });

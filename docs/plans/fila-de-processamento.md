@@ -75,6 +75,10 @@ Uma identidade fictícia poderia ficar assim.
 - Assinatura da titular legível, PG. 1
 - Bordas da foto desfocadas, PG. 1
 
+### Limites de escrita do contexto (14/12/2026)
+
+O comprovante teve a extração recusada depois que a chamada concluiu com 474 tokens de saída. Um fato tinha 181 caracteres, e o esquema aceitava 180. O arquivo foi salvo com o resumo pendente. A revisão retirou as cotas de escrita documental, preservou as verificações de estrutura e referência e passou a entregar a ficha inteira ao painel e à consulta da Sophia. [Diagnóstico, limites atuais e cópias da ficha](limites-e-persistencia-do-contexto-documental.md)
+
 ## Contrato dos trabalhos
 
 Uma fila de trabalhos da aplicação, `edict-processing`, usa o Redis existente. Cada tipo registra seu contrato de entrada, etapas, resultado, capacidade necessária e regras de retomada. O primeiro tipo é tratamento de documentos. O chat e a manutenção seguem usando as filas de execução existentes. Uma requisição da Sophia pode criar um trabalho e terminar assim que a criação tiver sido persistida.

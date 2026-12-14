@@ -138,7 +138,7 @@ export class AgentRuntime {
    const recordsEnabled=Boolean(this.services.records&&this.provider&&task.input.purpose!=='voice');
    const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
    const recordAttachments=!storeOriginals&&recordsEnabled&&attachmentIds.length&&this.services.documents?.extractedText
-    ?await this.services.documents.extractedText(actor,task.input.conversationId,attachmentIds,signal,executionSettings.agents.maxSpecialistContextCharacters/2):'';
+    ?await this.services.documents.extractedText(actor,task.input.conversationId,attachmentIds,signal,executionSettings.agents.recordAttachmentCharacters):'';
    const records=recordsEnabled?new RecordManagementTurn(this.services.records!,documentScope,task.input.message,recordAttachments):undefined;
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
@@ -187,8 +187,10 @@ export class AgentRuntime {
    const quality=!storeOriginals&&this.provider&&archive?.qualityInput
     ?documentQualityAgent(this.provider,documentScope,documentReferences,readDocument,progress):null;
    const preparedDocuments=this.services.preparedDocuments;
+   const holderReviewShown=(requestId:string)=>context.messages.some(message=>
+    message.role==='assistant'&&message.requestId===requestId&&message.reply?.kind!=='error');
    const preparation=!storeOriginals&&this.provider&&archive?.qualityInput&&preparedDocuments
-    ?documentPreparationAgent(this.provider,documentScope,documentReferences,readDocument,
+    ?documentPreparationAgent(this.provider,{...documentScope,holderReviewShown},documentReferences,readDocument,
       (...args)=>preparedDocuments.stage(...args),userMessages,progress,
       {retain:id=>retainedOriginals.add(id),prepared:id=>preparedOriginals.add(id)},
       this.services.clientDocuments?async(owner,cpf,files)=>{

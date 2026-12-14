@@ -27,21 +27,20 @@ export interface QualityInput {
 const issues=z.enum(['blurred','cropped','dark','blank','duplicate','unreadable','other']);
 const pageReview=z.object({
   page:z.number().int().positive(),
-  type:z.string().trim().max(100),
-  identification:z.string().trim().max(1000),
-  findings:z.array(z.object({kind:issues, detail:z.string().trim().min(1).max(500)}).strict()).max(5),
+  type:z.string().trim(),
+  identification:z.string().trim(),
+  findings:z.array(z.object({kind:issues, detail:z.string().trim().min(1)}).strict()),
   rotationCorrection:z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]).nullable(),
   // Whose the document is: compared with the client before saving it in the client's folder.
-  holder:z.object({name:z.string().trim().max(200).nullable(),document:z.string().trim().max(20).nullable()}).strict(),
+  holder:z.object({name:z.string().trim().nullable(),document:z.string().trim().nullable()}).strict(),
 }).strict();
 const visualReview=z.object({pages:z.array(pageReview).max(executionSettings.documents.pdfBatchPages)}).strict();
-const briefVisualReview=visualReview.extend({pages:z.array(pageReview.extend({identification:z.string().trim().max(320),
-  findings:z.array(z.object({kind:issues,detail:z.string().trim().min(1).max(160)}).strict()).max(3)})).length(1)});
+const briefVisualReview=visualReview.extend({pages:z.array(pageReview).length(1)});
 const grouping=z.object({
-  documents:z.array(z.object({type:z.string().trim().min(1).max(100),pages:z.array(z.number().int().positive()).min(1)}).strict()),
+  documents:z.array(z.object({type:z.string().trim().min(1),pages:z.array(z.number().int().positive()).min(1)}).strict()),
   reviewPages:z.array(z.number().int().positive()),
 }).strict();
-const passportIdentity=z.object({givenNames:z.string().trim().max(150).nullable(),surname:z.string().trim().max(150).nullable(),printedCpf:z.string().trim().max(20).nullable()}).strict();
+const passportIdentity=z.object({givenNames:z.string().trim().nullable(),surname:z.string().trim().nullable(),printedCpf:z.string().trim().nullable()}).strict();
 
 export interface QualityReport {
   version:1;
@@ -120,6 +119,7 @@ export function documentType(value:string){
 }
 
 export type HeldReason='rotation'|'blank'|'unreadable';
+export interface HolderDifference {type:string;pages:number[];holder:string|null}
 const plain=(value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase().replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean);
 function fiscalIdentifier(raw:string|null){
   const value=raw?.trim();
@@ -167,7 +167,8 @@ function subjectOf(pages:QualityReport['pages']){
 
 export function documentTitle(type:string,subject:string|null){
   const title=subject?`${type} - ${subject}`:type;
-  return title.length<=112?title:type;
+  // Fit the filename while keeping the complete type in the report.
+  return title.length<=112?title:type.slice(0,112).trimEnd();
 }
 /**
  * Whose a document is, from the holders read on its pages: null when it is the client's, or the name read (possibly
@@ -192,7 +193,7 @@ export class DocumentQuality {
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
     const result=await readWithRetry(this.provider,{
-      model,schema,schemaName,instructions,input,signal:scope.signal,maxOutputTokens:6000,timeoutMs:executionSettings.documents.requestTimeoutMs,
+      model,schema,schemaName,instructions,input,signal:scope.signal,maxOutputTokens:null,timeoutMs:executionSettings.documents.requestTimeoutMs,
     },()=>scope.authorize());
     usage.push({model:result.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
     try{return schema.parse(JSON.parse(result.text));}
@@ -271,7 +272,7 @@ export class DocumentQuality {
       }
       const originalPages=indices.map(index=>index+1);
       return this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+' '+reviewEvidence+(brief?
-        ' Seja breve. Em identification escreva até 320 caracteres, sem transcrever a página. Preserve a orientação, os campos do titular e a legibilidade das assinaturas identificadas. Inclua até três achados.':''),[{role:'user',content:[
+        ' Em identification, registre de forma breve somente os dados legíveis úteis. Preserve a orientação, os campos do titular e a legibilidade das assinaturas identificadas. Descreva os achados de forma objetiva.':''),[{role:'user',content:[
         visual,{type:'input_text',text:JSON.stringify({originalPages,displayedPdfRotations:pdf?indices.map(index=>pdf.getPage(index).getRotation().angle):[],
           task:indices.length===1?'Inspecione esta página e use o número original informado.'
             :'As imagens correspondem, na ordem, a originalPages. Inspecione cada imagem separadamente. Retorne exatamente um item por página, com seu número original no campo page. Não misture os titulares, os tipos nem os achados das páginas.'})},
@@ -378,6 +379,26 @@ export class DocumentQuality {
     }
     if(!cachedPlan.success)await scope.checkpoints?.write(planKey,plan);
 
+    const holderDifferences:HolderDifference[]=[];
+    for(const group of plan.documents){
+      const holders=group.pages.map(number=>pageHolder(report.pages[number-1]!));
+      if(documentHolder(holders,cpf,clientName)!==null&&/\b(?:passaporte|passport)\b/i.test(group.type)){
+        const disputed=group.pages.filter((_,index)=>!holderMatches(holders[index]!,cpf,clientName));
+        await inParallel(disputed,2,async number=>{
+          try{
+            const fields=await this.readPassportHolder(pdf,number,scope,usage);
+            const name=fields.givenNames&&fields.surname?`${fields.givenNames} ${fields.surname}`:null;
+            const document=fields.printedCpf&&validCpf(fields.printedCpf)?fields.printedCpf:null;
+            report.pages[number-1]!.holder={name,document};
+          }catch(error){
+            scope.signal.throwIfAborted();
+            if(!readingUnavailable(error))throw error;
+          }
+        });
+      }
+      const holder=documentHolder(group.pages.map(number=>pageHolder(report.pages[number-1]!)),cpf,clientName);
+      if(holder!==null)holderDifferences.push({type:documentType(group.type)||'Documento',pages:group.pages,holder:documentSubject(holder)});
+    }
     const types=new Set(plan.documents.map(group=>documentType(group.type)));
     const groups=keepTogether?[{type:types.size===1?[...types][0]!:'Documentos reunidos',pages:all}]:plan.documents;
     if(keepTogether)review.clear();
@@ -388,22 +409,6 @@ export class DocumentQuality {
       const pages=[...group.pages].sort((a,b)=>a-b);
       const type=documentType(group.type)||'Documento';
       const reasons=new Set<HeldReason>();
-      const holders=pages.map(number=>pageHolder(report.pages[number-1]!));
-      if(documentHolder(holders,cpf,clientName)!==null&&/\b(?:passaporte|passport)\b/i.test(group.type)){
-        const disputed=pages.filter((_,index)=>!holderMatches(holders[index]!,cpf,clientName));
-        await inParallel(disputed,2,async number=>{
-          try{
-            const fields=await this.readPassportHolder(pdf,number,scope,usage);
-            const name=fields.givenNames&&fields.surname?`${fields.givenNames} ${fields.surname}`:null;
-            const document=fields.printedCpf&&validCpf(fields.printedCpf)?fields.printedCpf:null;
-            report.pages[number-1]!.holder={name,document};
-          }catch(error){
-            scope.signal.throwIfAborted();
-            if(!readingUnavailable(error))throw error;
-            report.pages[number-1]!.holder={name:null,document:null};
-          }
-        });
-      }
       for(const number of pages){
         const page=report.pages[number-1]!;
         if(page.rotationCorrection===null)reasons.add('rotation');
@@ -431,6 +436,6 @@ export class DocumentQuality {
       documents.push({name,type,sourcePages:pages,bytes});
     }
     await scope.authorize();
-    return {report,documents,held,reviewPages:[...review].sort((a,b)=>a-b),usage};
+    return {report,documents,held,holderDifferences,reviewPages:[...review].sort((a,b)=>a-b),usage};
   }
 }

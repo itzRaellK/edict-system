@@ -9,7 +9,7 @@ import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-
 import {fileTypeOf,type FileType} from '../file-types.js';
 import {imageToPng} from '../document-processing/convert.js';
 import {readingUnavailable} from '../document-processing/reading.js';
-import {DocumentQuality,documentSubject,documentTitle,documentType,flattenForm,isSigned,type QualityInput,type QualityReport} from '../document-processing/quality.js';
+import {DocumentQuality,documentHolder,documentSubject,documentTitle,documentType,flattenForm,isSigned,pageHolder,type HolderDifference,type QualityInput,type QualityReport} from '../document-processing/quality.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {ModelProvider} from './provider.js';
 import {PreparedDestinationSchema,type SourceReference,type Specialist,type SpecialistResult} from './sophia-contract.js';
@@ -34,14 +34,14 @@ function summary(report:QualityReport) {
 
 function contextItems(report:QualityReport):ContextItem[] {
   const source={id:'document:'+report.source.id,sha256:report.source.sha256};
-  const limitations=report.limitations.flatMap(text=>text.trim()?[{kind:'pending' as const,text:text.trim().slice(0,400),source}]:[]);
+  const limitations=report.limitations.flatMap(text=>text.trim()?[{kind:'pending' as const,text:text.trim(),source}]:[]);
   if(report.inspection==='extraction_only')return limitations;
 
   const observations=report.pages.flatMap(page=>{
     const pageSource={...source,page:page.page};
     const items:ContextItem[]=page.findings.map(finding=>({kind:'finding',text:finding.detail,source:pageSource}));
     const fact=[page.type,page.identification].filter((value,index,list)=>value&&list.indexOf(value)===index).join(' — ');
-    if(fact)items.push({kind:'fact',text:fact.slice(0,400),source:pageSource});
+    if(fact)items.push({kind:'fact',text:fact,source:pageSource});
     return items;
   });
   return [...observations,...limitations];
@@ -63,9 +63,8 @@ export function documentQualityAgent(provider:ModelProvider,scope:AgentExecution
       await scope.authorize();
       const source=await read(input.documentId);
       const {report,usage}=await quality.analyze(source,{...scope,progress});
-      const text=summary(report);
       return {contractVersion:1,status:'completed',specialistId:'document_quality',
-        text:text.length>5900?text.slice(0,5900)+'\nO parecer foi resumido para o chat.':text,
+        text:summary(report),
         sources:[{id:'document:'+source.id,label:source.name}],contextItems:contextItems(report),usage};
     },
   };
@@ -73,6 +72,30 @@ export function documentQualityAgent(provider:ModelProvider,scope:AgentExecution
 
 /** A merged page and where it came from: the attachment and its own page number. */
 interface SourcePage {sourceId:string;name:string;page:number}
+const holderApprovalSchema=z.object({
+  quote:z.string().trim().min(1).describe('Trecho literal da mensagem mais recente em que a pessoa autorizou salvar este lote, após o aviso de titularidade.'),
+}).strict().nullable().optional();
+
+function holderReviewMessage(differences:readonly HolderDifference[],clientName:string){
+  const people=new Map<string,{name:string;documents:Map<string,number>}>();
+  const label=(text:string)=>text.replace(/\s+/gu,' ').trim().replace(/[\\`*_\[\]<>]/gu,'\\$&');
+  for(const {holder,type} of differences){
+    const key=holder?.normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('pt-BR')??'';
+    const person=people.get(key)??{name:holder??'Titular não identificado',documents:new Map<string,number>()};
+    person.documents.set(type,(person.documents.get(type)??0)+1);
+    people.set(key,person);
+  }
+  const list=new Intl.ListFormat('pt-BR');
+  const lines=[...people.values()].map(({name,documents})=>{
+    const types=[...documents].map(([type,count])=>count===1?label(type):`${label(type)} (${count} documentos)`);
+    return `- **${label(name)}** · ${list.format(types)}.`;
+  });
+  const files=differences.length===1?'um documento':'documentos';
+  const holders=people.size===1?'outra pessoa':'outras pessoas';
+  const intro=`Encontrei ${files} em nome de ${holders}.`;
+  return `${intro}\n\n${lines.join('\n')}\n\nPosso guardar os documentos na pasta de **${label(clientName)}**?`;
+}
+
 /** One file sent to the client folder, with the attachments and pages it was made from, to link their reading as its context. */
 export interface PreparedDelivery {name:string;bytes:Buffer;type:string;parts:{sourceId:string;pages:number[]}[];reading?:TreatmentReading}
 
@@ -139,7 +162,7 @@ function preparedEvidence(numbers:readonly number[],pages:readonly SourcePage[],
 }
 
 export function documentPreparationAgent(
-  provider:ModelProvider,scope:AgentExecutionScope&{background?:true;beforeVision?():Promise<void>;checkpoints?:TreatmentCheckpoints},references:readonly SourceReference[],
+  provider:ModelProvider,scope:AgentExecutionScope&{background?:true;beforeVision?():Promise<void>;checkpoints?:TreatmentCheckpoints;holderReviewShown?(requestId:string):boolean},references:readonly SourceReference[],
   read:(id:string)=>Promise<QualityInput>,stage:PreparedDocuments['stage'],
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},
@@ -167,6 +190,7 @@ export function documentPreparationAgent(
     client:z.string().trim().min(2).max(120).nullable().optional().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF; null quando houver CPF.'),
     keepTogether:z.boolean().nullable().optional().describe('true somente quando a pessoa pedir explicitamente para manter todas as páginas em um PDF único. O padrão é agrupar e separar por documento.'),
     acceptHeld:z.boolean().nullable().optional().describe('true só quando a pessoa confirmou, depois de um preparo anterior, salvar assim mesmo os documentos retidos para conferência; envie então apenas os anexos desses documentos.'),
+    holderApproval:holderApprovalSchema,
     destination:PreparedDestinationSchema,
   }).strict();
   const quality=new DocumentQuality(provider);
@@ -174,7 +198,7 @@ export function documentPreparationAgent(
 
   return {
     id:'document_prepare',kind:'agent',requestSchema,
-    description:'Tratamento universal de documentos: recebe o lote inteiro, de qualquer tipo. Junta PDFs e imagens (JPG, PNG e, convertidos, WEBP, HEIC, TIFF, BMP, GIF, AVIF) do mesmo lote, identifica cada documento, agrupa frente e verso e páginas relacionadas, gira o que está torto e gera um PDF nomeado por documento. Word, Excel, áudio, vídeo e os demais tipos não são alterados: com destination=client_documents são guardados como estão, com o título e a pasta de keepFiles. PDFs assinados digitalmente ficam intactos. Organize os arquivos pelo tipo e, se identificado, pelo nome da pessoa a quem o documento se refere. Titular diferente do cliente da pasta não gera pergunta nem impede a entrega. Não atribua relação entre pessoas sem evidência nos documentos. Use quando a pessoa pedir para tratar, separar, girar, juntar ou converter documentos em PDF. Informe todos os anexos do lote em documentIds e apenas um CPF declarado pela pessoa ou, sem ele, o nome do cliente em client; null nos dois se faltarem. No campo destination, use client_documents quando a pessoa pedir para tratar e enviar documentos de cliente: os PDFs são guardados na pasta do cliente com esse CPF (pessoais, escritório ou financeiro conforme o tipo), nunca nos materiais da IA; se não houver cliente com o CPF, ficam disponíveis para download e a pessoa deve cadastrar o cliente. Use unspecified para destino ainda aberto. Retorna os PDFs preparados, o resultado da pasta do cliente e as páginas pendentes de conferência.',
+    description:'Tratamento universal de documentos: recebe o lote inteiro, de qualquer tipo. Junta PDFs e imagens, identifica cada documento, agrupa frente e verso e páginas relacionadas, corrige a rotação e gera um PDF nomeado por documento. Word, Excel, áudio, vídeo e os demais tipos são guardados como estão, com o título e a pasta de keepFiles. PDFs assinados digitalmente ficam intactos. Informe todos os anexos do lote e o CPF declarado pela pessoa ou o nome do cliente. Use client_documents para salvar na pasta e unspecified enquanto o destino estiver aberto. Se a titularidade divergir do cliente da pasta, a ferramenta pergunta se deve guardar o lote no destino indicado. Com a autorização na mensagem atual, retome os mesmos anexos e o mesmo destino com holderApproval. acceptHeld é reservado aos problemas de qualidade. Se não houver cliente cadastrado, os PDFs ficam disponíveis para download.',
     async run(request){
       const parsed=requestSchema.parse(JSON.parse(request));
       const {documentIds,cpf:typed,client,destination}=parsed,acceptHeld=parsed.acceptHeld===true;
@@ -232,7 +256,7 @@ export function documentPreparationAgent(
         batch.forEach(id=>originals?.retain(id));
         return clarify('Qual CPF ou nome do cliente devo usar para os PDFs?');
       }
-      const key=[...batch].sort().join(',')+(acceptHeld?':held':'')+(keepTogether?':together':'');
+      const key=JSON.stringify([batch,cpf,destination,acceptHeld,keepTogether,parsed.keepFiles,parsed.holderApproval]);
       const previous=pending.get(key);
       if(previous)return previous;
 
@@ -240,14 +264,8 @@ export function documentPreparationAgent(
         const loaded=await readAll();
         if(loaded.problem)return loaded.problem;
         try {
-          // Files that need no treatment go to the client's folder as they are, with the title the model gave or the file name.
-          let keptAsIs:Awaited<ReturnType<NonNullable<typeof keepOriginals>>>|undefined;
           const keep=classified.filter(item=>keepIds.has(item.id));
-          if(keep.length&&destination==='client_documents'&&keepOriginals){
-            await scope.authorize();
-            keptAsIs=await keepOriginals(scope.actor,cpf!,keep.map(item=>parsed.keepFiles?.find(file=>file.documentId===item.id)
-              ??{documentId:item.id,title:titleFromName(item.name),category:defaultCategory(item.type)}));
-          }
+          const clientName=destination==='client_documents'&&clientOf?(await clientOf(scope.actor,cpf!))?.name??null:null;
           const single=loaded.inputs.length===1;
           const native=new Map<string,Extraction>();
           const saveClientContext=Boolean(summarize&&destination==='client_documents'&&deliver);
@@ -263,13 +281,12 @@ export function documentPreparationAgent(
           // Treatable files go through the preparation; signed PDFs are only named and kept byte for byte, after them.
           const rest=loaded.inputs.filter(input=>!loaded.signed.has(input.id)),kept=loaded.inputs.filter(input=>loaded.signed.has(input.id));
           let pages:SourcePage[]=[];
-          const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'reviewPages'|'usage'>&
+          const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'holderDifferences'|'reviewPages'|'usage'>&
             {report:Pick<QualityReport,'pages'|'limitations'>}={
-              documents:[],held:[],reviewPages:[],usage:[],report:{pages:[],limitations:[]},
+              documents:[],held:[],holderDifferences:[],reviewPages:[],usage:[],report:{pages:[],limitations:[]},
             };
           if(rest.length){
             const merged=await mergeSources(rest);pages=merged.pages;
-            const clientName=destination==='client_documents'&&clientOf?(await clientOf(scope.actor,cpf!))?.name??null:null;
             Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress},{acceptHeld,clientName,keepTogether}));
           }
           const readings=new Map<number,TreatmentReading>();
@@ -283,10 +300,34 @@ export function documentPreparationAgent(
               await quality.keepSigned(input,cpf!,{...scope,progress});
             const offset=pages.length,numbers=Array.from({length:signed.pageCount},(_,index)=>offset+index+1);
             pages=[...pages,...numbers.map((_,index)=>({sourceId:input.id,name:input.name,page:index+1}))];
+            if(clientName){
+              const holders=signed.report?signed.report.pages.map(pageHolder):[{name:reading?.subject??null,document:null}];
+              const holder=documentHolder(holders,cpf!,clientName);
+              if(holder!==null)result.holderDifferences.push({type:signed.document.type,pages:numbers,holder:documentSubject(holder)});
+            }
             if(reading&&type)readings.set(result.documents.length,reading);
             for(const page of signed.report?.pages??[])reviews.set(offset+page.page,page);
             result.documents=[...result.documents,{...signed.document,sourcePages:numbers}];
             result.usage=[...result.usage,...signed.usage];
+          }
+          const differences=clientName?result.holderDifferences:[];
+          if(differences.length){
+            const reviewKey=JSON.stringify(['holder-review-v1',scope.conversationId,cpf,[...batch].sort(),
+              differences.map(item=>[item.type,item.holder,item.pages.map(number=>{
+                const page=pages[number-1]!;
+                return `${page.sourceId}:${page.page}`;
+              }).sort()]).map(item=>JSON.stringify(item)).sort()]);
+            const approval=parsed.holderApproval, latest=userMessages[0]??'';
+            const prior=await scope.checkpoints?.read(reviewKey);
+            const shown=typeof prior==='string'&&scope.holderReviewShown?.(prior)!==false;
+            if(!approval||!scope.requestId||prior===scope.requestId||!shown||!latest.includes(approval.quote)){
+              if(scope.requestId&&!shown){
+                await scope.checkpoints?.write(reviewKey,scope.requestId);
+              }
+              batch.forEach(id=>originals?.retain(id));
+              const text=holderReviewMessage(differences,clientName!);
+              return {...clarify(text),final:true as const,usage:[...result.usage,...[...readings.values()].flatMap(reading=>reading.usage)]};
+            }
           }
           if(summarize&&saveClientContext)await inParallel(result.documents,2,async(document,index)=>{
             if(readings.has(index))return;
@@ -294,6 +335,13 @@ export function documentPreparationAgent(
             readings.set(index,await summarize(extraction,document.type,qualityPoints));
           });
           for(const reading of readings.values())result.usage.push(...reading.usage);
+          // Keep the whole selection available until the client confirms the destination for divergent holders.
+          let keptAsIs:Awaited<ReturnType<NonNullable<typeof keepOriginals>>>|undefined;
+          if(keep.length&&destination==='client_documents'&&keepOriginals){
+            await scope.authorize();
+            keptAsIs=await keepOriginals(scope.actor,cpf!,keep.map(item=>parsed.keepFiles?.find(file=>file.documentId===item.id)
+              ??{documentId:item.id,title:titleFromName(item.name),category:defaultCategory(item.type)}));
+          }
           const prepared=result.documents.length?await stage(scope.actor,result.documents,scope.signal):[];
           const used=new Set(result.documents.flatMap(document=>document.sourcePages.map(page=>pages[page-1]!.sourceId)));
           // An attachment with a page held for confirmation keeps its original, to be prepared again if the person confirms.

@@ -54,8 +54,8 @@ export async function contextIn(db:RecordDatabase,request:Request){
       coalesce((SELECT json_agg(t ORDER BY t.occurred_at) FROM (SELECT occurred_at,title,body,demands,details FROM context.timeline
         WHERE person_document=$1 AND event='document' AND status='active') t),'[]') AS documents`,[person.document]);
     const demands=layersRow?.demands??[],interactions=layersRow?.interactions??[],documents=layersRow?.documents??[];
-    const describeDocument=(item:typeof documents[number],points:number)=>({ref:item.details.ref,titulo:item.title,pasta:item.details.category,quando:day(item.occurred_at),
-      tipo:item.details.kind,resumo:cut(item.body,points?800:200),pontos:(item.details.points??[]).slice(0,points),incertezas:points?(item.details.uncertainties??[]).slice(0,5):undefined,
+    const describeDocument=(item:typeof documents[number],includeDetails=true)=>({ref:item.details.ref,titulo:item.title,pasta:item.details.category,quando:day(item.occurred_at),
+      tipo:item.details.kind,resumo:item.body,pontos:includeDetails?(item.details.points??[]):[],incertezas:includeDetails?(item.details.uncertainties??[]):undefined,
       leitura:item.details.reading==='ready'?undefined:'ainda não lido; abra pela pasta do cliente para ler'});
     const documentsOf=(ids:Set<string>,exclude:Set<string>=new Set())=>documents.filter(item=>item.demands.some(link=>ids.has(link.id))&&!item.demands.some(link=>exclude.has(link.id)));
 
@@ -69,9 +69,9 @@ export async function contextIn(db:RecordDatabase,request:Request){
     if(!request.matter_type){
       return {...base,visaoGeral:true,
         demandas:demands.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)).map(item=>describe(item,600)),
-          documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item,5))})),
+          documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item))})),
         geral:general.map(item=>describe(item,600)),
-        documentosGerais:documents.filter(item=>!item.demands.length).map(item=>describeDocument(item,5)),
+        documentosGerais:documents.filter(item=>!item.demands.length).map(item=>describeDocument(item)),
         observacao:demands.length||interactions.length?null:documents.length
           ?'Ainda não há demandas nem movimentações; o contexto desta pessoa está na leitura dos documentos da pasta (documentosGerais).'
           :'Ainda não há demandas, movimentações nem documentos registrados para esta pessoa.'};
@@ -84,11 +84,11 @@ export async function contextIn(db:RecordDatabase,request:Request){
     return {...base,
       regra:'demandaAtual: fatos do assunto. geral: vale para todas as demandas. antecedentes: só para entender a pessoa; não são fatos nem provas do assunto atual e, se citados, sempre com a origem.',
       demandaAtual:focus.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)).map(item=>describe(item,2000)),
-        documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item,15))})),
+        documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item))})),
       geral:general.map(item=>describe(item,1200)),
-      documentosGerais:documents.filter(item=>!item.demands.length).map(item=>describeDocument(item,8)),
+      documentosGerais:documents.filter(item=>!item.demands.length).map(item=>describeDocument(item)),
       antecedentes:others.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)&&!item.demands.some(link=>focusIds.has(link.id))).map(item=>describe(item,300)),
-        documentos:documentsOf(new Set([demand.id]),focusIds).map(item=>describeDocument(item,0))})),
+        documentos:documentsOf(new Set([demand.id]),focusIds).map(item=>describeDocument(item,false))})),
     };
   }
 }
@@ -102,7 +102,6 @@ export function clientContextTool(database:Pick<pg.Pool,'connect'>,actor:Actor,a
       if(!request.success)throw new ServiceError('invalid_request',400);
       await authorize();
       const found=await clientContext(database,actor,request.data);
-      const text=JSON.stringify(found);
-      return {specialistId:'client_context',text:text.length>18000?text.slice(0,17990)+'…"}':text,sources:[{id:'context:person',label:'Contexto do cliente'}]};
+      return {specialistId:'client_context',text:JSON.stringify(found),sources:[{id:'context:person',label:'Contexto do cliente'}]};
     }};
 }

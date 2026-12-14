@@ -139,11 +139,7 @@ export function sophiaFlow(provider:ModelProvider):AgentFlow {
             preparedDocuments.push(...files);
             destinations.add(preparedDestination??'unspecified');
           }
-          const conversationResult=evidence;
-          if(JSON.stringify(conversationResult).length>executionSettings.agents.maxSpecialistResultCharacters ||
-            JSON.stringify([...results,conversationResult]).length>executionSettings.agents.maxSpecialistContextCharacters)
-            throw new ServiceError('specialist_context_too_large',413);
-          results.push(conversationResult);usage.push(...toolUsage??[]);
+          results.push(evidence);usage.push(...toolUsage??[]);
         }
         // Every result of this round is already the answer (a record card): end without another reply call.
         const round=results.slice(state.results.length);

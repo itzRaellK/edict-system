@@ -75,15 +75,21 @@ test('passport visual check names the identified person and allows an unidentifi
 
 test('visual quality retries a truncated page with a short structured answer and preserves page order',async()=>{
   const requests=[];
+  const identification='O campo está legível na margem superior. '.repeat(30).trim();
+  const findings=Array.from({length:6},(_,index)=>({kind:'cropped',detail:`Linha ${index+1}. ${identification}`}));
   const quality=new DocumentQuality({respond:async call=>{
+    assert.equal(call.maxOutputTokens,null);
     const {originalPages:[number]}=JSON.parse(call.input[0].content[1].text);
     requests.push([number,call.schemaName]);
     if(number===2&&call.schemaName==='document_quality_pages')throw new ServiceError('model_incomplete',502);
-    return output({pages:[reviewed.pages[number-1]]});
+    const inspected=reviewed.pages[number-1];
+    return output({pages:[number===2?{...inspected,identification,findings}:inspected]});
   }},'single-4','vision');
   const {report}=await quality.analyze(await pdfInput(),scope());
   assert.deepEqual(report.pages.map(entry=>entry.page),[1,2,3,4]);
   assert.deepEqual(requests.filter(([number])=>number===2),[[2,'document_quality_pages'],[2,'document_quality_page_brief']]);
+  assert.equal(report.pages[1].identification,identification);
+  assert.deepEqual(report.pages[1].findings,findings);
   assert.equal(requests.length,5);
 });
 
@@ -219,40 +225,57 @@ test('Sophia prepares imperfect readable PDFs, withholds review pages and return
   assert.equal((await PDFDocument.load(staged[0].bytes)).getPage(0).getRotation().angle,0);
 });
 
-test('a mixed attachment saves independent documents by the person identified and can keep every page together on request',async()=>{
+test('a mixed attachment asks before saving and keeps the context from the document reading',async()=>{
  const source=await pdfInput(),actor={id:randomUUID(),authId:randomUUID()};
- const conversationId=randomUUID(),cpf='52998224725',deliveries=[];
+ const conversationId=randomUUID(),cpf='52998224725',deliveries=[],retained=[];
+ const savedReviews=new Map();
+ const checkpoints={read:async key=>savedReviews.get(key),write:async(key,value)=>{savedReviews.set(key,value);}};
  const identity='Carteira de identidade',lease='Contrato de locação';
  const reviews=[
   {...page(1,identity,0),holder:{name:'LIA DA COSTA',document:null}},
   {...page(2,identity,0),holder:{name:'PEDRO COSTA',document:cpf}},
   {...page(3,lease,0),holder:{name:'LIA DA COSTA',document:null}},
-  {...page(4,lease,0),holder:{name:'PEDRO COSTA',document:null}},
+  {...page(4,lease,0),holder:{name:'Lia da Costa',document:null}},
  ];
  const provider={respond:async call=>{
   if(call.schemaName==='document_quality_grouping')return output({documents:[{type:identity,pages:[1]},{type:identity,pages:[2]},
    {type:lease,pages:[3,4]}],reviewPages:[]});
   return output({pages:reviews});
  }};
- const run=async(message,keepTogether)=>{
-  const agent=documentPreparationAgent(provider,{...scope(),actor,requestId:randomUUID(),conversationId},
+ const agentFor=(message,requestId=randomUUID())=>{
+  return documentPreparationAgent(provider,{...scope(),actor,requestId,conversationId,checkpoints,holderReviewShown:()=>true},
    [{id:'document:'+source.id,label:source.name}],async()=>source,
    async(_actor,files)=>files.map(file=>({id:randomUUID(),name:file.name,sourcePages:file.sourcePages})),[message,'CPF '+cpf],undefined,
-   undefined,async(_actor,_cpf,files)=>{
+   {retain:id=>retained.push(id),prepared:()=>{}},async(_actor,_cpf,files)=>{
     deliveries.push(files);
     return {client:{id:randomUUID(),name:'Pedro Costa'},saved:files.map((file,i)=>({id:randomUUID(),name:file.name,category:'personal',ref:String(i)})),failed:[]};
-   },undefined,undefined,async()=>({name:'Pedro Costa'}));
-  return agent.run(JSON.stringify({documentIds:[source.id],cpf,destination:'client_documents',keepTogether}));
+   },undefined,undefined,async()=>({name:'Pedro Costa'}),async(extraction,kind)=>({
+    extraction,usage:[],analysis:{kind,summary:'Resumo da leitura.',points:[],uncertainties:[]},
+   }));
  };
- const first=await run('Trate e salve na pasta do cliente.');
- assert.equal(JSON.parse(first.text).heldDocuments,undefined);
+ const request={documentIds:[source.id],cpf,destination:'client_documents'};
+ const approval={quote:'Pode guardar.'};
+ const starting=agentFor('Trate e salve na pasta do cliente. Pode guardar.');
+ const first=await starting.run(JSON.stringify(request));
+ assert.equal(first.final,true);
+ assert.equal(first.text,'Encontrei documentos em nome de outra pessoa.\n\n- **Lia da Costa** · Carteira de identidade e Contrato de locação.\n\nPosso guardar os documentos na pasta de **Pedro Costa**?');
+ assert.doesNotMatch(first.text,/vínculo|parentesco/i);
+ assert.deepEqual(retained,[source.id]);
+ const premature=await starting.run(JSON.stringify({...request,acceptHeld:true,holderApproval:approval}));
+ assert.equal(premature.status,'clarification');
+ assert.equal(deliveries.length,0);
+ await agentFor('Pode guardar. É filha dele.').run(JSON.stringify({...request,holderApproval:approval}));
  assert.deepEqual(deliveries[0].map(file=>file.parts[0].pages),[[1],[2],[3,4]]);
  assert.deepEqual(deliveries[0].map(file=>file.name),[
   '529.982.247-25 - Carteira de identidade - Lia da Costa.pdf',
   '529.982.247-25 - Carteira de identidade - Pedro Costa.pdf',
-  '529.982.247-25 - Contrato de locação.pdf',
+  '529.982.247-25 - Contrato de locação - Lia da Costa.pdf',
  ]);
- const together=await run('juntas único PDF',true);
+ assert.deepEqual(deliveries[0].map(file=>file.reading.analysis.summary),Array(3).fill('Resumo da leitura.'));
+ const askTogether=await agentFor('juntas em um único PDF').run(JSON.stringify({...request,keepTogether:true}));
+ assert.equal(askTogether.status,'clarification');
+ assert.equal(deliveries.length,1);
+ const together=await agentFor('Pode guardar. Mantenha em um único PDF.').run(JSON.stringify({...request,keepTogether:true,holderApproval:approval}));
  assert.equal(together.preparedDocuments.length,1);
  assert.deepEqual(deliveries[1].map(file=>file.parts[0].pages),[[1,2,3,4]]);
  assert.equal((await PDFDocument.load(deliveries[1][0].bytes)).getPageCount(),4);
@@ -491,7 +514,7 @@ test('whose the document is: same CPF, or same first and last name when no CPF i
   assert.equal(holderMatches({name:'Israel Kessler Ramos',document:null},'52998224725',null),true);
 });
 
-test('a readable bill of another person is named and saved while unrelated unreadable pages remain in review',async()=>{
+test('another holder is reported even when the request groups every page in one PDF',async()=>{
   const source=await pdfInput();
   const other={name:'OUTRA PESSOA',document:'111.444.777-35'};
   const quality=new DocumentQuality({respond:async call=>output(call.schemaName==='document_quality_grouping'?grouping:
@@ -500,6 +523,9 @@ test('a readable bill of another person is named and saved while unrelated unrea
   assert.equal(result.held.length,0);
   assert.deepEqual(result.reviewPages,[4]);
   assert.equal(result.documents.find(document=>document.sourcePages.includes(3)).name,'000.000.000-00 - Conta de luz - Outra Pessoa.pdf');
+  assert.deepEqual(result.holderDifferences,[{type:'Conta de luz',pages:[3],holder:'Outra Pessoa'}]);
+  const together=await quality.preparePdf(source,fakeCpf,scope(),{clientName:'Exemplo Cliente',keepTogether:true});
+  assert.deepEqual(together.holderDifferences,result.holderDifferences);
 });
 
 test('whose a document is: a legible CPF decides; otherwise one page with the client name is enough', async () => {

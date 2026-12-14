@@ -109,7 +109,7 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 
 ## Contexto documental do cliente (decisão de 05/12/2026, implementada)
 
-**Uma vertente só.** O contexto do trabalho com um cliente é o conjunto dos contextos dos documentos dele. Não haverá um contexto separado de esteira ou de processo: as etapas futuras (conferência, análises, requerimentos) leem os contextos documentais do cliente e os reaproveitam.
+**Regra de produto.** O contexto do trabalho com um cliente é o conjunto das fichas dos documentos dele. Painel, Sophia, conferência, análises, requerimentos e processos usam a ficha do mesmo documento. O parágrafo e os apontamentos são campos dessa ficha. [Limites e persistência na revisão de 14/12/2026](../plans/limites-e-persistencia-do-contexto-documental.md)
 
 **O que é.** Uma anotação sobre um documento da pasta do cliente, gerada pelo processamento do arquivo:
 - um tipo específico para identificar o documento;
@@ -118,12 +118,16 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 - a transcrição integral, para leitura e busca;
 - os problemas de leitura por página (por exemplo, OCR incompleto), que fazem parte da anotação e não são um registro à parte.
 
-**Ligações.** Cada anotação aponta para o documento (ID e hash do arquivo lido) e para o cliente. Um documento referenciado num processo usa a mesma anotação; nada é lido nem anotado duas vezes.
+O modelo recebe instruções para escrever um parágrafo curto, claro e objetivo e selecionar apontamentos úteis. Os dados centrais entram no parágrafo. Para localizar um campo, o apontamento usa um rótulo curto, como “Composição familiar, PG. 1”. Observações de conferência descrevem o que se vê, como “Assinatura da titular legível, PG. 1”. A leitura integral conserva os demais dados. O Edict valida a estrutura e as referências de página. O painel oferece “Ver mais” para expandir a leitura.
+
+Na ficha, datas completas e inequívocas usam `DD/MM/AAAA`, inclusive quando o original escreve por extenso. Em certidões, nascimento, registro e emissão são datas distintas. A transcrição conserva a grafia da fonte, e a ficha indica datas incompletas, ilegíveis ou divergentes conforme a evidência.
+
+**Ligações.** Cada anotação aponta para o documento (ID e hash do arquivo lido) e para o cliente. O vínculo com a demanda alimenta o campo “Assunto” do painel, com “Geral” quando o documento não tem demanda. Ao referenciar o documento num processo, o vínculo usa o ID existente e a mesma anotação.
 
 **Quando é gerado.**
-- Documento tratado ou guardado pela Sophia no chat: a leitura feita na conversa vira o contexto do documento guardado.
-- Documento enviado pela tela da pasta: não é processado no envio. Ele é lido na primeira vez que alguém pede algo sobre ele (trazer, consultar, analisar), e o contexto fica guardado.
-- Só é refeito se o arquivo mudar (hash diferente).
+- Documento tratado pela Sophia. A síntese produzida durante o preparo é publicada na pasta junto da leitura das páginas do PDF de saída.
+- Anexo já lido e depois guardado na pasta. O salvamento pode reaproveitar a transcrição e gerar uma nova síntese com a perspectiva do cliente. A análise do anexo pode continuar vinculada à conversa.
+- Arquivo enviado pela tela da pasta ou guardado sem leitura. A primeira consulta que exige a ficha gera o contexto, que passa a ser reaproveitado nas consultas ao mesmo registro.
 
 **Quem usa.**
 - A Sophia, para localizar, trazer e responder sobre documentos da pasta do cliente.
@@ -132,9 +136,9 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 **O que deixou de existir.** O contexto de execução (`workflows.contexts`) e o job `workflows.document-quality`, criados em 04/12/2026 e nunca acionados, foram removidos (schema e código).
 
 **Como foi implementado.**
-- **Banco:** sem tabela nova; usa as colunas de processamento de `documents.documents` e as seções com embeddings. Detalhes em [documents](../database/supabase/documents/readme.md#contexto-documental-do-cliente-decisão-de-05122026).
-- **Transcrição integral:** manifesto em `clients/{cliente}/contexts/{documento}.json` no Backblaze, ao lado do arquivo; apagado junto com o documento.
-- **Ligação no chat:** ao guardar pela `client_folder_save`, a leitura do anexo vira o contexto do documento guardado. No preparo, cada documento gerado recebe a leitura das suas páginas de origem, de um ou mais anexos (por exemplo, a foto da frente e a do verso), com o tipo identificado. Nenhum arquivo é lido duas vezes.
+- **Banco.** A ficha publicada fica em `documents.documents.analysis`. O painel e a Sophia leem essa ficha pela visão `context.timeline`. As seções com embeddings atendem à busca. [Estrutura de documents](../database/supabase/documents/readme.md#contexto-documental-do-cliente-decisão-de-05122026)
+- **Manifesto.** O Backblaze guarda a transcrição e uma cópia da análise em `clients/{cliente}/contexts/{documento}.json`. A cópia serve para restaurar a ficha publicada e é apagada com o documento.
+- **Identidade do arquivo.** O contexto é reaproveitado por ID. Um novo salvamento com os mesmos bytes pode gerar outro cadastro e outra ficha, pois o contrato atual permite repetir o hash.
 - **Sob demanda:** `client_folder_find` localiza documentos da pasta pelo CPF ou CNPJ digitado e por termo; `client_folder_open` monta o contexto na primeira abertura (lendo o arquivo) e o reaproveita depois. A Sophia lê o texto integral com `document_read`, e o arquivo aparece para download abaixo da resposta, pelo download em fluxo da pasta.
 - **Busca:** os documentos do cliente com contexto entram na busca semântica (`document_search`), que já inclui documentos do escritório.
 
@@ -144,6 +148,8 @@ O subagente de qualidade é chamado no chat. O chamador define o modo e fornece 
 
 - **Analisar.** Consulta os arquivos disponíveis, identifica tipo e fatos legíveis e aponta problemas por página. O resultado aparece na conversa. O modo não grava objetos no Backblaze.
 - **Preparar para salvar.** Identifica quais páginas pertencem ao mesmo documento, agrupa frente e verso, separa PDFs, corrige a rotação quando verificada e define o nome. Cada PDF tem um registro próprio. Páginas com classificação ou agrupamento incerto ficam pendentes de revisão.
+
+Quando o tratamento encontra como titular alguém diferente do cliente da pasta, a Sophia lista os tipos de documento por titular e pergunta se pode guardar os arquivos na pasta indicada. A autorização permite continuar com os mesmos anexos. A ficha continua vindo da leitura do documento. A conferência continua quando a pessoa pede um PDF único para o lote, pois a titularidade é avaliada antes de juntar os grupos.
 
 O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. No modo Analisar, ele aparece na resposta e acompanha a vida do chat. No tratamento, corte, reflexo, desfoque e demais achados sobre a imagem entram diretamente na lista de apontamentos. O parágrafo registra o dado essencial que ficou ilegível quando isso compromete a leitura.
 

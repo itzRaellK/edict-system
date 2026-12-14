@@ -16,9 +16,9 @@ export type ContextResult<T>={ok:true;data:T}|{ok:false;code:ContextFailure};
 export interface ContextBridge {timeline(input:{document:string}):Promise<ContextResult<TimelineEvent[]>>}
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
-const text=(value:unknown,max=40000):value is string=>typeof value==='string'&&value.length<=max;
+const text=(value:unknown,max?:number):value is string=>typeof value==='string'&&(max===undefined||value.length<=max);
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-const strings=(value:unknown)=>value===null||value===undefined?null:Array.isArray(value)&&value.every(item=>text(item,4000))?value.slice(0,30) as string[]:undefined;
+const strings=(value:unknown)=>value===null||value===undefined?null:Array.isArray(value)&&value.every(item=>text(item))?value as string[]:undefined;
 
 /** The person is identified by the CPF (11 digits) or CNPJ (14 digits). */
 export function timelineRequest(input:unknown){
@@ -42,7 +42,7 @@ export function timelineEvent(value:unknown):TimelineEvent|null {
  return {id:value.id,event:value.event as TimelineKind,occurred_at:value.occurred_at,title:value.title,body:value.body as string|null,pending:value.pending as string|null,
   author:value.author as string|null,demands,details:{
    unit:text(details.unit,200)?details.unit:undefined,area:text(details.area,200)?details.area:undefined,case:caseInfo,
-   category:text(details.category,100)?details.category:null,kind:text(details.kind,1000)?details.kind:null,points,uncertainties,
+   category:text(details.category,100)?details.category:null,kind:text(details.kind)?details.kind:null,points,uncertainties,
    reading:text(details.reading,40)?details.reading:undefined}};
 }
 export function timelinePage(value:unknown):TimelineEvent[]|null {

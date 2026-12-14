@@ -69,6 +69,11 @@ test('short identification writes one paragraph and attaches proven page labels 
  assert.match(calls[1].instructions,/Nome impresso, cargo ou carimbo ao lado são dados separados/);
  assert.match(calls[1].instructions,/A aparência sozinha não comprova assinatura digital/);
  assert.match(calls[1].instructions,/Reserve o parágrafo aos dados do documento/);
+ assert.match(calls[1].instructions,/use só o rótulo do campo ou do grupo/);
+ assert.match(calls[1].instructions,/Pule os itens que apenas repetem o parágrafo, são óbvios pelo título ou enumeram campos da ficha/);
+ assert.match(calls[1].instructions,/Em comprovantes do Cadastro Único, destaque a pessoa responsável/);
+ assert.match(calls[1].instructions,/datas completas e inequívocas em DD\/MM\/AAAA/);
+ assert.match(calls[1].instructions,/Preserve a distinção entre nascimento, registro e emissão/);
  assert.deepEqual(JSON.parse(calls[1].input[0].content).facts,observed.map(({ref,text},index)=>({ref:index+1,source:`Página ${ref}`,text})));
  assert.ok(calls.every(call=>!call.input[0].content.includes('Canto superior direito')));
  assert.equal(result.analysis.summary,'A carteira identifica Lia da Costa, CPF 000.000.000-00, com o campo RG em branco. Consta a filiação materna a Ana da Costa e o campo de filiação paterna está em branco. A carteira foi expedida pela PCMG e a assinatura da titular é legível como Lia da Costa.');
@@ -84,6 +89,32 @@ test('treatment with no verified facts surfaces the reading limitation without a
  const qualityPoints=['Desfoque impede a leitura do número, PG. 1'];
  const result=await archive.summarizeTreatment({coverage:'partial',issues:[],units:[{label:'Página 1',text:'Trecho ilegível.'}]},'RG',signal(),async()=>{},undefined,qualityPoints);
  assert.deepEqual(result.analysis,{kind:'RG',summary:'A leitura não forneceu fatos suficientes para resumir o documento.',points:qualityPoints,uncertainties:['Página 1 ilegível.']});
+});
+
+test('treatment publishes valid evidence and findings beyond the former writing quotas',async()=>{
+ const text='Consta um carimbo da unidade responsável ao lado da data de expedição. '.repeat(3).trim();
+ const facts=Array.from({length:18},(_,index)=>({ref:1,text:`${index+1}. ${text}`}));
+ const points=facts.map((fact,index)=>({ref:index+1,text:fact.text}));
+ points[0].text=`${text} ${text}`;
+ const summary='A leitura registrou os atos e as respectivas datas. '.repeat(130).trim();
+ const limits=Array.from({length:13},(_,index)=>`Campo ${index+1} com parte ilegível. ${text}`);
+ const archive=new DocumentArchive({}, {}, {respond:async call=>{
+  assert.equal(call.maxOutputTokens,null);
+  const value=call.schemaName==='document_treatment_facts'?{facts,limits}
+   :{kind:'Certidão',summary,points,uncertainties:limits,personNames:[],subject:null};
+  if(call.schemaName==='document_treatment_summary'){
+   const evidence=JSON.parse(call.input[0].content);
+   assert.deepEqual(evidence.facts.map(fact=>fact.text),facts.map(fact=>fact.text));
+   assert.deepEqual(evidence.limits,limits);
+  }
+  return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify(value)};
+ }});
+ const findings=['Canto cortado, PG. 1','Reflexo na margem, PG. 1'];
+ const result=await archive.summarizeTreatment({coverage:'partial',issues:[],units:[{label:'Página 1',text:'Texto de teste'}]},'Certidão',signal(),async()=>{},undefined,findings);
+ assert.equal(result.summaryPending,undefined);
+ assert.equal(result.analysis.summary,summary);
+ assert.deepEqual(result.analysis.points,[...points.map(point=>point.text.replace(/\.$/u,'')+', PG. 1'),...findings]);
+ assert.deepEqual(result.analysis.uncertainties,limits);
 });
 
 test('document context formats names and preserves acronyms across document types',async()=>{
@@ -170,10 +201,10 @@ test('a truncated JPEG is retried alone and the five-file batch proceeds even wi
   const archive=new DocumentArchive(database,{},provider,{get:async key=>originals.get(key)});
   const result=await archive.context(actor,conversationId,ids,signal(),async()=>{},undefined,true,'all',true);
   assert.equal(result.facts.length,5);
-  assert.equal([...rows.values()].filter(row=>row.coverage==='full').length,4);
-  assert.deepEqual(attempts.filter(([index])=>index===1),[[1,'document_transcription',8000],[1,'document_transcription_brief',3500]]);
+  assert.equal([...rows.values()].filter(row=>row.coverage==='full').length,shortReadWorks?5:4);
+  assert.deepEqual(attempts.filter(([index])=>index===1),[[1,'document_transcription',null],[1,'document_transcription_brief',null]]);
   const affected=rows.get(ids[1]);
-  if(shortReadWorks){assert.equal(affected.coverage,'partial');assert.match(affected.extraction.issues.at(-1),/limite de texto/);}
+  if(shortReadWorks){assert.equal(affected.coverage,'full');assert.deepEqual(affected.extraction.issues,[]);}
   else{assert.equal(affected.error_code,'document_transcription_incomplete');assert.match(result.facts[1].text,/arquivo original/);}
   assert.deepEqual((await archive.qualityInput(actor,conversationId,ids[1],signal())).bytes,originals.get(affected.original_key));
  }

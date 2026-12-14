@@ -22,14 +22,14 @@ Regra de produto em [documentos e acervo](../../../application/19-documentos-e-a
 
 | Coluna | No documento do cliente (`area='client'`) |
 |---|---|
-| `processing_state` | `stored` até o contexto existir; `processing` enquanto é montado; `ready` com contexto; `failed` se a leitura falhar |
+| `processing_state` | `stored` antes do processamento, `processing` durante a execução, `ready` após a conclusão e `failed` em caso de erro. O resumo pode ser publicado antes do índice. Uma leitura com indicação de resumo pendente também pode chegar a `ready`. |
 | `coverage` | `full` ou `partial` conforme a leitura; `none` para arquivos guardados sem leitura (vídeo, áudio, outros tipos ou acima de 10 MB) |
-| `analysis` | o que o documento é (`kind`), resumo, pontos, incertezas e `quality` (achados de qualidade por página) |
-| `extracted_key` | manifesto com a transcrição integral e os localizadores, em `clients/{cliente}/contexts/{documento}.json` no Backblaze |
+| `analysis` | Tipo (`kind`), resumo (`summary`), apontamentos (`points`), incertezas e problemas de leitura. Os achados visuais do tratamento entram em `points`. |
+| `extracted_key` | Chave do manifesto em `clients/{cliente}/contexts/{documento}.json` no Backblaze, com a transcrição, os localizadores e uma cópia da análise publicada. |
 | `unit_count`, `processed_units` | unidades lidas (páginas, abas, blocos) |
 | `documents.sections` | trechos da transcrição com embeddings, para a busca semântica; o escopo `organization` do documento do cliente já o inclui na busca |
 
-**Ligação.** O documento já aponta para o cliente (`client_id`) e guarda o hash do arquivo (`sha256`); o contexto vale para esse arquivo. O manifesto usa o ID do documento, então renomear ou trocar de pasta não muda o contexto.
+**Ligação.** O documento aponta para o cliente (`client_id`) e guarda o hash do arquivo (`sha256`). A ficha e o manifesto usam o ID do documento, preservado ao renomear ou mover. A visão `context.timeline` lê `analysis` do registro da pasta. O hash pode aparecer em mais de um cadastro, porque o contrato da pasta garante a unicidade da chave de armazenamento. [Fluxos de reutilização e nova síntese](../../../plans/limites-e-persistencia-do-contexto-documental.md#uma-ficha-por-documento-e-onde-há-duplicação)
 
 **Funções.**
 - `claim_processing` aceita documentos da pasta do cliente para qualquer usuário ativo, além dos próprios documentos do usuário.

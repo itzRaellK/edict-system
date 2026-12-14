@@ -8,7 +8,7 @@ export interface AgentExecutionScope {
  readonly signal:AbortSignal;authorize():Promise<void>;
 }
 export const AgentTaskSchema=z.object({objective:z.string().trim().min(1).max(8000)}).strict();
-const Result=z.object({contractVersion:z.literal(1),specialistId:z.string().min(1),status:z.enum(['completed','clarification','unavailable']),text:z.string().trim().min(1).max(6000),sources:z.array(z.object({id:z.string().min(1).max(500),label:z.string().max(500)})).max(30),usage:z.array(z.object({model:z.string(),inputTokens:z.number().int().nonnegative(),outputTokens:z.number().int().nonnegative()})).optional(),contextItems:z.array(ContextItemSchema).optional()}).passthrough();
+const Result=z.object({contractVersion:z.literal(1),specialistId:z.string().min(1),status:z.enum(['completed','clarification','unavailable']),text:z.string().trim().min(1),sources:z.array(z.object({id:z.string().min(1).max(500),label:z.string().max(500)})).max(30),usage:z.array(z.object({model:z.string(),inputTokens:z.number().int().nonnegative(),outputTokens:z.number().int().nonnegative()})).optional(),contextItems:z.array(ContextItemSchema).optional()}).passthrough();
 /** Same boundary for calls from Sophia, workers or another flow; no identity is accepted in the task. */
 export async function executeAgentTask(agent:Specialist,task:unknown,scope:Pick<AgentExecutionScope,'signal'|'authorize'>):Promise<SpecialistResult>{
  const input=AgentTaskSchema.safeParse(task);if(!input.success)throw new ServiceError('invalid_agent_task',400);

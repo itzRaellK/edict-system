@@ -8,7 +8,7 @@ export const ContextSourceSchema=z.object({
 
 export const ContextItemSchema=z.object({
   kind:z.enum(['fact','finding','pending']),
-  text:z.string().trim().min(1).max(400),
+  text:z.string().trim().min(1),
   source:ContextSourceSchema,
 }).strict();
 
