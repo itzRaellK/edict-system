@@ -27,10 +27,12 @@ const channels={external:'Comercial externo',online:'Comercial online'};
 const brief=(value:string|null,limit:number)=>value&&value.length>limit?value.slice(0,limit-1)+'…':value;
 
 /** Name: words in order, each at the start of a word, without accents. Document: the digits typed (prefix). */
-function matcher(query:string|null,nameColumn:string,documentColumn:string,offset:number):{sql:string;value:string|null}{
+function matcher(query:string|null,nameColumn:string,documentColumn:string,offset:number,exactDocument:boolean):{sql:string;value:string|null}{
   if(query===null)return {sql:'true',value:null};
   const digits=query.replace(/\D/g,'');
-  if(digits.length>=3&&!/\p{L}/u.test(query))return {sql:`${documentColumn} LIKE $${offset}`,value:digits+'%'};
+  if(digits.length>=3&&!/\p{L}/u.test(query)){
+    return exactDocument?{sql:`${documentColumn}=$${offset}`,value:digits}:{sql:`${documentColumn} LIKE $${offset}`,value:digits+'%'};
+  }
   const words=query.split(/\s+/).filter(Boolean).map(word=>'\\m'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
   return {sql:`${plain(nameColumn)} ~ ${plain('$'+offset+'::text')}`,value:words.join('.*')};
 }
@@ -75,8 +77,8 @@ function clientItems(rows:Row[]){
  * Clients and leads that match, inside a session already open (the context manager joins several reads in one). Both
  * lists come in a single query: the database is far, and a search of everyone (counts) would otherwise wait twice.
  */
-export async function searchIn(db:RecordDatabase,request:Request){
-  const byClient=matcher(request.query,'v.name','v.document',1),byLead=matcher(request.query,'v.name','v.cpf',1);
+export async function searchIn(db:RecordDatabase,request:Request,{exactDocument=false}={}){
+  const byClient=matcher(request.query,'v.name','v.document',1,exactDocument),byLead=matcher(request.query,'v.name','v.cpf',1,exactDocument);
   const params:unknown[]=byClient.value===null?[]:[byClient.value];
   if(request.channel&&request.entity!=='client')params.push(request.channel);
   const list=(sql:string)=>`coalesce((SELECT json_agg(r) FROM (${sql}) r),'[]')`;
@@ -85,10 +87,10 @@ export async function searchIn(db:RecordDatabase,request:Request){
     ...(request.entity!=='client'?[list(leadsSql(byLead.sql+(request.channel?' AND v.channel=$'+params.length:'')))+' AS leads']:[]),
   ];
   const {rows:[row]}=await db.query<{clients?:Row[];leads?:Row[]}>(`SELECT ${parts.join(',')}`,params);
-  const found:Record<string,{total:number;items:unknown[]}>={};
-  if(request.entity!=='lead')found.clientes=clientItems(row?.clients??[]);
-  if(request.entity!=='client')found.leads=leadItems(row?.leads??[]);
-  return found;
+  return {
+    ...(request.entity!=='lead'?{clientes:clientItems(row?.clients??[])}:{}),
+    ...(request.entity!=='client'?{leads:leadItems(row?.leads??[])}:{}),
+  };
 }
 export function searchRecords(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){
   return withSession(database,actor,db=>searchIn(db,request),{readOnly:true});

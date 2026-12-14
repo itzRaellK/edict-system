@@ -1,6 +1,6 @@
 # Administrador de contexto
 
-Decisão do usuário em 08/12/2026: um subagente concentra as informações organizadas de uma pessoa e as informa à Sophia, como o controle de qualidade documental faz com os documentos. Estado: **implementado em 08/12/2026** (`edict-backend/src/context-manager.ts`, capacidade `context_manager`).
+Decisão do usuário em 08/12/2026. Uma capacidade reúne as informações de uma pessoa e entrega à Sophia o contexto que ela usa para responder. A implementação atual é a ferramenta de leitura `context_manager` em `edict-backend/src/context-manager.ts`, já disponível no chat e na voz.
 
 ## Papel
 
@@ -11,12 +11,16 @@ Decisão do usuário em 08/12/2026: um subagente concentra as informações orga
 ## Como funciona
 
 1. **Encontrar a pessoa:** nome completo, parte do nome ou CPF/CNPJ (a mesma busca do `record_search`). Clientes e leads são agrupados pelo documento. Com mais de uma pessoa, devolve as opções (nome, documento, tipo) para a Sophia perguntar qual.
-2. **Cadastro:** o do cliente, se houver, e o de todos os leads da mesma pessoa.
+2. **Cadastro.** Depois de identificar a pessoa, consulta pelo CPF ou CNPJ exato para reunir o cadastro do cliente e os leads do mesmo documento, inclusive sob outra grafia do nome. A consulta retorna até 20 leads e informa o total quando há outros.
 3. **Contexto em camadas** (o mesmo de `context-read.ts`): com um assunto em foco, `demandaAtual`, `geral` e `antecedentes`; sem foco, a visão geral de todas as demandas. Inclui movimentações (relato, pendências, autor, unidade), documentos com a leitura (tipo, resumo, pontos, incertezas) ou a marca de sem contexto, e processos ligados às demandas.
 4. **Pendências:** todas as das movimentações, com data, assunto e autor.
 5. **Resumo em números:** demandas, processos, movimentações, documentos, documentos sem contexto e pendências.
 
-A resposta tem sempre o mesmo formato (`pessoa`, `resumo`, `cadastro`, `contexto`, `pendencias`, `instrucao`) e é montada por código, sem chamada de modelo: é mais rápida e sempre igual. Um passo de raciocínio do próprio administrador (análise e reanálise) pode ser acrescentado depois, sem mudar esse formato.
+O resultado de uma consulta identificada é montado por código e contém `pessoa`, `resumo`, `cadastro`, `contexto` e `pendencias`. A ferramenta envia o JSON inteiro. A Sophia usa a ficha já publicada para responder sobre documentos e abre o arquivo ou a transcrição quando a pergunta exige mais detalhe.
+
+Na visão geral, as contagens usam os registros da pessoa. Com assunto em foco, as contagens se referem à demanda atual e ao contexto geral. Um documento, uma movimentação ou um processo ligado a duas demandas conta uma vez. Uma pendência compartilhada aparece uma vez e indica os assuntos do recorte aos quais está ligada.
+
+Perguntas gerais sobre documentos usam `focus: null`. Em uma execução observada em 14/12/2026, o modelo enviou `focus: "documentos"` e a ausência de uma demanda com esse nome zerou o resultado, embora a pasta tivesse seis fichas publicadas. Se o assunto informado não corresponder a uma demanda, a consulta agora informa isso e devolve a visão geral, incluindo os documentos da pasta.
 
 ## Escopo inicial e próximos passos
 

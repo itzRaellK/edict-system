@@ -190,7 +190,7 @@ export function clientFolderConsult(
     search:z.string().trim().max(80).nullable().describe('Termo para o título ou o tipo do documento, como "CNH" ou "contrato"; null para listar tudo.'),
     category:z.enum(['personal','office','financial','process']).nullable(),
   }).strict();
-  const openSchema=z.object({documentId:z.uuid().describe('ID de um documento retornado por client_folder_find.')}).strict();
+  const openSchema=z.object({documentId:z.uuid().describe('ID retornado por client_folder_find ou ref de um documento retornado pelo administrador de contexto.')}).strict();
   const parse=<T extends z.ZodType>(schema:T,request:string):z.output<T>=>{
     let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
     const input=schema.safeParse(value);if(!input.success)throw new ServiceError('invalid_request',400);return input.data;
@@ -200,7 +200,7 @@ export function clientFolderConsult(
   });
   return [{
     id:'client_folder_find',kind:'tool',requestSchema:findSchema,
-    description:'Localizar documentos guardados na pasta do cliente pelo CPF ou CNPJ que a pessoa digitou ou, sem ele, pelo nome do cliente, com termo opcional para o título ou o tipo. Com homônimos, devolve os candidatos para a pessoa escolher. Retorna título, pasta, tipo identificado e se o contexto já existe. Use antes de client_folder_open.',
+    description:'Localizar documentos guardados na pasta do cliente pelo CPF ou CNPJ que a pessoa digitou ou, sem ele, pelo nome do cliente, com termo opcional para o título ou o tipo. Com homônimos, devolve os candidatos para a pessoa escolher. Retorna título, pasta, tipo identificado e se o contexto já existe. Use para localizar ou mostrar o arquivo quando ainda não tiver a referência.',
     async run(request){
       const input=parse(findSchema,request);
       await scope.authorize();

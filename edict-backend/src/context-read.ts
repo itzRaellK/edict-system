@@ -22,7 +22,7 @@ const cut=(text:string|null,limit:number)=>text&&text.length>limit?text.slice(0,
 const day=(value:string)=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
 
 type Interaction={id:string;occurred_at:string;kind:string;unit:string;report:string;pending:string|null;registered_by:string|null;demands:{id:string;matter_type:string}[]};
-type Demand={id:string;matter_type:{name:string;area:string};case:{protocol_number:string|null;lawsuit_number:string|null;situation:string|null}|null;status:string;created_at:string};
+type Demand={id:string;matter_type:{name:string;area:string};case:{id:string;protocol_number:string|null;lawsuit_number:string|null;situation:string|null}|null;status:string;created_at:string};
 
 async function findPerson(db:RecordDatabase,query:string){
   const digits=/\p{L}/u.test(query)?'':query.replace(/\D/g,'');
@@ -40,11 +40,16 @@ export function clientContext(database:Pick<pg.Pool,'connect'>,actor:Actor,reque
 
 /** The context in layers inside a session already open. */
 export async function contextIn(db:RecordDatabase,request:Request){
-  {
-    const people=await findPerson(db,request.person);
-    if(!people.length)return {observacao:'Nenhum cliente ou lead com esse nome completo ou documento. Confira a grafia ou peça o CPF/CNPJ; record_search encontra por parte do nome.'};
-    if(people.length>1)return {observacao:'Há pessoas diferentes com esse nome; peça o CPF/CNPJ.',pessoas:people.slice(0,10).map(item=>({nome:item.name,documento:formatDocument(item.document)}))};
-    const person=people[0]!;
+  const people=await findPerson(db,request.person);
+  if(!people.length)return {observacao:'Nenhum cliente ou lead com esse nome completo ou documento. Confira a grafia ou peça o CPF/CNPJ; record_search encontra por parte do nome.'};
+  if(people.length>1)return {observacao:'Há pessoas diferentes com esse nome; peça o CPF/CNPJ.',pessoas:people.slice(0,10).map(item=>({nome:item.name,documento:formatDocument(item.document)}))};
+  const person=people[0]!;
+  const pessoa={nome:person.name,documento:formatDocument(person.document),tipo:person.client?'cliente':'lead'};
+  return {pessoa,...await contextByPersonDocument(db,person.document,request.matter_type)};
+}
+
+/** Context for a CPF/CNPJ already resolved inside the caller's session. */
+export async function contextByPersonDocument(db:RecordDatabase,document:string,matterType:string|null){
     // Demands, interactions and documents (with their reading) in one round trip: the database is far.
     type Document={occurred_at:string;title:string;body:string|null;demands:{id:string}[];details:{ref:string;category:string|null;kind:string|null;points:string[]|null;uncertainties:string[]|null;reading:string}};
     const {rows:[layersRow]}=await db.query<{demands:Demand[];interactions:Interaction[];documents:Document[]}>(`SELECT
@@ -52,7 +57,7 @@ export async function contextIn(db:RecordDatabase,request:Request){
       coalesce((SELECT json_agg(i ORDER BY i.occurred_at) FROM (SELECT id,occurred_at,kind->>'name' AS kind,unit->>'name' AS unit,report,pending,registered_by,demands
         FROM context.interactions_overview WHERE person_document=$1 AND status='active') i),'[]') AS interactions,
       coalesce((SELECT json_agg(t ORDER BY t.occurred_at) FROM (SELECT occurred_at,title,body,demands,details FROM context.timeline
-        WHERE person_document=$1 AND event='document' AND status='active') t),'[]') AS documents`,[person.document]);
+        WHERE person_document=$1 AND event='document' AND status='active') t),'[]') AS documents`,[document]);
     const demands=layersRow?.demands??[],interactions=layersRow?.interactions??[],documents=layersRow?.documents??[];
     const describeDocument=(item:typeof documents[number],includeDetails=true)=>({ref:item.details.ref,titulo:item.title,pasta:item.details.category,quando:day(item.occurred_at),
       tipo:item.details.kind,resumo:item.body,pontos:includeDetails?(item.details.points??[]):[],incertezas:includeDetails?(item.details.uncertainties??[]):undefined,
@@ -60,28 +65,31 @@ export async function contextIn(db:RecordDatabase,request:Request){
     const documentsOf=(ids:Set<string>,exclude:Set<string>=new Set())=>documents.filter(item=>item.demands.some(link=>ids.has(link.id))&&!item.demands.some(link=>exclude.has(link.id)));
 
     const describeDemand=(demand:Demand)=>({ref:demand.id,assunto:demand.matter_type.name,area:demand.matter_type.area,aberta:day(demand.created_at),status:demand.status==='active'?'ativa':'inativa',
-      processo:demand.case?{protocolo:demand.case.protocol_number,numero:demand.case.lawsuit_number,situacao:demand.case.situation}:null});
+      processo:demand.case?{ref:demand.case.id,protocolo:demand.case.protocol_number,numero:demand.case.lawsuit_number,situacao:demand.case.situation}:null});
     const describe=(item:Interaction,limit:number)=>({ref:item.id,quando:day(item.occurred_at),tipo:item.kind,unidade:item.unit,registradoPor:item.registered_by,
       relato:cut(item.report,limit),pendencias:cut(item.pending,limit),demandas:item.demands.map(demand=>demand.matter_type)});
     const general=interactions.filter(item=>!item.demands.length);
-    const base={pessoa:{nome:person.name,documento:formatDocument(person.document),tipo:person.client?'cliente':'lead'}};
-
-    if(!request.matter_type){
-      return {...base,visaoGeral:true,
+    const wanted=matterType?fold(matterType).split(/\s+/).filter(Boolean):[];
+    const focus=wanted.length?demands.filter(demand=>{
+      const name=fold(demand.matter_type.name);
+      return wanted.every(word=>name.includes(word));
+    }):[];
+    if(!focus.length){
+      const observacao=matterType
+        ?`A pessoa não tem demanda de “${matterType}”. Demandas existentes: ${demands.map(item=>item.matter_type.name).join(', ')||'nenhuma'}. A consulta trouxe a visão geral da pessoa.`
+        :demands.length||interactions.length?null:documents.length
+          ?'Ainda não há demandas nem movimentações; o contexto desta pessoa está na leitura dos documentos da pasta (documentosGerais).'
+          :'Ainda não há demandas, movimentações nem documentos registrados para esta pessoa.';
+      return {visaoGeral:true,
         demandas:demands.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)).map(item=>describe(item,600)),
           documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item))})),
         geral:general.map(item=>describe(item,600)),
         documentosGerais:documents.filter(item=>!item.demands.length).map(item=>describeDocument(item)),
-        observacao:demands.length||interactions.length?null:documents.length
-          ?'Ainda não há demandas nem movimentações; o contexto desta pessoa está na leitura dos documentos da pasta (documentosGerais).'
-          :'Ainda não há demandas, movimentações nem documentos registrados para esta pessoa.'};
+        observacao};
     }
-    const wanted=fold(request.matter_type).split(/\s+/).filter(Boolean);
-    const focus=demands.filter(demand=>{const name=fold(demand.matter_type.name);return wanted.every(word=>name.includes(word));});
-    if(!focus.length)return {...base,observacao:`A pessoa não tem demanda de “${request.matter_type}”. Demandas existentes: ${demands.map(item=>item.matter_type.name).join(', ')||'nenhuma'}.`};
     const focusIds=new Set(focus.map(item=>item.id));
     const others=demands.filter(demand=>!focusIds.has(demand.id));
-    return {...base,
+    return {
       regra:'demandaAtual: fatos do assunto. geral: vale para todas as demandas. antecedentes: só para entender a pessoa; não são fatos nem provas do assunto atual e, se citados, sempre com a origem.',
       demandaAtual:focus.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)).map(item=>describe(item,2000)),
         documentos:documentsOf(new Set([demand.id])).map(item=>describeDocument(item))})),
@@ -90,7 +98,6 @@ export async function contextIn(db:RecordDatabase,request:Request){
       antecedentes:others.map(demand=>({...describeDemand(demand),movimentacoes:interactions.filter(item=>item.demands.some(link=>link.id===demand.id)&&!item.demands.some(link=>focusIds.has(link.id))).map(item=>describe(item,300)),
         documentos:documentsOf(new Set([demand.id]),focusIds).map(item=>describeDocument(item,false))})),
     };
-  }
 }
 
 export function clientContextTool(database:Pick<pg.Pool,'connect'>,actor:Actor,authorize:()=>Promise<void>):Specialist{

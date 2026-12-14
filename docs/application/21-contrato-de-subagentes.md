@@ -20,7 +20,19 @@ O formato de pedido pode ser fechado por capacidade. O arquivamento aceita somen
 
 A Sophia coordena o turno. Ela usa o contexto da conversa e delega pelo catálogo de operações que o backend oferece. A biblioteca de leitura comum dá à Sophia e aos fluxos delegados acesso, no escopo autorizado, a memórias confirmadas, documentos e treinamentos/skills publicados. Uma RPC consulta dados de origem. Uma skill contém instruções reutilizáveis, incluindo quando e como aplicá-las. O mesmo registro pode servir ao chat ou a um fluxo delegado. Um treinamento documenta o procedimento de referência e é encontrado no próprio catálogo de treinamentos.
 
-Hoje organização agrupa consultas profissionais e `trained_task` aplica critérios publicados a uma tarefa genérica. Um especialista de controle previdenciário com objetivo, etapas e saída próprios ainda é um caso a implementar. O executor comum pode ser reutilizado por workers, mas as chamadas existentes partem do chat. Propor e confirmar conhecimento fica na Sophia. O catálogo comum concentra leituras e disponibiliza só o conteúdo confirmado no alcance correspondente.
+### Capacidades registradas em 14/12/2026
+
+| Subagente | Quando a Sophia o usa | Execução |
+| --- | --- | --- |
+| Organização (`organization`) | Perguntas sobre perfis profissionais, equipes, unidades, setores e lideranças. | Usa ferramentas autorizadas de consulta organizacional e o executor comum. |
+| Cadastros (`record_management`) | Operações em clientes, leads, movimentações e demandas no chat escrito. | Prepara propostas pelo [contrato universal](25-contrato-universal-de-cadastros.md). O executor aplica as mudanças após confirmação. O subagente consulta o contexto e os cadastros para identificar os alvos. |
+| Tarefas treinadas (`trained_task`) | Pedidos que aplicam treinamentos e habilidades publicados a uma tarefa, inclusive revisão de anexos. | Consulta as orientações e fontes autorizadas pelo executor comum. |
+| Qualidade documental (`document_quality`) | Conferência visual ou de legibilidade de um arquivo disponível na conversa. | Produz um parecer com páginas e fontes a partir da inspeção. |
+| Preparo de documentos (`document_prepare`) | Tratar anexos, agrupar páginas, conferir titularidade e entregar os arquivos à pasta do cliente. | Orquestra a inspeção e a análise. Confirma o destino quando a titularidade diverge. |
+
+O [Administrador de Contexto](26-administrador-de-contexto.md) e o [Inspetor de Auditoria](../plans/subagente-de-auditoria.md) são ferramentas de leitura no contrato atual. A Sophia usa os dados retornados para escrever a resposta. Busca em cadastros, leitura de documentos e histórico da conversa também entram como ferramentas. Propor e confirmar conhecimento continua na Sophia.
+
+O executor genérico dos subagentes ainda limita o texto da decisão a 6.000 caracteres e o conjunto de resultados de ferramentas a 32.000. O Inspetor de Auditoria ainda corta o JSON acima de 18.000 caracteres. Esses pontos ficam registrados para a revisão de cada capacidade.
 
 
 ## Continuidade do contexto entre etapas
