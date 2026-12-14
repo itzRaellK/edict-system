@@ -8,7 +8,7 @@ import {auditRequest,auditResponse,type AuditOperation,type AuditResult} from '.
 import {newTraceId,traceparentOf,type DesktopFailureReport} from '../shared/failures.js';
 import {callTrace} from './correlation.cjs';
 import {failureRequest,failureResponse,type FailureOperation,type FailureResult} from '../shared/failure-issues.js';
-import {runPodRequest,runPodPod,runPodPods,runPodState,runPodBilling,runPodInventory,runPodBackendFailure,uuid as isRunPodId,type RunPodOperation,type RunPodResult} from '../shared/runpod.js';
+import {findRunPod,registerRunPod,remoteId,runPodCreation,runPodCatalog,runPodRequest,runPodPod,runPodPods,runPodState,runPodBilling,runPodInventory,runPodBackendFailure,uuid as isRunPodId,type RunPodOperation,type RunPodResult} from '../shared/runpod.js';
 import {caseRequest,caseResponse,caseRowQuery,caseValues,firstStage,firstStageQuery,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields,type CaseTrack} from '../shared/cases.js';
 import {applyWrite,writeTable} from './write-table.cjs';
 import {timelineRequest,timelinePage,type ContextResult,type TimelineEvent} from '../shared/context.js';
@@ -320,16 +320,17 @@ export class DesktopAuth {
    * (column grants, audit by trigger); state, start and stop go through the backend, which keeps the RunPod key.
    */
   async manageRunPod(operation:RunPodOperation,input?:unknown):Promise<RunPodResult<unknown>> {
-    if(operation==='billing'||operation==='inventory'){
+    if(operation==='create')return this.createRunPod(input);
+    if(operation==='billing'||operation==='inventory'||operation==='catalog'){
       const cursor=(input as {cursor?:unknown}|undefined)?.cursor;
       if(cursor!==undefined&&(typeof cursor!=='string'||!cursor||cursor.length>2048))return {ok:false,code:'validation'};
-      const path=operation==='billing'?'/v1/runpod/billing':'/v1/runpod/pods'+(cursor?'?'+new URLSearchParams({cursor}):'');
+      const path=operation==='inventory'?'/v1/runpod/pods'+(cursor?'?'+new URLSearchParams({cursor}):''):`/v1/runpod/${operation}`;
       try{
         const response=await this.backendFetch(path,{method:'GET',signal:AbortSignal.timeout(30000)});
         if(!response)return {ok:false,code:'denied'};
         const body=await response.json().catch(()=>null) as {error?:unknown}|null;
         if(!response.ok)return {ok:false,code:runPodBackendFailure(body?.error)};
-        const data=operation==='billing'?runPodBilling(body):runPodInventory(body);
+        const data=operation==='billing'?runPodBilling(body):operation==='catalog'?runPodCatalog(body):runPodInventory(body);
         return data?{ok:true,data}:{ok:false,code:'failed'};
       }catch{return {ok:false,code:'unavailable'};}
     }
@@ -355,6 +356,32 @@ export class DesktopAuth {
       const result=operation==='list'?runPodPods(data):runPodPod(data);
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
     }catch{return {ok:false,code:'unavailable'};}
+  }
+  private async createRunPod(input:unknown):Promise<RunPodResult<unknown>> {
+    const selection=runPodCreation(input);
+    if(!selection)return {ok:false,code:'validation'};
+    const client=this.client,version=this.sessionVersion;
+    if(!client||!this.account)return {ok:false,code:'denied'};
+    let created=false;
+    try{
+      const {data:secret,error:secretError}=await client.schema('integrations').from('secrets_overview')
+        .select('integration_id').eq('name','RUNPOD_API_KEY').eq('status','active').single();
+      if(version!==this.sessionVersion||this.client!==client)return {ok:false,code:'denied'};
+      if(secretError||!isRunPodId(secret?.integration_id))return {ok:false,code:'not_configured'};
+      const response=await this.backendFetch('/v1/runpod/pods',{method:'POST',headers:{'content-type':'application/json'},
+        body:JSON.stringify(selection),signal:AbortSignal.timeout(60000)});
+      if(!response)return {ok:false,code:'denied'};
+      const body=await response.json().catch(()=>null) as {error?:unknown}|null;
+      if(!response.ok)return {ok:false,code:runPodBackendFailure(body?.error)};
+      const pod=runPodState(body,remoteId);created=true;
+      if(version!==this.sessionVersion||this.client!==client)return {ok:false,code:'denied'};
+      if(!pod)return {ok:false,code:'register_pending'};
+      const registration=await applyWrite(client,registerRunPod(pod.id,secret.integration_id));
+      const {data,error}=registration.error?.code==='23505'?await readView(client,findRunPod(pod.id)):registration;
+      if(version!==this.sessionVersion||this.client!==client)return {ok:false,code:'denied'};
+      const result=error?null:runPodPod(data);
+      return result?{ok:true,data:result}:{ok:false,code:'register_pending'};
+    }catch{return {ok:false,code:created?'register_pending':'unavailable'};}
   }
   /** Auditoria → Falhas: issues and occurrences by the views, numbers by RPC, and the state of an issue written straight. */
   async readFailures(operation:FailureOperation,input?:unknown):Promise<FailureResult<unknown>> {

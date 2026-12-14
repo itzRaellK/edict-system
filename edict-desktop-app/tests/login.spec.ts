@@ -48,6 +48,11 @@ let releaseLists:(()=>void)[]=[];
 const configuredPod={id:'10000000-0000-4000-8000-000000000901',pod_id:'configured-pod',name:'Leitura de documentos',
   automatic:false,start_time:'07:00:00',stop_time:'19:00:00',weekdays:[1,2,3,4,5],idle_minutes:30,status:'active',updated_at:'2026-12-11T12:00:00Z'};
 const cloudPod=(id:string,name:string,status='EXITED')=>({id,name,status,gpu:'NVIDIA A40',gpuCount:1,costPerHour:0.59,startedAt:null,stopAt:null});
+const runPodIntegrationId='10000000-0000-4000-8000-000000000911';
+const newPod={...configuredPod,id:'10000000-0000-4000-8000-000000000912',pod_id:'createdpod',name:'Edict · Processamento de documentos'};
+const communityPod={...configuredPod,id:'10000000-0000-4000-8000-000000000913',pod_id:'legacycommunity',name:'Pod Community antigo'};
+let provisionRequests:unknown[]=[],podRegistrations:unknown[]=[];
+let checkedCommunity=false;
 
 
 test.beforeAll(async () => {
@@ -55,13 +60,26 @@ test.beforeAll(async () => {
     response.setHeader('Content-Type', 'application/json');
     if(request.url?.startsWith('/v1/runpod/')) {
       const {pathname,searchParams}=new URL(request.url,'http://localhost');
+      if(pathname==='/v1/runpod/catalog'){
+        response.end(JSON.stringify([{gpuId:'NVIDIA A40',gpuName:'A40',vramGb:48,dataCenterId:'CA-MTL-1',stock:'LOW',pricePerHour:0.59}]));return;
+      }
+      if(pathname==='/v1/runpod/pods'&&request.method==='POST'){
+        let body='';for await(const chunk of request)body+=chunk;
+        provisionRequests.push(JSON.parse(body));
+        response.writeHead(201).end(JSON.stringify(cloudPod(newPod.pod_id,'edict-documentos-fixture','PROVISIONING')));return;
+      }
       if(pathname==='/v1/runpod/pods'){
         const result=searchParams.has('cursor')?{pods:[cloudPod('original-pod','edict-vlm')],nextCursor:null}
-          :{pods:[cloudPod('configured-pod','edict-vlm-a40-se'),cloudPod('migrated-pod','edict-vlm-migration')],nextCursor:'second-page'};
+          :{pods:[cloudPod('configured-pod','edict-vlm-a40-se'),cloudPod('migrated-pod','edict-vlm-migration'),
+            ...(podRegistrations.length?[cloudPod(newPod.pod_id,'edict-documentos-fixture','PROVISIONING')]:[])],nextCursor:'second-page'};
         response.end(JSON.stringify(result));return;
       }
       if(pathname===`/v1/runpod/pods/${configuredPod.id}/start`&&request.method==='POST'){
         response.end(JSON.stringify(cloudPod(configuredPod.id,configuredPod.name,'RUNNING')));return;
+      }
+      if(pathname===`/v1/runpod/pods/${communityPod.id}`){
+        checkedCommunity=true;
+        response.writeHead(404).end(JSON.stringify({error:'pod_not_found'}));return;
       }
       if(pathname==='/v1/runpod/billing'){
         response.end(JSON.stringify({balance:10,billingMode:'PREPAID',currency:'USD',today:1,month:2,monthGpu:1,monthDisk:1,from:'2026-12-01'}));return;
@@ -108,7 +126,13 @@ test.beforeAll(async () => {
     } else if (request.url?.startsWith('/rest/v1/user_filter_options') && new URL(request.url, 'http://localhost').searchParams.get('field') === 'eq.gender') {
       response.end(JSON.stringify(['Masculino', 'Feminino', 'Outros'].map(label => ({value:label,label}))));
     } else if(request.url?.startsWith('/rest/v1/pods_overview')) {
-      response.end(JSON.stringify([configuredPod]));
+      const query=new URL(request.url,'http://localhost').searchParams;
+      response.end(JSON.stringify(query.has('id')?newPod:[configuredPod,communityPod,...(podRegistrations.length?[newPod]:[])]));
+    } else if(request.url?.startsWith('/rest/v1/secrets_overview?')&&new URL(request.url,'http://localhost').searchParams.get('name')==='eq.RUNPOD_API_KEY') {
+      response.end(JSON.stringify({integration_id:runPodIntegrationId}));
+    } else if(request.url?.startsWith('/rest/v1/pods?')&&request.method==='POST') {
+      let body='';for await(const chunk of request)body+=chunk;
+      podRegistrations.push(JSON.parse(body));response.writeHead(201).end(JSON.stringify({id:newPod.id}));
     } else if(request.url?.startsWith('/rest/v1/leads_overview?')) {
       response.end('[]');
     } else if(request.url?.startsWith('/rest/v1/user_overview')) {viewRead(request);response.end('[]');
@@ -165,6 +189,7 @@ test.beforeEach(async ({}, testInfo) => {
   personalReadGate = undefined;
   releasePersonalRead = undefined;
   profileMode = 'active'; profileRequests = []; personalProfile = { ...samplePersonalProfile }; personalWrites = []; secrets=[]; integrationRequests=[]; secretCounter=0;integrationCounter=0;failBatch=false;failList=false;failOptions=false;holdList=false;releaseLists=[];
+  provisionRequests=[];podRegistrations=[];checkedCommunity=false;
   const environment: Record<string, string> = {};
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== 'ELECTRON_RUN_AS_NODE') environment[name] = value;
   launchEnvironment={
@@ -196,8 +221,33 @@ test('Integrações mostra o pod migrado e preserva o controle do pod cadastrado
   await expect(migrated.getByRole('button')).toHaveCount(0);
   await expect(page.getByRole('row').filter({has:page.getByText('edict-vlm',{exact:true})})).toBeVisible();
   const configured=page.getByRole('row').filter({hasText:'Leitura de documentos'});
+  await expect.poll(()=>checkedCommunity).toBe(true);
+  await expect(page.getByRole('row').filter({hasText:communityPod.name})).toHaveCount(0);
   await configured.getByRole('button',{name:'Ligar Leitura de documentos'}).click();
   await expect(configured.getByText('Ligado',{exact:true})).toBeVisible();
+});
+
+test('Integrações confirma o preço da oferta e cadastra o novo pod pela sessão',async()=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.evaluate(()=>localStorage.setItem('edict.theme','light'));await page.reload();
+  await enterSophia();
+  await page.evaluate(()=>{location.hash='#/integracoes/runpod';});
+  const add=page.getByRole('button',{name:'Novo pod de documentos'});
+  await expect(add).toHaveCSS('background-color','rgb(37, 99, 235)');
+  await add.click();
+  const dialog=page.getByRole('dialog',{name:'Novo pod de documentos'});
+  await expect(dialog).toHaveAttribute('data-size','field');
+  await expect(dialog.getByRole('button',{name:'Criar e ligar'})).toBeDisabled();
+  await dialog.getByRole('combobox',{name:'GPU e local'}).click();
+  await dialog.getByRole('option',{name:/0,59.*A40.*CA-MTL-1.*estoque baixo/}).click();
+  await expect(dialog.getByText(/Secure Cloud.*além do armazenamento/)).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Atualizar ofertas'})).toBeVisible();
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/runpod-novo-pod-light.png')});
+  expect(provisionRequests).toHaveLength(0);
+  await dialog.getByRole('button',{name:'Criar e ligar'}).click();
+  await expect(page.getByRole('row').filter({hasText:newPod.name})).toContainText('Preparando');
+  expect(provisionRequests).toEqual([{requestId:expect.any(String),gpuId:'NVIDIA A40',dataCenterId:'CA-MTL-1',maxPricePerHour:0.59}]);
+  expect(podRegistrations).toEqual([{pod_id:newPod.pod_id,integration_id:runPodIntegrationId,name:newPod.name}]);
 });
 
 test('valida os campos, permite conferir a senha e exibe ajuda acessível', async () => {

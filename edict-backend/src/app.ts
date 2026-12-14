@@ -42,7 +42,7 @@ export interface AppServices {
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
   records?:Pick<RecordManagement,'decide'>&Partial<Pick<RecordManagement,'clientRemoval'|'deleteClient'>>;
   /** GPU pods of Integrações → RunPod: the RunPod key never leaves the backend; each start and stop goes to audit. */
-  pods?:Pick<RunPodControl,'inventory'|'stateOf'|'startByHand'|'stopByHand'|'billing'>;
+  pods?:Pick<RunPodControl,'inventory'|'stateOf'|'startByHand'|'stopByHand'|'billing'>&Partial<Pick<RunPodControl,'catalog'|'createDocumentPod'>>;
   podChanged?(actor:Actor,event:'runpod.pod_start'|'runpod.pod_stop',podId:string):Promise<void>;
   /** Every failed request becomes an immutable event in audit (route, status, code and, when known, what the outside service answered). */
   requestFailed?(failure:RequestFailure):Promise<void>;
@@ -361,6 +361,19 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   app.get('/v1/runpod/billing',async(_request,reply)=>{
     reply.header('Cache-Control','private, no-store');
     return pods().billing(AbortSignal.timeout(15000));
+  });
+  app.get('/v1/runpod/catalog',async(_request,reply)=>{
+    reply.header('Cache-Control','private, no-store');
+    const control=pods();if(!control.catalog)throw new ServiceError('unavailable');
+    return control.catalog(AbortSignal.timeout(15000));
+  });
+  app.post('/v1/runpod/pods',async(request,reply)=>{
+    const selection=z.object({requestId:z.uuid(),gpuId:z.string().min(1).max(160),dataCenterId:z.string().regex(/^[A-Z0-9-]{3,40}$/),
+      maxPricePerHour:z.number().positive()}).strict().safeParse(request.body);
+    if(!selection.success)throw new ServiceError('invalid_request',400);
+    const control=pods();if(!control.createDocumentPod)throw new ServiceError('unavailable');
+    const state=await control.createDocumentPod(selection.data,AbortSignal.timeout(45000));
+    return reply.code(201).send(state);
   });
   app.get('/v1/runpod/pods',async(request,reply)=>{
     const query=z.object({cursor:z.string().min(1).max(2048).optional()}).safeParse(request.query);

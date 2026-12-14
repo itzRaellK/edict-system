@@ -8,6 +8,7 @@ import {StatusChip} from '../../StatusChip';
 import {Skeleton} from '../../Skeleton';
 import {toast} from '../../toast';
 import {RunPodModal} from './RunPodModal';
+import {RunPodCreateModal} from './RunPodCreateModal';
 import {runPodTableColumns} from './table-layouts';
 
 type Row={podId:string;name:string;configuration?:RunPodPod;state:RunPodState|null|undefined};
@@ -33,14 +34,19 @@ export function weekdaysText(days:number[]){
 export default function RunPodIntegration(){
  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [acting,setActing]=useState<string|null>(null),[editing,setEditing]=useState<RunPodPod|null>(null);
+ const [creating,setCreating]=useState(false);
  const [billing,setBilling]=useState<RunPodBilling|null|undefined>(undefined);
  const [nextCursor,setNextCursor]=useState<string|null>(null),[paging,setPaging]=useState(false);
  const configurations=useRef(new Map<string,RunPodPod>());
  const generation=useRef(0);
- const readState=useCallback(async(pod:RunPodPod)=>{
+ const readState=useCallback(async(pod:RunPodPod,discover=false)=>{
   const turn=generation.current;
   const result=await window.edict?.runpod.state({id:pod.id}).catch(()=>undefined);
-  if(turn===generation.current)setRows(current=>current.map(row=>row.podId===pod.pod_id?{...row,state:result?.ok?result.data:row.state??null}:row));
+  if(turn===generation.current&&result?.ok)setRows(current=>{
+   const row:Row={podId:pod.pod_id,name:pod.name,configuration:pod,state:result.data};
+   if(current.some(item=>item.podId===pod.pod_id))return current.map(item=>item.podId===pod.pod_id?{...item,state:row.state}:item);
+   return discover?[...current,row]:current;
+  });
   return result;
  },[]);
  const load=useCallback(async()=>{
@@ -57,17 +63,14 @@ export default function RunPodIntegration(){
    const available=inventory?.ok?inventory.data.pods:[];
    const availableIds=new Set(available.map(pod=>pod.id));
    const missing=[...configurations.current.values()].filter(pod=>!availableIds.has(pod.pod_id));
-   setRows([
-    ...available.map(pod=>inventoryRow(pod,configurations.current.get(pod.id))),
-    ...missing.map(pod=>({podId:pod.pod_id,name:pod.name,configuration:pod,state:undefined})),
-   ]);
+   setRows(available.map(pod=>inventoryRow(pod,configurations.current.get(pod.id))));
    if(inventory?.ok)setNextCursor(inventory.data.nextCursor);
    else setError(runPodMessages[inventory?.code??'unavailable']);
    if(!registered?.ok&&inventory?.ok)fail(registered?.code);
    setLoading(false);
-   const states=await Promise.all(missing.map(readState));
-   const failed=states.find(item=>!item?.ok);
-   if(turn===generation.current&&inventory?.ok&&states.some(item=>!item?.ok))fail(failed&&!failed.ok?failed.code:'unavailable');
+   const states=await Promise.all(missing.map(pod=>readState(pod,true)));
+   const failures=states.flatMap(item=>!item?.ok&&item?.code!=='not_found'?[item?.code??'unavailable']:[]);
+   if(turn===generation.current&&inventory?.ok&&failures.length)fail(failures[0]);
   }catch{if(turn===generation.current)setError(runPodMessages.unavailable);}
   finally{if(turn===generation.current)setLoading(false);}
  },[readState]);
@@ -141,7 +144,11 @@ export default function RunPodIntegration(){
   ]}/>
  <DataTable label="Pods do RunPod" columns={columns} rows={rows} rowKey={row=>row.podId} loading={loading||paging} hasMore={!!nextCursor} error={error} onLoadMore={loadMore}
    emptyMessage="Nenhum pod encontrado no RunPod."
-   actions={<IconButton label="Atualizar estado" icon="refresh" disabled={loading||!!acting} onClick={()=>void load()}/>}/>
+   actions={<>
+    <IconButton label="Atualizar estado" icon="refresh" disabled={loading||!!acting} onClick={()=>void load()}/>
+    <IconButton label="Novo pod de documentos" icon="plus" variant="primary" onClick={()=>setCreating(true)}/>
+   </>}/>
+  <RunPodCreateModal open={creating} onClose={()=>setCreating(false)} onCreated={()=>{setCreating(false);toast.success('Pod criado. O modelo fica disponível após o carregamento.');void load();}}/>
   <RunPodModal pod={editing} onClose={()=>setEditing(null)} onSaved={pod=>{configurations.current.set(pod.pod_id,pod);setRows(current=>current.map(row=>row.podId===pod.pod_id?{...row,configuration:pod}:row));setEditing(null);}}/>
  </>;
 }

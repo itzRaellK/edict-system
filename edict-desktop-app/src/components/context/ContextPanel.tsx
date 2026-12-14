@@ -16,6 +16,11 @@ const timeOf=(value:string)=>new Date(value).toLocaleTimeString('pt-BR',{timeZon
 const PREVIEW_LINES=4;
 const icons={interaction:'people',demand:'scale',document:'document'} as const;
 const kinds={interaction:'Movimentação',demand:'Demanda aberta',document:'Documento'};
+// Keep the page number together and normalize references written before the current display format.
+const displayPoint=(point:string)=>point
+ .replace(/\s*[—–,]\s*p(?:ágina|ág\.|g\.|\.)\s*(\d+)\.?$/iu,', PG.\u00a0$1')
+ .replace(/\s*\(p(?:ágina|ág\.|g\.|\.)\s*(\d+)\)\.?$/iu,', PG.\u00a0$1')
+ .replace(/\s+—\s+/gu,', ');
 /**
  * A document without context says only that (sent straight to the folder, it is not treated nor read); a document
  * treated by the Sophia is read right after being saved, and says so meanwhile.
@@ -63,7 +68,7 @@ function LongText({text}:{text:string}){
  */
 function EventItem({item}:{item:TimelineEvent}){
  const who=[item.author,item.details.unit].filter(Boolean).join(' · ');
- const points=item.details.points??[];
+ const points=[...new Set((item.details.points??[]).map(displayPoint))];
  const subject=item.demands.length?item.demands.map(demand=>demand.matter_type).join(', '):'Geral';
  const kind=item.event==='document'&&item.details.kind&&item.details.kind!==item.title?item.details.kind:null;
  return <li className="context-event" data-event={item.event}>

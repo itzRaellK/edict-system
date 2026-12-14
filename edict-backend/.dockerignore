@@ -5,7 +5,10 @@ dist
 .env.*
 !.env.example
 tests
-scripts
+scripts/*
+!scripts/runpod
+scripts/runpod/*
+!scripts/runpod/edict-documents-qwen36.sh
 readme.md
 
 treatment

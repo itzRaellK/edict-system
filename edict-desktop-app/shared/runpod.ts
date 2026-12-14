@@ -13,15 +13,19 @@ export interface RunPodPod {
 export type RunPodStatus='PROVISIONING'|'STARTING'|'RUNNING'|'EXITED'|'ERROR'|'TERMINATED';
 export interface RunPodState {id:string;name:string;status:RunPodStatus;gpu:string|null;gpuCount:number|null;costPerHour:number|null;startedAt:string|null;stopAt:string|null}
 export interface RunPodInventory {pods:RunPodState[];nextCursor:string|null}
+export interface RunPodOffer {gpuId:string;gpuName:string;vramGb:number;dataCenterId:string;stock:'HIGH'|'MEDIUM'|'LOW';pricePerHour:number}
+export interface RunPodCreation {requestId:string;gpuId:string;dataCenterId:string;maxPricePerHour:number}
 export interface RunPodSchedule {automatic:boolean;start_time:string;stop_time:string;weekdays:number[];idle_minutes:number}
 /** Balance and spend of the RunPod account (USD), read from RunPod when asked: today and this month in Brasília time. */
 export interface RunPodBilling {balance:number|null;billingMode:string|null;currency:'USD';today:number;month:number;monthGpu:number;monthDisk:number;from:string}
-export type RunPodOperation='list'|'inventory'|'save'|'state'|'start'|'stop'|'billing';
-export type RunPodFailure='denied'|'validation'|'not_found'|'unavailable'|'not_configured'|'gpu_unavailable'|'failed';
+export type RunPodOperation='list'|'inventory'|'save'|'state'|'start'|'stop'|'billing'|'catalog'|'create';
+export type RunPodFailure='denied'|'validation'|'not_found'|'unavailable'|'not_configured'|'gpu_unavailable'|'price_changed'|'price_stop_failed'|'register_pending'|'failed';
 export type RunPodResult<T>={ok:true;data:T}|{ok:false;code:RunPodFailure};
 export interface RunPodBridge {
  list():Promise<RunPodResult<RunPodPod[]>>;
  inventory(input:{cursor?:string}):Promise<RunPodResult<RunPodInventory>>;
+ catalog():Promise<RunPodResult<RunPodOffer[]>>;
+ create(input:RunPodCreation):Promise<RunPodResult<RunPodPod>>;
  save(input:{id:string;values:RunPodSchedule}):Promise<RunPodResult<RunPodPod>>;
  state(input:{id:string}):Promise<RunPodResult<RunPodState>>;
  start(input:{id:string}):Promise<RunPodResult<RunPodState>>;
@@ -34,6 +38,9 @@ export const runPodMessages:Record<RunPodFailure,string>={
  denied:'Sua sessão não permite esta ação.',validation:'Confira o horário: a hora de desligar vem depois da de ligar, e ao menos um dia.',
  not_found:'Não encontrei este pod.',unavailable:'Não consegui falar com o RunPod. Tente de novo.',
  not_configured:'A chave do RunPod não está configurada em Integrações.',gpu_unavailable:'O RunPod está sem GPU livre para este pod agora. Tente de novo em alguns minutos.',
+ price_changed:'O preço subiu. Atualize as opções e confira o valor antes de criar.',
+ price_stop_failed:'O preço cobrado ultrapassou o valor aprovado e a parada falhou. Confira o pod no RunPod.',
+ register_pending:'O pod foi criado. Tente novamente nesta janela para concluir o vínculo com o Edict.',
  failed:'Não consegui concluir a ação no pod.',
 };
 
@@ -61,6 +68,10 @@ export function runPodRequest(operation:'list'|'save',input:unknown={}){
  const write:TableWrite={write:'update',schema:'runpod',table:'pods',id:input.id,values:{...values},row:rowQuery('runpod','pods_overview',select)};
  return write;
 }
+export function findRunPod(podId:string){const query=rowQuery('runpod','pods_overview',select);where(query,'pod_id',podId);return query;}
+export function registerRunPod(podId:string,integrationId:string):TableWrite{
+ return {write:'insert',schema:'runpod',table:'pods',values:{pod_id:podId,integration_id:integrationId,name:'Edict · Processamento de documentos'},row:rowQuery('runpod','pods_overview',select)};
+}
 export function runPodPod(value:unknown):RunPodPod|null {
  const row=Array.isArray(value)?value[0]:value;
  if(!object(row)||!uuid(row.id)||typeof row.pod_id!=='string'||typeof row.name!=='string'||typeof row.automatic!=='boolean'
@@ -83,7 +94,17 @@ export function runPodState(value:unknown,validId=uuid):RunPodState|null {
  return {id:value.id,name:value.name,status:value.status as RunPodStatus,gpu:nullable(value.gpu,isText),gpuCount:nullable(value.gpuCount,isNumber),
   costPerHour:nullable(value.costPerHour,isNumber),startedAt:nullable(value.startedAt,isText),stopAt:nullable(value.stopAt,isText)};
 }
-const remoteId=(value:unknown):value is string=>typeof value==='string'&&/^[a-z0-9_-]{1,80}$/i.test(value);
+export const remoteId=(value:unknown):value is string=>typeof value==='string'&&/^[a-z0-9_-]{1,80}$/i.test(value);
+export function runPodCatalog(value:unknown):RunPodOffer[]|null {
+ if(!Array.isArray(value)||!value.every(item=>object(item)&&isText(item.gpuId)&&isText(item.gpuName)&&isText(item.dataCenterId)
+  &&isNumber(item.vramGb)&&isNumber(item.pricePerHour)&&item.pricePerHour>0&&['HIGH','MEDIUM','LOW'].includes(String(item.stock))))return null;
+ return value as RunPodOffer[];
+}
+export function runPodCreation(input:unknown):RunPodCreation|null {
+ if(!object(input)||!uuid(input.requestId)||!isText(input.gpuId)||!input.gpuId||!isText(input.dataCenterId)||!/^[A-Z0-9-]{3,40}$/.test(input.dataCenterId)
+  ||!isNumber(input.maxPricePerHour)||input.maxPricePerHour<=0)return null;
+ return {requestId:input.requestId,gpuId:input.gpuId,dataCenterId:input.dataCenterId,maxPricePerHour:input.maxPricePerHour};
+}
 export function runPodInventory(value:unknown):RunPodInventory|null {
  if(!object(value)||!Array.isArray(value.pods)||value.pods.length>100)return null;
  if(value.nextCursor!==null&&(typeof value.nextCursor!=='string'||!value.nextCursor||value.nextCursor.length>2048))return null;
@@ -103,6 +124,8 @@ export function runPodBilling(value:unknown):RunPodBilling|null {
 export function runPodBackendFailure(code:unknown):RunPodFailure {
  if(code==='pod_not_found')return 'not_found';
  if(code==='gpu_unavailable')return 'gpu_unavailable';
+ if(code==='pod_price_changed')return 'price_changed';
+ if(code==='pod_price_stop_failed')return 'price_stop_failed';
  if(code==='integration_not_configured'||code==='integration_unavailable')return 'not_configured';
  if(code==='invalid_request')return 'validation';
  if(code==='access_denied'||code==='unauthorized'||code==='session_required')return 'denied';

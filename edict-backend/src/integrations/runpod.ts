@@ -1,10 +1,11 @@
 import type pg from 'pg';
+import {readFile} from 'node:fs/promises';
 import {executionSettings,localModelUrl,type LocalCapability} from '../settings.js';
 import {ServiceError} from '../errors.js';
 import type {VaultSecrets} from './vault.js';
 
 type PodStatus='PROVISIONING'|'STARTING'|'RUNNING'|'EXITED'|'ERROR'|'TERMINATED';
-type Pod={id:string;name?:string;status:PodStatus;stopAt:string|null;actions:string[];startedAt?:string|null;cost?:number|null;gpu?:{id?:string;count?:number}|null};
+type Pod={id:string;name?:string;status:PodStatus;stopAt:string|null;actions:string[];startedAt?:string|null;cost?:number|null;gpu?:{id?:string;count?:number}|null;dataCenterId?:string;cloud?:'SECURE'|'COMMUNITY'};
 type Fetch=typeof fetch;
 
 /** A refusal of the RunPod API, with what RunPod answered (status and its message, never the key), for the log and audit. */
@@ -30,6 +31,12 @@ export interface LocalEndpoint {pod:PodSchedule;url:string;model:string}
 /** What the RunPod panel shows: read from the RunPod API when asked, never stored. */
 export interface PodState {id:string;name:string;status:PodStatus;gpu:string|null;gpuCount:number|null;costPerHour:number|null;startedAt:string|null;stopAt:string|null}
 interface PodInventory {pods:PodState[];nextCursor:string|null}
+type GpuStock='HIGH'|'MEDIUM'|'LOW';
+export interface PodOffer {gpuId:string;gpuName:string;vramGb:number;dataCenterId:string;stock:GpuStock;pricePerHour:number}
+export interface PodCreation {requestId:string;gpuId:string;dataCenterId:string;maxPricePerHour:number}
+const stockRank={HIGH:0,MEDIUM:1,LOW:2} as const;
+const validStock=(value:unknown):value is GpuStock=>value==='HIGH'||value==='MEDIUM'||value==='LOW';
+const noCapacity=(message:string)=>/not enough free gpus|no (gpu|machine)s? available|insufficient capacity|no capacity|GPU_CAPACITY/i.test(message);
 export type PodSchedules=()=>Promise<PodSchedule[]>;
 /** Balance and spend of the RunPod account for the panel, read from the RunPod API when asked (amounts in its currency, USD). */
 export interface RunPodBilling {
@@ -81,6 +88,7 @@ export function stopTime(at:Date,schedule:Pick<PodSchedule,'startTime'|'stopTime
  * use. The configuration comes from runpod.pods; the API key is the RUNPOD_API_KEY secret.
  */
 export class RunPodControl{
+  private readonly creating=new Map<string,Promise<PodState>>();
   private readonly starting=new Map<string,Promise<string>>();
   private readonly touched=new Map<string,number>();
   private readonly available=new Map<LocalCapability,{endpoint:LocalEndpoint;at:number}>();
@@ -113,13 +121,13 @@ export class RunPodControl{
     if(!pod)throw new ServiceError('pod_not_found',404);
     return pod;
   }
-  private async api<T>(method:string,path:string,body?:unknown,signal?:AbortSignal):Promise<{status:number;data:T|null}>{
+  private async api<T>(method:string,path:string,body?:unknown,signal?:AbortSignal,privateBody=false):Promise<{status:number;data:T|null}>{
     const response=await this.request(this.settings.apiUrl+path,{method,signal,headers:{Authorization:'Bearer '+await this.vault.runpod(),'Content-Type':'application/json'},
       ...(body===undefined?{}:{body:JSON.stringify(body)})});
     const raw=response.status===204?'':await response.text().catch(()=>'');
     let data:T|null=null;try{data=raw?JSON.parse(raw) as T:null;}catch{data=raw as unknown as T;}
-    if(response.status>=400)console.warn(JSON.stringify({event:'gpu.api_refused',method,path:path.split('?')[0]!.replace(/\/pods\/[a-z0-9]+/,'/pods/:id'),status:response.status,message:refusal(data)}));
-    if(response.status===401||response.status===403)throw new RunPodRefused('integration_unavailable',503,response.status,refusal(data));
+    if(response.status>=400&&!privateBody)console.warn(JSON.stringify({event:'gpu.api_refused',method,path:path.split('?')[0]!.replace(/\/pods\/[a-z0-9]+/,'/pods/:id'),status:response.status,message:refusal(data)}));
+    if(response.status===401||response.status===403)throw new RunPodRefused('integration_unavailable',503,response.status,privateBody?'':refusal(data));
     return {status:response.status,data};
   }
   async pod(podId:string,signal?:AbortSignal):Promise<Pod>{
@@ -214,8 +222,63 @@ export class RunPodControl{
     if(cursor)query.set('cursor',cursor);
     const {status,data}=await this.api<{pods:Pod[];pagination:{hasNextPage:boolean;nextCursor:string|null}}>('GET','/pods?'+query,undefined,signal);
     if(status!==200||!Array.isArray(data?.pods))throw new RunPodRefused('provider_unavailable',502,status,refusal(data));
-    return {pods:data.pods.filter(pod=>pod.gpu).map(pod=>this.state(pod)),
+    return {pods:data.pods.filter(pod=>pod.cloud==='SECURE'&&pod.gpu).map(pod=>this.state(pod)),
       nextCursor:data.pagination?.hasNextPage?data.pagination.nextCursor:null};
+  }
+  /** Secure Cloud stock and list prices for the current document model, per data center. */
+  async catalog(signal?:AbortSignal):Promise<PodOffer[]>{
+    type Catalog={gpus:{id:string;name:string;memory:number;manufacturer:string;price:{secure:number};dataCenters?:{id:string;availability:string}[]}[]};
+    const {status,data}=await this.api<Catalog>('GET','/catalog/gpus?include=AVAILABILITY&product=POD&cloud=SECURE&count=1',undefined,signal);
+    if(status!==200||!Array.isArray(data?.gpus))throw new RunPodRefused('provider_unavailable',502,status,refusal(data));
+    return data.gpus.flatMap(gpu=>{
+      const rate=gpu.price?.secure;
+      if(gpu.manufacturer!=='NVIDIA'||gpu.memory<this.settings.documents.minVramGb||!Number.isFinite(rate)||rate<=0)return [];
+      return (gpu.dataCenters??[]).flatMap<PodOffer>(region=>validStock(region.availability)?[
+        {gpuId:gpu.id,gpuName:gpu.name,vramGb:gpu.memory,dataCenterId:region.id,stock:region.availability,pricePerHour:rate},
+      ]:[]);
+    }).sort((a,b)=>a.pricePerHour-b.pricePerHour||stockRank[a.stock]-stockRank[b.stock]||a.dataCenterId.localeCompare(b.dataCenterId));
+  }
+  async createDocumentPod(selection:PodCreation,signal?:AbortSignal):Promise<PodState>{
+    const name=`edict-documentos-${selection.requestId}`;
+    const pending=this.creating.get(name);
+    if(pending)return pending;
+    const created=this.provision(name,selection,signal).finally(()=>this.creating.delete(name));
+    this.creating.set(name,created);
+    return created;
+  }
+  private async provision(name:string,selection:PodCreation,signal?:AbortSignal):Promise<PodState>{
+    let cursor:string|null=null;
+    do {
+      const inventory=await this.inventory(cursor??undefined,signal);
+      const existing=inventory.pods.find(pod=>pod.name===name&&pod.status!=='TERMINATED');
+      if(existing){
+        if(existing.gpu!==selection.gpuId)throw new ServiceError('invalid_request',400);
+        if(existing.costPerHour!==null&&existing.costPerHour>selection.maxPricePerHour)throw new ServiceError('pod_price_changed',409);
+        return existing;
+      }
+      if(inventory.nextCursor&&inventory.nextCursor===cursor)throw new ServiceError('provider_unavailable',502);
+      cursor=inventory.nextCursor;
+    }while(cursor);
+    const offer=(await this.catalog(signal)).find(item=>item.gpuId===selection.gpuId&&item.dataCenterId===selection.dataCenterId);
+    if(!offer)throw new ServiceError('gpu_unavailable',409);
+    if(offer.pricePerHour>selection.maxPricePerHour)throw new ServiceError('pod_price_changed',409);
+    const {image,volumeId,diskGb}=this.settings.documents;
+    const launcher=(await readFile(new URL('../../scripts/runpod/edict-documents-qwen36.sh',import.meta.url),'utf8')).replace(/\r\n/g,'\n');
+    const {status,data}=await this.api<Pod>('POST','/pods',{
+      name,image,disk:diskGb,cloud:'SECURE',gpu:{id:offer.gpuId,count:1},dataCenterIds:[offer.dataCenterId],
+      entrypoint:['/bin/sh','-c'],cmd:[launcher],ports:[`${executionSettings.integrations.local.ports.vision}/http`],
+      mounts:{global:[{volumeId,path:'/workspace'}]},env:{LLAMA_API_KEY:await this.vault.local()},
+    },signal,true);
+    if(status===201&&data?.id){
+      if(typeof data.cost==='number'&&data.cost>selection.maxPricePerHour){
+        const stopped=await this.api('POST',`/pods/${data.id}/action`,{action:'stop'},AbortSignal.timeout(15000)).catch(()=>null);
+        if(stopped?.status!==200)throw new ServiceError('pod_price_stop_failed',502,'Confira na RunPod o pod criado com preço acima do confirmado.');
+        throw new ServiceError('pod_price_changed',409);
+      }
+      return this.state(data);
+    }
+    if(noCapacity(refusal(data)))throw new RunPodRefused('gpu_unavailable',409,status,'Sem GPU livre para esta configuração.');
+    throw new RunPodRefused('provider_unavailable',502,status,'A criação do pod não foi confirmada.');
   }
   /**
    * Balance and spend of the account: today and this month in Brasília time, by hourly buckets of RunPod's pod billing
@@ -237,7 +300,9 @@ export class RunPodControl{
   /** Current state of a pod for the panel. */
   async stateOf(id:string,signal?:AbortSignal):Promise<PodState>{
     const schedule=await this.find(id);
-    return this.state(await this.pod(schedule.podId,signal),schedule.id,schedule.name);
+    const pod=await this.pod(schedule.podId,signal);
+    if(pod.cloud!=='SECURE')throw new ServiceError('pod_not_found',404);
+    return this.state(pod,schedule.id,schedule.name);
   }
   /** Started by hand from the panel: no automatic stop (the automatic control, when on, keeps its own stop moving). */
   async startByHand(id:string,signal?:AbortSignal):Promise<PodState>{

@@ -221,6 +221,12 @@ export const executionSettings = {
       pod: {
         apiUrl: 'https://api.runpod.io/v2',
         apiSecretName: 'RUNPOD_API_KEY',
+        documents: {
+          image: 'ghcr.io/ggml-org/llama.cpp:server-cuda12-b13235@sha256:eed582b577bdc5139b76059b1a10679c88898b714920d308740881e72c28b85d',
+          volumeId: 'cmxgw18vh000107jq7hwe3gxt',
+          diskGb: 20,
+          minVramGb: 48,
+        },
         /** Working hours of runpod.pods are in Brasília time. */
         timeZone: 'America/Sao_Paulo',
         /** The worker checks the opening of the working hours this often, and starts the pod in the minutes before it. */

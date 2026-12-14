@@ -198,6 +198,8 @@ h1, h2 { letter-spacing: 0; }
 .form-input input::placeholder { color: var(--color-text-secondary); opacity: .78; font-size: var(--font-small); }
 .form-input input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .icon-button.icon-button-blue-hover:hover:not(:disabled), .icon-button.icon-button-blue-hover:focus-visible:not(:disabled) { @apply bg-blue-action text-on-blue-action; }
+.icon-button.icon-button-primary { background: var(--color-primary-start); color: var(--color-primary-text); }
+.icon-button.icon-button-primary:hover:not(:disabled) { background: var(--color-primary-hover); }
 @keyframes overlay-enter { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes overlay-exit { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-4px); } }
 @keyframes backdrop-enter { from { opacity: 0; } to { opacity: 1; } }

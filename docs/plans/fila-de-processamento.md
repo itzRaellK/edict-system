@@ -56,6 +56,25 @@ A segunda tentativa chegou ao subagente de tratamento, onde o Supabase voltou a 
 
 Antes da leitura de PDFs e imagens pelo modelo próprio, o worker verifica se a GPU está disponível e se há tempo até um desligamento configurado. Um pod em modo manual sem horário de desligamento segue em uso até ser desligado pelo operador. Se já houver um horário manual próximo, o pedido recebe um aviso antes de ler páginas. A extensão de prazo só ocorre com o controle automático habilitado. Uma falha do modelo durante a leitura interrompe o pedido e aparece no painel como tratamento não concluído.
 
+### Resumo factual do contexto (14/12/2026)
+
+A anotação da pasta tem um parágrafo breve e uma lista de apontamentos. O tipo fica no cabeçalho. O parágrafo começa pelo dado principal e registra o que a equipe pode consultar depois. Numa identidade, entram titular, identificadores com os respectivos rótulos, filiação, órgão emissor e datas que constem. Num contrato, entram partes e papéis, objeto, valores, datas e obrigações relevantes. Num processo, entram assunto, número, pedido, decisão ou situação e prazos documentados.
+
+A inspeção visual registra marcas como rubrica e selo ou texto de assinatura eletrônica. A extração preserva a diferença entre campo em branco, inscrição ilegível e dado que a leitura não localizou, e conserva números sem rótulo como tais. Quando há texto e inspeção da mesma página, o tratamento junta os dois com uma marca de origem para observações visuais. O caminho rápido de PDF assinado com texto completo só resume o que consta no texto. A descrição de uma marca visual não estabelece a validade de uma assinatura.
+
+Em documentos de identidade, a ficha prioriza a legibilidade da assinatura do titular e informa separadamente a do expedidor ou da autoridade emissora. Registra o que se pode ler de cada traço, inclusive quando é legível apenas em parte ou quando se vê uma rubrica sem nome legível. Campo vazio e área fora de avaliação são situações distintas. O nome impresso e o carimbo são evidências separadas. Uma rubrica sem nome legível, por si só, não conta como defeito na imagem.
+
+A lista pode localizar um campo ou trazer um detalhe de conferência, como um canto cortado ou um desfoque nas bordas da foto. Os achados de qualidade visual entram diretamente nos apontamentos com a página do PDF preparado. O parágrafo se concentra no conteúdo e diz qual dado essencial ficou ilegível quando isso afeta a leitura. O backend acrescenta as páginas dos fatos extraídos pelo modelo e descarta apontamentos com referência inexistente. O painel Contexto mostra os três primeiros e permite expandir os demais. Se a extração terminar sem fatos, o contexto informa a limitação e conserva os achados visuais. As novas instruções também orientam a leitura direta e reaproveitada. Os resumos existentes são reaproveitados conforme a regra de contexto por arquivo.
+
+Uma identidade fictícia poderia ficar assim.
+
+> A carteira identifica Lia da Costa, CPF [valor lido], com o campo RG em branco. Consta a filiação materna a Ana da Costa e o campo de filiação paterna está em branco. A carteira foi expedida pela PCMG e a assinatura da titular é legível como Lia da Costa.
+
+- CPF, PG. 1
+- Rubrica do expedidor, PG. 2
+- Assinatura da titular legível, PG. 1
+- Bordas da foto desfocadas, PG. 1
+
 ## Contrato dos trabalhos
 
 Uma fila de trabalhos da aplicação, `edict-processing`, usa o Redis existente. Cada tipo registra seu contrato de entrada, etapas, resultado, capacidade necessária e regras de retomada. O primeiro tipo é tratamento de documentos. O chat e a manutenção seguem usando as filas de execução existentes. Uma requisição da Sophia pode criar um trabalho e terminar assim que a criação tiver sido persistida.

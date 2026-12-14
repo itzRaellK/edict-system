@@ -103,6 +103,8 @@ contextBridge.exposeInMainWorld('edict', {
   runpod: {
     list: () => ipcRenderer.invoke('runpod:list'),
     inventory: input => ipcRenderer.invoke('runpod:inventory',input),
+    catalog: () => ipcRenderer.invoke('runpod:catalog'),
+    create: input => ipcRenderer.invoke('runpod:create',input),
     save: input => ipcRenderer.invoke('runpod:save',input),
     state: input => ipcRenderer.invoke('runpod:state',input),
     start: input => ipcRenderer.invoke('runpod:start',input),

@@ -112,11 +112,11 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 **Uma vertente só.** O contexto do trabalho com um cliente é o conjunto dos contextos dos documentos dele. Não haverá um contexto separado de esteira ou de processo: as etapas futuras (conferência, análises, requerimentos) leem os contextos documentais do cliente e os reaproveitam.
 
 **O que é.** Uma anotação sobre um documento da pasta do cliente, gerada pelo processamento do arquivo:
-- o que o documento é e de quem é (tipo, titular, números e datas relevantes);
-- os fatos lidos, com a página;
+- um tipo específico para identificar o documento;
+- um parágrafo breve com os fatos do exemplar. Em uma identidade, por exemplo, traz titular, CPF e RG conforme os campos que constam, filiação, órgão emissor e datas. Um campo vazio, uma inscrição ilegível ou um número sem rótulo são descritos conforme a evidência;
+- uma lista de apontamentos para localizar campos por página e registrar detalhes de conferência. Em identidades, a legibilidade das assinaturas do titular e do expedidor pode aparecer separadamente com a página de cada uma. Nome impresso, carimbo ou indicação de assinatura eletrônica são descritos como observações próprias;
 - a transcrição integral, para leitura e busca;
 - os problemas de leitura por página (por exemplo, OCR incompleto), que fazem parte da anotação e não são um registro à parte.
-- Pendente: o parecer visual do subagente de qualidade (legibilidade, frente sem verso, rotação) ainda fica só na resposta do chat; ele deve passar a integrar a anotação.
 
 **Ligações.** Cada anotação aponta para o documento (ID e hash do arquivo lido) e para o cliente. Um documento referenciado num processo usa a mesma anotação; nada é lido nem anotado duas vezes.
 
@@ -145,7 +145,7 @@ O subagente de qualidade é chamado no chat. O chamador define o modo e fornece 
 - **Analisar.** Consulta os arquivos disponíveis, identifica tipo e fatos legíveis e aponta problemas por página. O resultado aparece na conversa. O modo não grava objetos no Backblaze.
 - **Preparar para salvar.** Identifica quais páginas pertencem ao mesmo documento, agrupa frente e verso, separa PDFs, corrige a rotação quando verificada e define o nome. Cada PDF tem um registro próprio. Páginas com classificação ou agrupamento incerto ficam pendentes de revisão.
 
-O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. Na conversa, ele aparece na resposta e acompanha a vida do chat. Os problemas de leitura por página já fazem parte do contexto documental; o parecer visual de qualidade ainda não (pendente).
+O parecer descreve a qualidade visual e a legibilidade, agrupando páginas com achados semelhantes e indicando o campo afetado quando verificável. No modo Analisar, ele aparece na resposta e acompanha a vida do chat. No tratamento, corte, reflexo, desfoque e demais achados sobre a imagem entram diretamente na lista de apontamentos. O parágrafo registra o dado essencial que ficou ilegível quando isso compromete a leitura.
 
 O preparo recebe os originais do lote (PDFs e imagens JPG ou PNG, até 20) e o CPF informado na conversa. Os anexos são juntados num único PDF de trabalho, na ordem informada: cada imagem vira uma página (ajustada ao tamanho A4, com a resolução original) e as páginas dos PDFs são copiadas. A inspeção visual e o agrupamento correm sobre esse conjunto, de modo que frente e verso em fotos separadas formam um só PDF; cada página guarda o anexo e a página de origem. Outros tipos (WEBP, HEIC, Office, áudio, vídeo) não são convertidos pelo preparo: a Sophia pede o arquivo em JPG, PNG ou PDF, ou guarda como está. Uma falha na extração automática de texto ainda permite usar o original no preparo. O código normaliza o CPF e aplica a máscara ao gerar o nome, como `000.000.000-00 - CNH.pdf`. Páginas legíveis podem seguir com ressalvas de qualidade. Páginas em branco, ilegíveis ou de orientação inconclusiva seguram o conjunto para revisão. Em PDFs com campos de formulário, os valores preenchidos são fixados no conteúdo da página antes do preparo, e o lote segue normalmente; só um formulário que não pode ser fixado vai para conferência, e os demais anexos podem ser tratados sem ele.
 

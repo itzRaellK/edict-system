@@ -12,6 +12,7 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/package*.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node scripts/runpod/edict-documents-qwen36.sh ./scripts/runpod/edict-documents-qwen36.sh
 COPY --chown=node:node certs ./certs
 # ffmpeg (images and video frames) and poppler (first PDF page) draw small document thumbnails;
 # ffmpeg and heif-convert (iPhone HEIC photos) turn other image formats into PNG for the document treatment.

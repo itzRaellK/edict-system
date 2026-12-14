@@ -10,7 +10,7 @@ export function Button({ variant = 'primary', className = '', ...props }: Button
 export type IconButtonSize = 'xxs' | 'xs' | 'sm' | 'md';
 interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   label: string; icon: IconName; size?: IconButtonSize;
-  variant?: 'default' | 'danger' | 'danger-hover' | 'blue-hover'; badge?: ReactNode;
+  variant?: 'default' | 'primary' | 'danger' | 'danger-hover' | 'blue-hover'; badge?: ReactNode;
 }
 export const IconButton = forwardRef<HTMLButtonElement,IconButtonProps>(function IconButton({label,icon,size='md',variant='default',badge,className='',title,...props},ref) {
   return <Tooltip content={title??label}><button ref={ref} type="button" aria-label={label} data-size={size} className={`icon-button inline-flex shrink-0 items-center justify-center rounded-pill ${variant!=='default'?`icon-button-${variant}`:''} ${className}`} {...props}><Icon name={icon} />{badge}</button></Tooltip>;

@@ -205,7 +205,7 @@ export class AgentRuntime {
        return {client:result.client,saved:result.saved,failed:result.failed,unavailable};
       }:undefined,
       this.services.clientDocuments?.clientByDocument?(owner,cpf)=>this.services.clientDocuments!.clientByDocument!(owner,cpf):undefined,
-      archive.summarizeTreatment?(extraction,kind)=>archive.summarizeTreatment!(extraction,kind,signal,authorize,checkpoints):undefined):null;
+      archive.summarizeTreatment?(extraction,kind,qualityPoints)=>archive.summarizeTreatment!(extraction,kind,signal,authorize,checkpoints,qualityPoints):undefined):null;
    // Other requests of this conversation still being worked on, in parallel with this one.
    const pending=(prepared.pendingRequests??[]).filter(item=>typeof item.requestId==='string'&&item.requestId!==task.input.requestId).slice(0,5);
    const conversations=this.services.conversations;

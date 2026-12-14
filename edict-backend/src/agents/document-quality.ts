@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
 import {findCpfs,formatCpf} from '../cpf.js';
 import {inParallel} from '../parallel.js';
-import {extract,type Extraction} from '../document-processing/extract.js';
+import {extract,formatDocumentPoint,type Extraction} from '../document-processing/extract.js';
 import type {TreatmentCheckpoints,TreatmentReading} from '../document-processing/archive.js';
 import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-folder.js';
 import {fileTypeOf,type FileType} from '../file-types.js';
@@ -119,18 +119,23 @@ function describePages(numbers:readonly number[],pages:readonly SourcePage[],sin
   return numbers.map(number=>{const page=pages[number-1]!;return page.page>1||pages.filter(item=>item.sourceId===page.sourceId).length>1?page.name+', página '+page.page:page.name;});
 }
 
-function preparedEvidence(numbers:readonly number[],pages:readonly SourcePage[],native:ReadonlyMap<string,Extraction>,reviews:ReadonlyMap<number,QualityReport['pages'][number]>):Extraction {
+function preparedEvidence(numbers:readonly number[],pages:readonly SourcePage[],native:ReadonlyMap<string,Extraction>,reviews:ReadonlyMap<number,QualityReport['pages'][number]>):{extraction:Extraction;qualityPoints:string[]} {
   let complete=true;
+  const qualityPoints:string[]=[];
   const units=numbers.map((number,index)=>{
     const origin=pages[number-1]!,extraction=native.get(origin.sourceId);
     const text=extraction?.units[origin.page-1]?.text.trim();
     if(!text||extraction?.coverage!=='full')complete=false;
     const review=reviews.get(number);
-    const evidence=[review?.identification,review?.holder.name&&`Titular: ${review.holder.name}`,
+    const label=`Página ${index+1}`;
+    for(const finding of review?.findings??[])qualityPoints.push(formatDocumentPoint(finding.detail,label));
+    const identification=[review?.identification,review?.holder.name&&`Titular: ${review.holder.name}`,
       review?.holder.document&&`CPF/CNPJ do titular: ${review.holder.document}`].filter(Boolean).join(' · ');
-    return {label:`Página ${index+1}`,text:text||evidence};
+    const pageText=text&&identification?`${text}\n\n[Observações da inspeção visual]\n${identification}`:text||identification;
+    return {label,text:pageText};
   });
-  return {units,coverage:complete?'full':units.some(unit=>unit.text)?'partial':'none',issues:complete?[]:['O resumo usa os elementos legíveis disponíveis na inspeção. Parte do arquivo pode não ter sido transcrita.']};
+  return {qualityPoints,extraction:{units,coverage:complete?'full':units.some(unit=>unit.text)?'partial':'none',
+    issues:complete?[]:['O resumo usa os elementos legíveis disponíveis na inspeção. Parte do arquivo pode não ter sido transcrita.']}};
 }
 
 export function documentPreparationAgent(
@@ -146,7 +151,7 @@ export function documentPreparationAgent(
   keepOriginals?:(actor:AgentExecutionScope['actor'],cpf:string,files:OriginalFile[])=>Promise<{client:{name:string}|null;saved:{name:string;category:string}[];failed:string[];unavailable:string[]}>,
   /** The client with this CPF, to check whose each treated document is before saving it in the client's folder. */
   clientOf?:(actor:AgentExecutionScope['actor'],cpf:string)=>Promise<{name:string}|null>,
-  summarize?:(extraction:Extraction,kind:string|null)=>Promise<TreatmentReading>,
+  summarize?:(extraction:Extraction,kind:string|null,qualityPoints?:readonly string[])=>Promise<TreatmentReading>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
@@ -284,7 +289,9 @@ export function documentPreparationAgent(
             result.usage=[...result.usage,...signed.usage];
           }
           if(summarize&&saveClientContext)await inParallel(result.documents,2,async(document,index)=>{
-            if(!readings.has(index))readings.set(index,await summarize(preparedEvidence(document.sourcePages,pages,native,reviews),document.type));
+            if(readings.has(index))return;
+            const {extraction,qualityPoints}=preparedEvidence(document.sourcePages,pages,native,reviews);
+            readings.set(index,await summarize(extraction,document.type,qualityPoints));
           });
           for(const reading of readings.values())result.usage.push(...reading.usage);
           const prepared=result.documents.length?await stage(scope.actor,result.documents,scope.signal):[];

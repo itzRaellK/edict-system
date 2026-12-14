@@ -41,6 +41,8 @@ O estado do pod (ligado, parado, ligando) e a GPU não são gravados: vêm da AP
 
 **Inventário em Integrações → RunPod.** O backend consulta a lista paginada de pods de GPU da conta. A tabela inclui os pods criados por migração e associa os cadastros ativos por `pod_id`. Os controles de edição, ligar e desligar usam o cadastro ativo. A descoberta de um pod na conta não muda o destino usado pela Sophia nem habilita seu agendamento.
 
+**Criação pelo Edict.** O backend consulta o catálogo Secure Cloud e solicita o provisionamento com as credenciais mantidas no Vault. Com o identificador retornado, o Electron grava `integration_id`, `pod_id` e `name` diretamente na tabela pela sessão autenticada. O cadastro usa o padrão manual e o audit pelo trigger existente. A criação não exige alteração na estrutura do banco nem remove um pod anterior.
+
 ### `runpod.balances`
 
 Leituras do saldo da conta, gravadas pelo backend na sessão de quem abre ou atualiza Integrações → RunPod. Uma recarga aparece como aumento de saldo entre duas leituras.

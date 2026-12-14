@@ -9,6 +9,12 @@ import {executionSettings} from '../settings.js';
 import {clientFileTypes} from '../file-types.js';
 export interface Unit {label:string;text:string}
 export interface Extraction {units:Unit[];coverage:'full'|'partial'|'none';issues:string[]}
+
+export function formatDocumentPoint(text:string,source:string):string{
+ const reference=source.replace(/^Página\s+(\d+)$/iu,'PG. $1');
+ return `${text.replace(/\s+/gu,' ').replace(/ — /gu,', ').trim().replace(/[.,]$/u,'')}, ${reference}`;
+}
+
 export const fileTypes:Record<string,string>={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv',txt:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'};
 /**
  * Chat attachments accept every client folder type up to the storage limit. Only the types the Sophia reads,

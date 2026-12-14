@@ -4,7 +4,7 @@ import { IconButton } from '../design-system/primitives';
 import { usePresence } from './usePresence';
 import './modal.css';
 
-interface Props { open:boolean; title:string; children:ReactNode; footer?:ReactNode; onClose():void; busy?:boolean; className?:string; size?:'short'|'fields'|'fields-select'|'confirm'|'compact'|'form'|'user'|'text'|'viewer'|'default'; actions?:ReactNode; loading?:boolean; width?:'default'|'narrow'; returnFocus?:()=>HTMLElement|null }
+interface Props { open:boolean; title:string; children:ReactNode; footer?:ReactNode; onClose():void; busy?:boolean; className?:string; size?:'short'|'field'|'fields'|'fields-select'|'confirm'|'compact'|'form'|'user'|'text'|'viewer'|'default'; actions?:ReactNode; loading?:boolean; width?:'default'|'narrow'; returnFocus?:()=>HTMLElement|null }
 export function Modal({open,title,children,footer,onClose,busy=false,className='',size='compact',loading=false,width='default',returnFocus,actions}:Props) {
   const dialog=useRef<HTMLDialogElement>(null);
   const titleId=useId();

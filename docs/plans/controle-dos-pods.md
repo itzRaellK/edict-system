@@ -33,6 +33,16 @@ Uma aba **RunPod** em Configurações para controlar os pods de GPU (hoje, o que
 - **Desktop:** a aba saiu de Configurações e virou a primeira da página **Integrações** (sidebar, abaixo da Auditoria; `#/integracoes/runpod`), no molde comum a todas as integrações: cartões de resumo (pods ligados, custo por hora agora, automático), tabela de pods (estado, GPU, custo por hora, horário do automático, atualizado em) com Ligar/Desligar e editar, e modal com Automático, hora de ligar e de desligar (30 em 30 min), minutos sem uso e dias, gravados direto em `runpod.pods`. Enquanto um pod liga, o estado é lido a cada 10 s. A aba Integrações de Configurações passou a se chamar Secrets.
 - **Billing:** a `RUNPOD_API_KEY` foi recriada com Pods (leitura e escrita) e Billing → Read em 11/12/2026; `GET /v2/billing/pods?bucketSize=day` responde com os gastos por dia. O endpoint do saldo ainda será localizado na etapa 4.
 
+## Criar um pod de documentos no Edict (14/12/2026)
+
+Em Integrações → RunPod, o botão de adicionar abre a lista de GPUs NVIDIA de pelo menos 48 GB com disponibilidade no Secure Cloud, com preço em USD por hora, data center e estoque. A consulta usa o catálogo oficial `GET /v2/catalog/gpus` com disponibilidade para Pods e exige `catalog:read`. As ofertas ficam ordenadas por preço e o backend consulta de novo a disponibilidade e o valor escolhido antes de solicitar a criação.
+
+O inventário da página também mostra apenas pods confirmados como Secure Cloud. O seletor de oferta fica em um diálogo curto, com atualização no cabeçalho.
+
+**Criar e ligar** usa o perfil do Qwen3.6 já validado. O backend envia a imagem fixa, o launcher versionado, o volume global de pesos e a chave de inferência do Vault. O Electron cadastra o novo pod direto em `runpod.pods` com a sessão da pessoa e o controle manual. O trigger registra o cadastro no audit. A solicitação usa um identificador estável para recuperar um pod já criado quando se tenta concluir o vínculo de novo. Um pod cadastrado fica elegível para leitura assim que o modelo responde. A criação não troca o cadastro de um pod anterior nem o exclui.
+
+O custo da GPU enquanto o pod estiver ligado e o armazenamento são cobrados pela RunPod. A criação depende de capacidade no instante da colocação. Neste fluxo, uma recusa por falta de capacidade volta para a seleção de oferta.
+
 ## Ordem
 
 1. Rotas do backend: estado, ligar e desligar manual.

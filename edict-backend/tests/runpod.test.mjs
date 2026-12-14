@@ -11,7 +11,7 @@ const schedule=(changes={})=>({id:'b3eb824c-18c5-46c2-ab25-c00070a86691',podId:'
   startTime:'08:00:00',stopTime:'20:00:00',weekdays:[1,2,3,4,5],idleMinutes:30,...changes});
 const schedules=(changes)=>async()=>[schedule(changes)];
 
-test('gpu inventory includes migrated pods and returns only the metadata used by the panel',async()=>{
+test('gpu inventory includes migrated Secure Cloud pods and excludes other clouds',async()=>{
   const request=async(url,init)=>{
     const path=new URL(url);
     assert.equal(path.pathname,'/v2/pods');
@@ -19,8 +19,10 @@ test('gpu inventory includes migrated pods and returns only the metadata used by
     assert.equal(path.searchParams.get('cursor'),'opaque+/cursor');
     assert.equal(init.method,'GET');
     return Response.json({pods:[
-      {id:'migrated',name:'edict-vlm-migration',status:'EXITED',gpu:{id:'NVIDIA A40',count:1},cost:0.59,env:{secret:'private'},args:'private'},
-      {id:'cpu',name:'Processamento sem GPU',status:'EXITED'},
+      {id:'migrated',name:'edict-vlm-migration',status:'EXITED',cloud:'SECURE',gpu:{id:'NVIDIA A40',count:1},cost:0.59,env:{secret:'private'},args:'private'},
+      {id:'community',name:'Community Cloud',status:'RUNNING',cloud:'COMMUNITY',gpu:{id:'NVIDIA A40',count:1}},
+      {id:'unknown',name:'Nuvem desconhecida',status:'RUNNING',gpu:{id:'NVIDIA A40',count:1}},
+      {id:'cpu',name:'Processamento sem GPU',status:'EXITED',cloud:'SECURE'},
     ],pagination:{nextCursor:'next',hasNextPage:true}});
   };
   const control=new RunPodControl({runpod:async()=> 'test-key'},schedules(),request);
@@ -60,11 +62,68 @@ function fakeApi(initial){
     if(url.endsWith('/models')){modelChecks++;if(status==='RUNNING'&&modelChecks>=2)serving=true;return json(serving?200:502,{data:[{id:'vision-test'}]});}
     if(url.endsWith('/action')){status=body.action==='stop'?'EXITED':'RUNNING';return json(200,{id:'p',status,stopAt:body.stopAt??null,actions:[]});}
     if(method==='PATCH')return json(200,{id:'p',status,stopAt:body.stopAt,actions:[]});
-    return json(200,{id:'p',status,stopAt:null,actions:[],gpu:{id:'NVIDIA A40',count:1},cost:0.59,startedAt:'2026-12-10T12:00:00Z'});
+    return json(200,{id:'p',status,stopAt:null,actions:[],cloud:'SECURE',gpu:{id:'NVIDIA A40',count:1},cost:0.59,startedAt:'2026-12-10T12:00:00Z'});
   };
   return {calls,request};
 }
 const vault={async runpod(){return 'api';},async local(){return 'vllm';}};
+
+test('document pod catalog filters hardware and creation reuses a request without charging twice',async()=>{
+  const selection={requestId:'a1e12532-b50d-4dd5-8460-7ca125b4c4e5',gpuId:'NVIDIA A40',dataCenterId:'CA-MTL-1',maxPricePerHour:0.59};
+  const type=(id,memory,price,availability='LOW')=>({id,name:id,manufacturer:'NVIDIA',memory,price:{secure:price},dataCenters:[{id:'CA-MTL-1',availability}]});
+  let pod,posted=0,rate=0.59;
+  const control=new RunPodControl(vault,schedules(),async(url,init)=>{
+    const {pathname,searchParams}=new URL(url);
+    if(pathname.endsWith('/catalog/gpus')){
+      assert.equal(searchParams.get('cloud'),'SECURE');
+      assert.equal(searchParams.get('include'),'AVAILABILITY');
+      return Response.json({gpus:[type('NVIDIA A40',48,rate),type('Small',24,0.2),type('Unavailable',48,0.1,'NONE'),type('Other',48,0.69)]});
+    }
+    assert.equal(pathname,'/v2/pods');
+    if(init.method==='GET')return Response.json({pods:pod?[pod]:[]});
+    posted++;
+    const body=JSON.parse(init.body);
+    assert.deepEqual(body.gpu,{id:selection.gpuId,count:1});
+    assert.deepEqual(body.dataCenterIds,[selection.dataCenterId]);
+    assert.equal(body.mounts.global[0].path,'/workspace');
+    assert.deepEqual(body.ports,['8000/http']);
+    assert.equal(body.env.LLAMA_API_KEY,'vllm');
+    assert.match(body.cmd[0],/sha256sum/);
+    assert.equal(body.stopAt,undefined);
+    pod={id:'newpod',name:body.name,status:'PROVISIONING',cloud:body.cloud,gpu:body.gpu,cost:rate,env:body.env};
+    return Response.json(pod,{status:201});
+  });
+  assert.deepEqual((await control.catalog()).map(offer=>offer.gpuId),['NVIDIA A40','Other']);
+  rate=0.60;
+  await assert.rejects(control.createDocumentPod(selection),{code:'pod_price_changed'});
+  assert.equal(posted,0);
+  rate=0.59;
+  const [first,concurrent]=await Promise.all([control.createDocumentPod(selection),control.createDocumentPod(selection)]);
+  assert.equal(first.id,'newpod');
+  assert.equal(first.env,undefined);
+  assert.deepEqual(concurrent,first);
+  assert.deepEqual(await control.createDocumentPod(selection),first);
+  assert.equal(posted,1);
+});
+
+test('an already registered Community Cloud pod is hidden from the panel state lookup',async()=>{
+  const control=new RunPodControl(vault,schedules(),async()=>Response.json({id:'community',status:'RUNNING',cloud:'COMMUNITY'}));
+  await assert.rejects(control.stateOf(schedule().id),{code:'pod_not_found'});
+});
+
+test('document pod stops a creation charged above the confirmed hourly rate',async()=>{
+  const selection={requestId:'a1e12532-b50d-4dd5-8460-7ca125b4c4e5',gpuId:'NVIDIA A40',dataCenterId:'CA-MTL-1',maxPricePerHour:0.59};
+  const actions=[];
+  const control=new RunPodControl(vault,schedules(),async(url,init)=>{
+    if(url.includes('/catalog/gpus'))return Response.json({gpus:[{id:'NVIDIA A40',name:'A40',manufacturer:'NVIDIA',memory:48,
+      price:{secure:0.59},dataCenters:[{id:'CA-MTL-1',availability:'LOW'}]}]});
+    if(init.method==='GET')return Response.json({pods:[]});
+    if(url.endsWith('/action')){actions.push(JSON.parse(init.body));return Response.json({status:'EXITED'});}
+    return Response.json({id:'newpod',status:'STARTING',cost:0.69},{status:201});
+  });
+  await assert.rejects(control.createDocumentPod(selection),{code:'pod_price_changed'});
+  assert.deepEqual(actions,[{action:'stop'}]);
+});
 
 test('gpu document window respects a manual limit and keeps only automatic runs alive',async()=>{
  const now=at('2026-12-10T13:00:00Z'),signal=AbortSignal.timeout(5000);

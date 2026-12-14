@@ -37,37 +37,69 @@ test('treatment checks the five originals in one database call before opening th
  assert.equal(queries.length,3);
 });
 
-test('short identification extracts cited facts and then writes one compact summary',async()=>{
+test('short identification writes one paragraph and attaches proven page labels to its points',async()=>{
  const calls=[];
+ const units=[
+  {label:'Página 1',text:'Titular: LIA DA COSTA. CPF: 000.000.000-00. Campo RG em branco. A assinatura da titular é legível como LIA DA COSTA.'},
+  {label:'Página 2',text:'Filiação materna: ANA DA COSTA. Campo da filiação paterna em branco. Órgão emissor: PCMG. Rubrica no campo do expedidor.'},
+ ];
+ const observed=[
+  {ref:1,text:'LIA DA COSTA, CPF 000.000.000-00.'},
+  {ref:1,text:'O campo RG está em branco.'},
+  {ref:1,text:'Assinatura da titular legível como LIA DA COSTA.'},
+  {ref:2,text:'Filiação materna a ANA DA COSTA, campo paterno vazio, emissão pela PCMG.'},
+  {ref:2,text:'Campo do expedidor com rubrica.'},
+ ];
+ const summary='A carteira identifica LIA DA COSTA, CPF 000.000.000-00, com o campo RG em branco.\nConsta a filiação materna a ANA DA COSTA e o campo de filiação paterna está em branco. A carteira foi expedida pela PCMG e a assinatura da titular é legível como LIA DA COSTA.';
  const archive=new DocumentArchive({}, {}, {respond:async call=>{
   calls.push(call);
-  const value=call.schemaName==='document_treatment_facts'?{facts:[{ref:2,text:'Filiação fictícia'}],limits:[]}:
-   {kind:'RG',lines:['Primeira frase completa.','Segunda frase completa.'],uncertainties:[],personNames:[],subject:null};
+  const value=call.schemaName==='document_treatment_facts'?{facts:observed,limits:[]}:
+   {kind:'RG',summary,points:[{ref:1,text:'CPF'},{ref:5,text:'Rubrica do expedidor'},{ref:3,text:'Assinatura da titular legível'},{ref:6,text:'Página sem apoio nos fatos'}],
+    uncertainties:[],personNames:['LIA DA COSTA','ANA DA COSTA'],subject:'Lia da Costa'};
   return {model:'fixture',inputTokens:10,outputTokens:12,text:JSON.stringify(value)};
  }});
- const result=await archive.summarizeTreatment({coverage:'partial',issues:[],units:[{label:'Página 1',text:'Titular fictício'},{label:'Página 2',text:'Filiação fictícia'}]},'RG',signal(),async()=>{});
+ const qualityPoints=['Canto superior direito do cartão cortado, PG. 1'];
+ const result=await archive.summarizeTreatment({coverage:'partial',issues:[],units},'RG',signal(),async()=>{},undefined,qualityPoints);
  assert.deepEqual(calls.map(call=>[call.schemaName,call.maxOutputTokens]),[['document_treatment_facts',null],['document_treatment_summary',null]]);
- assert.match(calls[1].instructions,/até cinco linhas curtas, claras e diretas/);
- assert.deepEqual(JSON.parse(calls[1].input[0].content).facts,[{source:'Página 2',text:'Filiação fictícia'}]);
- assert.equal(calls[1].schema.safeParse({kind:'RG',personNames:[],uncertainties:[],subject:null,lines:Array(6).fill('Uma frase.')}).success,false);
- assert.equal(result.analysis.summary,'Primeira frase completa.\nSegunda frase completa.');
+ assert.match(calls[0].instructions,/Diferencie campo visivelmente em branco, campo ilegível e informação não localizada/);
+ assert.match(calls[0].instructions,/Não atribua CPF ou RG pelo formato/);
+ assert.match(calls[0].instructions,/observe separadamente a assinatura do titular e a assinatura do expedidor/);
+ assert.match(calls[1].instructions,/um único parágrafo curto e direto/);
+ assert.match(calls[1].instructions,/priorize a legibilidade da assinatura do titular/);
+ assert.match(calls[1].instructions,/Nome impresso, cargo ou carimbo ao lado são dados separados/);
+ assert.match(calls[1].instructions,/A aparência sozinha não comprova assinatura digital/);
+ assert.match(calls[1].instructions,/Reserve o parágrafo aos dados do documento/);
+ assert.deepEqual(JSON.parse(calls[1].input[0].content).facts,observed.map(({ref,text},index)=>({ref:index+1,source:`Página ${ref}`,text})));
+ assert.ok(calls.every(call=>!call.input[0].content.includes('Canto superior direito')));
+ assert.equal(result.analysis.summary,'A carteira identifica Lia da Costa, CPF 000.000.000-00, com o campo RG em branco. Consta a filiação materna a Ana da Costa e o campo de filiação paterna está em branco. A carteira foi expedida pela PCMG e a assinatura da titular é legível como Lia da Costa.');
+ assert.deepEqual(result.analysis.points,['CPF, PG. 1','Rubrica do expedidor, PG. 2','Assinatura da titular legível, PG. 1',...qualityPoints]);
  assert.equal(result.analysis.kind,'RG');
+});
+
+test('treatment with no verified facts surfaces the reading limitation without asking for a narrative',async()=>{
+ const archive=new DocumentArchive({}, {}, {respond:async call=>{
+  assert.equal(call.schemaName,'document_treatment_facts');
+  return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({facts:[],limits:['Página 1 ilegível.']})};
+ }});
+ const qualityPoints=['Desfoque impede a leitura do número, PG. 1'];
+ const result=await archive.summarizeTreatment({coverage:'partial',issues:[],units:[{label:'Página 1',text:'Trecho ilegível.'}]},'RG',signal(),async()=>{},undefined,qualityPoints);
+ assert.deepEqual(result.analysis,{kind:'RG',summary:'A leitura não forneceu fatos suficientes para resumir o documento.',points:qualityPoints,uncertainties:['Página 1 ilegível.']});
 });
 
 test('document context formats names and preserves acronyms across document types',async()=>{
  const calls=[];
- const input={coverage:'full',issues:[],units:[{label:'Página 1',text:'JOÃO DA COSTA requereu revisão de seu cadastro.'}]};
+ const input={coverage:'full',issues:[],units:[{label:'Página 1',text:'JOÃO DA COSTA requereu revisão de seu cadastro ao INSS. Pedido assinado por ANA D’AVILA.'}]};
  const archive=new DocumentArchive({}, {}, {respond:async call=>{
   calls.push(call);
-  if(call.schemaName==='document_treatment_facts')return {model:'fixture',inputTokens:1,outputTokens:1,text:'{"facts":[{"ref":1,"text":"Foi apresentado um pedido."}],"limits":[]}'};
+  if(call.schemaName==='document_treatment_facts')return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({facts:[{ref:1,text:input.units[0].text}],limits:[]})};
   return {model:'fixture',inputTokens:10,outputTokens:12,text:JSON.stringify({kind:'Documento',
-   lines:['JOÃO DA COSTA apresentou o pedido ao INSS.','A assinatura de ANA D’AVILA consta na página 1.'],
+   summary:'JOÃO DA COSTA apresentou o pedido ao INSS.',points:[{ref:1,text:'Pedido assinado por ANA D’AVILA'}],
    uncertainties:['O vínculo com JOÃO DA COSTA FILHO não foi estabelecido.'],subject:'João da Costa',personNames:['JOÃO DA COSTA','ANA D’AVILA','João da Costa Filho']})};
  }});
  for(const kind of ['RG','Processo administrativo','Declaração']){
   const result=await archive.summarizeTreatment(input,kind,signal(),async()=>{});
-  assert.equal(result.analysis.summary,'João da Costa apresentou o pedido ao INSS.\nA assinatura de Ana D’Avila consta na página 1.');
-  assert.deepEqual(result.analysis.points,[]);
+  assert.equal(result.analysis.summary,'João da Costa apresentou o pedido ao INSS.');
+  assert.deepEqual(result.analysis.points,['Pedido assinado por Ana D’Avila, PG. 1']);
   assert.deepEqual(result.analysis.uncertainties,['O vínculo com João da Costa Filho não foi estabelecido.']);
   assert.equal(result.extraction,input);
  }
@@ -85,7 +117,7 @@ test('a failed block resumes in a new archive instance and the final call sees a
    calls.push('summary');
    assert.deepEqual(input.facts.map(fact=>fact.source),['Página 1','Página 2','Página 3']);
    assert.equal(input.units,undefined);
-   return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({kind:analysis.kind,lines:[analysis.summary],personNames:[],uncertainties:[],subject:null})};
+   return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({kind:analysis.kind,summary:analysis.summary,points:[],personNames:[],uncertainties:[],subject:null})};
   }
   const ref=input.units[0].ref;
   calls.push(ref);

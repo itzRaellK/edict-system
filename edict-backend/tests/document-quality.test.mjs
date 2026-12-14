@@ -338,16 +338,24 @@ test('a requested treatment joins photos of the front and back in one rotated PD
   const front={id:randomUUID(),name:'frente.png',mimeType:'image/png',sha256:'b'.repeat(64),bytes:png};
   const back={id:randomUUID(),name:'verso.png',mimeType:'image/png',sha256:'c'.repeat(64),bytes:png};
   const contract=await pdfInput();
+  contract.extraction={coverage:'full',issues:[],units:Array.from({length:4},(_,index)=>({label:`Página ${index+1}`,text:`Texto do contrato ${index+1}.`}))};
   const inputs=new Map([[front.id,front],[back.id,back],[contract.id,contract]]);
   const refs=[...inputs.values()].map(item=>({id:'document:'+item.id,label:item.name}));
-  const photos={pages:[page(1,'RG',90),page(2,'RG',0),page(3,'Contrato',0),page(4,'Contrato',0),page(5,'Contrato',0),page(6,'Contrato',0)]};
-  const provider={respond:async call=>output(call.schemaName==='document_quality_grouping'
-    ?{documents:[{type:'RG',pages:[1,2]},{type:'Contrato',pages:[3,4,5,6]}],reviewPages:[]}:photos)};
+  const frontSignature='RG, frente. Campo da assinatura da titular com rubrica sem nome legível.';
+  const backSignature='RG, verso. Assinatura no campo do expedidor legível como Marta Reis.';
+  const photos={pages:[{...page(1,'RG',90,[{kind:'blurred',detail:'Bordas da foto desfocadas.'}]),identification:frontSignature},{...page(2,'RG',0),identification:backSignature},
+    {...page(3,'Contrato',0),identification:'Contrato. Rubrica visível.'},page(4,'Contrato',0),page(5,'Contrato',0),page(6,'Contrato',0)]};
+  const provider={respond:async call=>{
+    if(call.schemaName==='document_quality_grouping')return output({documents:[{type:'RG',pages:[1,2]},{type:'Contrato',pages:[3,4,5,6]}],reviewPages:[]});
+    assert.match(call.instructions,/procure a assinatura do titular e a assinatura do expedidor/);
+    assert.match(call.instructions,/Não use nome impresso ou carimbo ao lado para completar a assinatura/);
+    return output(photos);
+  }};
   const stage=async(_who,files)=>files.map(file=>({id:randomUUID(),name:file.name,bytes:file.bytes.length,sourcePages:file.sourcePages,sha256:'a'.repeat(64)}));
   const delivered=[],prepared=[];
   const deliver=async(_who,_cpf,files)=>{delivered.push(...files);return {client:{id:randomUUID(),name:'Maria'},saved:files.map((file,index)=>({id:randomUUID(),name:file.name,category:'personal',ref:String(index)})),failed:[]};};
   const execution={...scope(),actor:{id:randomUUID(),authId:randomUUID()}};
-  const summarize=async(extraction,kind)=>({extraction,analysis:{kind,summary:`Resumo de ${kind}`,points:[],uncertainties:[]},usage:[]});
+  const summarize=async(extraction,kind,qualityPoints)=>({extraction,analysis:{kind,summary:`Resumo de ${kind}`,points:qualityPoints??[],uncertainties:[]},usage:[]});
   const agent=documentPreparationAgent(provider,execution,refs,async id=>inputs.get(id),stage,['Trate os documentos, CPF 000.000.000-00'],undefined,{retain:()=>{},prepared:id=>prepared.push(id)},deliver,undefined,undefined,undefined,summarize);
   const result=await agent.run(JSON.stringify({documentIds:[front.id,back.id,contract.id],cpf:fakeCpf,destination:'client_documents'}));
   assert.equal(result.status,'completed');
@@ -356,8 +364,15 @@ test('a requested treatment joins photos of the front and back in one rotated PD
   assert.deepEqual(delivered[1].parts,[{sourceId:contract.id,pages:[1,2,3,4]}]);
   assert.ok(result.preparedDocuments.every(file=>!Object.hasOwn(file,'summary')));
   assert.deepEqual(delivered.map(file=>file.reading.analysis.summary),['Resumo de RG','Resumo de Contrato']);
-  assert.deepEqual(delivered[0].reading.extraction.units.map(unit=>unit.text),['RG','RG']);
-  assert.deepEqual(delivered[1].reading.extraction.units.map(unit=>unit.text),['Contrato','Contrato','Contrato','Contrato']);
+  assert.deepEqual(delivered[0].reading.extraction.units,[
+    {label:'Página 1',text:frontSignature},{label:'Página 2',text:backSignature},
+  ]);
+  assert.deepEqual(delivered[0].reading.analysis.points,['Bordas da foto desfocadas, PG. 1']);
+  const contractReading=delivered[1].reading.extraction;
+  assert.equal(contractReading.coverage,'full');
+  assert.deepEqual(contractReading.units.map(unit=>unit.label),['Página 1','Página 2','Página 3','Página 4']);
+  assert.equal(contractReading.units[0].text,'Texto do contrato 1.\n\n[Observações da inspeção visual]\nContrato. Rubrica visível.');
+  assert.equal(contract.extraction.units[0].text,'Texto do contrato 1.');
   const rg=await PDFDocument.load(delivered[0].bytes);
   assert.equal(rg.getPageCount(),2);
   assert.equal(rg.getPage(0).getRotation().angle,90);
