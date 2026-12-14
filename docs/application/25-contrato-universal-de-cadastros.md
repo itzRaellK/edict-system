@@ -1,14 +1,14 @@
-# Contrato universal de cadastros (CRUD pela Sophia)
+# Contrato de Registros do sistema pela Sophia
 
-Data: 08/12/2026; clientes em 09/12/2026. Estado: **implementado em leads, clientes, movimentações e demandas**. Demais cadastros entram declarando a sua definição.
+Data: 08/12/2026; clientes em 09/12/2026. Estado: **implementado em leads, clientes, movimentações e demandas**. O agente Registros do sistema é compartilhado pelos tipos de registro da aplicação. O atendimento ao cliente é o recorte inicial.
 
 ## Objetivo
 
-Todo cadastro do Edict é consultado e alterado pela Sophia do mesmo jeito: consultar, criar, atualizar, inativar, reativar e excluir, um registro ou um lote. Cada tipo de cadastro só declara os seus campos e as suas regras. Proposta, cartão de confirmação, gravação, resultado por item e audit são comuns.
+Os tipos de registro integrados usam um fluxo comum para consultar, criar, atualizar, inativar, reativar e excluir, em um item ou em lote. Cada tipo declara seus campos e suas regras. Proposta, cartão de confirmação, gravação, resultado por item e audit são comuns.
 
 ## Regras do contrato
 
-1. **Operações:** `create`, `update`, `inactivate`, `reactivate` e `delete`. A consulta é a ferramenta comum `record_search`, somente leitura.
+1. **Operações:** `create`, `update`, `inactivate`, `reactivate` e `delete`. O agente usa consultas de leitura para localizar os registros, como `record_search` para clientes e leads e a consulta de contexto para movimentações e demandas.
 2. **Tudo em lote:** cada proposta tem de 1 a 50 itens da mesma operação. Dados comuns a todos os itens vão em `shared`.
 3. **Proposta antes da escrita:** a Sophia prepara, o cartão mostra cada item e a pessoa confirma ou descarta. Em um cartão com um único item, o nome aparece uma vez. CPF/CNPJ e tipo de ação ficam junto do nome quando há espaço, e os demais dados ficam na expansão. A confirmação pode tirar itens. Nada é gravado sem confirmação.
 4. **Alvo inequívoco:** atualizar, inativar, reativar e excluir apontam o registro por referência (`id`, vinda da consulta), por documento ou por nome completo (sem diferença de acento ou maiúsculas). Nenhum, ou mais de um, bloqueia o item com o motivo e os candidatos. A Sophia nunca escolhe por conta própria.
@@ -34,7 +34,7 @@ O executor usa a capacidade de saída do provedor. Os limites de cada campo e a 
 
 No chat, a Sophia consulta o cadastro já no primeiro pedido de criação, mesmo quando faltam dados. A descrição recebida pelo subagente é gerada a partir de `required` e `mustBeStated` da definição. O executor aplica padrões e dados de origem, valida o que foi informado e devolve juntas as pendências de cada item. A Sophia pode pedir essas informações em uma única resposta e retomar o pedido com os dados anteriores.
 
-Cada cadastro declara uma `EntityDefinition` (`edict-backend/src/record-contract.ts`):
+Cada tipo de registro declara uma `EntityDefinition` (`edict-backend/src/record-contract.ts`) e entra na lista compartilhada em `edict-backend/src/record-adapters.ts`, usada na preparação e na confirmação da proposta.
 
 | Item | Conteúdo |
 | --- | --- |
@@ -65,14 +65,14 @@ Usados pelos clientes; os demais cadastros não precisam deles.
 | `enrich` | completa a criação com dados já registrados, para o lote inteiro numa consulta (lead convertido em cliente); campos obrigatórios são conferidos depois dele. Se todos os itens foram completados, o cartão leva o nome da ação (`action`, "Converter em cliente"); num lote misto, cada item recebe o aviso |
 | `removeOne` | exclusão com o que vai junto, um registro por vez (pasta do cliente: documentos e arquivos) |
 | `targetDetails` | linhas extras do alvo em inativar/reativar/excluir ("Apaga também") |
-| `summary` | o que os registros são, em poucas palavras; o subagente de cadastros monta a própria descrição com `noun` e `summary` de cada definição |
+| `summary` | o que os registros são, em poucas palavras; Registros do sistema monta a descrição com `noun` e `summary` de cada definição |
 
 Clientes: nome e CPF/CNPJ obrigatórios, unidade padrão do solicitante, um cliente por documento (índice único `clients_document_key`; inativo pede reativação), RG só para pessoa física, UF só com cidade em texto livre. Criar cliente com o CPF de um lead ativo ainda sem cliente converte o lead.
 
 ## Leads (primeira implementação)
 
 - **Campos:** Comercial externo ou Comercial online (`channel`, `createOnly`, `mustBeStated`), nome, CPF, telefone, endereço, bairro, cidade (IBGE ou texto livre), unidade, tipo de processo, situação, guia, origem e anotações.
-- **Tipos de processo:** Cadastros consulta as opções ativas do mesmo catálogo usado no formulário. A correspondência usa primeiro o nome cadastrado. A busca pelas palavras relevantes aceita outra ordem e variantes como “temporário” e “temporária”. Com várias correspondências, ou quando encontra só semelhanças, a Sophia apresenta opções cadastradas para confirmação.
+- **Tipos de processo:** Registros do sistema consulta as opções ativas do mesmo catálogo usado no formulário. A correspondência usa primeiro o nome cadastrado. A busca pelas palavras relevantes aceita outra ordem e variantes como “temporário” e “temporária”. Com várias correspondências, ou quando encontra só semelhanças, a Sophia apresenta opções cadastradas para confirmação.
 - **Padrões:** situação Pendente e unidade do perfil.
 - **Regras:** CPF de cliente bloqueia a criação e a troca de CPF; CPF repetido em outros leads só gera aviso; a escolha entre Comercial externo e Comercial online fica definida na criação.
 - **Acesso:** políticas `sophia_lead_select/insert/update/delete`; grants de leitura das views de lead e de `SELECT (id,status,updated_at)`, `INSERT`/`UPDATE` das colunas do formulário e `DELETE` em `customers.leads`.

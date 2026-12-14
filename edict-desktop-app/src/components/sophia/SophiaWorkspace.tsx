@@ -47,7 +47,7 @@ const progressLabels:Record<SophiaProgress['stage'],string>={
 };
 
 function SophiaPendingStatus({phase,progress}:{phase?:RunPhase;progress?:SophiaProgress}){
-  const label=(progress?.stage==='consulting'&&progress.activity==='record_management'?'Preparando alteração de cadastro…':progress&&progressLabels[progress.stage])||
+  const label=(progress?.stage==='consulting'&&progress.activity==='record_management'?'Registros do sistema · preparando proposta…':progress&&progressLabels[progress.stage])||
     (phase==='sending'?'Enviando mensagem…':phase==='waiting'?'Na fila…':phase==='active'?'Preparando a resposta…':'Aguardando resposta…');
   const pages=progress?.pages,files=progress?.files;
   const pageStatus=pages&&pages.total>0

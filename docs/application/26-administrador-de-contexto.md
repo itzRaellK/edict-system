@@ -5,8 +5,8 @@ Decisão do usuário em 08/12/2026. Uma capacidade reúne as informações de um
 ## Papel
 
 - A Sophia pede ao administrador tudo o que precisa saber sobre uma pessoa (cliente ou lead): quem é, cadastro, situação, demandas, processos, movimentações, documentos e o estado de cada um, pendências.
-- Ele só lê. Criar e alterar cadastros continua com o subagente de cadastros, com proposta e confirmação.
-- No chat e na voz, ele substitui o `client_context` no nível da Sophia. O `record_search` continua para listas e contagens de vários cadastros, e o subagente de cadastros mantém as próprias consultas.
+- Ele só lê. Registros do sistema prepara a criação e a alteração de registros, com proposta e confirmação.
+- No chat e na voz, ele substitui o `client_context` no nível da Sophia. O `record_search` continua para listas e contagens de clientes e leads. Registros do sistema também usa essa busca para identificar alvos.
 
 ## Como funciona
 

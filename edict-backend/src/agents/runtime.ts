@@ -23,9 +23,7 @@ import type {OrganizationReader} from '../organization-directory.js';
 import type {PreparedDocuments} from '../document-processing/prepared.js';
 import type {ModelProvider} from './provider.js';
 import type {ClientDocuments} from '../client-documents.js';
-import {clientRecordAdapter} from '../client-records.js';
-import {leadRecordAdapter} from '../lead-records.js';
-import {demandRecordAdapter,interactionRecordAdapter} from '../context-records.js';
+import {recordAdapters} from '../record-adapters.js';
 import type {RecordManagement} from '../record-management.js';
 import {RecordManagementTurn} from './record-management.js';
 
@@ -133,7 +131,7 @@ export class AgentRuntime {
    const archive=this.services.documents;
    const checkpoints=archive?.treatmentCheckpoints?.(actor);
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision,checkpoints};
-   // Cadastros loads the selected attachments only when the person asks to use them in a proposal.
+   // Record Management loads the selected attachments only for a proposal that uses them.
    const recordsService=task.input.purpose==='voice'?undefined:this.services.records;
    const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
    const readRecordAttachments=archive?.recordAttachments?.bind(archive);
@@ -227,7 +225,7 @@ export class AgentRuntime {
     specialists:[
      ...requestTools,
      ...knowledge.tools(),
-     ...(records&&this.provider?[records.agent(this.provider,[clientRecordAdapter(organization.unit),leadRecordAdapter(organization.unit),interactionRecordAdapter(organization.unit),demandRecordAdapter()],
+     ...(records&&this.provider?[records.agent(this.provider,recordAdapters({defaultUnit:organization.unit}),
        [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize)])]:[]),
      ...(this.services.recordSearch?[this.services.recordSearch(actor,authorize)]:[]),
      ...(this.services.contextManager?[this.services.contextManager(actor,authorize)]:this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),

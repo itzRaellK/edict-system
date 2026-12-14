@@ -25,7 +25,7 @@ A Sophia coordena o turno. Ela usa o contexto da conversa e delega pelo catálog
 | Subagente | Quando a Sophia o usa | Execução |
 | --- | --- | --- |
 | Organização (`organization`) | Perguntas sobre perfis profissionais, equipes, unidades, setores e lideranças. | Usa ferramentas autorizadas de consulta organizacional e o executor comum. |
-| Cadastros (`record_management`) | Operações em clientes, leads, movimentações e demandas no chat escrito. | Prepara propostas pelo [contrato universal](25-contrato-universal-de-cadastros.md). O executor aplica as mudanças após confirmação. O subagente consulta o contexto e os cadastros para identificar os alvos. |
+| Registros do sistema (`record_management`) | Operações em clientes, leads, movimentações e demandas no chat escrito. | Prepara propostas pelo [contrato universal de registros](25-contrato-universal-de-cadastros.md). O executor aplica as mudanças após confirmação. O subagente consulta o contexto e os registros para identificar os alvos. |
 | Tarefas treinadas (`trained_task`) | Pedidos que aplicam treinamentos e habilidades publicados a uma tarefa, inclusive revisão de anexos. | Consulta as orientações e fontes autorizadas pelo executor comum. |
 | Qualidade documental (`document_quality`) | Conferência visual ou de legibilidade de um arquivo disponível na conversa. | Produz um parecer com páginas e fontes a partir da inspeção. |
 | Preparo de documentos (`document_prepare`) | Tratar anexos, agrupar páginas, conferir titularidade e entregar os arquivos à pasta do cliente. | Orquestra a inspeção e a análise. Confirma o destino quando a titularidade diverge. |
@@ -34,9 +34,9 @@ O [Administrador de Contexto](26-administrador-de-contexto.md) e o [Inspetor de 
 
 ### Revisão dos limites de contexto
 
-O executor comum de Organização, Cadastros e Tarefas treinadas rejeitava a decisão acima de 6.000 caracteres e interrompia a execução quando os resultados das ferramentas somavam mais de 32.000. A revisão removeu esses tetos. A conclusão recebe uma instrução de concisão e as evidências consultadas atravessam o executor inteiro. Cada fonte e chamada de ferramenta continua sendo validada pelo contrato.
+O executor comum de Organização, Registros do sistema e Tarefas treinadas rejeitava a decisão acima de 6.000 caracteres e interrompia a execução quando os resultados das ferramentas somavam mais de 32.000. A revisão removeu esses tetos. A conclusão recebe uma instrução de concisão e as evidências consultadas atravessam o executor inteiro. Cada fonte e chamada de ferramenta continua sendo validada pelo contrato.
 
-Organização, Tarefas treinadas e Cadastros usam a capacidade de saída do provedor. Cadastros divide anexos em [lotes de leitura com linhas inteiras e confirmação por cartão](25-contrato-universal-de-cadastros.md#cadastros-a-partir-de-anexos). O alvo de tamanho orienta a divisão. O Inspetor de Auditoria ainda tem o corte de 18.000 caracteres na resposta da própria ferramenta.
+Organização, Tarefas treinadas e Registros do sistema usam a capacidade de saída do provedor. Na criação de registros a partir de anexos, a leitura é dividida em [lotes com linhas inteiras e confirmação por cartão](25-contrato-universal-de-cadastros.md#cadastros-a-partir-de-anexos). O alvo de tamanho orienta a divisão. O Inspetor de Auditoria ainda tem o corte de 18.000 caracteres na resposta da própria ferramenta.
 
 
 ## Continuidade do contexto entre etapas
@@ -47,20 +47,20 @@ O contrato continua distinguindo a apresentação em linguagem natural (a respos
 
 ## Gerenciamento de registros pela Sophia
 
-`record_management` prepara a criação, atualização, inativação ou exclusão definitiva de um cliente no chat escrito. Para criar, usa nome, CPF/CNPJ e a unidade indicada. A unidade do perfil é a sugestão padrão e aparece no cartão. Na atualização, envia só os campos pedidos e as alterações necessárias à coerência entre CPF/CNPJ, tipo de pessoa, cidade e UF. Nas operações em cadastros existentes, resolve nome completo ou CPF/CNPJ no banco. Se houver homônimos, registros duplicados ou só correspondência parcial, pede esclarecimento. O cartão apresenta o cadastro e os valores e oferece confirmação ou descarte.
+Registros do sistema prepara operações sobre os tipos de registro disponíveis. O recorte inicial é o atendimento ao cliente, com clientes, leads, movimentações e demandas. Para criar um cliente, usa nome, CPF/CNPJ e a unidade indicada. A unidade do perfil é a sugestão padrão e aparece no cartão. Na atualização, envia só os campos pedidos e as alterações necessárias à coerência entre CPF/CNPJ, tipo de pessoa, cidade e UF. Nas operações em registros existentes, resolve o alvo pelas consultas disponíveis. Se houver homônimos, registros duplicados ou só correspondência parcial, pede esclarecimento. O cartão apresenta o registro e os valores e oferece confirmação ou descarte.
 
 O modelo prepara a proposta com ferramentas tipadas. A decisão chega em uma chamada autenticada com o identificador do turno e a ação escolhida. O executor lê o comando guardado pelo servidor, confere o dono do chat e a sessão ativa, trava a proposta e valida a versão do cadastro. A escrita direta e o encerramento do cartão são atômicos. Confirmar de novo devolve o resultado existente. As FKs impedem excluir cliente com processos ou documentos. As movimentações continuam no audit do cadastro com autoria da sessão.
 
-Cada tipo de registro acrescenta seu contrato e adaptador de dados ao mesmo subagente e ao mesmo executor de confirmação. Clientes foi o primeiro adaptador. Leads é o segundo, com criação em lote desde 08/12/2026 ([regras](../database/supabase/customers/readme.md)):
+Cada tipo de registro declara o seu contrato e entra na lista compartilhada em `edict-backend/src/record-adapters.ts`. A preparação pela Sophia e a confirmação pela API usam essa lista. Leads tem criação em lote desde 08/12/2026 ([regras](../database/supabase/customers/readme.md)):
 
-- **Proposta:** `prepare_lead_change` recebe o canal, os dados comuns (`shared`) e um item por lead, até 50.
-- **Canal:** vale só quando a pessoa o informou. Sem ele, a Sophia pede confirmação.
+- **Proposta:** `prepare_lead_change` recebe a escolha entre Comercial externo e Comercial online, os dados comuns (`shared`) e um item por lead, até 50.
+- **Comercial externo ou Comercial online:** a Sophia pergunta quando essa escolha falta.
 - **Padrões:** a situação é Pendente e a unidade é a do perfil quando não são informadas.
 - **Cartão:** o cartão em lote (`items`) mostra cada lead com os próprios dados. Os itens bloqueados exibem o motivo e nunca são gravados, por exemplo um CPF de cliente existente ou um dado ausente ou inválido. O CPF repetido em outros leads gera só aviso.
 - **Confirmação:** a pessoa pode tirar itens antes de confirmar. A decisão envia `skip` com as chaves retiradas.
 - **Gravação:** CPFs que viraram cliente depois da proposta são recusados antes da gravação. Os demais leads vão num único `INSERT`, com os triggers de cada linha, na mesma transação que encerra o cartão. Se o banco recusar o lote, cada lead é regravado em savepoint próprio para identificar a recusa sem desfazer os outros. O resultado de cada item (criado, não criado com motivo, fora do lote) fica gravado no próprio cartão.
 - **Contexto:** a Sophia recebe só um resumo dos cartões (título, motivo e resultado de cada item).
 
-Desde 08/12/2026, leads seguem o [contrato universal de cadastros](25-contrato-universal-de-cadastros.md), com as cinco operações em lote e consulta por `record_search`. Clientes migram para ele em seguida, com a trava de documento único. Processos e a confirmação por voz ficam para etapas posteriores. A ativação no Supabase existente depende dos blocos específicos do executor nos [espelhos de `customers`](../database/supabase/customers/readme.md), seguida da reconstrução da API e do worker no Docker local.
+Leads e clientes seguem o [contrato universal de registros](25-contrato-universal-de-cadastros.md), com as cinco operações em lote e consulta por `record_search`. Movimentações e demandas usam as consultas de contexto. Processos e a confirmação por voz ficam para etapas posteriores.
 
 Verificação de 08/12/2026. O PostgreSQL 17 isolado conferiu as quatro operações, autoria, rejeição de propostas desatualizadas, confirmações concorrentes, acesso por dono da conversa e bloqueio por FKs. Em 08/12/2026, os blocos foram aplicados no Supabase pela conexão administrativa da raiz e conferidos como `edict_backend`: quatro políticas `sophia_client_*`, acesso às views e grants por coluna, sem leitura de linhas fora de uma sessão.
