@@ -28,6 +28,7 @@
   --titlebar-height: 46px;
   --sidebar-width: 44px;
   --sidebar-inset: 10px;
+  --scrollbar-size: 5px;
   --brand-mark-size: 22px;
   --card-width: clamp(340px, 28vw, 410px);
   --orb-backdrop-size: min(96vw, 660px, 106vh);

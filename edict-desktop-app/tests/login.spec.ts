@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { mkdir,readFile,stat } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
+import {holdMessagingReply,messagingCalls,resetMessagingFixture,serveMessagingFixture} from './messaging-fixture';
 
 const appDirectory = resolve(fileURLToPath(new URL('../', import.meta.url)));
 let server: Server;
@@ -58,6 +59,7 @@ let checkedCommunity=false;
 test.beforeAll(async () => {
   server = createServer(async (request, response) => {
     response.setHeader('Content-Type', 'application/json');
+    if(request.url?.startsWith('/v1/messaging/')){await serveMessagingFixture(request,response);return;}
     if(request.url?.startsWith('/v1/runpod/')) {
       const {pathname,searchParams}=new URL(request.url,'http://localhost');
       if(pathname==='/v1/runpod/catalog'){
@@ -133,7 +135,7 @@ test.beforeAll(async () => {
     } else if(request.url?.startsWith('/rest/v1/pods?')&&request.method==='POST') {
       let body='';for await(const chunk of request)body+=chunk;
       podRegistrations.push(JSON.parse(body));response.writeHead(201).end(JSON.stringify({id:newPod.id}));
-    } else if(request.url?.startsWith('/rest/v1/leads_overview?')) {
+    } else if(request.method==='GET'&&/^\/rest\/v1\/(leads|clients|cases|events)_overview\?/.test(request.url??'')) {
       response.end('[]');
     } else if(request.url?.startsWith('/rest/v1/user_overview')) {viewRead(request);response.end('[]');
     } else if (request.url?.startsWith('/rest/v1/')) {
@@ -183,6 +185,7 @@ test.beforeAll(async () => {
 test.beforeEach(async ({}, testInfo) => {
   closed = false;
   resetSophiaFixture();
+  resetMessagingFixture();
   requests = [];
   responseMode = 'success';
   responseDelay = 0;
@@ -212,6 +215,185 @@ test.beforeEach(async ({}, testInfo) => {
 
 test.afterEach(async () => {holdList=false;for(const release of releaseLists)release();releasePersonalRead?.();if (!closed) await electronApp?.close(); });
 test.afterAll(async () => { await new Promise<void>((resolve) => server.close(() => resolve())); });
+
+test('WorkspacePage alinha as margens em todas as páginas de trabalho',async()=>{
+  test.setTimeout(60_000);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await enterSophia();
+  const routes=[['Conversas','#/conversas'],['Clientes','#/clientes'],['Comercial','#/comercial'],
+    ['Processos','#/processos'],['Meu perfil','#/perfil'],['Configurações','#/configuracoes/usuarios'],
+    ['Auditoria','#/auditoria'],['Integrações','#/integracoes/runpod'],['Memórias','#/inicio/memorias']] as const;
+
+  for(const [width,height] of [[1364,740],[540,660]] as const){
+    await page.setViewportSize({width,height});
+    let baseline:{left:number;right:number}|undefined;
+    for(const [name,hash] of routes){
+      await page.evaluate(next=>{location.hash=next;},hash);
+      const workspace=page.locator(`.workspace-stage.settings-page[aria-label="${name}"]:visible`);
+      await expect(workspace).toHaveCount(1);
+      const margins=await workspace.evaluate(element=>{
+        const {left,right}=element.querySelector('.settings-content')!.getBoundingClientRect();
+        return {left,right:innerWidth-right};
+      });
+      baseline??=margins;
+      expect(margins.left,`${name}, margem esquerda em ${width}px`).toBeCloseTo(baseline.left,0);
+      expect(margins.right,`${name}, margem direita em ${width}px`).toBeCloseTo(baseline.right,0);
+    }
+  }
+});
+
+test('Conversas pagina a lista e o histórico e responde em simulação',async()=>{
+  test.setTimeout(60_000);
+  await page.setViewportSize({width:1364,height:740});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await enterSophia();
+  await page.getByRole('button',{name:'Comercial',exact:true}).click();
+  const commercialAction=page.getByRole('button',{name:'Novo lead',exact:true});
+  await expect(commercialAction).toBeVisible();
+  const commercialTabs=await page.getByRole('navigation',{name:'Abas do Comercial'}).boundingBox();
+  const commercialButton=await commercialAction.boundingBox();
+  expect(commercialTabs).not.toBeNull();
+  expect(commercialButton).not.toBeNull();
+  const releaseViews=holdMessagingReply('views');
+  try{
+    await page.getByRole('button',{name:'Conversas',exact:true}).click();
+    await expect(page.getByRole('status',{name:'Carregando abas'})).toBeVisible();
+    const skeletons=page.getByRole('main',{name:'Conversas'}).locator('.skeleton');
+    expect(await skeletons.evaluateAll(elements=>elements.length>0&&elements.every(element=>getComputedStyle(element).borderWidth==='0px'))).toBe(true);
+    await page.screenshot({path:join(appDirectory,'.cache/screenshots/conversas-carregando.png')});
+  }finally{releaseViews();}
+  const tabs=page.getByRole('navigation',{name:'Áreas de conversas'});
+  await expect(tabs.getByRole('link',{name:/Atendimento/})).toContainText('101');
+  const simulationButton=page.getByRole('button',{name:'Simular mensagem recebida'});
+  const pageContent=page.getByRole('main',{name:'Conversas',exact:true}).locator('.settings-content');
+  const {width:closedWidth,available}=await pageContent.evaluate(element=>{
+    const workspace=element.parentElement!;
+    const style=getComputedStyle(workspace);
+    return {width:element.getBoundingClientRect().width,
+      available:workspace.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)};
+  });
+  expect(closedWidth).toBeCloseTo(available,0);
+  const conversationTabs=await tabs.boundingBox();
+  const conversationButton=await simulationButton.boundingBox();
+  expect(conversationTabs).not.toBeNull();
+  expect(conversationButton).not.toBeNull();
+  expect(conversationButton!.y-conversationTabs!.y-conversationTabs!.height)
+    .toBeCloseTo(commercialButton!.y-commercialTabs!.y-commercialTabs!.height,0);
+  const list=page.getByRole('region',{name:'Lista de conversas'});
+  await expect(list.getByRole('button')).toHaveCount(100);
+  await expect(list.getByRole('button',{name:/Carlos Almeida/})).toHaveCSS('border-top-width','0px');
+  await expect(list.getByRole('button',{name:/Carlos Almeida/})).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  await list.evaluate(element=>{element.scrollTop=element.scrollHeight;});
+  await expect(list.getByRole('button')).toHaveCount(101);
+  await list.evaluate(element=>{element.scrollTop=0;});
+  const releaseHistory=holdMessagingReply('messages');
+  try{
+    await list.getByRole('button',{name:/Marina Costa/}).click();
+    const loadingHistory=page.getByRole('status',{name:'Carregando mensagens',exact:true});
+    await expect(loadingHistory).toBeVisible();
+    await expect(loadingHistory.locator('.skeleton').first()).toHaveCSS('border-width','0px');
+  }finally{releaseHistory();}
+  const history=page.getByRole('region',{name:'Histórico de mensagens'});
+  const entries=history.getByRole('article');
+  await expect(entries).toHaveCount(20);
+  await expect(entries.last()).toContainText('Se surgir alguma dúvida até quarta');
+  await expect(entries.first().locator('footer')).toHaveClass('sr-only');
+  await expect(entries.last().locator('footer')).toHaveClass('messaging-message-meta');
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/conversas.png')});
+  const contextToggle=page.getByRole('button',{name:/^(Mostrar contexto|Recolher painel de contexto)$/});
+  const contextPanel=page.getByRole('complementary',{name:'Contexto da conversa'});
+  await expect(contextPanel).toHaveCount(0);
+  expect(messagingCalls.some(call=>call.path.endsWith('/context'))).toBe(false);
+  const contextSide=page.locator('.messaging-context');
+  const contextSplit=page.locator('.messaging-thread-body');
+  const contextWidth=()=>contextSide.evaluate(element=>element.getBoundingClientRect().width);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(contextSplit).toHaveCSS('transition-duration','0.28s, 0.28s');
+  await expect.poll(contextWidth).toBe(0);
+  await contextToggle.click();
+  await expect(contextToggle).toHaveAttribute('aria-expanded','true');
+  await expect.poll(contextWidth).toBeGreaterThan(270);
+  await expect.poll(()=>pageContent.evaluate(element=>element.getBoundingClientRect().width)).toBe(closedWidth);
+  await expect(contextPanel.getByText('Última mensagem recebida',{exact:true})).toHaveCount(0);
+  await expect(contextPanel.getByRole('button',{name:'Analisar contexto'})).toBeVisible();
+  expect(messagingCalls.some(call=>call.path.endsWith('/briefing'))).toBe(false);
+  await contextPanel.getByRole('button',{name:'Analisar contexto'}).click();
+  await expect(contextPanel.getByText('O laudo médico foi recebido e está aguardando leitura.')).toBeVisible();
+  await expect(contextPanel.getByText('O processo de benefício por incapacidade está aguardando perícia.')).toBeVisible();
+  await expect(contextPanel.getByText('Retorno sobre a perícia · ',{exact:false})).toBeVisible();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(contextSplit).toHaveCSS('transition-duration','0s');
+  const themeToggle=page.getByRole('button',{name:'Alternar tema'});
+  for(const theme of ['dark-blue','light']){
+    await themeToggle.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  }
+  const selectedConversation=list.getByRole('button',{name:/Marina Costa/});
+  await expect(selectedConversation).toHaveCSS('background-color','rgb(230, 230, 230)');
+  await expect(selectedConversation).toHaveCSS('box-shadow','none');
+  await expect(page.getByText('Simulação',{exact:true})).toHaveCSS('background-color','rgb(239, 239, 239)');
+  await page.screenshot({path:join(appDirectory,'.cache/screenshots/conversas-light.png')});
+  await expect(contextToggle).toHaveText('');
+  await expect(contextToggle).toHaveCSS('border-top-width','0px');
+  await expect(simulationButton).toHaveCSS('background-color','rgb(37, 99, 235)');
+  await expect(simulationButton).toHaveCSS('height','32px');
+  await expect(simulationButton).toHaveText('');
+  await expect(tabs).toHaveCSS('border-bottom-width','1px');
+  await expect(page.locator('.messaging-thread-header')).toHaveCSS('border-bottom-width','0px');
+  await expect(page.locator('.messaging-inbox')).toHaveCSS('border-right-width','0px');
+  await contextPanel.locator('summary').filter({hasText:'Movimentações e demandas'}).click();
+  await expect(contextPanel.getByText('Pendências: Conferir os laudos na próxima conversa.',{exact:true})).toBeVisible();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await expect(contextSplit).toHaveCSS('transition-duration','0.28s, 0.28s');
+  await contextPanel.getByRole('button',{name:'Fechar painel de contexto'}).click();
+  await expect(contextPanel).toBeHidden();
+  await expect(contextToggle).toBeFocused();
+  await expect.poll(contextWidth).toBe(0);
+  await expect.poll(()=>pageContent.evaluate(element=>element.getBoundingClientRect().width)).toBe(closedWidth);
+  await history.evaluate(element=>{element.scrollTop=element.scrollHeight;});
+  await page.getByRole('searchbox',{name:'Buscar pelo nome'}).fill('Marina Costa');
+  await expect(list.getByRole('button')).toHaveCount(1);
+  await expect.poll(()=>history.evaluate(element=>Math.abs(element.scrollHeight-element.clientHeight-element.scrollTop))).toBeLessThanOrEqual(1);
+  const before=await entries.first().evaluate(element=>element.getBoundingClientRect().top);
+  const scrolled=await history.evaluate(element=>{const amount=element.scrollTop;element.scrollTop=0;return amount;});
+  await expect(entries).toHaveCount(40);
+  await expect.poll(()=>history.getByText('Mensagem de teste 26',{exact:true}).evaluate(element=>element.closest('article')!.getBoundingClientRect().top)).toBeCloseTo(before+scrolled,0);
+  await history.evaluate(element=>{element.scrollTop=0;});
+  await expect(entries).toHaveCount(45);
+  await expect(entries.first()).toContainText('Mensagem de teste 1');
+  await tabs.getByRole('link',{name:/Comercial/}).click();
+  await page.getByRole('button',{name:'Simular mensagem recebida'}).click();
+  const dialog=page.getByRole('dialog',{name:'Simular mensagem recebida'});
+  await dialog.getByLabel('Fila').selectOption({label:'Comercial online'});
+  await dialog.getByLabel('Nome do contato de teste').fill('Contato simulado');
+  await dialog.getByLabel('Mensagem recebida').fill('Olá, preciso de atendimento.');
+  await dialog.getByRole('button',{name:'Simular',exact:true}).click();
+  await expect(page.locator('dialog.app-modal[open]')).toHaveCount(0);
+  await expect(history.getByText('Olá, preciso de atendimento.')).toBeVisible();
+  const composer=page.getByRole('textbox',{name:'Mensagem',exact:true});
+  await composer.fill('Olá, como posso ajudar?');
+  await expect(composer).toHaveValue('Olá, como posso ajudar?');
+  await expect(page.getByRole('button',{name:'Enviar mensagem simulada'})).toBeEnabled();
+  await composer.press('Enter');
+  await expect.poll(()=>messagingCalls.some(call=>call.method==='POST'&&call.path.endsWith('/messages'))).toBe(true);
+  await expect(history.getByText('Entrega simulada',{exact:true})).toBeVisible();
+  await expect(tabs.getByRole('link',{name:/Comercial/})).toContainText('1');
+  await expect(list.getByRole('button',{name:/Contato simulado/})).toContainText('2');
+  await expect(page.getByRole('button',{name:'Voltar à lista de conversas'})).toBeHidden();
+  await page.setViewportSize({width:700,height:660});
+  await expect(simulationButton).toHaveCSS('height','32px');
+  await expect(list).toBeHidden();
+  await contextToggle.click();
+  await expect(contextPanel).toContainText('A conversa não tem vínculo com cliente ou lead.');
+  await expect(contextPanel.getByRole('button',{name:'Analisar contexto'})).toHaveCount(0);
+  await contextToggle.press('Escape');
+  await expect(contextPanel).toBeHidden();
+  await page.getByRole('button',{name:'Voltar à lista de conversas'}).click();
+  await expect(list).toBeVisible();
+  expect(messagingCalls.some(call=>call.query.includes('after=next'))).toBe(true);
+  expect(messagingCalls.filter(call=>call.query.startsWith('?before')).map(call=>call.query)).toEqual(['?before=25','?before=5']);
+  expect(messagingCalls.every(call=>call.authenticated)).toBe(true);
+});
 
 test('Integrações mostra o pod migrado e preserva o controle do pod cadastrado', async()=>{
   await enterSophia();

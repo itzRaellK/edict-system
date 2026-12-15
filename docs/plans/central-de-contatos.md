@@ -1,6 +1,6 @@
 # Conversas no Edict
 
-Início em 08/12/2026, com revisão de produto em 15/12/2026. Estado: **em desenho**. A modelagem e a implementação previstas neste plano aguardam revisão.
+Início em 08/12/2026, com primeiro recorte de texto simulado em 15/12/2026. O [schema `messaging`](../database/supabase/messaging/readme.md) descreve tabelas, vínculos e pontos em aberto.
 
 ## 1. O que o usuário pediu
 
@@ -19,7 +19,7 @@ Início em 08/12/2026, com revisão de produto em 15/12/2026. Estado: **em desen
 - O número de teste foi reivindicado e o webhook entregou a atualização de estado do envio. Em 15/12/2026, a entrega voltou como `failed`, com erro **131031 (Business Account locked)**. Na mesma data, a página da conta de teste mostrou **Conta com restrição** e exigiu verificação empresarial antes de enviar.
 - O usuário não tem empresa própria. Na produção, o número e a verificação são do **escritório**, com o CNPJ dele, no portfólio dele. O Edict só se conecta ao app.
 
-**Consequência:** o desenvolvimento começa com um **provedor simulado**, que usa os payloads no formato oficial da Meta. A troca para o provedor real é uma etapa posterior, sem reescrever a lógica.
+O desenvolvimento começa com um **provedor simulado** de texto. O receptor de payloads da Meta será ligado na etapa de integração real, usando os mesmos registros de conversa e mensagem.
 
 ### Referências de produto consultadas
 
@@ -34,10 +34,10 @@ Início em 08/12/2026, com revisão de produto em 15/12/2026. Estado: **em desen
 | Conceito | O que é | Observação |
 | --- | --- | --- |
 | Canal | Um número de WhatsApp conectado (no futuro também Instagram, Messenger e 3C) | Guarda IDs do provedor; credenciais ficam no Vault |
-| Contato | A pessoa do outro lado da conversa | Pode ter vínculo com um lead, cliente ou colaborador. Telefone sozinho não confirma o vínculo |
-| Conversa | O fio contínuo de mensagens entre um contato e um canal | Uma por contato e canal; o histórico nunca se divide |
+| Contato | A pessoa do outro lado da conversa | Pode ter vínculo com um lead, cliente ou colaborador. O identificador de mensageria pertence ao vínculo com o canal |
+| Conversa | O fio contínuo de mensagens entre um interlocutor e um canal | Um contato pode ter conversas em vários canais, visíveis pelo mesmo cadastro |
 | Chamado | Um episódio de atendimento ligado à conversa, com fila, etapa e responsável | A regra de chamados simultâneos permanece em discussão |
-| Fila | Para onde o chamado vai: Triagem, Atendimento, Comercial externo, Comercial online, Previdenciário, Consumidor, Trabalhista, Financeiro, RH | Cadastro editável, não um enum fixo no código |
+| Fila | Destino do trabalho, como Atendimento, Financeiro ou Comercial Externo | Cadastro editável. A lista de filas iniciais está em revisão |
 | Transferência | Troca de fila e/ou responsável de um chamado, com motivo e resumo | Histórico próprio, como o `case_progress` dos processos |
 | Mensagem | Texto, mídia, localização, contato, reação, modelo, nota interna | Nota interna nunca vai para o cliente |
 | Modelo | Mensagem pré-aprovada pela Meta | Obrigatório para iniciar ou retomar conversa fora da janela de 24 h |
@@ -51,41 +51,41 @@ Início em 08/12/2026, com revisão de produto em 15/12/2026. Estado: **em desen
 ### Recebimento
 
 1. A Meta chama o **receptor de webhook** (URL pública).
-2. O receptor confere a assinatura `X-Hub-Signature-256` com o App Secret do Vault, grava o evento bruto e responde **200 imediatamente**. A Meta reenvia se demorar.
+2. O receptor confere a assinatura `X-Hub-Signature-256` no corpo original com o App Secret do Vault, persiste os itens normalizados para processamento e confirma o recebimento. A confirmação só sai após a gravação. O simulador entrega o mesmo formato de entrada pelo backend local autenticado.
 3. O worker processa o evento pela fila do Redis:
    - ignora duplicatas pelo ID da mensagem (`wamid`);
    - cria ou atualiza o contato e a conversa;
-   - apresenta a mensagem na fila de entrada definida para o canal. A regra para abrir ou reaproveitar um chamado ainda depende de revisão.
+   - apresenta a mensagem na fila de entrada configurada para o canal ou na entrada geral, se o canal ainda está sem destino. A regra para abrir ou reaproveitar um chamado depende da revisão de fluxo.
 4. Mídia (foto, áudio, documento) é baixada pela Graph API e guardada no Backblaze privado, com o mesmo padrão de arquivos do Edict. Áudio pode ser transcrito pela ElevenLabs, que já é usada na voz.
-5. O desktop recebe a novidade (ver decisão D3) e atualiza só a conversa afetada.
+5. O desktop reconcilia apenas as listas e o histórico afetados. No piloto, atualiza após as ações e consulta novidades enquanto a página está aberta. A entrega em tempo real será escolhida após a primeira validação.
 6. Se a fila estiver configurada com a Sophia na dianteira, o worker aciona a Sophia (seção 6).
 
 ### Envio
 
 1. O colaborador escreve na tela. O pedido segue desktop → processo principal → API do backend → worker.
-2. O worker lê o token no Vault, chama a Graph API e grava a mensagem com estado de entrega **enviando**.
-3. Os webhooks de status (`sent`, `delivered`, `read`, `failed`) atualizam o estado. Falhas mostram o motivo na própria mensagem, com Tentar novamente, como no chat da Sophia.
+2. A API grava a mensagem como **aguardando envio** com um identificador estável, antes de enfileirar. O worker executa o provedor simulado ou, na fase real, lê o token no Vault e usa a Graph API.
+3. Os eventos de status (`sent`, `delivered`, `read`, `failed`) atualizam a mensagem. A interface mostra a falha na própria conversa. A decisão de reenviar depende de saber se o provedor já aceitou a mensagem original.
 4. Fora da janela de 24 h desde a última mensagem do cliente, o compositor só oferece **modelos aprovados**.
 
 ### Transferência
 
-- Qualquer usuário transfere um chamado para outra fila e/ou pessoa, com motivo.
-- A Sophia gera um **resumo de passagem** (quem é, o que quer, o que já foi dito, documentos recebidos), para quem recebe não precisar reler tudo.
-- O cliente não percebe a troca, a menos que a fila tenha uma mensagem de transferência configurada.
+- Encaminhar atualiza numa transação a fila, a etapa de destino e o responsável do chamado. O histórico registra a mudança e o motivo informado.
+- O resumo de passagem pela Sophia é uma etapa posterior. Na primeira entrega, quem recebe abre o histórico e vê a nota de encaminhamento.
+- A conversa preserva o mesmo canal no atendimento encaminhado. Uma mensagem ao cliente é uma ação de envio própria.
 
 ### Encerramento
 
 - O chamado encerra com uma situação (resolvido, sem retorno, convertido em lead etc.).
-- Uma nova mensagem do cliente depois disso abre outro chamado, de novo pela Triagem ou pela última fila (decisão D6).
+- A regra para reabrir um chamado ou abrir outro após nova mensagem entra na revisão de fluxo. O histórico da conversa preserva os atendimentos anteriores.
 
 ## 5. Provedor e modo simulado
 
-- O backend tem uma interface de provedor (`send`, `parseWebhook`, `downloadMedia`, `listTemplates`) com duas implementações: **`meta`** e **`simulated`**.
+- Proposta para o backend com o provedor **`simulated`** no primeiro recorte e **`meta`** na fase real. Ambos recebem o mesmo contrato interno de mensagem e evento. Download de mídia e consulta de modelos entram quando a interface precisar deles.
 - O simulado:
-  - aceita eventos injetados localmente no formato oficial da Meta, como o payload real recebido em 08/12/2026;
-  - "entrega" as mensagens enviadas e gera os status `sent`/`delivered`/`read`;
+  - aceita eventos sintéticos locais com a estrutura de mensagens e estados observada na Meta;
+  - simula envio, entrega, leitura e falha com os status `sent`, `delivered`, `read` e `failed`;
   - permite simular erros, como o 131031 e a janela expirada;
-  - tem um painel de desenvolvimento para fazer o papel do cliente.
+- A primeira injeção usa fixtures de teste e uma operação autenticada do backend local. Um painel de simulação pode ser incluído quando fizer parte da validação manual da página.
 - Testes automatizados usam os mesmos payloads como fixtures.
 
 ## 6. Sophia
@@ -122,70 +122,60 @@ Ela usa as capacidades comuns já existentes (`capabilities.ts`, `execution-cont
 
 ## 7. Página Conversas
 
-- **Rota e ícone propostos:** `#/conversas`, ícone `message-circle` na sidebar, página importada por demanda.
+O primeiro recorte está em `#/conversas`, na sidebar do desktop. A lista tem busca, prévia e total de mensagens. As quatro abas exibem a contagem calculada no banco. O histórico agrupa mensagens próximas da mesma direção e mostra horário e entrega no fim do grupo, com indicação individual para mensagens na fila, em envio ou com falha. Em janelas estreitas, a lista e o chat ocupam a largura disponível em sequência. **Simular mensagem** abre o formulário de teste. [Chatwoot](https://app.chatwoot.com/hc/user-guide/articles/1677231493-lesson-2-dashboard-basics), [Mensagens do Mac](https://support.apple.com/guide/messages/welcome/mac)
+
+A barra de ações fica abaixo das abas e segue a altura do Comercial. A página ocupa a largura disponível entre as margens do espaço de trabalho. Abrir o Contexto redistribui o espaço entre o histórico e o painel lateral.
+
+O painel **Contexto** começa recolhido e usa a transição do Contexto de Clientes. Ao abrir, consulta os registros do cliente ou lead vinculado. **Analisar contexto** pede à Sophia que destaque o que ajuda no atendimento, em três grupos de fatos (processos, documentos e movimentações ou demandas). A conversa recente orienta a escolha do assunto, e cada ponto mostra os registros de origem. Os dados do cadastro também ficam disponíveis para consulta no painel. A análise é executada sob demanda, com atualização manual, e fica na sessão da tela.
+
+O restante da experiência de operação segue o desenho abaixo.
+
+- **Abas:** Atendimento, Financeiro, RH e Comercial são o primeiro desenho. Cada aba lê as filas que lhe forem associadas pela configuração. **Fila geral** pode ser uma visão consolidada para encaminhamentos, com as mesmas listas de trabalho. A definição de incluí-la como aba ou filtro fica para a maquete.
 - **Coluna esquerda (lista de chamados):**
-  - abas de trabalho com filtros de fila, canal e responsável. Comercial Externo e Online podem ser filtros na aba Comercial;
+  - nas abas operacionais, lista de chamados com contato, fila, etapa e última atividade;
+  - na aba Comercial, lista de pessoas em prospecção ou vinculadas aos leads, com o filtro Comercial Externo/Online e a situação do cadastro quando houver. Quando um chamado segue para outro setor, o vínculo comercial e o histórico continuam acessíveis;
   - atalhos: Meus, Na fila (sem responsável), Encerrados;
   - filtros no ícone padrão: situação, responsável, canal, período;
-  - lista por cursor, 100 por chamada, com reconciliação só das linhas afetadas, nos padrões de `DataTable`/`SearchableSelect`.
+  - lista paginada por cursor, até 100 por chamada, com reconciliação só das linhas afetadas. Os seletores pesquisáveis usam até 20 opções por chamada.
 - **Centro (conversa):**
   - histórico com paginação de 20 ao rolar para cima, como o chat da Sophia;
   - separadores de chamado ("Chamado aberto em… · Fila Previdenciário");
   - eventos de transferência na linha do tempo;
-  - indicador da janela de 24 h;
-  - compositor com texto, anexos (mesmo catálogo de `file-types.ts`), modelos e alternância entre **mensagem** e **nota interna**.
+  - compositor de texto e situação de entrega no primeiro teste. Anexos, modelos, nota interna e indicação da janela de 24 h entram conforme as fases abaixo.
 - **Direita (ficha):**
   - contato e vínculo com lead, cliente ou colaborador conforme o atendimento;
-  - processos e documentos do cliente;
-  - histórico de chamados;
-  - bloco da Sophia (resumo, sugestão).
-- **Ações do chamado:** assumir, transferir (modal com fila, pessoa e motivo, resumo da Sophia pré-preenchido), encerrar, reabrir.
+  - acesso ao cadastro de origem, chamados anteriores e contexto do cliente. O mesmo histórico pode ser aberto pelas páginas de Leads e Clientes;
+  - no Comercial, ações de criação, atualização e conversão do lead pelo cadastro atual. No RH, iniciar conversa escolhendo o colaborador e o canal de saída.
+- **Ações do chamado:** assumir, encaminhar (fila, etapa, responsável e motivo), encerrar e consultar os encaminhamentos já feitos.
 - **Padrões do projeto:**
-  - avisos no toaster;
-  - erros de validação dentro do modal;
-  - `Modal`, `IconButton`, `Tooltip`, skeletons globais, densidade e temas;
-  - mídia abre no `FileViewer`.
+  - `WorkspacePage` e navegação de abas compartilhada. A lista, o histórico e o compositor são os mesmos componentes para os recortes de trabalho;
+  - `Modal`, `IconButton`, `Tooltip`, skeletons globais, densidade e temas. Avisos no toaster e validação dentro do formulário. Mídia abre no `FileViewer`.
 
-## 8. Dados (proposta para revisão, sem SQL)
+## 8. Distribuição da implementação
 
-**Schema proposto:** `messaging`. Todas as tabelas seguem o bloco universal (`status`, autoria, inativação), audit por trigger, RLS por `users.current_actor_id()`, escrita direta sem RPC de CRUD.
-
-**Estado de negócio:**
-- o estado de entrega da mensagem é `delivery`;
-- o estado do chamado é `situation_id` (tabela `ticket_situations`);
-- `status` continua só ativo/inativo.
-
-| Tabela | Conteúdo mínimo proposto |
+| Camada | Trabalho previsto |
 | --- | --- |
-| `channels` | nome, provedor (`meta`/`simulated`), IDs do número e da conta, referência das secrets no Vault |
-| `contacts` | `wa_id`/telefone (só dígitos), nome informado no perfil, vínculo opcional com lead ou cliente |
-| `conversations` | contato, canal, data da última mensagem do cliente (calcula a janela de 24 h) |
-| `queues` | nome, descrição, setor opcional (`users`), ordem, modo da Sophia (desligada/rascunho/automática) |
-| `ticket_situations` | nome, ordem, se encerra |
-| `tickets` | conversa, fila, responsável, situação, abertura e encerramento |
-| `ticket_progress` | histórico de filas, responsáveis e situações, com motivo e resumo (transferências) |
-| `messages` | conversa, chamado, direção, tipo, texto, arquivo, `provider_message_id` único, `delivery`, autor (usuário ou Sophia), se é nota interna |
-| `templates` | modelos sincronizados da Meta, com nome, idioma, categoria e situação de aprovação |
+| **Supabase** | Centralizar canais, contatos, conversas, mensagens e chamados no [schema `messaging`](../database/supabase/messaging/readme.md). Abas e etapas vêm de cadastros. Usar views por formato de leitura. Atendimento, Financeiro e RH podem consultar a mesma projeção com filtros de fila. |
+| **Backend e worker** | Receber eventos, validar a sessão nas operações do usuário, persistir mensagens e executar o provedor. O Redis existente recebe referências aos trabalhos. Assumir, encaminhar e encerrar confirmam a mudança e o histórico na mesma transação. Os mesmos tipos de trabalho atendem todas as abas. |
+| **Electron** | Processo principal consulta as projeções protegidas e envia ações pelo contrato autenticado. Renderer reutiliza os componentes visuais e recebe apenas os dados da tela. O Vault e as credenciais do provedor ficam do lado do backend. |
+| **Sophia** | Consultar a conversa selecionada como fonte autorizada. Sugerir resposta e resumo ao colaborador depois que o atendimento manual estiver validado. Conteúdo útil e confirmado pode seguir para o contexto do cliente. |
 
-**Pontos de revisão antes do SQL:**
-- **Evento bruto do webhook:** onde fica até ser processado. A regra diz que resultados de integração pertencem ao `audit`, mas o payload tem dados pessoais. Proposta: uma tabela de entrada transitória em `messaging`, apagada após o processamento, com só o resultado (sem conteúdo) indo para o `audit`.
-- **Vínculo do contato:** o lead pode repetir CPF. O vínculo usa a FK do cliente quando houver e a do lead apenas enquanto não houver cliente.
-- **Mensagens e exclusão:** mensagens não são editáveis pelo app (o WhatsApp já foi entregue). Hard delete de conversa só por decisão própria, com audit.
+No primeiro recorte, o processo principal usa a sessão do colaborador para chamar a API local. A API lê as views e chama as funções de contagem no Supabase com o papel `edict_backend`. Envio e entrada de teste são fluxos transacionais do backend. As futuras telas de cadastros de filas, etapas e abas seguem a escrita direta prevista pelo projeto.
+
+As operações usam a [captura central de falhas](../skills/edict-observability/SKILL.md) e a correlação do Edict. O registro de auditoria acompanha atribuições e demais mudanças de negócio. O estado de entrega fica na mensagem e os dados recebidos do provedor são tratados no fluxo privado de mensageria.
 
 ## 9. Fases
 
-| Fase | Entrega | Depende de |
-| --- | --- | --- |
-| 0 | Documentação do schema `messaging` em Markdown e revisão com o usuário | Este plano |
-| 1 | SQL das tabelas, provedor simulado, rotas de envio/recebimento no backend, worker e fixtures dos payloads | Fase 0 aprovada |
-| 2 | Página Conversas: lista, conversa, compositor, ficha, notas internas, mídia | Fase 1 |
-| 3 | Filas, chamados, assumir, transferir e encerrar, com linha do tempo | Fase 2 |
-| 4 | Sophia copiloto: resumo, sugestão de resposta, resumo de transferência | Fase 3 |
-| 5 | Sophia dianteira em modo rascunho, depois automática por fila | Fase 4 validada no simulado |
-| 6 | Provedor Meta real: receptor público, assinatura, token permanente de usuário do sistema, modelos, número do escritório | Verificação da empresa pelo escritório e decisão D1 |
-| 7 | Outros canais (Instagram, Messenger) e integração com o 3C | Decisões futuras |
+| Fase | Entrega e critério de validação |
+| --- | --- |
+| 1. Texto de ponta a ponta | Estrutura aplicada e página com entrada e resposta simuladas. Busca pelo nome, rolagem de 100 conversas, histórico de 20 mensagens e contagens consultadas no banco. Repetir o mesmo comando recupera a mensagem. Eventos e retomada do worker entram com a integração real. |
+| 2. Trabalho por equipe | Configurar abas, filas e etapas. Assumir, encaminhar e encerrar, mostrando origem e destino na linha do tempo. Testar dois operadores assumindo ao mesmo tempo e verificar o histórico preservado ao mudar de fila. |
+| 3. Comercial e RH | Trabalhar prospecções em lista, vincular ou cadastrar lead, alterar situação, converter e manter acesso à conversa. Abrir uma conversa com colaborador na aba RH. Confirmar que cada aba usa o agrupamento por fila, que o número funciona como filtro e que o cadastro certo abre ao selecionar a conversa. |
+| 4. Documentos e contexto | Receber anexos simulados, conferir destino e publicar no acervo atual do cliente. Registrar uma movimentação de contexto com referência à conversa e à demanda escolhida. Notas internas e sugestões da Sophia entram após validar o trabalho manual. |
+| 5. Meta real | Validar o receptor público e a assinatura, cadastrar credenciais no Vault e conectar um número com envio autorizado pela Meta. Receber, enviar, conferir estados no aparelho e validar a regra de texto livre e modelos aprovados. |
+| 6. Automação por fila | Revisar a Sophia na dianteira, começando pelas sugestões, e definir condições para envio automático após o uso do fluxo manual. |
 
-A fase 1 já valida o caminho completo (simulado → banco → tela) antes de qualquer refinamento visual.
+O primeiro ensaio pode mostrar dois números fictícios com a mesma fila e uma conversa encaminhada para outro setor. Se a aba de destino passar a listar o chamado e o histórico mantiver o número de origem, a divisão entre canal, fila e aba funcionou.
 
 ## 10. Regras da Meta a respeitar
 
@@ -193,7 +183,7 @@ A fase 1 já valida o caminho completo (simulado → banco → tela) antes de qu
 - **Modelos:** passam por aprovação da Meta e têm custo por categoria (marketing, utilidade, autenticação). Conversas iniciadas pelo cliente e respondidas na janela são de serviço.
 - **Opt-in:** o escritório só inicia contato com quem consentiu. Registrar a origem do consentimento.
 - **Número:** um número usado na Cloud API sai do app comum de WhatsApp, salvo o recurso de coexistência com o WhatsApp Business, a avaliar.
-- **Verificação:** a verificação do portfólio do escritório libera envio real e limites maiores.
+- **Verificação:** a conta de teste deste portfólio exibiu exigência de verificação antes de enviar. O teste real depende de o WhatsApp Manager mostrar que o número e a conta podem enviar.
 - **Credenciais:** token permanente de usuário do sistema e App Secret ficam no Vault, cadastrados pelos Secrets de Integrações. Nunca no `.env.local`, no renderer ou no pacote.
 
 ## 11. Decisões pendentes do usuário
@@ -202,9 +192,9 @@ A fase 1 já valida o caminho completo (simulado → banco → tela) antes de qu
 | --- | --- | --- |
 | D1 | Onde fica o receptor público do webhook: Supabase Edge Function ou túnel para o backend local | Edge Function: não depende da máquina ligada e não reintroduz túnel |
 | D2 | Nome do schema e da página | `messaging` em proposta e **Conversas** como nome provisório |
-| D3 | Como o desktop recebe novidades em tempo real: Supabase Realtime, eventos do backend ou consulta periódica | Supabase Realtime filtrado por conversa e chamado |
-| D4 | Lista inicial de filas e situações de chamado | Filas citadas pelo usuário mais Triagem; situações Aberto, Aguardando cliente, Resolvido, Sem retorno |
+| D3 | Como o desktop recebe novidades | Consulta paginada e reconciliação periódica no piloto. Comparar atualização em tempo real após validar o fluxo. |
+| D4 | Lista inicial de filas e etapas | Definir com exemplos do escritório. A maquete pode testar Atendimento, Financeiro, RH e Comercial com etapas fictícias. |
 | D5 | Sophia na dianteira começa em rascunho ou automática | Rascunho |
-| D6 | Mensagem após encerramento abre chamado na Triagem ou na última fila | Última fila, se encerrado há menos de 7 dias; senão Triagem |
+| D6 | Reabertura e execução em paralelo | Decidir se uma nova mensagem volta ao chamado anterior e se duas equipes podem manter chamados abertos na mesma conversa. |
 | D7 | Horário de atendimento e mensagem fora do horário | Definir com o escritório |
 | D8 | Transcrever áudios recebidos automaticamente | Sim, pela ElevenLabs já integrada |

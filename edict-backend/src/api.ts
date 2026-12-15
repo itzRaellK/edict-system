@@ -20,6 +20,7 @@ import {RunPodControl,podSchedules} from './integrations/runpod.js';
 import {captureProcessFailures,recordFailure,useFailureDatabase} from './failures.js';
 import {RecordManagement} from './record-management.js';
 import {recordAdapters} from './record-adapters.js';
+import {Messaging} from './messaging.js';
 
 async function main(){
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
@@ -40,6 +41,7 @@ async function main(){
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
       trainings:new Trainings(database,provider),clientDocuments,voice:new Voice(vault),
       records:new RecordManagement(database,recordAdapters({removeObjects}),removeObjects),
+      messaging:new Messaging(database,provider,audit),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
       pods,podChanged:(actor,event,id)=>audit.pod(actor.id,event,id,event==='runpod.pod_start'?'Ligado à mão em Integrações → RunPod.':'Desligado à mão em Integrações → RunPod.'),

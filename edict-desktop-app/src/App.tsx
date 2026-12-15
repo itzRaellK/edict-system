@@ -15,18 +15,21 @@ import { uploads } from './components/clients/upload-queue';
 import { Toaster } from './components/Toaster';
 import { PrivacyNotice } from './components/privacy/PrivacyNotice';
 import { ProfilePageSkeleton } from './components/profile/ProfileLayout';
+import { MessagingPageSkeleton } from './components/messaging/MessagingLayout';
 
 const ClientsPage=lazy(()=>import('./components/clients/ClientsPage'));
 const CasesPage=lazy(()=>import('./components/cases/CasesPage'));
 const AuditPage=lazy(()=>import('./components/audit/AuditPage'));
 const IntegrationsPage=lazy(()=>import('./components/integrations/IntegrationsPage'));
 const ProfilePage=lazy(()=>import('./components/profile/ProfilePage'));
+const MessagingPage=lazy(()=>import('./components/messaging/MessagingPage'));
 const CommercialPage=lazy(async()=>({default:(await import('./components/commercial/CommercialPage')).CommercialPage}));
-function currentPage():'home'|'clients'|'cases'|'commercial'|'settings'|'audit'|'integrations'|'profile'{
+function currentPage():'home'|'clients'|'cases'|'commercial'|'messaging'|'settings'|'audit'|'integrations'|'profile'{
   if(location.hash.startsWith('#/configuracoes'))return 'settings';
   if(location.hash.startsWith('#/auditoria'))return 'audit';
   if(location.hash.startsWith('#/integracoes'))return 'integrations';
   if(location.hash.startsWith('#/comercial'))return 'commercial';
+  if(location.hash==='#/conversas'||location.hash.startsWith('#/conversas/'))return 'messaging';
   if(location.hash.startsWith('#/clientes'))return 'clients';
   if(location.hash.startsWith('#/processos'))return 'cases';
   if(location.hash==='#/perfil'||location.hash.startsWith('#/perfil/'))return 'profile';
@@ -74,7 +77,7 @@ export function App() {
 
   function navigate(next: ReturnType<typeof currentPage>) {
     setPage(next);
-    const hash=next==='settings'?'#/configuracoes/usuarios':next==='audit'?'#/auditoria':next==='integrations'?'#/integracoes/runpod':next==='clients'?'#/clientes':next==='cases'?'#/processos':next==='commercial'?'#/comercial':next==='profile'?'#/perfil':'#/inicio';
+    const hash=next==='settings'?'#/configuracoes/usuarios':next==='audit'?'#/auditoria':next==='integrations'?'#/integracoes/runpod':next==='clients'?'#/clientes':next==='cases'?'#/processos':next==='commercial'?'#/comercial':next==='messaging'?'#/conversas':next==='profile'?'#/perfil':'#/inicio';
     if (location.hash!==hash) location.hash=hash;
   }
   useEffect(() => {
@@ -82,7 +85,7 @@ export function App() {
     window.addEventListener('hashchange',update);
     return () => window.removeEventListener('hashchange',update);
   },[]);
-  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='audit'?'Auditoria':page==='integrations'?'Integrações':page==='clients'?'Clientes':page==='cases'?'Processos':page==='commercial'?'Comercial':page==='profile'?'Meu perfil':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
+  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='audit'?'Auditoria':page==='integrations'?'Integrações':page==='clients'?'Clientes':page==='cases'?'Processos':page==='commercial'?'Comercial':page==='messaging'?'Conversas':page==='profile'?'Meu perfil':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
 
   function signalError() {
     play('error');
@@ -166,16 +169,17 @@ export function App() {
 
   return <ApplicationShell authenticated={!!account}>
     {account ? <div className="workspace-layout">
-      <Sidebar page={page} signingOut={signingOut} onProfile={() => { navigate('profile'); play('tap'); }} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onIntegrations={() => { navigate('integrations'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
-      <HomePage key={account.id} profile={account.profile} visible={page==='home'} error={error} homeRequest={homeRequest} />
+      <Sidebar page={page} signingOut={signingOut} onProfile={() => { navigate('profile'); play('tap'); }} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onIntegrations={() => { navigate('integrations'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onMessaging={() => { navigate('messaging'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
+      <HomePage key={`home:${account.id}`} profile={account.profile} visible={page==='home'} error={error} homeRequest={homeRequest} />
       {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='cases' && <Suspense fallback={null}><CasesPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='commercial' && <Suspense fallback={null}><CommercialPage key={account.id} profile={account.profile}/></Suspense>}
+      {page==='messaging' && <Suspense fallback={<MessagingPageSkeleton/>}><MessagingPage key={account.id}/></Suspense>}
       {page==='audit' && <Suspense fallback={null}><AuditPage key={account.id}/></Suspense>}
       {page==='integrations' && <Suspense fallback={null}><IntegrationsPage key={account.id}/></Suspense>}
       {page==='profile' && <Suspense fallback={<ProfilePageSkeleton />}><ProfilePage key={account.id} profile={account.profile}/></Suspense>}
-      {page==='settings' && <SettingsPage key={account.id} profile={account.profile} />}
-      <UploadPanel key={account.id} />
+      {page==='settings' && <SettingsPage key={`settings:${account.id}`} profile={account.profile} />}
+      <UploadPanel key={`uploads:${account.id}`} />
       <Toaster />
     </div> : <main className="access-stage">
       <OrbBackdrop state={neuralState} className="access-backdrop" />

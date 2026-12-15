@@ -12,6 +12,7 @@ import { WakeHost } from './wake.cjs';
 import { WakeModel } from './wake-model.cjs';
 import { appendFile } from 'node:fs/promises';
 import { WAKE_PHRASES } from '../shared/voice.js';
+import { messagingOperations } from '../shared/messaging.js';
 import { errorReport, failedBridgeResult, failureReport, FailureReporter, newTraceId } from '../shared/failures.js';
 import { callTrace } from './correlation.cjs';
 
@@ -142,6 +143,9 @@ void app.whenReady().then(() => {
   ipcMain.handle('sophia:download-document',(event,input:unknown)=>{assertTrusted(event);return auth.document('download',input);});
   for(const operation of ['list','get','submit','providers','documentTasks','status','decideRecordChange','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill'] as const) {
     ipcMain.handle('sophia:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.sophia(operation,input);});
+  }
+  for(const operation of messagingOperations) {
+    ipcMain.handle('messaging:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.messaging(operation,input);});
   }
   for(const operation of ['list','options','save','setStatus','remove'] as const) {
     ipcMain.handle('catalogs:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCatalogs(operation,input);});

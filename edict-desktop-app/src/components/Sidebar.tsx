@@ -1,7 +1,7 @@
 import { IconButton } from '../design-system/primitives';
 
-export function Sidebar({ signingOut, onHome, onClients, onCases, onCommercial, onSignOut, onSettings, onAudit, onIntegrations, onProfile, page }: {
-  page: 'home' | 'clients' | 'cases' | 'commercial' | 'settings' | 'audit' | 'integrations' | 'profile'; onAudit(): void; onIntegrations(): void; onClients(): void; onCases(): void; onCommercial(): void; onSettings(): void; onProfile(): void; signingOut: boolean; onHome(): void; onSignOut(): void;
+export function Sidebar({ signingOut, onHome, onClients, onCases, onCommercial, onMessaging, onSignOut, onSettings, onAudit, onIntegrations, onProfile, page }: {
+  page: 'home' | 'clients' | 'cases' | 'commercial' | 'messaging' | 'settings' | 'audit' | 'integrations' | 'profile'; onAudit(): void; onIntegrations(): void; onClients(): void; onCases(): void; onCommercial(): void; onMessaging(): void; onSettings(): void; onProfile(): void; signingOut: boolean; onHome(): void; onSignOut(): void;
 }) {
   return <nav className="workspace-sidebar" aria-label="Navegação da aplicação">
     <div className="sidebar-primary">
@@ -9,6 +9,7 @@ export function Sidebar({ signingOut, onHome, onClients, onCases, onCommercial, 
       <IconButton className={page==='clients'?'sidebar-selected':''} label="Clientes" icon="people" aria-current={page==='clients'?'page':undefined} onClick={onClients} />
       <IconButton className={page==='cases'?'sidebar-selected':''} label="Processos" icon="scale" aria-current={page==='cases'?'page':undefined} onClick={onCases} />
       <IconButton className={page==='commercial'?'sidebar-selected':''} label="Comercial" icon="store" aria-current={page==='commercial'?'page':undefined} onClick={onCommercial} />
+      <IconButton className={page==='messaging'?'sidebar-selected':''} label="Conversas" icon="message" aria-current={page==='messaging'?'page':undefined} onClick={onMessaging} />
     </div>
     <div className="sidebar-account">
       <IconButton className={page==='profile'?'sidebar-selected':''} label="Meu perfil" icon="profile" aria-current={page==='profile'?'page':undefined} onClick={onProfile} />

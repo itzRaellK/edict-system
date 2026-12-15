@@ -8,6 +8,8 @@ Revisão solicitada em 01/12/2026. Substitui os tratamentos anteriores que deixa
 
 `ApplicationShell` renderiza a única barra da janela e a superfície comum de login, Início e Configurações. O fundo segue o padrão de Configurações, pelo token de background. A decoração da Sophia não pode tingir a página inteira ou produzir uma emenda na barra.
 
+`WorkspacePage` define as margens laterais adaptáveis das páginas de trabalho. O conteúdo ocupa toda a largura entre essas margens, inclusive nas páginas com rolagem geral. Abrir um painel lateral redistribui a área interna dentro das mesmas margens.
+
 A fonte comum passa a Segoe UI regular, sem a variante Variable, sem itálico e sem espaçamento negativo nos títulos das páginas. Texto principal/secundário no Light usa cinzas neutros, com azul apenas nos acentos; Dark Gray usa cinzas neutros e o acento champanhe existente. Mensagens de sucesso usam o mesmo tom neutro do texto em todos os temas, sem verde. Vermelho de erro/saída permanece.
 
 O cubo continua o componente WebGL compartilhado com o login, arredondado, preto translúcido e rotacionando lentamente nos três eixos. No Sophia, largura máxima de 660 px, blur de 12 px, opacidade 70% nos escuros e 24% no Light. A camada preta é restrita à área do cubo e desaparece suavemente nas bordas. Não altera o fundo da janela nem borra o texto.

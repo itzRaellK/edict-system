@@ -1,6 +1,6 @@
 import type { SVGProps } from 'react';
 
-export type IconName = 'mic' | 'paperclip' | 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'copy' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'download' | 'chevron-left' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search' | 'target' | 'grid' | 'list' | 'scale' | 'activity' | 'sparkle' | 'store' | 'plug' | 'save';
+export type IconName = 'mic' | 'paperclip' | 'arrow' | 'mail' | 'lock' | 'eye' | 'eye-off' | 'monitor' | 'copy' | 'check' | 'close' | 'logout' | 'help' | 'document' | 'download' | 'chevron-left' | 'people' | 'spark' | 'sun' | 'moon' | 'minimize' | 'maximize' | 'restore' | 'sound' | 'muted' | 'play' | 'pause' | 'palette' | 'send' | 'plus' | 'folder' | 'folder-plus' | 'more' | 'chevron-right' | 'chevron-down' | 'panel-close' | 'panel-open' | 'bell' | 'profile' | 'trash' | 'home' | 'settings' | 'refresh' | 'edit' | 'filter' | 'search' | 'target' | 'grid' | 'list' | 'scale' | 'activity' | 'sparkle' | 'store' | 'plug' | 'save' | 'message';
 
 const paths: Record<IconName, React.ReactNode> = {
   search: <><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></>,
@@ -38,6 +38,7 @@ const paths: Record<IconName, React.ReactNode> = {
   paperclip: <path d="m21 11-8.5 8.5a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7L9.2 17a2 2 0 0 1-2.8-2.8L15 5.6"/>,
   arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></>,
+  message: <><path d="M21 13a4 4 0 0 1-4 4H9l-5 4V7a4 4 0 0 1 4-4h9a4 4 0 0 1 4 4z"/><path d="M8 8h9m-9 4h6"/></>,
   lock: <><rect x="5" y="10" width="14" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3" /></>,
   eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
   'eye-off': <><path d="m3 3 18 18M9.5 5.3A11 11 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-3 3.8M6 6.5A20 20 0 0 0 2 12s3.5 7 10 7a11 11 0 0 0 5-1.2M10 10a3 3 0 0 0 4 4" /></>,

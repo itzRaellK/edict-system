@@ -18,6 +18,7 @@ import { CHAT_PROVIDERS, executionSettings, MODEL_PROVIDER, PROVIDER_LABELS } fr
 import type { Voice } from './voice.js';
 import type { RunPodControl } from './integrations/runpod.js';
 import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './record-management.js';
+import {MessagingHistoryQuery,MessagingListQuery,MessagingSendBody,MessagingSimulationBody,type Messaging} from './messaging.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export const DesktopFailureSchema=z.object({
@@ -40,6 +41,7 @@ export interface AppServices {
   documentUploaded(actor:Actor,id:string):Promise<void>;
   clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
+  messaging?:Messaging;
   records?:Pick<RecordManagement,'decide'>&Partial<Pick<RecordManagement,'clientRemoval'|'deleteClient'>>;
   /** GPU pods of Integrações → RunPod: the RunPod key never leaves the backend; each start and stop goes to audit. */
   pods?:Pick<RunPodControl,'inventory'|'stateOf'|'startByHand'|'stopByHand'|'billing'>&Partial<Pick<RunPodControl,'catalog'|'createDocumentPod'>>;
@@ -98,6 +100,30 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   app.get('/health/live',async()=>({status:'ok'}));
   app.get('/health/ready',async()=>{await services.ready();return {status:'ok'};});
+  if(services.messaging){
+    const messaging=services.messaging;
+    const parse=<T>(schema:z.ZodType<T>,value:unknown)=>{
+      const result=schema.safeParse(value);
+      if(!result.success)throw new ServiceError('invalid_request',400);
+      return result.data;
+    };
+    const conversationParam=z.object({conversationId:z.uuid()});
+    app.get('/v1/messaging/views',request=>messaging.views(request.actor!));
+    app.get('/v1/messaging/conversations',request=>messaging.list(request.actor!,parse(MessagingListQuery,request.query)));
+    app.get('/v1/messaging/conversations/:conversationId/context',(request,reply)=>{
+      reply.header('Cache-Control','private, no-store');
+      return messaging.context(request.actor!,parse(conversationParam,request.params).conversationId);
+    });
+    app.post('/v1/messaging/conversations/:conversationId/briefing',(request,reply)=>{
+      reply.header('Cache-Control','private, no-store');
+      return messaging.briefing(request.actor!,parse(conversationParam,request.params).conversationId,request.id);
+    });
+    app.get('/v1/messaging/conversations/:conversationId/messages',request=>messaging.history(request.actor!,
+      parse(conversationParam,request.params).conversationId,parse(MessagingHistoryQuery,request.query)));
+    app.post('/v1/messaging/conversations/:conversationId/messages',request=>messaging.send(request.actor!,
+      parse(conversationParam,request.params).conversationId,parse(MessagingSendBody,request.body)));
+    app.post('/v1/messaging/simulations',async request=>({conversation:await messaging.simulate(request.actor!,parse(MessagingSimulationBody,request.body))}));
+  }
   app.get('/v1/documents/:id/original',async(request,reply)=>{
     const id=z.uuid().safeParse((request.params as {id:string}).id);if(!id.success||!services.archive)throw new ServiceError('document_not_found',404);
     const {item,bytes}=await services.archive.original(request.actor!,id.data);

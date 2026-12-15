@@ -45,6 +45,7 @@ export const FLOW_MODELS = {
   organization: 'balanced', // people, teams and leadership subagent
   records: 'balanced', // records subagent (universal contract)
   memory: 'fast', // conversation summary
+  messagingBriefing: 'fast', // evidence from the linked client record for the person handling a conversation
   documentReading: documentModel('balanced'), // document reading with page images (PDF blocks)
   documentAnalysis: 'balanced', // understanding of a transcription, text only: whose, relation to the client, points
   documentExtraction: documentModel('fast'), // transcription of pages and images without text

@@ -8,10 +8,6 @@
 .context-panel { min-width: 0; min-height: 0; overflow: hidden; opacity: 0; transform: translateX(12px);
   transition: opacity 280ms var(--ease-out), transform 280ms var(--ease-out); }
 .context-split.is-open .context-panel { opacity: 1; transform: none; }
-/* The page widens into the free area on the right instead of squeezing the table. */
-.settings-content { transition: max-width 280ms var(--ease-out); }
-.settings-content:has(.context-split.is-open) { max-width: calc(clamp(1000px, calc(100vw - 360px), 1560px) + clamp(320px, 28vw, 420px) + var(--space-6)); }
-
 .context-panel-content { display: flex; flex-direction: column; height: 100%; min-height: 0; width: var(--context-panel-width);
   border-left: 1px solid var(--color-border); padding-left: var(--space-5); }
 .context-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-3); }
@@ -58,7 +54,7 @@
 @keyframes context-card-in { from { opacity: 0; transform: translateY(-4px); } }
 @media (max-width: 1100px) { .context-split { --context-panel-width: clamp(280px, 34vw, 360px); } }
 @media (prefers-reduced-motion: reduce) {
-  .context-split, .context-panel, .settings-content, .context-more, .context-filter, .context-long { transition: none; }
+  .context-split, .context-panel, .context-more, .context-filter, .context-long { transition: none; }
   .context-event { animation: none; }
 }
 }

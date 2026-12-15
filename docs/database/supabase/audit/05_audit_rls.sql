@@ -13,5 +13,9 @@ CREATE POLICY edict_backend_insert ON audit.events FOR INSERT TO edict_backend
     OR (source_schema='runpod' AND source_table='pods' AND event_type IN ('runpod.pod_start','runpod.pod_stop'))
   );
 
+-- Consumo da análise do contexto no atendimento. O backend grava apenas metadados do modelo.
+CREATE POLICY edict_backend_messaging_briefing ON audit.events FOR INSERT TO edict_backend
+  WITH CHECK (source_schema='backend' AND source_table='messaging_briefings' AND event_type='messaging.briefing_generated');
+
 ALTER TABLE audit.event_snapshots ENABLE ROW LEVEL SECURITY;
 -- Sem politicas: gravadas pelo trigger unico, lidas pela view e apagadas so pela limpeza de 90 dias.

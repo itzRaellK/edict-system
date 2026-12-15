@@ -16,6 +16,7 @@ import {leadRequest,leadPage,leadDetail,lead,type LeadOperation,type LeadFailure
 import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
 import { backendAddress } from './backend-config.cjs';
 import { sophiaRequest, type SophiaOperation, type SophiaResult } from '../shared/sophia.js';
+import {messagingBriefing,messagingContext,messagingRequest,type MessagingOperation,type MessagingResult} from '../shared/messaging.js';
 import { createReadStream, readFileSync } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { stat } from 'node:fs/promises';
@@ -488,6 +489,29 @@ export class DesktopAuth {
     // The request id of the bridge call (main.cts), end to end: the backend adopts it, so both sides of a failure match.
     headers.set('traceparent',traceparentOf(callTrace.getStore()?.traceId??newTraceId()));
     return fetch(backendAddress+path,{...init,headers,redirect:'error'});
+  }
+
+  async messaging(operation:MessagingOperation,input:unknown):Promise<MessagingResult<unknown>>{
+    const request=messagingRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion;
+    try{
+      const response=await this.backendFetch(request.path,{method:request.method,body:request.body,
+        headers:request.body?{'content-type':'application/json'}:undefined,signal:AbortSignal.timeout(operation==='briefing'?40_000:15_000)});
+      if(!response||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
+      const result=await response.json();
+      if(version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
+      if(!response.ok)return {ok:false,code:typeof result?.error==='string'&&/^[a-z_]{1,80}$/.test(result.error)?result.error:'unavailable'};
+      if(operation==='context'){
+        const context=messagingContext(result);
+        return context?{ok:true,data:context}:{ok:false,code:'unavailable'};
+      }
+      if(operation==='briefing'){
+        const briefing=messagingBriefing(result);
+        return briefing?{ok:true,data:briefing}:{ok:false,code:'unavailable'};
+      }
+      return {ok:true,data:result};
+    }catch{return {ok:false,code:'unavailable'};}
   }
 
   /** A document of another folder referenced by a process: reactivates the link or creates it; deactivating only inactivates. */

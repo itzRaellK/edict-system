@@ -66,7 +66,7 @@ function LongText({text}:{text:string}){
  * One event of the timeline, without a box: a marker on the line, then when (the most important), what it is and what
  * was understood; who did it and the subject (a demand or Geral) close the item.
  */
-function EventItem({item}:{item:TimelineEvent}){
+export function ContextEventItem({item}:{item:TimelineEvent}){
  const who=[item.author,item.details.unit].filter(Boolean).join(' · ');
  const points=[...new Set((item.details.points??[]).map(displayPoint))];
  const subject=item.demands.length?item.demands.map(demand=>demand.matter_type).join(', '):'Geral';
@@ -125,7 +125,7 @@ export function ContextPanel({person,onClose}:{person:ContextPerson;onClose():vo
    {error&&<div className="context-empty" role="alert"><p>{error}</p><Button className="w-auto" variant="text" onClick={()=>setAttempt(value=>value+1)}>Tentar novamente</Button></div>}
    {events&&!events.length&&<p className="context-empty">Ainda não há movimentações, demandas ou documentos desta pessoa. Registre um atendimento pelo chat da Sophia.</p>}
    {events&&events.length>0&&!shown.length&&<p className="context-empty">Nada neste filtro.</p>}
-   {shown.length>0&&<ul className="context-events">{shown.map(item=><EventItem key={item.id} item={item}/>)}</ul>}
+   {shown.length>0&&<ul className="context-events">{shown.map(item=><ContextEventItem key={item.id} item={item}/>)}</ul>}
   </div>
  </div>;
 }

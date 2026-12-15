@@ -17,6 +17,7 @@ import type { WindowBridge } from './window.js';
 import type { WorkspaceBridge } from './workspace.js';
 import type { IntegrationsBridge } from './integrations.js';
 import type { VoiceBridge } from './voice.js';
+import type { MessagingBridge } from './messaging.js';
 
 export interface Account {
   id: string;
@@ -44,6 +45,7 @@ export interface DesktopBridge {
   origins: OriginsBridge;
   catalogs: CatalogBridge;
   sophia: SophiaBridge;
+  messaging: MessagingBridge;
   integrations: IntegrationsBridge;
   workspace: WorkspaceBridge;
   window: WindowBridge;
