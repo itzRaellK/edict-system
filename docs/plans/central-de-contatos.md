@@ -1,35 +1,42 @@
-# Central de contatos: atendimento por WhatsApp com filas, chamados e Sophia
+# Conversas no Edict
 
-Data: 08/12/2026. Estado: **plano de ataque, nada implementado**. Não há tabelas, rotas nem tela criadas. Este documento separa o que o usuário decidiu do que ainda é proposta. As tabelas e colunas serão documentadas em `docs/database/supabase/<schema>/readme.md` antes de qualquer SQL, conforme a regra do repositório.
+Início em 08/12/2026, com revisão de produto em 15/12/2026. Estado: **em desenho**. A modelagem e a implementação previstas neste plano aguardam revisão.
 
 ## 1. O que o usuário pediu
 
-- Os colaboradores conversam com os clientes pelo WhatsApp dentro do Edict.
-- A conversa é organizada por **filas**, **chamados** (atendimentos) e **transferências**, sem uma estrutura rígida que quebre quando o processo do escritório mudar.
-- A tela é usada principalmente pelo **Comercial externo** e pelo **Comercial online**, mas outros setores também a acessam. Visualmente, os escopos ficam separados: **Atendimento, Comercial (Externo e Online), Previdenciário, Consumidor, Trabalhista, Financeiro e RH**.
-- No início **não há restrição**: todo usuário ativo vê tudo, como no resto do Edict nesta fase. A separação por escopo é organização visual, não trava de acesso.
-- No desenvolvimento, **não se cria uma página por setor**. Existe uma página nova, **Contatos**, que concentra envio e recebimento, webhooks, filas e interface.
-- A **Sophia** tem dois papéis:
+- **Conversas** é o nome provisório de uma página única para atendimento por WhatsApp, encaminhamentos e trabalho comercial. As visões discutidas são **Atendimento, Financeiro, RH e Comercial**, com Comercial Externo e Online disponíveis no recorte comercial. A lista definitiva de abas continua em revisão.
+- Os números profissionais usados hoje pelo Comercial, pelo escritório e pelo Financeiro entram como **canais**. Uma aba pode reunir vários canais. A organização das filas e das etapas pode evoluir conforme o escritório definir seu fluxo.
+- A visão **Comercial** trabalha com prospecções, leads e clientes em lista. A partir da conversa, o colaborador pode acompanhar documentos, atualizar a situação do lead e converter em cliente pelos cadastros existentes. O Comercial continua responsável pelo acompanhamento da pessoa. O Atendimento realiza contatos específicos, como avisar uma perícia ou solicitar documentos.
+- **Financeiro** acompanha cobranças e outros contatos do seu escopo. **RH** tem uma aba para conversar com colaboradores. Encaminhamentos mudam a responsabilidade pelo trabalho encaminhado. O histórico permanece na conversa de origem.
+- As abas usam a mesma estrutura de dados. Filas, etapas e responsáveis são referências dos chamados. Na fase atual, valem as regras de sessão ativa do Edict e as abas organizam a leitura.
+- A **Sophia** tem dois papéis previstos:
   1. **Copiloto** dos colaboradores: informações, contexto e sugestões.
   2. **Dianteira**: já configurada para responder o cliente primeiro, identificar o caso e então transferi-lo para a fila certa.
 
-## 2. Situação da Meta (08/12/2026)
+## 2. Situação da Meta
 
 - App `edict-system` criado no portfólio **Edict System**, com o caso de uso WhatsApp.
-- Número de teste reivindicado. O webhook de teste chegou com o formato real.
-- O envio falhou com o erro **131031 (Business Account locked)**. A conta de teste está com restrição permanente até a **verificação da empresa**.
+- O número de teste foi reivindicado e o webhook entregou a atualização de estado do envio. Em 15/12/2026, a entrega voltou como `failed`, com erro **131031 (Business Account locked)**. Na mesma data, a página da conta de teste mostrou **Conta com restrição** e exigiu verificação empresarial antes de enviar.
 - O usuário não tem empresa própria. Na produção, o número e a verificação são do **escritório**, com o CNPJ dele, no portfólio dele. O Edict só se conecta ao app.
 
 **Consequência:** o desenvolvimento começa com um **provedor simulado**, que usa os payloads no formato oficial da Meta. A troca para o provedor real é uma etapa posterior, sem reescrever a lógica.
+
+### Referências de produto consultadas
+
+- O Chatwoot vincula a conversa à caixa de entrada, ao contato, à equipe e ao responsável. [Modelo de conversas](https://github.com/chatwoot/chatwoot/blob/develop/app/models/conversation.rb#L111-L124)
+- O Intercom monta visões com filtros de equipe, responsável, canal e estado. O encaminhamento é uma ação própria. [Visões da caixa de entrada](https://www.intercom.com/help/en/articles/6588834-organize-your-inbox-with-custom-views-and-folders)
+- O Zendesk admite situações próprias por fluxo, agrupadas em categorias comuns. [Status configuráveis](https://support.zendesk.com/hc/en-us/articles/4412575861018-Creating-custom-ticket-statuses)
+- O HubSpot associa um atendimento a contatos e negociações do CRM. [Associação de registros](https://knowledge.hubspot.com/records/associate-records)
+- O Jasper’s Market é o exemplo da Meta para receber webhooks e responder pela Graph API. O tratamento de status no exemplo usa entrega e leitura. [Código importado](../whatsapp-business-jaspers-market/app.js)
 
 ## 3. Conceitos
 
 | Conceito | O que é | Observação |
 | --- | --- | --- |
 | Canal | Um número de WhatsApp conectado (no futuro também Instagram, Messenger e 3C) | Guarda IDs do provedor; credenciais ficam no Vault |
-| Contato | A pessoa do outro lado, identificada pelo número (`wa_id`) | Pode ter vínculo com um lead ou cliente; telefone sozinho não garante identidade |
+| Contato | A pessoa do outro lado da conversa | Pode ter vínculo com um lead, cliente ou colaborador. Telefone sozinho não confirma o vínculo |
 | Conversa | O fio contínuo de mensagens entre um contato e um canal | Uma por contato e canal; o histórico nunca se divide |
-| Chamado | Um episódio de atendimento dentro da conversa: abre, passa por filas, encerra | Uma conversa tem vários chamados ao longo do tempo; no máximo um aberto |
+| Chamado | Um episódio de atendimento ligado à conversa, com fila, etapa e responsável | A regra de chamados simultâneos permanece em discussão |
 | Fila | Para onde o chamado vai: Triagem, Atendimento, Comercial externo, Comercial online, Previdenciário, Consumidor, Trabalhista, Financeiro, RH | Cadastro editável, não um enum fixo no código |
 | Transferência | Troca de fila e/ou responsável de um chamado, com motivo e resumo | Histórico próprio, como o `case_progress` dos processos |
 | Mensagem | Texto, mídia, localização, contato, reação, modelo, nota interna | Nota interna nunca vai para o cliente |
@@ -37,7 +44,7 @@ Data: 08/12/2026. Estado: **plano de ataque, nada implementado**. Não há tabel
 
 **Por que chamado e conversa são separados:** é isso que evita a estrutura rígida. A conversa é a memória da relação; o chamado é o trabalho da vez. Um cliente do Previdenciário que volta meses depois pelo Financeiro abre um chamado novo na mesma conversa, e quem atende vê o histórico todo.
 
-**Escopos como filas:** os setores citados pelo usuário viram registros de fila, opcionalmente ligados ao setor de `users`. Uma fila nova não exige código novo. A tela agrupa os chamados pelas filas.
+**Filas e abas:** filas são cadastros de distribuição de trabalho. Abas são visões da página e podem reunir várias filas. A visão Comercial pode também consultar os cadastros de leads e clientes.
 
 ## 4. Fluxo de ponta a ponta
 
@@ -48,7 +55,7 @@ Data: 08/12/2026. Estado: **plano de ataque, nada implementado**. Não há tabel
 3. O worker processa o evento pela fila do Redis:
    - ignora duplicatas pelo ID da mensagem (`wamid`);
    - cria ou atualiza o contato e a conversa;
-   - abre um chamado na fila **Triagem** se não houver chamado aberto.
+   - apresenta a mensagem na fila de entrada definida para o canal. A regra para abrir ou reaproveitar um chamado ainda depende de revisão.
 4. Mídia (foto, áudio, documento) é baixada pela Graph API e guardada no Backblaze privado, com o mesmo padrão de arquivos do Edict. Áudio pode ser transcrito pela ElevenLabs, que já é usada na voz.
 5. O desktop recebe a novidade (ver decisão D3) e atualiza só a conversa afetada.
 6. Se a fila estiver configurada com a Sophia na dianteira, o worker aciona a Sophia (seção 6).
@@ -113,11 +120,11 @@ Ela usa as capacidades comuns já existentes (`capabilities.ts`, `execution-cont
 - As mensagens do WhatsApp não são memória da Sophia. Ela lê a conversa como fonte, com limite de tamanho, como faz com o histórico do chat.
 - O que for útil para o cliente vai para a ficha dele pelos caminhos já existentes (anotações, documentos), não para `sophia.memories`.
 
-## 7. Tela Contatos
+## 7. Página Conversas
 
-- **Rota e ícone:** `#/contatos`, ícone `message-circle` na sidebar, página importada por demanda.
+- **Rota e ícone propostos:** `#/conversas`, ícone `message-circle` na sidebar, página importada por demanda.
 - **Coluna esquerda (lista de chamados):**
-  - escopos no topo: Todos, Atendimento, Comercial externo, Comercial online, Previdenciário, Consumidor, Trabalhista, Financeiro, RH;
+  - abas de trabalho com filtros de fila, canal e responsável. Comercial Externo e Online podem ser filtros na aba Comercial;
   - atalhos: Meus, Na fila (sem responsável), Encerrados;
   - filtros no ícone padrão: situação, responsável, canal, período;
   - lista por cursor, 100 por chamada, com reconciliação só das linhas afetadas, nos padrões de `DataTable`/`SearchableSelect`.
@@ -128,7 +135,7 @@ Ela usa as capacidades comuns já existentes (`capabilities.ts`, `execution-cont
   - indicador da janela de 24 h;
   - compositor com texto, anexos (mesmo catálogo de `file-types.ts`), modelos e alternância entre **mensagem** e **nota interna**.
 - **Direita (ficha):**
-  - contato e vínculo com lead/cliente (vincular ou criar);
+  - contato e vínculo com lead, cliente ou colaborador conforme o atendimento;
   - processos e documentos do cliente;
   - histórico de chamados;
   - bloco da Sophia (resumo, sugestão).
@@ -171,7 +178,7 @@ Ela usa as capacidades comuns já existentes (`capabilities.ts`, `execution-cont
 | --- | --- | --- |
 | 0 | Documentação do schema `messaging` em Markdown e revisão com o usuário | Este plano |
 | 1 | SQL das tabelas, provedor simulado, rotas de envio/recebimento no backend, worker e fixtures dos payloads | Fase 0 aprovada |
-| 2 | Página Contatos: lista, conversa, compositor, ficha, notas internas, mídia | Fase 1 |
+| 2 | Página Conversas: lista, conversa, compositor, ficha, notas internas, mídia | Fase 1 |
 | 3 | Filas, chamados, assumir, transferir e encerrar, com linha do tempo | Fase 2 |
 | 4 | Sophia copiloto: resumo, sugestão de resposta, resumo de transferência | Fase 3 |
 | 5 | Sophia dianteira em modo rascunho, depois automática por fila | Fase 4 validada no simulado |
@@ -194,7 +201,7 @@ A fase 1 já valida o caminho completo (simulado → banco → tela) antes de qu
 | # | Decisão | Recomendação |
 | --- | --- | --- |
 | D1 | Onde fica o receptor público do webhook: Supabase Edge Function ou túnel para o backend local | Edge Function: não depende da máquina ligada e não reintroduz túnel |
-| D2 | Nome do schema e da página | `messaging` e "Contatos" |
+| D2 | Nome do schema e da página | `messaging` em proposta e **Conversas** como nome provisório |
 | D3 | Como o desktop recebe novidades em tempo real: Supabase Realtime, eventos do backend ou consulta periódica | Supabase Realtime filtrado por conversa e chamado |
 | D4 | Lista inicial de filas e situações de chamado | Filas citadas pelo usuário mais Triagem; situações Aberto, Aguardando cliente, Resolvido, Sem retorno |
 | D5 | Sophia na dianteira começa em rascunho ou automática | Rascunho |
