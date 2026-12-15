@@ -1,6 +1,6 @@
 # Contrato de Registros do sistema pela Sophia
 
-Data: 08/12/2026; clientes em 09/12/2026. Estado: **implementado em leads, clientes, movimentações e demandas**. O agente Registros do sistema é compartilhado pelos tipos de registro da aplicação. O atendimento ao cliente é o recorte inicial.
+Data: 08/12/2026; clientes em 09/12/2026 e processos em 15/12/2026. Estado: **implementado em leads, clientes, movimentações, demandas e processos**. O agente Registros do sistema é compartilhado pelos tipos de registro da aplicação.
 
 ## Objetivo
 
@@ -10,8 +10,8 @@ Os tipos de registro integrados usam um fluxo comum para consultar, criar, atual
 
 1. **Operações:** `create`, `update`, `inactivate`, `reactivate` e `delete`. O agente usa consultas de leitura para localizar os registros, como `record_search` para clientes e leads e a consulta de contexto para movimentações e demandas.
 2. **Tudo em lote:** cada proposta tem de 1 a 50 itens da mesma operação. Dados comuns a todos os itens vão em `shared`.
-3. **Proposta antes da escrita:** a Sophia prepara, o cartão mostra cada item e a pessoa confirma ou descarta. Em um cartão com um único item, o nome aparece uma vez. CPF/CNPJ e tipo de ação ficam junto do nome quando há espaço, e os demais dados ficam na expansão. A confirmação pode tirar itens. Nada é gravado sem confirmação.
-4. **Alvo inequívoco:** atualizar, inativar, reativar e excluir apontam o registro por referência (`id`, vinda da consulta), por documento ou por nome completo (sem diferença de acento ou maiúsculas). Nenhum, ou mais de um, bloqueia o item com o motivo e os candidatos. A Sophia nunca escolhe por conta própria.
+3. **Proposta antes da escrita:** a Sophia prepara, o cartão mostra cada item e a pessoa confirma ou descarta. Em um cartão com um único item, o nome aparece uma vez. CPF/CNPJ e tipo de ação ficam junto do nome quando há espaço, e os demais dados ficam na expansão. A confirmação pode tirar itens. A [conversa por voz](23-voz-da-sophia.md#confirmar-propostas-por-voz) usa o mesmo cartão e o mesmo executor. Nada é gravado sem confirmação.
+4. **Alvo inequívoco:** atualizar, inativar, reativar e excluir apontam o registro por referência (`id`, vinda da consulta). Onde aplicável, também aceitam documento ou nome completo (sem diferença de acento ou maiúsculas). Para processos, use a referência, o CNJ ou o protocolo exato. Nenhum, ou mais de um, bloqueia o item com o motivo e os candidatos. A Sophia nunca escolhe por conta própria.
 5. **Itens bloqueados** aparecem no cartão com o motivo e nunca são gravados. **Avisos** informam sem bloquear, por exemplo "CPF já está em 2 leads".
 6. **Versão:** cada alvo guarda o `updated_at` lido na proposta. Se o registro mudou até a confirmação, o item não é gravado ("O cadastro mudou desde a proposta").
 7. **Gravação:** um lote, uma transação, sob a identidade da sessão (`set_config` local e `users.current_actor_id()`). Cada operação usa uma instrução para o lote inteiro. Se o banco recusar, os itens são regravados em savepoints próprios para dizer qual falhou, sem desfazer os outros.
@@ -53,7 +53,7 @@ Cada tipo de registro declara uma `EntityDefinition` (`edict-backend/src/record-
 - `datetime`: data e hora ditas (ISO 8601), nunca no futuro.
 - `virtual`: resolvido pelo próprio cadastro (`resolveVirtual`) e gravado depois da linha (`afterCreate`), na mesma transação. Exemplo: a demanda da movimentação.
 
-Cadastros no contrato: clientes, leads, movimentações e demandas do cliente (schema [context](../database/supabase/context/readme.md)).
+Cadastros no contrato: clientes, leads, movimentações e demandas do cliente (schema [context](../database/supabase/context/readme.md)) e processos (schema [matters](../database/supabase/matters/readme.md)).
 
 ## Ganchos opcionais (09/12/2026)
 
@@ -77,7 +77,8 @@ Clientes: nome e CPF/CNPJ obrigatórios, unidade padrão do solicitante, um clie
 - **Regras:** CPF de cliente bloqueia a criação e a troca de CPF; CPF repetido em outros leads só gera aviso; a escolha entre Comercial externo e Comercial online fica definida na criação.
 - **Acesso:** políticas `sophia_lead_select/insert/update/delete`; grants de leitura das views de lead e de `SELECT (id,status,updated_at)`, `INSERT`/`UPDATE` das colunas do formulário e `DELETE` em `customers.leads`.
 
-## Próximas etapas
+## Processos
 
-1. Clientes no contrato, com a trava de documento único (índice e item bloqueado "já existe"; inativo pede reativação).
-2. Confirmação do cartão por voz.
+A criação pede cliente ativo, responsável, área, tipo principal e via inicial. CNJ, protocolo e tipos secundários são opcionais. O banco define a primeira atividade e a situação inicial. Na edição, a situação e os tipos secundários acompanham os campos do cadastro. O avanço de estágio e atividade segue pela ação **Andamento** na página Processos.
+
+A Sophia consulta processos por CNJ ou protocolo, ou lista os do cliente pelo nome ou CPF/CNPJ (`case_search`). A lista apresenta o tipo de ação de cada processo e informa o CNJ ou o protocolo quando solicitado. Com homônimos, a Sophia pede o CPF/CNPJ antes de listar. Se a pessoa quer saber de um processo específico e há vários, ela apresenta as opções e pergunta qual é.

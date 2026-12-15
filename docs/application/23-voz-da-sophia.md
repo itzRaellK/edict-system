@@ -179,3 +179,7 @@ A conversa por voz continua enquanto a Sophia trabalha. Desenho e limites em [pe
 
 - A conversa por voz abre com o som `wake`, tanto pelo nome quanto pelo botão do microfone, e fecha com `voiceEnd`, a mesma subida tocada de volta, mais suave.
 - A esfera (`VoiceOrb`) entra crescendo de uma esfera menor e transparente e, ao encerrar, encolhe e some (`data-closing`) antes de sair da página. Com movimento reduzido, a troca é imediata.
+
+## Confirmar propostas por voz
+
+A Sophia prepara a alteração no contrato de Registros do sistema e abre o cartão com os dados da proposta. Depois da apresentação falada, diga **“confirmo a proposta”** ou **“descarto a proposta”**, ou use os botões. A confirmação respeita os itens retirados do lote. A fala decide somente o cartão aberto, pelo identificador da conversa e do pedido. O backend usa o mesmo executor da confirmação escrita e a Sophia fala o resultado devolvido. Fechar o cartão com uma proposta pendente a descarta.

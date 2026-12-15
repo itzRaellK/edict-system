@@ -2410,6 +2410,56 @@ test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o
  await expect(panel.getByRole('listitem')).toContainText('conferencia.txt');
 });
 
+test('voz confirma somente a proposta exibida e respeita os itens retirados',async()=>{
+ await enterSophia();
+ await page.evaluate(()=>{
+  navigator.mediaDevices.getUserMedia=async()=>new AudioContext().createMediaStreamDestination().stream;
+ });
+ const change={entity:'case',operation:'create',title:'2 processos',state:'pending',details:[],items:['Processo fictício A','Processo fictício B'].map((title,index)=>({
+  key:String(index+1),title,details:[],blocked:null,notice:null,result:null,error:null,
+ }))};
+ await electronApp.evaluate(({ipcMain},change)=>{
+  const wav=Buffer.alloc(44+3200);
+  wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);
+  wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);
+  wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(3200,40);
+  const replace=(channel:string,handler:Parameters<typeof ipcMain.handle>[1])=>{ipcMain.removeHandler(channel);ipcMain.handle(channel,handler);};
+  const calls={request:null as null|{conversationId:string;requestId:string;purpose:string},decisions:[] as Array<{conversationId:string;requestId:string;decision:string;skip:string[]}>};
+  Object.assign(globalThis,{voiceProposalCalls:calls});
+  replace('voice:start',()=>({ok:true,data:{}}));
+  replace('voice:speak',()=>({ok:true,data:new Uint8Array(wav)}));
+  replace('sophia:submit',(_event,input)=>{
+   calls.request=input;
+   const text='Preparei os processos para revisão. Confira os dados na tela.';
+   return {ok:true,data:{status:'completed',result:{text,reply:{version:1,text,sources:[],handoff:null,kind:'reply',
+    requestId:input.requestId,conversationId:input.conversationId,recordChange:change}}}};
+  });
+  replace('sophia:decideRecordChange',(_event,input)=>{
+   calls.decisions.push(input);
+   return {ok:true,data:{change:{...change,state:'applied',items:change.items.map(item=>({...item,result:input.skip.includes(item.key)?'skipped':'applied'}))}}};
+  });
+ },change);
+ const speak=(text:string)=>electronApp.evaluate(({BrowserWindow},text)=>{
+  BrowserWindow.getAllWindows()[0]!.webContents.send('voice:event',{type:'committed',text});
+ },text);
+ const calls=()=>electronApp.evaluate(()=>Reflect.get(globalThis,'voiceProposalCalls'));
+ const listening=page.locator('.voice-orb[aria-label="Encerrar conversa por voz (Sophia: ouvindo)"]');
+ await page.getByRole('button',{name:'Conversar por voz',exact:true}).click();
+ await expect(listening).toBeAttached();
+ await speak('Prepare dois processos');
+ const card=page.getByRole('dialog',{name:'Proposta da Sophia'});
+ await expect(card).toBeVisible();
+ expect((await calls()).decisions).toEqual([]);
+ await card.getByRole('button',{name:'Tirar Processo fictício B do lote'}).click();
+ await expect(listening).toBeAttached();
+ await speak('Confirmo a proposta.');
+ await expect(card.locator('[data-state="applied"]')).toContainText('Processo fictício A');
+ await expect(card.locator('[data-state="skipped"]')).toContainText('Processo fictício B');
+ const {request,decisions}=await calls();
+ expect(request.purpose).toBe('voice');
+ expect(decisions).toEqual([{conversationId:request.conversationId,requestId:request.requestId,decision:'apply',skip:['2']}]);
+});
+
 test('lote de leads: tira um item, bloqueia cliente existente e mostra o resultado de cada lead',async()=>{
  const conversationId=randomUUID(),requestId=randomUUID(),createdAt=new Date().toISOString(),text='Preparei 7 leads para revisão.';
  const item=(key:string,title:string,extra:object={})=>({key,title,details:[{label:'CPF',value:`${key}${key}${key}.000.000-00`},{label:'Tipo de ação',value:'Pensão por morte'},{label:'Telefone',value:'(33) 98811-2041'},{label:'Cidade (texto livre)',value:'Distrito Fictício'}],blocked:null,notice:null,result:null,error:null,...extra});

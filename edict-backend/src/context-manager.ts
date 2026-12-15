@@ -74,7 +74,7 @@ async function organize(db:RecordDatabase,request:Request){
     ...(layers.documentosGerais??[]),
   ];
   const uniqueDocuments=[...new Map(documents.map(item=>[item.ref,item])).values()];
-  const processes=new Set(demands.flatMap(demand=>demand.processo?[demand.processo.ref??demand.ref]:[]));
+  const processes=new Set([...demands.flatMap(demand=>demand.processo?[demand.processo.ref??demand.ref]:[]),...layers.processosGerais.map(item=>item.ref)]);
 
   return {
     pessoa:{nome:cliente?.nome??person.nome,documento:person.documento,tipo:cliente?.vindoDeLead?'cliente que veio de lead':cliente?'cliente':person.tipo},

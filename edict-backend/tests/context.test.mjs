@@ -88,6 +88,8 @@ test('contexto em camadas: assunto em foco, geral da pessoa e outras demandas s�
 test('o administrador devolve a ficha inteira e conta uma vez os itens ligados a duas demandas',async()=>{
   const cpf='90123456005',name='Luciana Fictícia',moment='2026-12-03T12:00:00Z';
   const process={id:randomUUID(),protocol_number:'123',lawsuit_number:null,situation:'Em andamento'};
+  const processStage={...process,stage:'Requerimento administrativo',activity:'Protocolar requerimento',track:'administrative',matter_type:'BPC',status:'active'};
+  const unlinked={...processStage,id:randomUUID(),protocol_number:'456',stage:'Preparação judicial',activity:'Elaborar petição inicial',track:'judicial'};
   const demands=['Salário-maternidade','BPC'].map(name=>({
     id:randomUUID(),matter_type:{name,area:'Previdenciário'},case:process,status:'active',created_at:moment,
   }));
@@ -112,7 +114,7 @@ test('o administrador devolve a ficha inteira e conta uma vez os itens ligados a
       if(exact)assert.match(sql,/v\.document=\$1/);
       return {rows:[{clients:[registration],leads:exact?[lead]:[]}]};
     }
-    if(sql.includes('context.timeline'))return {rows:[{demands,interactions:[interaction],documents}]};
+    if(sql.includes('context.timeline'))return {rows:[{demands,interactions:[interaction],documents,cases:[processStage,unlinked]}]};
     assert.fail('Consulta inesperada');
   },release(){}};
   let authorized=0;
@@ -122,11 +124,14 @@ test('o administrador devolve a ficha inteira e conta uma vez os itens ligados a
   assert.equal(queries.length,2);
   assert.ok(result.text.length>18000);
   const {contexto,resumo,pendencias,pessoa,cadastro}=JSON.parse(result.text);
-  assert.deepEqual(resumo,{demandas:2,processos:1,movimentacoes:1,documentos:2,documentosAindaNaoLidos:1,pendencias:1});
+  assert.deepEqual(resumo,{demandas:2,processos:2,movimentacoes:1,documentos:2,documentosAindaNaoLidos:1,pendencias:1});
   assert.equal(contexto.demandas[0].documentos[0].resumo,summary);
   assert.deepEqual(contexto.demandas[0].documentos[0].pontos,details.points);
   assert.equal(contexto.demandas[1].documentos[0].ref,details.ref);
   assert.equal(contexto.demandas[0].processo.ref,process.id);
+  assert.equal(contexto.demandas[0].processo.atividade,'Protocolar requerimento');
+  assert.equal(contexto.demandas[1].processo.estagio,'Requerimento administrativo');
+  assert.deepEqual(contexto.processosGerais.map(item=>[item.ref,item.via]),[[unlinked.id,'judicial']]);
   assert.equal(pendencias[0].assunto,'Salário-maternidade, BPC');
   assert.equal(pessoa.tipo,'cliente');
   assert.equal(cadastro.leads[0].nome,lead.name);

@@ -61,7 +61,7 @@ Views de leitura com `users.session_access`, como as demais:
 - **Linha do tempo da demanda:** movimentações ligadas, documentos ligados (à demanda e ao processo) com a anotação do contexto documental, e o andamento do processo (`matters.case_progress`), em ordem cronológica.
 - **Contexto em camadas:** para uma demanda ou processo, os itens da demanda, os gerais da pessoa e os das outras demandas da mesma pessoa, cada um marcado com a camada.
 
-A Sophia e os agentes de análise usam essa leitura pela consulta do contrato universal de cadastros. Demandas e movimentações também entram no contrato como cadastros, para serem criadas, atualizadas, inativadas e excluídas pelo chat e pela tela.
+A Sophia e Tarefas treinadas consultam essa leitura pelo Administrador de Contexto. Ela inclui estágio e atividade atuais dos processos ligados às demandas e os processos do cliente que ainda estão sem demanda. Demandas e movimentações usam o contrato universal de registros para as alterações pela Sophia.
 
 ## Integração com a Sophia (08/12/2026)
 
@@ -69,7 +69,7 @@ A Sophia e os agentes de análise usam essa leitura pela consulta do contrato un
 - **Ler:** a ferramenta `client_context` (`edict-backend/src/context-read.ts`, somente leitura) monta o contexto da pessoa. Com um assunto em foco, traz `demandaAtual`, `geral` e `antecedentes`, com a regra de que antecedentes só servem para entender a pessoa. Sem assunto, traz a visão geral de todas as demandas. As referências permitem alterar uma movimentação ou demanda pelo chat.
 - **Conferido no banco real, numa transação desfeita:** dois atendimentos da mesma demanda (o primeiro a cria, o segundo a reaproveita), uma ligação geral, uma demanda nova de BPC e a leitura em camadas.
 - **Documentos nas camadas:** cada documento da pasta entra na camada da sua demanda (ligado por `demand_documents`, pelo processo da demanda ou por `case_documents`) ou no geral, com a leitura: tipo, resumo, pontos com página e incertezas. Documento ainda não lido aparece como tal.
-- **Pendente:** confirmação por voz.
+- **Confirmar por voz:** usa o mesmo cartão e o mesmo executor da decisão escrita. [Fluxo de voz](../../../application/23-voz-da-sophia.md#confirmar-propostas-por-voz)
 
 ## Linha do tempo e tela (08/12/2026)
 

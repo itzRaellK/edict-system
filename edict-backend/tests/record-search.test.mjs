@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
 import {recordSearchTool,RecordSearchRequest} from '../dist/record-search.js';
+import {caseSearchTool} from '../dist/case-records.js';
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Pessoa de Teste'};
 // Session transaction of a fake pool: the actor check passes, the searches answer from the given rows.
@@ -60,4 +61,44 @@ test('consulta sem nome lista e conta todos, com o filtro de canal como único p
   const {pool:all,queries:allQueries}=database();
   await recordSearchTool(all,actor,async()=>{}).run(JSON.stringify({entity:'any',query:null,channel:null}));
   for(const item of allQueries.filter(query=>query.sql.includes('_overview')))assert.deepEqual(item.params,[]);
+});
+
+test('processos por nome ou CPF usam a sessão, mostram o tipo de ação e consultam os números quando pedidos',async()=>{
+  const queries=[],cliente={nome:'Ana Fictícia',finalDoDocumento:'6005'};
+  const processo={ref:randomUUID(),tipoDeAcao:'Auxílio-acidente'};
+  const db={query:async(sql,params)=>{
+    if(sql.includes('current_actor_id'))return {rows:[{allowed:true}]};
+    if(sql==='COMMIT')return {rows:[]};
+    queries.push({sql,params});
+    const numeros=sql.includes('AS numero')?{numero:'12345678901234567890',protocolo:'TESTE-1'}:{};
+    return {rows:[{clients:[cliente],total:21,processos:[{...processo,...numeros}]}]};
+  },release(){}};
+  const tool=caseSearchTool({connect:async()=>db},actor,async()=>{});
+  const run=async request=>JSON.parse((await tool.run(JSON.stringify(request))).text);
+  const byName=await run({client:'Ana Ficticia',includeNumbers:false,page:1});
+  assert.equal(byName.cliente,cliente.nome);
+  assert.deepEqual(byName.processos,[processo]);
+  assert.equal(byName.proximaPagina,2);
+  assert.deepEqual(queries[0].params,[String.raw`\mAna.*\mFicticia`,0]);
+  assert.doesNotMatch(queries[0].sql,/lawsuit_number|protocol_number/);
+  const byCpf=await run({client:'901.234.560-05',includeNumbers:true,page:2});
+  assert.equal(byCpf.processos[0].protocolo,'TESTE-1');
+  assert.equal(byCpf.proximaPagina,null);
+  assert.match(queries[1].sql,/v\.document=\$1/);
+  assert.deepEqual(queries[1].params,['90123456005',20]);
+  assert.equal(tool.requestSchema.safeParse({number:'TESTE-1'}).success,true);
+});
+
+test('a consulta de processos pede CPF antes de listar para clientes homônimos',async()=>{
+  const db={query:async sql=>{
+    if(sql.includes('current_actor_id'))return {rows:[{allowed:true}]};
+    if(sql==='COMMIT')return {rows:[]};
+    assert.match(sql,/WHERE \(SELECT count\(\*\) FROM candidates\)=1/);
+    return {rows:[{clients:[{nome:'Ana Fictícia',finalDoDocumento:'6005'},{nome:'Ana Fictícia',finalDoDocumento:'0011'}],total:0,processos:[]}]};
+  },release(){}};
+  const tool=caseSearchTool({connect:async()=>db},actor,async()=>{});
+  const found=JSON.parse((await tool.run(JSON.stringify({client:'Ana Fictícia',includeNumbers:false,page:1}))).text);
+  assert.deepEqual(found.processos,[]);
+  assert.equal(found.clientes.length,2);
+  assert.match(found.observacao,/CPF\/CNPJ completo/);
 });

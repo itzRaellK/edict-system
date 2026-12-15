@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {afterWakePhrase,farewellKind,isEcho,withoutWakePhrase,type VoiceEvent} from '../../../shared/voice';
-import type {SophiaProgress,VoiceFileRequest} from '../../../shared/sophia';
+import {afterWakePhrase,farewellKind,isEcho,voiceRecordDecision,withoutWakePhrase,type VoiceEvent} from '../../../shared/voice';
+import type {RecordChange,RecordChangeDecision,SophiaProgress,VoiceFileRequest} from '../../../shared/sophia';
 import type {NeuralState} from '../../ambient/OrbMotion';
 import {orbStateByProgress} from '../../ambient/sophiaOrbState';
 import {toast} from '../toast';
@@ -52,7 +52,16 @@ const QUIET_MS=1200;
 /** Words of the person needed to interrupt her (fewer may be a piece of her own voice transcribed wrong). */
 const INTERRUPT_WORDS=3;
 /** A reply ready while the person may be talking: spoken at the next quiet moment, in order. */
-interface QueuedReply {text:string;requestFiles:VoiceFileRequest|null;end?:boolean}
+interface RecordReview {requestId:string;change:RecordChange}
+interface QueuedReply {text:string;requestFiles:VoiceFileRequest|null;end?:boolean;record?:RecordReview}
+
+function recordReceipt(change:RecordChange){
+ if(change.state==='discarded')return 'A proposta foi descartada.';
+ const applied=change.items?.filter(item=>item.result==='applied').length??1;
+ const failed=change.items?.filter(item=>item.result==='failed').length??0;
+ if(!applied)return 'Nenhum registro foi alterado. Confira o resultado na tela.';
+ return `${applied===1?'Um registro foi processado conforme a proposta.':`${applied} registros foram processados conforme a proposta.`}${failed?' Confira na tela os itens recusados.':''}`;
+}
 
 /**
  * Voice conversation with the Sophia. It is temporary: it does not enter the chat list, keeps the context of what was
@@ -72,6 +81,9 @@ export function useVoiceConversation(){
  const [working,setWorking]=useState(0);
  const [foregroundProgress,setForegroundProgress]=useState<SophiaProgress>();
  const [audible,setAudible]=useState(false);
+ const [recordReview,setRecordReview]=useState<RecordReview|null>(null),[recordBusy,setRecordBusy]=useState(false);
+ const reviewing=useRef<RecordReview|null>(null),spokenProposal=useRef<string|null>(null),recordSkip=useRef<string[]>([]);
+ const deciding=useRef<Promise<string|null>|null>(null);
  const soundSources=useRef(new Map<symbol,()=>number>()),microphoneLevel=useRef(0);
  const phaseRef=useRef<VoicePhase>('off'),conversation=useRef<string|null>(null);
  const microphone=useRef<Microphone|null>(null),playback=useRef<SpeechPlayback|null>(null),greeting=useRef<SpeechPlayback|null>(null),restarts=useRef(0);
@@ -122,7 +134,8 @@ export function useVoiceConversation(){
     if(!run?.ok)await new Promise(resolve=>setTimeout(resolve,3000));
     run=await sophia.status({conversationId:id,requestId,wait:true}).catch(()=>null);
    }
-   const text=run?.ok&&run.data.status==='completed'?run.data.result?.text:null;
+   const result=run?.ok&&run.data.status==='completed'?run.data.result:null;
+   const text=result?.reply?.recordChange?.state==='pending'?'A proposta ficou sem confirmação porque a conversa por voz foi encerrada.':result?.text;
    if(text)toast.info('Sophia: '+(text.length>220?text.slice(0,217)+'…':text));
    else if(run?.ok)toast.error('A Sophia não conseguiu concluir um pedido da conversa por voz.');
   })).finally(()=>discard(id));
@@ -132,10 +145,12 @@ export function useVoiceConversation(){
   setPhase('off');setFilesRequested(null);setForegroundProgress(undefined);microphoneLevel.current=0;reconnecting.current=false;closing.current=false;
   microphone.current?.stop();microphone.current=null;playback.current?.stop();playback.current=null;greeting.current?.stop();greeting.current=null;
   stopWaiting();queue.current=[];status.current=null;foreground.current=null;
+  reviewing.current=null;spokenProposal.current=null;recordSkip.current=[];setRecordReview(null);setRecordBusy(false);
   if(pumpTimer.current){clearTimeout(pumpTimer.current);pumpTimer.current=null;}
   void bridge?.stop();
   const id=conversation.current,left=[...inflight.current];conversation.current=null;inflight.current.clear();track();
-  if(id&&left.length)finishLater(id,left);else discard(id);
+  const finish=()=>{if(id&&left.length)finishLater(id,left);else discard(id);};
+  if(deciding.current)void deciding.current.finally(finish);else finish();
  },[bridge,discard,finishLater]);
 
  stopRef.current=stop;
@@ -153,6 +168,7 @@ export function useVoiceConversation(){
   * only after she finished saying what to send. Replies are short and go whole, so the intonation does not restart.
   */
  const speakNow=useCallback(async(item:QueuedReply,kept=false)=>{
+  if(item.record){reviewing.current=item.record;spokenProposal.current=null;recordSkip.current=[];setRecordReview(item.record);}
   const parts=kept?[item.text]:speechParts(speechText(item.text),1400);
   if(!parts.length||!bridge||phaseRef.current==='off'){if(phaseRef.current!=='off')setPhase('listening');return;}
   const audio=kept?null:parts.map(part=>speech(part));
@@ -166,6 +182,7 @@ export function useVoiceConversation(){
   playback.current=null;
   if((phaseRef.current as VoicePhase)!=='speaking')return;
   setPhase(foreground.current?'thinking':'listening');
+  if(item.record&&current.played&&reviewing.current?.requestId===item.record.requestId)spokenProposal.current=item.record.requestId;
   // She said goodbye (the model understood it from the context): the voice ends after her words.
   if(item.end){stopRef.current();return;}
   if(item.requestFiles)setFilesRequested(item.requestFiles);
@@ -179,12 +196,13 @@ export function useVoiceConversation(){
  const pump=useCallback(()=>{
   if(pumpTimer.current){clearTimeout(pumpTimer.current);pumpTimer.current=null;}
   if(status.current&&!inflight.current.has(status.current.requestId))status.current=null;
-  if(!queue.current.length&&!status.current||phaseRef.current==='off')return;
+  const index=queue.current.findIndex(item=>!item.record||reviewing.current?.change.state!=='pending');
+  if(index<0&&!status.current||phaseRef.current==='off')return;
   const quiet=Date.now()-lastHeard.current;
   if(phaseRef.current!=='listening'||greeting.current||waiting.current||playback.current||quiet<QUIET_MS){
    pumpTimer.current=setTimeout(()=>pump(),Math.max(300,QUIET_MS-quiet));return;
   }
-  if(queue.current.length){void speakNow(queue.current.shift()!);return;}
+  if(index>=0){void speakNow(queue.current.splice(index,1)[0]!);return;}
   const stage=status.current!;status.current=null;
   void speakNow({text:stage.text,requestFiles:null},true);
  // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -203,10 +221,45 @@ export function useVoiceConversation(){
   if(foreground.current===requestId){
    await waiting.current?.done;waiting.current=null;
    if(foreground.current!==requestId||phaseRef.current!=='thinking'){queue.current.push(item);pump();return;}
-   foreground.current=null;void speakNow(item);return;
+   foreground.current=null;
+   if(item.record&&reviewing.current?.change.state==='pending'){setPhase('listening');queue.current.push(item);pump();return;}
+   void speakNow(item);return;
   }
   queue.current.push(item);pump();
  },[speakNow,pump]);
+
+ const decideRecord=useCallback((requestId:string,decision:RecordChangeDecision['decision'],skip?:string[]):Promise<string|null>=>{
+  const conversationId=conversation.current,review=reviewing.current;
+  if(!sophia||!conversationId||review?.requestId!==requestId||review.change.state!=='pending')return Promise.resolve('Esta proposta não está mais disponível.');
+  if(deciding.current)return Promise.resolve('A decisão está sendo registrada.');
+  if(decision==='apply'&&review.change.items&&!review.change.items.some(item=>!item.blocked&&!skip?.includes(item.key)))
+   return Promise.resolve('Selecione pelo menos um item na proposta.');
+  setRecordBusy(true);
+  const work=(async()=>{
+   const result=await sophia.decideRecordChange({conversationId,requestId,decision,skip}).catch(()=>null);
+   if(!result?.ok)return 'Não consegui registrar a decisão. Confira a proposta e tente de novo.';
+   const text=recordReceipt(result.data.change);
+   if(conversation.current!==conversationId){toast.info('Sophia: '+text);return null;}
+   const updated={requestId,change:result.data.change};
+   reviewing.current=updated;spokenProposal.current=null;setRecordReview(updated);
+   queue.current.unshift({text,requestFiles:null});pump();
+   return null;
+  })().finally(()=>{deciding.current=null;if(conversation.current===conversationId)setRecordBusy(false);});
+  deciding.current=work;
+  return work;
+ },[sophia,pump]);
+
+ const closeRecord=useCallback(()=>{
+  const review=reviewing.current;
+  if(!review||deciding.current)return;
+  if(review.change.state==='pending'){
+   void decideRecord(review.requestId,'discard').then(error=>{
+    if(error){toast.error(error);return;}
+    if(reviewing.current?.requestId===review.requestId){reviewing.current=null;setRecordReview(null);}
+   });return;
+  }
+  reviewing.current=null;spokenProposal.current=null;setRecordReview(null);pump();
+ },[decideRecord,pump]);
 
  /** A long task started (she already said what it is): it goes on in the background and she listens again. */
  const toBackground=useCallback(async(requestId:string)=>{
@@ -297,7 +350,9 @@ export function useVoiceConversation(){
    // Documents found in a client folder open in the global viewer, over whatever page is on screen.
    const found=(reply.reply?.retrievedDocuments??[]).filter(item=>item.area==='client').map(item=>({id:item.id,name:item.name,mime_type:item.mimeType,byte_size:item.bytes}));
    if(found.length)setDocuments(found);
-   const item={text:reply.text,requestFiles:reply.reply?.requestFiles??null,end:reply.reply?.endConversation===true};
+   const change=reply.reply?.recordChange;
+   const item={text:reply.text,requestFiles:reply.reply?.requestFiles??null,end:reply.reply?.endConversation===true,
+    ...(change?.state==='pending'?{record:{requestId,change}}:{})};
    inflight.current.delete(requestId);track();
    // The reply concludes the request: a stage of it not said yet is no longer news.
    if(status.current?.requestId===requestId)status.current=null;
@@ -367,6 +422,16 @@ export function useVoiceConversation(){
   }
   if(event.type==='committed'){
    if(echo(event.text))return;
+   const decision=voiceRecordDecision(event.text);
+   const review=reviewing.current;
+   if(decision&&phaseRef.current==='listening'&&review?.change.state==='pending'&&spokenProposal.current===review.requestId){
+    lastHeard.current=Date.now();
+    if(deciding.current)return;
+    void decideRecord(review.requestId,decision,decision==='apply'?recordSkip.current:undefined).then(error=>{
+     if(error&&reviewing.current?.requestId===review.requestId){queue.current.unshift({text:error,requestFiles:null});pump();}
+    });
+    return;
+   }
    if(words(event.text)>=1)lastHeard.current=Date.now();
    // While she speaks, only clear words or "para" interrupt her.
    if(phaseRef.current==='speaking'){if(words(event.text)<INTERRUPT_WORDS&&!HUSH.test(event.text))return;interrupt();}
@@ -406,7 +471,7 @@ export function useVoiceConversation(){
    restarts.current++;reconnecting.current=true;
    void bridge.start().then(result=>{reconnecting.current=false;if(!result.ok&&phaseRef.current!=='off'){toast.error(failure(result.code));stop();}});
   }
- }),[bridge,ask,stop]);
+ }),[bridge,ask,decideRecord,pump,stop]);
 
  useEffect(()=>()=>{if(pumpTimer.current)clearTimeout(pumpTimer.current);microphone.current?.stop();playback.current?.stop();greeting.current?.stop();waiting.current?.stop();void bridge?.stop();discard(conversation.current);},[bridge,discard]);
  /**
@@ -422,5 +487,6 @@ export function useVoiceConversation(){
  const orbState:NeuralState=audible?'speaking':phase==='speaking'?'responding':phase==='thinking'
   ?(foregroundProgress?orbStateByProgress[foregroundProgress.stage]:'thinking'):phase==='listening'?'listening':'idle';
  return {phase,orbState,readLevel,working,start,stop,available:!!bridge&&!!sophia,documents,closeDocuments:()=>setDocuments([]),
-  filesRequested,sendFiles,closeFiles:()=>setFilesRequested(null)};
+  filesRequested,sendFiles,closeFiles:()=>setFilesRequested(null),recordReview,recordBusy,decideRecord,closeRecord,
+  setRecordSkip:(requestId:string,keys:string[])=>{if(reviewing.current?.requestId===requestId)recordSkip.current=keys;}};
 }

@@ -27,7 +27,7 @@ const channels={external:'Comercial externo',online:'Comercial online'};
 const brief=(value:string|null,limit:number)=>value&&value.length>limit?value.slice(0,limit-1)+'…':value;
 
 /** Name: words in order, each at the start of a word, without accents. Document: the digits typed (prefix). */
-function matcher(query:string|null,nameColumn:string,documentColumn:string,offset:number,exactDocument:boolean):{sql:string;value:string|null}{
+export function recordSearchMatch(query:string|null,nameColumn:string,documentColumn:string,offset:number,exactDocument:boolean):{sql:string;value:string|null}{
   if(query===null)return {sql:'true',value:null};
   const digits=query.replace(/\D/g,'');
   if(digits.length>=3&&!/\p{L}/u.test(query)){
@@ -78,7 +78,7 @@ function clientItems(rows:Row[]){
  * lists come in a single query: the database is far, and a search of everyone (counts) would otherwise wait twice.
  */
 export async function searchIn(db:RecordDatabase,request:Request,{exactDocument=false}={}){
-  const byClient=matcher(request.query,'v.name','v.document',1,exactDocument),byLead=matcher(request.query,'v.name','v.cpf',1,exactDocument);
+  const byClient=recordSearchMatch(request.query,'v.name','v.document',1,exactDocument),byLead=recordSearchMatch(request.query,'v.name','v.cpf',1,exactDocument);
   const params:unknown[]=byClient.value===null?[]:[byClient.value];
   if(request.channel&&request.entity!=='client')params.push(request.channel);
   const list=(sql:string)=>`coalesce((SELECT json_agg(r) FROM (${sql}) r),'[]')`;

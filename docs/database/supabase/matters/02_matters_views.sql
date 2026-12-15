@@ -88,3 +88,24 @@ SELECT o.field,o.value,o.label,o.parent,o.search FROM (
   UNION ALL SELECT 'stage',id::text,name,track,name FROM matters.case_stages WHERE status='active'
   UNION ALL SELECT 'situation',id::text,name,NULL,name FROM matters.case_situations WHERE status='active'
 ) o WHERE (SELECT allowed FROM users.session_access);
+
+-- Projeções do contrato de registros da Sophia. As views de origem validam a sessão.
+CREATE VIEW matters.case_record_details WITH (security_invoker=false,security_barrier=true) AS
+SELECT id,status,updated_at,protocol_number,lawsuit_number,
+  left(concat_ws(' · ',client->>'name',matter_type->>'name'),200) AS name,
+  coalesce(nullif(concat_ws(' / ',
+    regexp_replace(lawsuit_number,'^([0-9]{7})([0-9]{2})([0-9]{4})([0-9])([0-9]{2})([0-9]{4})$','\1-\2.\3.\4.\5.\6'),
+    protocol_number),''),'Sem número') AS number_label,
+  jsonb_build_object('protocol_number',protocol_number,'lawsuit_number',lawsuit_number) AS fields,
+  jsonb_build_object('practice_area',practice_area->>'name','matter_type',matter_type->>'name',
+    'responsible',responsible->>'name','situation',situation->>'name',
+    'secondary_types',(SELECT string_agg(item->>'name','; ' ORDER BY item->>'name') FROM jsonb_array_elements(secondary_matter_types) item)) AS labels
+FROM matters.cases_overview;
+
+CREATE VIEW matters.case_record_options WITH (security_invoker=false,security_barrier=true) AS
+SELECT field,value,label,label AS sort_order FROM matters.case_options
+WHERE field IN ('practice_area','matter_type','responsible','situation')
+UNION ALL
+SELECT 'initial_track',id::text,
+  CASE track WHEN 'administrative' THEN 'Administrativa' ELSE 'Judicial' END,NULL::text
+FROM (SELECT DISTINCT ON (track) id,track FROM matters.case_flow WHERE status='active' ORDER BY track,sort_order) first_stage;

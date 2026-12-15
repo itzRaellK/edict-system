@@ -36,6 +36,7 @@ export interface RuntimeServices {
  records?:Pick<RecordManagement,'prepare'> & Partial<Pick<RecordManagement,'attachmentContinuation'>>;
  /** Read-only lookup of clients and leads, with the person's session (chat and voice). */
  recordSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
+ caseSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** Read-only context of a person in layers (schema context), chat and voice. */
  clientContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** The context administrator: what the Sophia asks about a person (replaces client_context at her level). */
@@ -132,7 +133,9 @@ export class AgentRuntime {
    const checkpoints=archive?.treatmentCheckpoints?.(actor);
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision,checkpoints};
    // Record Management loads the selected attachments only for a proposal that uses them.
-   const recordsService=task.input.purpose==='voice'?undefined:this.services.records;
+   const recordsService=this.services.records;
+   const contextManager=this.services.contextManager?.(actor,authorize);
+   const caseSearch=this.services.caseSearch?.(actor,authorize);
    const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
    const readRecordAttachments=archive?.recordAttachments?.bind(archive);
    const recordAttachmentInput=!storeOriginals&&recordsService&&readRecordAttachments?{
@@ -226,16 +229,17 @@ export class AgentRuntime {
      ...requestTools,
      ...knowledge.tools(),
      ...(records&&this.provider?[records.agent(this.provider,recordAdapters({defaultUnit:organization.unit}),
-       [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize)])]:[]),
+       [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize),caseSearch])]:[]),
      ...(this.services.recordSearch?[this.services.recordSearch(actor,authorize)]:[]),
-     ...(this.services.contextManager?[this.services.contextManager(actor,authorize)]:this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
+     ...(caseSearch?[caseSearch]:[]),
+     ...(contextManager?[contextManager]:this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
      ...(this.services.auditInspector?[this.services.auditInspector(actor,authorize)]:[]),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
      ...consult,
      ...(folderSave?[folderSave]:[]),
      ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,
-      {documents:documents.facts},shared,documentReviewMessage)]:[]),
+      {documents:documents.facts},shared,documentReviewMessage,[contextManager,caseSearch].filter(tool=>tool!==undefined))]:[]),
      ...shared.forSophia(),
      ...(this.provider?[organizationalAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,shared)]:[]),
      {id:'conversation_history',kind:'tool',description:'Buscar uma expressao no historico desta conversa. E uma ferramenta de consulta, nao um subagente.',
@@ -247,7 +251,7 @@ export class AgentRuntime {
    });
    mark('flow');
    const knowledgeResult=knowledge.complete(answer);
-   const result=knowledge.event?knowledgeResult:records?.complete(knowledgeResult)??knowledgeResult;
+   const result=knowledge.event?knowledgeResult:records?.complete(knowledgeResult,task.input.purpose==='voice')??knowledgeResult;
    result.usage=[...documents.usage,...result.usage??[]];
    result.inputTokens+=documents.usage.reduce((total,item)=>total+item.inputTokens,0);result.outputTokens+=documents.usage.reduce((total,item)=>total+item.outputTokens,0);
    signal.throwIfAborted();

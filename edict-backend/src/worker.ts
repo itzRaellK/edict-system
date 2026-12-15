@@ -28,6 +28,7 @@ import {RecordManagement} from './record-management.js';
 import {recordSearchTool} from './record-search.js';
 import {clientContextTool} from './context-read.js';
 import {contextManagerTool} from './context-manager.js';
+import {caseSearchTool} from './case-records.js';
 import {auditInspectorTool} from './audit-inspector.js';
 
 async function main() {
@@ -46,7 +47,7 @@ async function main() {
   const runtime=new AgentRuntime(flow,{
     documentWindow:LOCAL_DOCUMENTS?signal=>pod.requireDocumentWindow(signal):undefined,
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
-    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),auditInspector:(actor,authorize)=>auditInspectorTool(database,actor,authorize),
+    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),auditInspector:(actor,authorize)=>auditInspectorTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
   const connection=redisConnection(config.settings.redisUrl,true);
   const progressOf=(job:Pick<Job,'updateProgress'>):ReportRunProgress=>{

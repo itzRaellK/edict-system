@@ -12,7 +12,7 @@ Decisão do usuário em 08/12/2026. Uma capacidade reúne as informações de um
 
 1. **Encontrar a pessoa:** nome completo, parte do nome ou CPF/CNPJ (a mesma busca do `record_search`). Clientes e leads são agrupados pelo documento. Com mais de uma pessoa, devolve as opções (nome, documento, tipo) para a Sophia perguntar qual.
 2. **Cadastro.** Depois de identificar a pessoa, consulta pelo CPF ou CNPJ exato para reunir o cadastro do cliente e os leads do mesmo documento, inclusive sob outra grafia do nome. A consulta retorna até 20 leads e informa o total quando há outros.
-3. **Contexto em camadas** (o mesmo de `context-read.ts`): com um assunto em foco, `demandaAtual`, `geral` e `antecedentes`; sem foco, a visão geral de todas as demandas. Inclui movimentações (relato, pendências, autor, unidade), documentos com a leitura (tipo, resumo, pontos, incertezas) ou a marca de sem contexto, e processos ligados às demandas.
+3. **Contexto em camadas** (o mesmo de `context-read.ts`): com um assunto em foco, `demandaAtual`, `geral` e `antecedentes`; sem foco, a visão geral de todas as demandas. Inclui movimentações, documentos com a leitura e processos. Cada processo traz número, protocolo, situação, via, estágio e atividade atuais. Processos sem vínculo com demanda aparecem em `processosGerais`.
 4. **Pendências:** todas as das movimentações, com data, assunto e autor.
 5. **Resumo em números:** demandas, processos, movimentações, documentos, documentos sem contexto e pendências.
 
@@ -24,11 +24,9 @@ Perguntas gerais sobre documentos usam `focus: null`. Em uma execução observad
 
 ## Escopo inicial e próximos passos
 
-- **Entra:** lead, cliente, demandas, movimentações, documentos da pasta e processos (número, protocolo e situação, pela demanda).
+- **Entra:** lead, cliente, demandas, movimentações, documentos da pasta e processos. Tarefas treinadas pode consultar o mesmo contexto ao analisar o caso de uma pessoa identificada e usa a origem de cada informação ao citar outras demandas.
 - **Fica de fora, por decisão do usuário:** memórias. Hoje elas são pessoais ou do escritório, não do cliente.
 - **Próximos passos:**
-  - estágio e atividade do processo, que exigem leitura de `matters` pelo papel `edict_backend`, hoje sem acesso;
-  - uso pelos agentes de análise;
   - desempenho, que depende da distância até o banco (cerca de 3 s por consulta com o projeto em `us-west-2`).
 
 ## Leitura de documentos (ajuste do mesmo dia)

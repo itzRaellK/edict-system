@@ -242,14 +242,14 @@ export class Trainings {
    },
   ];
  }
- agent(actor:Actor,provider:ModelProvider,documents:Specialist[],signal:AbortSignal,authorize:()=>Promise<void>,context?:unknown,shared?:CommonCapabilities,documentReviewMessage?:string){
+ agent(actor:Actor,provider:ModelProvider,documents:Specialist[],signal:AbortSignal,authorize:()=>Promise<void>,context?:unknown,shared?:CommonCapabilities,documentReviewMessage?:string,caseContext:Specialist[]=[]){
   const documentReview=documentReviewMessage!==undefined;
-  const tools=shared?[]:[...this.readTools(),...documentCapabilities(documents)];
+  const tools=[...documentCapabilities(caseContext),...(shared?[]:[...this.readTools(),...documentCapabilities(documents)])];
   const description='Executar análise orientada por treinamentos e habilidades do escritório, combinando critérios, fontes e documentos autorizados. Não cria nem altera processos.';
   const instructions='Você executa procedimentos aprovados, coordenado pela Sophia. Busque a orientação pelo assunto, mesmo quando o pedido não trouxer o título. Leia o treinamento ou a habilidade correspondente antes de concluir. Se a busca voltar vazia, tente uma expressão mais curta do mesmo assunto. Confira cada critério contra documentos efetivamente consultados. Não confunda não localizado com inexistente, nem orientação do escritório com exigência legal universal. Respeite condições e dúvidas pendentes. Não invente regras, documentos, fatos ou aprovação. Não execute ações externas; forneça resultado fundamentado e pendências. Se não existir orientação publicada, explique essa ausência.';
   const agent=createSubagent({id:'trained_task',description:description+(documentReview?
    ' Para revisar um anexo com uma orientação publicada que a pessoa nomeou, encaminhe o título exato e o tipo em guidance. Para os demais pedidos, use guidance null.':''),
-   instructions:instructions+(documentReview?' Se guidance estiver disponível, comece pelos critérios que ela contém e cite a fonte aplicável. Separe o que está escrito no anexo do que a orientação exige. Para ler a minuta use document_read com o UUID da fonte e offset 0. Consulte o documento antes de afirmar que contém ou omite um item. Se precisar de mais texto da orientação, use o próximo offset. Se guidance estiver indisponível, use a busca normal.':''),
+   instructions:instructions+(caseContext.length?' Ao analisar um cliente ou lead identificado, use context_manager se disponível. Se receber um CNJ ou protocolo, use case_search para localizar o processo. Use os fatos da demanda em foco e o contexto geral pertinente. Ao mencionar outra demanda, cite de qual ela veio. Separe estágio, atividade e situação registrada de qualquer conclusão da análise; siga o processo certo e peça esclarecimento em caso de dúvida.':'')+(documentReview?' Se guidance estiver disponível, comece pelos critérios que ela contém e cite a fonte aplicável. Separe o que está escrito no anexo do que a orientação exige. Para ler a minuta use document_read com o UUID da fonte e offset 0. Consulte o documento antes de afirmar que contém ou omite um item. Se precisar de mais texto da orientação, use o próximo offset. Se guidance estiver indisponível, use a busca normal.':''),
    model:executionSettings.agents.flows.trainings,provider,tools,common:shared,signal,authorize,maxToolRounds:4,toolContext:()=>context,
    prepare:documentReview?async request=>{
     let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}

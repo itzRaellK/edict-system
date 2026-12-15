@@ -170,6 +170,14 @@ Criar, editar, inativar/reativar e excluir são `INSERT`/`UPDATE`/`DELETE` diret
 - **Áreas e tipos de ação** (`practice_areas`, `matter_types`): mesma regra de escrita direta; não há tela de gestão ainda.
 - **Views** com `users.session_access`: `cases_overview` (lista, com `search` por números, cliente, CPF/CNPJ e tipo principal), `client_cases` (pastas de processo do cliente, com `label`), `case_options` (seletores e filtros), `case_flow` (estágios com atividades), `case_situations_overview` e `case_progress_overview`.
 
+### Registros do sistema pela Sophia
+
+O processo usa o contrato de proposta, confirmação e resultado por item. A criação recebe cliente ativo, responsável, área, tipo principal e via inicial. Protocolo, CNJ e tipos secundários são opcionais. O primeiro estágio ativo é consultado para a via escolhida e o banco define atividade e situação iniciais. A edição usa os mesmos campos graváveis do formulário, incluindo situação e tipos secundários. Para identificar um processo existente, use número CNJ, protocolo administrativo ou a referência da consulta. Um número ambíguo exige esclarecimento. Exclusão, inativação e reativação seguem as regras da tabela. O avanço de etapa continua sendo o fluxo próprio `advance_case`.
+
+O backend lê `cases_overview` para o estado atual e duas projeções protegidas pela sessão, `case_record_details` e `case_record_options`, para preparar a proposta. `case_record_details` reúne os números, rótulos e valores editáveis do processo. `case_record_options` reúne os catálogos ativos e o primeiro estágio ativo por via. A confirmação usa RLS e grants por coluna para `edict_backend`; a alteração do processo e dos vínculos secundários é feita na mesma transação.
+
+As views, políticas e grants foram aplicados em 15/12/2026. Uma transação revertida com `edict_backend` confirmou a criação nas duas vias, a consulta de estágio e atividade, a edição de tipos secundários, a inativação, a reativação e a exclusão. Sem sessão, as views devolveram zero registros.
+
 ### Fluxo único inicial (teste)
 
 | Via | Estágio | Atividades |

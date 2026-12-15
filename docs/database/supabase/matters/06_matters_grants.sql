@@ -28,3 +28,11 @@ GRANT SELECT (id),
   UPDATE (practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,situation_id,status),
   DELETE ON matters.cases TO authenticated;
 GRANT SELECT (id,case_id,matter_type_id,status), INSERT (case_id,matter_type_id), UPDATE (status) ON matters.case_matter_types TO authenticated;
+
+GRANT USAGE ON SCHEMA matters TO edict_backend;
+GRANT SELECT ON matters.cases_overview, matters.case_record_details, matters.case_record_options TO edict_backend;
+GRANT SELECT (id,status,updated_at),
+  INSERT (client_id,practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,stage_id),
+  UPDATE (practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,situation_id,status),
+  DELETE ON matters.cases TO edict_backend;
+GRANT SELECT (case_id,matter_type_id,status), INSERT (case_id,matter_type_id), UPDATE (status) ON matters.case_matter_types TO edict_backend;

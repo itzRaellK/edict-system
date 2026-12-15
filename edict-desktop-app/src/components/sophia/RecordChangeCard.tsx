@@ -21,12 +21,14 @@ const nouns:Record<string,{one:string;many:string;feminine:boolean}>={
   lead:{one:'lead',many:'leads',feminine:false},
   interaction:{one:'movimentação',many:'movimentações',feminine:true},
   demand:{one:'demanda',many:'demandas',feminine:true},
+  case:{one:'processo',many:'processos',feminine:false},
 };
 const inflect=(word:string,feminine:boolean)=>feminine?word.replace(/o(s?)$/,'a$1'):word;
 const plural=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`;
 const detailLabel=(label:string)=>label==='Canal'?'Comercial':label;
 
 type Decide=(decision:RecordChangeDecision['decision'],skip?:string[])=>Promise<string|null>;
+interface RecordCardProps {change:RecordChange;onDecision:Decide;busy?:boolean;onSkipChange?:(keys:string[])=>void}
 
 function Details({details}:{details:RecordChange['details']}){
   return details.length?<dl>{details.map(({label,value})=><div key={label}><dt>{detailLabel(label)}</dt><dd>{value}</dd></div>)}</dl>:null;
@@ -73,16 +75,21 @@ function BatchItem({item,operation,feminine,pending,busy,removed,revealed,onTogg
 }
 
 /** Batch proposal: a continuous list, five rows at a time; the person may take items out before confirming. */
-function RecordBatch({change,onDecision}:{change:RecordChange&{items:RecordChangeItem[]};onDecision:Decide}){
-  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[removed,setRemoved]=useState<ReadonlySet<string>>(new Set());
+function RecordBatch({change,onDecision,busy:externalBusy,onSkipChange}:RecordCardProps&{change:RecordChange&{items:RecordChangeItem[]}}){
+  const [deciding,setDeciding]=useState(false),[error,setError]=useState<string|null>(null),[removed,setRemoved]=useState<ReadonlySet<string>>(new Set());
+  const busy=deciding||!!externalBusy;
   const [shown,setShown]=useState(PAGE);
   const pending=change.state==='pending';
   const ready=change.items.filter(item=>!item.blocked&&!removed.has(item.key));
   const kind=nouns[change.entity]??{one:'cadastro',many:'cadastros',feminine:false},noun=[kind.one,kind.many],feminine=kind.feminine;
-  const toggle=(key:string)=>setRemoved(current=>{const next=new Set(current);if(!next.delete(key))next.add(key);return next;});
+  const toggle=(key:string)=>{
+    const next=new Set(removed);
+    if(!next.delete(key))next.add(key);
+    setRemoved(next);onSkipChange?.([...next]);
+  };
   const decide=async(decision:RecordChangeDecision['decision'])=>{
-    setBusy(true);setError(null);
-    try{setError(await onDecision(decision,decision==='apply'?[...removed]:undefined));}finally{setBusy(false);}
+    setDeciding(true);setError(null);
+    try{setError(await onDecision(decision,decision==='apply'?[...removed]:undefined));}finally{setDeciding(false);}
   };
   const created=change.items.filter(item=>item.result==='applied').length,failed=change.items.filter(item=>item.result==='failed').length;
   const blocked=change.items.filter(item=>item.blocked).length,hidden=change.items.length-shown;
@@ -108,12 +115,13 @@ function RecordBatch({change,onDecision}:{change:RecordChange&{items:RecordChang
   </section>;
 }
 
-export function RecordChangeCard({change,onDecision}:{change:RecordChange;onDecision:Decide}){
-  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
-  if(change.items)return <RecordBatch change={change as RecordChange&{items:RecordChangeItem[]}} onDecision={onDecision}/>;
+export function RecordChangeCard({change,onDecision,busy:externalBusy,onSkipChange}:RecordCardProps){
+  const [deciding,setDeciding]=useState(false),[error,setError]=useState<string|null>(null);
+  const busy=deciding||!!externalBusy;
+  if(change.items)return <RecordBatch change={change as RecordChange&{items:RecordChangeItem[]}} onDecision={onDecision} busy={externalBusy} onSkipChange={onSkipChange}/>;
   const decide=async(decision:RecordChangeDecision['decision'])=>{
-    setBusy(true);setError(null);
-    try{setError(await onDecision(decision));}finally{setBusy(false);}
+    setDeciding(true);setError(null);
+    try{setError(await onDecision(decision));}finally{setDeciding(false);}
   };
   return <section className="sophia-record-change" aria-label="Proposta de alteração de cadastro">
     <strong>{change.action??actions[change.operation]} · {change.title}</strong>

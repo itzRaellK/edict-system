@@ -23,13 +23,13 @@ export async function startMicrophone(onChunk:(chunk:ArrayBuffer)=>void):Promise
  return {stop(){processor.onaudioprocess=null;source.disconnect();processor.disconnect();stream.getTracks().forEach(track=>track.stop());void context.close();}};
 }
 
-export interface SpeechPlayback {done:Promise<void>;stop():void}
+export interface SpeechPlayback {done:Promise<void>;readonly played?:boolean;stop():void}
 type AudioLevelSource = () => number;
 
 /** Plays the parts in order and requests the next part, with its neighbours, while the current one plays. */
 export function playSpeech(parts:string[],fetchAudio:(text:string,previous?:string,next?:string)=>Promise<Uint8Array|null>,
  onAudible?:(source:AudioLevelSource|null)=>void):SpeechPlayback{
- const context=new AudioContext();let stopped=false,current:AudioBufferSourceNode|null=null;
+ const context=new AudioContext();let stopped=false,current:AudioBufferSourceNode|null=null,completed=0;
  // Every phrase at the same level: each is brought to a common peak, and a gentle compressor keeps peaks from clipping.
  const compressor=context.createDynamicsCompressor();
  compressor.threshold.value=-12;compressor.knee.value=8;compressor.ratio.value=4;compressor.attack.value=0.003;compressor.release.value=0.25;
@@ -67,7 +67,8 @@ export function playSpeech(parts:string[],fetchAudio:(text:string,previous?:stri
     source.onended=()=>{current=null;source.disconnect();level.disconnect();updateAudible();resolve();};
     source.start();updateAudible();
    });
+   if(!stopped)completed++;
   }
  })().finally(()=>{context.removeEventListener('statechange',updateAudible);onAudible?.(null);void context.close();});
- return {done,stop(){stopped=true;updateAudible();try{current?.stop();}catch{ /* Already ended. */ }}};
+ return {done,get played(){return !stopped&&completed===parts.length;},stop(){stopped=true;updateAudible();try{current?.stop();}catch{ /* Already ended. */ }}};
 }

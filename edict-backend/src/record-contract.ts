@@ -15,15 +15,17 @@ export type FieldKind=
   |{type:'reference';option:string;labelKey:string;partial?:boolean}
   |{type:'choice';choices:Record<string,string>}
   /** A person by name or CPF/CNPJ: the client when there is one, otherwise the lead (columns client_id or lead_id). */
-  |{type:'person'}
+  |{type:'person';clientsOnly?:boolean}
   |{type:'datetime'}
-  /** Resolved by the entity (resolveVirtual) and written after the record (afterCreate); never a column. */
+  /** Resolved and written by the entity alongside the record; never a column. */
   |{type:'virtual'};
 export interface FieldDefinition {
   key:string;label:string;column:string;kind:FieldKind;
   required?:boolean;
   /** Written only on creation (the database refuses changing it). */
   createOnly?:boolean;
+  /** Set by the database on creation. */
+  updateOnly?:boolean;
   /** Never defaulted or supposed: without it the proposal asks the person. */
   mustBeStated?:boolean;
   /** Columns cleared when this field gets a value (IBGE city or free text, never both). */
@@ -47,11 +49,14 @@ export interface EntityDefinition {
   errors?:(error:{code?:string;message?:string})=>string|null;
   /** Column with the visible name in the overview (targets by name and card titles); default name. */
   nameColumn?:string;
+  /** A process is identified by reference or one of its registered numbers. */
+  caseNumbers?:boolean;
   /** Card title of a created item, from its details (default: the name given). */
   itemTitle?:(details:RecordItem['details'])=>string|undefined;
-  /** Virtual fields: resolved with the other values of the item (stored under '@'+key) and written by afterCreate. */
+  /** Virtual fields are resolved with the other values of the item and stored under '@'+key. */
   resolveVirtual?:(db:RecordDatabase,field:FieldDefinition,raw:string,values:Values)=>Promise<{stored:string;shown:string}|string>;
   afterCreate?:(db:RecordDatabase,id:string,values:Values)=>Promise<void>;
+  afterUpdate?:(db:RecordDatabase,id:string,values:Values)=>Promise<void>;
   /** Columns computed from the others (person type from the document), on create and update; listed in derivedColumns with their SQL type. */
   derive?:(values:Values)=>void;
   derivedColumns?:Record<string,'text'|'uuid'>;
@@ -73,6 +78,8 @@ type CatalogOption={value:string;label:string};
 export type Lookup=(field:FieldDefinition,label:string)=>Promise<CatalogOption|string>;
 
 const plain=(sql:string)=>`translate(lower(${sql}),'áàâãäéèêëíìîïóòôõöúùûüç','aaaaaeeeeiiiiooooouuuuc')`;
+export const caseNumberMatch=(alias:string,value:string)=>`(${plain(alias+'.protocol_number')}=${plain(value)}
+  OR (${value} ~ '^[0-9. -]+$' AND ${alias}.lawsuit_number=regexp_replace(${value},'[^0-9]','','g')))`;
 const brief=(value:string)=>value.length>160?value.slice(0,159)+'…':value;
 const digitsOf=(value:string)=>value.replace(/[\s.()/+-]/g,'');
 const verbs:Record<Operation,string>={create:'Criar',update:'Atualizar',inactivate:'Inativar',reactivate:'Reativar',delete:'Excluir definitivamente'};
@@ -80,7 +87,7 @@ const verbs:Record<Operation,string>={create:'Criar',update:'Atualizar',inactiva
 export function contractRequest(definition:EntityDefinition){
   const keys=definition.fields.map(field=>field.key) as [string,...string[]];
   const field=z.object({field:z.enum(keys),value:z.string().max(20000).nullable()}).strict();
-  const target=z.object({by:z.enum(['id','document','name']),value:z.string().trim().min(2).max(160)}).strict();
+  const target=z.object({by:definition.caseNumbers?z.enum(['id','number']):z.enum(['id','document','name']),value:z.string().trim().min(definition.caseNumbers?1:2).max(160)}).strict();
   return z.object({
     operation:z.enum(OPERATIONS),
     shared:z.array(field).max(keys.length),
@@ -154,12 +161,13 @@ export async function lookupFor(db:RecordDatabase,definition:Pick<EntityDefiniti
   return async(field,label)=>{
     if(field.kind.type==='reference'&&field.kind.option==='matter_type')return matchProcessType(field.label,label,processTypes);
     if(field.kind.type==='person'){
-      const matches=persons.get(label)??[];
+      const clientsOnly=field.kind.clientsOnly;
+      const matches=(persons.get(label)??[]).filter(item=>!clientsOnly||item.kind==='client');
       const clients=matches.filter(item=>item.kind==='client'),leads=matches.filter(item=>item.kind==='lead');
       // The same person is one document: a client wins; otherwise the most recent lead with that CPF.
       const pick=clients.length?clients:leads;
       const documents=[...new Set(pick.map(item=>item.document))];
-      if(!pick.length)return `Não encontrei “${label}” entre clientes e leads ativos. Confirme o nome completo ou o CPF/CNPJ.`;
+      if(!pick.length)return `Não encontrei “${label}” entre ${field.kind.clientsOnly?'os clientes ativos':'clientes e leads ativos'}. Confirme o nome completo ou o CPF/CNPJ.`;
       if(documents.length>1)return `“${label}” corresponde a pessoas diferentes: ${pick.slice(0,5).map(item=>item.name+' · '+item.document).join(' | ')}. Use o CPF/CNPJ.`;
       const chosen=pick[0]!;
       return {value:chosen.kind+':'+chosen.id,label:`${chosen.name} · ${chosen.kind==='client'?'cliente':'lead'}`};
@@ -180,20 +188,23 @@ async function resolveFields(definition:EntityDefinition,inputs:FieldInput[],loo
     if(given.has(key)){problems.set(key,`${field.label} aparece mais de uma vez.`);continue;}
     given.add(key);
     const raw=value?.trim()??'';
+    const kind=field.kind;
+    if(operation==='create'&&field.updateOnly&&raw){problems.set(key,`${field.label} só pode ser alterada depois da criação.`);continue;}
     if(!raw){
       if(operation!=='update')continue;
       if(field.required||field.createOnly){problems.set(key,`${field.label} não pode ficar vazio.`);continue;}
+      if(kind.type==='virtual'){virtuals.push({field,raw});continue;}
       values[field.column]=null;details.push({label:field.label,value:'Remover'});continue;
     }
     if(operation==='update'&&field.createOnly){problems.set(key,`${field.label} não pode ser alterado depois de criado.`);continue;}
     let stored:string,shown:string;
-    const kind=field.kind;
     if(kind.type==='virtual'){virtuals.push({field,raw});continue;}
     if(kind.type==='person'){
       const option=await lookup(field,raw);
       if(typeof option==='string'){problems.set(key,option);continue;}
       const [type,id]=option.value.split(':');
-      values.client_id=type==='client'?id!:null;values.lead_id=type==='lead'?id!:null;
+      values.client_id=type==='client'?id!:null;
+      if(!kind.clientsOnly)values.lead_id=type==='lead'?id!:null;
       details.push({label:field.label,value:option.label});continue;
     }
     if(kind.type==='datetime'){
@@ -236,11 +247,14 @@ async function findTargets(db:RecordDatabase,definition:EntityDefinition,targets
   const found=new Map<string,Target[]>();
   if(!targets.length)return found;
   const doc=definition.document.column,name=definition.nameColumn??'name';
-  const {rows}=await db.query<Target&{key:string}>(`SELECT t.key,v.id,v.${name} AS name,v.${doc} AS document,v.status,v.updated_at::text AS revision,d.fields,d.labels
+  const numberMatch=`(t.kind='number' AND ${caseNumberMatch('v','t.value')})`;
+  const match=definition.caseNumbers?numberMatch:`(t.kind='document' AND v.${doc}=t.value) OR (t.kind='name' AND ${plain('v.'+name)}=${plain('t.value')})`;
+  const details=definition.overview===definition.details?'v.fields,v.labels':'d.fields,d.labels';
+  const join=definition.overview===definition.details?'':`JOIN ${definition.details} d ON d.id=v.id`;
+  const {rows}=await db.query<Target&{key:string}>(`SELECT t.key,v.id,v.${name} AS name,v.${doc} AS document,v.status,v.updated_at::text AS revision,${details}
     FROM unnest($1::text[],$2::text[],$3::text[]) AS t(key,kind,value)
-    JOIN ${definition.overview} v ON (t.kind='id' AND v.id::text=t.value) OR (t.kind='document' AND v.${doc}=t.value)
-      OR (t.kind='name' AND ${plain('v.'+name)}=${plain('t.value')})
-    JOIN ${definition.details} d ON d.id=v.id
+    JOIN ${definition.overview} v ON (t.kind='id' AND v.id::text=t.value) OR ${match}
+    ${join}
     ORDER BY v.updated_at DESC`,
     [targets.map(item=>item.key),targets.map(item=>item.by),targets.map(item=>item.by==='document'?digitsOf(item.value):item.value)]);
   for(const row of rows){const {key,...target}=row;found.set(key,[...found.get(key)??[],target]);}
@@ -249,6 +263,7 @@ async function findTargets(db:RecordDatabase,definition:EntityDefinition,targets
 
 function currentValue(definition:EntityDefinition,field:FieldDefinition,target:Target){
   if(field.kind.type==='reference')return (target.labels[field.kind.labelKey] as string|null)??'—';
+  if(field.kind.type==='virtual')return (target.labels[field.key] as string|null)??'—';
   const value=target.fields[field.column] as string|null;
   if(value===null||value===undefined||value==='')return '—';
   if(field.kind.type==='digits'&&field.kind.format)return field.kind.format(value);
@@ -268,7 +283,7 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
   if(!writes&&(request.shared.length||request.items.some(item=>item.fields.length)))
     return {clarification:`Para ${verbs[operation].toLowerCase()}, informe só quais cadastros; os campos não mudam.`};
   if(operation==='create'&&request.items.some(item=>item.target))return {clarification:'Na criação não há cadastro de referência; para alterar um existente, use a atualização.'};
-  if(operation!=='create'&&request.items.some(item=>!item.target))return {clarification:'Indique cada cadastro pelo nome completo, pelo documento ou pela referência da consulta.'};
+  if(operation!=='create'&&request.items.some(item=>!item.target))return {clarification:definition.caseNumbers?'Indique cada processo pelo CNJ, pelo protocolo ou pela referência da consulta.':'Indique cada cadastro pelo nome completo, pelo documento ou pela referência da consulta.'};
 
   const all=[...request.shared,...request.items.flatMap(item=>item.fields)];
   const lookup=await lookupFor(db,definition,[
@@ -290,7 +305,7 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     if(input.target){
       const matches=targets.get(key)??[];
       const label=input.target.by==='id'?'Cadastro indicado':input.target.value;
-      if(!matches.length){items.push({...base,title:label,blocked:`Não encontrei “${input.target.value}”. Confirme pela consulta o nome completo ou o documento.`});continue;}
+      if(!matches.length){items.push({...base,title:label,blocked:definition.caseNumbers?'Processo não encontrado. Confira o CNJ ou o protocolo.':`Não encontrei “${input.target.value}”. Confirme pela consulta o nome completo ou o documento.`});continue;}
       if(matches.length>1){items.push({...base,title:label,blocked:`Há ${matches.length} cadastros correspondentes: ${matches.slice(0,5).map(item=>item.name+' · '+identify(definition,item)).join(' | ')}. Indique qual.`});continue;}
       target=matches[0]!;
       if(operation==='inactivate'&&target.status==='inactive'){items.push({...base,title:target.name,target,blocked:'Já está inativo.'});continue;}
@@ -309,14 +324,12 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     let details=[...own.details];
     const given=new Set([...shared.given,...own.given]);
     // Virtual fields need the other values of the item (the person, for example).
-    let refused:string|null=null;
     for(const {field,raw} of [...shared.virtuals.filter(entry=>!own.virtuals.some(item=>item.field.key===entry.field.key)),...own.virtuals]){
-      if(operation==='update'){refused=`${field.label} só é informado na criação.`;break;}
       const resolved=await definition.resolveVirtual!(db,field,raw,values);
       if(typeof resolved==='string'){problems.set(field.key,resolved);continue;}
       values['@'+field.key]=resolved.stored;details.push({label:field.label,value:resolved.shown});
     }
-    if(refused){items.push({...base,title,target,details,blocked:refused});continue;}
+    if(operation==='update'&&problems.size){items.push({...base,title,target,blocked:[...problems.values()].join(' ')});continue;}
     if(operation==='create'){
       const stated=new Set([...request.shared,...input.fields].filter(entry=>entry.value?.trim()).map(entry=>entry.field));
       for(const field of definition.fields){
@@ -334,7 +347,7 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     }else{
       if(!Object.keys(values).length){items.push({...base,title,target,blocked:'Nenhum dado para alterar.'});continue;}
       // Update: each change shows the current value and the new one.
-      const changed=[...shared.details,...own.details].map(detail=>{
+      const changed=[...shared.details,...details].map(detail=>{
         const field=definition.fields.find(item=>item.label===detail.label)!;
         return {label:detail.label,value:`${currentValue(definition,field,target!)} → ${detail.value}`};
       });
@@ -421,12 +434,13 @@ function baseError(error:{code?:string;message?:string},operation:Operation){
 async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Operation,data:unknown,skip:readonly string[]):Promise<RecordItemOutcome[]>{
   const parsed=storedCommand.safeParse(data);
   if(!parsed.success||parsed.data.operation!==operation)throw new ServiceError('invalid_record_proposal',409);
-  const person=definition.fields.some(field=>field.kind.type==='person');
+  const person=definition.fields.find(field=>field.kind.type==='person')?.kind;
+  const personColumns=person?.type==='person'?(person.clientsOnly?['client_id']:PERSON_COLUMNS):[];
   const columns=new Set([...definition.fields.filter(field=>field.kind.type!=='person'&&field.kind.type!=='virtual').map(field=>field.column),
-    ...(person?PERSON_COLUMNS:[]),...definition.fields.filter(field=>field.kind.type==='virtual').map(field=>'@'+field.key),...Object.keys(definition.derivedColumns??{})]);
+    ...personColumns,...definition.fields.filter(field=>field.kind.type==='virtual').map(field=>'@'+field.key),...Object.keys(definition.derivedColumns??{})]);
   const sqlType=new Map<string,string>([...definition.fields.filter(field=>field.kind.type==='reference').map(field=>[field.column,'uuid'] as [string,string]),
     ...definition.fields.filter(field=>field.kind.type==='datetime').map(field=>[field.column,'timestamptz'] as [string,string]),
-    ...(person?PERSON_COLUMNS.map(column=>[column,'uuid'] as [string,string]):[]),...Object.entries(definition.derivedColumns??{})]);
+    ...personColumns.map(column=>[column,'uuid'] as [string,string]),...Object.entries(definition.derivedColumns??{})]);
   const selected=parsed.data.items.filter(item=>item.values&&!skip.includes(item.key));
   if(!selected.length)throw new ServiceError('invalid_request',400);
   if(selected.some(item=>Object.keys(item.values!).some(column=>!columns.has(column))||operation!=='create'&&!item.id))throw new ServiceError('invalid_record_proposal',409);
@@ -445,20 +459,20 @@ async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Ope
   const typed=(column:string)=>column+' '+(sqlType.get(column)??'text');
   const write=async(rows:typeof chosen):Promise<Set<string>>=>{
     if(operation==='create'){
-      const cols=[...new Set(rows.flatMap(row=>Object.keys(row.values!).filter(column=>!column.startsWith('@'))))];
-      // Records with work after the row (virtual fields) are written one by one, to know each new id.
-      if(definition.afterCreate){
-        for(const row of rows){
-          const own=Object.keys(row.values!).filter(column=>!column.startsWith('@'));
-          const {rows:[created]}=await db.query<{id:string}>(`INSERT INTO ${definition.table} (${own.join(',')}) SELECT ${own.join(',')} FROM jsonb_to_recordset($1::jsonb) AS r(${own.map(typed).join(',')}) RETURNING id`,
-            [JSON.stringify([row.values])]);
-          await definition.afterCreate(db,created!.id,row.values!);
-        }
-        return new Set(rows.map(row=>row.key));
+      const insert=async(group:typeof rows)=>{
+        const cols=[...new Set(group.flatMap(row=>Object.keys(row.values!).filter(column=>!column.startsWith('@'))))];
+        const {rows:created}=await db.query<{id:string}>(`INSERT INTO ${definition.table} (${cols.join(',')}) SELECT ${cols.join(',')} FROM jsonb_to_recordset($1::jsonb) AS r(${cols.map(typed).join(',')}) RETURNING id`,
+          [JSON.stringify(group.map(row=>row.values))]);
+        return created;
+      };
+      const written=new Set<string>(),plainRows:typeof rows=[];
+      for(const row of rows){
+        if(!definition.afterCreate||!Object.keys(row.values!).some(column=>column.startsWith('@'))){plainRows.push(row);continue;}
+        const [created]=await insert([row]);
+        if(created){await definition.afterCreate(db,created.id,row.values!);written.add(row.key);}
       }
-      const {rows:written}=await db.query<{id:string}>(`INSERT INTO ${definition.table} (${cols.join(',')}) SELECT ${cols.join(',')} FROM jsonb_to_recordset($1::jsonb) AS r(${cols.map(typed).join(',')}) RETURNING id`,
-        [JSON.stringify(rows.map(row=>row.values))]);
-      return written.length===rows.length?new Set(rows.map(row=>row.key)):new Set();
+      if(plainRows.length&&(await insert(plainRows)).length===plainRows.length)for(const row of plainRows)written.add(row.key);
+      return written;
     }
     // Existing records: only the version read on the proposal is changed; a changed record is left out.
     const keyed=(group:typeof rows)=>JSON.stringify(group.map(row=>({...Object.fromEntries(Object.entries(row.values!).filter(([column])=>!column.startsWith('@'))),id:row.id,revision:row.revision,key:row.key})));
@@ -474,12 +488,15 @@ async function apply(db:RecordDatabase,definition:EntityDefinition,operation:Ope
     // Update: one statement per set of changed columns. Each statement only writes, never reads, the record's columns
     // (edict_backend reads just id, status and updated_at of the table).
     const groups=new Map<string,typeof rows>();
-    for(const row of rows){const columns=Object.keys(row.values!).sort().join(',');groups.set(columns,[...groups.get(columns)??[],row]);}
+    for(const row of rows){const columns=Object.keys(row.values!).filter(column=>!column.startsWith('@')).sort().join(',');groups.set(columns,[...groups.get(columns)??[],row]);}
     const written=new Set<string>();
     for(const [columns,group] of groups){
-      const cols=columns.split(',');
-      for(const key of await run(`UPDATE ${definition.table} t SET ${cols.map(column=>`${column}=r.${column}`).join(',')} FROM jsonb_to_recordset($1::jsonb) AS r(${identity},${cols.map(typed).join(',')}) WHERE ${where} RETURNING r.key`,group))written.add(key);
+      const cols=columns?columns.split(','):[];
+      const assignments=cols.length?cols.map(column=>`${column}=r.${column}`).join(','):'status=t.status';
+      const types=[identity,...cols.map(typed)].join(',');
+      for(const key of await run(`UPDATE ${definition.table} t SET ${assignments} FROM jsonb_to_recordset($1::jsonb) AS r(${types}) WHERE ${where} RETURNING r.key`,group))written.add(key);
     }
+    if(definition.afterUpdate)for(const row of rows)if(written.has(row.key))await definition.afterUpdate(db,row.id!,row.values!);
     return written;
   };
   const reason=(error:unknown)=>{const value=(error??{}) as {code?:string;message?:string};return definition.errors?.(value)??baseError(value,operation);};

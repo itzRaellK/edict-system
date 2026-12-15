@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {withoutWakePhrase,afterWakePhrase,farewellKind,isEcho}=require('../../dist-electron/shared/voice.js');
+const {withoutWakePhrase,afterWakePhrase,farewellKind,isEcho,voiceRecordDecision}=require('../../dist-electron/shared/voice.js');
 const {speechParts,speechText}=require('../../dist-electron/shared/voice-text.js');
 
 test('the activation phrase is removed with or without accents; the request after it is kept as said',()=>{
@@ -33,4 +33,10 @@ test('replies are spoken without formatting and cut only at real sentence ends',
  assert.ok(parts.every(part=>!/^\d/.test(part)),JSON.stringify(parts));
  assert.ok(parts.some(part=>part.includes('Dr. Paulo')),JSON.stringify(parts));
  assert.ok(parts.join(' ').includes('125.018.036-80'));
+});
+
+test('voice record decisions require an explicit confirmation or discard of the proposal',()=>{
+ assert.equal(voiceRecordDecision('Sofia, confirmo a proposta.'),'apply');
+ assert.equal(voiceRecordDecision('Descarto a proposta!'),'discard');
+ for(const text of ['Sim','Confirmo','Não confirmo a proposta','Confirmo a proposta?','Pode confirmar depois?'])assert.equal(voiceRecordDecision(text),null,text);
 });

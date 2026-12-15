@@ -81,3 +81,11 @@ export function isEcho(heard:string,spoken:string){
  if(!own.length)return true;
  return own.filter(word=>said.has(word)).length/own.length>=0.6;
 }
+
+/** Only an explicit decision about the current proposal can authorize a write by voice. */
+export function voiceRecordDecision(text:string):'apply'|'discard'|null{
+ const phrase=withoutWakePhrase(text).toLowerCase().trim().replace(/[.!]+$/u,'').replace(/\s+/gu,' ');
+ if(/^(?:confirmo|confirmar) (?:a )?proposta$/u.test(phrase))return 'apply';
+ if(/^(?:descarto|descartar) (?:a )?proposta$/u.test(phrase))return 'discard';
+ return null;
+}

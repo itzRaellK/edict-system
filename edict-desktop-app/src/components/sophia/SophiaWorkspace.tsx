@@ -535,6 +535,12 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       {orbShown&&<VoiceOrb state={voice.phase==='off'?'idle':voice.orbState} connecting={voice.phase==='connecting'} working={voice.working} readLevel={voice.readLevel} onStop={voice.stop} closing={voice.phase==='off'}/>}
       {voice.documents.length>0&&<Suspense fallback={null}><VoiceDocuments items={voice.documents} onClose={voice.closeDocuments}/></Suspense>}
       <VoiceFiles request={voice.filesRequested} onFiles={voice.sendFiles} onClose={voice.closeFiles}/>
+      <Modal open={!!voice.recordReview} title="Proposta da Sophia" size="form" onClose={voice.closeRecord} busy={voice.recordBusy}>
+        {voice.recordReview?.change.state==='pending'&&<p>Diga “confirmo a proposta” ou “descarto a proposta”. Fechar descarta a proposta.</p>}
+        {voice.recordReview&&<RecordChangeCard key={voice.recordReview.requestId} change={voice.recordReview.change} busy={voice.recordBusy}
+          onSkipChange={keys=>voice.setRecordSkip(voice.recordReview!.requestId,keys)}
+          onDecision={(decision,skip)=>voice.decideRecord(voice.recordReview!.requestId,decision,skip)}/>}
+      </Modal>
       <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}
         footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
         <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>

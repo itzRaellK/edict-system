@@ -20,13 +20,13 @@ O formato de pedido pode ser fechado por capacidade. O arquivamento aceita somen
 
 A Sophia coordena o turno. Ela usa o contexto da conversa e delega pelo catálogo de operações que o backend oferece. A biblioteca de leitura comum dá à Sophia e aos fluxos delegados acesso, no escopo autorizado, a memórias confirmadas, documentos e treinamentos/skills publicados. Uma RPC consulta dados de origem. Uma skill contém instruções reutilizáveis, incluindo quando e como aplicá-las. O mesmo registro pode servir ao chat ou a um fluxo delegado. Um treinamento documenta o procedimento de referência e é encontrado no próprio catálogo de treinamentos.
 
-### Capacidades registradas em 14/12/2026
+### Capacidades registradas em 15/12/2026
 
 | Subagente | Quando a Sophia o usa | Execução |
 | --- | --- | --- |
 | Organização (`organization`) | Perguntas sobre perfis profissionais, equipes, unidades, setores e lideranças. | Usa ferramentas autorizadas de consulta organizacional e o executor comum. |
-| Registros do sistema (`record_management`) | Operações em clientes, leads, movimentações e demandas no chat escrito. | Prepara propostas pelo [contrato universal de registros](25-contrato-universal-de-cadastros.md). O executor aplica as mudanças após confirmação. O subagente consulta o contexto e os registros para identificar os alvos. |
-| Tarefas treinadas (`trained_task`) | Pedidos que aplicam treinamentos e habilidades publicados a uma tarefa, inclusive revisão de anexos. | Consulta as orientações e fontes autorizadas pelo executor comum. |
+| Registros do sistema (`record_management`) | Operações em clientes, leads, movimentações, demandas e processos no chat e na voz. | Prepara propostas pelo [contrato universal de registros](25-contrato-universal-de-cadastros.md). O executor aplica as mudanças após confirmação. O subagente consulta o contexto e os registros para identificar os alvos. |
+| Tarefas treinadas (`trained_task`) | Pedidos que aplicam treinamentos e habilidades publicados a uma tarefa, inclusive revisão de anexos. | Consulta as orientações e fontes autorizadas pelo executor comum. Quando a análise envolve uma pessoa identificada, pode consultar seu contexto pelo Administrador de Contexto. |
 | Qualidade documental (`document_quality`) | Conferência visual ou de legibilidade de um arquivo disponível na conversa. | Produz um parecer com páginas e fontes a partir da inspeção. |
 | Preparo de documentos (`document_prepare`) | Tratar anexos, agrupar páginas, conferir titularidade e entregar os arquivos à pasta do cliente. | Orquestra a inspeção e a análise. Confirma o destino quando a titularidade diverge. |
 
@@ -47,7 +47,7 @@ O contrato continua distinguindo a apresentação em linguagem natural (a respos
 
 ## Gerenciamento de registros pela Sophia
 
-Registros do sistema prepara operações sobre os tipos de registro disponíveis. O recorte inicial é o atendimento ao cliente, com clientes, leads, movimentações e demandas. Para criar um cliente, usa nome, CPF/CNPJ e a unidade indicada. A unidade do perfil é a sugestão padrão e aparece no cartão. Na atualização, envia só os campos pedidos e as alterações necessárias à coerência entre CPF/CNPJ, tipo de pessoa, cidade e UF. Nas operações em registros existentes, resolve o alvo pelas consultas disponíveis. Se houver homônimos, registros duplicados ou só correspondência parcial, pede esclarecimento. O cartão apresenta o registro e os valores e oferece confirmação ou descarte.
+Registros do sistema prepara operações sobre clientes, leads, movimentações, demandas e processos. Para criar um cliente, usa nome, CPF/CNPJ e a unidade indicada. A unidade do perfil é a sugestão padrão e aparece no cartão. Na atualização, envia só os campos pedidos e as alterações necessárias à coerência entre CPF/CNPJ, tipo de pessoa, cidade e UF. Nas operações em registros existentes, resolve o alvo pelas consultas disponíveis. Se houver homônimos, registros duplicados ou só correspondência parcial, pede esclarecimento. O cartão apresenta o registro e os valores e oferece confirmação ou descarte.
 
 O modelo prepara a proposta com ferramentas tipadas. A decisão chega em uma chamada autenticada com o identificador do turno e a ação escolhida. O executor lê o comando guardado pelo servidor, confere o dono do chat e a sessão ativa, trava a proposta e valida a versão do cadastro. A escrita direta e o encerramento do cartão são atômicos. Confirmar de novo devolve o resultado existente. As FKs impedem excluir cliente com processos ou documentos. As movimentações continuam no audit do cadastro com autoria da sessão.
 
@@ -61,6 +61,6 @@ Cada tipo de registro declara o seu contrato e entra na lista compartilhada em `
 - **Gravação:** CPFs que viraram cliente depois da proposta são recusados antes da gravação. Os demais leads vão num único `INSERT`, com os triggers de cada linha, na mesma transação que encerra o cartão. Se o banco recusar o lote, cada lead é regravado em savepoint próprio para identificar a recusa sem desfazer os outros. O resultado de cada item (criado, não criado com motivo, fora do lote) fica gravado no próprio cartão.
 - **Contexto:** a Sophia recebe só um resumo dos cartões (título, motivo e resultado de cada item).
 
-Leads e clientes seguem o [contrato universal de registros](25-contrato-universal-de-cadastros.md), com as cinco operações em lote e consulta por `record_search`. Movimentações e demandas usam as consultas de contexto. Processos e a confirmação por voz ficam para etapas posteriores.
+Leads e clientes seguem o [contrato universal de registros](25-contrato-universal-de-cadastros.md), com as cinco operações em lote e consulta por `record_search`. Movimentações e demandas usam as consultas de contexto. `case_search` localiza processos por número ou pelo nome ou CPF/CNPJ do cliente. A voz abre o mesmo cartão de revisão e usa a mesma confirmação autenticada do chat.
 
 Verificação de 08/12/2026. O PostgreSQL 17 isolado conferiu as quatro operações, autoria, rejeição de propostas desatualizadas, confirmações concorrentes, acesso por dono da conversa e bloqueio por FKs. Em 08/12/2026, os blocos foram aplicados no Supabase pela conexão administrativa da raiz e conferidos como `edict_backend`: quatro políticas `sophia_client_*`, acesso às views e grants por coluna, sem leitura de linhas fora de uma sessão.
