@@ -22,6 +22,7 @@
     "@fastify/multipart": "10.1.9",
     "@fastify/rate-limit": "11.3.0",
     "@langchain/langgraph": "1.7.5",
+    "@ngrok/ngrok": "1.8.1",
     "bullmq": "6.7.10",
     "csv-parse": "7.0.3",
     "exceljs": "4.4.0",

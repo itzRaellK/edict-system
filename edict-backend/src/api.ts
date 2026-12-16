@@ -22,6 +22,7 @@ import {captureProcessFailures,recordFailure,useFailureDatabase} from './failure
 import {RecordManagement} from './record-management.js';
 import {recordAdapters} from './record-adapters.js';
 import {Messaging} from './messaging.js';
+import {openTunnel,publicAddress} from './integrations/tunnel.js';
 
 async function main(){
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
@@ -32,6 +33,7 @@ async function main(){
   const storage=new Backblaze(vault);
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory),new TemporaryDocuments(config.settings.documentsDirectory,'analysis'));
   const preparedDocuments=new PreparedDocuments(database,new TemporaryDocuments(config.settings.documentsDirectory,'prepared'));
+  const publicUrl=publicAddress(vault);
   const runs=new RunQueue({redisUrl:config.settings.redisUrl,...config.settings.workers});
   const outbound=new Queue(queueNames.messaging,{connection:redisConnection(config.settings.redisUrl)});
   outbound.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
@@ -46,6 +48,11 @@ async function main(){
       trainings:new Trainings(database,provider),clientDocuments,voice:new Voice(vault),
       records:new RecordManagement(database,recordAdapters({removeObjects}),removeObjects),
       messaging:new Messaging(database,provider,audit,dispatch),
+      twilioWebhook:async(path,signature,pairs)=>{
+        const base=await publicUrl();
+        if(!base)return 'not_configured';
+        return (await database.query<{result:string}>('SELECT twilio.receive_webhook($1,$2,$3::jsonb) AS result',[base+path,signature,JSON.stringify(pairs)])).rows[0]!.result;
+      },
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
       pods,podChanged:(actor,event,id)=>audit.pod(actor.id,event,id,event==='runpod.pod_start'?'Ligado à mão em Integrações → RunPod.':'Desligado à mão em Integrações → RunPod.'),
@@ -57,7 +64,12 @@ async function main(){
     },config.settings.server.webOrigins);
     app.addHook('onClose',async()=>{await runs.close();await outbound.close();await database.end();});
     for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void app.close();});
+    // Túnel público só do webhook da Twilio, com as secrets do conjunto ngrok; sem elas, a API segue sem túnel.
+    // O fechamento é registrado antes do listen (o Fastify não aceita hooks depois) e o túnel abre com a API ouvindo.
+    let closeTunnel=async()=>{};
+    app.addHook('onClose',async()=>{await closeTunnel();});
     await app.listen({host:config.settings.server.host,port:config.settings.server.port});
+    closeTunnel=openTunnel(vault,config.settings.server.port);
   } catch {await runs.close();await outbound.close();await database.end();throw new Error('backend_start_failed');}
 }
 main().catch(()=>{console.error(JSON.stringify({event:'backend.start.failed'}));process.exitCode=1;});

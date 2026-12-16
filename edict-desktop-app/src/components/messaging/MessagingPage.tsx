@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
-import type {MessagingBridge,MessagingConversation,MessagingQueue,MessagingView} from '../../../shared/messaging';
+import {messagingRefresh,type MessagingBridge,type MessagingConversation,type MessagingQueue,type MessagingView} from '../../../shared/messaging';
 import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {Modal} from '../Modal';
@@ -50,6 +50,31 @@ function Inbox({bridge,view,simulation,onCloseSimulation,onCountsChange}:{
     return ()=>observer.disconnect();
   },[hasMore,loading,error,loadMore]);
   useEffect(()=>{if(list.current)list.current.scrollTop=0;},[query]);
+  const shown=useRef(rows);shown.current=rows;
+  const opened=useRef(selected);opened.current=selected;
+  const countsChanged=useRef(onCountsChange);countsChanged.current=onCountsChange;
+  // Enquanto a página está visível, relê a primeira página da lista e reconcilia só as conversas novas ou com mensagem nova.
+  useEffect(()=>{
+    if(resolvedQuery!==query)return;
+    let active=true;
+    const refresh=async()=>{
+      if(document.visibilityState!=='visible')return;
+      const result=await bridge.list({viewId:view.id,search:query||undefined}).catch(()=>null);
+      if(!active||!result?.ok)return;
+      const known=new Map(shown.current.map(row=>[row.id,row]));
+      const changed=result.data.rows.filter(row=>{const old=known.get(row.id);return !old||old.lastMessageAt!==row.lastMessageAt||old.messageCount!==row.messageCount||old.preview!==row.preview;});
+      if(!changed.length)return;
+      upsert(changed);
+      setHasLocalChanges(true);
+      const selectedRow=changed.find(row=>row.id===opened.current?.id);
+      if(selectedRow)setSelected(selectedRow);
+      if(changed.some(row=>!known.has(row.id)))countsChanged.current();
+    };
+    const timer=window.setInterval(()=>void refresh(),messagingRefresh.listMs);
+    const visible=()=>{if(document.visibilityState==='visible')void refresh();};
+    document.addEventListener('visibilitychange',visible);
+    return ()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
+  },[bridge,view.id,query,resolvedQuery,upsert]);
 
   function update(row:MessagingConversation){
     upsert([row]);

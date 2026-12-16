@@ -278,3 +278,27 @@ test('every failed request goes to audit with route, status, code and what the o
   assert.equal(JSON.stringify(failureItem({origin:'request',where:'POST /v1/sophia/runs',code:failures[1].code,detail:failures[1].cause})).includes('DO_NOT_RETURN'),false);
  }finally{await app.close();}
 });
+
+test('Twilio webhook is public, needs the signature and passes the exact public URL and form pairs to the database',async()=>{
+ const {executionSettings}=await import('../dist/settings.js');
+ const twilio=executionSettings.integrations.twilio;
+ const calls=[];let base=null;
+ const app=await createApp(services({twilioWebhook:async(path,signature,pairs)=>{
+  if(!base)return 'not_configured';
+  calls.push({url:base+path,signature,pairs});return signature==='good'?'accepted':'invalid_signature';}}));
+ const form={'content-type':'application/x-www-form-urlencoded'};
+ const payload='MessageSid=SM123&Body=Ol%C3%A1+mundo&SmsStatus=received';
+ try{
+  base=null;
+  assert.equal((await app.inject({method:'POST',url:twilio.webhookPath,headers:{...form,'x-twilio-signature':'good'},payload})).statusCode,503);
+  base='https://edict.example.app';
+  assert.equal((await app.inject({method:'POST',url:twilio.webhookPath,headers:form,payload})).statusCode,403);
+  assert.equal((await app.inject({method:'POST',url:twilio.webhookPath,headers:{...form,'x-twilio-signature':'bad'},payload})).statusCode,403);
+  const accepted=await app.inject({method:'POST',url:twilio.webhookPath+'?message=abc',headers:{...form,'x-twilio-signature':'good'},payload});
+  assert.equal(accepted.statusCode,200);
+  assert.match(accepted.headers['content-type'],/text\/xml/);
+  assert.deepEqual(calls.at(-1),{url:'https://edict.example.app/v1/twilio/webhook?message=abc',signature:'good',
+   pairs:[['MessageSid','SM123'],['Body','Olá mundo'],['SmsStatus','received']]});
+  assert.equal((await app.inject({method:'POST',url:twilio.webhookPath,headers:{...form,'x-twilio-signature':'good'},payload:'a='+'x'.repeat(70*1024)})).statusCode,413);
+ }finally{await app.close();}
+});

@@ -1,6 +1,4 @@
 -- Edict | schema twilio | grants
--- O papel edict_webhook (LOGIN, sem heranca) e criado fora destes scripts, como edict_backend; a senha fica so nas
--- secrets da Edge Function twilio-webhook. Ele so executa o receptor.
 
 REVOKE ALL ON SCHEMA twilio FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON ALL TABLES IN SCHEMA twilio FROM PUBLIC, anon, authenticated, service_role;
@@ -18,8 +16,7 @@ GRANT USAGE ON SCHEMA twilio TO edict_backend;
 GRANT SELECT ON twilio.balances_overview, twilio.usage_overview, twilio.messages_overview TO edict_backend;
 GRANT EXECUTE ON FUNCTION twilio.usage_totals(date,date), twilio.claim_outbound(uuid), twilio.finish_outbound(uuid,text,text,integer),
   twilio.pending_reconciliation(integer), twilio.reconcile_messages(jsonb), twilio.save_balance(numeric,text),
-  twilio.save_usage(jsonb) TO edict_backend;
+  twilio.save_usage(jsonb), twilio.backend_channels(), twilio.import_inbound(jsonb) TO edict_backend;
 
--- Receptor publico (Edge Function twilio-webhook).
-GRANT USAGE ON SCHEMA twilio TO edict_webhook;
-GRANT EXECUTE ON FUNCTION twilio.receive_webhook(text,text,jsonb) TO edict_webhook;
+-- Receptor do webhook: rota publica POST /v1/twilio/webhook da API, exposta pelo tunel.
+GRANT EXECUTE ON FUNCTION twilio.receive_webhook(text,text,jsonb) TO edict_backend;

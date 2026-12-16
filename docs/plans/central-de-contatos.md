@@ -23,7 +23,7 @@ O desenvolvimento começa com um **provedor simulado** de texto. O receptor de p
 
 ### Twilio como integração do WhatsApp (16/12/2026)
 
-Por decisão do usuário, a **Twilio** passa a ser a integração prevista para o WhatsApp das Conversas e, depois, para outros canais. O sandbox de WhatsApp da Twilio não exige a verificação empresarial que bloqueou a Meta. A Meta direta fica como alternativa. Credenciais ficam no Vault, o conjunto Twilio em `integrations` e os dados do provedor no [schema `twilio`](../database/supabase/twilio/readme.md). O receptor público é uma Edge Function do Supabase, o que resolve a decisão D1, e a assinatura é conferida no banco com o Auth Token do Vault.
+Por decisão do usuário, a **Twilio** passa a ser a integração prevista para o WhatsApp das Conversas e, depois, para outros canais. O sandbox de WhatsApp da Twilio não exige a verificação empresarial que bloqueou a Meta. A Meta direta fica como alternativa. Credenciais ficam no Vault, o conjunto Twilio em `integrations` e os dados do provedor no [schema `twilio`](../database/supabase/twilio/readme.md). O webhook fica no próprio backend, exposto por um túnel ngrok que deixa passar só a rota da Twilio, e a assinatura é conferida no banco com o Auth Token do Vault. Na VPS, o mesmo desenho troca só o endereço.
 
 ### Referências de produto consultadas
 
@@ -194,7 +194,7 @@ O primeiro ensaio pode mostrar dois números fictícios com a mesma fila e uma c
 
 | # | Decisão | Recomendação |
 | --- | --- | --- |
-| D1 | Onde fica o receptor público do webhook: Supabase Edge Function ou túnel para o backend local | **Decidido em 16/12/2026:** Edge Function (`twilio-webhook`), com a assinatura conferida no banco |
+| D1 | Onde fica o receptor público do webhook: Supabase Edge Function ou túnel para o backend local | **Decidido em 16/12/2026:** rota do backend exposta por túnel ngrok, só para o webhook, com a assinatura conferida no banco |
 | D2 | Nome do schema e da página | `messaging` em proposta e **Conversas** como nome provisório |
 | D3 | Como o desktop recebe novidades | Consulta paginada e reconciliação periódica no piloto. Comparar atualização em tempo real após validar o fluxo. |
 | D4 | Lista inicial de filas e etapas | Definir com exemplos do escritório. A maquete pode testar Atendimento, Financeiro, RH e Comercial com etapas fictícias. |

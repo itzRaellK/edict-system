@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState,type FormEvent} from 'react';
-import type {MessagingBridge,MessagingConversation,MessagingMessage} from '../../../shared/messaging';
+import {deliveryFailure,messagingCanSend,messagingRefresh,type MessagingBridge,type MessagingConversation,type MessagingMessage} from '../../../shared/messaging';
 import {FormTextarea,IconButton} from '../../design-system/primitives';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {Avatar,MessagingError} from './MessagingLayout';
@@ -19,6 +19,8 @@ function restoreScroll(pane:HTMLDivElement,position:ScrollPosition){
 function sameDay(first:MessagingMessage,second:MessagingMessage){
   return new Date(first.occurredAt).toDateString()===new Date(second.occurredAt).toDateString();
 }
+
+const byTime=(left:MessagingMessage,right:MessagingMessage)=>left.occurredAt.localeCompare(right.occurredAt)||left.id.localeCompare(right.id);
 
 function sameRun(first:MessagingMessage|undefined,second:MessagingMessage|undefined){
   return !!first&&!!second&&first.direction!=='internal'&&first.direction===second.direction&&sameDay(first,second)
@@ -41,7 +43,8 @@ function MessageBubble({message,showDate,startsRun,endsRun,simulated}:{
       </div>
       <footer className={showTime?'messaging-message-meta':'sr-only'}>
         <time dateTime={message.occurredAt}>{timeFormat.format(occurredAt)}</time>
-        {delivery&&<span data-failed={message.deliveryStatus==='failed'}>{simulated&&message.deliveryStatus==='delivered'?'Entrega simulada':delivery}</span>}
+        {delivery&&<span data-failed={message.deliveryStatus==='failed'}>{simulated&&message.deliveryStatus==='delivered'?'Entrega simulada'
+          :message.deliveryStatus==='failed'&&deliveryFailure(message.deliveryCode)?`${delivery}: ${deliveryFailure(message.deliveryCode)}`:delivery}</span>}
       </footer>
     </article>
   </>;
@@ -62,6 +65,9 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
   const position=useRef<ScrollPosition|null>(null);
   const contextPosition=useRef<ScrollPosition|null>(null);
   const simulated=conversation.provider==='simulated';
+  const canSend=messagingCanSend(conversation.provider);
+  const current=useRef<MessagingMessage[]>([]);
+  current.current=messages;
 
   const readPosition=useCallback((preferBottom=false):ScrollPosition|null=>{
     const pane=scroll.current;
@@ -102,6 +108,34 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
     return ()=>{generation.current++;pendingHistory.current=false;};
   },[load]);
 
+  // Enquanto a página está visível, relê as mensagens mais recentes: acrescenta as novas e atualiza o estado de entrega.
+  const refresh=useCallback(async()=>{
+    if(pendingHistory.current||document.visibilityState!=='visible')return;
+    const version=generation.current;
+    const result=await bridge.history({conversationId:conversation.id}).catch(()=>null);
+    if(generation.current!==version||pendingHistory.current||!result?.ok)return;
+    const {rows:latest,nextCursor}=result.data;
+    const known=new Map(current.current.map(message=>[message.id,message]));
+    const added=latest.filter(message=>!known.has(message.id));
+    const changed=latest.some(message=>{const old=known.get(message.id);return !!old&&(old.deliveryStatus!==message.deliveryStatus||old.deliveryCode!==message.deliveryCode);});
+    if(!added.length&&!changed)return;
+    if(added.length)position.current=readPosition(true);
+    // Sem nenhuma mensagem em comum, chegaram mais de 20 desde a última leitura: recomeça pelas mais recentes.
+    if(current.current.length&&added.length===latest.length&&latest.length>=20){
+      setMessages(latest);setHistory(state=>({...state,before:nextCursor}));return;
+    }
+    const fresh=new Map(latest.map(message=>[message.id,message]));
+    setMessages(list=>[...list.map(message=>fresh.get(message.id)??message),...added.filter(message=>!list.some(item=>item.id===message.id))].sort(byTime));
+  },[bridge,conversation.id,readPosition]);
+
+  useEffect(()=>{
+    if(!history.ready)return;
+    const timer=window.setInterval(()=>void refresh(),messagingRefresh.threadMs);
+    const visible=()=>{if(document.visibilityState==='visible')void refresh();};
+    document.addEventListener('visibilitychange',visible);
+    return ()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
+  },[history.ready,refresh]);
+
   useLayoutEffect(()=>{
     const pane=scroll.current, restore=position.current;
     position.current=null;
@@ -131,7 +165,7 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
   async function send(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     const value=body.trim();
-    if(!value||pendingSend.current||!history.ready||!simulated)return;
+    if(!value||pendingSend.current||!history.ready||!canSend)return;
     pendingSend.current=true;
     setSending(true);
     setSendError('');
@@ -194,15 +228,15 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
             })}
           </div>
         </div>
-        {simulated?<div className="messaging-composer-bar">
+        {canSend?<div className="messaging-composer-bar">
           {sendError&&<p className="messaging-send-error" role="alert">{sendError}</p>}
-          <form className="messaging-composer" onSubmit={send} aria-label="Enviar mensagem simulada" aria-busy={sending}>
+          <form className="messaging-composer" onSubmit={send} aria-label={simulated?'Enviar mensagem simulada':'Enviar mensagem'} aria-busy={sending}>
             <FormTextarea rows={1} containerClassName="messaging-composer-field" label="Mensagem" placeholder="Escreva uma mensagem" value={body}
               disabled={!history.ready} maxLength={4096} onChange={event=>{setBody(event.target.value);setSendError('');}}
               onKeyDown={event=>{
                 if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit();}
               }}/>
-            <IconButton type="submit" label="Enviar mensagem simulada" variant="primary" size="sm" icon="send" disabled={!history.ready||!body.trim()||sending}/>
+            <IconButton type="submit" label={simulated?'Enviar mensagem simulada':'Enviar mensagem'} variant="primary" size="sm" icon="send" disabled={!history.ready||!body.trim()||sending}/>
           </form>
         </div>:<p className="messaging-feedback">Envio indisponível neste canal.</p>}
       </div>

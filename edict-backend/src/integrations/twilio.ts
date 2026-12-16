@@ -16,6 +16,7 @@ export class TwilioRefused extends ServiceError {
 const scrub=(text:unknown)=>typeof text==='string'?text.replace(/\+?\d[\d\s-]{5,}\d/g,'[número]').slice(0,300):'';
 
 interface MessageResource {sid:string;status:string;error_code:number|null;price:string|null;price_unit:string|null}
+interface ListedMessage {sid:string;account_sid:string;direction:string;from:string;to:string;body:string|null}
 interface UsageRecord {category:string;description:string;count:string|null;count_unit:string;usage:string|null;usage_unit:string;price:string|null;price_unit:string;start_date:string}
 export interface TwilioSyncResult {balanceSaved:boolean;usageRows:number;reconciled:number}
 
@@ -25,7 +26,7 @@ export interface TwilioSyncResult {balanceSaved:boolean;usageRows:number;reconci
  */
 export class Twilio {
   constructor(private readonly vault:Pick<VaultSecrets,'twilio'|'twilioAuthToken'>,private readonly database:Pick<pg.Pool,'query'>,
-    private readonly supabaseUrl:string,private readonly fetcher:Fetch=fetch){}
+    private readonly publicUrl:()=>Promise<string|null>=async()=>null,private readonly fetcher:Fetch=fetch){}
 
   private async call<T>(path:string,init:{method?:'GET'|'POST';form?:Record<string,string>;authToken?:boolean}={}):Promise<T>{
     const credentials=await this.vault.twilio();
@@ -55,9 +56,11 @@ export class Twilio {
   async send(messageId:string){
     const {rows:[claim]}=await this.database.query<{from_address:string;to_address:string;body:string}>('SELECT * FROM twilio.claim_outbound($1)',[messageId]);
     if(!claim)return {sent:false};
-    const statusCallback=`${this.supabaseUrl}${settings.webhookPath}?message=${messageId}`;
+    const form:Record<string,string>={From:claim.from_address,To:claim.to_address,Body:claim.body};
+    const publicUrl=await this.publicUrl().catch(()=>null);
+    if(publicUrl)form.StatusCallback=`${publicUrl}${settings.webhookPath}?message=${messageId}`;
     try{
-      const message=await this.call<MessageResource>('/Messages.json',{method:'POST',form:{From:claim.from_address,To:claim.to_address,Body:claim.body,StatusCallback:statusCallback}});
+      const message=await this.call<MessageResource>('/Messages.json',{method:'POST',form});
       await this.database.query('SELECT twilio.finish_outbound($1,$2,$3,$4)',[messageId,message.sid,message.status,message.error_code]);
       return {sent:true,sid:message.sid};
     }catch(error){
@@ -65,6 +68,24 @@ export class Twilio {
         await this.database.query('SELECT twilio.finish_outbound($1,NULL,NULL,$2)',[messageId,error.providerCode]);
       throw error;
     }
+  }
+
+  /**
+   * Mensagens recebidas desde ontem (UTC) nos remetentes dos canais Twilio, lidas da API e gravadas pelo mesmo caminho do
+   * webhook. As já gravadas são ignoradas pela chave do evento, então repetir a busca não duplica nada.
+   */
+  async pullInbound(at=new Date()):Promise<{imported:number}>{
+    const {rows:channels}=await this.database.query<{address:string}>('SELECT address FROM twilio.backend_channels()');
+    const since=new Date(at.getTime()-86400000).toISOString().slice(0,10);
+    let imported=0;
+    for(const {address} of channels){
+      const query=new URLSearchParams({To:address,'DateSent>':since,PageSize:String(settings.inboundPageSize)});
+      const page=await this.call<{messages:ListedMessage[]}>(`/Messages.json?${query}`);
+      const items=page.messages.filter(message=>message.direction==='inbound')
+        .map(message=>({sid:message.sid,accountSid:message.account_sid,from:message.from,to:message.to,body:message.body??''}));
+      if(items.length)imported+=(await this.database.query<{total:number}>('SELECT twilio.import_inbound($1::jsonb) AS total',[JSON.stringify(items)])).rows[0]?.total??0;
+    }
+    return {imported};
   }
 
   /** Saldo (Auth Token), uso diário dos últimos dias e conciliação das mensagens recentes, gravados no schema twilio. */

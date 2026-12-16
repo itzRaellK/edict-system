@@ -1,5 +1,0 @@
-# Edge Functions do Edict (deploy pela CLI do Supabase, a partir de edict-backend).
-# O receptor da Twilio é público: a Twilio não envia JWT; a autenticidade vem da assinatura X-Twilio-Signature,
-# conferida no banco com o Auth Token do Vault.
-[functions.twilio-webhook]
-verify_jwt = false

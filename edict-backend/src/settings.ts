@@ -258,8 +258,13 @@ export const executionSettings = {
       apiKeySidSecretName: 'TWILIO_API_KEY_SID',
       apiKeySecretSecretName: 'TWILIO_API_KEY_SECRET',
       authTokenSecretName: 'TWILIO_AUTH_TOKEN',
-      /** Receptor público (Edge Function do Supabase) das mensagens recebidas e dos status de entrega. */
-      webhookPath: '/functions/v1/twilio-webhook',
+      /**
+       * Rota pública do webhook, exposta pelo túnel (integrations.ngrok). Sem túnel configurado, a rota recusa e o envio
+       * vai sem status callback (a conciliação do job twilio.sync acerta o estado).
+       */
+      webhookPath: '/v1/twilio/webhook',
+      webhookBodyLimitBytes: 64 * 1024,
+      webhookRequestsPerMinute: 600,
       requestTimeoutMs: 15000,
       /** Saldo, uso diário e conciliação das mensagens recentes (estado e preço), sem pessoa na sessão. */
       syncCron: '0 7 * * * *',
@@ -267,6 +272,22 @@ export const executionSettings = {
       /** Dias de uso relidos a cada sincronização: a Twilio fecha o valor de um dia com algumas horas de atraso. */
       usageDays: 3,
       reconcileBatch: 50,
+      /**
+       * Busca de mensagens recebidas na API, pelo mesmo caminho do webhook: recupera o que ele não entregou. Na conta trial,
+       * a Twilio não deixa configurar o webhook do WhatsApp e esta busca é a entrada; com o webhook ligado, é a rede de segurança.
+       */
+      inboundPullMs: 10 * 1000,
+      inboundPageSize: 50,
+    },
+    /**
+     * Túnel público da API (ngrok), aberto pela própria API com o authtoken e o domínio estático do Vault, conjunto ngrok.
+     * Só a rota do webhook da Twilio passa; o resto recebe 404 no ngrok. Na VPS, o mesmo túnel ou um domínio próprio.
+     */
+    ngrok: {
+      authtokenSecretName: 'NGROK_AUTHTOKEN',
+      domainSecretName: 'NGROK_DOMAIN',
+      retryMs: 60 * 1000,
+      cacheMs: 60 * 1000,
     },
   },
 };

@@ -27,6 +27,7 @@ export const queueNames={sophia:'edict-sophia',operations:'edict-operations',pro
 /** Envio de uma mensagem das Conversas por um canal real (Twilio); o id da mensagem é o id do job, sem duplicar. */
 export const messagingSendJob='messaging.send';
 export const twilioSyncJob='twilio.sync';
+export const twilioInboundJob='twilio.inbound';
 export const documentProcessingJob='documents.process';
 export class RunQueue implements Runs {
   readonly queue:Queue<RunTask,RunResult,'sophia'>;

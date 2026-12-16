@@ -1,6 +1,6 @@
 -- Edict | schema twilio | functions
--- Sem RPC de CRUD. As funcoes abaixo sao os fluxos do provedor, sem pessoa na sessao: o receptor do webhook
--- (papel edict_webhook, pela Edge Function) e o envio, a conciliacao e a sincronizacao de custos (edict_backend, pelo worker).
+-- Sem RPC de CRUD. As funcoes abaixo sao os fluxos do provedor, sem pessoa na sessao, todos pelo edict_backend: o receptor
+-- do webhook (rota publica da API) e o envio, a conciliacao e a sincronizacao de custos (worker).
 -- O Auth Token so e lido aqui dentro, para conferir a assinatura; nunca sai do banco.
 
 -- Ordem dos estados de entrega, comum ao estado da Twilio e ao de messaging. Empate mantem o atual.
@@ -106,13 +106,52 @@ BEGIN
 END;
 $$;
 
--- Receptor do webhook (mensagem recebida e status de entrega). A Edge Function repassa o endereco chamado, a assinatura
+-- Entrada de um evento da Twilio ja autenticado (webhook com assinatura conferida ou mensagem lida da API com a key):
+-- grava o evento antes de processar (repetido, e ignorado) e aplica a mensagem recebida ou o status de entrega.
+-- p_url e o endereco do webhook, que leva o id da mensagem nos status; p_place diz por onde chegou, para o registro de falhas.
+CREATE FUNCTION twilio.ingest_event(p_params jsonb, p_url text, p_place text)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE sid text; state text; failure_code integer; kind text; event uuid; outcome text; target uuid; code text;
+BEGIN
+  sid:=p_params->>'MessageSid';
+  IF sid IS NULL OR sid !~ '^(SM|MM)[0-9a-f]{32}$' THEN RETURN 'ignored'; END IF;
+  state:=lower(coalesce(p_params->>'MessageStatus',p_params->>'SmsStatus'));
+  IF state !~ '^[a-z_]{3,20}$' THEN state:=NULL; END IF;
+  failure_code:=CASE WHEN p_params->>'ErrorCode' ~ '^[1-9][0-9]{0,8}$' THEN (p_params->>'ErrorCode')::integer END;
+  kind:=CASE WHEN state='received' THEN 'message' ELSE 'status' END;
+  INSERT INTO twilio.webhook_events (event_key,kind,message_sid,twilio_status,error_code)
+    VALUES (CASE kind WHEN 'message' THEN 'message:'||sid ELSE 'status:'||sid||':'||coalesce(state,'unknown') END,kind,sid,state,failure_code)
+    ON CONFLICT (event_key) DO NOTHING RETURNING id INTO event;
+  IF event IS NULL THEN RETURN 'duplicate'; END IF;
+
+  BEGIN
+    IF kind='message' THEN
+      outcome:=twilio.apply_inbound(p_params);
+    ELSE
+      -- O envio leva o id da mensagem no endereco do status; sem ele, procura pelo SID ja conhecido.
+      target:=substring(coalesce(p_url,'') FROM '[?&]message=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})')::uuid;
+      IF target IS NULL THEN SELECT message_id INTO target FROM twilio.messages WHERE message_sid=sid; END IF;
+      outcome:=CASE WHEN target IS NOT NULL AND twilio.apply_outbound_state(target,sid,state,failure_code,NULL,NULL)
+        THEN 'processed' ELSE 'ignored' END;
+    END IF;
+    UPDATE twilio.webhook_events SET processing_state=outcome WHERE id=event;
+  EXCEPTION WHEN OTHERS THEN
+    code:=CASE WHEN SQLERRM ~ '^[a-z][a-z0-9_]{2,59}$' THEN SQLERRM ELSE 'webhook_processing_failed' END;
+    UPDATE twilio.webhook_events SET processing_state='failed' WHERE id=event;
+    PERFORM failures.record_many(jsonb_build_array(jsonb_build_object('origin','request',
+      'place',p_place||' · '||CASE kind WHEN 'message' THEN 'mensagem recebida' ELSE 'status de entrega' END,
+      'code',code,'detail','SQLSTATE '||SQLSTATE,'correlationId',sid)));
+  END;
+  RETURN 'accepted';
+END;
+$$;
+
+-- Receptor do webhook (mensagem recebida e status de entrega). A rota da API repassa o endereco publico chamado, a assinatura
 -- e os parametros do formulario como pares [nome, valor]. A assinatura e conferida com o Auth Token do Vault
--- (HMAC-SHA1 do endereco seguido dos pares em ordem de nome). O evento e gravado antes de processar; repetido, e ignorado.
+-- (HMAC-SHA1 do endereco seguido dos pares em ordem de nome) e o Account SID precisa ser o da conta.
 CREATE FUNCTION twilio.receive_webhook(p_url text, p_signature text, p_params jsonb)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE account text; token text; expected text; params jsonb; sid text; state text; failure_code integer; kind text; event uuid;
-  outcome text; target uuid; code text;
+DECLARE account text; token text; expected text; params jsonb;
 BEGIN
   IF p_url IS NULL OR length(p_url)>2000 OR p_signature IS NULL OR length(p_signature)>200
     OR jsonb_typeof(p_params)<>'array' OR jsonb_array_length(p_params)>200 THEN
@@ -131,37 +170,34 @@ BEGIN
   IF expected IS DISTINCT FROM p_signature THEN RETURN 'invalid_signature'; END IF;
   SELECT jsonb_object_agg(e->>0,e->>1) INTO params FROM jsonb_array_elements(p_params) e;
   IF params->>'AccountSid' IS DISTINCT FROM account THEN RETURN 'invalid_signature'; END IF;
+  RETURN CASE twilio.ingest_event(params,p_url,'POST /v1/twilio/webhook') WHEN 'duplicate' THEN 'duplicate' ELSE 'accepted' END;
+END;
+$$;
 
-  sid:=params->>'MessageSid';
-  IF sid IS NULL OR sid !~ '^(SM|MM)[0-9a-f]{32}$' THEN RETURN 'ignored'; END IF;
-  state:=lower(coalesce(params->>'MessageStatus',params->>'SmsStatus'));
-  IF state !~ '^[a-z_]{3,20}$' THEN state:=NULL; END IF;
-  failure_code:=CASE WHEN params->>'ErrorCode' ~ '^[1-9][0-9]{0,8}$' THEN (params->>'ErrorCode')::integer END;
-  kind:=CASE WHEN state='received' THEN 'message' ELSE 'status' END;
-  INSERT INTO twilio.webhook_events (event_key,kind,message_sid,twilio_status,error_code)
-    VALUES (CASE kind WHEN 'message' THEN 'message:'||sid ELSE 'status:'||sid||':'||coalesce(state,'unknown') END,kind,sid,state,failure_code)
-    ON CONFLICT (event_key) DO NOTHING RETURNING id INTO event;
-  IF event IS NULL THEN RETURN 'duplicate'; END IF;
+-- Remetentes dos canais Twilio ativos (whatsapp:+...), para a busca de mensagens recebidas pelo worker, sem pessoa na sessao.
+CREATE FUNCTION twilio.backend_channels()
+RETURNS TABLE(address text, account_sid text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+  SELECT c.provider_channel_id::text,c.provider_account_id::text FROM messaging.channels c
+  WHERE c.provider='twilio' AND c.status='active' ORDER BY c.created_at,c.id;
+$$;
 
-  BEGIN
-    IF kind='message' THEN
-      outcome:=twilio.apply_inbound(params);
-    ELSE
-      -- O envio leva o id da mensagem no endereco do status; sem ele, procura pelo SID ja conhecido.
-      target:=substring(p_url FROM '[?&]message=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})')::uuid;
-      IF target IS NULL THEN SELECT message_id INTO target FROM twilio.messages WHERE message_sid=sid; END IF;
-      outcome:=CASE WHEN target IS NOT NULL AND twilio.apply_outbound_state(target,sid,state,failure_code,NULL,NULL)
-        THEN 'processed' ELSE 'ignored' END;
+-- Mensagens recebidas lidas da API da Twilio (key restrita), pelo mesmo caminho do webhook. Recupera o que o webhook nao
+-- entregou (conta trial, tunel ou maquina fora do ar); as ja gravadas sao ignoradas pela chave do evento.
+-- Itens: [{"sid","accountSid","from","to","body"}], so mensagens com direction inbound.
+CREATE FUNCTION twilio.import_inbound(p_items jsonb)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE item jsonb; total integer:=0;
+BEGIN
+  IF jsonb_typeof(p_items)<>'array' OR jsonb_array_length(p_items)>200 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
+    IF twilio.ingest_event(jsonb_build_object('AccountSid',item->>'accountSid','MessageSid',item->>'sid','SmsStatus','received',
+        'From',item->>'from','To',item->>'to','Body',coalesce(item->>'body',''),
+        'WaId',regexp_replace(coalesce(item->>'from',''),'\D','','g')),NULL,'Worker · busca de mensagens recebidas')='accepted' THEN
+      total:=total+1;
     END IF;
-    UPDATE twilio.webhook_events SET processing_state=outcome WHERE id=event;
-  EXCEPTION WHEN OTHERS THEN
-    code:=CASE WHEN SQLERRM ~ '^[a-z][a-z0-9_]{2,59}$' THEN SQLERRM ELSE 'webhook_processing_failed' END;
-    UPDATE twilio.webhook_events SET processing_state='failed' WHERE id=event;
-    PERFORM failures.record_many(jsonb_build_array(jsonb_build_object('origin','request',
-      'place','POST twilio-webhook · '||CASE kind WHEN 'message' THEN 'mensagem recebida' ELSE 'status de entrega' END,
-      'code',code,'detail','SQLSTATE '||SQLSTATE,'correlationId',sid)));
-  END;
-  RETURN 'accepted';
+  END LOOP;
+  RETURN total;
 END;
 $$;
 

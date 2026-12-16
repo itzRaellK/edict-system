@@ -3,12 +3,35 @@ import {timelinePage,type TimelineEvent} from './context.js';
 export interface MessagingQueue {id:string;name:string}
 export interface MessagingView {id:string;name:string;total:number;queues:MessagingQueue[]}
 export interface MessagingConversation {
-  id:string;contactName:string;channelName:string;provider:'simulated'|'meta';lastMessageAt:string;
+  id:string;contactName:string;channelName:string;provider:'simulated'|'meta'|'twilio';lastMessageAt:string;
   preview:string|null;messageCount:number;
 }
 export interface MessagingMessage {
   id:string;direction:'inbound'|'outbound'|'internal';body:string;occurredAt:string;
   deliveryStatus:'queued'|'sending'|'sent'|'delivered'|'read'|'failed'|null;deliveryCode:string|null;
+}
+/**
+ * Atualização da página enquanto ela está aberta e visível: a lista relê a primeira página e a conversa aberta relê as
+ * mensagens mais recentes, reconciliando só o que mudou (mensagens novas e estados de entrega).
+ */
+export const messagingRefresh={listMs:10_000,threadMs:5_000} as const;
+/** Canais em que a pessoa responde pelo Edict. */
+export const messagingCanSend=(provider:MessagingConversation['provider'])=>provider==='simulated'||provider==='twilio';
+/** Motivo de uma falha de entrega da Twilio (delivery_code twilio_<código>), em linguagem da equipe. */
+export function deliveryFailure(code:string|null):string|null{
+  const known:Record<string,string>={
+    twilio_63016:'fora da janela de 24 h desde a última mensagem do cliente',
+    twilio_63015:'o contato não entrou no ambiente de teste da Twilio',
+    twilio_21608:'número não verificado na conta de teste da Twilio',
+    twilio_63003:'número de destino inválido no WhatsApp',
+    twilio_63024:'número de destino inválido no WhatsApp',
+    twilio_63032:'o contato bloqueou ou não recebe mensagens desta empresa',
+    twilio_63049:'a Meta não entregou a mensagem',
+    twilio_21211:'número de destino inválido',
+    twilio_20429:'muitas mensagens em pouco tempo',
+  };
+  if(!code)return null;
+  return known[code]??(code.startsWith('twilio_')?'recusada pela Twilio (código '+code.slice(7)+')':null);
 }
 export interface MessagingContext {
   link:'client'|'lead'|'collaborator'|null;

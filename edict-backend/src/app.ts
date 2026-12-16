@@ -48,6 +48,12 @@ export interface AppServices {
   podChanged?(actor:Actor,event:'runpod.pod_start'|'runpod.pod_stop',podId:string):Promise<void>;
   /** Every failed request becomes an immutable event in audit (route, status, code and, when known, what the outside service answered). */
   requestFailed?(failure:RequestFailure):Promise<void>;
+  /**
+   * Webhook da Twilio (mensagem recebida e status de entrega): com o caminho chamado (e a query), monta o endereço público
+   * e repassa a assinatura e os parâmetros ao banco, que confere com o Auth Token do Vault e grava. Devolve o resultado de
+   * twilio.receive_webhook, ou not_configured sem endereço público.
+   */
+  twilioWebhook?(path:string,signature:string,pairs:[string,string][]):Promise<string>;
   /** A failure of the desktop (screen, main process or bridge), recorded by the global failure record. */
   desktopFailure?(actorId:string|null,failure:DesktopFailure):Promise<void>;
 }
@@ -73,6 +79,9 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   await app.register(multipart,{limits:{files:1,fields:0,fileSize:executionSettings.documents.maxStoredFileBytes,parts:1}});
   // Client files arrive as a raw stream and go straight to storage, so large files never sit in memory.
   app.addContentTypeParser('application/octet-stream',(_request,payload,done)=>done(null,payload));
+  // Só o webhook da Twilio usa formulário: o texto cru segue para a conferência da assinatura, sem reinterpretar.
+  app.addContentTypeParser('application/x-www-form-urlencoded',{parseAs:'string',bodyLimit:executionSettings.integrations.twilio.webhookBodyLimitBytes},
+    (_request,body,done)=>done(null,body));
   await app.register(rateLimit,{global:true,max:executionSettings.server.requestsPerMinute,timeWindow:'1 minute',hook:'preHandler',keyGenerator:request=>request.actor?.id??request.ip});
   app.setErrorHandler(async(error,request,reply)=>{
     const known=publicError(error);
@@ -95,6 +104,8 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const origin=request.headers.origin;
     if(origin&&!origins.includes(origin))throw new ServiceError('origin_denied',403);
     // A failure of the desktop is recorded even without a session (login screen, expired session): its author is then the Edict.
+    // A Twilio não tem sessão: a autenticidade vem da assinatura, conferida na própria rota.
+    if(request.routeOptions.url===executionSettings.integrations.twilio.webhookPath)return;
     if(request.routeOptions.url==='/v1/failures'){request.actor=request.headers.authorization?await services.authenticate(request.headers.authorization).catch(()=>null):null;return;}
     request.actor=await services.authenticate(request.headers.authorization);
   });
@@ -377,6 +388,18 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
       return trainings().edit(actor,kind,id,changes);
     });
   }
+  const twilio=executionSettings.integrations.twilio;
+  app.post(twilio.webhookPath,{bodyLimit:twilio.webhookBodyLimitBytes,config:{rateLimit:{max:twilio.webhookRequestsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
+    if(!services.twilioWebhook)throw new ServiceError('twilio_webhook_unconfigured',503);
+    const signature=request.headers['x-twilio-signature'];
+    if(typeof signature!=='string'||!signature||typeof request.body!=='string')throw new ServiceError('twilio_signature_invalid',403);
+    // A Twilio assina o endereço público exato, com a query (o id da mensagem nos status de entrega).
+    const result=await services.twilioWebhook(request.url,signature,[...new URLSearchParams(request.body).entries()]);
+    if(result==='invalid_signature')throw new ServiceError('twilio_signature_invalid',403);
+    if(result==='invalid_request')throw new ServiceError('invalid_request',400);
+    if(result==='not_configured')throw new ServiceError('twilio_webhook_unconfigured',503);
+    return reply.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+  });
   const pods=()=>{if(!services.pods)throw new ServiceError('unavailable');return services.pods;};
   app.post('/v1/failures',{config:{rateLimit:{max:60,timeWindow:'1 minute'}}},async(request,reply)=>{
     const failure=DesktopFailureSchema.safeParse(request.body);

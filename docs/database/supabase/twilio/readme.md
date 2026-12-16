@@ -64,24 +64,40 @@ Views: `balances_overview`, `usage_overview` e `messages_overview`. RPC de totai
 
 | Função | Papel | O que faz |
 | --- | --- | --- |
-| `receive_webhook(url, assinatura, pares)` | `edict_webhook` | Confere a assinatura (HMAC-SHA1 do endereço seguido dos pares em ordem de nome, com o Auth Token do Vault) e o Account SID. Grava o evento e processa: mensagem recebida ou status de entrega. Falha no processamento marca o evento como `failed` e registra em `failures`, sem dados da mensagem |
+| `receive_webhook(url, assinatura, pares)` | `edict_backend` | Confere a assinatura (HMAC-SHA1 do endereço seguido dos pares em ordem de nome, com o Auth Token do Vault) e o Account SID, e entrega a `ingest_event` |
+| `ingest_event(params, url, origem)` | interna | Grava o evento e processa: mensagem recebida ou status de entrega. Falha no processamento marca o evento como `failed` e registra em `failures`, sem dados da mensagem |
+| `backend_channels()` e `import_inbound(itens)` | `edict_backend` | Remetentes dos canais Twilio e gravação das mensagens recebidas lidas da API, pelo mesmo `ingest_event` |
 | `apply_inbound(params)` | interna | Identifica o canal por `To` e `AccountSid`. Cria ou reaproveita contato (`ProfileName`), endereço (`WaId`), conversa e chamado na fila padrão do canal, e grava a mensagem. Sem texto, grava `[Anexo recebido]` até existir tratamento de mídia |
 | `claim_outbound(id)` | `edict_backend` | Reserva a mensagem (`queued` → `sending`) e devolve remetente, destino e texto. Uma segunda chamada não devolve nada |
 | `finish_outbound(id, sid, estado, erro)` | `edict_backend` | Com SID, a Twilio aceitou. Sem SID, recusou, e a mensagem fica `failed` com `twilio_<código>` |
 | `pending_reconciliation(n)` e `reconcile_messages(itens)` | `edict_backend` | Mensagens dos últimos sete dias sem preço ou sem estado final, conferidas na Twilio e aplicadas como um status |
 | `save_balance(saldo, moeda)` e `save_usage(itens)` | `edict_backend` | Gravação do saldo e do uso pelo worker |
 
-O papel `edict_webhook` (LOGIN, sem herança) foi criado em 16/12/2026 fora destes scripts, como o `edict_backend`. Ele só executa `receive_webhook`, e a senha fica apenas nas secrets da Edge Function.
+O receptor é chamado pela API. Um papel próprio para uma Edge Function (`edict_webhook`) chegou a ser criado e foi removido no mesmo dia, quando o receptor passou para o backend.
 
 ## Fluxo
 
-- **Recebimento:** Twilio → Edge Function `twilio-webhook` (`edict-backend/supabase/functions`, pública, sem JWT) → `twilio.receive_webhook`. A resposta é TwiML vazio (200), 403 para assinatura inválida e 503 sem credenciais.
-- **Envio:** a API grava a mensagem `queued` na sessão do colaborador e entrega o id à fila `edict-messaging`. O worker reserva, chama `POST …/Messages.json` com `StatusCallback` = endereço da função + `?message=<id>`, e grava o resultado. Sem resposta da Twilio, a mensagem fica em `sending` para conferência, nunca é reenviada às cegas.
+- **Recebimento (decisão do usuário em 16/12/2026):** o webhook fica no nosso backend. A Twilio chama o túnel ngrok, que leva à rota pública `POST /v1/twilio/webhook` da API, sem sessão. A rota repassa endereço público, assinatura e pares a `twilio.receive_webhook`. A resposta é TwiML vazio (200), 403 para assinatura ausente ou inválida e 503 sem túnel ou credenciais. A rota aceita só formulário de até 64 KB, com limite de requisições.
+- **Túnel:** a própria API abre o túnel pelo SDK oficial (`@ngrok/ngrok`, versão fixada, `src/integrations/tunnel.ts`), com o authtoken e o domínio estático gratuito do Vault, no conjunto **ngrok** (`NGROK_AUTHTOKEN` e `NGROK_DOMAIN`). A política de tráfego deixa passar só `POST /v1/twilio/webhook`, e o resto recebe 404 no próprio ngrok. Só a API abre o túnel, porque o plano gratuito aceita uma sessão por domínio. Sem as secrets, a API segue sem túnel e tenta de novo a cada minuto. O endereço público é `https://` + domínio, usado na assinatura e no status callback do worker. Na VPS, troca-se só o domínio no Vault.
+- **Envio:** a API grava a mensagem `queued` na sessão do colaborador e entrega o id à fila `edict-messaging`. O worker reserva, chama `POST …/Messages.json` com `StatusCallback` = endereço público do túnel + rota do webhook + `?message=<id>`, e grava o resultado. Sem resposta da Twilio, a mensagem fica em `sending` para conferência, nunca é reenviada às cegas.
+- **Busca de mensagens recebidas:** o job `twilio.inbound` do worker, a cada 10 s, lê na API as mensagens recebidas desde ontem nos remetentes dos canais e grava pelo mesmo caminho do webhook. As já gravadas são ignoradas pela chave do evento. No trial, é a única entrada; com o webhook, recupera o que se perder com o túnel ou a máquina fora do ar.
 - **Custos e conciliação:** o job `twilio.sync` do worker, a cada hora (`syncCron` em `settings.ts`), grava o saldo, o uso diário dos últimos três dias e o estado e o preço das mensagens recentes.
 
-## Canal do sandbox
+## Na página Conversas
 
-Cadastro operacional em `messaging.channels` (16/12/2026): **WhatsApp Twilio (sandbox)**, `provider` `twilio`, remetente `whatsapp:+14155238886`, fila padrão Atendimento, ligado ao conjunto Twilio. Fica fora do reference data. No número do escritório, troca-se o remetente do canal.
+- O compositor fica ativo nas conversas simuladas e nas da Twilio. O rótulo "Simulação" aparece só nas simuladas.
+- Enquanto a página está aberta e visível, a lista relê a primeira página a cada 10 s e a conversa aberta relê as 20 mensagens mais recentes a cada 5 s (`messagingRefresh` em `shared/messaging.ts`). Só as conversas novas ou alteradas, as mensagens novas e os estados de entrega são reconciliados, sem recarregar a página e sem mover a leitura. Ao voltar à janela, a página relê na hora.
+- A falha de entrega mostra o motivo pelo código da Twilio (`deliveryFailure`), por exemplo "fora da janela de 24 h desde a última mensagem do cliente".
+
+## Canal de teste (conta trial)
+
+Cadastro operacional em `messaging.channels` (16/12/2026): **WhatsApp Twilio (trial)**, `provider` `twilio`, remetente `whatsapp:+17372508034`, fila padrão Atendimento, ligado ao conjunto Twilio. Fica fora do reference data. No número do escritório, troca-se o remetente do canal.
+
+Descobertas do teste real (16/12/2026):
+- O "Try out WhatsApp" do trial novo usa o número trial da conta (+1 737 250 8034) e o código `join twilio-trial`, e só aceita o tester verificado. O número não aparece em `IncomingPhoneNumbers`.
+- As configurações do sandbox (o campo *When a message comes in*) ficam atrás do upgrade. A Twilio entrega as mensagens a um webhook padrão próprio, que responde com o erro **12300** (Invalid Content-Type). Por isso, no trial, a entrada é a busca pela API.
+- O envio pela API a partir do número trial funciona (`outbound-api`, `delivered`).
+- **Nono dígito:** o WhatsApp identificou o celular sem o 9 extra (+55 33 9967-6518), e o `join` só foi aceito depois de verificar o tester nesse formato. O Edict identifica a pessoa pelo `WaId` e responde no mesmo formato. Ao ligar uma conversa a lead ou cliente pelo telefone, a comparação precisa aceitar o número com e sem o 9.
 
 ## A descobrir
 
@@ -89,3 +105,4 @@ Cadastro operacional em `messaging.channels` (16/12/2026): **WhatsApp Twilio (sa
 - Payload real do webhook de mensagem recebida e do status callback no sandbox.
 - Categorias de uso do WhatsApp que valem cartões próprios em Integrações.
 - Retenção de `webhook_events`.
+- Upgrade da conta: libera o webhook do sandbox e os senders próprios.

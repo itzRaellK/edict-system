@@ -35,5 +35,13 @@ export class VaultSecrets {
   }
   /** Auth Token, só para ler o saldo (fora do alcance das keys restritas). */
   async twilioAuthToken(){const name=executionSettings.integrations.twilio.authTokenSecretName;return (await this.values([name])).get(name)!.trim();}
+  /** Túnel público da API: authtoken e domínio estático (sem https:// nem barra no fim). */
+  async ngrok(){
+    const names=executionSettings.integrations.ngrok;
+    const values=await this.values([names.authtokenSecretName,names.domainSecretName]);
+    const domain=values.get(names.domainSecretName)!.trim().replace(/^https?:\/\//i,'').replace(/\/+$/,'').toLowerCase();
+    if(!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain))throw new ServiceError('integration_not_configured');
+    return {authtoken:values.get(names.authtokenSecretName)!.trim(),domain};
+  }
   async backblaze(){const names=executionSettings.integrations.backblaze;const values=await this.values([names.keyIdSecretName,names.applicationKeySecretName]);return {keyId:values.get(names.keyIdSecretName)!,applicationKey:values.get(names.applicationKeySecretName)!};}
 }
