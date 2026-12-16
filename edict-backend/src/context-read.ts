@@ -22,8 +22,11 @@ const cut=(text:string|null,limit:number)=>text&&text.length>limit?text.slice(0,
 const day=(value:string)=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
 
 type Interaction={id:string;occurred_at:string;kind:string;unit:string;report:string;pending:string|null;registered_by:string|null;demands:{id:string;matter_type:string}[]};
-type Demand={id:string;matter_type:{name:string;area:string};case:{id:string;protocol_number:string|null;lawsuit_number:string|null;situation:string|null}|null;status:string;created_at:string};
-type Case={id:string;protocol_number:string|null;lawsuit_number:string|null;situation:string;stage:string;track:string;activity:string;matter_type:string;status:string};
+type Demand={id:string;matter_type:{name:string;area:string};case:{id:string;protocol_number:string|null;lawsuit_number:string|null;situation:string|null}|null;status:string;created_at:string;author:string|null};
+type Case={id:string;protocol_number:string|null;lawsuit_number:string|null;situation:string;stage:string;track:string;activity:string;matter_type:string;status:string;updated_at:string};
+type Document={occurred_at:string;title:string;body:string|null;author:string|null;demands:{id:string;matter_type:string}[];details:{
+  ref:string;category:string|null;kind:string|null;points:string[]|null;uncertainties:string[]|null;reading:string;
+}};
 
 async function findPerson(db:RecordDatabase,query:string){
   const digits=/\p{L}/u.test(query)?'':query.replace(/\D/g,'');
@@ -50,20 +53,29 @@ export async function contextIn(db:RecordDatabase,request:Request){
 }
 
 /** Context for a CPF/CNPJ already resolved inside the caller's session. */
-export async function contextByPersonDocument(db:RecordDatabase,document:string,matterType:string|null){
+export async function readPersonContext(db:RecordDatabase,document:string){
     // Demands, interactions and documents (with their reading) in one round trip: the database is far.
-    type Document={occurred_at:string;title:string;body:string|null;demands:{id:string}[];details:{ref:string;category:string|null;kind:string|null;points:string[]|null;uncertainties:string[]|null;reading:string}};
     const {rows:[layersRow]}=await db.query<{demands:Demand[];interactions:Interaction[];documents:Document[];cases:Case[]}>(`SELECT
-      coalesce((SELECT json_agg(d ORDER BY d.created_at) FROM (SELECT id,matter_type,"case",status,created_at FROM context.demands_overview WHERE person_document=$1) d),'[]') AS demands,
-      coalesce((SELECT json_agg(i ORDER BY i.occurred_at) FROM (SELECT id,occurred_at,kind->>'name' AS kind,unit->>'name' AS unit,report,pending,registered_by,demands
+      coalesce((SELECT json_agg(d ORDER BY d.created_at,d.id) FROM (
+        SELECT v.id,v.matter_type,v."case",v.status,v.created_at,t.author FROM context.demands_overview v
+        LEFT JOIN context.timeline t ON t.person_document=$1 AND t.event='demand' AND t.id='demand:'||v.id
+        WHERE v.person_document=$1) d),'[]') AS demands,
+      coalesce((SELECT json_agg(i ORDER BY i.occurred_at,i.id) FROM (SELECT id,occurred_at,kind->>'name' AS kind,unit->>'name' AS unit,report,pending,registered_by,demands
         FROM context.interactions_overview WHERE person_document=$1 AND status='active') i),'[]') AS interactions,
-      coalesce((SELECT json_agg(t ORDER BY t.occurred_at) FROM (SELECT occurred_at,title,body,demands,details FROM context.timeline
+      coalesce((SELECT json_agg(t ORDER BY t.occurred_at,t.details->>'ref') FROM (SELECT occurred_at,title,body,author,demands,details FROM context.timeline
         WHERE person_document=$1 AND event='document' AND status='active') t),'[]') AS documents,
       coalesce((SELECT json_agg(c ORDER BY c.updated_at DESC,c.id) FROM (SELECT id,protocol_number,lawsuit_number,updated_at,status,
         situation->>'name' AS situation,stage->>'name' AS stage,stage->>'track' AS track,activity->>'name' AS activity,matter_type->>'name' AS matter_type
         FROM matters.cases_overview WHERE client->>'document'=$1) c),'[]') AS cases`,[document]);
-    const demands=layersRow?.demands??[],interactions=layersRow?.interactions??[],documents=layersRow?.documents??[];
-    const cases=layersRow?.cases??[];
+    return {demands:layersRow?.demands??[],interactions:layersRow?.interactions??[],
+      documents:layersRow?.documents??[],cases:layersRow?.cases??[]};
+}
+
+export async function contextByPersonDocument(db:RecordDatabase,document:string,matterType:string|null){
+    return describePersonContext(await readPersonContext(db,document),matterType);
+}
+
+export function describePersonContext({demands,interactions,documents,cases}:Awaited<ReturnType<typeof readPersonContext>>,matterType:string|null){
     const casesById=new Map(cases.map(item=>[item.id,item]));
     const linkedCases=new Set(demands.flatMap(demand=>demand.case?.id?[demand.case.id]:[]));
     const describeCase=(item:NonNullable<Demand['case']>,current:Case|undefined)=>({ref:item.id,protocolo:item.protocol_number,numero:item.lawsuit_number,

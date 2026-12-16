@@ -5,7 +5,8 @@ import {ServiceError} from './errors.js';
 import {withSession,type RecordDatabase} from './record-management.js';
 import type {ModelProvider} from './agents/provider.js';
 import type {Audit} from './audit.js';
-import {prepareMessagingBriefing,type MessagingContextData} from './messaging-briefing.js';
+import {prepareMessagingBriefing} from './messaging-briefing.js';
+import {messagingContextIn} from './messaging-context.js';
 
 const listLimit=100;
 const historyLimit=20;
@@ -105,13 +106,13 @@ export class Messaging {
   }
 
   context(actor:Actor,conversationId:string){
-    return withSession(this.database,actor,db=>this.contextIn(db,conversationId),{readOnly:true});
+    return withSession(this.database,actor,db=>messagingContextIn(db,conversationId),{readOnly:true});
   }
 
   async briefing(actor:Actor,conversationId:string,requestId:string){
     const {context,history}=await withSession(this.database,actor,async db=>{
-      const context=await this.contextIn(db,conversationId);
-      if(!context.events.length&&!context.processes.length)return {context,history:[]};
+      const context=await messagingContextIn(db,conversationId);
+      if(!context.registration&&!context.events.length&&!context.processes.length)return {context,history:[]};
       const {rows}=await db.query<{direction:string;body:string}>(`SELECT direction,left(body,380) AS body FROM messaging.messages
         WHERE conversation_id=$1 AND status='active' AND direction IN ('inbound','outbound')
         ORDER BY occurred_at DESC,id DESC LIMIT 10`,[conversationId]);
@@ -119,30 +120,6 @@ export class Messaging {
     },{readOnly:true});
     if(!this.provider||!this.audit)throw new ServiceError('integration_unavailable');
     return prepareMessagingBriefing(this.provider,this.audit,actor,requestId,context,history);
-  }
-
-  private async contextIn(db:RecordDatabase,conversationId:string){
-      const {rows:[context]}=await db.query<MessagingContextData>(`SELECT
-        CASE WHEN client.id IS NOT NULL THEN 'client' WHEN lead.id IS NOT NULL THEN 'lead'
-          WHEN c.user_id IS NOT NULL THEN 'collaborator' ELSE NULL END AS link,
-        coalesce((SELECT jsonb_agg(e ORDER BY e.occurred_at DESC,e.id)
-          FROM (VALUES ('interaction'),('demand'),('document')) AS kinds(kind) CROSS JOIN LATERAL (
-          SELECT t.id,t.event,t.occurred_at,t.title,t.body,t.pending,t.author,t.demands,t.details
-          FROM context.timeline t WHERE t.person_document=coalesce(client.document,lead.cpf) AND t.status='active'
-            AND t.event=kinds.kind ORDER BY t.occurred_at DESC,t.id LIMIT 4
-        ) e),'[]') AS events,
-        coalesce((SELECT jsonb_agg(p ORDER BY p."updatedAt" DESC,p.id) FROM (
-          SELECT id,matter_type->>'name' AS action,stage->>'name' AS stage,activity->>'name' AS activity,
-            situation->>'name' AS situation,coalesce(lawsuit_number,protocol_number) AS number,updated_at AS "updatedAt"
-          FROM matters.cases_overview WHERE status='active' AND "client"->>'document'=coalesce(client.document,lead.cpf)
-          ORDER BY updated_at DESC,id LIMIT 6
-        ) p),'[]') AS processes
-        FROM messaging.conversations_overview c
-        LEFT JOIN customers.clients_overview client ON client.id=c.client_id AND client.status='active'
-        LEFT JOIN customers.leads_overview lead ON lead.id=c.lead_id AND lead.status='active'
-        WHERE c.id=$1`,[conversationId]);
-      if(!context)throw new ServiceError('messaging_conversation_not_found',404);
-      return context;
   }
 
   simulate(actor:Actor,input:z.infer<typeof MessagingSimulationBody>){

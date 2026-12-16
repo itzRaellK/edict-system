@@ -157,6 +157,9 @@
   }
   .messaging-context-content > section { margin-block-end: 16px; }
   .messaging-context-content h3 { margin: 0 0 8px; font-size: var(--font-subtitle); font-weight: 600; }
+  .messaging-context-registration dl { display:grid; grid-template-columns:auto minmax(0,1fr); gap:4px 12px; margin:0; }
+  .messaging-context-registration dt { color:var(--color-text-secondary); }
+  .messaging-context-registration dd { margin:0; overflow-wrap:anywhere; }
   .messaging-context-content > section > p { margin: 0; color: var(--color-text-secondary); line-height: 1.5; }
   .messaging-context-content .context-empty p { margin: 0; }
   .messaging-briefing header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }

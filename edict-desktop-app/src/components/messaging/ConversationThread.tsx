@@ -82,6 +82,7 @@ export function ConversationThread({bridge,conversation,profile,onChange,onBack}
   const [history,setHistory]=useState({ready:false,loading:true,before:null as string|null,error:''});
   const [body,setBody]=useState('');
   const [contextOpen,setContextOpen]=useState(false);
+  const [contextRevision,setContextRevision]=useState(0);
   const contextId=useId();
   const contextToggle=useRef<HTMLButtonElement|null>(null);
   const scroll=useRef<HTMLDivElement>(null), top=useRef<HTMLDivElement>(null);
@@ -108,6 +109,7 @@ export function ConversationThread({bridge,conversation,profile,onChange,onBack}
     const result=await bridge.link({conversationId:conversation.id,kind,personId}).catch(()=>null);
     if(!result?.ok){toast.error('Não consegui vincular o contato.');play('error');return false;}
     setIdentity(current=>current&&{...current,state:'linked',candidates:[],conversation:result.data.conversation});
+    setContextRevision(current=>current+1);
     changed.current(result.data.conversation);
     toast.success('Contato vinculado.');play('success');
     return true;
@@ -320,7 +322,8 @@ export function ConversationThread({bridge,conversation,profile,onChange,onBack}
           </form>
         </div>:<p className="messaging-feedback">Envio indisponível neste canal.</p>}
       </div>
-      <ConversationContext key={conversation.id} bridge={bridge} conversation={conversation} id={contextId} open={contextOpen} onClose={closeContext}/>
+      <ConversationContext key={JSON.stringify([conversation.id,conversation.link,conversation.document,conversation.contactName,contextRevision])}
+        bridge={bridge} conversation={conversation} id={contextId} open={contextOpen} onClose={closeContext}/>
     </div>
     <AddContact kind={adding} phone={conversation.phone} profile={profile} onClose={()=>setAdding(null)}
       onSaved={(kind,id)=>{setAdding(null);void link(kind,id);}}/>

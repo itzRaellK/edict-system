@@ -4,7 +4,7 @@ import type {Actor} from './contracts.js';
 import {ServiceError} from './errors.js';
 import type {Specialist} from './agents/sophia-contract.js';
 import {searchIn} from './record-search.js';
-import {contextByPersonDocument} from './context-read.js';
+import {describePersonContext,readPersonContext} from './context-read.js';
 import {withSession,type RecordDatabase} from './record-management.js';
 
 /**
@@ -25,6 +25,15 @@ const digitsOf=(value:string)=>value.replace(/\D/g,'');
 /** Every read of the answer in one session: the database is far, and each session costs round trips to open. */
 export function contextManager(database:Pick<pg.Pool,'connect'>,actor:Actor,request:Request){
   return withSession(database,actor,db=>organize(db,request),{readOnly:true});
+}
+
+/** Reuse the Context Manager's evidence when an authorized caller already knows the person's CPF/CNPJ. */
+export async function readContextManagerPerson(db:RecordDatabase,document:string,{exactRegistration,preferredLeadId}:{
+  exactRegistration?:Awaited<ReturnType<typeof searchIn>>;preferredLeadId?:string;
+}={}){
+  const registration=exactRegistration??await searchIn(db,{entity:'any',query:document,channel:null},{exactDocument:true,preferredLeadId});
+  const records=await readPersonContext(db,document);
+  return {registration,records};
 }
 
 async function organize(db:RecordDatabase,request:Request){
@@ -48,12 +57,12 @@ async function organize(db:RecordDatabase,request:Request){
   const document=digitsOf(person.documento);
 
   // Find the same person's records even when they use a different spelling of the name.
-  const registration=exactDocument?found:await searchIn(db,{entity:'any',query:document,channel:null},{exactDocument:true});
+  const {registration,records}=await readContextManagerPerson(db,document,{exactRegistration:exactDocument?found:undefined});
   const cliente=registration.clientes?.items[0]??null;
   const leadsDaPessoa=registration.leads?.items??[];
   const totalLeads=registration.leads?.total??0;
 
-  const layers=await contextByPersonDocument(db,document,request.focus);
+  const layers=describePersonContext(records,request.focus);
   const demands=layers.demandas??layers.demandaAtual??[];
 
   const interactions=[

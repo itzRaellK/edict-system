@@ -52,13 +52,19 @@ export function deliveryError(code:string|null,reason?:string|null):{code:string
   const number=code?/^twilio_(\d+)$/.exec(code)?.[1]??null:null;
   return {code:number,text:reason??(number?'Código ainda sem descrição cadastrada.':'Recusada pela Twilio.')};
 }
+export interface MessagingRegistration {
+  kind:'client'|'lead';name:string;document:string;status:'ativo'|'inativo';
+  city:string|null;unit:string|null;origin:string|null;situation:string|null;matterType:string|null;updatedAt:string;
+}
 export interface MessagingContext {
   link:'client'|'lead'|'collaborator'|null;
+  registration:MessagingRegistration|null;
+  summary:{demand:number;interaction:number;document:number;process:number}|null;
   events:TimelineEvent[];
   processes:{id:string;action:string;stage:string|null;activity:string|null;situation:string|null;number:string|null;updatedAt:string}[];
 }
 export interface MessagingBriefing {
-  points:{category:'processes'|'documents'|'records';text:string;sources:{title:string;date:string}[]}[];
+  points:{category:'registration'|'processes'|'documents'|'records';text:string;sources:{title:string;date:string}[]}[];
 }
 interface Page<T> {rows:T[];nextCursor:string|null}
 export type MessagingResult<T>={ok:true;data:T}|{ok:false;code:string};
@@ -84,18 +90,25 @@ const date=(value:unknown):value is string=>typeof value==='string'&&Number.isFi
 
 export function messagingContext(value:unknown):MessagingContext|null{
   if(!value||typeof value!=='object')return null;
-  const {link,events,processes}=value as MessagingContext;
+  const {link,registration=null,summary=null,events,processes}=value as MessagingContext;
   if(link!==null&&link!=='client'&&link!=='lead'&&link!=='collaborator')return null;
-  if(!Array.isArray(processes)||processes.length>6||!processes.every(item=>item&&uuid(item.id)&&text(item.action,300)&&date(item.updatedAt)
+  if(registration!==null){
+    if(!registration||typeof registration!=='object'||!['client','lead'].includes(registration.kind)||registration.kind!==link
+      ||!text(registration.name,300)||!text(registration.document,32)||!['ativo','inativo'].includes(registration.status)||!date(registration.updatedAt)
+      ||![registration.city,registration.unit,registration.origin,registration.situation,registration.matterType].every(item=>item===null||typeof item==='string'))return null;
+  }
+  if(summary!==null&&(!summary||typeof summary!=='object'||![summary.demand,summary.interaction,summary.document,summary.process]
+    .every(count=>Number.isSafeInteger(count)&&count>=0)))return null;
+  if(!Array.isArray(processes)||processes.length>60||!processes.every(item=>item&&uuid(item.id)&&text(item.action,300)&&date(item.updatedAt)
     &&[item.stage,item.activity,item.situation,item.number].every(value=>value===null||typeof value==='string')))return null;
   const timeline=timelinePage(events);
-  return timeline&&timeline.length<=12?{link,events:timeline,processes}:null;
+  return timeline?{link,registration,summary,events:timeline,processes}:null;
 }
 
 export function messagingBriefing(value:unknown):MessagingBriefing|null{
   if(!value||typeof value!=='object')return null;
   const {points}=value as MessagingBriefing;
-  if(!Array.isArray(points)||points.length>7||!points.every(point=>point&&['processes','documents','records'].includes(point.category)
+  if(!Array.isArray(points)||points.length>7||!points.every(point=>point&&['registration','processes','documents','records'].includes(point.category)
     &&text(point.text,475)&&Array.isArray(point.sources)&&point.sources.length>0&&point.sources.length<=3
     &&point.sources.every(source=>source&&text(source.title,1000)&&date(source.date))))return null;
   return {points};

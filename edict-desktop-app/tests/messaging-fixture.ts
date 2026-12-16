@@ -111,7 +111,9 @@ export async function serveMessagingFixture(request:IncomingMessage,response:Ser
     return json({state:pathname.includes(id(200))?'unknown':'linked',candidates:[],conversation});
   }
   if(simulation&&pathname===`/v1/messaging/conversations/${simulation.id}/context`){
-    return json({link:null,processes:[],events:[]});
+    return json({link:'client',registration:{kind:'client',name:person.name,document:'123.456.789-01',status:'ativo',
+      city:'Cidade de teste',unit:'Unidade de teste',origin:null,situation:null,matterType:null,updatedAt:contextDate},
+      summary:{document:0,demand:0,interaction:0,process:0},processes:[],events:[]});
   }
   if(simulation&&pathname===`/v1/messaging/conversations/${simulation.id}/messages`){
     if(request.method==='GET')return json({rows:simulatedMessages,nextCursor:null});

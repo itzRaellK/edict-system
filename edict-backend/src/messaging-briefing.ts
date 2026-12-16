@@ -5,29 +5,24 @@ import type {Audit} from './audit.js';
 import {ServiceError} from './errors.js';
 import {guard} from './failures.js';
 import {executionSettings} from './settings.js';
-
-export interface ContextRecord {
-  id:string;event:'interaction'|'demand'|'document';occurred_at:string;title:string;body:string|null;pending:string|null;
-  details:{reading?:string;kind?:string;points?:string[]|null};
-}
-export interface ContextProcess {
-  id:string;action:string;stage:string|null;activity:string|null;situation:string|null;number:string|null;updatedAt:string;
-}
-export interface MessagingContextData {
-  link:'client'|'lead'|'collaborator'|null;events:ContextRecord[];processes:ContextProcess[];
-}
+import type {MessagingContextData} from './messaging-context.js';
 
 const briefingSchema=z.object({points:z.array(z.object({
-  category:z.enum(['processes','documents','records']),text:z.string().trim().min(1).max(475),
+  category:z.enum(['registration','processes','documents','records']),text:z.string().trim().min(1).max(475),
   refs:z.array(z.number().int().positive()).min(1).max(3),
 }).strict()).max(7)}).strict();
 
 export async function prepareMessagingBriefing(provider:ModelProvider,audit:Pick<Audit,'event'>,actor:Actor,requestId:string,
   context:MessagingContextData,history:{direction:string;body:string}[]){
+  const {registration}=context;
+  const recentEvents=(['interaction','demand','document'] as const)
+    .flatMap(kind=>context.events.filter(item=>item.event===kind).slice(0,4));
   const sources=[
-    ...context.processes.map(item=>({category:'processes',title:item.action,date:item.updatedAt,
+    ...(registration?[{category:'registration',title:registration.kind==='client'?'Cadastro de cliente':'Cadastro de lead',
+      date:registration.updatedAt,details:{status:registration.status,situacao:registration.situation,tipoDeAcao:registration.matterType}} as const]:[]),
+    ...context.processes.slice(0,6).map(item=>({category:'processes',title:item.action,date:item.updatedAt,
       details:{etapa:item.stage,atividade:item.activity,situacao:item.situation}} as const)),
-    ...context.events.map(item=>({category:item.event==='document'?'documents':'records',title:item.title,date:item.occurred_at,
+    ...recentEvents.map(item=>({category:item.event==='document'?'documents':'records',title:item.title,date:item.occurred_at,
       details:{tipo:item.event,relato:item.body?.slice(0,750),pendencia:item.pending?.slice(0,250),
         leitura:item.details.reading,pontos:item.details.points?.slice(0,4).map(point=>point.slice(0,180))}} as const)),
   ];
@@ -37,7 +32,7 @@ export async function prepareMessagingBriefing(provider:ModelProvider,audit:Pick
     schemaName:'messaging_briefing',maxOutputTokens:2300,signal,timeoutMs:30_000,
     instructions:[
       'Prepare uma leitura breve de apoio para o colaborador de um escritório que está atendendo a pessoa cadastrada. Escreva em português brasileiro.',
-      'Destaque o que ajuda a entender o caso: andamento registrado dos processos, documentos disponíveis e estados de leitura, movimentações e pendências explícitas.',
+      'Destaque o que ajuda no atendimento: o cadastro e sua situação, o andamento registrado dos processos, os documentos disponíveis e seus estados de leitura, as movimentações e as pendências explícitas.',
       'Use a conversa recente apenas para priorizar o assunto. Baseie cada ponto exclusivamente nas fontes do cadastro, com refs contendo os números das fontes que comprovam o ponto.',
       'Cada ponto fica na categoria da fonte principal. Preserve datas relevantes, incertezas e titularidade. Diferencie documento recebido de documento analisado.',
       'Não transcreva mensagens, não antecipe decisão, direito ou prazo e não proponha uma resposta ao cliente. Não repita CPF, telefone, senhas, endereços ou outros identificadores pessoais.',

@@ -18,6 +18,8 @@ Decisão do usuário em 08/12/2026. Uma capacidade reúne as informações de um
 
 O resultado de uma consulta identificada é montado por código e contém `pessoa`, `resumo`, `cadastro`, `contexto` e `pendencias`. A ferramenta envia o JSON inteiro. A Sophia usa a ficha já publicada para responder sobre documentos e abre o arquivo ou a transcrição quando a pergunta exige mais detalhe.
 
+Em **Conversas**, a leitura parte do CPF/CNPJ retornado pelo vínculo da conversa na sessão ativa. O painel usa a mesma leitura do Administrador de Contexto e mostra o cadastro mesmo quando ainda não há documentos, processos, demandas ou movimentações. Os documentos da pasta aparecem com seu estado de leitura, inclusive quando não têm demanda vinculada. O painel mostra até 60 registros recentes por tipo e indica o total quando há outros. **Analisar contexto** usa esses registros como fontes, junto com o recorte recente da conversa para priorizar o assunto. Abrir o painel é somente leitura e não chama o modelo.
+
 Na visão geral, as contagens usam os registros da pessoa. Com assunto em foco, as contagens se referem à demanda atual e ao contexto geral. Um documento, uma movimentação ou um processo ligado a duas demandas conta uma vez. Uma pendência compartilhada aparece uma vez e indica os assuntos do recorte aos quais está ligada.
 
 Perguntas gerais sobre documentos usam `focus: null`. Em uma execução observada em 14/12/2026, o modelo enviou `focus: "documentos"` e a ausência de uma demanda com esse nome zerou o resultado, embora a pasta tivesse seis fichas publicadas. Se o assunto informado não corresponder a uma demanda, a consulta agora informa isso e devolve a visão geral, incluindo os documentos da pasta.

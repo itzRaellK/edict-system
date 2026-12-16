@@ -331,6 +331,7 @@ test('Conversas pagina a lista e o histórico, identifica o contato e inicia con
   await expect.poll(contextWidth).toBeGreaterThan(270);
   await expect.poll(()=>pageContent.evaluate(element=>element.getBoundingClientRect().width)).toBe(closedWidth);
   await expect(contextPanel.getByText('Última mensagem recebida',{exact:true})).toHaveCount(0);
+  await expect(contextPanel.getByText('Laudo recebido e aguardando leitura.',{exact:true})).toBeVisible();
   await expect(contextPanel.getByRole('button',{name:'Analisar contexto'})).toBeVisible();
   expect(messagingCalls.some(call=>call.path.endsWith('/briefing'))).toBe(false);
   await contextPanel.getByRole('button',{name:'Analisar contexto'}).click();
@@ -404,8 +405,10 @@ test('Conversas pagina a lista e o histórico, identifica o contato e inicia con
   await expect(simulationButton).toHaveCSS('height','32px');
   await expect(list).toBeHidden();
   await contextToggle.click();
-  await expect(contextPanel).toContainText('A conversa não tem vínculo com cliente ou lead.');
-  await expect(contextPanel.getByRole('button',{name:'Analisar contexto'})).toHaveCount(0);
+  await expect(contextPanel.getByRole('heading',{name:'Cadastro de cliente'})).toBeVisible();
+  await expect(contextPanel.getByText('123.456.789-01',{exact:true})).toBeVisible();
+  await expect(contextPanel.getByText('Nenhum documento vinculado ao cadastro.',{exact:true})).toBeVisible();
+  await expect(contextPanel.getByRole('button',{name:'Analisar contexto'})).toBeVisible();
   await contextToggle.press('Escape');
   await expect(contextPanel).toBeHidden();
   await page.getByRole('button',{name:'Voltar à lista de conversas'}).click();

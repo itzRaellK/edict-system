@@ -39,12 +39,12 @@ export function recordSearchMatch(query:string|null,nameColumn:string,documentCo
 
 type Row=Record<string,any>&{total:number};
 
-const leadsSql=(where:string)=>`SELECT v.id,v.channel,v.name,v.cpf,v.phone,v.status,v.updated_at,v.city,v.unit->>'name' AS unit,
+const leadsSql=(where:string,preferredOrder:string)=>`SELECT v.id,v.channel,v.name,v.cpf,v.phone,v.status,v.updated_at,v.city,v.unit->>'name' AS unit,
       v.matter_type->>'name' AS matter_type,v.matter_type->'area'->>'name' AS area,v.guide->>'name' AS guide,v.situation->>'name' AS situation,
       v.client_id,v.same_cpf_count,d.fields->>'address' AS address,d.fields->>'neighborhood' AS neighborhood,d.labels->>'origin' AS origin,
       d.fields->>'notes' AS notes,count(*) OVER ()::int AS total
     FROM customers.leads_overview v JOIN customers.lead_edit_details d USING (id)
-    WHERE ${where} ORDER BY v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`;
+    WHERE ${where} ORDER BY ${preferredOrder}v.updated_at DESC,v.id LIMIT ${RECORD_SEARCH_LIMIT}`;
 const clientsSql=(where:string)=>`SELECT v.id,v.person_type,v.name,v.document,v.status,v.updated_at,v.city,v.origin->>'name' AS origin,v.lead_id,
       d.fields->>'identity_number' AS identity_number,d.fields->>'phone' AS phone,d.fields->>'postal_code' AS postal_code,
       d.fields->>'address' AS address,d.fields->>'neighborhood' AS neighborhood,d.labels->>'unit' AS unit,d.fields->>'notes' AS notes,
@@ -77,14 +77,17 @@ function clientItems(rows:Row[]){
  * Clients and leads that match, inside a session already open (the context manager joins several reads in one). Both
  * lists come in a single query: the database is far, and a search of everyone (counts) would otherwise wait twice.
  */
-export async function searchIn(db:RecordDatabase,request:Request,{exactDocument=false}={}){
+export async function searchIn(db:RecordDatabase,request:Request,{exactDocument=false,preferredLeadId}:{exactDocument?:boolean;preferredLeadId?:string}={}){
   const byClient=recordSearchMatch(request.query,'v.name','v.document',1,exactDocument),byLead=recordSearchMatch(request.query,'v.name','v.cpf',1,exactDocument);
   const params:unknown[]=byClient.value===null?[]:[byClient.value];
   if(request.channel&&request.entity!=='client')params.push(request.channel);
+  const channelParam=params.length;
+  if(preferredLeadId&&request.entity!=='client')params.push(preferredLeadId);
+  const preferredOrder=preferredLeadId?`(v.id=$${params.length}::uuid) DESC,`:'';
   const list=(sql:string)=>`coalesce((SELECT json_agg(r) FROM (${sql}) r),'[]')`;
   const parts=[
     ...(request.entity!=='lead'?[list(clientsSql(byClient.sql))+' AS clients']:[]),
-    ...(request.entity!=='client'?[list(leadsSql(byLead.sql+(request.channel?' AND v.channel=$'+params.length:'')))+' AS leads']:[]),
+    ...(request.entity!=='client'?[list(leadsSql(byLead.sql+(request.channel?' AND v.channel=$'+channelParam:''),preferredOrder))+' AS leads']:[]),
   ];
   const {rows:[row]}=await db.query<{clients?:Row[];leads?:Row[]}>(`SELECT ${parts.join(',')}`,params);
   return {
