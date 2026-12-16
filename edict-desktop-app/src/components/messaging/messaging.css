@@ -93,8 +93,6 @@
   .messaging-row-copy strong, .messaging-thread-title h2 { color: var(--color-text); font-size: var(--font-subtitle); font-weight: 600; }
   .messaging-row-copy span, .messaging-thread-title p { color: var(--color-text-secondary); }
   .messaging-row-meta { align-items: end; color: var(--color-text-muted); font-size: var(--font-caption); font-variant-numeric: tabular-nums; }
-  .messaging-row-count { display: inline-flex; align-items: center; gap: 3px; }
-  .messaging-row-count svg { width: var(--action-glyph-tiny-size); height: var(--action-glyph-tiny-size); }
   .messaging-sentinel { height: 1px; }
 
   .messaging-thread { margin-inline-start: var(--component-gap); }
@@ -111,6 +109,35 @@
   }
   .messaging-empty-icon svg { width: 22px; height: 22px; }
   .messaging-thread-title { flex: 1; }
+  /* Tipo do vínculo do dono do número, ao lado do nome. */
+  .messaging-link-label {
+    margin-inline-start: 8px;
+    border-radius: var(--radius-full);
+    padding: 1px 7px;
+    background: var(--color-ambient-secondary);
+    color: var(--color-text-secondary);
+    font-size: var(--font-caption);
+    font-weight: 400;
+    vertical-align: middle;
+  }
+  /* Faixa no topo da conversa, como a do WhatsApp para números fora dos contatos. */
+  .messaging-identity {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
+    margin: 8px var(--messaging-side-padding) 0;
+    padding: 8px 12px;
+    border-radius: var(--radius-lg);
+    background: var(--color-ambient-secondary);
+    color: var(--color-text-secondary);
+    font-size: var(--font-caption);
+    text-align: center;
+  }
+  .messaging-identity p { margin: 0; }
+  .messaging-identity-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
   .messaging-simulation-label {
     flex: none;
     border-radius: var(--radius-full);
@@ -196,6 +223,16 @@
     font-variant-numeric: tabular-nums;
   }
   .messaging-message-meta [data-failed='true'], .messaging-send-error { color: var(--color-danger); }
+  /* Erro de entrega: código do provedor na frente e a descrição, em fonte menor, numa linha própria. */
+  .messaging-message-error {
+    flex-basis: 100%;
+    max-width: 48ch;
+    color: var(--color-danger);
+    font-size: var(--font-chip-compact, var(--font-caption));
+    line-height: 1.35;
+    text-align: end;
+  }
+  .messaging-message-error b { margin-inline-end: 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
   /* A mensagem que ainda está saindo fica um pouco mais clara e assenta quando a API confirma. */
   .messaging-message .messaging-bubble { transition: opacity 180ms ease; }
   .messaging-message[data-pending='true'] .messaging-bubble { opacity: .7; }
@@ -237,16 +274,21 @@
     background: transparent;
   }
   .messaging-composer textarea:focus-visible { outline: none; }
-  .messaging-simulation { display: grid; gap: 10px; }
-  .messaging-queue-select { display: grid; gap: 5px; color: var(--color-text-secondary); }
-  .messaging-queue-select select {
-    min-height: var(--form-input-height);
-    padding-inline: 9px;
-    border: 1px solid var(--color-border);
-    border-radius: 8px;
-    background: var(--color-background-raised);
-    color: var(--color-text);
+  /* Nova conversa: contato e tipo à esquerda, a mensagem como será enviada à direita. */
+  .messaging-new { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px; height: 100%; }
+  .messaging-new-fields { display: grid; align-content: start; gap: 10px; }
+  .messaging-new-preview {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    padding: 12px;
+    border-radius: var(--radius-lg);
+    background: var(--color-ambient-secondary);
   }
+  .messaging-new-recipient { margin: 0; color: var(--color-text-secondary); font-size: var(--font-caption); }
+  .messaging-new-body { flex: 1; }
+  @media (max-width: 640px) { .messaging-new { grid-template-columns: 1fr; } }
 
   @media (max-width: 1080px) {
     .context-split.messaging-thread-body { --context-panel-width: min(340px, 85%); }

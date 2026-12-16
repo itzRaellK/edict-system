@@ -16,6 +16,21 @@ export const MessagingListQuery=z.object({viewId:z.uuid(),search:z.string().trim
 export const MessagingHistoryQuery=z.object({before:cursorInput.optional()}).strict();
 export const MessagingSendBody=z.object({id:z.uuid(),body}).strict();
 export const MessagingSimulationBody=MessagingSendBody.extend({queueId:z.uuid(),name:z.string().trim().min(1).max(160)}).strict();
+const person=z.object({kind:z.enum(['client','lead']),personId:z.uuid()});
+export const MessagingLinkBody=person.strict();
+export const MessagingPeopleQuery=z.object({search:z.string().trim().max(120).optional(),after:cursorInput.optional()}).strict();
+export const MessagingStartBody=MessagingSendBody.extend({viewId:z.uuid()}).merge(person).strict();
+const peopleLimit=20;
+const peopleCursor=z.tuple([z.string().max(200),z.uuid()]);
+/** Erros de fluxo levantados pelo banco (RAISE 'messaging_…'), com o status da API; os demais seguem a tradução comum. */
+const flowErrors:Record<string,number>={messaging_channel_unavailable:409,messaging_person_not_found:404,messaging_person_without_phone:409,messaging_conversation_not_found:404};
+function flowError(error:unknown):never{
+  const code=(error as {message?:string}|null)?.message??'';
+  if(Object.hasOwn(flowErrors,code))throw new ServiceError(code,flowErrors[code]);
+  throw error;
+}
+/** Dígitos de uma busca, para CPF/CNPJ e telefone: com 8 ou mais, compara pelos 8 finais (com e sem o 9 do celular). */
+const searchDigits=(search?:string)=>(search??'').replace(/\D/g,'');
 
 function decodeCursor(input?:string){
   if(!input)return [null,null] as const;
@@ -30,8 +45,18 @@ function page<T extends {id:string;sort_at:string}>(rows:T[],limit:number){
   return {rows:items.map(({sort_at,...item})=>item),nextCursor};
 }
 
-const messageFields='id,direction,body,occurred_at AS "occurredAt",delivery_status AS "deliveryStatus",delivery_code AS "deliveryCode"';
-const viewFields='c.id,c.contact_name AS "contactName",c.channel_name AS "channelName",c.provider,c.last_message_at AS "lastMessageAt"';
+// O motivo de uma falha vem do cadastro de códigos do provedor (twilio.error_codes), quando o código é conhecido.
+const deliveryReason=(column:string)=>`(SELECT e.description FROM twilio.error_codes_overview e WHERE e.status='active' AND 'twilio_'||e.code=${column})`;
+// Horário em UTC com microssegundos, no mesmo formato em toda resposta: a tela ordena comparando o texto.
+const isoTime=(column:string)=>`to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const messageFields=`id,direction,body,${isoTime('occurred_at')} AS "occurredAt",delivery_status AS "deliveryStatus",delivery_code AS "deliveryCode",
+  ${deliveryReason('messaging.messages.delivery_code')} AS "deliveryReason"`;
+const viewFields=`c.id,c.contact_name AS "contactName",c.channel_name AS "channelName",c.provider,${isoTime('c.last_message_at')} AS "lastMessageAt",
+  c.phone_digits AS phone,c.document,c.link`;
+/** Busca por nome, CPF/CNPJ ou telefone ($nome, $dígitos), usada na lista e nas pessoas. */
+const matches=(name:string,document:string,phone:string,text:string,digits:string)=>`(${text}::text='' OR strpos(lower(${name}),lower(${text}))>0
+  OR (length(${digits}::text)>=4 AND (strpos(coalesce(${document},''),${digits})>0 OR strpos(coalesce(${phone},''),${digits})>0
+    OR (length(${digits})>=8 AND right(customers.phone_key(${phone}),8)=right(${digits},8)))))`;
 const preview=`(SELECT left(m.body,160) FROM messaging.messages m WHERE m.conversation_id=c.id AND m.status='active'
   ORDER BY m.occurred_at DESC,m.id DESC LIMIT 1) AS preview`;
 
@@ -57,12 +82,11 @@ export class Messaging {
       const {rows}=await db.query<{id:string;sort_at:string}>(`WITH selected AS MATERIALIZED (
         SELECT c.* FROM messaging.conversations_overview c
         WHERE EXISTS (SELECT 1 FROM messaging.conversation_inboxes i WHERE i.conversation_id=c.id AND i.view_id=$1)
-          AND ($2::text='' OR strpos(lower(c.contact_name),lower($2))>0)
+          AND ${matches('c.contact_name','c.document','c.phone_digits','$2','$6')}
           AND ($3::timestamptz IS NULL OR (c.last_message_at,c.id)<($3::timestamptz,$4::uuid))
         ORDER BY c.last_message_at DESC,c.id DESC LIMIT $5
-      ) SELECT ${viewFields},c.last_message_at::text AS sort_at,${preview},coalesce(n.total,0) AS "messageCount"
-        FROM selected c LEFT JOIN messaging.message_counts(ARRAY(SELECT id FROM selected ORDER BY last_message_at DESC,id DESC LIMIT $6)) n ON n.conversation_id=c.id
-        ORDER BY c.last_message_at DESC,c.id DESC`,[input.viewId,input.search??'',before,id,listLimit+1,listLimit]);
+      ) SELECT ${viewFields},c.last_message_at::text AS sort_at,${preview}
+        FROM selected c ORDER BY c.last_message_at DESC,c.id DESC`,[input.viewId,input.search??'',before,id,listLimit+1,searchDigits(input.search)]);
       return page(rows,listLimit);
     },{readOnly:true});
   }
@@ -172,13 +196,13 @@ export class Messaging {
           WHERE id=$1::uuid AND conversation_id=$2::uuid AND direction='outbound' AND body=$3::text AND created_by=$4::uuid
         )
         SELECT (SELECT provider FROM target) AS provider,
-          (SELECT jsonb_build_object('id',m.id,'direction',m.direction,'body',m.body,'occurredAt',m.occurred_at,
-            'deliveryStatus',m.delivery_status,'deliveryCode',m.delivery_code) FROM message m LIMIT 1) AS message,
+          (SELECT jsonb_build_object('id',m.id,'direction',m.direction,'body',m.body,'occurredAt',${isoTime('m.occurred_at')},
+            'deliveryStatus',m.delivery_status,'deliveryCode',m.delivery_code,'deliveryReason',${deliveryReason('m.delivery_code')}) FROM message m LIMIT 1) AS message,
           (SELECT jsonb_build_object('id',t.id,'contactName',t.contact_name,'channelName',t.channel_name,'provider',t.provider,
-            'lastMessageAt',greatest(t.last_message_at,m.occurred_at),
+            'lastMessageAt',${isoTime('greatest(t.last_message_at,m.occurred_at)')},
             'preview',CASE WHEN m.fresh THEN left(m.body,160) ELSE (SELECT left(x.body,160) FROM messaging.messages x
               WHERE x.conversation_id=t.id AND x.status='active' ORDER BY x.occurred_at DESC,x.id DESC LIMIT 1) END,
-            'messageCount',coalesce((SELECT n.total FROM messaging.message_counts(ARRAY[t.id]) n),0)+CASE WHEN m.fresh THEN 1 ELSE 0 END)
+            'phone',t.phone_digits,'document',t.document,'link',t.link)
             FROM target t CROSS JOIN (SELECT * FROM message LIMIT 1) m) AS conversation`,
         [input.id,conversationId,input.body,actor.id,!!this.dispatch]);
       if(!row?.provider)throw new ServiceError('messaging_conversation_not_found',404);
@@ -192,13 +216,76 @@ export class Messaging {
     return result;
   }
 
+  /**
+   * Identificação do dono do número (messaging.identify_contact): vincula sozinho quando há um único cliente ou lead pela
+   * chave do telefone; senão devolve os candidatos (ambiguous) ou unknown, para a tela oferecer a escolha ou o cadastro.
+   */
+  identity(actor:Actor,conversationId:string){
+    return withSession(this.database,actor,async db=>{
+      const {rows:[conversation]}=await db.query<{contact_id:string}>('SELECT contact_id FROM messaging.conversations_overview WHERE id=$1',[conversationId]);
+      if(!conversation)throw new ServiceError('messaging_conversation_not_found',404);
+      const {rows:[result]}=await db.query<{identity:{state:string;candidates:unknown[]}}>('SELECT messaging.identify_contact($1) AS identity',[conversation.contact_id]).catch(flowError);
+      return {...result!.identity,conversation:await this.summary(db,conversationId)};
+    });
+  }
+
+  /** Troca o vínculo do contato (o dono do número) para um cliente ou lead ativo, por escrita direta na sessão. */
+  link(actor:Actor,conversationId:string,input:z.infer<typeof MessagingLinkBody>){
+    return withSession(this.database,actor,async db=>{
+      const {rows:[target]}=await db.query<{contact_id:string;found:boolean}>(`SELECT c.contact_id,EXISTS (
+          SELECT 1 FROM customers.clients_overview x WHERE $2='client' AND x.id=$3 AND x.status='active'
+          UNION ALL SELECT 1 FROM customers.leads_overview x WHERE $2='lead' AND x.id=$3 AND x.status='active') AS found
+        FROM messaging.conversations_overview c WHERE c.id=$1`,[conversationId,input.kind,input.personId]);
+      if(!target)throw new ServiceError('messaging_conversation_not_found',404);
+      if(!target.found)throw new ServiceError('messaging_person_not_found',404);
+      await db.query('UPDATE messaging.contacts SET client_id=$2,lead_id=$3,user_id=NULL WHERE id=$1',
+        [target.contact_id,input.kind==='client'?input.personId:null,input.kind==='lead'?input.personId:null]);
+      return {conversation:await this.summary(db,conversationId)};
+    });
+  }
+
+  /**
+   * Pessoas com quem iniciar conversa, pelas views oficiais de clientes e leads: clientes ativos e leads ativos ainda não
+   * convertidos, com telefone válido, por nome, CPF/CNPJ ou telefone, 20 por página.
+   */
+  people(actor:Actor,input:z.infer<typeof MessagingPeopleQuery>){
+    let after:[string,string]|null=null;
+    if(input.after){
+      try{after=peopleCursor.parse(JSON.parse(Buffer.from(input.after,'base64url').toString('utf8'))) as [string,string];}
+      catch{throw new ServiceError('invalid_request',400);}
+    }
+    return withSession(this.database,actor,async db=>{
+      const {rows}=await db.query<{id:string;name:string;kind:string;document:string;phone:string|null}>(`SELECT * FROM (
+          SELECT 'client' AS kind,x.id,x.name::text,x.document,x.phone FROM customers.clients_overview x WHERE x.status='active'
+          UNION ALL
+          SELECT 'lead',x.id,x.name::text,x.cpf,x.phone FROM customers.leads_overview x WHERE x.status='active'
+            AND NOT EXISTS (SELECT 1 FROM customers.clients_overview c WHERE c.lead_id=x.id AND c.status='active')
+        ) p WHERE customers.phone_key(p.phone) IS NOT NULL AND ${matches('p.name','p.document','p.phone','$1','$2')}
+          AND ($3::text IS NULL OR (lower(p.name),p.id)>(lower($3),$4::uuid))
+        ORDER BY lower(p.name),p.id LIMIT $5`,[input.search??'',searchDigits(input.search),after?.[0]??null,after?.[1]??null,peopleLimit+1]);
+      const items=rows.slice(0,peopleLimit),last=items.at(-1);
+      return {rows:items,nextCursor:rows.length>peopleLimit&&last?Buffer.from(JSON.stringify([last.name.toLowerCase(),last.id])).toString('base64url'):null};
+    },{readOnly:true});
+  }
+
+  /**
+   * Nova conversa: abre (ou reaproveita) a conversa com a pessoa pelo número da aba e envia a primeira mensagem pelo mesmo
+   * caminho do envio. Repetir o pedido com o mesmo id não duplica a mensagem.
+   */
+  async start(actor:Actor,input:z.infer<typeof MessagingStartBody>){
+    const conversationId=await withSession(this.database,actor,async db=>{
+      const {rows:[row]}=await db.query<{id:string}>('SELECT messaging.open_conversation($1,$2,$3) AS id',[input.viewId,input.kind,input.personId]).catch(flowError);
+      return row!.id;
+    });
+    return this.send(actor,conversationId,{id:input.id,body:input.body});
+  }
+
   private lockMessage(db:RecordDatabase,id:string){
     return db.query(`SELECT pg_advisory_xact_lock(hashtextextended('messaging:'||$1,0))`,[id]);
   }
 
   private async summary(db:RecordDatabase,id:string){
-    const {rows:[row]}=await db.query(`SELECT ${viewFields},${preview},coalesce(n.total,0) AS "messageCount"
-      FROM messaging.conversations_overview c LEFT JOIN messaging.message_counts(ARRAY[$1::uuid]) n ON n.conversation_id=c.id WHERE c.id=$1`,[id]);
+    const {rows:[row]}=await db.query(`SELECT ${viewFields},${preview} FROM messaging.conversations_overview c WHERE c.id=$1`,[id]);
     return row;
   }
 }

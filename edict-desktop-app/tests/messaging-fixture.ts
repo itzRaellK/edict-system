@@ -3,7 +3,7 @@ import type {MessagingConversation,MessagingMessage} from '../shared/messaging';
 
 const id=(value:number)=>`d2300000-0000-4000-8000-${String(value).padStart(12,'0')}`;
 const names=['Atendimento','Financeiro','RH','Comercial'];
-const channel={channelName:'WhatsApp de teste',provider:'simulated'} as const;
+const channel={channelName:'WhatsApp de teste',provider:'simulated',phone:null,document:null,link:null} as const;
 const date=(second:number)=>new Date(Date.UTC(2026,11,15,9,0,second)).toISOString();
 const lastReply='Se surgir alguma dúvida até quarta, me chama por aqui.';
 const recentMessages=[
@@ -43,7 +43,9 @@ const contacts=[
   ['Patrícia Gomes','Obrigada pelo retorno.'],['Bruno Teixeira','Anotei o horário.'],
 ];
 const conversations=Array.from({length:101},(_,index):MessagingConversation=>({id:id(200+index),contactName:contacts[index]?.[0]??`Contato ${index+1}`,
-  lastMessageAt:date(810-index*540),preview:contacts[index]?.[1]??'Mensagem de teste',messageCount:index===0?45:1,...channel}));
+  lastMessageAt:date(810-index*540),preview:contacts[index]?.[1]??'Mensagem de teste',...channel}));
+/** Pessoa da Nova conversa (cliente com telefone) e a conversa aberta com ela na aba Comercial. */
+const person={kind:'client',id:id(700),name:'Rafaela Mendes',document:'12345678901',phone:'33999990000'} as const;
 
 let simulation:MessagingConversation|undefined;
 let simulatedMessages:MessagingMessage[];
@@ -65,7 +67,7 @@ export async function serveMessagingFixture(request:IncomingMessage,response:Ser
   await heldReplies.get(pathname.split('/').at(-1)??'');
   if(pathname==='/v1/messaging/views')return json({views:names.map((name,index)=>({id:id(index+1),name,
     total:index===0?101:index===3&&simulation?1:0,queues:index===3?[{id:id(13),name:'Comercial externo'},{id:id(14),name:'Comercial online'}]:[{id:id(index+10),name}]}))});
-  if(pathname==='/v1/messaging/conversations'){
+  if(pathname==='/v1/messaging/conversations'&&request.method==='GET'){
     const query=searchParams.get('search');
     if(searchParams.get('viewId')===id(4))return json({rows:simulation?[simulation]:[],nextCursor:null});
     if(searchParams.get('viewId')!==id(1))return json({rows:[],nextCursor:null});
@@ -89,13 +91,24 @@ export async function serveMessagingFixture(request:IncomingMessage,response:Ser
     const start=Math.max(0,end-20);
     return json({rows:Array.from({length:end-start},(_,index)=>message(start+index+1)),nextCursor:start?String(start):null});
   }
-  if(pathname==='/v1/messaging/simulations'&&request.method==='POST'){
+  if(pathname==='/v1/messaging/people'){
+    const query=(searchParams.get('search')??'').toLowerCase();
+    return json({rows:!query||person.name.toLowerCase().includes(query)?[person]:[],nextCursor:null});
+  }
+  if(pathname==='/v1/messaging/conversations'&&request.method==='POST'){
     let raw='';for await(const chunk of request)raw+=chunk;
     const input=JSON.parse(raw);
-    if(input.queueId!==id(14))return response.writeHead(400).end('{}');
-    simulation={id:id(600),contactName:input.name,preview:input.body,messageCount:1,lastMessageAt:date(50*18),...channel};
-    simulatedMessages=[{...message(50),id:input.id,body:input.body}];
-    return json({conversation:simulation});
+    if(input.viewId!==id(4)||input.personId!==person.id)return response.writeHead(400).end('{}');
+    const sent:MessagingMessage={...message(50),body:input.body,id:input.id,direction:'outbound',deliveryStatus:'delivered'};
+    simulatedMessages=[sent];
+    simulation={id:id(600),contactName:person.name,preview:input.body,lastMessageAt:sent.occurredAt,...channel,
+      phone:'55'+person.phone,document:person.document,link:'client'};
+    return json({message:sent,conversation:simulation});
+  }
+  if(pathname.endsWith('/identity')){
+    // A conversa da Marina ainda não está nos contatos; a aberta pela Nova conversa já nasce vinculada.
+    const conversation=pathname.includes(id(600))?simulation:conversations.find(row=>pathname.includes(row.id));
+    return json({state:pathname.includes(id(200))?'unknown':'linked',candidates:[],conversation});
   }
   if(simulation&&pathname===`/v1/messaging/conversations/${simulation.id}/context`){
     return json({link:null,processes:[],events:[]});
@@ -106,7 +119,7 @@ export async function serveMessagingFixture(request:IncomingMessage,response:Ser
     const input=JSON.parse(raw);
     const sent:MessagingMessage={...message(51),body:input.body,id:input.id,direction:'outbound',deliveryStatus:'delivered'};
     simulatedMessages.push(sent);
-    simulation={...simulation,preview:sent.body,messageCount:simulatedMessages.length,lastMessageAt:sent.occurredAt};
+    simulation={...simulation,preview:sent.body,lastMessageAt:sent.occurredAt};
     return json({message:sent,conversation:simulation});
   }
   return response.writeHead(404).end('{}');

@@ -107,7 +107,10 @@ contextBridge.exposeInMainWorld('edict', {
     context: input => ipcRenderer.invoke('messaging:context',input),
     briefing: input => ipcRenderer.invoke('messaging:briefing',input),
     send: input => ipcRenderer.invoke('messaging:send',input),
-    simulate: input => ipcRenderer.invoke('messaging:simulate',input),
+    identity: input => ipcRenderer.invoke('messaging:identity',input),
+    link: input => ipcRenderer.invoke('messaging:link',input),
+    people: input => ipcRenderer.invoke('messaging:people',input),
+    start: input => ipcRenderer.invoke('messaging:start',input),
   },
   runpod: {
     list: () => ipcRenderer.invoke('runpod:list'),

@@ -1,6 +1,13 @@
 import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState,type FormEvent} from 'react';
-import {deliveryFailure,messagingCanSend,messagingRefresh,type MessagingBridge,type MessagingConversation,type MessagingMessage} from '../../../shared/messaging';
-import {FormTextarea,IconButton} from '../../design-system/primitives';
+import {deliveryError,messagingCanSend,messagingRefresh,nationalPhone,type MessagingBridge,type MessagingConversation,type MessagingIdentity,type MessagingMessage,type MessagingPersonKind} from '../../../shared/messaging';
+import type {UserProfile} from '../../../shared/profile';
+import {Button,FormTextarea,IconButton} from '../../design-system/primitives';
+import {Modal} from '../Modal';
+import {toast} from '../toast';
+import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
+import {formatPhone} from '../commercial/LeadFields';
+import {AddContact} from './AddContact';
+import {personLabel,usePeopleOptions} from './NewConversation';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Avatar,MessagingError} from './MessagingLayout';
@@ -26,6 +33,13 @@ function sameDay(first:MessagingMessage,second:MessagingMessage){
 }
 
 const byTime=(left:MessagingMessage,right:MessagingMessage)=>left.occurredAt.localeCompare(right.occurredAt)||left.id.localeCompare(right.id);
+/**
+ * Ordem da conversa: a de chegada ao Edict (horário gravado, mesmo formato em toda resposta). O que ainda está saindo fica
+ * sempre no fim, na ordem em que foi escrito, e só entra na sequência quando a API confirma a gravação.
+ */
+function ordered(list:ThreadMessage[]){
+  return [...list.filter(message=>!message.local).sort(byTime),...list.filter(message=>message.local)];
+}
 
 function sameRun(first:MessagingMessage|undefined,second:MessagingMessage|undefined){
   return !!first&&!!second&&first.direction!=='internal'&&first.direction===second.direction&&sameDay(first,second)
@@ -37,6 +51,7 @@ function MessageBubble({message,showDate,startsRun,endsRun,simulated,onRetry}:{
 }){
   const occurredAt=new Date(message.occurredAt);
   const delivery=message.deliveryStatus&&deliveryLabels[message.deliveryStatus];
+  const failure=message.deliveryStatus==='failed'?deliveryError(message.deliveryCode,message.deliveryReason):null;
   const showTime=endsRun||!!message.local||message.deliveryStatus==='failed'||message.deliveryStatus==='sending'||message.deliveryStatus==='queued';
   return <>
     {showDate&&<time className="messaging-day" dateTime={message.occurredAt}>{dateFormat.format(occurredAt)}</time>}
@@ -52,14 +67,39 @@ function MessageBubble({message,showDate,startsRun,endsRun,simulated,onRetry}:{
         <button type="button" onClick={()=>onRetry(message)}>Tentar novamente</button>
       </footer>:<footer className={showTime?'messaging-message-meta':'sr-only'} aria-live={message.direction==='outbound'?'polite':undefined}>
         <time dateTime={message.occurredAt}>{timeFormat.format(occurredAt)}</time>
-        {delivery&&<span data-failed={message.deliveryStatus==='failed'}>{simulated&&message.deliveryStatus==='delivered'?'Entrega simulada'
-          :message.deliveryStatus==='failed'&&deliveryFailure(message.deliveryCode)?`${delivery}: ${deliveryFailure(message.deliveryCode)}`:delivery}</span>}
+        {delivery&&<span data-failed={message.deliveryStatus==='failed'}>{simulated&&message.deliveryStatus==='delivered'?'Entrega simulada':delivery}</span>}
+        {failure&&<span className="messaging-message-error">{failure.code&&<b>{failure.code}</b>}{failure.text}</span>}
       </footer>}
     </article>
   </>;
 }
 
-export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge:MessagingBridge;conversation:MessagingConversation;onChange(row:MessagingConversation):void;onBack():void}){
+const linkLabels={client:'Cliente',lead:'Lead',collaborator:'Colaborador'} as const;
+
+/** Troca do dono do número: escolhe outro cliente ou lead com telefone pelo mesmo seletor da Nova conversa. */
+function ChangeContact({bridge,open,onClose,onChoose}:{bridge:MessagingBridge;open:boolean;onClose():void;onChoose(kind:MessagingPersonKind,id:string):Promise<boolean>}){
+  const people=usePeopleOptions(bridge);
+  const [selected,setSelected]=useState<SelectedOption|undefined>();
+  const [busy,setBusy]=useState(false);
+  const person=people.person(selected?.value);
+  function close(){if(!busy){setSelected(undefined);onClose();}}
+  async function save(){
+    if(!person||busy)return;
+    setBusy(true);
+    const done=await onChoose(person.kind,person.id);
+    setBusy(false);
+    if(done){setSelected(undefined);onClose();}
+  }
+  return <Modal open={open} title="Trocar contato" size="fields-select" busy={busy} onClose={close} footer={<>
+    <Button variant="secondary" className="messaging-secondary" onClick={close} disabled={busy}>Cancelar</Button>
+    <Button onClick={()=>void save()} disabled={busy||!person}>{busy?'Salvando…':'Vincular'}</Button>
+  </>}>
+    <SearchableSelect label="Contato (nome, CPF ou telefone)" selected={selected} emptyOption={false} disabled={busy} loadOptions={people.load} onChange={setSelected}/>
+  </Modal>;
+}
+
+export function ConversationThread({bridge,conversation,profile,onChange,onBack}:{bridge:MessagingBridge;conversation:MessagingConversation;profile:UserProfile;
+  onChange(row:MessagingConversation):void;onBack():void}){
   const [messages,setMessages]=useState<ThreadMessage[]>([]);
   const [history,setHistory]=useState({ready:false,loading:true,before:null as string|null,error:''});
   const [body,setBody]=useState('');
@@ -69,6 +109,31 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
   const scroll=useRef<HTMLDivElement>(null), top=useRef<HTMLDivElement>(null);
   const pendingHistory=useRef(false), generation=useRef(0);
   const {play}=useExperience();
+  const queue=useRef<Promise<void>>(Promise.resolve());
+  const [identity,setIdentity]=useState<MessagingIdentity|null>(null);
+  const [adding,setAdding]=useState<MessagingPersonKind|null>(null);
+  const [changing,setChanging]=useState(false);
+  const changed=useRef(onChange);changed.current=onChange;
+
+  // Dono do número: ao abrir, identifica (vincula sozinho quando há um único cadastro) e mostra a faixa quando falta.
+  useEffect(()=>{
+    let active=true;
+    void bridge.identity({conversationId:conversation.id}).then(result=>{
+      if(!active||!result.ok)return;
+      setIdentity(result.data);
+      changed.current(result.data.conversation);
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[bridge,conversation.id]);
+
+  async function link(kind:MessagingPersonKind,personId:string){
+    const result=await bridge.link({conversationId:conversation.id,kind,personId}).catch(()=>null);
+    if(!result?.ok){toast.error('Não consegui vincular o contato.');play('error');return false;}
+    setIdentity(current=>current&&{...current,state:'linked',candidates:[],conversation:result.data.conversation});
+    changed.current(result.data.conversation);
+    toast.success('Contato vinculado.');play('success');
+    return true;
+  }
   const position=useRef<ScrollPosition|null>(null);
   const contextPosition=useRef<ScrollPosition|null>(null);
   const simulated=conversation.provider==='simulated';
@@ -124,7 +189,7 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
     const {rows:latest,nextCursor}=result.data;
     const known=new Map(current.current.map(message=>[message.id,message]));
     const added=latest.filter(message=>!known.has(message.id));
-    const changed=latest.some(message=>{const old=known.get(message.id);return !!old&&(old.deliveryStatus!==message.deliveryStatus||old.deliveryCode!==message.deliveryCode);});
+    const changed=latest.some(message=>{const old=known.get(message.id);return !!old&&(old.deliveryStatus!==message.deliveryStatus||old.deliveryCode!==message.deliveryCode||old.deliveryReason!==message.deliveryReason);});
     if(!added.length&&!changed)return;
     if(added.length)position.current=readPosition(true);
     if(added.some(message=>message.direction==='inbound'))play('reply');
@@ -134,7 +199,7 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
       setMessages(latest);setHistory(state=>({...state,before:nextCursor}));return;
     }
     const fresh=new Map(latest.map(message=>[message.id,message]));
-    setMessages(list=>[...list.map(message=>fresh.get(message.id)??message),...added.filter(message=>!list.some(item=>item.id===message.id))].sort(byTime));
+    setMessages(list=>ordered([...list.map(message=>fresh.get(message.id)??message),...added.filter(message=>!list.some(item=>item.id===message.id))]));
   },[bridge,conversation.id,readPosition,play]);
 
   useEffect(()=>{
@@ -179,7 +244,7 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
       if(generation.current!==version)return;
       if(!result.ok)throw new Error();
       const {conversation:summary,message}=result.data;
-      setMessages(list=>list.map(item=>item.id===message.id?message:item).sort(byTime));
+      setMessages(list=>ordered(list.map(item=>item.id===message.id?message:item)));
       onChange(summary);
       if(message.deliveryStatus==='failed')play('error');
     }catch{
@@ -187,6 +252,11 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
       setMessages(list=>list.map(item=>item.id===command.id&&item.local?{...item,local:'failed'}:item));
       play('error');
     }
+  }
+
+  // Uma entrega de cada vez, na ordem escrita: a seguinte só sai quando a anterior foi gravada (ou falhou).
+  function enqueue(command:{id:string;body:string}){
+    queue.current=queue.current.then(()=>deliver(command));
   }
 
   function send(event:FormEvent<HTMLFormElement>){
@@ -199,13 +269,14 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
     position.current={bottom:true};
     setMessages(list=>[...list,{id:command.id,direction:'outbound',body:value,occurredAt:new Date().toISOString(),
       deliveryStatus:'sending',deliveryCode:null,local:'sending'}]);
-    void deliver(command);
+    enqueue(command);
   }
 
   function retry(message:ThreadMessage){
     play('submit');
-    setMessages(list=>list.map(item=>item.id===message.id?{...item,local:'sending'}:item));
-    void deliver({id:message.id,body:message.body});
+    // A nova tentativa vai para o fim, como uma mensagem escrita agora.
+    setMessages(list=>[...list.filter(item=>item.id!==message.id),{...message,local:'sending'}]);
+    enqueue({id:message.id,body:message.body});
   }
 
   function toggleContext(){
@@ -223,13 +294,27 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
     <header className="messaging-thread-header">
       <IconButton className="min-[741px]:hidden" size="sm" label="Voltar à lista de conversas" icon="chevron-left" onClick={onBack}/>
       <Avatar name={conversation.contactName}/>
-      <div className="messaging-thread-title"><h2>{conversation.contactName}</h2><p>{conversation.channelName}</p></div>
+      <div className="messaging-thread-title">
+        <h2>{conversation.contactName}{conversation.link&&<span className="messaging-link-label">{linkLabels[conversation.link]}</span>}</h2>
+        <p>{[conversation.phone?formatPhone(nationalPhone(conversation.phone)):null,conversation.channelName].filter(Boolean).join(' · ')}</p>
+      </div>
       {simulated&&<span className="messaging-simulation-label">Simulação</span>}
+      <IconButton label={conversation.link?'Trocar contato':'Vincular contato'} icon="people" variant="blue-hover" onClick={()=>setChanging(true)}/>
       <IconButton ref={contextToggle} label={contextOpen?'Recolher painel de contexto':'Mostrar contexto'} icon="panel-open"
         aria-expanded={contextOpen} aria-controls={contextId} onClick={toggleContext}/>
     </header>
     <div className={`context-split messaging-thread-body ${contextOpen?'is-open':''}`}>
       <div className="messaging-thread-main">
+        {identity?.state==='unknown'&&<div className="messaging-identity" role="status">
+          <p>Este número não está nos seus contatos.</p>
+          <Button variant="secondary" className="messaging-secondary" onClick={()=>setAdding('client')}>Adicionar contato</Button>
+        </div>}
+        {identity?.state==='ambiguous'&&<div className="messaging-identity" role="status">
+          <p>Este número está em mais de um cadastro. De quem é?</p>
+          <div className="messaging-identity-choices">{identity.candidates.map(candidate=>
+            <Button key={candidate.kind+candidate.id} variant="secondary" className="messaging-secondary"
+              onClick={()=>void link(candidate.kind,candidate.id)}>{personLabel(candidate)}</Button>)}</div>
+        </div>}
         <div className="messaging-history" ref={scroll} tabIndex={0} aria-label="Histórico de mensagens" role="region"
           onWheel={()=>{contextPosition.current=null;}}>
           <div className="messaging-stream">
@@ -259,5 +344,8 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
       </div>
       <ConversationContext key={conversation.id} bridge={bridge} conversation={conversation} id={contextId} open={contextOpen} onClose={closeContext}/>
     </div>
+    <AddContact kind={adding} phone={conversation.phone} profile={profile} onClose={()=>setAdding(null)}
+      onSaved={(kind,id)=>{setAdding(null);void link(kind,id);}}/>
+    <ChangeContact bridge={bridge} open={changing} onClose={()=>setChanging(false)} onChoose={link}/>
   </section>;
 }

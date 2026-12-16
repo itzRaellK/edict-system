@@ -1,8 +1,9 @@
-import {useCallback,useEffect,useRef,useState,type FormEvent} from 'react';
-import {messagingRefresh,type MessagingBridge,type MessagingConversation,type MessagingQueue,type MessagingView} from '../../../shared/messaging';
-import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {messagingRefresh,type MessagingBridge,type MessagingConversation,type MessagingView} from '../../../shared/messaging';
+import type {UserProfile} from '../../../shared/profile';
+import {FormInput,IconButton} from '../../design-system/primitives';
 import {Icon} from '../Icon';
-import {Modal} from '../Modal';
+import {NewConversation} from './NewConversation';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {Avatar,ConversationSkeleton,MessagingError,MessagingLayout,MessagingPageSkeleton} from './MessagingLayout';
 import {ConversationThread} from './ConversationThread';
@@ -13,8 +14,8 @@ const timeFormat=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit
 const dateFormat=new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'2-digit',year:'2-digit'});
 const numberFormat=new Intl.NumberFormat('pt-BR');
 
-function Inbox({bridge,view,simulation,onCloseSimulation,onCountsChange}:{
-  bridge:MessagingBridge;view:MessagingView;simulation:boolean;onCloseSimulation():void;onCountsChange():void;
+function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
+  bridge:MessagingBridge;view:MessagingView;profile:UserProfile;composing:boolean;onCloseComposing():void;onCountsChange():void;
 }){
   const [search,setSearch]=useState('');
   const [query,setQuery]=useState('');
@@ -62,7 +63,7 @@ function Inbox({bridge,view,simulation,onCloseSimulation,onCountsChange}:{
       const result=await bridge.list({viewId:view.id,search:query||undefined}).catch(()=>null);
       if(!active||!result?.ok)return;
       const known=new Map(shown.current.map(row=>[row.id,row]));
-      const changed=result.data.rows.filter(row=>{const old=known.get(row.id);return !old||old.lastMessageAt!==row.lastMessageAt||old.messageCount!==row.messageCount||old.preview!==row.preview;});
+      const changed=result.data.rows.filter(row=>{const old=known.get(row.id);return !old||old.lastMessageAt!==row.lastMessageAt||old.preview!==row.preview||old.contactName!==row.contactName||old.link!==row.link;});
       if(!changed.length)return;
       upsert(changed);
       setHasLocalChanges(true);
@@ -100,9 +101,6 @@ function Inbox({bridge,view,simulation,onCloseSimulation,onCountsChange}:{
             <span className="messaging-row-copy"><strong>{row.contactName}</strong><span>{row.preview??'Nenhuma mensagem'}</span></span>
             <span className="messaging-row-meta">
               <time dateTime={row.lastMessageAt}>{date.toDateString()===new Date().toDateString()?timeFormat.format(date):dateFormat.format(date)}</time>
-              <span className="messaging-row-count" aria-label={`${row.messageCount} ${row.messageCount===1?'mensagem':'mensagens'}`}>
-                <Icon name="message"/>{numberFormat.format(row.messageCount)}
-              </span>
             </span>
           </button>;
         })}
@@ -112,7 +110,7 @@ function Inbox({bridge,view,simulation,onCloseSimulation,onCountsChange}:{
         <div ref={bottom} aria-hidden="true" className="messaging-sentinel"/>
       </div>
     </section>
-    {selected?<ConversationThread key={selected.id} bridge={bridge} conversation={selected} onChange={update}
+    {selected?<ConversationThread key={selected.id} bridge={bridge} conversation={selected} profile={profile} onChange={update}
       onBack={()=>{setSelected(null);requestAnimationFrame(()=>{
         const target=selectedRow.current?.isConnected?selectedRow.current:firstResult.current;
         target?.focus({preventScroll:true});
@@ -121,7 +119,8 @@ function Inbox({bridge,view,simulation,onCloseSimulation,onCountsChange}:{
         <span className="messaging-empty-icon"><Icon name="message"/></span>
         <p>Selecione uma conversa</p>
       </section>}
-    <SimulationDialog bridge={bridge} queues={view.queues} open={simulation} onClose={onCloseSimulation} onCreated={row=>{
+    <NewConversation bridge={bridge} view={view} open={composing} onClose={onCloseComposing} onStarted={row=>{
+      onCloseComposing();
       selectedRow.current=null;
       update(row);
       onCountsChange();
@@ -129,58 +128,13 @@ function Inbox({bridge,view,simulation,onCloseSimulation,onCountsChange}:{
   </div>;
 }
 
-function SimulationDialog({bridge,queues,open,onClose,onCreated}:{bridge:MessagingBridge;queues:MessagingQueue[];open:boolean;onClose():void;onCreated(row:MessagingConversation):void}){
-  const [queueId,setQueueId]=useState('');
-  const [name,setName]=useState(''),[body,setBody]=useState('');
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const pending=useRef(false);
-  const request=useRef<{id:string;queueId:string;name:string;body:string}|null>(null);
-  const queue=queues.find(item=>item.id===queueId)??queues[0];
-  function close(){
-    request.current=null;
-    setName('');setBody('');setQueueId('');setError('');
-    onClose();
-  }
-  async function simulate(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();
-    if(pending.current||!queue||!name.trim()||!body.trim())return;
-    const input={queueId:queue.id,name:name.trim(),body:body.trim()};
-    const last=request.current;
-    const command=last&&last.queueId===input.queueId&&last.name===input.name&&last.body===input.body?last:{id:crypto.randomUUID(),...input};
-    request.current=command;
-    pending.current=true;
-    setBusy(true);setError('');
-    try{
-      const result=await bridge.simulate(command);
-      if(!result.ok)throw new Error();
-      close();
-      onCreated(result.data.conversation);
-    }catch{setError('Não foi possível criar a conversa de teste. Tente novamente.');}
-    finally{pending.current=false;setBusy(false);}
-  }
-
-  return <Modal open={open} title="Simular mensagem recebida" className="messaging-simulation-dialog" onClose={close} busy={busy} footer={<>
-    <Button variant="secondary" className="messaging-secondary" onClick={close} disabled={busy}>Cancelar</Button>
-    <Button type="submit" form="messaging-simulation" disabled={busy||!queue||!name.trim()||!body.trim()}>Simular</Button>
-  </>}>
-    <form id="messaging-simulation" className="messaging-simulation" onSubmit={simulate}>
-      {queues.length>1&&<label className="messaging-queue-select">Fila<select value={queue?.id??''} onChange={event=>setQueueId(event.target.value)} disabled={busy}>
-        {queues.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
-      </select></label>}
-      <FormInput label="Nome do contato de teste" value={name} onChange={event=>setName(event.target.value)} maxLength={160} disabled={busy} data-modal-autofocus required/>
-      <FormTextarea label="Mensagem recebida" value={body} onChange={event=>setBody(event.target.value)} maxLength={4096} disabled={busy} required/>
-      {error&&<p className="messaging-send-error" role="alert">{error}</p>}
-    </form>
-  </Modal>;
-}
-
 function currentView(){return location.hash.split('/')[2]??'';}
 
-export default function MessagingPage(){
+export default function MessagingPage({profile}:{profile:UserProfile}){
   const bridge=window.edict?.messaging;
   const [views,setViews]=useState<MessagingView[]|null>(null);
   const [requestedView,setRequestedView]=useState(currentView);
-  const [simulation,setSimulation]=useState(false);
+  const [composing,setComposing]=useState(false);
   const [error,setError]=useState('');
   const generation=useRef(0);
   const load=useCallback(async()=>{
@@ -205,14 +159,14 @@ export default function MessagingPage(){
   if(!views&&!error)return <MessagingPageSkeleton/>;
   const view=views?.find(item=>item.id===requestedView)??views?.[0];
   return <MessagingLayout actions={view&&bridge&&<IconButton className="settings-add"
-    label="Simular mensagem recebida" icon="plus" aria-haspopup="dialog" disabled={!view.queues.length} onClick={()=>setSimulation(true)}/>}
+    label="Nova conversa" icon="plus" aria-haspopup="dialog" disabled={!view.queues.length} onClick={()=>setComposing(true)}/>}
     navigation={!!views?.length&&<nav className="settings-sections messaging-tabs" aria-label="Áreas de conversas">
     {views.map(item=><a key={item.id} href={`#/conversas/${item.id}`} aria-current={item.id===view?.id?'page':undefined}>
       {item.name}<span aria-label={`${item.total} ${item.total===1?'conversa':'conversas'}`}>{numberFormat.format(item.total)}</span>
     </a>)}
   </nav>}>
     {error&&<MessagingError retry={()=>void load()}>{error}</MessagingError>}
-    {view&&bridge?<Inbox key={view.id} bridge={bridge} view={view} simulation={simulation}
-      onCloseSimulation={()=>setSimulation(false)} onCountsChange={()=>void load()}/>:views&&!error&&<p className="messaging-feedback">Nenhuma aba de conversas disponível.</p>}
+    {view&&bridge?<Inbox key={view.id} bridge={bridge} view={view} profile={profile} composing={composing}
+      onCloseComposing={()=>setComposing(false)} onCountsChange={()=>void load()}/>:views&&!error&&<p className="messaging-feedback">Nenhuma aba de conversas disponível.</p>}
   </MessagingLayout>;
 }

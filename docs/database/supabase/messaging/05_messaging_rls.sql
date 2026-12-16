@@ -19,3 +19,7 @@ $$;
 
 CREATE POLICY session_update ON messaging.conversations FOR UPDATE TO edict_backend
   USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
+
+-- Troca do vinculo do contato (dono do numero) por escrita direta na sessao.
+CREATE POLICY session_update ON messaging.contacts FOR UPDATE TO edict_backend
+  USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);

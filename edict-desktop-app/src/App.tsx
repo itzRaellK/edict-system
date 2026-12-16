@@ -174,7 +174,7 @@ export function App() {
       {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='cases' && <Suspense fallback={null}><CasesPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='commercial' && <Suspense fallback={null}><CommercialPage key={account.id} profile={account.profile}/></Suspense>}
-      {page==='messaging' && <Suspense fallback={<MessagingPageSkeleton/>}><MessagingPage key={account.id}/></Suspense>}
+      {page==='messaging' && <Suspense fallback={<MessagingPageSkeleton/>}><MessagingPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='audit' && <Suspense fallback={null}><AuditPage key={account.id}/></Suspense>}
       {page==='integrations' && <Suspense fallback={null}><IntegrationsPage key={account.id}/></Suspense>}
       {page==='profile' && <Suspense fallback={<ProfilePageSkeleton />}><ProfilePage key={account.id} profile={account.profile}/></Suspense>}

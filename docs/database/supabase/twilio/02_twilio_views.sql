@@ -15,3 +15,7 @@ SELECT t.id,t.message_id,m.conversation_id,t.message_sid,t.direction,t.twilio_st
   t.created_at,t.updated_at
 FROM twilio.messages t JOIN messaging.messages m ON m.id=t.message_id
 WHERE t.status='active' AND (SELECT allowed FROM users.session_access);
+
+CREATE VIEW twilio.error_codes_overview WITH (security_invoker=false,security_barrier=true) AS
+SELECT id,code,description,status,updated_at FROM twilio.error_codes
+WHERE (SELECT allowed FROM users.session_access);

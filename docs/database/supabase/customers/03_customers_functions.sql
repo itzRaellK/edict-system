@@ -65,3 +65,18 @@ BEGIN
   RETURN OLD;
 END;
 $$;
+
+-- Chave de telefone brasileiro: DDD + 8 ultimos digitos. Compara numeros com e sem o 9 adicional do
+-- celular, com ou sem 55 e zero de discagem. Fixo (8 digitos comecando por 2 a 5) nunca tem o 9, e celular comeca por 6 a 9,
+-- entao a chave nao confunde os dois. Numero fora do padrao brasileiro devolve NULL.
+CREATE FUNCTION customers.phone_key(p_phone text)
+RETURNS text LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE SET search_path=pg_catalog AS $$
+DECLARE digits text:=regexp_replace(coalesce(p_phone,''),'\D','','g');
+BEGIN
+  IF length(digits) IN (12,13) AND left(digits,2)='55' THEN digits:=substr(digits,3); END IF;
+  IF length(digits) IN (11,12) AND left(digits,1)='0' THEN digits:=substr(digits,2); END IF;
+  IF length(digits)=11 AND substr(digits,3,1)='9' THEN RETURN left(digits,2)||right(digits,8); END IF;
+  IF length(digits)=10 THEN RETURN digits; END IF;
+  RETURN NULL;
+END;
+$$;

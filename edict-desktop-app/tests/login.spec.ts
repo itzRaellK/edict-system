@@ -242,7 +242,7 @@ test('WorkspacePage alinha as margens em todas as páginas de trabalho',async()=
   }
 });
 
-test('Conversas pagina a lista e o histórico e responde em simulação',async()=>{
+test('Conversas pagina a lista e o histórico, identifica o contato e inicia conversa',async()=>{
   test.setTimeout(60_000);
   await page.setViewportSize({width:1364,height:740});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -264,7 +264,7 @@ test('Conversas pagina a lista e o histórico e responde em simulação',async()
   }finally{releaseViews();}
   const tabs=page.getByRole('navigation',{name:'Áreas de conversas'});
   await expect(tabs.getByRole('link',{name:/Atendimento/})).toContainText('101');
-  const simulationButton=page.getByRole('button',{name:'Simular mensagem recebida'});
+  const simulationButton=page.getByRole('button',{name:'Nova conversa'});
   const pageContent=page.getByRole('main',{name:'Conversas',exact:true}).locator('.settings-content');
   const {width:closedWidth,available}=await pageContent.evaluate(element=>{
     const workspace=element.parentElement!;
@@ -299,6 +299,10 @@ test('Conversas pagina a lista e o histórico e responde em simulação',async()
   await expect(entries.last()).toContainText('Se surgir alguma dúvida até quarta');
   await expect(entries.first().locator('footer')).toHaveClass('sr-only');
   await expect(entries.last().locator('footer')).toHaveClass('messaging-message-meta');
+  // Número fora dos contatos: a faixa oferece o cadastro, e a lista não mostra mais a contagem de mensagens.
+  await expect(page.getByRole('status').filter({hasText:'Este número não está nos seus contatos.'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Adicionar contato'})).toBeVisible();
+  await expect(list.locator('.messaging-row-count')).toHaveCount(0);
   await page.screenshot({path:join(appDirectory,'.cache/screenshots/conversas.png')});
   const contextToggle=page.getByRole('button',{name:/^(Mostrar contexto|Recolher painel de contexto)$/});
   const contextPanel=page.getByRole('complementary',{name:'Contexto da conversa'});
@@ -362,14 +366,18 @@ test('Conversas pagina a lista e o histórico e responde em simulação',async()
   await expect(entries).toHaveCount(45);
   await expect(entries.first()).toContainText('Mensagem de teste 1');
   await tabs.getByRole('link',{name:/Comercial/}).click();
-  await page.getByRole('button',{name:'Simular mensagem recebida'}).click();
-  const dialog=page.getByRole('dialog',{name:'Simular mensagem recebida'});
-  await dialog.getByLabel('Fila').selectOption({label:'Comercial online'});
-  await dialog.getByLabel('Nome do contato de teste').fill('Contato simulado');
-  await dialog.getByLabel('Mensagem recebida').fill('Olá, preciso de atendimento.');
-  await dialog.getByRole('button',{name:'Simular',exact:true}).click();
+  await page.getByRole('button',{name:'Nova conversa'}).click();
+  const dialog=page.getByRole('dialog',{name:'Nova conversa'});
+  await dialog.getByRole('combobox',{name:'Contato (nome, CPF ou telefone)',exact:true}).click();
+  await page.getByRole('option',{name:'Rafaela Mendes · 123.456.789-01 · (33) 99999-0000 · Cliente',exact:true}).click();
+  await expect(dialog.getByText('Para Rafaela Mendes · (33) 99999-0000 · Comercial')).toBeVisible();
+  await dialog.getByRole('textbox',{name:'Mensagem',exact:true}).fill('Olá, aqui é do escritório.');
+  await dialog.getByRole('button',{name:'Enviar',exact:true}).click();
   await expect(page.locator('dialog.app-modal[open]')).toHaveCount(0);
-  await expect(history.getByText('Olá, preciso de atendimento.')).toBeVisible();
+  await expect(history.getByText('Olá, aqui é do escritório.')).toBeVisible();
+  await expect(page.locator('.messaging-thread-title')).toContainText('Rafaela Mendes');
+  await expect(page.locator('.messaging-thread-title')).toContainText('Cliente');
+  await expect(page.locator('.messaging-thread-title')).toContainText('(33) 99999-0000');
   const composer=page.getByRole('textbox',{name:'Mensagem',exact:true});
   await composer.fill('Olá, como posso ajudar?');
   await expect(composer).toHaveValue('Olá, como posso ajudar?');
@@ -378,7 +386,7 @@ test('Conversas pagina a lista e o histórico e responde em simulação',async()
   await expect.poll(()=>messagingCalls.some(call=>call.method==='POST'&&call.path.endsWith('/messages'))).toBe(true);
   await expect(history.getByText('Entrega simulada',{exact:true})).toBeVisible();
   await expect(tabs.getByRole('link',{name:/Comercial/})).toContainText('1');
-  await expect(list.getByRole('button',{name:/Contato simulado/})).toContainText('2');
+  await expect(list.getByRole('button',{name:/Rafaela Mendes/})).toContainText('Olá, como posso ajudar?');
   await expect(page.getByRole('button',{name:'Voltar à lista de conversas'})).toBeHidden();
   await page.setViewportSize({width:700,height:660});
   await expect(simulationButton).toHaveCSS('height','32px');

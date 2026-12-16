@@ -16,7 +16,7 @@ export class TwilioRefused extends ServiceError {
 const scrub=(text:unknown)=>typeof text==='string'?text.replace(/\+?\d[\d\s-]{5,}\d/g,'[número]').slice(0,300):'';
 
 interface MessageResource {sid:string;status:string;error_code:number|null;price:string|null;price_unit:string|null}
-interface ListedMessage {sid:string;account_sid:string;direction:string;from:string;to:string;body:string|null}
+interface ListedMessage {sid:string;account_sid:string;direction:string;from:string;to:string;body:string|null;date_created:string|null}
 interface UsageRecord {category:string;description:string;count:string|null;count_unit:string;usage:string|null;usage_unit:string;price:string|null;price_unit:string;start_date:string}
 export interface TwilioSyncResult {balanceSaved:boolean;usageRows:number;reconciled:number}
 
@@ -54,7 +54,14 @@ export class Twilio {
    * Sem resposta, a mensagem fica em sending para conferência, nunca é reenviada às cegas.
    */
   async send(messageId:string){
-    const {rows:[claim]}=await this.database.query<{from_address:string;to_address:string;body:string}>('SELECT * FROM twilio.claim_outbound($1)',[messageId]);
+    // A anterior da mesma conversa ainda não foi aceita pela Twilio: espera, para o cliente receber na ordem escrita.
+    const deadline=Date.now()+settings.orderWaitMs;
+    let claim:{from_address:string;to_address:string;body:string;blocked:boolean}|undefined;
+    for(;;){
+      ({rows:[claim]}=await this.database.query('SELECT * FROM twilio.claim_outbound($1,$2)',[messageId,Date.now()>=deadline]));
+      if(!claim?.blocked)break;
+      await new Promise(resolve=>setTimeout(resolve,settings.orderPollMs));
+    }
     if(!claim)return {sent:false};
     const form:Record<string,string>={From:claim.from_address,To:claim.to_address,Body:claim.body};
     const publicUrl=await this.publicUrl().catch(()=>null);
@@ -62,12 +69,28 @@ export class Twilio {
     try{
       const message=await this.call<MessageResource>('/Messages.json',{method:'POST',form});
       await this.database.query('SELECT twilio.finish_outbound($1,$2,$3,$4)',[messageId,message.sid,message.status,message.error_code]);
+      await this.followUntilSent(message);
       return {sent:true,sid:message.sid};
     }catch(error){
       if(error instanceof TwilioRefused&&error.providerStatus<500)
         await this.database.query('SELECT twilio.finish_outbound($1,NULL,NULL,$2)',[messageId,error.providerCode]);
       throw error;
     }
+  }
+
+  /**
+   * Acompanha na API a mensagem aceita até a Twilio entregá-la ao WhatsApp (sent), falhar ou o prazo acabar, gravando cada
+   * avanço: a próxima mensagem da conversa só sai depois disso, e a tela vê o estado mesmo sem o webhook de status.
+   */
+  private async followUntilSent(message:MessageResource){
+    const deadline=Date.now()+settings.sentWaitMs;
+    let current=message;
+    while(['queued','accepted','scheduled','sending'].includes(current.status)&&Date.now()<deadline){
+      await new Promise(resolve=>setTimeout(resolve,settings.sentPollMs));
+      current=await this.call<MessageResource>(`/Messages/${message.sid}.json`).catch(()=>current);
+    }
+    if(current!==message)await this.database.query('SELECT twilio.reconcile_messages($1::jsonb)',
+      [JSON.stringify([{sid:current.sid,status:current.status,errorCode:current.error_code,price:current.price,currency:current.price_unit}])]);
   }
 
   /**
@@ -82,7 +105,9 @@ export class Twilio {
       const query=new URLSearchParams({To:address,'DateSent>':since,PageSize:String(settings.inboundPageSize)});
       const page=await this.call<{messages:ListedMessage[]}>(`/Messages.json?${query}`);
       const items=page.messages.filter(message=>message.direction==='inbound')
-        .map(message=>({sid:message.sid,accountSid:message.account_sid,from:message.from,to:message.to,body:message.body??''}));
+        .map(message=>({sid:message.sid,accountSid:message.account_sid,from:message.from,to:message.to,body:message.body??'',
+          // date_created (RFC 2822, em segundos): quando a Twilio recebeu a mensagem, o horário dela na conversa.
+          createdAt:message.date_created&&Number.isFinite(Date.parse(message.date_created))?new Date(message.date_created).toISOString():null}));
       if(items.length)imported+=(await this.database.query<{total:number}>('SELECT twilio.import_inbound($1::jsonb) AS total',[JSON.stringify(items)])).rows[0]?.total??0;
     }
     return {imported};

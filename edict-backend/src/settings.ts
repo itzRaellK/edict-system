@@ -277,6 +277,15 @@ export const executionSettings = {
        * a Twilio não deixa configurar o webhook do WhatsApp e esta busca é a entrada; com o webhook ligado, é a rede de segurança.
        */
       inboundPullMs: 10 * 1000,
+      /**
+       * Ordem do envio (recomendação da Twilio): uma mensagem só vai à Twilio depois que a anterior da mesma conversa chegou
+       * a sent. Depois de aceita, o worker acompanha o estado na API a cada sentPollMs, até sent, falha ou sentWaitMs, sem
+       * depender do webhook. A seguinte confere a cada orderPollMs; passado orderWaitMs (anterior presa), envia assim mesmo.
+       */
+      orderPollMs: 250,
+      orderWaitMs: 15 * 1000,
+      sentPollMs: 500,
+      sentWaitMs: 12 * 1000,
       inboundPageSize: 50,
     },
     /**

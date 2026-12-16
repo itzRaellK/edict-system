@@ -83,7 +83,7 @@ CREATE VIEW customers.clients_overview WITH (security_invoker=false,security_bar
 SELECT cl.id,cl.person_type,cl.name,cl.document,cl.neighborhood,cl.status,cl.updated_at,
   coalesce(c.name||' - '||cs.abbreviation,cl.city_name||coalesce(' - '||fs.abbreviation,'')) AS city,
   CASE WHEN og.id IS NOT NULL THEN jsonb_build_object('id',og.id,'name',og.name) END AS origin,
-  cl.lead_id
+  cl.lead_id,cl.phone
 FROM customers.clients cl
 LEFT JOIN geo.cities c ON c.id=cl.city_id
 LEFT JOIN geo.states cs ON cs.id=c.state_id

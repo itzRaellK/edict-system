@@ -302,3 +302,35 @@ test('Twilio webhook is public, needs the signature and passes the exact public 
   assert.equal((await app.inject({method:'POST',url:twilio.webhookPath,headers:{...form,'x-twilio-signature':'good'},payload:'a='+'x'.repeat(70*1024)})).statusCode,413);
  }finally{await app.close();}
 });
+
+test('tokens are verified with the Supabase public keys, without calling Auth; unknown keys fall back to Auth',async()=>{
+ const {generateKeyPair,exportJWK,SignJWT}=await import('jose');
+ const {privateKey,publicKey}=await generateKeyPair('ES256');
+ const jwk={...await exportJWK(publicKey),kid:'test-key',alg:'ES256',use:'sig'};
+ const base='https://project.supabase.co',sub='0f9e5c3a-1b2d-4c5e-8f70-1a2b3c4d5e6f';
+ const sign=(claims={},alg='ES256',key=privateKey)=>new SignJWT({role:'authenticated',...claims}).setProtectedHeader({alg,kid:'test-key'})
+  .setSubject(sub).setIssuer(base+'/auth/v1').setAudience('authenticated').setIssuedAt().setExpirationTime(claims.exp??'1h').sign(key);
+ const calls=[];const original=globalThis.fetch;
+ globalThis.fetch=async(url,init)=>{
+  calls.push(String(url));
+  if(String(url).endsWith('/auth/v1/.well-known/jwks.json'))return new Response(JSON.stringify({keys:[jwk]}),{headers:{'content-type':'application/json'}});
+  if(String(url).endsWith('/auth/v1/user'))return new Response(JSON.stringify({id:sub}),{headers:{'content-type':'application/json'}});
+  return original(url,init);
+ };
+ try{
+  const resolved=[];
+  const identity=new Identity({SUPABASE_URL:base,SUPABASE_PUBLISHABLE_KEY:'publishable'},{query:async(_sql,[id])=>{resolved.push(id);return {rows:[{actor:{id:randomUUID(),authId:id}}]};}});
+  const actor=await identity.authenticate('Bearer '+await sign());
+  assert.equal(actor.authId,sub);
+  assert.equal(calls.filter(url=>url.endsWith('/auth/v1/user')).length,0);
+  await assert.rejects(identity.authenticate('Bearer '+await sign({exp:Math.floor(Date.now()/1000)-60})),{code:'unauthorized'});
+  const {privateKey:other}=await generateKeyPair('ES256');
+  await assert.rejects(identity.authenticate('Bearer '+await sign({},'ES256',other)),{code:'unauthorized'});
+  assert.equal(calls.filter(url=>url.endsWith('/auth/v1/user')).length,0);
+  // Token assinado com o segredo antigo (HS256): a conferência volta a ser feita pelo Auth.
+  const legacy=await new SignJWT({role:'authenticated'}).setProtectedHeader({alg:'HS256'}).setSubject(sub).setExpirationTime('1h').sign(new TextEncoder().encode('x'.repeat(32)));
+  assert.equal((await identity.authenticate('Bearer '+legacy)).authId,sub);
+  assert.equal(calls.filter(url=>url.endsWith('/auth/v1/user')).length,1);
+  assert.deepEqual(resolved,[sub,sub]);
+ }finally{globalThis.fetch=original;}
+});

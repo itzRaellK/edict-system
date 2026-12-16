@@ -1,8 +1,8 @@
 import {toast} from '../toast';
-import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {leadsTableColumns} from './table-layouts';
 import {type CommercialChannel,type UserProfile} from '../../../shared/profile';
-import {emptyLeadFields,leadFields,leadSearch,type LeadFilterOptionField,type Lead,type LeadFailure,type LeadFilters,type LeadOptionField} from '../../../shared/leads';
+import {emptyLeadFields,leadSearch,type LeadFilterOptionField,type Lead,type LeadFailure,type LeadFilters,type LeadOptionField} from '../../../shared/leads';
 import {formatCpf} from '../../../shared/cpf';
 import {Button,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
@@ -13,18 +13,11 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
-import {LeadFields,LeadFormSkeleton,editorFromLead,type LeadEditor} from './LeadFields';
+import {LeadModal,editorFromLead,leadMessages,type LeadEditor} from './LeadFields';
 import {ClientModal,ownOrigin,type ClientEditor} from '../clients/ClientFields';
 import {emptyClientFields} from '../../../shared/clients';
 
-const messages:Record<LeadFailure,string>={
- denied:'Seu papel não permite esta ação nos leads.',
- validation:'Confira os campos: nome, CPF com 11 dígitos, tipo de processo, unidade e situação são obrigatórios.',
- not_found:'Lead não encontrado. Atualize a lista.',conflict:'Já existe um registro igual.',
- client_exists:'Este CPF já é de um cliente: o cadastro completo está na página Clientes.',
- in_use:'Este lead possui registros vinculados. Inative o cadastro para preservar esses vínculos.',
- unavailable:'Não foi possível acessar os leads. Tente novamente.',failed:'Não foi possível concluir a operação.',
-};
+const messages=leadMessages;
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
 /** "!" of a CPF repeated in other leads: the tooltip gives the count and the click filters by that CPF. */
 function RepeatedCpf({row,onFilter}:{row:Lead;onFilter():void}){
@@ -59,7 +52,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
  const setNotice=(text:string)=>{if(text)toast.success(text);};
  useEffect(()=>{if(error&&!editor&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
- const alive=useRef(false),formId=useId(),{play}=useExperience();
+ const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
   const result=await window.edict?.leads.list({channel,after,filters:readFilters(filters)});
@@ -122,18 +115,6 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   }catch{if(alive.current&&request===editorRequest.current)fail('unavailable');}
   finally{if(alive.current&&request===editorRequest.current)setEditorLoading(null);}
  }
- async function save(event:FormEvent){
-  event.preventDefault();if(!editor||busy)return;
-  if(!leadFields(editor.fields)){fail('validation');return;}
-  setBusy(true);setError('');setNotice('');play('submit');
-  try{
-   const result=await window.edict?.leads.save({id:editor.id,channel,fields:editor.fields});
-   if(!alive.current)return;
-   if(result?.ok){data.upsert([result.data]);setEditor(null);setNotice('Lead salvo.');play('success');}
-   else fail(result?.code??'unavailable');
-  }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
- }
  async function setStatus(row:Lead){
   if(busy)return;setBusy(true);setError('');setNotice('');
   try{
@@ -180,12 +161,9 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
    onSaved={client=>{const lead=data.rows.find(row=>row.id===client.lead_id);
     // The database marks the converted lead as "Documentação completa" (trigger clients_lead_situation); shown at once.
     if(lead)data.upsert([{...lead,client_id:client.id,situation:{...lead.situation,name:'Documentação completa',sort_order:1}}]);setConverting(null);setNotice('Lead convertido em cliente.');}}/>
-  <Modal open={!!editor||!!editorLoading} title="Lead" size="user" busy={busy} loading={!!editorLoading} onClose={closeEditor} footer={<><Button variant="text" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||!!editorLoading}>{busy?'Salvando…':'Salvar'}</Button></>}>
-   {editorLoading&&<LeadFormSkeleton/>}
-   {editor&&<form id={formId} className="modal-form user-form" aria-label={editor.id?'Editar lead':'Novo lead'} onSubmit={save}>
-    <LeadFields editor={editor} busy={busy} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}/>{error&&<p className="settings-error" role="alert">{error}</p>}
-   </form>}
-  </Modal>
+  <LeadModal editor={editor} loading={!!editorLoading} channel={channel} onClose={closeEditor}
+   onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}
+   onSaved={lead=>{data.upsert([lead]);setEditor(null);setNotice('Lead salvo.');}}/>
   <Modal open={!!deleting} size="confirm" title="Excluir lead?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
    <p>{deleting?.name}</p><p>O lead será excluído permanentemente.</p>{error&&<p className="settings-error" role="alert">{error}</p>}
   </Modal>

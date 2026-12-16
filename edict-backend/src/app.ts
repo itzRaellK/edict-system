@@ -18,7 +18,7 @@ import { CHAT_PROVIDERS, executionSettings, MODEL_PROVIDER, PROVIDER_LABELS } fr
 import type { Voice } from './voice.js';
 import type { RunPodControl } from './integrations/runpod.js';
 import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './record-management.js';
-import {MessagingHistoryQuery,MessagingListQuery,MessagingSendBody,MessagingSimulationBody,type Messaging} from './messaging.js';
+import {MessagingHistoryQuery,MessagingLinkBody,MessagingListQuery,MessagingPeopleQuery,MessagingSendBody,MessagingSimulationBody,MessagingStartBody,type Messaging} from './messaging.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export const DesktopFailureSchema=z.object({
@@ -133,6 +133,13 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
       parse(conversationParam,request.params).conversationId,parse(MessagingHistoryQuery,request.query)));
     app.post('/v1/messaging/conversations/:conversationId/messages',request=>messaging.send(request.actor!,
       parse(conversationParam,request.params).conversationId,parse(MessagingSendBody,request.body)));
+    // Dono do número: identifica (vincula sozinho quando há um único cadastro) e troca o vínculo.
+    app.get('/v1/messaging/conversations/:conversationId/identity',request=>messaging.identity(request.actor!,parse(conversationParam,request.params).conversationId));
+    app.post('/v1/messaging/conversations/:conversationId/link',request=>messaging.link(request.actor!,
+      parse(conversationParam,request.params).conversationId,parse(MessagingLinkBody,request.body)));
+    // Nova conversa: pessoas (clientes e leads) e envio da primeira mensagem pelo número da aba.
+    app.get('/v1/messaging/people',request=>messaging.people(request.actor!,parse(MessagingPeopleQuery,request.query)));
+    app.post('/v1/messaging/conversations',request=>messaging.start(request.actor!,parse(MessagingStartBody,request.body)));
     app.post('/v1/messaging/simulations',async request=>({conversation:await messaging.simulate(request.actor!,parse(MessagingSimulationBody,request.body))}));
   }
   app.get('/v1/documents/:id/original',async(request,reply)=>{

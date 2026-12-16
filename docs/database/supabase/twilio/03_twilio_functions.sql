@@ -62,7 +62,7 @@ $$;
 CREATE FUNCTION twilio.apply_inbound(p_params jsonb)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE channel messaging.channels%ROWTYPE; phone text; address uuid; person uuid; thread uuid; ticket uuid; stage uuid;
-  content text; message uuid;
+  content text; message uuid; arrived timestamptz;
 BEGIN
   SELECT * INTO channel FROM messaging.channels
     WHERE provider='twilio' AND provider_channel_id=p_params->>'To' AND provider_account_id=p_params->>'AccountSid' AND status='active';
@@ -77,6 +77,8 @@ BEGIN
     INSERT INTO messaging.contacts (display_name)
       VALUES (nullif(left(btrim(coalesce(p_params->>'ProfileName','')),160),'')) RETURNING id INTO person;
     INSERT INTO messaging.channel_contacts (channel_id,contact_id,phone_digits) VALUES (channel.id,person,phone) RETURNING id INTO address;
+    -- Numero novo: procura o dono entre clientes e leads (com e sem o 9) e vincula quando ha um so.
+    PERFORM messaging.identify_contact(person);
   END IF;
   SELECT id INTO thread FROM messaging.conversations WHERE channel_contact_id=address;
   IF thread IS NULL THEN
@@ -93,11 +95,15 @@ BEGIN
       INSERT INTO messaging.ticket_progress (ticket_id,to_stage_id) VALUES (ticket,stage);
     END IF;
   END IF;
+  -- Horario real da mensagem quando conhecido (date_created da Twilio, vindo da busca pela API); no webhook, que nao traz
+  -- horario, vale a chegada. Fora de uma faixa plausivel, tambem vale a chegada.
+  arrived:=CASE WHEN p_params->>'_OccurredAt' ~ '^\d{4}-\d\d-\d\dT' THEN (p_params->>'_OccurredAt')::timestamptz END;
+  IF arrived IS NULL OR arrived<now()-interval '7 days' OR arrived>now()+interval '1 minute' THEN arrived:=clock_timestamp(); END IF;
   -- O piloto guarda texto; anexo, localizacao e outros formatos aparecem como aviso ate terem tratamento proprio.
   content:=left(btrim(coalesce(p_params->>'Body','')),4096);
   IF content='' THEN content:='[Anexo recebido]'; END IF;
-  INSERT INTO messaging.messages (conversation_id,ticket_id,direction,kind,body,provider_message_id)
-    VALUES (thread,ticket,'inbound','text',content,p_params->>'MessageSid')
+  INSERT INTO messaging.messages (conversation_id,ticket_id,direction,kind,body,provider_message_id,occurred_at)
+    VALUES (thread,ticket,'inbound','text',content,p_params->>'MessageSid',arrived)
     ON CONFLICT (conversation_id,provider_message_id) DO NOTHING RETURNING id INTO message;
   IF message IS NOT NULL THEN
     INSERT INTO twilio.messages (message_id,message_sid,direction,twilio_status) VALUES (message,p_params->>'MessageSid','inbound','received');
@@ -184,7 +190,8 @@ $$;
 
 -- Mensagens recebidas lidas da API da Twilio (key restrita), pelo mesmo caminho do webhook. Recupera o que o webhook nao
 -- entregou (conta trial, tunel ou maquina fora do ar); as ja gravadas sao ignoradas pela chave do evento.
--- Itens: [{"sid","accountSid","from","to","body"}], so mensagens com direction inbound.
+-- Itens: [{"sid","accountSid","from","to","body","createdAt"}], so mensagens com direction inbound; createdAt (ISO) e o
+-- date_created da Twilio, quando ela recebeu a mensagem, e vira o horario da mensagem na conversa.
 CREATE FUNCTION twilio.import_inbound(p_items jsonb)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item jsonb; total integer:=0;
@@ -193,7 +200,7 @@ BEGIN
   FOR item IN SELECT value FROM jsonb_array_elements(p_items) LOOP
     IF twilio.ingest_event(jsonb_build_object('AccountSid',item->>'accountSid','MessageSid',item->>'sid','SmsStatus','received',
         'From',item->>'from','To',item->>'to','Body',coalesce(item->>'body',''),
-        'WaId',regexp_replace(coalesce(item->>'from',''),'\D','','g')),NULL,'Worker · busca de mensagens recebidas')='accepted' THEN
+        'WaId',regexp_replace(coalesce(item->>'from',''),'\D','','g'),'_OccurredAt',item->>'createdAt'),NULL,'Worker · busca de mensagens recebidas')='accepted' THEN
       total:=total+1;
     END IF;
   END LOOP;
@@ -203,11 +210,23 @@ $$;
 
 -- Envio pelo worker: reserva a mensagem em fila (queued -> sending) e devolve remetente, destino e texto.
 -- Uma segunda chamada para a mesma mensagem nao devolve nada, para nunca enviar duas vezes.
-CREATE FUNCTION twilio.claim_outbound(p_message uuid)
-RETURNS TABLE(from_address text, to_address text, body text)
+-- Ordem (recomendacao da Twilio: a seguinte so depois da anterior avancar): enquanto uma mensagem anterior da mesma
+-- conversa, do ultimo minuto, ainda nao chegou a sent (segue em queued ou sending), devolve blocked e nao reserva; o worker
+-- espera e tenta de novo. p_force ignora a espera (anterior presa, sem resposta da Twilio).
+CREATE FUNCTION twilio.claim_outbound(p_message uuid, p_force boolean)
+RETURNS TABLE(from_address text, to_address text, body text, blocked boolean)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 #variable_conflict use_column
 BEGIN
+  IF NOT p_force AND EXISTS (
+    SELECT 1 FROM messaging.messages m JOIN messaging.messages earlier ON earlier.conversation_id=m.conversation_id
+    WHERE m.id=p_message AND earlier.id<>m.id AND earlier.direction='outbound' AND earlier.status='active'
+      AND earlier.delivery_status IN ('queued','sending')
+      AND (earlier.occurred_at,earlier.id)<(m.occurred_at,m.id) AND earlier.occurred_at>now()-interval '1 minute'
+  ) THEN
+    RETURN QUERY SELECT NULL::text,NULL::text,NULL::text,true;
+    RETURN;
+  END IF;
   RETURN QUERY
   WITH target AS (
     SELECT m.id,ch.provider_channel_id::text AS from_address,
@@ -221,7 +240,7 @@ BEGIN
   )
   UPDATE messaging.messages m SET delivery_status='sending' FROM target
   WHERE m.id=target.id
-  RETURNING target.from_address,target.to_address,m.body;
+  RETURNING target.from_address,target.to_address,m.body,false;
 END;
 $$;
 

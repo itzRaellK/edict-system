@@ -104,3 +104,23 @@ CREATE TABLE twilio.usage_records (
 );
 CREATE UNIQUE INDEX usage_records_day_key ON twilio.usage_records (usage_date, category);
 CREATE INDEX usage_records_date_idx ON twilio.usage_records (usage_date DESC);
+
+-- Codigos de erro da Twilio com a descricao em portugues, para mostrar o motivo real de uma falha (entrega, envio,
+-- webhook). Cresce conforme os erros aparecem; codigo sem descricao cadastrada aparece so como numero.
+CREATE TABLE twilio.error_codes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code integer NOT NULL CHECK (code > 0),
+  description varchar(300) NOT NULL CHECK (btrim(description) <> ''),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);
+CREATE UNIQUE INDEX error_codes_code_key ON twilio.error_codes (code);

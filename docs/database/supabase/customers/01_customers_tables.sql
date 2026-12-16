@@ -95,6 +95,8 @@ CREATE TABLE customers.leads (
 );
 CREATE INDEX leads_channel_updated_idx ON customers.leads (channel, updated_at DESC, id);
 CREATE INDEX leads_cpf_idx ON customers.leads (cpf);
+-- Busca por telefone com e sem o 9 (customers.phone_key, em 03; criar a funcao antes destes indices).
+CREATE INDEX leads_phone_key_idx ON customers.leads (customers.phone_key(phone)) WHERE status='active';
 
 -- Cliente: pessoa fisica (individual) ou juridica (company); as mesmas colunas, exibidas conforme o tipo.
 -- document guarda somente digitos: CPF (11) ou CNPJ (14). RG somente para pessoa fisica.
@@ -134,3 +136,4 @@ CREATE TABLE customers.clients (
 CREATE INDEX clients_updated_idx ON customers.clients (updated_at DESC, id);
 -- Um cliente por CPF/CNPJ (decisao do usuario em 08/12/2026), ativo ou inativo.
 CREATE UNIQUE INDEX clients_document_key ON customers.clients (document);
+CREATE INDEX clients_phone_key_idx ON customers.clients (customers.phone_key(phone)) WHERE status='active';

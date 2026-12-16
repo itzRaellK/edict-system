@@ -4,34 +4,53 @@ export interface MessagingQueue {id:string;name:string}
 export interface MessagingView {id:string;name:string;total:number;queues:MessagingQueue[]}
 export interface MessagingConversation {
   id:string;contactName:string;channelName:string;provider:'simulated'|'meta'|'twilio';lastMessageAt:string;
-  preview:string|null;messageCount:number;
+  preview:string|null;
+  /** Número do contato (dígitos, com DDI), CPF/CNPJ do cadastro vinculado e o tipo do vínculo (dono do número). */
+  phone:string|null;document:string|null;link:'client'|'lead'|'collaborator'|null;
+}
+export type MessagingPersonKind='client'|'lead';
+/** Pessoa com quem iniciar conversa: cliente ou lead ainda não convertido, com telefone válido. */
+export interface MessagingPerson {kind:MessagingPersonKind;id:string;name:string;document:string;phone:string}
+/**
+ * Dono do número: linked (já vinculado ou vinculado agora por haver um único cadastro), ambiguous (candidatos para
+ * escolher) ou unknown (nenhum cadastro com o número: a tela oferece o cadastro).
+ */
+export interface MessagingIdentity {
+  state:'linked'|'ambiguous'|'unknown';
+  candidates:{kind:MessagingPersonKind;id:string;name:string;document:string}[];
+  conversation:MessagingConversation;
 }
 export interface MessagingMessage {
   id:string;direction:'inbound'|'outbound'|'internal';body:string;occurredAt:string;
   deliveryStatus:'queued'|'sending'|'sent'|'delivered'|'read'|'failed'|null;deliveryCode:string|null;
+  /** Descrição do código de falha no cadastro do provedor (twilio.error_codes); null quando o código não está cadastrado. */
+  deliveryReason?:string|null;
 }
 /**
  * Atualização da página enquanto ela está aberta e visível: a lista relê a primeira página e a conversa aberta relê as
  * mensagens mais recentes, reconciliando só o que mudou (mensagens novas e estados de entrega).
  */
 export const messagingRefresh={listMs:10_000,threadMs:5_000} as const;
+/**
+ * Telefone nacional (DDD + número) a partir do número do WhatsApp: tira o 55 e devolve o 9 do celular quando o WhatsApp
+ * informa o número sem ele (DDD + 8 dígitos começando por 6 a 9). Fixo continua com 8 dígitos.
+ */
+export function nationalPhone(digits:string|null|undefined){
+  let local=(digits??'').replace(/\D/g,'');
+  if((local.length===12||local.length===13)&&local.startsWith('55'))local=local.slice(2);
+  if(local.length===10&&/[6-9]/.test(local[2]!))local=local.slice(0,2)+'9'+local.slice(2);
+  return local;
+}
 /** Canais em que a pessoa responde pelo Edict. */
 export const messagingCanSend=(provider:MessagingConversation['provider'])=>provider==='simulated'||provider==='twilio';
-/** Motivo de uma falha de entrega da Twilio (delivery_code twilio_<código>), em linguagem da equipe. */
-export function deliveryFailure(code:string|null):string|null{
-  const known:Record<string,string>={
-    twilio_63016:'fora da janela de 24 h desde a última mensagem do cliente',
-    twilio_63015:'o contato não entrou no ambiente de teste da Twilio',
-    twilio_21608:'número não verificado na conta de teste da Twilio',
-    twilio_63003:'número de destino inválido no WhatsApp',
-    twilio_63024:'número de destino inválido no WhatsApp',
-    twilio_63032:'o contato bloqueou ou não recebe mensagens desta empresa',
-    twilio_63049:'a Meta não entregou a mensagem',
-    twilio_21211:'número de destino inválido',
-    twilio_20429:'muitas mensagens em pouco tempo',
-  };
-  if(!code)return null;
-  return known[code]??(code.startsWith('twilio_')?'recusada pela Twilio (código '+code.slice(7)+')':null);
+/**
+ * Erro de uma falha de entrega: o código do provedor (na frente, em fonte menor) e a descrição cadastrada em
+ * twilio.error_codes. Sem cadastro, o texto pede a inclusão do código; sem código, só a recusa.
+ */
+export function deliveryError(code:string|null,reason?:string|null):{code:string|null;text:string}|null{
+  if(!code&&!reason)return null;
+  const number=code?/^twilio_(\d+)$/.exec(code)?.[1]??null:null;
+  return {code:number,text:reason??(number?'Código ainda sem descrição cadastrada.':'Recusada pela Twilio.')};
 }
 export interface MessagingContext {
   link:'client'|'lead'|'collaborator'|null;
@@ -50,9 +69,12 @@ export interface MessagingBridge {
   context(input:{conversationId:string}):Promise<MessagingResult<MessagingContext>>;
   briefing(input:{conversationId:string}):Promise<MessagingResult<MessagingBriefing>>;
   send(input:{conversationId:string;id:string;body:string}):Promise<MessagingResult<{message:MessagingMessage;conversation:MessagingConversation}>>;
-  simulate(input:{queueId:string;id:string;name:string;body:string}):Promise<MessagingResult<{conversation:MessagingConversation}>>;
+  identity(input:{conversationId:string}):Promise<MessagingResult<MessagingIdentity>>;
+  link(input:{conversationId:string;kind:MessagingPersonKind;personId:string}):Promise<MessagingResult<{conversation:MessagingConversation}>>;
+  people(input:{search?:string;after?:string}):Promise<MessagingResult<Page<MessagingPerson>>>;
+  start(input:{viewId:string;kind:MessagingPersonKind;personId:string;id:string;body:string}):Promise<MessagingResult<{message:MessagingMessage;conversation:MessagingConversation}>>;
 }
-export const messagingOperations=['views','list','history','context','briefing','send','simulate'] as const;
+export const messagingOperations=['views','list','history','context','briefing','send','identity','link','people','start'] as const;
 export type MessagingOperation=typeof messagingOperations[number];
 
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -93,12 +115,27 @@ export function messagingRequest(operation:MessagingOperation,input:unknown):{pa
     if(value.search)query.set('search',String(value.search));
     return {path:base+'/conversations?'+query,method:'GET'};
   }
-  if(operation==='simulate'){
-    if(!allows(['queueId','id','name','body'])||!uuid(value.queueId)||!uuid(value.id)||!text(value.name,160)||!text(value.body,4096))return null;
-    return {path:base+'/simulations',method:'POST',body:JSON.stringify(value)};
+  const kind=(value:unknown)=>value==='client'||value==='lead';
+  if(operation==='people'){
+    if(!allows(['search','after'])||value.after!==undefined&&!cursor(value.after)
+      ||value.search!==undefined&&(typeof value.search!=='string'||value.search.length>120))return null;
+    const query=new URLSearchParams();
+    if(value.search)query.set('search',String(value.search));
+    if(value.after)query.set('after',String(value.after));
+    return {path:base+'/people'+(query.size?'?'+query:''),method:'GET'};
+  }
+  if(operation==='start'){
+    if(!allows(['viewId','kind','personId','id','body'])||!uuid(value.viewId)||!kind(value.kind)||!uuid(value.personId)
+      ||!uuid(value.id)||!text(value.body,4096))return null;
+    return {path:base+'/conversations',method:'POST',body:JSON.stringify(value)};
   }
   if(!uuid(value.conversationId))return null;
   if(operation==='context')return allows(['conversationId'])?{path:base+'/conversations/'+value.conversationId+'/context',method:'GET'}:null;
+  if(operation==='identity')return allows(['conversationId'])?{path:base+'/conversations/'+value.conversationId+'/identity',method:'GET'}:null;
+  if(operation==='link'){
+    if(!allows(['conversationId','kind','personId'])||!kind(value.kind)||!uuid(value.personId))return null;
+    return {path:base+'/conversations/'+value.conversationId+'/link',method:'POST',body:JSON.stringify({kind:value.kind,personId:value.personId})};
+  }
   if(operation==='briefing')return allows(['conversationId'])?{path:base+'/conversations/'+value.conversationId+'/briefing',method:'POST'}:null;
   const path=base+'/conversations/'+value.conversationId+'/messages';
   if(operation==='history'){

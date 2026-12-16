@@ -47,3 +47,6 @@ GRANT SELECT (id,status,updated_at),
 REVOKE ALL ON FUNCTION customers.complete_converted_lead() FROM PUBLIC,anon,authenticated,service_role;
 
 REVOKE ALL ON FUNCTION customers.remove_person_context() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Chave do telefone (com e sem o 9), usada nas buscas e na identificacao de contatos das Conversas.
+GRANT EXECUTE ON FUNCTION customers.phone_key(text) TO authenticated, edict_backend;
