@@ -153,19 +153,38 @@ export class Messaging {
 
   async send(actor:Actor,conversationId:string,input:z.infer<typeof MessagingSendBody>){
     const result=await withSession(this.database,actor,async db=>{
-      await this.lockMessage(db,input.id);
-      const {rows:[conversation]}=await db.query<{provider:string}>('SELECT provider FROM messaging.conversations_overview WHERE id=$1',[conversationId]);
-      if(!conversation)throw new ServiceError('messaging_conversation_not_found',404);
-      const simulated=conversation.provider==='simulated';
-      if(!simulated&&(conversation.provider!=='twilio'||!this.dispatch))throw new ServiceError('messaging_channel_unavailable',409);
-      // Simulado: entregue na hora. Twilio: fica em fila e o worker envia; os status seguintes chegam pelo webhook.
-      await db.query(`INSERT INTO messaging.messages (id,conversation_id,direction,kind,body,provider_message_id,delivery_status)
-        VALUES ($1,$2,'outbound','text',$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
-        [input.id,conversationId,input.body,simulated?'simulated:'+input.id:null,simulated?'delivered':'queued']);
-      const {rows:[message]}=await db.query(`SELECT ${messageFields} FROM messaging.messages
-        WHERE id=$1 AND conversation_id=$2 AND direction='outbound' AND body=$3 AND created_by=$4`,[input.id,conversationId,input.body,actor.id]);
-      if(!message)throw new ServiceError('messaging_message_conflict',409);
-      return {message,conversation:await this.summary(db,conversationId)};
+      // Uma ida ao banco (a ~200 ms do backend): trava o id, confere o canal, grava e devolve a mensagem com o resumo da
+      // conversa. A leitura do resumo não enxerga a linha recém-gravada, por isso soma a nova mensagem à contagem e à prévia.
+      const {rows:[row]}=await db.query<{provider:string|null;message:Record<string,unknown>|null;conversation:Record<string,unknown>|null}>(`
+        WITH guard AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtextextended('messaging:'||$1::text,0))),
+        target AS MATERIALIZED (SELECT c.* FROM messaging.conversations_overview c CROSS JOIN guard WHERE c.id=$2::uuid),
+        inserted AS (
+          INSERT INTO messaging.messages (id,conversation_id,direction,kind,body,provider_message_id,delivery_status)
+          SELECT $1::uuid,$2::uuid,'outbound','text',$3::text,CASE WHEN t.provider='simulated' THEN 'simulated:'||$1::text END,
+            CASE WHEN t.provider='simulated' THEN 'delivered' ELSE 'queued' END
+          FROM target t WHERE t.provider='simulated' OR (t.provider='twilio' AND $5::boolean)
+          ON CONFLICT (id) DO NOTHING RETURNING *
+        ),
+        message AS (
+          SELECT id,direction,body,occurred_at,delivery_status,delivery_code,true AS fresh FROM inserted
+          UNION ALL
+          SELECT id,direction,body,occurred_at,delivery_status,delivery_code,false FROM messaging.messages
+          WHERE id=$1::uuid AND conversation_id=$2::uuid AND direction='outbound' AND body=$3::text AND created_by=$4::uuid
+        )
+        SELECT (SELECT provider FROM target) AS provider,
+          (SELECT jsonb_build_object('id',m.id,'direction',m.direction,'body',m.body,'occurredAt',m.occurred_at,
+            'deliveryStatus',m.delivery_status,'deliveryCode',m.delivery_code) FROM message m LIMIT 1) AS message,
+          (SELECT jsonb_build_object('id',t.id,'contactName',t.contact_name,'channelName',t.channel_name,'provider',t.provider,
+            'lastMessageAt',greatest(t.last_message_at,m.occurred_at),
+            'preview',CASE WHEN m.fresh THEN left(m.body,160) ELSE (SELECT left(x.body,160) FROM messaging.messages x
+              WHERE x.conversation_id=t.id AND x.status='active' ORDER BY x.occurred_at DESC,x.id DESC LIMIT 1) END,
+            'messageCount',coalesce((SELECT n.total FROM messaging.message_counts(ARRAY[t.id]) n),0)+CASE WHEN m.fresh THEN 1 ELSE 0 END)
+            FROM target t CROSS JOIN (SELECT * FROM message LIMIT 1) m) AS conversation`,
+        [input.id,conversationId,input.body,actor.id,!!this.dispatch]);
+      if(!row?.provider)throw new ServiceError('messaging_conversation_not_found',404);
+      if(row.provider!=='simulated'&&(row.provider!=='twilio'||!this.dispatch))throw new ServiceError('messaging_channel_unavailable',409);
+      if(!row.message||!row.conversation)throw new ServiceError('messaging_message_conflict',409);
+      return {message:row.message as {deliveryStatus:string},conversation:row.conversation};
     });
     // Repetir o mesmo pedido entrega de novo ao worker o que ainda está em fila; a reserva no banco impede envio duplo.
     if(result.message.deliveryStatus==='queued')

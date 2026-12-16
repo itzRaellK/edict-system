@@ -2,12 +2,17 @@ import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState,type FormEve
 import {deliveryFailure,messagingCanSend,messagingRefresh,type MessagingBridge,type MessagingConversation,type MessagingMessage} from '../../../shared/messaging';
 import {FormTextarea,IconButton} from '../../design-system/primitives';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
+import {useExperience} from '../../feedback/ExperienceProvider';
 import {Avatar,MessagingError} from './MessagingLayout';
 import {ConversationContext} from './ConversationContext';
 
 const timeFormat=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'});
 const dateFormat=new Intl.DateTimeFormat('pt-BR',{dateStyle:'long'});
-const deliveryLabels={queued:'Na fila',sending:'Enviando',sent:'Enviada',delivered:'Entregue',read:'Lida',failed:'Falhou'};
+// Na fila e enviando são o mesmo momento para quem escreve: a mensagem ainda está saindo.
+const deliveryLabels={queued:'Enviando',sending:'Enviando',sent:'Enviada',delivered:'Entregue',read:'Lida',failed:'Não enviada'};
+/** Mensagem da tela: a recém-escrita aparece na hora (local) e é trocada pela gravada quando a API responde. */
+type ThreadMessage=MessagingMessage&{local?:'sending'|'failed'};
+const sendFailure='Não consegui enviar sua mensagem. Tente novamente.';
 const historyError='Não foi possível carregar as mensagens.';
 type ScrollPosition={bottom:true}|{anchor:HTMLElement;offset:number};
 
@@ -27,46 +32,48 @@ function sameRun(first:MessagingMessage|undefined,second:MessagingMessage|undefi
     &&Date.parse(second.occurredAt)-Date.parse(first.occurredAt)<=5*60_000;
 }
 
-function MessageBubble({message,showDate,startsRun,endsRun,simulated}:{
-  message:MessagingMessage;showDate:boolean;startsRun:boolean;endsRun:boolean;simulated:boolean;
+function MessageBubble({message,showDate,startsRun,endsRun,simulated,onRetry}:{
+  message:ThreadMessage;showDate:boolean;startsRun:boolean;endsRun:boolean;simulated:boolean;onRetry(message:ThreadMessage):void;
 }){
   const occurredAt=new Date(message.occurredAt);
   const delivery=message.deliveryStatus&&deliveryLabels[message.deliveryStatus];
-  const showTime=endsRun||message.deliveryStatus==='failed'||message.deliveryStatus==='sending'||message.deliveryStatus==='queued';
+  const showTime=endsRun||!!message.local||message.deliveryStatus==='failed'||message.deliveryStatus==='sending'||message.deliveryStatus==='queued';
   return <>
     {showDate&&<time className="messaging-day" dateTime={message.occurredAt}>{dateFormat.format(occurredAt)}</time>}
     <article className="messaging-message" data-direction={message.direction} data-start={startsRun} data-end={endsRun} data-message-id={message.id}
+      data-local={message.local} data-pending={message.deliveryStatus==='queued'||message.deliveryStatus==='sending'||undefined}
       aria-label={message.direction==='outbound'?'Mensagem enviada':message.direction==='internal'?'Nota interna':'Mensagem recebida'}>
       <div className="messaging-bubble">
         {message.direction==='internal'&&<strong>Nota interna</strong>}
         <p>{message.body}</p>
       </div>
-      <footer className={showTime?'messaging-message-meta':'sr-only'}>
+      {message.local==='failed'?<footer className="messaging-message-meta messaging-message-retry" role="alert">
+        <span data-failed="true">{sendFailure}</span>
+        <button type="button" onClick={()=>onRetry(message)}>Tentar novamente</button>
+      </footer>:<footer className={showTime?'messaging-message-meta':'sr-only'} aria-live={message.direction==='outbound'?'polite':undefined}>
         <time dateTime={message.occurredAt}>{timeFormat.format(occurredAt)}</time>
         {delivery&&<span data-failed={message.deliveryStatus==='failed'}>{simulated&&message.deliveryStatus==='delivered'?'Entrega simulada'
           :message.deliveryStatus==='failed'&&deliveryFailure(message.deliveryCode)?`${delivery}: ${deliveryFailure(message.deliveryCode)}`:delivery}</span>}
-      </footer>
+      </footer>}
     </article>
   </>;
 }
 
 export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge:MessagingBridge;conversation:MessagingConversation;onChange(row:MessagingConversation):void;onBack():void}){
-  const [messages,setMessages]=useState<MessagingMessage[]>([]);
+  const [messages,setMessages]=useState<ThreadMessage[]>([]);
   const [history,setHistory]=useState({ready:false,loading:true,before:null as string|null,error:''});
   const [body,setBody]=useState('');
-  const [sendError,setSendError]=useState('');
-  const [sending,setSending]=useState(false);
   const [contextOpen,setContextOpen]=useState(false);
   const contextId=useId();
   const contextToggle=useRef<HTMLButtonElement|null>(null);
   const scroll=useRef<HTMLDivElement>(null), top=useRef<HTMLDivElement>(null);
   const pendingHistory=useRef(false), generation=useRef(0);
-  const pendingSend=useRef(false), request=useRef<{id:string;body:string}|null>(null);
+  const {play}=useExperience();
   const position=useRef<ScrollPosition|null>(null);
   const contextPosition=useRef<ScrollPosition|null>(null);
   const simulated=conversation.provider==='simulated';
   const canSend=messagingCanSend(conversation.provider);
-  const current=useRef<MessagingMessage[]>([]);
+  const current=useRef<ThreadMessage[]>([]);
   current.current=messages;
 
   const readPosition=useCallback((preferBottom=false):ScrollPosition|null=>{
@@ -120,13 +127,15 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
     const changed=latest.some(message=>{const old=known.get(message.id);return !!old&&(old.deliveryStatus!==message.deliveryStatus||old.deliveryCode!==message.deliveryCode);});
     if(!added.length&&!changed)return;
     if(added.length)position.current=readPosition(true);
+    if(added.some(message=>message.direction==='inbound'))play('reply');
+    if(latest.some(message=>message.deliveryStatus==='failed'&&known.get(message.id)?.deliveryStatus!=='failed'&&known.has(message.id)))play('error');
     // Sem nenhuma mensagem em comum, chegaram mais de 20 desde a última leitura: recomeça pelas mais recentes.
     if(current.current.length&&added.length===latest.length&&latest.length>=20){
       setMessages(latest);setHistory(state=>({...state,before:nextCursor}));return;
     }
     const fresh=new Map(latest.map(message=>[message.id,message]));
     setMessages(list=>[...list.map(message=>fresh.get(message.id)??message),...added.filter(message=>!list.some(item=>item.id===message.id))].sort(byTime));
-  },[bridge,conversation.id,readPosition]);
+  },[bridge,conversation.id,readPosition,play]);
 
   useEffect(()=>{
     if(!history.ready)return;
@@ -162,32 +171,41 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
     return ()=>observer.disconnect();
   },[history.before,history.loading,history.error,load]);
 
-  async function send(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();
-    const value=body.trim();
-    if(!value||pendingSend.current||!history.ready||!canSend)return;
-    pendingSend.current=true;
-    setSending(true);
-    setSendError('');
+  // Entrega uma mensagem já mostrada na tela. O mesmo id torna a nova tentativa segura: a API não grava duas vezes.
+  async function deliver(command:{id:string;body:string}){
     const version=generation.current;
-    const command=request.current?.body===value?request.current:{id:crypto.randomUUID(),body:value};
-    request.current=command;
     try{
       const result=await bridge.send({conversationId:conversation.id,...command});
       if(generation.current!==version)return;
       if(!result.ok)throw new Error();
       const {conversation:summary,message}=result.data;
-      position.current={bottom:true};
-      setMessages(current=>current.some(item=>item.id===message.id)?[...current]:[...current,message]);
-      setBody(current=>current.trim()===value?'':current);
-      request.current=null;
+      setMessages(list=>list.map(item=>item.id===message.id?message:item).sort(byTime));
       onChange(summary);
+      if(message.deliveryStatus==='failed')play('error');
     }catch{
-      if(generation.current===version)setSendError('Não foi possível enviar a mensagem. Tente novamente.');
-    }finally{
-      pendingSend.current=false;
-      if(generation.current===version)setSending(false);
+      if(generation.current!==version)return;
+      setMessages(list=>list.map(item=>item.id===command.id&&item.local?{...item,local:'failed'}:item));
+      play('error');
     }
+  }
+
+  function send(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const value=body.trim();
+    if(!value||!history.ready||!canSend)return;
+    const command={id:crypto.randomUUID(),body:value};
+    play('submit');
+    setBody('');
+    position.current={bottom:true};
+    setMessages(list=>[...list,{id:command.id,direction:'outbound',body:value,occurredAt:new Date().toISOString(),
+      deliveryStatus:'sending',deliveryCode:null,local:'sending'}]);
+    void deliver(command);
+  }
+
+  function retry(message:ThreadMessage){
+    play('submit');
+    setMessages(list=>list.map(item=>item.id===message.id?{...item,local:'sending'}:item));
+    void deliver({id:message.id,body:message.body});
   }
 
   function toggleContext(){
@@ -223,20 +241,19 @@ export function ConversationThread({bridge,conversation,onChange,onBack}:{bridge
             {history.ready&&!messages.length&&<p className="messaging-feedback">Nenhuma mensagem nesta conversa.</p>}
             {messages.map((message,index)=>{
               const previous=messages[index-1];
-              return <MessageBubble key={message.id} message={message} simulated={simulated}
+              return <MessageBubble key={message.id} message={message} simulated={simulated} onRetry={retry}
                 showDate={!previous||!sameDay(previous,message)} startsRun={!sameRun(previous,message)} endsRun={!sameRun(message,messages[index+1])}/>;
             })}
           </div>
         </div>
         {canSend?<div className="messaging-composer-bar">
-          {sendError&&<p className="messaging-send-error" role="alert">{sendError}</p>}
-          <form className="messaging-composer" onSubmit={send} aria-label={simulated?'Enviar mensagem simulada':'Enviar mensagem'} aria-busy={sending}>
+          <form className="messaging-composer" onSubmit={send} aria-label={simulated?'Enviar mensagem simulada':'Enviar mensagem'}>
             <FormTextarea rows={1} containerClassName="messaging-composer-field" label="Mensagem" placeholder="Escreva uma mensagem" value={body}
-              disabled={!history.ready} maxLength={4096} onChange={event=>{setBody(event.target.value);setSendError('');}}
+              disabled={!history.ready} maxLength={4096} onChange={event=>setBody(event.target.value)}
               onKeyDown={event=>{
                 if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit();}
               }}/>
-            <IconButton type="submit" label={simulated?'Enviar mensagem simulada':'Enviar mensagem'} variant="primary" size="sm" icon="send" disabled={!history.ready||!body.trim()||sending}/>
+            <IconButton type="submit" label={simulated?'Enviar mensagem simulada':'Enviar mensagem'} variant="primary" size="sm" icon="send" disabled={!history.ready||!body.trim()}/>
           </form>
         </div>:<p className="messaging-feedback">Envio indisponível neste canal.</p>}
       </div>

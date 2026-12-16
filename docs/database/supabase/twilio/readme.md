@@ -88,6 +88,8 @@ O receptor é chamado pela API. Um papel próprio para uma Edge Function (`edict
 - O compositor fica ativo nas conversas simuladas e nas da Twilio. O rótulo "Simulação" aparece só nas simuladas.
 - Enquanto a página está aberta e visível, a lista relê a primeira página a cada 10 s e a conversa aberta relê as 20 mensagens mais recentes a cada 5 s (`messagingRefresh` em `shared/messaging.ts`). Só as conversas novas ou alteradas, as mensagens novas e os estados de entrega são reconciliados, sem recarregar a página e sem mover a leitura. Ao voltar à janela, a página relê na hora.
 - A falha de entrega mostra o motivo pelo código da Twilio (`deliveryFailure`), por exemplo "fora da janela de 24 h desde a última mensagem do cliente".
+- O envio é otimista (16/12/2026): a mensagem aparece na hora, com o som `submit` e o estado "Enviando", e o compositor fica livre para a próxima. Os estados exibidos são Enviando (`queued` e `sending`), Enviada, Entregue, Lida e Não enviada. Se a API não responder, o aviso "Não consegui enviar sua mensagem. Tente novamente." aparece abaixo da própria mensagem, com "Tentar novamente", que reusa o mesmo id. Mensagem recebida na conversa aberta toca `reply`, e falha toca `error`.
+- Latência medida em 16/12/2026: cada ida e volta ao Supabase (`us-west-2`) leva cerca de 216 ms a partir do backend local, e a Twilio responde em 130 a 200 ms. O envio foi reduzido de 7 para 3 idas ao banco, e passou de cerca de 1,5 s para 675 ms. Toda rota também valida o token no Supabase Auth pela rede antes de começar.
 
 ## Canal de teste (conta trial)
 
@@ -96,7 +98,7 @@ Cadastro operacional em `messaging.channels` (16/12/2026): **WhatsApp Twilio (tr
 Descobertas do teste real (16/12/2026):
 - O "Try out WhatsApp" do trial novo usa o número trial da conta (+1 737 250 8034) e o código `join twilio-trial`, e só aceita o tester verificado. O número não aparece em `IncomingPhoneNumbers`.
 - As configurações do sandbox (o campo *When a message comes in*) ficam atrás do upgrade. A Twilio entrega as mensagens a um webhook padrão próprio, que responde com o erro **12300** (Invalid Content-Type). Por isso, no trial, a entrada é a busca pela API.
-- O envio pela API a partir do número trial funciona (`outbound-api`, `delivered`).
+- As respostas automáticas da própria Twilio saem como `outbound-api`/`delivered`. Uma resposta nossa em texto livre, dentro da janela de 24 h, foi recusada com **21654 (ContentSid Required)**: no trial novo, o WhatsApp só envia por *Content Template* aprovado. O texto livre depende do upgrade.
 - **Nono dígito:** o WhatsApp identificou o celular sem o 9 extra (+55 33 9967-6518), e o `join` só foi aceito depois de verificar o tester nesse formato. O Edict identifica a pessoa pelo `WaId` e responde no mesmo formato. Ao ligar uma conversa a lead ou cliente pelo telefone, a comparação precisa aceitar o número com e sem o 9.
 
 ## A descobrir
