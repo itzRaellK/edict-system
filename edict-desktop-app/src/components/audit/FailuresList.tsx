@@ -32,6 +32,7 @@ export default function FailuresList(){
   void window.edict?.failureIssues.summary({from,to}).then(result=>setSummary(result?.ok?result.data:null),()=>setSummary(null));
  },[]);
  useEffect(loadSummary,[loadSummary]);
+ useEffect(()=>{if(summary===null)toast.error('Não consegui carregar o resumo das falhas.');},[summary]);
  const loader=useCallback(async(after:string|null)=>{
   const result=await window.edict?.failureIssues.list({after,filters:readFilters(values)});
   if(!result?.ok)throw new Error(failureMessages[result?.code??'unavailable']);
@@ -66,7 +67,7 @@ export default function FailuresList(){
  const columns=failureTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
   <SummaryCards label="Resumo das falhas" loading={summary===undefined} items={[
-   {label:'Falhas abertas',lead:true,value:summary?numbers.format(summary.open_issues):'—',tone:summary?.open_issues?'danger':'default',detail:summary?undefined:failureMessages.unavailable},
+   {label:'Falhas abertas',lead:true,value:summary?numbers.format(summary.open_issues):'—',tone:summary?.open_issues?'danger':'default'},
    {label:'Ocorrências no mês',value:summary?numbers.format(summary.occurrences):'—'},
    {label:'Falhas diferentes no mês',value:summary?numbers.format(summary.issues_in_period):'—'},
    {label:'Pessoas afetadas no mês',value:summary?numbers.format(summary.people):'—'},

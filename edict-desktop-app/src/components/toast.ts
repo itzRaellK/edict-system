@@ -12,13 +12,19 @@ export const NOTICE_DURATION_MS=5000;
 let items:ToastItem[]=[];
 const listeners=new Set<()=>void>(),timers=new Map<string,ReturnType<typeof setTimeout>>();
 function emit(){for(const listener of listeners)listener();}
-function dismiss(id:string){clearTimeout(timers.get(id));timers.delete(id);items=items.filter(item=>item.id!==id);emit();}
+function clearTimer(id:string){clearTimeout(timers.get(id));timers.delete(id);}
+function dismiss(id:string){clearTimer(id);items=items.filter(item=>item.id!==id);emit();}
 function show(tone:ToastTone,text:string,action?:ToastItem['action']){
- // The same message again only restarts its time; at most three stay on screen.
+ // Keep one notice per message and refresh the callback for the latest attempt.
  const existing=items.find(item=>item.text===text&&item.tone===tone);
  const id=existing?.id??crypto.randomUUID();
- if(!existing)items=[...items,{id,tone,text,action}].slice(-3);
- clearTimeout(timers.get(id));
+ if(existing){
+  if(existing.action!==action)items=items.map(item=>item.id===id?{...item,action}:item);
+ }else{
+  if(items.length===3)clearTimer(items[0]!.id);
+  items=[...items,{id,tone,text,action}].slice(-3);
+ }
+ clearTimer(id);
  timers.set(id,setTimeout(()=>dismiss(id),action?NOTICE_DURATION_MS*2:NOTICE_DURATION_MS));
  emit();return id;
 }

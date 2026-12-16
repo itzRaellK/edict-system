@@ -54,6 +54,7 @@ const newPod={...configuredPod,id:'10000000-0000-4000-8000-000000000912',pod_id:
 const communityPod={...configuredPod,id:'10000000-0000-4000-8000-000000000913',pod_id:'legacycommunity',name:'Pod Community antigo'};
 let provisionRequests:unknown[]=[],podRegistrations:unknown[]=[];
 let checkedCommunity=false;
+let auditDetailFailures=false;
 
 
 test.beforeAll(async () => {
@@ -135,6 +136,16 @@ test.beforeAll(async () => {
     } else if(request.url?.startsWith('/rest/v1/pods?')&&request.method==='POST') {
       let body='';for await(const chunk of request)body+=chunk;
       podRegistrations.push(JSON.parse(body));response.writeHead(201).end(JSON.stringify({id:newPod.id}));
+    } else if(auditDetailFailures&&request.url?.startsWith('/rest/v1/events_overview?')) {
+      response.end(JSON.stringify([{id:'10000000-0000-4000-8000-000000000001',occurred_at:new Date().toISOString(),
+        event_type:'customers.client_created',action:'created',source:'customers.clients',record_id:'10000000-0000-4000-8000-000000000002',
+        notes:'insert',actor:null,record_label:'Registro de teste'}]));
+    } else if(auditDetailFailures&&request.url?.startsWith('/rest/v1/issues_overview?')) {
+      const now=new Date().toISOString();
+      response.end(JSON.stringify([{id:'10000000-0000-4000-8000-000000000003',origin:'client',client:'desktop',place:'Teste',
+        code:'fixture_error',state:'open',occurrences:1,first_seen_at:now,last_seen_at:now,updated_at:now,resolved_at:null,resolved_by:null}]));
+    } else if(auditDetailFailures&&/^\/rest\/v1\/(event_snapshots|occurrences)_overview\?/.test(request.url??'')) {
+      response.writeHead(403).end(JSON.stringify({code:'42501'}));
     } else if(request.method==='GET'&&/^\/rest\/v1\/(leads|clients|cases|events)_overview\?/.test(request.url??'')) {
       response.end('[]');
     } else if(request.url?.startsWith('/rest/v1/user_overview')) {viewRead(request);response.end('[]');
@@ -183,6 +194,7 @@ test.beforeAll(async () => {
 });
 
 test.beforeEach(async ({}, testInfo) => {
+  auditDetailFailures=false;
   closed = false;
   resetSophiaFixture();
   resetMessagingFixture();
@@ -1360,6 +1372,31 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',asy
   const add=await page.getByRole('button',{name:'Nova secret',exact:true}).boundingBox();
   const filter=await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).boundingBox();
   expect(filter!.x).toBeLessThan(add!.x);
+});
+
+test('falhas ao abrir detalhes da Auditoria aparecem no toaster do modal',async()=>{
+  test.setTimeout(60_000);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  auditDetailFailures=true;
+  await enterSophia();
+  await page.getByRole('button',{name:'Auditoria',exact:true}).click();
+  for(const detail of [
+    {tab:'Movimentações',open:/^Ver evento de /,dialog:'Evento de auditoria',message:'Não consegui carregar os dados deste registro.'},
+    {tab:'Falhas',open:'Ver falha fixture_error em Teste',dialog:'Falha',message:'Não consegui carregar as ocorrências desta falha.'},
+  ]){
+    await page.getByRole('link',{name:detail.tab,exact:true}).click();
+    await page.getByRole('button',{name:detail.open}).click();
+    const modal=page.getByRole('dialog',{name:detail.dialog,exact:true});
+    const notice=modal.locator('.toaster:popover-open').getByRole('alert').filter({hasText:detail.message});
+    await expect(notice).toBeVisible();
+    await expect(modal.locator('.modal-body').getByText(detail.message,{exact:true})).toHaveCount(0);
+    await notice.getByRole('button',{name:'Fechar aviso'}).click();
+    if(detail.tab==='Movimentações'){
+      await modal.getByRole('button',{name:'Copiar ID do registro'}).click();
+      await expect(modal.locator('.toaster:popover-open').getByRole('status').filter({hasText:'ID do registro copiado.'})).toBeVisible();
+    }
+    await modal.getByRole('button',{name:'Fechar modal'}).click();
+  }
 });
 
 test('recupera falhas de consulta e ignora opções de buscas anteriores',async()=>{
