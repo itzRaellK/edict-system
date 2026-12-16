@@ -36,8 +36,9 @@ const preview=`(SELECT left(m.body,160) FROM messaging.messages m WHERE m.conver
   ORDER BY m.occurred_at DESC,m.id DESC LIMIT 1) AS preview`;
 
 export class Messaging {
+  /** dispatch: entrega ao worker o envio de uma mensagem gravada como queued (canais reais, como a Twilio). */
   constructor(private readonly database:Pick<pg.Pool,'connect'>,private readonly provider?:ModelProvider,
-    private readonly audit?:Pick<Audit,'event'>){}
+    private readonly audit?:Pick<Audit,'event'>,private readonly dispatch?:(messageId:string)=>Promise<void>){}
 
   views(actor:Actor){
     return withSession(this.database,actor,async db=>{
@@ -150,19 +151,26 @@ export class Messaging {
     });
   }
 
-  send(actor:Actor,conversationId:string,input:z.infer<typeof MessagingSendBody>){
-    return withSession(this.database,actor,async db=>{
+  async send(actor:Actor,conversationId:string,input:z.infer<typeof MessagingSendBody>){
+    const result=await withSession(this.database,actor,async db=>{
       await this.lockMessage(db,input.id);
       const {rows:[conversation]}=await db.query<{provider:string}>('SELECT provider FROM messaging.conversations_overview WHERE id=$1',[conversationId]);
       if(!conversation)throw new ServiceError('messaging_conversation_not_found',404);
-      if(conversation.provider!=='simulated')throw new ServiceError('messaging_channel_unavailable',409);
+      const simulated=conversation.provider==='simulated';
+      if(!simulated&&(conversation.provider!=='twilio'||!this.dispatch))throw new ServiceError('messaging_channel_unavailable',409);
+      // Simulado: entregue na hora. Twilio: fica em fila e o worker envia; os status seguintes chegam pelo webhook.
       await db.query(`INSERT INTO messaging.messages (id,conversation_id,direction,kind,body,provider_message_id,delivery_status)
-        VALUES ($1,$2,'outbound','text',$3,$4,'delivered') ON CONFLICT (id) DO NOTHING`,[input.id,conversationId,input.body,'simulated:'+input.id]);
+        VALUES ($1,$2,'outbound','text',$3,$4,$5) ON CONFLICT (id) DO NOTHING`,
+        [input.id,conversationId,input.body,simulated?'simulated:'+input.id:null,simulated?'delivered':'queued']);
       const {rows:[message]}=await db.query(`SELECT ${messageFields} FROM messaging.messages
         WHERE id=$1 AND conversation_id=$2 AND direction='outbound' AND body=$3 AND created_by=$4`,[input.id,conversationId,input.body,actor.id]);
       if(!message)throw new ServiceError('messaging_message_conflict',409);
       return {message,conversation:await this.summary(db,conversationId)};
     });
+    // Repetir o mesmo pedido entrega de novo ao worker o que ainda está em fila; a reserva no banco impede envio duplo.
+    if(result.message.deliveryStatus==='queued')
+      await this.dispatch!(input.id).catch(()=>{throw new ServiceError('messaging_dispatch_failed',503,'A fila de envio não respondeu.');});
+    return result;
   }
 
   private lockMessage(db:RecordDatabase,id:string){

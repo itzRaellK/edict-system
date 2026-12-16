@@ -1,0 +1,3 @@
+-- Edict | schema twilio | reference data
+-- Sem cadastros fixos. O canal do sandbox (ou o numero do escritorio) e cadastrado em messaging.channels de cada ambiente,
+-- com provider 'twilio', o Account SID e o endereco do remetente (whatsapp:+...), ligado ao conjunto Twilio de integrations.

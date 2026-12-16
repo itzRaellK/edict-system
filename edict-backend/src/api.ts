@@ -9,7 +9,8 @@ import { createDatabase,keepDatabaseWarm } from './database.js';
 import { Identity } from './auth.js';
 import { Audit } from './audit.js';
 import { Documents } from './documents.js';
-import { RunQueue } from './jobs.js';
+import { Queue } from 'bullmq';
+import { RunQueue,messagingSendJob,queueNames,redisConnection } from './jobs.js';
 import { createApp } from './app.js';
 import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
@@ -32,6 +33,9 @@ async function main(){
   const archive=new DocumentArchive(database,storage,provider,new TemporaryDocuments(config.settings.documentsDirectory),new TemporaryDocuments(config.settings.documentsDirectory,'analysis'));
   const preparedDocuments=new PreparedDocuments(database,new TemporaryDocuments(config.settings.documentsDirectory,'prepared'));
   const runs=new RunQueue({redisUrl:config.settings.redisUrl,...config.settings.workers});
+  const outbound=new Queue(queueNames.messaging,{connection:redisConnection(config.settings.redisUrl)});
+  outbound.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
+  const dispatch=async(messageId:string)=>{await outbound.add(messagingSendJob,{messageId},{jobId:messageId,attempts:1,removeOnComplete:{age:86400,count:1000},removeOnFail:{age:7*86400,count:1000}});};
   const clientDocuments=new ClientDocuments(database,storage,config.settings.documentsDirectory);
   // Files of the documents of a deleted client leave storage after the deletion commits (screen and Sophia alike).
   const removeObjects=(keys:string[])=>clientDocuments.removeObjects(keys);
@@ -41,7 +45,7 @@ async function main(){
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
       trainings:new Trainings(database,provider),clientDocuments,voice:new Voice(vault),
       records:new RecordManagement(database,recordAdapters({removeObjects}),removeObjects),
-      messaging:new Messaging(database,provider,audit),
+      messaging:new Messaging(database,provider,audit,dispatch),
       ready:async()=>{await database.query('SELECT 1');await runs.queue.getJobCounts('wait');},
       documentUploaded:(actor,id)=>audit.event(actor,'document.uploaded',id),
       pods,podChanged:(actor,event,id)=>audit.pod(actor.id,event,id,event==='runpod.pod_start'?'Ligado à mão em Integrações → RunPod.':'Desligado à mão em Integrações → RunPod.'),
@@ -51,9 +55,9 @@ async function main(){
         where:`${({screen:'tela',main:'processo principal',bridge:'ponte'} as const)[failure.where]} · ${failure.place}`,code:failure.code,actorId,
         correlationId:failure.correlationId??null,exceptionMessage:failure.message??null,exceptionStacktrace:failure.stack??null,appVersion:failure.appVersion??null}),
     },config.settings.server.webOrigins);
-    app.addHook('onClose',async()=>{await runs.close();await database.end();});
+    app.addHook('onClose',async()=>{await runs.close();await outbound.close();await database.end();});
     for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void app.close();});
     await app.listen({host:config.settings.server.host,port:config.settings.server.port});
-  } catch {await runs.close();await database.end();throw new Error('backend_start_failed');}
+  } catch {await runs.close();await outbound.close();await database.end();throw new Error('backend_start_failed');}
 }
 main().catch(()=>{console.error(JSON.stringify({event:'backend.start.failed'}));process.exitCode=1;});

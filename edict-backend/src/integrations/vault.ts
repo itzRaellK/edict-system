@@ -27,5 +27,13 @@ export class VaultSecrets {
   }
   async runpod():Promise<string>{const name=executionSettings.integrations.local.pod.apiSecretName;return (await this.values([name])).get(name)!;}
   async elevenLabs():Promise<string>{return (await this.values([executionSettings.voice.secretName])).get(executionSettings.voice.secretName)!;}
+  /** Key restrita das chamadas da API da Twilio, com o Account SID dos endereços. */
+  async twilio(){
+    const names=executionSettings.integrations.twilio;
+    const values=await this.values([names.accountSidSecretName,names.apiKeySidSecretName,names.apiKeySecretSecretName]);
+    return {accountSid:values.get(names.accountSidSecretName)!.trim(),keySid:values.get(names.apiKeySidSecretName)!.trim(),keySecret:values.get(names.apiKeySecretSecretName)!.trim()};
+  }
+  /** Auth Token, só para ler o saldo (fora do alcance das keys restritas). */
+  async twilioAuthToken(){const name=executionSettings.integrations.twilio.authTokenSecretName;return (await this.values([name])).get(name)!.trim();}
   async backblaze(){const names=executionSettings.integrations.backblaze;const values=await this.values([names.keyIdSecretName,names.applicationKeySecretName]);return {keyId:values.get(names.keyIdSecretName)!,applicationKey:values.get(names.applicationKeySecretName)!};}
 }

@@ -248,6 +248,26 @@ export const executionSettings = {
       loopPenalty: 0.4,
     },
     backblaze:{bucketName:'edict-system-backend',keyIdSecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_KEY_ID',applicationKeySecretName:'BACKBLAZE_BUCKET_EDICT_BACKEND_APPLICATION_KEY'},
+    /**
+     * Twilio (WhatsApp das Conversas; custos em Integrações). Chamadas da API com a key restrita (SID e secret); o Auth
+     * Token só lê o saldo, que nenhuma key restrita alcança, e confere a assinatura dos webhooks dentro do banco.
+     */
+    twilio: {
+      apiUrl: 'https://api.twilio.com/2010-04-01',
+      accountSidSecretName: 'TWILIO_ACCOUNT_SID',
+      apiKeySidSecretName: 'TWILIO_API_KEY_SID',
+      apiKeySecretSecretName: 'TWILIO_API_KEY_SECRET',
+      authTokenSecretName: 'TWILIO_AUTH_TOKEN',
+      /** Receptor público (Edge Function do Supabase) das mensagens recebidas e dos status de entrega. */
+      webhookPath: '/functions/v1/twilio-webhook',
+      requestTimeoutMs: 15000,
+      /** Saldo, uso diário e conciliação das mensagens recentes (estado e preço), sem pessoa na sessão. */
+      syncCron: '0 7 * * * *',
+      syncTimezone: 'America/Sao_Paulo',
+      /** Dias de uso relidos a cada sincronização: a Twilio fecha o valor de um dia com algumas horas de atraso. */
+      usageDays: 3,
+      reconcileBatch: 50,
+    },
   },
 };
 

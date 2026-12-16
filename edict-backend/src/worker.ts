@@ -18,7 +18,8 @@ import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
 import {OrganizationDirectory} from './organization-directory.js';
 import { AgentRuntime } from './agents/runtime.js';
-import { documentProcessingJob,queueNames,redisConnection } from './jobs.js';
+import { documentProcessingJob,messagingSendJob,queueNames,redisConnection,twilioSyncJob } from './jobs.js';
+import { Twilio } from './integrations/twilio.js';
 import type { DocumentProcessingTask,RunTask,RunResult,ReportRunProgress } from './contracts.js';
 import { billingNotice, documentRunNotice, publicError } from './errors.js';
 import { LOCAL_DOCUMENTS } from './settings.js';
@@ -49,6 +50,7 @@ async function main() {
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
     traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),auditInspector:(actor,authorize)=>auditInspectorTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
+  const twilio=new Twilio(vault,database,config.SUPABASE_URL);
   const connection=redisConnection(config.settings.redisUrl,true);
   const progressOf=(job:Pick<Job,'updateProgress'>):ReportRunProgress=>{
     let sequence=0,last='';
@@ -70,6 +72,13 @@ async function main() {
     const task=await conversations.backgroundTask(job.data);
     if(task)await runtime.run(task,progressOf(job));
   },{connection,concurrency:config.settings.workers.processingConcurrency,maxStalledCount:0});
+  // Conversas por canal real: envio de cada mensagem e sincronização da Twilio (saldo, uso, estado e preço das mensagens).
+  const messaging=new Worker<{messageId?:string},unknown>(queueNames.messaging,async job=>{
+    if(job.name===messagingSendJob)return twilio.send(String(job.data.messageId));
+    if(job.name===twilioSyncJob)return twilio.sync();
+    throw new Error('unknown_messaging_job');
+  },{connection,concurrency:4,maxStalledCount:0});
+  const messagingQueue=new Queue(queueNames.messaging,{connection});
   const operations=new Queue(queueNames.operations,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
     // Start of the working hours: the GPU pod of our own model is up before the first document arrives.
@@ -104,7 +113,9 @@ async function main() {
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);
-  processing.on('error',connectionFailed);
+  processing.on('error',connectionFailed);messaging.on('error',connectionFailed);messagingQueue.on('error',connectionFailed);
+  messaging.on('failed',(job,error)=>{const code=publicError(error).code;void reportFailure({origin:'job',where:job?.name===twilioSyncJob?'Worker · sincronização da Twilio':'Worker · envio de mensagem (Twilio)',
+    code,detail:publicError(error).detail??null,correlationId:job?.id?`job-${job.id}`:null});});
   processing.on('failed',(job,error)=>{
     if(!job)return;
     const code=publicError(error).code;
@@ -135,11 +146,17 @@ async function main() {
       name:'gpu.opening',data:{},opts:{attempts:1,removeOnComplete:12,removeOnFail:12},
     });
   }
+  {
+    const sync=config.settings.integrations.twilio;
+    await messagingQueue.upsertJobScheduler(twilioSyncJob,{pattern:sync.syncCron,tz:sync.syncTimezone},{
+      name:twilioSyncJob,data:{},opts:{attempts:1,removeOnComplete:24,removeOnFail:24},
+    });
+  }
   let closing=false;
   const close=async()=>{
     if(closing)return;closing=true;
-    await Promise.all([worker.close(),processing.close(),maintenance.close()]);
-    await operations.close();await database.end();
+    await Promise.all([worker.close(),processing.close(),maintenance.close(),messaging.close()]);
+    await operations.close();await messagingQueue.close();await database.end();
   };
   for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void close();});
   console.info(JSON.stringify({event:'worker.ready',concurrency:config.settings.workers.concurrency}));

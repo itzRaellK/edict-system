@@ -23,7 +23,10 @@ export interface Runs {
 type RunWaitEvent='progress'|'completed'|'failed';
 type RunWaitEvents=QueueEventsListener&Record<`${RunWaitEvent}:${string}`,()=>void>;
 
-export const queueNames={sophia:'edict-sophia',operations:'edict-operations',processing:'edict-processing'};
+export const queueNames={sophia:'edict-sophia',operations:'edict-operations',processing:'edict-processing',messaging:'edict-messaging'};
+/** Envio de uma mensagem das Conversas por um canal real (Twilio); o id da mensagem é o id do job, sem duplicar. */
+export const messagingSendJob='messaging.send';
+export const twilioSyncJob='twilio.sync';
 export const documentProcessingJob='documents.process';
 export class RunQueue implements Runs {
   readonly queue:Queue<RunTask,RunResult,'sophia'>;

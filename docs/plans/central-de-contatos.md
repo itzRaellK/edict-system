@@ -21,6 +21,10 @@ Início em 08/12/2026, com primeiro recorte de texto simulado em 15/12/2026. O [
 
 O desenvolvimento começa com um **provedor simulado** de texto. O receptor de payloads da Meta será ligado na etapa de integração real, usando os mesmos registros de conversa e mensagem.
 
+### Twilio como integração do WhatsApp (16/12/2026)
+
+Por decisão do usuário, a **Twilio** passa a ser a integração prevista para o WhatsApp das Conversas e, depois, para outros canais. O sandbox de WhatsApp da Twilio não exige a verificação empresarial que bloqueou a Meta. A Meta direta fica como alternativa. Credenciais ficam no Vault, o conjunto Twilio em `integrations` e os dados do provedor no [schema `twilio`](../database/supabase/twilio/readme.md). O receptor público é uma Edge Function do Supabase, o que resolve a decisão D1, e a assinatura é conferida no banco com o Auth Token do Vault.
+
 ### Referências de produto consultadas
 
 - O Chatwoot vincula a conversa à caixa de entrada, ao contato, à equipe e ao responsável. [Modelo de conversas](https://github.com/chatwoot/chatwoot/blob/develop/app/models/conversation.rb#L111-L124)
@@ -190,7 +194,7 @@ O primeiro ensaio pode mostrar dois números fictícios com a mesma fila e uma c
 
 | # | Decisão | Recomendação |
 | --- | --- | --- |
-| D1 | Onde fica o receptor público do webhook: Supabase Edge Function ou túnel para o backend local | Edge Function: não depende da máquina ligada e não reintroduz túnel |
+| D1 | Onde fica o receptor público do webhook: Supabase Edge Function ou túnel para o backend local | **Decidido em 16/12/2026:** Edge Function (`twilio-webhook`), com a assinatura conferida no banco |
 | D2 | Nome do schema e da página | `messaging` em proposta e **Conversas** como nome provisório |
 | D3 | Como o desktop recebe novidades | Consulta paginada e reconciliação periódica no piloto. Comparar atualização em tempo real após validar o fluxo. |
 | D4 | Lista inicial de filas e etapas | Definir com exemplos do escritório. A maquete pode testar Atendimento, Financeiro, RH e Comercial com etapas fictícias. |
