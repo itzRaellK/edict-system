@@ -13,6 +13,7 @@ import {SearchableSelect} from '../data/SearchableSelect';
 import {saveClientDownload,uploads,useUploads} from './upload-queue';
 import './client-folder.css';
 import {canTreat,treatInFolder} from './folder-treatment';
+import {DocumentDeleteModal} from './DocumentDeleteModal';
 import {toast} from '../toast';
 
 const FileViewer=lazy(async()=>({default:(await import('../viewer/FileViewer')).FileViewer}));
@@ -60,7 +61,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  const [documents,setDocuments]=useState<Record<string,ClientDocument[]>>({}),[cases,setCases]=useState<ClientCase[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  // Messages go to the global toaster, over the page, never inside its layout.
- const setError=(text:string)=>{if(text)toast.error(text);},setNotice=(text:string)=>{if(text)toast.success(text);};
+ const setNotice=(text:string)=>{if(text)toast.success(text);};
  // Index of the open file within the files currently shown; the viewer moves between them.
  const [viewing,setViewing]=useState<number|null>(null),[lastViewed,setLastViewed]=useState<number|null>(null);
  useEffect(()=>{if(viewing!==null)setLastViewed(viewing);},[viewing]);
@@ -79,7 +80,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  const bridge=window.edict?.clientDocuments;
  const load=useCallback(async()=>{
   if(!bridge)return;
-  const request=++generation.current;setLoading(true);setError('');
+  const request=++generation.current;setLoading(true);
   const filters={...(search.trim()?{search:search.trim()}:{}),...(kind?{kind}:{})};
   try{
    const sections:Record<string,ClientDocument[]>={};
@@ -101,7 +102,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  },[bridge,client.id,place.case,search,kind]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),search?250:0);return()=>clearTimeout(timer);},[load,search]);
  useEffect(()=>{setSelected(new Set());anchor.current=null;},[place.case,folder,search,kind]);
- function fail(code:DocumentFailure){setError(messages[code]);play('error');}
+ function fail(code:DocumentFailure){toast.error(messages[code]);play('error');}
 
  function open(item:ClientDocument){const index=visibleFiles.findIndex(entry=>entry.id===item.id);setViewing(index<0?null:index);play('tap');}
  async function save(item:ClientDocument){
@@ -171,7 +172,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
   setLinking({selected:new Set((documents.references??[]).map(item=>item.id)),options});play('tap');
  }
  async function saveLinks(){
-  if(!linking||!place.case||busy)return;setBusy(true);setError('');
+  if(!linking||!place.case||busy)return;setBusy(true);
   const current=new Set((documents.references??[]).map(item=>item.id));
   const changes=[...linking.options.map(item=>item.id).filter(id=>linking.selected.has(id)!==current.has(id))];
   try{
@@ -187,7 +188,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  }
  /** Rename and move share one action: the file is copied inside storage under the new name or folder. */
  async function change(){
-  if(!editing||busy||!editing.title.trim())return;setBusy(true);setError('');play('submit');
+  if(!editing||busy||!editing.title.trim())return;setBusy(true);play('submit');
   const caseId=editing.target.startsWith('case:')?editing.target.slice(5):null;
   try{
    const result=await bridge?.change({id:editing.item.id,title:editing.title,category:caseId?'process':editing.target as DocumentCategory,caseId});
@@ -349,9 +350,6 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
    </form>}
   </Modal>
 
-  <Modal open={!!deleting} size="confirm" title={deleting&&deleting.length>1?`Excluir ${deleting.length} documentos?`:'Excluir documento?'} busy={busy} onClose={()=>setDeleting(null)}
-   footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={remove}>Excluir definitivamente</Button></>}>
-   <p>{deleting?.length===1?deleting[0]!.name:`${deleting?.length??0} documentos selecionados`}</p><p>{deleting&&deleting.length>1?'Os arquivos serão apagados':'O arquivo será apagado'} do armazenamento e de todos os processos que {deleting&&deleting.length>1?'os':'o'} referenciam.</p>
-  </Modal>
+  <DocumentDeleteModal rows={deleting} busy={busy} onConfirm={remove} onClose={()=>setDeleting(null)}/>
  </section>;
 }

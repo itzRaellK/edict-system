@@ -15,6 +15,7 @@ import {TableFilters} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {SophiaKnowledge} from './SophiaKnowledge';
 import './memories.css';
+import {MemoryForgetModal} from './MemoryForgetModal';
 import {toast} from '../toast';
 
 const tabs=[
@@ -124,7 +125,5 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
    {detailLoading?<SkeletonGroup label="Carregando conteúdo da memória" className="text-editor-skeleton"><Skeleton width="90%"/><Skeleton width="75%"/><Skeleton width="85%"/></SkeletonGroup>:<FormTextarea label="O que você quer que a Sophia lembre?" data-modal-autofocus="" rows={4} maxLength={32000} value={content} readOnly={!editable} onChange={event=>setContent(event.target.value)}/>}
    {error&&<p role="alert" className="sophia-inline-error">{error}</p>}
   </form>
- </Modal><Modal open={!!removing} title="Esquecer memória?" size="confirm" width="narrow" onClose={()=>setRemoving(null)} footer={<><Button variant="text" onClick={()=>setRemoving(null)}>Cancelar</Button><Button variant="danger" onClick={()=>{if(removing)remove(removing.id);}}>Esquecer</Button></>}>
-  <p>A Sophia deixará de usar esta memória nas próximas respostas.</p>
- </Modal></>;
+ </Modal><MemoryForgetModal open={!!removing} onConfirm={()=>{if(removing)remove(removing.id);}} onClose={()=>setRemoving(null)}/></>;
 }

@@ -1,9 +1,8 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {caseLabel,caseSearch,formatLawsuit,type Case,type CaseFailure,type CaseFilters,type CaseOptionField} from '../../../shared/cases';
 import type {ProfileReference,UserProfile} from '../../../shared/profile';
-import {Button,IconButton} from '../../design-system/primitives';
+import {IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
-import {Modal} from '../Modal';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
@@ -12,6 +11,7 @@ import {useInfiniteData} from '../data/useInfiniteData';
 import {toast} from '../toast';
 import {CaseModal,caseMessages,editorFromCase,newCaseEditor,type CaseEditor} from './CaseModal';
 import {CaseProgressModal} from './CaseProgressModal';
+import {CaseDeleteModal} from './CaseDeleteModal';
 import {casesTableColumns} from './table-layouts';
 
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
@@ -42,10 +42,8 @@ function CaseNumbers({row}:{row:Case}){
 export default function CasesList({profile,client}:{profile:UserProfile;client?:ProfileReference}){
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
  const [editor,setEditor]=useState<CaseEditor|null>(null),[progress,setProgress]=useState<Case|null>(null),[deleting,setDeleting]=useState<Case|null>(null);
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
- // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
- useEffect(()=>{if(error&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -71,14 +69,14 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   {key:'situation',label:'Situação',selected:filters.situation,loadOptions:loadSituations},
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus},
  ];
- function fail(code:CaseFailure){setError(caseMessages[code]);play('error');}
+ function fail(code:CaseFailure){toast.error(caseMessages[code]);play('error');}
  function create(){
   const base=newCaseEditor({id:profile.id,name:profile.name});
   setEditor(client?{...base,clientFixed:true,fields:{...base.fields,client_id:client.id},refs:{...base.refs,client}}:base);
-  setError('');setNotice('');play('tap');
+  setNotice('');play('tap');
  }
  async function setStatus(row:Case){
-  if(busy)return;setBusy(true);setError('');setNotice('');
+  if(busy)return;setBusy(true);setNotice('');
   try{
    const result=await window.edict?.cases.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
@@ -88,7 +86,7 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   finally{if(alive.current)setBusy(false);}
  }
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setError('');setNotice('');
+  if(!deleting||busy)return;setBusy(true);setNotice('');
   try{
    const result=await window.edict?.cases.remove({id:deleting.id});
    if(!alive.current)return;
@@ -103,10 +101,10 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   responsible:row=>row.responsible.name,stage:row=>`${row.stage.name} · ${row.activity.name}`,situation:row=>row.situation.name,
   updated_at:row=>formatUpdatedAt(row.updated_at),
   actions:row=>{const label=caseLabel(row);return <TableRowActions>
-   <IconButton size="sm" label={`Andamento de ${label}`} icon="list" variant="blue-hover" disabled={busy} onClick={()=>{setProgress(row);setError('');setNotice('');play('tap');}}/>
-   <IconButton size="sm" label={`Editar ${label}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({...editorFromCase(row),clientFixed:!!client});setError('');setNotice('');play('tap');}}/>
+   <IconButton size="sm" label={`Andamento de ${label}`} icon="list" variant="blue-hover" disabled={busy} onClick={()=>{setProgress(row);setNotice('');play('tap');}}/>
+   <IconButton size="sm" label={`Editar ${label}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({...editorFromCase(row),clientFixed:!!client});setNotice('');play('tap');}}/>
    <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${label}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void setStatus(row)}/>
-   <IconButton size="sm" label={`Excluir ${label}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>
+   <IconButton size="sm" label={`Excluir ${label}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setNotice('');}}/>
   </TableRowActions>;},
  };
  const columns=casesTableColumns.map(column=>({...column,render:renderers[column.key]}));
@@ -118,8 +116,6 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   <CaseModal editor={editor} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={()=>setEditor(null)}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Processo salvo.');}}/>
   <CaseProgressModal row={progress} onClose={()=>setProgress(null)} onChanged={saved=>{data.upsert([saved]);setProgress(saved);}}/>
-  <Modal open={!!deleting} size="confirm" title="Excluir processo?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
-   <p>{deleting&&caseLabel(deleting)}</p><p>O processo, o andamento e as referências a documentos serão excluídos permanentemente.</p>{error&&<p className="settings-error" role="alert">{error}</p>}
-  </Modal>
+  <CaseDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }

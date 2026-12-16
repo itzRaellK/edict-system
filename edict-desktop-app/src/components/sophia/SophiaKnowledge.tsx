@@ -11,6 +11,7 @@ import {Modal} from '../Modal';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {StatusChip} from '../StatusChip';
 
+import {KnowledgeDeleteModal} from './KnowledgeDeleteModal';
 import {KnowledgeDeletionFeedback,useKnowledgeDeletion} from './useKnowledgeDeletion';
 
 interface CatalogRow {id:string;name:string;available:boolean;updatedAt:string}
@@ -137,10 +138,6 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
     {error&&<p role="alert" className="sophia-inline-error">{error}</p>}
    </form>
   </Modal>
-  <Modal open={!!removing} title={`Excluir ${label.toLocaleLowerCase()}?`} size="confirm" width="narrow" onClose={()=>setRemoving(null)}
-   footer={<><Button variant="text" onClick={()=>setRemoving(null)}>Cancelar</Button>
-    <Button variant="danger" onClick={()=>{if(removing)remove(removing.id);}}>Excluir</Button></>}>
-   <p>{removing?.name}</p>
-  </Modal>
+  <KnowledgeDeleteModal row={removing} label={label} onConfirm={()=>{if(removing)remove(removing.id);}} onClose={()=>setRemoving(null)}/>
  </section>;
 }

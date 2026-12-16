@@ -4,9 +4,8 @@ import {leadsTableColumns} from './table-layouts';
 import {type CommercialChannel,type UserProfile} from '../../../shared/profile';
 import {emptyLeadFields,leadSearch,type LeadFilterOptionField,type Lead,type LeadFailure,type LeadFilters,type LeadOptionField} from '../../../shared/leads';
 import {formatCpf} from '../../../shared/cpf';
-import {Button,IconButton} from '../../design-system/primitives';
+import {IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
-import {Modal} from '../Modal';
 import {Tooltip} from '../Tooltip';
 import {ContextSplit,type ContextPerson} from '../context/ContextPanel';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
@@ -15,6 +14,7 @@ import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {LeadModal,editorFromLead,leadMessages,type LeadEditor} from './LeadFields';
 import {ClientModal,ownOrigin,type ClientEditor} from '../clients/ClientFields';
+import {LeadDeleteModal} from './LeadDeleteModal';
 import {emptyClientFields} from '../../../shared/clients';
 
 const messages=leadMessages;
@@ -47,11 +47,9 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  const [editorLoading,setEditorLoading]=useState<Lead|null>(null);
  const editorRequest=useRef(0);
  const [editor,setEditor]=useState<LeadEditor|null>(null),[deleting,setDeleting]=useState<Lead|null>(null);
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [busy,setBusy]=useState(false);
  const [context,setContext]=useState<ContextPerson|null>(null);
- // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
  const setNotice=(text:string)=>{if(text)toast.success(text);};
- useEffect(()=>{if(error&&!editor&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -78,11 +76,11 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   {key:'situation',label:'Situação',selected:filters.situation,loadOptions:loadSituations},
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadRecordStatus},
  ];
- function fail(code:LeadFailure){setError(messages[code]);play('error');}
- function closeEditor(){editorRequest.current++;setEditor(null);setEditorLoading(null);setError('');}
+ function fail(code:LeadFailure){toast.error(messages[code]);play('error');}
+ function closeEditor(){editorRequest.current++;setEditor(null);setEditorLoading(null);}
  async function create(){
   const request=++editorRequest.current;
-  setEditor({id:null,fields:emptyLeadFields(profile.unit.id),refs:{unit_id:profile.unit}});setError('');setNotice('');play('tap');
+  setEditor({id:null,fields:emptyLeadFields(profile.unit.id),refs:{unit_id:profile.unit}});setNotice('');play('tap');
   // Suggest the origin linked to the person registering the lead, when there is exactly one.
   const origin=await ownOrigin(profile.id);
   if(alive.current&&request===editorRequest.current&&origin)setEditor(current=>current&&!current.id&&!current.fields.origin_id?{...current,fields:{...current.fields,origin_id:origin.id},refs:{...current.refs,origin_id:origin}}:current);
@@ -91,7 +89,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  /** Opens the client form with everything the lead already has, including its notes. */
  async function convert(row:Lead){
   if(busy||convertLoading)return;
-  setConvertLoading(true);setError('');setNotice('');play('tap');
+  setConvertLoading(true);setNotice('');play('tap');
   try{
    const result=await window.edict?.leads.get({id:row.id});
    if(!alive.current)return;
@@ -107,7 +105,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  async function edit(row:Lead){
   if(busy||editorLoading)return;
   const request=++editorRequest.current;
-  setEditor(null);setEditorLoading(row);setError('');setNotice('');play('tap');
+  setEditor(null);setEditorLoading(row);setNotice('');play('tap');
   try{
    const result=await window.edict?.leads.get({id:row.id});
    if(!alive.current||request!==editorRequest.current)return;
@@ -116,7 +114,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   finally{if(alive.current&&request===editorRequest.current)setEditorLoading(null);}
  }
  async function setStatus(row:Lead){
-  if(busy)return;setBusy(true);setError('');setNotice('');
+  if(busy)return;setBusy(true);setNotice('');
   try{
    const result=await window.edict?.leads.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
@@ -127,7 +125,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   finally{if(alive.current)setBusy(false);}
  }
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setError('');setNotice('');
+  if(!deleting||busy)return;setBusy(true);setNotice('');
   try{
    const result=await window.edict?.leads.remove({id:deleting.id});
    if(!alive.current)return;
@@ -148,7 +146,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
     onClick={()=>setContext(current=>current?.document===row.cpf?null:{name:row.name,document:row.cpf})}/>
    {<IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>}
    {<IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>}
-   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
+   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setNotice('');}}/>}
   </TableRowActions>
  };
  const columns=leadsTableColumns.map(column=>({...column,render:renderers[column.key]}));
@@ -164,8 +162,6 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   <LeadModal editor={editor} loading={!!editorLoading} channel={channel} onClose={closeEditor}
    onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}
    onSaved={lead=>{data.upsert([lead]);setEditor(null);setNotice('Lead salvo.');}}/>
-  <Modal open={!!deleting} size="confirm" title="Excluir lead?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
-   <p>{deleting?.name}</p><p>O lead será excluído permanentemente.</p>{error&&<p className="settings-error" role="alert">{error}</p>}
-  </Modal>
+  <LeadDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }

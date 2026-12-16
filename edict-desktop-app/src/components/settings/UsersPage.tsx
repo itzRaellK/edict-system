@@ -11,6 +11,7 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {UserDeleteModal} from './UserDeleteModal';
 import {UserFields,UserFormSkeleton,editorFromUser,type UserEditor} from './UserFields';
 
 const messages:Record<UserFailure,string>={
@@ -43,10 +44,8 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  const [editorLoading,setEditorLoading]=useState<ManagedUser|null>(null);
  const editorRequest=useRef(0);
  const [editor,setEditor]=useState<UserEditor|null>(null),[deleting,setDeleting]=useState<ManagedUser|null>(null);
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
- // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
- useEffect(()=>{if(error&&!editor&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),formId=useId(),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -63,12 +62,12 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   {key:'role',label:'Papel',selected:filters.role,loadOptions:loadRoles},
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatuses},
  ];
- function fail(code:UserFailure){setError(messages[code]);play('error');}
- function closeEditor(){editorRequest.current++;setEditor(null);setEditorLoading(null);setError('');}
+ function fail(code:UserFailure){toast.error(messages[code]);play('error');}
+ function closeEditor(){editorRequest.current++;setEditor(null);setEditorLoading(null);}
  async function edit(row:ManagedUser){
   if(busy||editorLoading)return;
   const request=++editorRequest.current;
-  setEditor(null);setEditorLoading(row);setError('');setNotice('');play('tap');
+  setEditor(null);setEditorLoading(row);setNotice('');play('tap');
   try{
    const result=await window.edict?.users.get({id:row.id});
    if(!alive.current||request!==editorRequest.current)return;
@@ -79,7 +78,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  async function save(event:FormEvent){
   event.preventDefault();if(!editor||busy)return;
   if(editor.active&&(!editor.fields.unit_id||!editor.fields.sector_id||!editor.fields.role_id)){fail('validation');return;}
-  setBusy(true);setError('');setNotice('');play('submit');
+  setBusy(true);setNotice('');play('submit');
   try{
    const result=await window.edict?.users.save({id:editor.id,fields:editor.fields});
    if(!alive.current)return;
@@ -89,7 +88,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   finally{if(alive.current)setBusy(false);}
  }
  async function setStatus(row:ManagedUser){
-  if(busy)return;setBusy(true);setError('');setNotice('');
+  if(busy)return;setBusy(true);setNotice('');
   try{
    const result=await window.edict?.users.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
@@ -100,7 +99,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   finally{if(alive.current)setBusy(false);}
  }
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setError('');setNotice('');
+  if(!deleting||busy)return;setBusy(true);setNotice('');
   try{
    const result=await window.edict?.users.remove({id:deleting.id});
    if(!alive.current)return;
@@ -114,21 +113,19 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   actions:row=><TableRowActions>
    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
    <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
-   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setError('');setNotice('');}}/>}
+   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setNotice('');}}/>}
   </TableRowActions>
  };
  const columns=usersTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
    <DataTable label="Usuários" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum usuário encontrado para estes filtros.':'Nenhum usuário cadastrado.'}
-    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo usuário" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>{setEditor({id:null,active:true,fields:emptyUserFields(),refs:{}});setError('');setNotice('');play('tap');}}/></>}/>
+    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo usuário" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>{setEditor({id:null,active:true,fields:emptyUserFields(),refs:{}});setNotice('');play('tap');}}/></>}/>
   <Modal open={!!editor||!!editorLoading} title="Usuário" size="user" busy={busy} loading={!!editorLoading} onClose={closeEditor} footer={<><Button variant="text" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||!!editorLoading}>{busy?'Salvando…':'Salvar'}</Button></>}>
    {editorLoading&&<UserFormSkeleton/>}
    {editor&&<form id={formId} className="modal-form user-form" aria-label={editor.id?'Editar usuário':'Novo usuário'} onSubmit={save}>
-    <UserFields editor={editor} busy={busy} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}/>{error&&<p className="settings-error" role="alert">{error}</p>}
+    <UserFields editor={editor} busy={busy} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}/>
    </form>}
   </Modal>
-  <Modal open={!!deleting} size="confirm" title="Excluir usuário?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
-   <p>{deleting?.name}</p><p>O cadastro será excluído permanentemente.</p>{error&&<p className="settings-error" role="alert">{error}</p>}
-  </Modal>
+  <UserDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }

@@ -2,14 +2,14 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {clientsTableColumns} from './table-layouts';
 import type {UserProfile} from '../../../shared/profile';
 import {clientSearch,emptyClientFields,formatDocument,type Client,type ClientFailure,type ClientFilterOption,type ClientFilters} from '../../../shared/clients';
-import {Button,IconButton} from '../../design-system/primitives';
+import {IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
-import {Modal} from '../Modal';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {toast} from '../toast';
+import {ClientDeleteModal} from './ClientDeleteModal';
 import {ClientModal,clientMessages,editorFromClient,ownOrigin,type ClientEditor} from './ClientFields';
 
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
@@ -27,10 +27,8 @@ function matches(row:Client,selected:Record<string,SelectedOption|undefined>){
 export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenContext}:{profile:UserProfile;onOpenFolder(client:Client):void;onOpenCases(client:Client):void;onOpenContext(client:Client):void}){
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
  const [editor,setEditor]=useState<ClientEditor|null>(null),[editorLoading,setEditorLoading]=useState<Client|null>(null),[deleting,setDeleting]=useState<Client|null>(null);
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
- // Confirmations and page errors go to the global toaster; errors inside an open modal stay in its form.
+ const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
- useEffect(()=>{if(error&&!deleting)toast.error(error);},[error]); // Only when the error changes: an error shown in a modal does not reappear when it closes.
  const alive=useRef(false),editorRequest=useRef(0),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
@@ -54,16 +52,16 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
   {key:'origin',label:'Origem',selected:filters.origin,loadOptions:loadOrigins},
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus},
  ];
- function fail(code:ClientFailure){setError(clientMessages[code]);play('error');}
+ function fail(code:ClientFailure){toast.error(clientMessages[code]);play('error');}
  async function create(){
-  const request=++editorRequest.current;setError('');setNotice('');play('tap');
+  const request=++editorRequest.current;setNotice('');play('tap');
   setEditor({id:null,fields:emptyClientFields(profile.unit.id),refs:{unit_id:profile.unit}});
   const origin=await ownOrigin(profile.id);
   if(alive.current&&request===editorRequest.current&&origin)setEditor(current=>current&&!current.id&&!current.fields.origin_id?{...current,fields:{...current.fields,origin_id:origin.id},refs:{...current.refs,origin_id:origin}}:current);
  }
  async function edit(row:Client){
   if(busy||editorLoading)return;
-  const request=++editorRequest.current;setEditor(null);setEditorLoading(row);setError('');setNotice('');play('tap');
+  const request=++editorRequest.current;setEditor(null);setEditorLoading(row);setNotice('');play('tap');
   try{
    const result=await window.edict?.clients.get({id:row.id});
    if(!alive.current||request!==editorRequest.current)return;
@@ -73,7 +71,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
  }
  function close(){editorRequest.current++;setEditor(null);setEditorLoading(null);}
  async function setStatus(row:Client){
-  if(busy)return;setBusy(true);setError('');setNotice('');
+  if(busy)return;setBusy(true);setNotice('');
   try{
    const result=await window.edict?.clients.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
@@ -87,7 +85,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
  // The warning: irreversible, and the documents of the folder (when there are) go too, with the processes and context.
  const documentsGoing=removal&&removal.id===deleting?.id?removal.documents:null;
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setError('');setNotice('');
+  if(!deleting||busy)return;setBusy(true);setNotice('');
   try{
    const result=await window.edict?.clients.remove({id:deleting.id});
    if(!alive.current)return;
@@ -105,7 +103,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
    <IconButton size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenContext(row)}/>
    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
    <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
-   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setRemoval(null);setError('');setNotice('');
+   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setRemoval(null);setNotice('');
     // What goes with the client is read now, to show before the person confirms.
     void window.edict?.clients.removal({id:row.id}).then(result=>{if(alive.current&&result?.ok)setRemoval({id:row.id,documents:result.data.documents});}).catch(()=>{});}}/>}
   </TableRowActions>,
@@ -117,10 +115,6 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo cliente" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   <ClientModal editor={editor} loading={!!editorLoading} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={close}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Cliente salvo.');}}/>
-  <Modal open={!!deleting} size="short" title="Excluir cliente?" busy={busy} onClose={()=>setDeleting(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setDeleting(null)}>Cancelar</Button><Button variant="danger" disabled={busy} onClick={()=>void remove()}>Excluir definitivamente</Button></>}>
-   <p>{deleting?.name}</p>
-   <p>Esta ação é irreversível. {documentsGoing?`${documentsGoing} ${documentsGoing===1?'documento da pasta será apagado':'documentos da pasta serão apagados'}, junto com os processos e o contexto do cliente.`:'Documentos, processos e contexto do cliente, se houver, também serão apagados.'} O lead, se houver, continua.</p>
-   {error&&<p className="settings-error" role="alert">{error}</p>}
-  </Modal>
+  <ClientDeleteModal row={deleting} documents={documentsGoing} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }
