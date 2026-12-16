@@ -1,4 +1,5 @@
 import {toast} from '../toast';
+import {emptyClientFields} from '../../../shared/clients';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {leadsTableColumns} from './table-layouts';
 import {type CommercialChannel,type UserProfile} from '../../../shared/profile';
@@ -12,10 +13,11 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
-import {LeadModal,editorFromLead,leadMessages,type LeadEditor} from './LeadFields';
-import {ClientModal,ownOrigin,type ClientEditor} from '../clients/ClientFields';
+import {editorFromLead,leadMessages,type LeadEditor} from './LeadFields';
+import {LeadModal} from './LeadModal';
+import {ownOrigin,type ClientEditor} from '../clients/ClientFields';
+import {ClientModal} from '../clients/ClientModal';
 import {LeadDeleteModal} from './LeadDeleteModal';
-import {emptyClientFields} from '../../../shared/clients';
 
 const messages=leadMessages;
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];

@@ -10,9 +10,6 @@
 .settings-heading h2 { font-size: var(--font-subtitle); margin: 0; letter-spacing: 0; }
 .settings-heading p { font-size: var(--font-body); color: var(--color-text-secondary); line-height: 1.6; margin: 8px 0 0; }
 .settings-empty, .settings-access { font-size: var(--font-body); color: var(--color-text-secondary); line-height: 1.7; margin: 32px 0; }
-.settings-error, .settings-notice { font-size: var(--font-body); line-height: 1.6; margin: 20px 0; }
-.settings-error { color: var(--color-danger); }
-.settings-notice { color: var(--color-success); }
 @media(max-width:560px) { .workspace-stage.settings-page { --workspace-padding-end:var(--space-4); } }
 
 .icon-button.settings-add { background: var(--color-primary-start); color: var(--color-primary-text); }

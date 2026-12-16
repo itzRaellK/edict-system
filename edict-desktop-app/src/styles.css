@@ -71,7 +71,6 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
 .password-toggle { margin-right: -8px; }
 .password-toggle > svg { width: 16px; height: 16px; }
 .input-invalid { border-color: var(--color-danger-border); }
-.field-error { display: block; color: var(--color-danger); font-size: var(--font-xs); line-height: 1.5; margin-top: 6px; }
 .button { min-height: var(--control-height); width: 100%; border: 1px solid transparent; gap: 12px; @apply text-control font-semibold; padding: var(--button-padding-y) 16px; transition: background var(--duration-fast), transform var(--duration-fast); }
 .button > svg { width: 17px; height: 17px; }
 .button-primary { @apply bg-action text-on-action; }
@@ -86,7 +85,6 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
 .button-text:hover { color: var(--color-text); }
 .button-text > svg { width: 13px; height: 13px; }
 .access-help { display: flex; justify-content: center; margin-top: clamp(14px, 2.5vh, 26px); }
-.form-message { border: 1px solid var(--color-danger-border); background: var(--color-danger-surface); color: var(--color-danger); font-size: var(--font-sm); line-height: 1.6; padding: 12px; border-radius: var(--radius-sm); margin: 12px 0; animation: panel-enter 200ms var(--ease-out) both; }
 .glass-surface { background: var(--color-surface-solid); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
 .spinner { width: 16px; height: 16px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; flex-shrink: 0; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -158,7 +156,6 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
 .home-content { width: 100%; max-width: 1600px; margin-inline: auto; padding: clamp(20px, 3vh, 32px) clamp(20px, 3vw, 40px); padding-left: calc(var(--sidebar-width) + 30px); }
 .home-content h1 { font-size: var(--font-page-title); font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; outline: none; }
 .home-content h1 > span { color:var(--color-text); }
-.home-content .form-message { max-width: 460px; }
 .window-bar { z-index: 10; border-bottom: 0; }
 .window-utilities, .window-controls { display: flex; align-items: center; -webkit-app-region: no-drag; }
 .window-utilities { gap: 3px; }

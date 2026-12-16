@@ -1,3 +1,4 @@
+import {toast} from '../toast';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {TimelineEvent} from '../../../shared/context';
 import {Button,IconButton} from '../../design-system/primitives';
@@ -101,6 +102,7 @@ function TimelineSkeleton(){
 export function ContextPanel({person,onClose}:{person:ContextPerson;onClose():void}){
  const [events,setEvents]=useState<TimelineEvent[]|null>(null),[error,setError]=useState(''),[filter,setFilter]=useState<Filter>('all');
  const [attempt,setAttempt]=useState(0);
+ useEffect(()=>{if(error)toast.error(error);},[error]);
  useEffect(()=>{
   let live=true;setEvents(null);setError('');
   void window.edict?.context.timeline({document:person.document}).then(result=>{
@@ -122,7 +124,7 @@ export function ContextPanel({person,onClose}:{person:ContextPerson;onClose():vo
   </div>}
   <div className="context-panel-list">
    {!events&&!error&&<TimelineSkeleton/>}
-   {error&&<div className="context-empty" role="alert"><p>{error}</p><Button className="w-auto" variant="text" onClick={()=>setAttempt(value=>value+1)}>Tentar novamente</Button></div>}
+   {error&&<div className="context-empty"><Button className="w-auto" variant="text" onClick={()=>setAttempt(value=>value+1)}>Tentar novamente</Button></div>}
    {events&&!events.length&&<p className="context-empty">Ainda não há movimentações, demandas ou documentos desta pessoa. Registre um atendimento pelo chat da Sophia.</p>}
    {events&&events.length>0&&!shown.length&&<p className="context-empty">Nada neste filtro.</p>}
    {shown.length>0&&<ul className="context-events">{shown.map(item=><ContextEventItem key={item.id} item={item}/>)}</ul>}

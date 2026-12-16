@@ -9,7 +9,6 @@
   .file-viewer-prev { left:12px; }
   .file-viewer-next { right:12px; }
   .viewer-skeleton { width:min(680px,80%); height:70%; margin:auto; }
-  .viewer-message { margin:auto; color:var(--color-text-secondary); font-size:var(--font-body); }
   .viewer-unavailable { margin:auto; display:flex; flex-direction:column; align-items:center; gap:10px; max-width:420px; padding:32px; text-align:center; border:1px solid var(--color-border); border-radius:var(--radius-md); background:var(--color-background-raised); }
   .viewer-unavailable svg { width:40px; height:40px; color:var(--color-text-secondary); }
   .viewer-unavailable strong { font-size:var(--font-subtitle); font-weight:500; overflow-wrap:anywhere; }

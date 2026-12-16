@@ -3,8 +3,10 @@ import {emptyClientFields} from '../../../shared/clients';
 import {emptyLeadFields} from '../../../shared/leads';
 import {nationalPhone,type MessagingPersonKind} from '../../../shared/messaging';
 import type {UserProfile} from '../../../shared/profile';
-import {ClientModal,ownOrigin,type ClientEditor} from '../clients/ClientFields';
-import {LeadModal,type LeadEditor} from '../commercial/LeadFields';
+import {ownOrigin,type ClientEditor} from '../clients/ClientFields';
+import {ClientModal} from '../clients/ClientModal';
+import type {LeadEditor} from '../commercial/LeadFields';
+import {LeadModal} from '../commercial/LeadModal';
 
 /**
  * Cadastro do dono de um número a partir da conversa, com o telefone já preenchido. As duas formas existem (cliente e

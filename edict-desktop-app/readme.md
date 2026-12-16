@@ -299,6 +299,8 @@ Diagnostico em janela Electron visivel: a abertura de criacao de usuario nao faz
 
 Modal global usa useLayoutEffect para abrir/focar antes da pintura, preservando tamanho fixo e animacoes de saida. Edicao de usuario abre o mesmo modal imediatamente com UserFormSkeleton; Salvar fica bloqueado ate receber o detalhe. Cancelar/Escape continuam disponiveis durante leitura. Respostas de uma abertura cancelada/antiga nao reabrem o modal nem sobrescrevem um novo rascunho.
 
+Os diálogos de cada funcionalidade reutilizam `src/components/Modal.tsx`. O padrão de formulário, confirmação, rodapé e avisos em diálogo está na [documentação dos componentes visuais](../docs/application/10-componentes-visuais-e-acesso.md#modal-universal-e-avisos--16122026).
+
 A ponte users deixou de consultar get_my_profile antes de cada RPC de gestao. Os contratos users revalidam identidade e admin ativos no PostgreSQL em cada chamada; nao houve relaxamento de grants ou cache de dados pessoais. A ponte preserva verificacao de sessao, argumentos e retornos; uma recusa 42501 atualiza o perfil, e alteracoes do proprio usuario continuam atualizando o contexto.
 
 Verificacao: build, 41 testes de nucleo e cenarios de janela visivel, leitura lenta (1,6 s), cancelamento e rascunho novo. Medicao de performance fica em anexo do teste, sem logs adicionais na inicializacao/aplicacao. Mudanca de ponte exige reiniciar npm run dev.

@@ -4,7 +4,7 @@ import type { NeuralState } from './ambient/NeuralRenderer';
 import { Icon } from './components/Icon';
 import { OrbBackdrop } from './components/OrbBackdrop';
 import { ApplicationShell } from './components/ApplicationShell';
-import { Modal } from './components/Modal';
+import { AccessHelpModal } from './components/login/AccessHelpModal';
 import { Button, IconButton, TextField } from './design-system/primitives';
 import { useExperience } from './feedback/ExperienceProvider';
 import { HomePage } from './components/HomePage';
@@ -12,6 +12,7 @@ import { Sidebar } from './components/Sidebar';
 import { SettingsPage } from './components/settings/SettingsPage';
 import { UploadPanel } from './components/clients/UploadPanel';
 import { uploads } from './components/clients/upload-queue';
+import {toast} from './components/toast';
 import { Toaster } from './components/Toaster';
 import { PrivacyNotice } from './components/privacy/PrivacyNotice';
 import { ProfilePageSkeleton } from './components/profile/ProfileLayout';
@@ -46,12 +47,6 @@ const messages: Record<AuthFailure, string> = {
   validation: 'Confira seu e-mail e preencha a senha para continuar.',
 };
 
-function AccessHelp({ open, onClose }: { open: boolean; onClose(): void }) {
-  return <Modal open={open} title="Redefinição de senha" onClose={onClose} footer={<Button onClick={onClose}>Entendi</Button>}>
-    <p>A redefinição de senha é realizada pelos responsáveis pela gestão de usuários do escritório. Entre em contato com eles para solicitar a alteração.</p>
-  </Modal>;
-}
-
 export function App() {
   const { play, animated } = useExperience();
   const [email, setEmail] = useState('');
@@ -63,7 +58,7 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [booting, setBooting] = useState(true);
   const [account, setAccount] = useState<Account | null>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
   const [fields, setFields] = useState<{ email?: string; password?: string }>({});
   const [helpOpen, setHelpOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
@@ -87,6 +82,11 @@ export function App() {
   },[]);
   useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='audit'?'Auditoria':page==='integrations'?'Integrações':page==='clients'?'Clientes':page==='cases'?'Processos':page==='commercial'?'Comercial':page==='messaging'?'Conversas':page==='profile'?'Meu perfil':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
 
+  function reportError(message:string) {
+    setError(true);
+    toast.error(message);
+  }
+
   function signalError() {
     play('error');
     if (animated) card.current?.animate([
@@ -105,7 +105,7 @@ export function App() {
         setAccount(next);
         if(saved){setEmail(saved.email);setSavedEmail(saved.email);setRemember(true);}
       })
-        .catch(() => { if (active) setError(messages.unavailable); })
+        .catch(() => { if (active) reportError(messages.unavailable); })
         .finally(() => { if (active) setBooting(false); });
     } else setBooting(false);
     return () => { active = false; unsubscribe?.(); };
@@ -124,7 +124,7 @@ export function App() {
     const check = () => {
       if (document.hidden) return;
       void bridge.auth.getAccount().then(next => { if (active) setAccount(next); })
-        .catch(() => { if (active) { setError(messages.unavailable); play('error'); } });
+        .catch(() => { if (active) { reportError(messages.unavailable); play('error'); } });
     };
     window.addEventListener('focus', check);
     document.addEventListener('visibilitychange', check);
@@ -138,28 +138,30 @@ export function App() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) validation.email = 'Informe um e-mail válido.';
     if (!password && !usableSavedPassword) validation.password = 'Informe sua senha.';
     setFields(validation);
-    setError('');
+    setError(false);
     if (validation.email || validation.password) {
+      if (validation.email) toast.error(validation.email);
+      if (validation.password) toast.error(validation.password);
       signalError();
       (validation.email ? emailField : passwordField).current?.focus();
       return;
     }
-    if (!window.edict) { setError('Para entrar, abra o aplicativo Edict no seu computador.'); signalError(); return; }
+    if (!window.edict) { reportError('Para entrar, abra o aplicativo Edict no seu computador.'); signalError(); return; }
     play('submit');
     setBusy(true);
     try {
       const result = await window.edict.auth.signIn({ email: email.trim(), password,remember });
-      if (result.ok) { setAccount(result.account); setPassword(''); setVisible(false); if(result.remembered){setSavedEmail(email.trim());}else if(remember){setSavedEmail('');setRemember(false);setError('Você entrou, mas não foi possível memorizar o acesso neste computador.');} play('success'); }
-      else { setError(messages[result.code]); signalError(); }
-    } catch { setError(messages.unavailable); signalError(); }
+      if (result.ok) { setAccount(result.account); setPassword(''); setVisible(false); if(result.remembered){setSavedEmail(email.trim());}else if(remember){setSavedEmail('');setRemember(false);toast.error('Você entrou, mas não foi possível memorizar o acesso neste computador.');} play('success'); }
+      else { reportError(messages[result.code]); signalError(); }
+    } catch { reportError(messages.unavailable); signalError(); }
     finally { setBusy(false); }
   }
 
   async function signOut() {
     if (signingOut || !window.edict) return;
-    setSigningOut(true); setError('');
+    setSigningOut(true); setError(false);
     try { await window.edict.auth.signOut(); setAccount(null); navigate('home'); play('exit'); }
-    catch { setError('Não foi possível sair da conta. Tente novamente.'); play('error'); }
+    catch { reportError('Não foi possível sair da conta. Tente novamente.'); play('error'); }
     finally { setSigningOut(false); }
   }
 
@@ -170,7 +172,7 @@ export function App() {
   return <ApplicationShell authenticated={!!account}>
     {account ? <div className="workspace-layout">
       <Sidebar page={page} signingOut={signingOut} onProfile={() => { navigate('profile'); play('tap'); }} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onIntegrations={() => { navigate('integrations'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onMessaging={() => { navigate('messaging'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
-      <HomePage key={`home:${account.id}`} profile={account.profile} visible={page==='home'} error={error} homeRequest={homeRequest} />
+      <HomePage key={`home:${account.id}`} profile={account.profile} visible={page==='home'} homeRequest={homeRequest} />
       {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='cases' && <Suspense fallback={null}><CasesPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='commercial' && <Suspense fallback={null}><CommercialPage key={account.id} profile={account.profile}/></Suspense>}
@@ -180,7 +182,6 @@ export function App() {
       {page==='profile' && <Suspense fallback={<ProfilePageSkeleton />}><ProfilePage key={account.id} profile={account.profile}/></Suspense>}
       {page==='settings' && <SettingsPage key={`settings:${account.id}`} profile={account.profile} />}
       <UploadPanel key={`uploads:${account.id}`} />
-      <Toaster />
     </div> : <main className="access-stage">
       <OrbBackdrop state={neuralState} className="access-backdrop" />
       <div className="access-layout">
@@ -194,13 +195,12 @@ export function App() {
           {booting ? <div className="session-loading" role="status"><span className="spinner" /> Preparando acesso…</div> : <div className="panel-view" key="login">
               <div className="card-heading"><h1>Entrar</h1><p>Acesse seu ambiente de trabalho.</p></div>
               <form onSubmit={signIn} noValidate aria-label="Entrar na conta" aria-busy={busy} onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
-                <TextField ref={emailField} id="email" name="email" label="E-mail corporativo" icon="mail" type="email" placeholder="seu.nome@escritorio.com.br" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={320} value={email} disabled={busy} onChange={(event) => { setEmail(event.target.value); setFields(current => ({ ...current, email: undefined })); setError(''); }} error={fields.email} required />
-                <TextField ref={passwordField} id="password" name="password" label="Senha" icon="lock" type={visible ? 'text' : 'password'} placeholder={usableSavedPassword?'Senha memorizada neste computador':'Sua senha'} autoComplete="current-password" maxLength={4096} value={password} disabled={busy} onChange={(event) => { setPassword(event.target.value); setFields(current => ({ ...current, password: undefined })); setError(''); }} error={fields.password} required trailing={<IconButton className="password-toggle" label={visible ? 'Ocultar senha' : 'Mostrar senha'} icon={visible ? 'eye-off' : 'eye'} aria-pressed={visible} onClick={() => setVisible(current => !current)} disabled={busy} />} />
+                <TextField ref={emailField} id="email" name="email" label="E-mail corporativo" icon="mail" type="email" placeholder="seu.nome@escritorio.com.br" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={320} value={email} disabled={busy} onChange={(event) => { setEmail(event.target.value); setFields(current => ({ ...current, email: undefined })); setError(false); }} invalid={!!fields.email} required />
+                <TextField ref={passwordField} id="password" name="password" label="Senha" icon="lock" type={visible ? 'text' : 'password'} placeholder={usableSavedPassword?'Senha memorizada neste computador':'Sua senha'} autoComplete="current-password" maxLength={4096} value={password} disabled={busy} onChange={(event) => { setPassword(event.target.value); setFields(current => ({ ...current, password: undefined })); setError(false); }} invalid={!!fields.password} required trailing={<IconButton className="password-toggle" label={visible ? 'Ocultar senha' : 'Mostrar senha'} icon={visible ? 'eye-off' : 'eye'} aria-pressed={visible} onClick={() => setVisible(current => !current)} disabled={busy} />} />
                 <label className="login-remember"><input type="checkbox" checked={remember} disabled={busy} onChange={event=>{
                   const checked=event.target.checked;setRemember(checked);
-                  if(!checked){void window.edict?.auth.forget().then(()=>setSavedEmail('')).catch(()=>{setRemember(true);setError('Não foi possível remover o acesso memorizado. Tente novamente.');});}
+                  if(!checked){void window.edict?.auth.forget().then(()=>setSavedEmail('')).catch(()=>{setRemember(true);reportError('Não foi possível remover o acesso memorizado. Tente novamente.');});}
                 }} />Memorizar usuário e senha</label>
-                {error && <div className="form-message" role="alert">{error}</div>}
                 <Button className="sign-in-button relative text-center" type="submit" disabled={busy}>{busy ? <><span className="spinner" /> Entrando…</> : <><span>Entrar</span><Icon name="arrow" className="pointer-events-none absolute right-4" /></>}</Button>
               </form>
               <div className="access-help flex-wrap gap-x-4">
@@ -211,7 +211,8 @@ export function App() {
         </section>
       </div>
     </main>}
-    <AccessHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+    <Toaster />
+    <AccessHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     <PrivacyNotice open={!account && privacyOpen} onClose={() => setPrivacyOpen(false)} />
   </ApplicationShell>;
 }

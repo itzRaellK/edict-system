@@ -1,18 +1,18 @@
 import {toast} from '../toast';
 import {usersTableColumns} from './table-layouts';
-import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {type UserProfile} from '../../../shared/profile';
 import {emptyUserFields,userSearch,type ManagedUser,type UserFailure,type UserFilters,type UserOptionField} from '../../../shared/users';
-import {Button,IconButton} from '../../design-system/primitives';
+import {IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
-import {Modal} from '../Modal';
 import {StatusChip} from '../StatusChip';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {UserDeleteModal} from './UserDeleteModal';
-import {UserFields,UserFormSkeleton,editorFromUser,type UserEditor} from './UserFields';
+import {UserModal} from './UserModal';
+import {editorFromUser,type UserEditor} from './UserFields';
 
 const messages:Record<UserFailure,string>={
  denied:'Seu papel não permite administrar usuários.',validation:'Confira os campos e selecione unidade, setor e papel para o usuário ativo.',
@@ -46,7 +46,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  const [editor,setEditor]=useState<UserEditor|null>(null),[deleting,setDeleting]=useState<ManagedUser|null>(null);
  const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
- const alive=useRef(false),formId=useId(),{play}=useExperience();
+ const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
   const result=await window.edict?.users.list({after,filters:readFilters(filters)});
@@ -75,8 +75,8 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   }catch{if(alive.current&&request===editorRequest.current)fail('unavailable');}
   finally{if(alive.current&&request===editorRequest.current)setEditorLoading(null);}
  }
- async function save(event:FormEvent){
-  event.preventDefault();if(!editor||busy)return;
+ async function save(){
+  if(!editor||busy)return;
   if(editor.active&&(!editor.fields.unit_id||!editor.fields.sector_id||!editor.fields.role_id)){fail('validation');return;}
   setBusy(true);setNotice('');play('submit');
   try{
@@ -120,12 +120,8 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  return <>
    <DataTable label="Usuários" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum usuário encontrado para estes filtros.':'Nenhum usuário cadastrado.'}
     actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo usuário" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>{setEditor({id:null,active:true,fields:emptyUserFields(),refs:{}});setNotice('');play('tap');}}/></>}/>
-  <Modal open={!!editor||!!editorLoading} title="Usuário" size="user" busy={busy} loading={!!editorLoading} onClose={closeEditor} footer={<><Button variant="text" disabled={busy} onClick={closeEditor}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||!!editorLoading}>{busy?'Salvando…':'Salvar'}</Button></>}>
-   {editorLoading&&<UserFormSkeleton/>}
-   {editor&&<form id={formId} className="modal-form user-form" aria-label={editor.id?'Editar usuário':'Novo usuário'} onSubmit={save}>
-    <UserFields editor={editor} busy={busy} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}/>
-   </form>}
-  </Modal>
+  <UserModal editor={editor} loading={!!editorLoading} busy={busy} onSubmit={()=>void save()} onClose={closeEditor}
+   onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}/>
   <UserDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }

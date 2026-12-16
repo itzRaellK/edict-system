@@ -1,8 +1,7 @@
 import {toast} from '../toast';
-import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
-import type {CatalogKey,CatalogRow,CatalogFields,CatalogFailure,CatalogFilters} from '../../../shared/catalogs';
-import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
-import {Modal} from '../Modal';
+import {useCallback,useEffect,useRef,useState} from 'react';
+import type {CatalogKey,CatalogRow,CatalogFailure,CatalogFilters} from '../../../shared/catalogs';
+import {IconButton} from '../../design-system/primitives';
 import {StatusChip} from '../StatusChip';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
@@ -10,6 +9,7 @@ import {formatUpdatedAt} from '../data/TableStructure';
 import {TableFilters,includesText,type FilterValues} from '../data/TableFilters';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {CatalogDeleteModal} from './CatalogDeleteModal';
+import {CatalogModal,type CatalogEditor} from './CatalogModal';
 import {catalogTableColumns,rolesTableColumns} from './table-layouts';
 const labels:Record<CatalogKey,{plural:string;singular:string;add:string}>={
  sectors:{plural:'Setores',singular:'Setor',add:'Novo setor'},units:{plural:'Unidades',singular:'Unidade',add:'Nova unidade'},
@@ -20,10 +20,9 @@ const matches=(row:CatalogRow,filters:FilterValues)=>Object.entries(filters).eve
 function useOptions(catalog:CatalogKey,field:'name'|'status'){
  return useCallback(async(search:string,offset:number)=>{const result=await window.edict?.catalogs.options({catalog,field,search,offset});if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);return result.data;},[catalog,field]);
 }
-interface Editor {id:string|null;fields:CatalogFields}
 export default function CatalogPage({catalog}:{catalog:CatalogKey}){
- const label=labels[catalog],formId=useId(),alive=useRef(false),{play}=useExperience();
- const [filters,setFilters]=useState<FilterValues>({}),[editor,setEditor]=useState<Editor|null>(null),[deleting,setDeleting]=useState<CatalogRow|null>(null);
+ const label=labels[catalog],alive=useRef(false),{play}=useExperience();
+ const [filters,setFilters]=useState<FilterValues>({}),[editor,setEditor]=useState<CatalogEditor|null>(null),[deleting,setDeleting]=useState<CatalogRow|null>(null);
  const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -35,8 +34,8 @@ export default function CatalogPage({catalog}:{catalog:CatalogKey}){
  const loadStatus=useOptions(catalog,'status');
  function fail(code:CatalogFailure){toast.error(messages[code]);play('error');}
  function edit(row?:CatalogRow){setNotice('');setEditor({id:row?.id??null,fields:{name:row?.name??'',description:row?.description??null}});play('tap');}
- async function save(event:FormEvent){
-  event.preventDefault();if(!editor||busy)return;setBusy(true);setNotice('');play('submit');
+ async function save(){
+  if(!editor||busy)return;setBusy(true);setNotice('');play('submit');
   try{
    const result=await window.edict?.catalogs.save({catalog,id:editor.id,fields:editor.fields});
    if(!alive.current)return;if(result?.ok){data.upsert([result.data]);setEditor(null);setNotice('Registro salvo.');play('success');}else fail(result?.code??'unavailable');
@@ -56,14 +55,7 @@ export default function CatalogPage({catalog}:{catalog:CatalogKey}){
  const columns=(catalog==='roles'?rolesTableColumns:catalogTableColumns).map(column=>({...column,render:renderers[column.key]}));
  return <>
   <DataTable label={label.plural} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(option=>option!==undefined)?'Nenhum registro encontrado para estes filtros.':'Nenhum registro cadastrado.'} actions={<><TableFilters filters={[{key:'name',kind:'text',label:'Nome',selected:filters.name},{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label={label.add} icon="plus" className="settings-add" disabled={busy} onClick={()=>edit()}/></>}/>
- <Modal open={!!editor} size="fields" title={label.singular} busy={busy} onClose={()=>{setEditor(null);}} footer={<><Button variant="text" disabled={busy} onClick={()=>{setEditor(null);}}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
- {editor&&<form id={formId} className="modal-form" aria-label={editor.id?`Editar ${label.singular}`:label.add} onSubmit={save}>
-  <FormInput label="Nome" data-modal-autofocus="" required maxLength={120} autoComplete="off" value={editor.fields.name} disabled={busy} onChange={event=>setEditor({...editor,fields:{...editor.fields,name:event.target.value}})}/>
-
-  <FormTextarea label="Descrição" rows={4} maxLength={4096} autoComplete="off" value={editor.fields.description??''} disabled={busy} onChange={event=>setEditor({...editor,fields:{...editor.fields,description:event.target.value||null}})}/>
-  
- </form>}
- </Modal>
+ <CatalogModal editor={editor} singular={label.singular} addLabel={label.add} busy={busy} onChange={setEditor} onSubmit={()=>void save()} onClose={()=>setEditor(null)}/>
  <CatalogDeleteModal row={deleting} singular={label.singular} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }

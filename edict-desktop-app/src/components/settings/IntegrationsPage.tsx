@@ -1,21 +1,20 @@
 import {toast} from '../toast';
 import {integrationsTableColumns} from './table-layouts';
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {type UserProfile} from '../../../shared/profile';
-import type { IntegrationFailure, SecretFilters, SecretSummary } from '../../../shared/integrations';
-import { Button, IconButton, FormInput } from '../../design-system/primitives';
-import { useExperience } from '../../feedback/ExperienceProvider';
-import { Modal } from '../Modal';
-import { StatusChip } from '../StatusChip';
-import { SecretBatchFields,newSecretBatch,filledSecrets,type DraftSecretBatch } from './SecretBatchFields';
-import { DataTable, TableRowActions, type TableColumn } from '../data/DataTable';
+import type {IntegrationFailure,SecretFilters,SecretSummary} from '../../../shared/integrations';
+import {IconButton} from '../../design-system/primitives';
+import {useExperience} from '../../feedback/ExperienceProvider';
+import {StatusChip} from '../StatusChip';
+import {newSecretBatch,filledSecrets} from './SecretBatchFields';
+import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {formatUpdatedAt} from '../data/TableStructure';
-import { TableFilters, includesText, type FilterDefinition } from '../data/TableFilters';
-import type { SelectedOption } from '../data/SearchableSelect';
+import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
+import type {SelectedOption} from '../data/SearchableSelect';
 import {SecretDeleteModal} from './SecretDeleteModal';
-import { useInfiniteData } from '../data/useInfiniteData';
+import {SecretModal,type SecretEditor} from './SecretModal';
+import {useInfiniteData} from '../data/useInfiniteData';
 
-type SecretEditor = {mode:'create';batch:DraftSecretBatch} | {mode:'edit';id:string;name:string;value:string;integrationName?:string};
 
 const errors: Record<IntegrationFailure,string> = {
   denied:'Seu papel não permite administrar integrações.',validation:'Confira o nome e o valor informado.',
@@ -27,8 +26,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
  const setNotice=(text:string)=>{if(text)toast.success(text);};
   const [editor,setEditor]=useState<SecretEditor|null>(null);
   const [deleting,setDeleting]=useState<SecretSummary|null>(null);
-  const formId=useId();
-  const alive=useRef(false);
+    const alive=useRef(false);
   const {play}=useExperience();
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   const loader=useCallback(async (after:string|null)=>{
@@ -59,8 +57,8 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
   ];
   const editing=editor?.mode==='edit';
   function fail(code:IntegrationFailure) {toast.error(errors[code]);play('error');}
-  async function save(event:FormEvent) {
-    event.preventDefault();if(!editor||busy) return;
+  async function save(){
+    if(!editor||busy) return;
     const entries=editor.mode==='create'?filledSecrets(editor.batch):[];
     if(editor.mode==='edit') {if(!editor.name.trim()){fail('validation');return;}}
     else {
@@ -108,17 +106,7 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
  };
  const columns=integrationsTableColumns.map(column=>({...column,render:renderers[column.key]}));
   return <>
-      <Modal open={!!editor} size={editing?'short':'default'} className={editing?'':'secret-batch-modal'} title="Secrets" busy={busy} onClose={()=>setEditor(null)} footer={<><Button type="button" variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
-      {editor&&<form id={formId} className="modal-form" onSubmit={save} aria-label={editing?'Editar secret':'Nova secret'}>
-        {editor.mode==='create'?<SecretBatchFields draft={editor.batch} busy={busy} onChange={batch=>setEditor({mode:'create',batch})} />:<>
-          {editor.integrationName&&<p>{editor.integrationName}</p>}
-          <FormInput label="Nome da secret" data-modal-autofocus="" value={editor.name} maxLength={120} required disabled={busy} autoComplete="off" onChange={event=>setEditor({...editor,name:event.target.value})} />
-          <FormInput label="Novo valor (opcional)" aria-label="Valor da secret" type="password" value={editor.value} maxLength={65536} disabled={busy} autoComplete="new-password" spellCheck={false} onChange={event=>setEditor({...editor,value:event.target.value})} />
-          <p>Vazio mantém a chave atual.</p>
-        </>}
-        
-      </form>}
-      </Modal>
+      <SecretModal editor={editor} busy={busy} onChange={setEditor} onSubmit={()=>void save()} onClose={()=>setEditor(null)}/>
       <DataTable label="Secrets" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(value=>value!==undefined)?'Nenhuma secret encontrada para estes filtros.':'Você ainda não cadastrou secrets.'}
         actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})} /><IconButton label="Nova secret" icon="plus" className="settings-add" disabled={busy} onClick={()=>{setEditor({mode:'create',batch:newSecretBatch()});setNotice('');}} /></>} />
     <SecretDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>

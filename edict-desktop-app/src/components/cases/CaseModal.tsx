@@ -1,7 +1,8 @@
-import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {toast} from '../toast';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {caseFields,emptyCaseFields,formatLawsuit,lawsuitDigits,trackLabels,type Case,type CaseFailure,type CaseFields,type CaseOptionField,type CaseTrack} from '../../../shared/cases';
 import type {ProfileReference} from '../../../shared/profile';
-import {Button,FormInput} from '../../design-system/primitives';
+import {FormInput} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
 import {SelectionChip} from '../SelectionChip';
@@ -88,26 +89,23 @@ function CaseFieldsForm({editor,busy,onChange}:{editor:CaseEditor;busy:boolean;o
 
 /** Shared create/edit modal of a process; the client and the starting track are chosen only on creation. */
 export function CaseModal({editor,onChange,onClose,onSaved}:{editor:CaseEditor|null;onChange(editor:CaseEditor):void;onClose():void;onSaved(row:Case):void}){
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const formId=useId(),alive=useRef(false),{play}=useExperience();
+ const [busy,setBusy]=useState(false);
+ const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- useEffect(()=>{if(!editor)setError('');},[editor]);
- async function save(event:FormEvent){
-  event.preventDefault();if(!editor||busy)return;
-  if(!caseFields(editor.fields)){setError(caseMessages.validation);play('error');return;}
-  setBusy(true);setError('');play('submit');
+ async function save(){
+  if(!editor||busy)return;
+  if(!caseFields(editor.fields)){toast.error(caseMessages.validation);play('error');return;}
+  setBusy(true);play('submit');
   try{
    const result=await window.edict?.cases.save({id:editor.id,fields:editor.fields,...(editor.id?{}:{startTrack:editor.startTrack})});
    if(!alive.current)return;
    if(result?.ok){onSaved(result.data);play('success');}
-   else{setError(caseMessages[result?.code??'unavailable']);play('error');}
-  }catch{if(alive.current){setError(caseMessages.unavailable);play('error');}}
+   else{toast.error(caseMessages[result?.code??'unavailable']);play('error');}
+  }catch{if(alive.current){toast.error(caseMessages.unavailable);play('error');}}
   finally{if(alive.current)setBusy(false);}
  }
- return <Modal open={!!editor} title="Processo" size="form" busy={busy} onClose={onClose}
-  footer={<><Button variant="text" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
-  {editor&&<form id={formId} className="modal-form user-form" aria-label={editor.id?'Editar processo':'Novo processo'} onSubmit={save}>
-   <CaseFieldsForm editor={editor} busy={busy} onChange={onChange}/>{error&&<p className="settings-error" role="alert">{error}</p>}
-  </form>}
+ return <Modal open={!!editor} title="Processo" size="form" busy={busy} onClose={onClose} onSubmit={()=>void save()}
+  formLabel={editor?.id?'Editar processo':'Novo processo'} formClassName="modal-form user-form">
+  {editor&&<CaseFieldsForm editor={editor} busy={busy} onChange={onChange}/>}
  </Modal>;
 }

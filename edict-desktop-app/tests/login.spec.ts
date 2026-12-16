@@ -522,7 +522,7 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await page.screenshot({ path: testInfo.outputPath('perfil-dark-gray.png') });
   await birth.fill('31/02/1996');
   await save.click();
-  await expect(profile.getByRole('alert')).toContainText('data de nascimento válida');
+  await expect(page.locator('.toaster').getByRole('alert')).toContainText('data de nascimento válida');
   expect(personalWrites).toHaveLength(0);
   await name.fill('Pessoa Atualizada');
   await gender.click();
@@ -1204,7 +1204,7 @@ test('anima abertura e fechamento das conversas e respeita movimento reduzido', 
   await page.getByRole('button', { name: 'Mostrar conversas' }).click();
   await page.getByRole('button',{name:'Criar pasta',exact:true}).click();await expect(page.getByLabel('Nome da pasta')).toHaveValue('');await page.getByRole('dialog',{name:'Pasta',exact:true}).getByRole('button',{name:'Cancelar',exact:true}).click();
   await page.getByRole('button',{name:'Criar pasta',exact:true}).click();await page.getByLabel('Nome da pasta').fill('Animação');
-  await page.getByRole('button',{name:'Salvar pasta',exact:true}).click();await expect(page.getByRole('dialog',{name:'Pasta',exact:true})).toHaveCount(0);
+  await page.getByLabel('Nome da pasta').press('Enter');await expect(page.getByRole('dialog',{name:'Pasta',exact:true})).toHaveCount(0);
   await page.locator('.sophia-conversation-row').hover();await page.getByRole('button',{name:'Opções de Nova conversa',exact:true}).click();
   const organize=page.getByRole('dialog',{name:'Conversa',exact:true});await organize.getByRole('combobox',{name:'Pasta',exact:true}).click();
   await page.getByRole('option',{name:'Animação',exact:true}).click();await organize.getByRole('button',{name:'Mover',exact:true}).click();await expect(organize).toHaveCount(0);
@@ -1552,7 +1552,10 @@ test('cria duas secrets do Backblaze a partir da lista de rascunhos',async()=>{
   await page.screenshot({path:join(appDirectory,'.cache/screenshots/backblaze-drafts-fixed-compact.png')});
   await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
   failBatch=true;await page.getByRole('button',{name:'Salvar',exact:true}).click();
-  await expect(page.getByRole('alert')).toContainText('Não foi possível acessar');expect(secrets).toHaveLength(0);await expect(modal).toBeVisible();
+  const notice=modal.locator('.toaster:popover-open').getByRole('alert');
+  await expect(notice).toContainText('Não foi possível acessar');
+  await notice.getByRole('button',{name:'Fechar aviso'}).click();
+  await expect(notice).toHaveCount(0);expect(secrets).toHaveLength(0);await expect(modal).toBeVisible();
   await page.getByRole('button',{name:'Editar rascunho application_key',exact:true}).click();
   await expect(page.getByLabel('Valor da secret')).toHaveValue('SYNTHETIC-BACKBLAZE-APPLICATION-KEY');
   await page.getByRole('button',{name:'Atualizar na lista',exact:true}).click();
@@ -1570,6 +1573,12 @@ test('cria duas secrets do Backblaze a partir da lista de rascunhos',async()=>{
 test('edita e remove rascunhos, recusa repetição e cancela sem gravar',async()=>{
   test.setTimeout(45_000);await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
   await page.getByRole('link',{name:'Secrets',exact:true}).click();await page.getByRole('button',{name:'Nova secret',exact:true}).click();
+  const modal=page.getByRole('dialog',{name:'Secrets',exact:true});
+  await modal.getByRole('button',{name:'Salvar',exact:true}).click();
+  const requiredNotice=modal.locator('.toaster:popover-open').getByRole('alert');
+  await expect(requiredNotice).toHaveText('Preencha o campo “Nome da integração”.');
+  await expect(modal.getByLabel('Nome da integração')).toBeFocused();
+  await requiredNotice.getByRole('button',{name:'Fechar aviso'}).click();
   await page.getByLabel('Nome da integração').fill('Backblaze');await page.getByLabel('Nome da secret').fill('key_id');await page.getByLabel('Valor da secret').fill('SYNTHETIC-ONE');
   await page.getByRole('button',{name:'Adicionar à lista',exact:true}).click();
   await page.getByLabel('Nome da secret').fill(' key_id ');await page.getByLabel('Valor da secret').fill('SYNTHETIC-TWO');
@@ -2343,7 +2352,7 @@ test('confirma uma alteração cadastral e mantém a exclusão bloqueada dispon�
  await update.getByRole('button',{name:'Salvar alterações'}).click();
  await expect(update.getByRole('status')).toHaveText('Cadastro atualizado.');
  await remove.getByRole('button',{name:'Excluir definitivamente'}).click();
- await expect(remove.getByRole('alert')).toContainText('O cadastro está vinculado a outros registros.');
+ await expect(page.locator('.toaster').getByRole('alert')).toContainText('O cadastro está vinculado a outros registros.');
  await remove.getByRole('button',{name:'Descartar'}).click();
  await expect(remove.getByRole('status')).toHaveText('Proposta descartada.');
  await page.reload();
@@ -2514,7 +2523,7 @@ test('lista PDFs preparados e informa que ainda não pode salvar na ficha do cli
  await expect(page.getByRole('button',{name:/^Guardar nos documentos|^Enviar lote/})).toHaveCount(0);
 });
 
-test('treinamentos e skills são independentes e a exclusão deixa as abas disponíveis',async()=>{
+test('a Sophia aprende com o documento no chat e salva após a confirmação',async()=>{
  test.setTimeout(60_000);
  await enterSophia();
  await page.getByLabel('Selecionar documentos',{exact:true}).setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])});
@@ -2530,6 +2539,14 @@ test('treinamentos e skills são independentes e a exclusão deixa as abas dispo
  await page.getByLabel('Mensagem para a Sophia').fill('Pode sim.');
  await page.getByRole('button',{name:'Enviar mensagem',exact:true}).click();
  await expect(page.getByText('Salvei o treinamento para o escritório.',{exact:true})).toBeVisible();
+});
+
+test('treinamentos e skills são independentes e a exclusão deixa as abas disponíveis',async()=>{
+ test.setTimeout(60_000);
+ const id=crypto.randomUUID();
+ trainingFixtures.set(id,{id,title:'Conferência documental',understanding:'Conferir identificação e comprovante.',
+  updatedAt:new Date().toISOString(),questions:[],skills:[],skillCount:0,publishedCount:1,published:true});
+ await enterSophia();
  await page.getByRole('button',{name:'Mostrar conversas'}).click();
  await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
  await page.getByRole('link',{name:'Escritório',exact:true}).click();
@@ -2570,7 +2587,7 @@ test('treinamentos e skills são independentes e a exclusão deixa as abas dispo
   await page.getByRole('link',{name:'Skills',exact:true}).click();
   await expect(skills.getByRole('status')).toContainText('Excluindo…');
  }finally{release();}
- await expect(skills.getByRole('alert')).toHaveText('Não foi possível excluir.');
+ await expect(page.locator('.toaster').getByRole('alert')).toHaveText('Não foi possível excluir.');
  await skills.getByRole('button',{name:'Tentar novamente',exact:true}).click();
  await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
  const search=page.getByRole('searchbox',{name:'Pesquisar skills',exact:true});

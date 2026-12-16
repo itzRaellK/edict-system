@@ -1,3 +1,4 @@
+import {toast} from '../toast';
 import {useEffect,useRef,useState} from 'react';
 import type {MessagingBriefing,MessagingBridge,MessagingContext,MessagingConversation} from '../../../shared/messaging';
 import {Button,IconButton} from '../../design-system/primitives';
@@ -17,7 +18,7 @@ export function ConversationContext({bridge,conversation,id,open,onClose}:{
   const [attempt,setAttempt]=useState(0);
   const [briefing,setBriefing]=useState<MessagingBriefing|null>(null);
   const [analyzing,setAnalyzing]=useState(false);
-  const [analysisFailed,setAnalysisFailed]=useState(false);
+
   const running=useRef(false);
   const live=useRef(false);
   useEffect(()=>{live.current=true;return ()=>{live.current=false;};},[]);
@@ -30,9 +31,9 @@ export function ConversationContext({bridge,conversation,id,open,onClose}:{
     void bridge.context({conversationId:conversation.id}).then(result=>{
       if(!active)return;
       if(result.ok)setContext(result.data);
-      else setFailed(true);
+      else {setFailed(true);toast.error('Não foi possível atualizar o contexto.');}
       setPending(false);
-    },()=>{if(active){setFailed(true);setPending(false);}});
+    },()=>{if(active){setFailed(true);setPending(false);toast.error('Não foi possível atualizar o contexto.');}});
     return ()=>{active=false;};
   },[bridge,conversation.id,open,attempt]);
 
@@ -40,13 +41,13 @@ export function ConversationContext({bridge,conversation,id,open,onClose}:{
     if(running.current)return;
     running.current=true;
     setAnalyzing(true);
-    setAnalysisFailed(false);
+
     try{
       const result=await bridge.briefing({conversationId:conversation.id});
       if(!live.current)return;
       if(result.ok)setBriefing(result.data);
-      else setAnalysisFailed(true);
-    }catch{if(live.current)setAnalysisFailed(true);}
+      else toast.error('Não foi possível gerar a análise agora. Os registros estão disponíveis abaixo.');
+    }catch{if(live.current)toast.error('Não foi possível gerar a análise agora. Os registros estão disponíveis abaixo.');}
     finally{running.current=false;if(live.current)setAnalyzing(false);}
   }
 
@@ -61,7 +62,7 @@ export function ConversationContext({bridge,conversation,id,open,onClose}:{
         <IconButton size="sm" icon="close" variant="danger-hover" label="Fechar painel de contexto" onClick={onClose}/>
       </header>
       <div className="context-panel-list messaging-context-content" aria-busy={pending}>
-        {failed&&<div className="context-empty" role="alert"><p>Não foi possível atualizar o contexto.</p>
+        {failed&&<div className="context-empty">
           <Button className="w-auto" variant="text" onClick={()=>setAttempt(value=>value+1)}>Tentar novamente</Button>
         </div>}
         {!context&&!failed&&<SkeletonGroup label="Carregando contexto" className="context-skeleton">
@@ -78,7 +79,6 @@ export function ConversationContext({bridge,conversation,id,open,onClose}:{
               {analyzing&&!briefing&&<SkeletonGroup label="Analisando o contexto do cliente" className="context-skeleton">
                 <Skeleton width="93%"/><Skeleton width="80%"/><Skeleton width="48%"/>
               </SkeletonGroup>}
-              {analysisFailed&&<p role="alert">Não foi possível gerar a análise agora. Os registros estão disponíveis abaixo.</p>}
               {briefing?.points.length===0&&<p>Os registros consultados não trouxeram pontos para destacar.</p>}
               {briefing&&categories.map(([category,title])=>{
                 const points=briefing.points.filter(point=>point.category===category);

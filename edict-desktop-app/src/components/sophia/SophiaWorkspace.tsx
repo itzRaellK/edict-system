@@ -26,7 +26,8 @@ import { VoiceOrb } from '../voice/VoiceOrb';
 import { VoiceFiles } from '../voice/VoiceFiles';
 import { temporaryConversationIds } from './temporary-conversations';
 import type { ViewerItem } from '../viewer/FileViewer';
-import { Modal } from '../Modal';
+import { VoiceProposalModal } from '../voice/VoiceProposalModal';
+import { WakeConsentModal } from '../voice/WakeConsentModal';
 import { releaseWakeModel, useWakeWord } from '../voice/wakeWord';
 
 const MESSAGE_FAILURE='Não consegui enviar sua mensagem.';
@@ -535,16 +536,9 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       {orbShown&&<VoiceOrb state={voice.phase==='off'?'idle':voice.orbState} connecting={voice.phase==='connecting'} working={voice.working} readLevel={voice.readLevel} onStop={voice.stop} closing={voice.phase==='off'}/>}
       {voice.documents.length>0&&<Suspense fallback={null}><VoiceDocuments items={voice.documents} onClose={voice.closeDocuments}/></Suspense>}
       <VoiceFiles request={voice.filesRequested} onFiles={voice.sendFiles} onClose={voice.closeFiles}/>
-      <Modal open={!!voice.recordReview} title="Proposta da Sophia" size="form" onClose={voice.closeRecord} busy={voice.recordBusy}>
-        {voice.recordReview?.change.state==='pending'&&<p>Diga “confirmo a proposta” ou “descarto a proposta”. Fechar descarta a proposta.</p>}
-        {voice.recordReview&&<RecordChangeCard key={voice.recordReview.requestId} change={voice.recordReview.change} busy={voice.recordBusy}
-          onSkipChange={keys=>voice.setRecordSkip(voice.recordReview!.requestId,keys)}
-          onDecision={(decision,skip)=>voice.decideRecord(voice.recordReview!.requestId,decision,skip)}/>}
-      </Modal>
-      <Modal open={visible&&voice.available&&wakeConsent===null} size="fields" title="Chamar a Sophia pela voz?" onClose={()=>decideWake('off')}
-        footer={<><Button variant="text" onClick={()=>decideWake('off')}>Agora não</Button><Button onClick={()=>decideWake('on')}>Permitir</Button></>}>
-        <p>Diga "Sophia", "Ei Sophia" ou "Oi Sophia" para conversar por voz. O microfone ouve só neste computador, e nada sai dele até você chamá-la.</p>
-      </Modal>
+      <VoiceProposalModal review={voice.recordReview} busy={voice.recordBusy} onClose={voice.closeRecord}
+        onSkipChange={voice.setRecordSkip} onDecision={voice.decideRecord}/>
+      <WakeConsentModal open={visible&&voice.available&&wakeConsent===null} onDecision={decideWake}/>
       <div className="sophia-writing-area"><SophiaComposer providers={providers?.providers??[]} provider={provider} onProvider={chooseProvider} wakeOn={wakeOn} onWakeToggle={voice.available?toggleWake:undefined} voiceActive={voice.phase!=='off'} onVoice={voice.available?()=>{if(voice.phase==='off')void voice.start();else voice.stop();}:undefined} attachments={(selectedFiles[active.id]??[]).map(file=>({id:file.id,name:file.file.name,uploading:uploading.has(active.id)&&!file.stored}))} onAttach={selectFiles} onRemove={id=>setSelectedFiles(current=>({...current,[active.id]:(current[active.id]??[]).filter(file=>file.id!==id)}))} value={active.draft} onChange={text => dispatch({ type: 'draft', text })} onSend={send} focusRequest={focusRequest} busy={pendingRuns.length>=3||!!(active.error&&active.pending)||loadingHistory||deletingChats.has(active.id)||uploading.has(active.id)} onFocus={()=>setComposerFocused(true)} onBlur={()=>setComposerFocused(false)} />
 
       </div>

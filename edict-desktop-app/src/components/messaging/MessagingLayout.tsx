@@ -1,3 +1,5 @@
+import {toast} from '../toast';
+import {useEffect} from 'react';
 import type {ReactNode} from 'react';
 import {Button} from '../../design-system/primitives';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
@@ -41,5 +43,6 @@ export function MessagingPageSkeleton(){
 }
 
 export function MessagingError({children,retry}:{children:string;retry():void}){
-  return <div className="messaging-feedback" role="alert"><p>{children}</p><Button variant="text" onClick={retry}>Tentar novamente</Button></div>;
+  useEffect(()=>{toast.error(children);},[children]);
+  return <div className="messaging-feedback"><Button variant="text" onClick={retry}>Tentar novamente</Button></div>;
 }

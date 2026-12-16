@@ -1,6 +1,6 @@
+import {toast} from '../../toast';
 import {useEffect,useId,useMemo,useState} from 'react';
 import {runPodMessages,runPodSchedule,shortTime,weekdayLabels,type RunPodPod,type RunPodSchedule} from '../../../../shared/runpod';
-import {Button} from '../../../design-system/primitives';
 import {SearchableSelect,type OptionPage} from '../../data/SearchableSelect';
 import {Modal} from '../../Modal';
 
@@ -20,8 +20,8 @@ const startLabel=(time:string)=>`Liga às ${time}`,stopLabel=(time:string)=>`Des
 /** Automatic control of a pod: one field per line, saved straight to runpod.pods (audit by trigger). */
 export function RunPodModal({pod,onClose,onSaved}:{pod:RunPodPod|null;onClose():void;onSaved(pod:RunPodPod):void}){
  const formId=useId();
- const [draft,setDraft]=useState<RunPodSchedule|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
- useEffect(()=>{if(pod){setDraft(scheduleOf(pod));setError('');}},[pod]);
+ const [draft,setDraft]=useState<RunPodSchedule|null>(null),[busy,setBusy]=useState(false);
+ useEffect(()=>{if(pod){setDraft(scheduleOf(pod));}},[pod]);
  const loadStart=useMemo(()=>fixedOptions(halfHours.map(time=>({value:time,label:startLabel(time)}))),[]);
  const loadStop=useMemo(()=>fixedOptions(halfHours.map(time=>({value:time,label:stopLabel(time)}))),[]);
  const loadIdle=useMemo(()=>fixedOptions(idleChoices.map(minutes=>({value:String(minutes),label:idleLabel(minutes)}))),[]);
@@ -29,18 +29,17 @@ export function RunPodModal({pod,onClose,onSaved}:{pod:RunPodPod|null;onClose():
  const save=async()=>{
   if(!pod||!draft)return;
   const values=runPodSchedule(draft);
-  if(!values){setError(runPodMessages.validation);return;}
-  setBusy(true);setError('');
+  if(!values){toast.error(runPodMessages.validation);return;}
+  setBusy(true);
   try{
    const result=await window.edict?.runpod.save({id:pod.id,values});
    if(result?.ok)onSaved(result.data);
-   else setError(runPodMessages[result?.code??'unavailable']);
-  }catch{setError(runPodMessages.unavailable);}
+   else toast.error(runPodMessages[result?.code??'unavailable']);
+  }catch{toast.error(runPodMessages.unavailable);}
   finally{setBusy(false);}
  };
- return <Modal open={!!pod} size="form" title={pod?.name??'Pod'} busy={busy} onClose={onClose}
-  footer={<><Button type="button" variant="text" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
-  {draft&&<form id={formId} className="modal-form" onSubmit={event=>{event.preventDefault();void save();}}>
+ return <Modal open={!!pod} size="form" title={pod?.name??'Pod'} formLabel={pod?.name??'Pod'} busy={busy} onClose={onClose} onSubmit={()=>void save()}>
+  {draft&&<>
    <div className="integration-switch-row">
     <div>
      <span className="integration-switch-label" id={`${formId}-automatic`}>Automático</span>
@@ -55,7 +54,6 @@ export function RunPodModal({pod,onClose,onSaved}:{pod:RunPodPod|null;onClose():
     {weekdayLabels.map(([day,short,name])=><button key={day} type="button" className="integration-day" aria-pressed={draft.weekdays.includes(day)} aria-label={name} disabled={busy}
      onClick={()=>set('weekdays',draft.weekdays.includes(day)?draft.weekdays.filter(item=>item!==day):[...draft.weekdays,day].sort((a,b)=>a-b))}>{short}</button>)}
    </div>
-   {error&&<p className="integration-error" role="alert">{error}</p>}
-  </form>}
+  </>}
  </Modal>;
 }

@@ -16,12 +16,11 @@ export const IconButton = forwardRef<HTMLButtonElement,IconButtonProps>(function
   return <Tooltip content={title??label}><button ref={ref} type="button" aria-label={label} data-size={size} className={`icon-button inline-flex shrink-0 items-center justify-center rounded-pill ${variant!=='default'?`icon-button-${variant}`:''} ${className}`} {...props}><Icon name={icon} />{badge}</button></Tooltip>;
 });
 
-export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { label: string; icon: IconName; error?: string; trailing?: ReactNode }>(
-  function TextField({ label, icon, error, trailing, id, ...props }, ref) {
+export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { label: string; icon: IconName; invalid?: boolean; trailing?: ReactNode }>(
+  function TextField({ label, icon, invalid, trailing, id, ...props }, ref) {
     return <div className="form-field">
       <label htmlFor={id}>{label}</label>
-      <div className={`input-wrap ${error ? 'input-invalid' : ''}`}><Icon name={icon} /><input id={id} ref={ref} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} {...props} />{trailing}</div>
-      {error && <span className="field-error" id={`${id}-error`}>{error}</span>}
+      <div className={`input-wrap ${invalid ? 'input-invalid' : ''}`}><Icon name={icon} /><input id={id} ref={ref} aria-invalid={invalid} {...props} />{trailing}</div>
     </div>;
   },
 );

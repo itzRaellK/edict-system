@@ -10,7 +10,8 @@ import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {toast} from '../toast';
 import {ClientDeleteModal} from './ClientDeleteModal';
-import {ClientModal,clientMessages,editorFromClient,ownOrigin,type ClientEditor} from './ClientFields';
+import {clientMessages,editorFromClient,ownOrigin,type ClientEditor} from './ClientFields';
+import {ClientModal} from './ClientModal';
 
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
 function readFilters(selected:Record<string,SelectedOption|undefined>):ClientFilters {

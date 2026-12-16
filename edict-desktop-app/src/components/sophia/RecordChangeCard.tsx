@@ -1,3 +1,4 @@
+import {toast} from '../toast';
 import {useId,useState} from 'react';
 import type {RecordChange,RecordChangeDecision,RecordChangeItem} from '../../../shared/sophia';
 import {Button,IconButton} from '../../design-system/primitives';
@@ -76,7 +77,7 @@ function BatchItem({item,operation,feminine,pending,busy,removed,revealed,onTogg
 
 /** Batch proposal: a continuous list, five rows at a time; the person may take items out before confirming. */
 function RecordBatch({change,onDecision,busy:externalBusy,onSkipChange}:RecordCardProps&{change:RecordChange&{items:RecordChangeItem[]}}){
-  const [deciding,setDeciding]=useState(false),[error,setError]=useState<string|null>(null),[removed,setRemoved]=useState<ReadonlySet<string>>(new Set());
+  const [deciding,setDeciding]=useState(false),[removed,setRemoved]=useState<ReadonlySet<string>>(new Set());
   const busy=deciding||!!externalBusy;
   const [shown,setShown]=useState(PAGE);
   const pending=change.state==='pending';
@@ -88,8 +89,11 @@ function RecordBatch({change,onDecision,busy:externalBusy,onSkipChange}:RecordCa
     setRemoved(next);onSkipChange?.([...next]);
   };
   const decide=async(decision:RecordChangeDecision['decision'])=>{
-    setDeciding(true);setError(null);
-    try{setError(await onDecision(decision,decision==='apply'?[...removed]:undefined));}finally{setDeciding(false);}
+    setDeciding(true);
+    try{
+      const error=await onDecision(decision,decision==='apply'?[...removed]:undefined);
+      if(error)toast.error(error);
+    }finally{setDeciding(false);}
   };
   const created=change.items.filter(item=>item.result==='applied').length,failed=change.items.filter(item=>item.result==='failed').length;
   const blocked=change.items.filter(item=>item.blocked).length,hidden=change.items.length-shown;
@@ -108,7 +112,6 @@ function RecordBatch({change,onDecision,busy:externalBusy,onSkipChange}:RecordCa
           {change.action?`${change.action}${ready.length>1?` (${ready.length})`:''}`:`${words[change.operation].verb} ${ready.length} ${ready.length===1?noun[0]:noun[1]}`}</Button>
         <Button className="w-auto" variant="text" disabled={busy} onClick={()=>void decide('discard')}>Descartar</Button>
       </div>
-      {error&&<small className="sophia-record-error" role="alert">{error}</small>}
     </>:<small role="status">{change.state==='discarded'?'Proposta descartada.':
       [plural(created,noun[0]+' '+inflect(words[change.operation].done,feminine),noun[1]+' '+inflect(words[change.operation].doneMany,feminine)),
         failed?plural(failed,inflect(words[change.operation].failed.toLowerCase(),feminine),inflect(words[change.operation].failed.toLowerCase()+'s',feminine)):null].filter(Boolean).join(', ')+'.'}</small>}
@@ -116,12 +119,15 @@ function RecordBatch({change,onDecision,busy:externalBusy,onSkipChange}:RecordCa
 }
 
 export function RecordChangeCard({change,onDecision,busy:externalBusy,onSkipChange}:RecordCardProps){
-  const [deciding,setDeciding]=useState(false),[error,setError]=useState<string|null>(null);
+  const [deciding,setDeciding]=useState(false);
   const busy=deciding||!!externalBusy;
   if(change.items)return <RecordBatch change={change as RecordChange&{items:RecordChangeItem[]}} onDecision={onDecision} busy={externalBusy} onSkipChange={onSkipChange}/>;
   const decide=async(decision:RecordChangeDecision['decision'])=>{
-    setDeciding(true);setError(null);
-    try{setError(await onDecision(decision));}finally{setDeciding(false);}
+    setDeciding(true);
+    try{
+      const error=await onDecision(decision);
+      if(error)toast.error(error);
+    }finally{setDeciding(false);}
   };
   return <section className="sophia-record-change" aria-label="Proposta de alteração de cadastro">
     <strong>{change.action??actions[change.operation]} · {change.title}</strong>
@@ -131,7 +137,6 @@ export function RecordChangeCard({change,onDecision,busy:externalBusy,onSkipChan
         <Button className="w-auto" variant={change.operation==='delete'?'danger':undefined} disabled={busy} onClick={()=>void decide('apply')}>{change.action??actions[change.operation]}</Button>
         <Button className="w-auto" variant="text" disabled={busy} onClick={()=>void decide('discard')}>Descartar</Button>
       </div>
-      {error&&<small className="sophia-record-error" role="alert">{error}</small>}
     </>:<small role="status">{change.state==='applied'?receipts[change.operation]:'Proposta descartada.'}</small>}
   </section>;
 }

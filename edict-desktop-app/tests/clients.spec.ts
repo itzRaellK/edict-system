@@ -136,6 +136,7 @@ async function login(){
  await page.getByLabel('Senha',{exact:true}).fill('fixture-password');
  await page.getByRole('button',{name:'Entrar',exact:true}).click();
  await expect(page.getByRole('button',{name:'Configurações',exact:true})).toBeVisible();
+ await page.getByRole('dialog',{name:'Chamar a Sophia pela voz?'}).getByRole('button',{name:'Agora não'}).click();
 }
 async function choose(label:string,name:string){
  await page.getByRole('combobox',{name:label,exact:true}).click();

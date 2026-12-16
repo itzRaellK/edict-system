@@ -1,14 +1,14 @@
-import {useCallback,useEffect,useId,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SophiaBridge} from '../../../shared/sophia';
-import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
+import {FormInput,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
 import {TableFilters} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
-import {Modal} from '../Modal';
-import {Skeleton,SkeletonGroup} from '../Skeleton';
+import {toast} from '../toast';
+import {KnowledgeEditModal} from './KnowledgeEditModal';
 import {StatusChip} from '../StatusChip';
 
 import {KnowledgeDeleteModal} from './KnowledgeDeleteModal';
@@ -33,8 +33,8 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
  const [selected,setSelected]=useState<CatalogRow|null>(null),[original,setOriginal]=useState<CatalogEditor|null>(null);
  const [fresh,setFresh]=useState(false);
  const [removing,setRemoving]=useState<CatalogRow|null>(null);
- const [name,setName]=useState(''),[content,setContent]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const generation=useRef(0),formId=useId(),{play}=useExperience();
+ const [name,setName]=useState(''),[content,setContent]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
+ const generation=useRef(0),{play}=useExperience();
  useEffect(()=>()=>{generation.current++;},[]);
  useEffect(()=>{
   const timer=setTimeout(()=>setQuery(search.trim()),250);
@@ -59,7 +59,7 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
 
  async function edit(row:CatalogRow){
   const current=++generation.current;
-  setFresh(false);setSelected(row);setOriginal(null);setError('');setName('');setContent('');
+  setFresh(false);setSelected(row);setOriginal(null);setLoading(true);setName('');setContent('');
   try{
    let detail:CatalogEditor;
    if(training){
@@ -75,15 +75,20 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
    if(current!==generation.current)return;
    setOriginal(detail);setName(detail.name);setContent(detail.content);
   }catch(cause){
-   if(current===generation.current)setError(cause instanceof Error?cause.message:'Não foi possível abrir o registro.');
+   if(current===generation.current){
+    toast.error(cause instanceof Error?cause.message:'Não foi possível abrir o registro.');
+    close();
+   }
+  }finally{
+   if(current===generation.current)setLoading(false);
   }
  }
- function close(){generation.current++;setSelected(null);setOriginal(null);setFresh(false);setError('');}
+ function close(){generation.current++;setSelected(null);setOriginal(null);setFresh(false);setLoading(false);}
  function create(){
   generation.current++;
   const id=crypto.randomUUID();
   setFresh(true);setSelected({id,name:'',available:true,updatedAt:''});
-  setOriginal({id,name:'',content:'',revision:''});setName('');setContent('');setError('');
+  setOriginal({id,name:'',content:'',revision:''});setName('');setContent('');setLoading(false);
  }
  function remove(id:string){
   setRemoving(null);
@@ -94,24 +99,24 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
   });
  }
  const editedName=name.trim()!==original?.name,editedContent=content.trim()!==original?.content.trim();
+ const canSubmit=!!name.trim()&&(!(fresh||editedContent)||!!content.trim())&&(editedName||editedContent);
  async function save(){
-  if(!selected||!original||busy||!name.trim()||((fresh||editedContent)&&!content.trim())||(!editedName&&!editedContent))return;
+  if(!selected||!original||busy||!canSubmit)return;
   const current=generation.current;
   const input={id:original.id,revision:original.revision,...(editedName?{name:name.trim()}:{}),...(editedContent?{content:content.trim()}:{})};
-  setBusy(true);setError('');
+  setBusy(true);
   try{
    const newRecord={id:original.id,name:name.trim(),content:content.trim()};
    const result=fresh?await (training?sophia.createTraining(newRecord):sophia.createSkill(newRecord)):
     await (training?sophia.saveTraining(input):sophia.saveSkill(input));
    if(current!==generation.current)return;
-   if(!result.ok){setError(errorText(result.code,'Não foi possível salvar a alteração.'));play('error');return;}
+   if(!result.ok){toast.error(errorText(result.code,'Não foi possível salvar a alteração.'));play('error');return;}
    data.upsert([{...selected,name:input.name??original.name,updatedAt:result.data.updatedAt}]);
    close();play('success');
   }catch{
-   if(current===generation.current){setError('Não foi possível salvar a alteração.');play('error');}
+   if(current===generation.current){toast.error('Não foi possível salvar a alteração.');play('error');}
   }finally{setBusy(false);}
  }
- const loading=!!selected&&!original&&!error;
  const columns:readonly TableColumn<CatalogRow>[]=[
   {key:'name',title:'Nome',grow:3,render:row=><>
    {deletion.states.get(row.id)!=='pending'&&<button type="button" className="memory-preview" onClick={()=>void edit(row)}>{row.name}</button>}
@@ -128,16 +133,9 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
    actions={<><FormInput type="search" label={`Pesquisar ${plural.toLocaleLowerCase()}`} containerClassName="memory-search"
     value={search} maxLength={200} onChange={event=>setSearch(event.target.value)}/>
     <TableFilters filters={[{key:'state',label:'Situação',selected:filter,loadOptions:loadStates}]} onApply={values=>setFilter(values.state)} onClear={()=>setFilter(undefined)}/><IconButton className="settings-add" icon="plus" label={`Adicionar ${label.toLocaleLowerCase()}`} onClick={create}/></>}/>
-  <Modal open={!!selected} title={label} size="text" loading={loading} busy={busy} onClose={close}
-   footer={<><Button type="button" variant="text" disabled={busy} onClick={close}>{original?'Cancelar':'Fechar'}</Button>
-    {original&&<Button type="submit" form={formId} disabled={busy||!name.trim()||((fresh||editedContent)&&!content.trim())||(!editedName&&!editedContent)}>Salvar</Button>}</>}>
-   <form id={formId} className="modal-form text-editor" onSubmit={event=>{event.preventDefault();void save();}}>
-    {loading&&<SkeletonGroup label={`Carregando ${label.toLocaleLowerCase()}`} className="text-editor-skeleton"><Skeleton width="100%"/><Skeleton width="100%"/></SkeletonGroup>}
-    {original&&<><FormInput data-modal-autofocus label="Nome" value={name} maxLength={120} onChange={event=>setName(event.target.value)}/>
-     <FormTextarea label={training?'Procedimento':'Orientação'} value={content} onChange={event=>setContent(event.target.value)}/></>}
-    {error&&<p role="alert" className="sophia-inline-error">{error}</p>}
-   </form>
-  </Modal>
+  <KnowledgeEditModal open={!!selected} training={training} label={label} loading={loading} editable={!!original}
+   busy={busy} canSubmit={canSubmit} name={name} content={content} onNameChange={setName} onContentChange={setContent}
+   onSubmit={()=>void save()} onClose={close}/>
   <KnowledgeDeleteModal row={removing} label={label} onConfirm={()=>{if(removing)remove(removing.id);}} onClose={()=>setRemoving(null)}/>
  </section>;
 }

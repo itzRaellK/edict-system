@@ -9,7 +9,7 @@ import type {SelectedOption} from '../data/SearchableSelect';
 import {formatUpdatedAt} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {toast} from '../toast';
-import {CaseModal,caseMessages,editorFromCase,newCaseEditor,type CaseEditor} from './CaseModal';
+import {CaseModal,caseMessages,newCaseEditor,type CaseEditor,editorFromCase} from './CaseModal';
 import {CaseProgressModal} from './CaseProgressModal';
 import {CaseDeleteModal} from './CaseDeleteModal';
 import {casesTableColumns} from './table-layouts';

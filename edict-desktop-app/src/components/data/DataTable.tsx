@@ -1,3 +1,4 @@
+import {toast} from '../toast';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import {SkeletonGroup} from '../Skeleton';
 import {TableSkeletonRows,TableColumnGroup,tableMinimumWidth,sizeTableColumns,type TableColumnLayout} from './TableStructure';
@@ -12,6 +13,7 @@ interface Props<T> {
   emptyMessage:string; actions?:ReactNode;
 }
 export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,onLoadMore,emptyMessage,actions}:Props<T>) {
+  useEffect(()=>{if(error)toast.error(error);},[error]);
   const table=useRef<HTMLTableElement>(null);
   const viewport=useRef<HTMLDivElement>(null),sentinel=useRef<HTMLDivElement>(null),body=useRef<HTMLTableSectionElement>(null);
   useLayoutEffect(()=>{
@@ -69,7 +71,7 @@ export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,on
         {loading&&<tbody className="data-skeleton-body" aria-hidden="true"><TableSkeletonRows columns={columns} rows={rows.length?1:20}/></tbody>}
       </table>
       {!loading&&!error&&!rows.length&&<p className="data-empty">{emptyMessage}</p>}
-      {error&&<div className="data-load-error" role="alert"><span>{error}</span><Button variant="text" onClick={onLoadMore}>Tentar novamente</Button></div>}
+      {error&&<div className="data-load-error"><Button variant="text" onClick={onLoadMore}>Tentar novamente</Button></div>}
       {loading&&<SkeletonGroup label={`Carregando ${label}`}/>}
       <div ref={sentinel} className="data-sentinel" />
       {hasMore&&!loading&&!error&&<Button className="data-load-more" variant="text" onClick={onLoadMore}>Carregar mais</Button>}

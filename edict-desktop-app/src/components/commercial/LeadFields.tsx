@@ -1,9 +1,6 @@
-import {useCallback,useEffect,useId,useRef,useState,type FormEvent,type InputHTMLAttributes} from 'react';
-import {leadFields,type Lead,type LeadDetail,type LeadFailure,type LeadFields as Fields,type LeadOptionField} from '../../../shared/leads';
-import type {CommercialChannel,ProfileReference} from '../../../shared/profile';
-import {Button} from '../../design-system/primitives';
-import {useExperience} from '../../feedback/ExperienceProvider';
-import {Modal} from '../Modal';
+import {useCallback,type InputHTMLAttributes} from 'react';
+import {type Lead,type LeadDetail,type LeadFailure,type LeadFields as Fields,type LeadOptionField} from '../../../shared/leads';
+import type {ProfileReference} from '../../../shared/profile';
 import {cpfDigits,formatCpf} from '../../../shared/cpf';
 import {FormInput,FormTextarea} from '../../design-system/primitives';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
@@ -100,35 +97,4 @@ export function LeadFormSkeleton(){
    {Array.from({length:count},(_,index)=><Skeleton key={index} variant="field"/>)}
   </fieldset>)}
  </SkeletonGroup>;
-}
-
-/**
- * Cadastro e edição de lead num modal próprio, no molde do ClientModal: usado pelo Comercial e por quem precisa criar um
- * lead a partir de outra tela (como o "Adicionar contato" das Conversas). O canal (externo ou online) vem de quem abre.
- */
-export function LeadModal({editor,loading=false,channel,onChange,onClose,onSaved}:{editor:LeadEditor|null;loading?:boolean;channel:CommercialChannel;
- onChange(editor:LeadEditor):void;onClose():void;onSaved(lead:Lead):void}){
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const formId=useId(),alive=useRef(false),{play}=useExperience();
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- useEffect(()=>{if(!editor)setError('');},[editor]);
- const fail=(code:LeadFailure)=>{setError(leadMessages[code]);play('error');};
- async function save(event:FormEvent){
-  event.preventDefault();if(!editor||busy)return;
-  if(!leadFields(editor.fields)){fail('validation');return;}
-  setBusy(true);setError('');play('submit');
-  try{
-   const result=await window.edict?.leads.save({id:editor.id,channel,fields:editor.fields});
-   if(!alive.current)return;
-   if(result?.ok){onSaved(result.data);play('success');}else fail(result?.code??'unavailable');
-  }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
- }
- return <Modal open={!!editor||loading} title="Lead" size="user" busy={busy} loading={loading} onClose={onClose}
-  footer={<><Button variant="text" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||loading}>{busy?'Salvando…':'Salvar'}</Button></>}>
-  {loading&&<LeadFormSkeleton/>}
-  {editor&&<form id={formId} className="modal-form user-form" aria-label={editor.id?'Editar lead':'Novo lead'} onSubmit={save}>
-   <LeadFields editor={editor} busy={busy} onChange={onChange}/>{error&&<p className="settings-error" role="alert">{error}</p>}
-  </form>}
- </Modal>;
 }

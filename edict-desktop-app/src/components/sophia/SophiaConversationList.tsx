@@ -1,21 +1,21 @@
-import {useEffect,useId,useRef,useState,type Dispatch,type FormEvent,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type Dispatch,type ReactNode} from 'react';
 import type {SophiaAction,SophiaConversation,SophiaFolder,SophiaSession} from '../../../shared/sophia-workspace';
 import {Icon} from '../Icon';
 import {Tooltip} from '../Tooltip';
-import {Button,FormInput,IconButton} from '../../design-system/primitives';
-import {SearchableSelect} from '../data/SearchableSelect';
+import {Button,IconButton} from '../../design-system/primitives';
 import {FolderDeleteModal} from './FolderDeleteModal';
 import {toast} from '../toast';
-import {Modal} from '../Modal';
+import {FolderCreateModal} from './FolderCreateModal';
+import {ConversationActionModal,type ConversationAction} from './ConversationActionModal';
 
 export function SophiaConversationList({deletingChats,deletingFolders,session,dispatch,onNewConversation,onClose,modal,onSelectConversation,active,navigationControl,deleteFolder,saveFolder,moveConversation,onMemories,moreFolders,loadFolderOptions}:{
  deletingChats:ReadonlySet<string>;deletingFolders:ReadonlySet<string>;loadFolderOptions(search:string,offset:number):Promise<{options:{value:string;label:string}[];nextOffset:number|null}>;saveFolder(id:string,name:string):Promise<string|null>;moveConversation(id:string,folderId:string|null):Promise<string|null>;onMemories():void;moreFolders?:ReactNode;deleteFolder(id:string):Promise<string|null>;navigationControl?:ReactNode;active:boolean;onSelectConversation():void;modal:boolean;session:SophiaSession;dispatch:Dispatch<SophiaAction>;onNewConversation():void;onClose():void;
 }){
  const folderDraftId=useRef(crypto.randomUUID());
- const panel=useRef<HTMLElement>(null),createButton=useRef<HTMLButtonElement>(null),formId=useId();
- const [folderSaving,setFolderSaving]=useState(false),[moving,setMoving]=useState(false),[moveError,setMoveError]=useState('');
- const [creatingFolder,setCreatingFolder]=useState(false),[name,setName]=useState(''),[folderError,setFolderError]=useState('');
- const [action,setAction]=useState<{chat:SophiaConversation;mode:'organize'|'delete'}|null>(null),[folderId,setFolderId]=useState<string|null>(null);
+ const panel=useRef<HTMLElement>(null),createButton=useRef<HTMLButtonElement>(null);
+ const [folderSaving,setFolderSaving]=useState(false),[moving,setMoving]=useState(false);
+ const [creatingFolder,setCreatingFolder]=useState(false),[name,setName]=useState('');
+ const [action,setAction]=useState<ConversationAction|null>(null),[folderId,setFolderId]=useState<string|null>(null);
  const actionOrigin=useRef<string|null>(null);
  const [deletingFolder,setDeletingFolder]=useState<SophiaFolder|null>(null),[deletingFolderBusy,setDeletingFolderBusy]=useState(false);
  const folderBusy=!!deletingFolder&&chatsInFolder(deletingFolder.id).some(chat=>chat.pending);
@@ -23,17 +23,39 @@ export function SophiaConversationList({deletingChats,deletingFolders,session,di
  async function confirmFolderDelete(){if(!deletingFolder||deletingFolderBusy||folderBusy)return;const target=deletingFolder;setDeletingFolder(null);setDeletingFolderBusy(true);try{const error=await deleteFolder(target.id);if(error){toast.error(error);setDeletingFolder(target);}}catch{toast.error('Não foi possível excluir a pasta. Tente novamente.');setDeletingFolder(target);}finally{setDeletingFolderBusy(false);}}
  useEffect(()=>{if(modal&&active)panel.current?.querySelector<HTMLButtonElement>('button')?.focus();},[modal,active]);
  const chats=session.conversations.filter(chat=>chat.status==='active');
- const loadFolders=loadFolderOptions;
- function closeFolderForm(){folderDraftId.current=crypto.randomUUID();setCreatingFolder(false);setName('');setFolderError('');}
- async function createFolder(event:FormEvent){
-  event.preventDefault();const trimmed=name.trim();if(!trimmed)return;
-  if(session.folders.some(folder=>folder.name.toLocaleLowerCase('pt-BR')===trimmed.toLocaleLowerCase('pt-BR'))){setFolderError('Já existe uma pasta com esse nome.');return;}
-  if(folderSaving)return;setFolderSaving(true);try{const error=await saveFolder(folderDraftId.current,trimmed);if(error)setFolderError(error);else closeFolderForm();}finally{setFolderSaving(false);}
+ function closeFolderForm(){folderDraftId.current=crypto.randomUUID();setCreatingFolder(false);setName('');}
+ async function createFolder(){
+  const trimmed=name.trim();
+  if(folderSaving||!trimmed)return;
+  if(session.folders.some(folder=>folder.name.toLocaleLowerCase('pt-BR')===trimmed.toLocaleLowerCase('pt-BR'))){
+   toast.error('Já existe uma pasta com esse nome.');return;
+  }
+  setFolderSaving(true);
+  try{
+   const error=await saveFolder(folderDraftId.current,trimmed);
+   if(error)toast.error(error);else closeFolderForm();
+  }catch{toast.error('Não foi possível salvar a pasta.');}
+  finally{setFolderSaving(false);}
  }
- function openAction(chat:SophiaConversation,mode:'organize'|'delete',origin:string){actionOrigin.current=origin;setMoveError('');setFolderId(chat.folderId);setAction({chat,mode});}
+ function openAction(chat:SophiaConversation,mode:ConversationAction['mode'],origin:string){
+  actionOrigin.current=origin;setFolderId(chat.folderId);setAction({chat,mode});
+ }
+ async function move(){
+  if(!action||moving||folderId===action.chat.folderId)return;
+  setMoving(true);
+  try{
+   const error=await moveConversation(action.chat.id,folderId);
+   if(error)toast.error(error);else setAction(null);
+  }catch{toast.error('Não foi possível mover a conversa.');}
+  finally{setMoving(false);}
+ }
+ function deleteConversation(){
+  if(!action||action.chat.pending)return;
+  dispatch({type:'inactivate',id:action.chat.id,fallbackId:crypto.randomUUID()});
+  setAction(null);
+ }
  function returnToConversation(){const origin=actionOrigin.current?document.getElementById(actionOrigin.current):null;return origin?.getClientRects().length&&!origin.closest('[inert],[hidden]')?origin:createButton.current;}
  const selectedFolder=session.folders.find(folder=>folder.id===folderId);
- const moveChanged=!!action&&folderId!==action.chat.folderId;
  function conversation(chat:SophiaConversation){
   const busy=deletingChats.has(chat.id);
   return <li key={chat.id} className={`sophia-conversation-item ${chat.id===session.activeId?'is-selected':''}`}>
@@ -57,7 +79,7 @@ export function SophiaConversationList({deletingChats,deletingFolders,session,di
    <div className="sophia-list-heading">{navigationControl}<h2>Conversas</h2><IconButton size="xs" label="Memórias da Sophia" icon="spark" onClick={onMemories}/></div>
    <Button variant="text" className="sophia-text-action sophia-new-conversation" aria-label="Criar nova conversa" onClick={onNewConversation}><Icon name="plus"/>Nova conversa</Button>
    <div className="sophia-list-scroll">
-    <div className="sophia-folder-heading"><h3>Pastas</h3><IconButton ref={createButton} size="xs" label="Criar pasta" icon="folder-plus" aria-expanded={creatingFolder} onClick={()=>{setCreatingFolder(true);setFolderError('');}}/></div>
+    <div className="sophia-folder-heading"><h3>Pastas</h3><IconButton ref={createButton} size="xs" label="Criar pasta" icon="folder-plus" aria-expanded={creatingFolder} onClick={()=>setCreatingFolder(true)}/></div>
     {!session.folders.length&&<p className="sophia-list-empty">Organize suas conversas em pastas.</p>}
     {session.folders.map(folder=><section className="sophia-folder" key={folder.id}>
      <div className="sophia-folder-row" aria-busy={deletingFolders.has(folder.id)}>
@@ -71,17 +93,13 @@ export function SophiaConversationList({deletingChats,deletingFolders,session,di
     {moreFolders}<h3 className="sophia-recent-heading">Conversas recentes</h3><ul>{chats.filter(chat=>!chat.folderId).map(conversation)}</ul>
    </div>
   </aside>
-  <Modal open={creatingFolder} title="Pasta" size="confirm" width="narrow" busy={folderSaving} onClose={closeFolderForm} footer={<><Button variant="text" disabled={folderSaving} onClick={closeFolderForm}>Cancelar</Button><Button type="submit" form={formId} aria-label="Salvar pasta" disabled={folderSaving||!name.trim()}>Salvar</Button></>}>
-   <form id={formId} className="modal-form" onSubmit={createFolder}><FormInput label="Nome da pasta" data-modal-autofocus="" maxLength={60} value={name} onChange={event=>{setName(event.target.value);setFolderError('');}} aria-invalid={!!folderError} aria-describedby={folderError?formId+'-error':undefined}/>{folderError&&<p id={formId+'-error'} className="sophia-inline-error" role="alert">{folderError}</p>}</form>
-  </Modal>
+  <FolderCreateModal open={creatingFolder} name={name} busy={folderSaving} onChange={setName}
+   onSubmit={()=>void createFolder()} onClose={closeFolderForm}/>
   <FolderDeleteModal folder={deletingFolder} pending={folderBusy} busy={deletingFolderBusy} returnFocus={returnToConversation}
    onConfirm={()=>void confirmFolderDelete()} onClose={()=>setDeletingFolder(null)}/>
-  <Modal open={!!action} title={action?.mode==='delete'?'Excluir conversa?':'Conversa'} size="confirm" width="narrow" busy={moving} onClose={()=>setAction(null)} returnFocus={returnToConversation}
-   footer={action?.mode==='delete'?<><Button variant="text" onClick={()=>setAction(null)}>Cancelar</Button><Button variant="danger" disabled={!!action.chat.pending} onClick={()=>{dispatch({type:'inactivate',id:action.chat.id,fallbackId:crypto.randomUUID()});setAction(null);}}>Excluir conversa</Button></>:<>
-    <IconButton className="sophia-dialog-delete" size="xs" variant="danger-hover" label="Excluir conversa" icon="trash" disabled={!!action?.chat.pending} onClick={()=>{if(action)setAction({...action,mode:'delete'});}}/>
-    <Button variant="text" onClick={()=>setAction(null)}>Cancelar</Button><Button disabled={!moveChanged||moving} onClick={()=>{if(!action||moving)return;setMoving(true);void moveConversation(action.chat.id,folderId).then(error=>{if(error)setMoveError(error);else setAction(null);}).finally(()=>setMoving(false));}}>Mover</Button>
-   </>}>
-   {moveError&&<p className="sophia-inline-error" role="alert">{moveError}</p>}{action?.mode==='delete'?<div><p>{action.chat.title}</p><small className="sophia-folder-delete-hint">Exclusão definitiva. Memórias preservadas.</small></div>:<SearchableSelect label="Pasta" selected={{value:folderId,label:selectedFolder?.name??'Sem pasta'}} loadOptions={loadFolders} onChange={option=>setFolderId(option?.value??null)}/>}
-  </Modal>
+  <ConversationActionModal action={action} folderId={folderId} folderName={selectedFolder?.name} busy={moving}
+   returnFocus={returnToConversation} loadFolders={loadFolderOptions} onSelectFolder={setFolderId}
+   onAskDelete={()=>{if(action)setAction({...action,mode:'delete'});}} onDelete={deleteConversation}
+   onMove={()=>void move()} onClose={()=>setAction(null)}/>
  </>;
 }

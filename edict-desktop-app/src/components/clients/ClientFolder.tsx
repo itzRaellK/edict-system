@@ -1,19 +1,20 @@
 import {lazy,Suspense,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {formatDocument,type Client} from '../../../shared/clients';
-import {documentCategories,documentKind,documentKinds,formatBytes,type ChosenFile,type ClientCase,type ClientDocument,type DocumentCategory,type DocumentFailure,type DocumentKind,type PreviewFile,clientFileProblem} from '../../../shared/client-documents';
+import {documentCategories,documentKind,documentKinds,formatBytes,type ChosenFile,type ClientCase,type ClientDocument,type DocumentCategory,type DocumentFailure,type DocumentKind,clientFileProblem} from '../../../shared/client-documents';
 import type {UserProfile} from '../../../shared/profile';
 import {CaseModal,newCaseEditor,type CaseEditor} from '../cases/CaseModal';
 import {Button,FormInput,IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Icon} from '../Icon';
 import {DocumentThumbnail} from './DocumentThumbnail';
-import {Modal} from '../Modal';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
-import {SearchableSelect} from '../data/SearchableSelect';
 import {saveClientDownload,uploads,useUploads} from './upload-queue';
 import './client-folder.css';
 import {canTreat,treatInFolder} from './folder-treatment';
 import {DocumentDeleteModal} from './DocumentDeleteModal';
+import {DocumentEditModal,type DocumentEditing} from './DocumentEditModal';
+import {DocumentLinkModal,type DocumentLinks} from './DocumentLinkModal';
+import {DocumentSendModal,type DocumentSending} from './DocumentSendModal';
 import {toast} from '../toast';
 
 const FileViewer=lazy(async()=>({default:(await import('../viewer/FileViewer')).FileViewer}));
@@ -73,8 +74,8 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  const marquee=useRef<{x:number;y:number;base:Set<string>;moved:boolean}|null>(null),body=useRef<HTMLDivElement>(null);
  const [folder,setFolder]=useState<Folder>('all'),[dropTarget,setDropTarget]=useState<string|null>(null);
  const dragDepth=useRef(0);
- const [linking,setLinking]=useState<{selected:Set<string>;options:ClientDocument[]}|null>(null);
- const [editing,setEditing]=useState<{item:ClientDocument;title:string;target:string}|null>(null);
+ const [linking,setLinking]=useState<DocumentLinks|null>(null);
+ const [editing,setEditing]=useState<DocumentEditing|null>(null);
  const generation=useRef(0);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const bridge=window.edict?.clientDocuments;
@@ -142,7 +143,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
   play('submit');
   void treatInFolder({id:client.id,name:client.name,document:client.document},files,()=>{if(alive.current)void load();});
  }
- const [sending,setSending]=useState<{files:ChosenFile[];section?:string}|null>(null);
+ const [sending,setSending]=useState<DocumentSending|null>(null);
  async function choose(){
   const result=await bridge?.choose();
   if(!alive.current||!result)return;
@@ -322,33 +323,12 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
   <CaseModal editor={caseEditor} onChange={next=>setCaseEditor(current=>current&&current.id===next.id?next:current)} onClose={()=>setCaseEditor(null)}
    onSaved={()=>{setCaseEditor(null);setNotice('Processo criado; a pasta dele já está disponível.');void load();}}/>
 
-  <Modal open={!!linking} title="Referenciar documentos" size="text" busy={busy} onClose={()=>setLinking(null)}
-   footer={<><Button variant="text" disabled={busy} onClick={()=>setLinking(null)}>Cancelar</Button><Button disabled={busy} onClick={()=>void saveLinks()}>{busy?'Salvando…':'Salvar referências'}</Button></>}>
-   {linking&&<div className="folder-link-list">
-    {!linking.options.length&&<p className="folder-empty">Não há documentos pessoais, do escritório ou financeiros para referenciar.</p>}
-    {linking.options.map(item=><label key={item.id} className="user-flag">
-     <input type="checkbox" checked={linking.selected.has(item.id)} disabled={busy} onChange={event=>setLinking(current=>{if(!current)return current;const selected=new Set(current.selected);if(event.target.checked)selected.add(item.id);else selected.delete(item.id);return {...current,selected};})}/>
-     {item.name}<small>{documentCategories.find(category=>category.id===item.category)?.label}</small>
-    </label>)}
-   </div>}
-  </Modal>
+  <DocumentLinkModal links={linking} busy={busy} onChange={setLinking} onSubmit={()=>void saveLinks()} onClose={()=>setLinking(null)}/>
 
-  <Modal open={!!sending} title="Enviar documentos" size="short" onClose={()=>setSending(null)}
-   footer={<><Button variant="text" onClick={()=>{const chosen=sending;setSending(null);if(chosen)send(chosen.files,chosen.section);}}>Só enviar</Button>
-    <Button onClick={()=>{const chosen=sending;setSending(null);if(chosen)treat(chosen.files);}}>Tratar e salvar</Button></>}>
-   <p>{sending?.files.length===1?sending.files[0]!.name:`${sending?.files.length??0} arquivos`}</p>
-   <p>Tratar e salvar: a Sophia junta frente e verso, corrige a rotação, converte em PDF e guarda cada documento na pasta certa, com o contexto lido. Os arquivos que não são PDF nem imagem vão como estão.</p>
-   <p>Só enviar: guarda os arquivos como estão{sending?.section?' nesta pasta':''}.</p>
-  </Modal>
-  <Modal open={!!editing} title="Editar documento" size="fields" busy={busy} onClose={()=>setEditing(null)}
-   footer={<><Button variant="text" disabled={busy} onClick={()=>setEditing(null)}>Cancelar</Button><Button disabled={busy||!editing?.title.trim()||!editing.target} onClick={()=>void change()}>{busy?'Salvando…':'Salvar'}</Button></>}>
-   {editing&&<form className="modal-form" onSubmit={event=>{event.preventDefault();void change();}}>
-    <FormInput label="Título do documento" autoFocus data-modal-autofocus="" maxLength={120} value={editing.title} disabled={busy} autoComplete="off" onChange={event=>setEditing({...editing,title:event.target.value})}/>
-    <SearchableSelect label="Pasta do documento" disabled={busy} selected={folderOptions.find(option=>option.value===editing.target)}
-     loadOptions={async search=>({options:folderOptions.filter(option=>option.label.toLowerCase().includes(search.trim().toLowerCase())),nextOffset:null})}
-     onChange={option=>{if(option?.value)setEditing({...editing,target:option.value});}}/>
-   </form>}
-  </Modal>
+  <DocumentSendModal sending={sending} onClose={()=>setSending(null)}
+   onSend={()=>{const chosen=sending;setSending(null);if(chosen)send(chosen.files,chosen.section);}}
+   onTreat={()=>{const chosen=sending;setSending(null);if(chosen)treat(chosen.files);}}/>
+  <DocumentEditModal editing={editing} folders={folderOptions} busy={busy} onChange={setEditing} onSubmit={()=>void change()} onClose={()=>setEditing(null)}/>
 
   <DocumentDeleteModal rows={deleting} busy={busy} onConfirm={remove} onClose={()=>setDeleting(null)}/>
  </section>;

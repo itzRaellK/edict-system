@@ -2,12 +2,11 @@ import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState,type FormEve
 import {deliveryError,messagingCanSend,messagingRefresh,nationalPhone,type MessagingBridge,type MessagingConversation,type MessagingIdentity,type MessagingMessage,type MessagingPersonKind} from '../../../shared/messaging';
 import type {UserProfile} from '../../../shared/profile';
 import {Button,FormTextarea,IconButton} from '../../design-system/primitives';
-import {Modal} from '../Modal';
 import {toast} from '../toast';
-import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 import {formatPhone} from '../commercial/LeadFields';
 import {AddContact} from './AddContact';
-import {personLabel,usePeopleOptions} from './NewConversation';
+import {ChangeContactModal} from './ChangeContactModal';
+import {personLabel} from './NewConversation';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Avatar,MessagingError} from './MessagingLayout';
@@ -76,27 +75,6 @@ function MessageBubble({message,showDate,startsRun,endsRun,simulated,onRetry}:{
 
 const linkLabels={client:'Cliente',lead:'Lead',collaborator:'Colaborador'} as const;
 
-/** Troca do dono do número: escolhe outro cliente ou lead com telefone pelo mesmo seletor da Nova conversa. */
-function ChangeContact({bridge,open,onClose,onChoose}:{bridge:MessagingBridge;open:boolean;onClose():void;onChoose(kind:MessagingPersonKind,id:string):Promise<boolean>}){
-  const people=usePeopleOptions(bridge);
-  const [selected,setSelected]=useState<SelectedOption|undefined>();
-  const [busy,setBusy]=useState(false);
-  const person=people.person(selected?.value);
-  function close(){if(!busy){setSelected(undefined);onClose();}}
-  async function save(){
-    if(!person||busy)return;
-    setBusy(true);
-    const done=await onChoose(person.kind,person.id);
-    setBusy(false);
-    if(done){setSelected(undefined);onClose();}
-  }
-  return <Modal open={open} title="Trocar contato" size="fields-select" busy={busy} onClose={close} footer={<>
-    <Button variant="secondary" className="messaging-secondary" onClick={close} disabled={busy}>Cancelar</Button>
-    <Button onClick={()=>void save()} disabled={busy||!person}>{busy?'Salvando…':'Vincular'}</Button>
-  </>}>
-    <SearchableSelect label="Contato (nome, CPF ou telefone)" selected={selected} emptyOption={false} disabled={busy} loadOptions={people.load} onChange={setSelected}/>
-  </Modal>;
-}
 
 export function ConversationThread({bridge,conversation,profile,onChange,onBack}:{bridge:MessagingBridge;conversation:MessagingConversation;profile:UserProfile;
   onChange(row:MessagingConversation):void;onBack():void}){
@@ -346,6 +324,6 @@ export function ConversationThread({bridge,conversation,profile,onChange,onBack}
     </div>
     <AddContact kind={adding} phone={conversation.phone} profile={profile} onClose={()=>setAdding(null)}
       onSaved={(kind,id)=>{setAdding(null);void link(kind,id);}}/>
-    <ChangeContact bridge={bridge} open={changing} onClose={()=>setChanging(false)} onChoose={link}/>
+    <ChangeContactModal bridge={bridge} open={changing} onClose={()=>setChanging(false)} onChoose={link}/>
   </section>;
 }

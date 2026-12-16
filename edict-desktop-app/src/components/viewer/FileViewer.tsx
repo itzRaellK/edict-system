@@ -6,12 +6,13 @@ import {IconButton} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {Modal} from '../Modal';
 import {Skeleton} from '../Skeleton';
+import {toast} from '../toast';
 import {MediaPlayer} from './MediaPlayer';
 import './viewer.css';
 
 GlobalWorkerOptions.workerSrc=workerUrl;
 export interface ViewerItem {id:string;name:string;mime_type:string;byte_size:number}
-type Loaded={file:PreviewFile;url:string|null}|{error:string}|null;
+type Loaded={file:PreviewFile;url:string|null}|'unsupported'|'failed'|null;
 const ZOOMS=[0.5,0.75,1,1.25,1.5,2,2.5,3];
 const nextZoom=(current:number,direction:1|-1)=>direction>0?ZOOMS.find(value=>value>current)??current:[...ZOOMS].reverse().find(value=>value<current)??current;
 
@@ -73,12 +74,14 @@ function PdfPage({pdf,number,width,onVisible}:{pdf:PDFDocumentProxy;number:numbe
 }
 
 function PdfView({file,zoom,onZoom}:{file:PreviewFile;zoom:number;onZoom(direction:1|-1):void}){
- const [pdf,setPdf]=useState<PDFDocumentProxy|null>(null),[error,setError]=useState(''),[page,setPage]=useState(1);
+ const [pdf,setPdf]=useState<PDFDocumentProxy|null>(null),[failed,setFailed]=useState(false),[page,setPage]=useState(1);
  const area=useRef<HTMLDivElement>(null),width=useWidth(area);
  useViewerGestures(area,onZoom);
  useEffect(()=>{
   let active=true;const loading=getDocument({data:Uint8Array.from(file.bytes),disableFontFace:true,useWasm:false});
-  loading.promise.then(loaded=>{if(active)setPdf(loaded);},()=>{if(active)setError('Não foi possível abrir este PDF.');});
+  loading.promise.then(loaded=>{if(active)setPdf(loaded);},()=>{
+   if(active){setFailed(true);toast.error('Não foi possível abrir este PDF.');}
+  });
   return()=>{active=false;void loading.destroy().catch(()=>{});};
  },[file]);
  // At 100% each page fills the width of the viewer; the zoom grows or shrinks from there.
@@ -86,7 +89,7 @@ function PdfView({file,zoom,onZoom}:{file:PreviewFile;zoom:number;onZoom(directi
  const go=(target:number)=>area.current?.querySelector(`[data-page="${target}"]`)?.scrollIntoView({block:'start'});
  return <div className="viewer-pdf">
   <div className="viewer-pdf-scroll" ref={area}>
-   {error?<p className="viewer-message">{error}</p>:!pdf?<Skeleton className="viewer-skeleton"/>
+   {failed?null:!pdf?<Skeleton className="viewer-skeleton"/>
     :Array.from({length:pdf.numPages},(_,index)=><PdfPage key={index} pdf={pdf} number={index+1} width={pageWidth} onVisible={setPage}/>)}
   </div>
   {pdf&&pdf.numPages>1&&<div className="viewer-pager" role="group" aria-label="Páginas">
@@ -119,13 +122,13 @@ export function FileViewer({open,items,index,onIndex,onClose,load,onDownload}:{o
  const changeZoom=(direction:1|-1)=>setZoom(current=>nextZoom(current,direction));
  useEffect(()=>{
   if(!open||!item)return;let active=true,created:string|null=null;setLoaded(null);setZoom(1);
-  if(kind==='other'){setLoaded({error:''});return;}
+  if(kind==='other'){setLoaded('unsupported');return;}
   void load(item).then(result=>{
    if(!active)return;
-   if(!result.ok){setLoaded({error:result.message});return;}
+   if(!result.ok){setLoaded('failed');toast.error(result.message);return;}
    created=kind==='pdf'?null:URL.createObjectURL(new Blob([Uint8Array.from(result.data.bytes)],{type:result.data.mimeType}));
    setLoaded({file:result.data,url:created});
-  });
+  }).catch(()=>{if(active){setLoaded('failed');toast.error('Não foi possível carregar a visualização.');}});
   return()=>{active=false;if(created)URL.revokeObjectURL(created);};
  },[open,item?.id]);
  useEffect(()=>{
@@ -140,8 +143,9 @@ export function FileViewer({open,items,index,onIndex,onClose,load,onDownload}:{o
   window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);
  },[open,index,items.length,onIndex,zoomable]);
  const content=!item?null:!loaded?<Skeleton className="viewer-skeleton"/>
-  :'error' in loaded?<div className="viewer-unavailable"><Icon name="document"/><strong>{item.name}</strong>
-   <p>{loaded.error||'Este tipo de arquivo não tem visualização no aplicativo. Baixe para abrir no computador.'}</p></div>
+  :loaded==='failed'?null
+  :loaded==='unsupported'?<div className="viewer-unavailable"><Icon name="document"/><strong>{item.name}</strong>
+   <p>Este tipo de arquivo não tem visualização no aplicativo. Baixe para abrir no computador.</p></div>
   :kind==='pdf'?<PdfView file={loaded.file} zoom={zoom} onZoom={changeZoom}/>
   :kind==='image'?<ImageView url={loaded.url!} name={item.name} zoom={zoom} onZoom={changeZoom}/>
   :<MediaPlayer url={loaded.url!} kind={kind==='video'?'video':'audio'} name={item.name}/>;

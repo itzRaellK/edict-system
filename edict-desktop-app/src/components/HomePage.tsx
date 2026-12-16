@@ -2,14 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { firstName, type UserProfile } from '../../shared/profile';
 import { SophiaWorkspace } from './sophia/SophiaWorkspace';
 import { useExperience } from '../feedback/ExperienceProvider';
-import {toast} from './toast';
 
-export function HomePage({ profile, error, homeRequest, visible }: { profile: UserProfile; error?: string; homeRequest: number; visible: boolean }) {
+export function HomePage({ profile, homeRequest, visible }: { profile: UserProfile; homeRequest: number; visible: boolean }) {
   const [view, setView] = useState<'sophia' | 'overview'>('sophia');
   const main = useRef<HTMLElement>(null);
   const { play } = useExperience();
   useEffect(() => { if (visible) main.current?.focus({ preventScroll: true }); }, [visible]);
-  useEffect(() => { if (error) toast.error(error); }, [error]);
   useEffect(() => { if (homeRequest) { setView('sophia'); main.current?.focus({ preventScroll: true }); } }, [homeRequest]);
   const switcher = <div className="home-view-switch" role="group" aria-label="Visualização do Início">
     <button type="button" aria-pressed={view === 'sophia'} onClick={() => { if (view !== 'sophia') { setView('sophia'); play('tap'); } }}>Sophia</button>

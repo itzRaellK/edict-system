@@ -1,3 +1,4 @@
+import {toast} from '../toast';
 import {useRef,useState} from 'react';
 import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
@@ -25,6 +26,7 @@ export function useKnowledgeDeletion() {
       play('success');
     } catch {
       transition(id,'failed');
+      toast.error('Não foi possível excluir.');
       play('error');
     }
   }
@@ -34,6 +36,6 @@ export function useKnowledgeDeletion() {
 
 export function KnowledgeDeletionFeedback({state,retry}:{state:DeletionState|undefined;retry:()=>void}) {
   if(state==='pending')return <span className="knowledge-deleting" role="status">Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span>;
-  if(state==='failed')return <div className="knowledge-deleting sophia-inline-error"><span role="alert">Não foi possível excluir.</span><Button variant="text" onClick={retry}>Tentar novamente</Button></div>;
+  if(state==='failed')return <div className="knowledge-deleting"><Button variant="text" onClick={retry}>Tentar novamente</Button></div>;
   return null;
 }

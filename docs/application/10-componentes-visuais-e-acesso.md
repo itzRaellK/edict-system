@@ -180,3 +180,8 @@ Validação: build desktop, 46 testes de núcleo e sete cenários de interface a
 Modal global aceita width narrow (320 px, limitado à viewport) sem alterar o padrão 440 px, e returnFocus opcional para resolver o controle de destino depois de mover/remover itens. Snapshot de fechamento preserva também a largura. Confirm usa padding vertical da barra no corpo, acomodando nome e uma frase curta sem scroll. Seletor pesquisável como primeiro filho direto do corpo não recebe margem superior extra. Inputs e botões preservam foco visível; o histórico da Sophia mantém foco/seleção de texto e rolagem por teclado, sem contorno de campo em toda a área.
 
 A lista Sophia reserva seis pixels para evitar recortar contornos de ícones. Conteúdo animado da pasta usa wrapper de recorte com espaço interno para os controles, sem impedir o recolhimento completo.
+## Modal universal e avisos — 16/12/2026
+
+Cada diálogo tem um componente próprio na pasta da funcionalidade e usa o `Modal` compartilhado. A prop `onSubmit` monta o formulário e o rodapé padrão, `onConfirm` monta a ação de confirmação, e `footer` atende escolhas e avisos com botões próprios. Os componentes das funcionalidades compõem os campos e botões compartilhados e definem os dados e as ações de cada diálogo.
+
+Validação e falhas operacionais passam pelo toaster global, inclusive durante o uso de um diálogo. Com um modal nativo aberto, o mesmo toaster aparece em um popover dentro dele, acima do conteúdo e acessível pelo teclado. A falha de envio de mensagem continua abaixo da mensagem, com a ação de tentar novamente.

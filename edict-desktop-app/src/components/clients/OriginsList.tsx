@@ -1,15 +1,15 @@
-import {useCallback,useEffect,useId,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {originsTableColumns} from './table-layouts';
-import type {UserProfile,ProfileReference} from '../../../shared/profile';
-import type {ClientFailure,Origin,OriginFields} from '../../../shared/clients';
-import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
+import type {UserProfile} from '../../../shared/profile';
+import type {ClientFailure,Origin} from '../../../shared/clients';
+import {IconButton} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
-import {Modal} from '../Modal';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
-import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
+import {type SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {OriginDeleteModal} from './OriginDeleteModal';
+import {OriginModal,type OriginEditor} from './OriginModal';
 import {toast} from '../toast';
 
 const messages:Record<ClientFailure,string>={
@@ -18,14 +18,13 @@ const messages:Record<ClientFailure,string>={
  unavailable:'Não foi possível acessar as origens. Tente novamente.',failed:'Não foi possível concluir a operação.',
 };
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
-interface Editor {id:string|null;fields:OriginFields;user:ProfileReference|null}
 
 export default function OriginsList({profile}:{profile:UserProfile}){
  const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
- const [editor,setEditor]=useState<Editor|null>(null),[deleting,setDeleting]=useState<Origin|null>(null);
+ const [editor,setEditor]=useState<OriginEditor|null>(null),[deleting,setDeleting]=useState<Origin|null>(null);
  const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
- const alive=useRef(false),formId=useId(),{play}=useExperience();
+ const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  const loader=useCallback(async(after:string|null)=>{
   const selected=Object.fromEntries(Object.entries(filters).flatMap(([key,option])=>option?[[key,option.value]]:[]));
@@ -47,8 +46,8 @@ export default function OriginsList({profile}:{profile:UserProfile}){
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus},
  ];
  function fail(code:ClientFailure){toast.error(messages[code]);play('error');}
- async function save(event:FormEvent){
-  event.preventDefault();if(!editor||busy)return;
+ async function save(){
+  if(!editor||busy)return;
   if(!editor.fields.name.trim()){fail('validation');return;}
   setBusy(true);setNotice('');play('submit');
   try{
@@ -90,15 +89,7 @@ export default function OriginsList({profile}:{profile:UserProfile}){
   <DataTable label="Origens" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhuma origem encontrada para estes filtros.':'Nenhuma origem cadastrada.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Nova origem" icon="plus" className="settings-add" disabled={busy} onClick={()=>{setEditor({id:null,fields:{name:'',user_id:null,description:null},user:null});setNotice('');play('tap');}}/></>}/>
-  <Modal open={!!editor} title="Origem" size="fields-select" busy={busy} onClose={()=>setEditor(null)} footer={<><Button variant="text" disabled={busy} onClick={()=>setEditor(null)}>Cancelar</Button><Button type="submit" form={formId} disabled={busy}>{busy?'Salvando…':'Salvar'}</Button></>}>
-   {editor&&<form id={formId} className="modal-form" aria-label={editor.id?'Editar origem':'Nova origem'} onSubmit={save}>
-    <FormInput label="Nome" required maxLength={120} autoFocus data-modal-autofocus="" autoComplete="off" disabled={busy} value={editor.fields.name} onChange={event=>setEditor({...editor,fields:{...editor.fields,name:event.target.value}})}/>
-    <SearchableSelect label="Usuário vinculado" disabled={busy} selected={editor.user?{value:editor.user.id,label:editor.user.name}:undefined} loadOptions={loadUsers}
-     onChange={option=>setEditor({...editor,fields:{...editor.fields,user_id:option?.value??null},user:option?.value?{id:option.value,name:option.label}:null})}/>
-    <FormTextarea label="Descrição" rows={4} maxLength={3000} autoComplete="off" disabled={busy} value={editor.fields.description??''} onChange={event=>setEditor({...editor,fields:{...editor.fields,description:event.target.value||null}})}/>
-    
-   </form>}
-  </Modal>
+  <OriginModal editor={editor} busy={busy} loadUsers={loadUsers} onChange={setEditor} onSubmit={()=>void save()} onClose={()=>setEditor(null)}/>
   <OriginDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }

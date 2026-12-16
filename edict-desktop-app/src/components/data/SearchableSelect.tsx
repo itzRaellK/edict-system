@@ -1,7 +1,8 @@
+import {toast} from '../toast';
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {OptionsSkeleton} from './DataSkeleton';
-import { IconButton } from '../../design-system/primitives';
+import { Button, IconButton } from '../../design-system/primitives';
 import { Icon } from '../Icon';
 import { FILTER_BATCH_SIZE } from '../../../shared/pagination';
 import { usePresence } from '../usePresence';
@@ -20,7 +21,7 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
   const present=usePresence(expanded);
   useEffect(()=>{if(disabled)setOpen(false);},[disabled]);
   const [options,setOptions]=useState<OptionPage['options']>([]);
-  const [next,setNext]=useState<number|null>(null), [loading,setLoading]=useState(false), [error,setError]=useState('');
+  const [next,setNext]=useState<number|null>(null), [loading,setLoading]=useState(false), [error,setError]=useState(false);
   const [active,setActive]=useState(0);
   const root=useRef<HTMLDivElement>(null), input=useRef<HTMLInputElement>(null), list=useRef<HTMLDivElement>(null);
   const [position,setPosition]=useState({top:0,left:0,width:200,height:176,maxHeight:176});
@@ -57,21 +58,21 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
     if (!reset && request.current.pending) return;
     if (reset) { request.current.generation++; request.current.search=query; request.current.offset=null; setOptions([]); setNext(null); setActive(0); }
     const generation=request.current.generation;
-    request.current.pending=true; setLoading(true); setError('');
+    request.current.pending=true; setLoading(true); setError(false);
     try {
       const result=await loadOptions(query,offset,FILTER_BATCH_SIZE);
       if(result.options.length>FILTER_BATCH_SIZE || (result.nextOffset!==null && (!result.options.length || result.nextOffset<=offset))) throw new Error('Página de opções inválida.');
       if (request.current.generation!==generation) return;
       setOptions(current=>reset?result.options:[...current,...result.options.filter(option=>!current.some(item=>item.value===option.value))]);
       request.current.offset=result.nextOffset; setNext(result.nextOffset);
-    } catch { if (request.current.generation===generation) setError('Não foi possível carregar as opções.'); }
+    } catch { if (request.current.generation===generation) { setError(true); toast.error('Não foi possível carregar as opções.'); } }
     finally { if(request.current.generation===generation) {request.current.pending=false;setLoading(false);} }
   },[loadOptions]);
   useEffect(()=>{
     request.current.generation++; request.current.pending=false;
     if (!expanded) return;
     // Invalidate immediately, including the debounce interval, so older searches cannot append.
-    setOptions([]); setNext(null); setLoading(true); setError(''); setActive(0);
+    setOptions([]); setNext(null); setLoading(true); setError(false); setActive(0);
     if (list.current) list.current.scrollTop=0;
     const timer=setTimeout(()=>void load(search,0,true),200);
     return ()=>{clearTimeout(timer);request.current.generation++;request.current.pending=false;};
@@ -107,7 +108,7 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
       <div role="listbox" id={listId} aria-label={`Opções de ${label}`} aria-busy={loading} aria-multiselectable={multiple||undefined}>{choices.map((option,index)=><div key={option.value ?? '__null'} id={listId+'-'+index} role="option" aria-selected={isChecked(option)} className={active===index?'option-active':''} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(option)}><span className="searchable-option-label">{option.label}</span>{isChecked(option)&&<Icon name="check" className="searchable-option-check"/>}</div>)}</div>
       {loading && <OptionsSkeleton label={`Carregando opções de ${label}`} rows={options.length?3:5}/>}
       {!loading && !error && !options.length && <p>Nenhuma opção encontrada.</p>}
-      {error && <div role="alert"><p>{error}</p><button type="button" onClick={()=>void load(search,request.current.offset ?? 0,request.current.offset===null)}>Tentar novamente</button></div>}
+      {error && <div><Button type="button" variant="text" onClick={()=>void load(search,request.current.offset ?? 0,request.current.offset===null)}>Tentar novamente</Button></div>}
     </div>,root.current?.closest('dialog')??document.body)}
   </div>;
 }

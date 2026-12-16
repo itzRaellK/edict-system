@@ -1,9 +1,8 @@
-import {useCallback,useEffect,useId,useRef,useState,type FormEvent,type InputHTMLAttributes} from 'react';
-import {clientFields,documentDigits,formatDocument,formatPostalCode,postalCodeDigits,type Client,type ClientDetail,type ClientFailure,type ClientFields as Fields,type ClientFormOption,type PersonType} from '../../../shared/clients';
+import {toast} from '../toast';
+import {useCallback,useRef,useState,type InputHTMLAttributes} from 'react';
+import {documentDigits,formatDocument,formatPostalCode,postalCodeDigits,type ClientDetail,type ClientFailure,type ClientFields as Fields,type ClientFormOption,type PersonType} from '../../../shared/clients';
 import type {ProfileReference} from '../../../shared/profile';
-import {Button,FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
-import {useExperience} from '../../feedback/ExperienceProvider';
-import {Modal} from '../Modal';
+import {FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 import {formatPhone,phoneDigits} from '../commercial/LeadFields';
@@ -46,17 +45,17 @@ export function ClientFields({editor,busy,onChange}:{editor:ClientEditor;busy:bo
   if(key==='city_id'){next.city_name=null;next.state_id=null;refs.state_id=null;}
   onChange({...editor,fields:next,refs,derivedState:key==='city_id'&&value?selected!.label.split(' - ').at(-1)??null:key==='city_id'?null:editor.derivedState});
  };
- const [lookup,setLookup]=useState<{busy:boolean;message:string}>({busy:false,message:''});
+ const [lookingUp,setLookingUp]=useState(false);
  const latest=useRef(editor);latest.current=editor;
  const lookupRequest=useRef(0);
  async function findPostalCode(){
   const digits=postalCodeDigits(fields.postal_code);
-  if(digits.length!==8){setLookup({busy:false,message:'Informe os 8 dígitos do CEP.'});return;}
+  if(digits.length!==8){toast.error('Informe os 8 dígitos do CEP.');return;}
   const request=++lookupRequest.current,start=latest.current.fields;
-  setLookup({busy:true,message:''});
+  setLookingUp(true);
   const result=await window.edict?.clients.lookupPostalCode({postalCode:digits}).catch(()=>undefined);
   if(request!==lookupRequest.current)return;
-  if(!result?.ok){setLookup({busy:false,message:result?.code==='not_found'?'CEP não encontrado.':'Não foi possível consultar o CEP.'});return;}
+  if(!result?.ok){setLookingUp(false);toast.error(result?.code==='not_found'?'CEP não encontrado.':'Não foi possível consultar o CEP.');return;}
   // Fill only fields the person did not change while the lookup was running.
   const current=latest.current,next={...current.fields},refs={...current.refs};let derived=current.derivedState;
   if(current.fields.address===start.address&&result.data.address)next.address=result.data.address;
@@ -65,7 +64,7 @@ export function ClientFields({editor,busy,onChange}:{editor:ClientEditor;busy:bo
    next.city_id=result.data.city.id;next.city_name=null;next.state_id=null;refs.city_id=result.data.city;refs.state_id=null;derived=result.data.city.name.split(' - ').at(-1)??null;
   }
   onChange({...current,fields:next,refs,derivedState:derived});
-  setLookup({busy:false,message:''});
+  setLookingUp(false);
  }
  const field=(key:'name'|'identity_number'|'address'|'neighborhood',label:string,maxLength:number,props:InputHTMLAttributes<HTMLInputElement>={})=>
   <FormInput key={key} label={label} maxLength={maxLength} disabled={busy} value={fields[key]??''} onChange={event=>change(key,event.target.value)} autoComplete="off" {...props}/>;
@@ -87,11 +86,10 @@ export function ClientFields({editor,busy,onChange}:{editor:ClientEditor;busy:bo
   <fieldset className="user-field-group"><legend>Endereço</legend>
    <div className="postal-code-field">
     <FormInput label="CEP" inputMode="numeric" maxLength={9} disabled={busy} autoComplete="off" value={formatPostalCode(fields.postal_code)}
-     onChange={event=>{change('postal_code',postalCodeDigits(event.target.value)||null);setLookup({busy:false,message:''});}}
+     onChange={event=>{lookupRequest.current++;change('postal_code',postalCodeDigits(event.target.value)||null);setLookingUp(false);}}
      onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();void findPostalCode();}}}/>
-    <IconButton size="xs" label="Buscar CEP" icon="search" variant="blue-hover" disabled={busy||lookup.busy} onClick={()=>void findPostalCode()}/>
+    <IconButton size="xs" label="Buscar CEP" icon="search" variant="blue-hover" disabled={busy||lookingUp} onClick={()=>void findPostalCode()}/>
    </div>
-   {lookup.message&&<p className="settings-error" role="alert">{lookup.message}</p>}
    {field('address','Endereço (rua e número)',200)}
    {field('neighborhood','Bairro',120)}
    <Reference field="city" label="Cidade" selected={city} busy={busy} onChange={value=>reference('city_id',value)}
@@ -116,34 +114,6 @@ export function ClientFormSkeleton(){
    {Array.from({length:count},(_,index)=><Skeleton key={index} variant="field"/>)}
   </fieldset>)}
  </SkeletonGroup>;
-}
-
-/** Shared create/edit/convert modal: it validates, saves and reports the saved client. */
-export function ClientModal({editor,loading=false,onChange,onClose,onSaved}:{editor:ClientEditor|null;loading?:boolean;onChange(editor:ClientEditor):void;onClose():void;onSaved(client:Client):void}){
- const [busy,setBusy]=useState(false),[error,setError]=useState('');
- const formId=useId(),alive=useRef(false),{play}=useExperience();
- useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
- useEffect(()=>{if(!editor)setError('');},[editor]);
- async function save(event:FormEvent){
-  event.preventDefault();if(!editor||busy)return;
-  if(!clientFields(editor.fields)){setError(clientMessages.validation);play('error');return;}
-  setBusy(true);setError('');play('submit');
-  try{
-   const result=await window.edict?.clients.save({id:editor.id,fields:editor.fields});
-   if(!alive.current)return;
-   if(result?.ok){onSaved(result.data);play('success');}
-   else{setError(clientMessages[result?.code??'unavailable']);play('error');}
-  }catch{if(alive.current){setError(clientMessages.unavailable);play('error');}}
-  finally{if(alive.current)setBusy(false);}
- }
- const title=editor?.fields.lead_id?'Converter lead em cliente':'Cliente';
- return <Modal open={!!editor||loading} title={title} size="user" busy={busy} loading={loading} onClose={onClose}
-  footer={<><Button variant="text" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" form={formId} disabled={busy||loading}>{busy?'Salvando…':'Salvar'}</Button></>}>
-  {loading&&<ClientFormSkeleton/>}
-  {editor&&<form id={formId} className="modal-form user-form" aria-label={editor.id?'Editar cliente':'Novo cliente'} onSubmit={save}>
-   <ClientFields editor={editor} busy={busy} onChange={onChange}/>{error&&<p className="settings-error" role="alert">{error}</p>}
-  </form>}
- </Modal>;
 }
 
 /** The origin linked to the person creating the record, when exactly one exists. */

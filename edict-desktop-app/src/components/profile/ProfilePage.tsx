@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import { formatPostalCode } from '../../../shared/clients';
 import { formatCpf } from '../../../shared/cpf';
 import { dateFromBrazilian, dateToBrazilian, formatBrazilianDateInput } from '../../../shared/dates';
@@ -75,12 +75,10 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [record, setRecord] = useState<PersonalProfile | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [loadError, setLoadError] = useState('');
-  const [saveError, setSaveError] = useState('');
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [lookup, setLookup] = useState({ busy: false, message: '' });
+  const [lookingUp, setLookingUp] = useState(false);
   const lookupRequest = useRef(0);
-  const errorElement = useRef<HTMLParagraphElement>(null);
   const scope = useId();
   const formId = `${scope}-form`;
   const initial = record && toDraft(record);
@@ -102,44 +100,42 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
       try {
         const result = await window.edict?.auth.getPersonalProfile();
         if (!active) return;
-        if (!result?.ok) { setLoadError(errors[result?.code ?? 'unavailable']); return; }
+        if (!result?.ok) { setLoadError(true); toast.error(errors[result?.code ?? 'unavailable']); return; }
         const values = toDraft(result.data);
         setRecord(result.data);
         setDraft(values);
       } catch {
-        if (active) setLoadError(errors.unavailable);
+        if (active) { setLoadError(true); toast.error(errors.unavailable); }
       }
     }
     void load();
     return () => { active = false; lookupRequest.current++; };
   }, [dataVisited, loadAttempt]);
 
-  useLayoutEffect(() => { if (saveError && tab === 'data') errorElement.current?.scrollIntoView({ block: 'nearest' }); }, [saveError, tab]);
 
   const dirty = initial && draft && editableKeys.some(key => draft[key] !== initial[key]);
 
   function discard() {
     lookupRequest.current++;
     setDraft(initial);
-    setSaveError('');
-    setLookup({ busy: false, message: '' });
+    setLookingUp(false);
   }
 
   function edit(key: keyof PersonalProfileFields, value: string) {
     setDraft(current => current && { ...current, [key]: value });
-    setSaveError('');
   }
 
   async function findPostalCode() {
     const start = draft;
     const digits = postalDigits(start?.postal_code);
-    if (!start || !digits) { setLookup({ busy: false, message: 'Informe um CEP com oito dígitos.' }); return; }
+    if (!start || !digits) { toast.error('Informe um CEP com oito dígitos.'); return; }
     const request = ++lookupRequest.current;
-    setLookup({ busy: true, message: '' });
+    setLookingUp(true);
     const result = await window.edict?.users.lookupPostalCode({ postalCode: digits }).catch(() => undefined);
     if (lookupRequest.current !== request) return;
     if (!result?.ok) {
-      setLookup({ busy: false, message: result?.code === 'not_found' ? 'CEP não encontrado.' : 'Não foi possível consultar o CEP.' });
+      setLookingUp(false);
+      toast.error(result?.code === 'not_found' ? 'CEP não encontrado.' : 'Não foi possível consultar o CEP.');
       return;
     }
     const { address, neighborhood, city } = result.data;
@@ -152,32 +148,32 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
         ...(city && current.city_id === start.city_id ? { city_id: city.id, city_label: city.name } : {}),
       };
     });
-    setLookup({ busy: false, message: city ? '' : 'Selecione a cidade no catálogo.' });
+    setLookingUp(false);
+    if (!city) toast.info('Selecione a cidade no catálogo.');
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!draft || !initial || !dirty || saving || lookup.busy) return;
+    if (!draft || !initial || !dirty || saving || lookingUp) return;
     const changes: Record<string, string | null> = {};
     for (const key of editableKeys) {
       if (initial[key] === draft[key]) continue;
       const value = key === 'birth_date' ? dateFromBrazilian(draft[key]) : key === 'phone' ? phoneDigits(draft[key]) : draft[key];
-      if (value === undefined) { setSaveError('Informe uma data de nascimento válida em DD/MM/AAAA.'); return; }
+      if (value === undefined) { toast.error('Informe uma data de nascimento válida em DD/MM/AAAA.'); return; }
       changes[key] = value;
     }
     const update = personalProfileUpdate(changes);
-    if (!update) { setSaveError(errors.validation); return; }
+    if (!update) { toast.error(errors.validation); return; }
     setSaving(true);
-    setSaveError('');
     try {
       const result = await window.edict?.auth.savePersonalProfile(update);
-      if (!result?.ok) { setSaveError(errors[result?.code ?? 'unavailable']); return; }
+      if (!result?.ok) { toast.error(errors[result?.code ?? 'unavailable']); return; }
       const values = toDraft(result.data);
       setRecord(result.data);
       setDraft(values);
       toast.success('Perfil atualizado.');
     } catch {
-      setSaveError(errors.unavailable);
+      toast.error(errors.unavailable);
     } finally {
       setSaving(false);
     }
@@ -205,14 +201,12 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
   return <ProfileLayout tab={tab} actions={tab === 'data' && <>
     {dirty && <IconButton icon="refresh" label="Descartar alterações" disabled={saving} onClick={discard} />}
     <IconButton type="submit" icon="save" label="Salvar alterações" title={saving ? 'Salvando…' : 'Salvar alterações'}
-      className="settings-add" form={formId} disabled={!dirty || saving || lookup.busy} aria-busy={saving} />
+      className="settings-add" form={formId} disabled={!dirty || saving || lookingUp} aria-busy={saving} />
   </>}>
     {tab === 'privacy' ? <div className="profile-privacy"><PrivacyNoticeContent /></div> : loadError ? <div>
-      <p className="settings-error" role="alert">{loadError}</p>
-      <Button type="button" variant="secondary" className="w-auto" onClick={() => { setLoadError(''); setLoadAttempt(attempt => attempt + 1); }}>Tentar novamente</Button>
+      <Button type="button" variant="secondary" className="w-auto" onClick={() => { setLoadError(false); setLoadAttempt(attempt => attempt + 1); }}>Tentar novamente</Button>
     </div> : draft && record ? <>
       <form id={formId} className="profile-form" onSubmit={event => void save(event)} aria-busy={saving}>
-        {saveError && <p ref={errorElement} className="settings-error profile-save-error" role="alert">{saveError}</p>}
         <fieldset className="user-field-group" disabled={saving}>
           <legend>Dados pessoais</legend>
           <div className="profile-section-fields">
@@ -229,9 +223,9 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
                 <FormInput id={`${scope}-postal_code`} label="CEP" aria-label="CEP" placeholder="00000-000" autoComplete="postal-code" inputMode="numeric" maxLength={9} value={draft.postal_code} onChange={event => {
                   lookupRequest.current++;
                   edit('postal_code', formatPostalCode(event.target.value));
-                  setLookup({ busy: false, message: '' });
+                  setLookingUp(false);
                 }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void findPostalCode(); } }} />
-                <IconButton size="xs" label="Buscar CEP" icon="search" disabled={saving || lookup.busy} onClick={() => void findPostalCode()} />
+                <IconButton size="xs" label="Buscar CEP" icon="search" disabled={saving || lookingUp} onClick={() => void findPostalCode()} />
               </div>
             </div>
             <div className="profile-field">
@@ -239,10 +233,8 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
               <SearchableSelect label="Cidade e UF" selected={draft.city_id ? { value: draft.city_id, label: draft.city_label } : undefined}
                 loadOptions={loadCities} disabled={saving} onChange={city => {
                   setDraft(current => current && { ...current, city_id: city?.value ?? '', city_label: city?.value ? city.label : '' });
-                  setSaveError('');
                 }} />
             </div>
-            {lookup.message && <span className="profile-field-wide text-ink-secondary" role="status">{lookup.message}</span>}
             {addressFields.map(renderField)}
           </div>
         </fieldset>

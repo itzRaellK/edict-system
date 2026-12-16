@@ -48,6 +48,6 @@
 .app-modal[data-state="closed"]::backdrop { animation: backdrop-exit 180ms ease both; }
 }
 
-/* ConfirmModal: o item afetado e a consequência, em texto secundário menor. */
+/* Confirmações: o item afetado e a consequência, em texto secundário menor. */
 .app-modal .confirm-subject { margin:0 0 4px; color:var(--color-text); overflow-wrap:anywhere; }
 .app-modal .confirm-consequence { margin:0; color:var(--color-text-secondary); font-size:var(--font-small); }

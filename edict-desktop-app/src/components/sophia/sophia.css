@@ -9,7 +9,6 @@
 .sophia-record-change dt, .sophia-record-change small { color:var(--color-text-secondary); }
 .sophia-record-change dd { margin:0; white-space:pre-wrap; }
 .sophia-record-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); }
-.sophia-record-change .sophia-record-error { display:block; margin-top:var(--space-2); color:var(--color-danger); }
 /* Batch: a continuous list of rows (no boxes, no inner scroll), five at a time, like the rest of the Sophia space. */
 .sophia-record-count { font-weight:400; color:var(--color-text-secondary); }
 .sophia-record-shared { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-4); margin:var(--space-2) 0 0; }
@@ -178,7 +177,6 @@
 .sophia-conversation-row:hover .sophia-row-actions, .sophia-conversation-row:focus-within .sophia-row-actions, .sophia-folder-row:hover .sophia-row-actions, .sophia-folder-row:focus-within .sophia-row-actions { opacity:1; pointer-events:auto; }
 .sophia-dialog-delete { margin-right:auto; }
 .sophia-conversations .sophia-recent-heading { margin: 22px 0 8px; }
-.sophia-inline-error { font-size: var(--font-caption); color: var(--color-danger); line-height: 1.5; margin: 4px 0; }
 .home-overview { height: 100%; overflow: auto; }
 .home-overview[hidden] { display: none; }
 .home-overview .home-view-switch { justify-content: end; margin-bottom: 28px; }

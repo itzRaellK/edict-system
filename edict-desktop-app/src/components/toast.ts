@@ -31,3 +31,18 @@ export const toast={
  snapshot(){return items;},
 };
 export function useToasts(){return useSyncExternalStore(toast.subscribe,toast.snapshot);}
+
+// A native modal makes the rest of the document inert, including the app-level toaster.
+const dialogs=new Set<HTMLDialogElement>();
+const dialogListeners=new Set<()=>void>();
+function emitDialog(){for(const listener of dialogListeners)listener();}
+export function registerToastDialog(dialog:HTMLDialogElement){
+ dialogs.add(dialog);emitDialog();
+ return()=>{dialogs.delete(dialog);emitDialog();};
+}
+function subscribeToDialog(listener:()=>void){
+ dialogListeners.add(listener);
+ return()=>{dialogListeners.delete(listener);};
+}
+function currentDialog(){return [...dialogs].at(-1)??null;}
+export function useToastDialog(){return useSyncExternalStore(subscribeToDialog,currentDialog);}

@@ -1,7 +1,8 @@
-import {useCallback,useId,useRef,useState,type FormEvent} from 'react';
+import {useCallback,useRef,useState} from 'react';
 import {formatDocument} from '../../../shared/clients';
 import {nationalPhone,type MessagingBridge,type MessagingConversation,type MessagingMessage,type MessagingPerson,type MessagingView} from '../../../shared/messaging';
-import {Button,FormTextarea} from '../../design-system/primitives';
+import {FormTextarea} from '../../design-system/primitives';
+import {toast} from '../toast';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
 import {SearchableSelect,type OptionPage,type SelectedOption} from '../data/SearchableSelect';
@@ -48,56 +49,49 @@ export function usePeopleOptions(bridge:MessagingBridge){
 export function NewConversation({bridge,view,open,onClose,onStarted}:{bridge:MessagingBridge;view:MessagingView;open:boolean;onClose():void;
   onStarted(conversation:MessagingConversation,message:MessagingMessage):void}){
   const {play}=useExperience();
-  const formId=useId();
   const people=usePeopleOptions(bridge);
   const [selected,setSelected]=useState<SelectedOption|undefined>();
   const [kind,setKind]=useState<SelectedOption|undefined>(messageKinds[0]);
   const [body,setBody]=useState('');
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
   const request=useRef<{id:string;key:string}|null>(null);
   const person=people.person(selected?.value);
   const loadKinds=useCallback(async()=>({options:messageKinds.map(option=>({value:option.value!,label:option.label})),nextOffset:null}),[]);
 
   function close(){
     if(busy)return;
-    request.current=null;setSelected(undefined);setKind(messageKinds[0]);setBody('');setError('');
+    request.current=null;setSelected(undefined);setKind(messageKinds[0]);setBody('');
     onClose();
   }
-  async function send(event:FormEvent){
-    event.preventDefault();
+  async function send(){
     const text=body.trim();
     if(busy||!person||!text)return;
     // O mesmo pedido repetido (mesma pessoa e texto) reusa o id: a API não grava a mensagem duas vezes.
     const key=`${person.kind}:${person.id}:${text}`;
     const command=request.current?.key===key?request.current:{id:crypto.randomUUID(),key};
     request.current=command;
-    setBusy(true);setError('');play('submit');
+    setBusy(true);play('submit');
     try{
       const result=await bridge.start({viewId:view.id,kind:person.kind,personId:person.id,id:command.id,body:text});
-      if(!result.ok){setError(failures[result.code]??'Não consegui enviar a mensagem. Tente novamente.');play('error');return;}
+      if(!result.ok){toast.error(failures[result.code]??'Não consegui enviar a mensagem. Tente novamente.');play('error');return;}
       request.current=null;setSelected(undefined);setBody('');
       onStarted(result.data.conversation,result.data.message);
-    }catch{setError('Não consegui enviar a mensagem. Tente novamente.');play('error');}
+    }catch{toast.error('Não consegui enviar a mensagem. Tente novamente.');play('error');}
     finally{setBusy(false);}
   }
 
-  return <Modal open={open} title="Nova conversa" size="text" busy={busy} onClose={close} footer={<>
-    <Button variant="secondary" className="messaging-secondary" onClick={close} disabled={busy}>Cancelar</Button>
-    <Button type="submit" form={formId} disabled={busy||!person||!body.trim()}>{busy?'Enviando…':'Enviar'}</Button>
-  </>}>
-    <form id={formId} className="messaging-new" onSubmit={send}>
+  return <Modal open={open} title="Nova conversa" size="text" busy={busy} onClose={close} onSubmit={()=>void send()}
+    formClassName="messaging-new" submitLabel="Enviar" submittingLabel="Enviando…" canSubmit={!!person&&!!body.trim()}>
       <div className="messaging-new-fields">
         <SearchableSelect label="Contato (nome, CPF ou telefone)" selected={selected} emptyOption={false} disabled={busy}
-          loadOptions={people.load} onChange={option=>{setSelected(option);setError('');}}/>
+          loadOptions={people.load} onChange={setSelected}/>
         <SearchableSelect label="Mensagem" selected={kind} emptyOption={false} disabled={busy} loadOptions={loadKinds}
           onChange={option=>setKind(option??messageKinds[0])}/>
-        {error&&<p className="messaging-send-error" role="alert">{error}</p>}
       </div>
       <section className="messaging-new-preview" aria-label="Mensagem a enviar">
         <p className="messaging-new-recipient">{person?`Para ${person.name} · ${formatPhone(nationalPhone(person.phone))} · ${view.name}`:'Escolha o contato'}</p>
         <FormTextarea label="Mensagem" placeholder="Escreva a mensagem" value={body} maxLength={4096} rows={8} disabled={busy}
           containerClassName="messaging-new-body" onChange={event=>setBody(event.target.value)}/>
       </section>
-    </form>
   </Modal>;
 }
