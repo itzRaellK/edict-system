@@ -1,19 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TABLE_BATCH_SIZE } from '../../../shared/pagination';
+import { useSessionCache } from './session-cache';
+import { useRowUpdates } from './useRowUpdates';
 
 export interface DataPage<T> { rows: T[]; nextCursor: string | null }
+interface DataOptions<T> { key:readonly unknown[]; enabled?:boolean; matches?:(row:T)=>boolean }
+const maxCachedRows=5*TABLE_BATCH_SIZE;
+
 /** Local mutations overlay in-flight pages; pagination keeps its server cursor. */
-export function useInfiniteData<T extends {id:string}>(loader:(cursor:string|null,limit:typeof TABLE_BATCH_SIZE)=>Promise<DataPage<T>>,enabled=true,matches:(row:T)=>boolean=()=>true) {
-  const [rows,setRows]=useState<T[]>([]);
-  const currentRows=useRef<T[]>([]);
+export function useInfiniteData<T extends {id:string}>(loader:(cursor:string|null,limit:typeof TABLE_BATCH_SIZE)=>Promise<DataPage<T>>,{key,enabled=true,matches=()=>true}:DataOptions<T>) {
+  const cache=useSessionCache();
+  const rowUpdates=useRowUpdates();
+  const cacheKey=JSON.stringify(key);
+  const [initial]=useState(()=>enabled?cache?.readQuery<DataPage<T>>(cacheKey):undefined);
+  const [rows,setRows]=useState<T[]>(initial?.rows??[]);
+  const [resultKey,setResultKey]=useState(cacheKey);
+  const currentRows=useRef(rows);
   const predicate=useRef(matches);predicate.current=matches;
-  const [loading,setLoading]=useState(false),[error,setError]=useState(''),[hasMore,setHasMore]=useState(false);
-  const state=useRef({generation:0,pending:false,cursor:null as string|null,changes:new Map<string,T|null>()});
+  const [loading,setLoading]=useState(enabled&&!initial),[error,setError]=useState(''),[hasMore,setHasMore]=useState(!!initial?.nextCursor);
+  const state=useRef({generation:0,pending:false,loaded:!!initial,cursor:initial?.nextCursor??null,changes:new Map<string,T|null>()});
   const commit=useCallback((next:T[])=>{currentRows.current=next;setRows(next);},[]);
+  const remember=useCallback(()=>{
+    if(state.current.loaded&&currentRows.current.length<=maxCachedRows){
+      cache?.writeQuery(cacheKey,{rows:currentRows.current,nextCursor:state.current.cursor});
+    }else cache?.deleteQuery(cacheKey);
+  },[cache,cacheKey]);
   const load=useCallback(async(reset=false)=>{
     if(!enabled||(!reset&&state.current.pending))return;
-    if(reset) {state.current.generation++;state.current.cursor=null;state.current.changes.clear();commit([]);setHasMore(false);}
+    if(reset) {cache?.deleteQuery(cacheKey);state.current.generation++;state.current.cursor=null;state.current.loaded=false;state.current.changes.clear();commit([]);setHasMore(false);}
     const generation=state.current.generation;
+    const revision=cache?.revision;
     state.current.pending=true;setLoading(true);setError('');
     try {
       const cursor=reset?null:state.current.cursor;
@@ -27,15 +43,17 @@ export function useInfiniteData<T extends {id:string}>(loader:(cursor:string|nul
         if(row&&predicate.current(row)&&!seen.has(row.id)){seen.add(row.id);incoming.push(row);}
       }
       commit([...currentRows.current,...incoming]);
-      state.current.cursor=page.nextCursor;setHasMore(page.nextCursor!==null);
+      state.current.cursor=page.nextCursor;state.current.loaded=true;setHasMore(page.nextCursor!==null);
+      if(cache?.revision===revision)remember();
     } catch(cause) {
       if(state.current.generation===generation)setError(cause instanceof Error?cause.message:'Não foi possível carregar os dados.');
     } finally {
       if(state.current.generation===generation){state.current.pending=false;setLoading(false);}
     }
-  },[loader,enabled,commit]);
-  const upsert=useCallback((incoming:T[])=>{
-    if(!enabled)return;
+  },[loader,enabled,commit,cache,cacheKey,remember]);
+  const upsert=useCallback((incoming:T[],invalidate=true)=>{
+    if(!enabled||!incoming.length)return;
+    if(invalidate)cache?.invalidateQueries();
     const previous=new Map(currentRows.current.map(row=>[row.id,row]));
     const updates=new Map(incoming.map(row=>[row.id,{...previous.get(row.id),...row}]));
     for(const [id,row]of updates)state.current.changes.set(id,row);
@@ -45,16 +63,25 @@ export function useInfiniteData<T extends {id:string}>(loader:(cursor:string|nul
       return predicate.current(next)?[next]:[];
     });
     commit([...additions,...existing]);
-  },[enabled,commit]);
+    remember();
+  },[enabled,commit,cache,remember]);
   const remove=useCallback((id:string)=>{
+    cache?.invalidateQueries();
     state.current.changes.set(id,null);
     commit(currentRows.current.filter(row=>row.id!==id));
-  },[commit]);
+    remember();
+  },[commit,cache,remember]);
   useEffect(()=>{
-    if(enabled)void load(true);
-    else {commit([]);state.current.changes.clear();setLoading(false);setHasMore(false);setError('');}
+    const saved=enabled?cache?.readQuery<DataPage<T>>(cacheKey):undefined;
+    setResultKey(cacheKey);
+    if(enabled&&!saved)void load(true);
+    else {
+      state.current.changes.clear();state.current.loaded=!!saved;state.current.cursor=saved?.nextCursor??null;
+      commit(saved?.rows??[]);setHasMore(!!saved?.nextCursor);setLoading(false);setError('');
+    }
     return()=>{state.current.generation++;state.current.pending=false;};
-  },[load,enabled,commit]);
+  },[load,enabled,commit,cache,cacheKey]);
   const loadMore=useCallback(()=>load(false),[load]);
-  return {rows,loading,error,hasMore,upsert,remove,reload:()=>load(true),loadMore};
+  const current=enabled&&resultKey===cacheKey;
+  return {rows:current?rows:[],loading:enabled&&(!current||loading),error:current?error:'',hasMore:current&&hasMore,cacheKey,upsert,remove,reload:()=>load(true),loadMore,...rowUpdates};
 }

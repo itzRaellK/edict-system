@@ -5,6 +5,7 @@ import {FormInput,Button} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {NewConversation} from './NewConversation';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useSessionCache,useViewScroll,useViewState} from '../data/session-cache';
 import {Avatar,ConversationSkeleton,MessagingError,MessagingLayout,MessagingPageSkeleton} from './MessagingLayout';
 import {ConversationThread} from './ConversationThread';
 
@@ -17,14 +18,11 @@ const numberFormat=new Intl.NumberFormat('pt-BR');
 function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
   bridge:MessagingBridge;view:MessagingView;profile:UserProfile;composing:boolean;onCloseComposing():void;onCountsChange():void;
 }){
-  const [search,setSearch]=useState('');
-  const [query,setQuery]=useState('');
-  const [resolvedQuery,setResolvedQuery]=useState<string|null>(null);
+  const [search,setSearch]=useViewState(`inbox:${view.id}:search`,'');
+  const [query,setQuery]=useState(()=>search.trim());
   const [selected,setSelected]=useState<MessagingConversation|null>(null);
   const [hasLocalChanges,setHasLocalChanges]=useState(false);
-  const currentQuery=useRef(query);
-  currentQuery.current=query;
-  const list=useRef<HTMLDivElement>(null), bottom=useRef<HTMLDivElement>(null);
+  const bottom=useRef<HTMLDivElement>(null);
   const firstResult=useRef<HTMLButtonElement>(null);
   const selectedRow=useRef<HTMLButtonElement|null>(null);
 
@@ -38,10 +36,10 @@ function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
       if(!result.ok)throw new Error(listError);
       return result.data;
     }catch{throw new Error(listError);}
-    finally{if(currentQuery.current===query)setResolvedQuery(query);}
   },[bridge,view.id,query]);
   const matches=useCallback((row:MessagingConversation)=>row.contactName.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')),[query]);
-  const {rows,loading,error,hasMore,upsert,reload,loadMore}=useInfiniteData(loader,true,matches);
+  const {rows,loading,error,hasMore,cacheKey,upsert,reload,loadMore}=useInfiniteData(loader,{key:['inbox',view.id,query],matches});
+  const {ref:list,onScroll}=useViewScroll<HTMLDivElement>(cacheKey,rows.length>0);
   useEffect(()=>{
     if(!hasMore||loading||error||!list.current||!bottom.current)return;
     const observer=new IntersectionObserver(entries=>{
@@ -50,13 +48,12 @@ function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
     observer.observe(bottom.current);
     return ()=>observer.disconnect();
   },[hasMore,loading,error,loadMore]);
-  useEffect(()=>{if(list.current)list.current.scrollTop=0;},[query]);
   const shown=useRef(rows);shown.current=rows;
   const opened=useRef(selected);opened.current=selected;
   const countsChanged=useRef(onCountsChange);countsChanged.current=onCountsChange;
   // Enquanto a página está visível, relê a primeira página da lista e reconcilia só as conversas novas ou com mensagem nova.
   useEffect(()=>{
-    if(resolvedQuery!==query)return;
+    if(loading&&!rows.length)return;
     let active=true;
     const refresh=async()=>{
       if(document.visibilityState!=='visible')return;
@@ -65,7 +62,7 @@ function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
       const known=new Map(shown.current.map(row=>[row.id,row]));
       const changed=result.data.rows.filter(row=>{const old=known.get(row.id);return !old||old.lastMessageAt!==row.lastMessageAt||old.preview!==row.preview||old.contactName!==row.contactName||old.link!==row.link;});
       if(!changed.length)return;
-      upsert(changed);
+      upsert(changed,false);
       setHasLocalChanges(true);
       const selectedRow=changed.find(row=>row.id===opened.current?.id);
       if(selectedRow)setSelected(selectedRow);
@@ -75,7 +72,7 @@ function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
     const visible=()=>{if(document.visibilityState==='visible')void refresh();};
     document.addEventListener('visibilitychange',visible);
     return ()=>{active=false;window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
-  },[bridge,view.id,query,resolvedQuery,upsert]);
+  },[bridge,view.id,query,loading,rows.length,upsert]);
 
   function update(row:MessagingConversation){
     upsert([row]);
@@ -84,7 +81,7 @@ function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
   }
 
   const ordered=hasLocalChanges?[...rows].sort((left,right)=>right.lastMessageAt.localeCompare(left.lastMessageAt)):rows;
-  const initial=resolvedQuery!==query||(!rows.length&&loading);
+  const initial=!rows.length&&loading;
   return <div className="messaging-layout" data-thread-open={selected!==null}>
     <section className="messaging-inbox" aria-label={`Conversas de ${view.name}`}>
       <div className="messaging-search">
@@ -92,7 +89,7 @@ function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
         <FormInput type="search" label="Buscar pelo nome" placeholder="Buscar pelo nome" value={search} maxLength={120}
           onChange={event=>setSearch(event.target.value)}/>
       </div>
-      <div className="messaging-list" ref={list} aria-label="Lista de conversas" role="region" tabIndex={0}>
+      <div className="messaging-list" ref={list} onScroll={onScroll} aria-label="Lista de conversas" role="region" tabIndex={0}>
         {initial?<ConversationSkeleton/>:ordered.map((row,index)=>{
           const date=new Date(row.lastMessageAt);
           return <Button variant="bare" type="button" key={row.id} ref={index===0?firstResult:undefined} className="messaging-row" aria-current={selected?.id===row.id?'true':undefined}
@@ -132,20 +129,24 @@ function currentView(){return location.hash.split('/')[2]??'';}
 
 export default function MessagingPage({profile}:{profile:UserProfile}){
   const bridge=window.edict?.messaging;
-  const [views,setViews]=useState<MessagingView[]|null>(null);
+  const cache=useSessionCache();
+  const [views,setViews]=useState<MessagingView[]|null>(()=>cache?.readQuery<MessagingView[]>('messaging:views')??null);
   const [requestedView,setRequestedView]=useState(currentView);
   const [composing,setComposing]=useState(false);
   const [error,setError]=useState('');
   const generation=useRef(0);
   const load=useCallback(async()=>{
     const version=++generation.current;
+    const revision=cache?.revision;
     setError('');
     try{
       const result=await bridge?.views();
       if(!result?.ok)throw new Error(overviewError);
-      if(generation.current===version)setViews(result.data.views);
+      if(generation.current!==version)return;
+      if(cache?.revision===revision)cache?.writeQuery('messaging:views',result.data.views);
+      setViews(result.data.views);
     }catch{if(generation.current===version)setError(overviewError);}
-  },[bridge]);
+  },[bridge,cache]);
   useEffect(()=>{
     void load();
     return ()=>{generation.current++;};
@@ -160,11 +161,11 @@ export default function MessagingPage({profile}:{profile:UserProfile}){
   const view=views?.find(item=>item.id===requestedView)??views?.[0];
   return <MessagingLayout actions={view&&bridge&&<Button iconOnly variant="primary"
     label="Nova conversa" icon="plus" aria-haspopup="dialog" disabled={!view.queues.length} onClick={()=>setComposing(true)}/>}
-    navigation={!!views?.length&&<nav className="settings-sections messaging-tabs" aria-label="Áreas de conversas">
-    {views.map(item=><a key={item.id} href={`#/conversas/${item.id}`} aria-current={item.id===view?.id?'page':undefined}>
-      {item.name}<span aria-label={`${item.total} ${item.total===1?'conversa':'conversas'}`}>{numberFormat.format(item.total)}</span>
-    </a>)}
-  </nav>}>
+    tabs={views?.length?{label:'Áreas de conversas',className:'messaging-tabs',
+      activeId:view&&`inbox-${view.id}-tab`,items:views.map(item=>({
+        id:`inbox-${item.id}-tab`,href:`#/conversas/${item.id}`,label:item.name,
+        detail:<span aria-label={`${item.total} ${item.total===1?'conversa':'conversas'}`}>{numberFormat.format(item.total)}</span>,
+      }))}:undefined}>
     {error&&<MessagingError retry={()=>void load()}>{error}</MessagingError>}
     {view&&bridge?<Inbox key={view.id} bridge={bridge} view={view} profile={profile} composing={composing}
       onCloseComposing={()=>setComposing(false)} onCountsChange={()=>void load()}/>:views&&!error&&<p className="messaging-feedback">Nenhuma aba de conversas disponível.</p>}

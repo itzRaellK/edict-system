@@ -6,6 +6,7 @@ import {orbStateByProgress} from '../../ambient/sophiaOrbState';
 import {toast} from '../toast';
 import {discardLeftTemporary,discardTemporary,keepTemporary} from '../sophia/temporary-conversations';
 import {uploads} from '../clients/upload-queue';
+import {useSessionCache} from '../data/session-cache';
 import type {ViewerItem} from '../viewer/FileViewer';
 import {playSpeech,speechParts,speechText,startMicrophone,type Microphone,type SpeechPlayback} from './audio';
 import {KEPT_PHRASES,VOICE_SCOPES,pickPhrase,scopeOf,type VoiceScope} from '../../../shared/voice-scopes';
@@ -77,6 +78,7 @@ function recordReceipt(change:RecordChange){
  */
 export function useVoiceConversation(){
  const bridge=window.edict?.voice,sophia=window.edict?.sophia;
+ const cache=useSessionCache();
  const [phase,setPhaseState]=useState<VoicePhase>('off'),[documents,setDocuments]=useState<ViewerItem[]>([]),[filesRequested,setFilesRequested]=useState<VoiceFileRequest|null>(null);
  const [working,setWorking]=useState(0);
  const [foregroundProgress,setForegroundProgress]=useState<SophiaProgress>();
@@ -238,6 +240,7 @@ export function useVoiceConversation(){
   const work=(async()=>{
    const result=await sophia.decideRecordChange({conversationId,requestId,decision,skip}).catch(()=>null);
    if(!result?.ok)return 'Não consegui registrar a decisão. Confira a proposta e tente de novo.';
+   if(result.data.change.state==='applied')cache?.invalidateQueries();
    const text=recordReceipt(result.data.change);
    if(conversation.current!==conversationId){toast.info('Sophia: '+text);return null;}
    const updated={requestId,change:result.data.change};
@@ -247,7 +250,7 @@ export function useVoiceConversation(){
   })().finally(()=>{deciding.current=null;if(conversation.current===conversationId)setRecordBusy(false);});
   deciding.current=work;
   return work;
- },[sophia,pump]);
+ },[sophia,pump,cache]);
 
  const closeRecord=useCallback(()=>{
   const review=reviewing.current;

@@ -23,8 +23,11 @@ export function TableColumnGroup({columns}:{columns:readonly TableColumnLayout[]
 }
 export function ActionsSkeleton({count=3}:{count?:number}){return <div className="data-row-actions flex justify-center gap-[3px]">{Array.from({length:count},(_,index)=><Skeleton key={index} variant="circle"/>)}</div>;}
 export function StatusSkeleton(){return <Skeleton width="52px" height="1.6em"/>;}
+export function TableCellSkeleton({column,first}:{column:TableColumnLayout;first:boolean}){
+ return column.skeleton??(column.kind==='actions'?<ActionsSkeleton count={column.actions}/>:column.kind==='status'?<StatusSkeleton/>:<Skeleton width={first?'76%':'64%'}/>);
+}
 export function TableSkeletonRows({columns,rows=20}:{columns:readonly TableColumnLayout[];rows?:number}){
- return <>{Array.from({length:rows},(_,index)=><tr key={index} className="skeleton-table-row" aria-hidden="true">{columns.map((column,position)=><td key={column.key} className={column.className}>{column.skeleton??(column.kind==='actions'?<ActionsSkeleton count={column.actions}/>:column.kind==='status'?<StatusSkeleton/>:<Skeleton width={position===0?'76%':'64%'}/>)}</td>)}</tr>)}</>;
+ return <>{Array.from({length:rows},(_,index)=><tr key={index} className="skeleton-table-row" aria-hidden="true">{columns.map((column,position)=><td key={column.key} className={column.className}><TableCellSkeleton column={column} first={position===0}/></td>)}</tr>)}</>;
 }
 
 /** Resolve flex tracks to pixels: native col layout does not reliably honor mixed percentage/length calc. */
@@ -37,7 +40,7 @@ export function sizeTableColumns(table:HTMLTableElement,columns:readonly TableCo
   let width=minimum;
   for(const row of table.querySelectorAll<HTMLTableRowElement>('tbody .data-row')){
    const cell=row.cells[index];if(!cell)continue;
-   const range=document.createRange();range.selectNodeContents(cell);
+   const range=document.createRange();range.selectNodeContents(cell.querySelector(':scope > .data-cell-content')??cell);
    const css=getComputedStyle(cell);
    width=Math.max(width,range.getBoundingClientRect().width+parseFloat(css.paddingLeft)+parseFloat(css.paddingRight)+2);
   }

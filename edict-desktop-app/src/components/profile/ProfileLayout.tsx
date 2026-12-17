@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
 import { WorkspacePage } from '../WorkspacePage';
-import '../data/data.css';
 import './profile.css';
 
 const profileTabs = [
@@ -15,15 +14,11 @@ export function profileTab(): ProfileTab {
 }
 
 export function ProfileLayout({ tab, actions, children }: { tab: ProfileTab; actions?: ReactNode; children: ReactNode }) {
-  return <WorkspacePage key={tab} title="Meu perfil"
-    navigation={<nav className="settings-sections" aria-label="Abas de Meu perfil">
-      {profileTabs.map(item => <a key={item.id} id={`profile-${item.id}-tab`} href={item.path}
-        aria-current={item.id === tab ? 'page' : undefined}>{item.label}</a>)}
-    </nav>}>
-    <section className="settings-section-content text-body" aria-labelledby={`profile-${tab}-tab`}>
-      <div className="data-toolbar relative z-4 flex items-center justify-end gap-1.5">{actions}</div>
-      <div className="profile-content">{children}</div>
-    </section>
+  const activeId=`profile-${tab}-tab`;
+  return <WorkspacePage key={tab} title="Meu perfil" toolbar={actions??null} body={{className:'text-body','aria-labelledby':activeId}}
+    tabs={{label:'Abas de Meu perfil',activeId,
+   items:profileTabs.map(item=>({id:`profile-${item.id}-tab`,href:item.path,label:item.label}))}}>
+    <div className="profile-content">{children}</div>
   </WorkspacePage>;
 }
 

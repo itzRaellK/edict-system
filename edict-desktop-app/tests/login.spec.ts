@@ -231,7 +231,9 @@ test.afterAll(async () => { await new Promise<void>((resolve) => server.close(()
 test('WorkspacePage alinha as margens em todas as páginas de trabalho',async()=>{
   test.setTimeout(60_000);
   await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(page.getByRole('main',{name:'Acesso ao Edict'})).toHaveClass(/\bworkspace-stage\b/);
   await enterSophia();
+  await expect(page.getByRole('main',{name:'Início',exact:true})).toHaveClass(/\bworkspace-stage\b/);
   const routes=[['Conversas','#/conversas'],['Clientes','#/clientes'],['Comercial','#/comercial'],
     ['Processos','#/processos'],['Meu perfil','#/perfil'],['Configurações','#/configuracoes/usuarios'],
     ['Auditoria','#/auditoria'],['Integrações','#/integracoes/runpod'],['Memórias','#/inicio/memorias']] as const;
@@ -241,10 +243,13 @@ test('WorkspacePage alinha as margens em todas as páginas de trabalho',async()=
     let baseline:{left:number;right:number}|undefined;
     for(const [name,hash] of routes){
       await page.evaluate(next=>{location.hash=next;},hash);
-      const workspace=page.locator(`.workspace-stage.settings-page[aria-label="${name}"]:visible`);
+      const workspace=page.locator(`.workspace-stage.workspace-page[aria-label="${name}"]:visible`);
       await expect(workspace).toHaveCount(1);
+      await expect(workspace.getByRole('heading',{name,level:1,exact:true})).toBeVisible();
+      await expect(workspace.locator('.workspace-page-body')).toHaveCount(1);
+      await expect(workspace).toHaveCSS('overflow-y',name==='Auditoria'||name==='Integrações'?'auto':'hidden');
       const margins=await workspace.evaluate(element=>{
-        const {left,right}=element.querySelector('.settings-content')!.getBoundingClientRect();
+        const {left,right}=element.querySelector('.workspace-page-content')!.getBoundingClientRect();
         return {left,right:innerWidth-right};
       });
       baseline??=margins;
@@ -277,7 +282,7 @@ test('Conversas pagina a lista e o histórico, identifica o contato e inicia con
   const tabs=page.getByRole('navigation',{name:'Áreas de conversas'});
   await expect(tabs.getByRole('link',{name:/Atendimento/})).toContainText('101');
   const simulationButton=page.getByRole('button',{name:'Nova conversa'});
-  const pageContent=page.getByRole('main',{name:'Conversas',exact:true}).locator('.settings-content');
+  const pageContent=page.getByRole('main',{name:'Conversas',exact:true}).locator('.workspace-page-content');
   const {width:closedWidth,available}=await pageContent.evaluate(element=>{
     const workspace=element.parentElement!;
     const style=getComputedStyle(workspace);

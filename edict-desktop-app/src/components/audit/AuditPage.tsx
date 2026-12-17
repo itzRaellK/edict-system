@@ -23,11 +23,12 @@ export default function AuditPage(){
   return()=>window.removeEventListener('hashchange',change);
  },[]);
  const selected=tabs.find(tab=>tab.path===path)??tabs[0];
- return <WorkspacePage title="Auditoria" scroll navigation={<nav className="settings-sections" aria-label="Abas da auditoria">{tabs.map(tab=><a key={tab.id} href={tab.path} aria-current={tab===selected?'page':undefined} id={`audit-${tab.id}-tab`}>{tab.label}</a>)}</nav>}>
-  <section className="settings-section-content audit-page" key={selected.id} aria-labelledby={`audit-${selected.id}-tab`}>
+ const activeId=`audit-${selected.id}-tab`;
+ return <WorkspacePage title="Auditoria" scroll body={{key:selected.id,className:'audit-page','aria-labelledby':activeId}}
+  tabs={{label:'Abas da auditoria',activeId,
+   items:tabs.map(tab=>({id:`audit-${tab.id}-tab`,href:tab.path,label:tab.label}))}}>
    {selected.id==='movements'
     ?<><AuditChart/><Suspense fallback={<PageSkeleton label="Carregando movimentações" columns={auditTableColumns}/>}><AuditList/></Suspense></>
     :<Suspense fallback={<PageSkeleton label="Carregando falhas" columns={failureTableColumns}/>}><FailuresList/></Suspense>}
-  </section>
  </WorkspacePage>;
 }

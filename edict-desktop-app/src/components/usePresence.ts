@@ -9,9 +9,10 @@ export function usePresence(open:boolean, duration=180) {
   const [retained,setRetained]=useState(open);
   useEffect(()=>{
     if(open) {setRetained(true);return;}
+    if(!retained)return;
     if(reducedMotion()) {setRetained(false);return;}
     const timer=setTimeout(()=>setRetained(false),duration);
     return()=>clearTimeout(timer);
-  },[open,duration]);
+  },[open,duration,retained]);
   return open||retained;
 }

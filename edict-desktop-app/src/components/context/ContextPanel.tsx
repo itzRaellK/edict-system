@@ -3,6 +3,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from '
 import type {TimelineEvent} from '../../../shared/context';
 import {Button} from '../../design-system/primitives';
 import {Icon} from '../Icon';
+import {ViewSwitcher} from '../ViewSwitcher';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import './context.css';
 
@@ -119,9 +120,8 @@ export function ContextPanel({person,onClose}:{person:ContextPerson;onClose():vo
    <div><h2>Contexto</h2><p>{person.name} · {formatDocument(person.document)}</p></div>
    <Button iconOnly size="sm" icon="close" variant="danger-hover" label="Fechar contexto" onClick={onClose}/>
   </header>
-  {events&&events.length>0&&<div className="context-filters" role="group" aria-label="Filtrar por demanda">
-   {filters.map(([value,label])=><Button variant="bare" key={value} type="button" className="context-filter" aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</Button>)}
-  </div>}
+  {events&&events.length>0&&<ViewSwitcher className="context-filters" label="Filtrar por demanda" value={filter}
+   options={filters.map(([id,label])=>({id,label,buttonProps:{className:'context-filter'}}))} onSelect={setFilter}/>}
   <div className="context-panel-list">
    {!events&&!error&&<TimelineSkeleton/>}
    {error&&<div className="context-empty"><Button className="w-auto" variant="text" onClick={()=>setAttempt(value=>value+1)}>Tentar novamente</Button></div>}

@@ -7,6 +7,7 @@ import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
 import {TableFilters} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useViewState} from '../data/session-cache';
 import {toast} from '../toast';
 import {KnowledgeEditModal} from './KnowledgeEditModal';
 import {StatusChip} from '../StatusChip';
@@ -27,8 +28,8 @@ function errorText(code:string,fallback:string){
 
 export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind:'training'|'skill';deletion:ReturnType<typeof useKnowledgeDeletion>}) {
  const training=kind==='training',label=training?'Treinamento':'Skill',plural=training?'Treinamentos':'Skills';
- const [search,setSearch]=useState(''),[query,setQuery]=useState('');
- const [filter,setFilter]=useState<SelectedOption>();
+ const [search,setSearch]=useViewState(`knowledge:${kind}:search`,''),[query,setQuery]=useState(()=>search.trim());
+ const [filter,setFilter]=useViewState<SelectedOption|undefined>(`knowledge:${kind}:filter`,undefined);
  const state:'confirmed'|'pending'|undefined=filter?.value==='confirmed'?'confirmed':filter?.value==='pending'?'pending':undefined;
  const [selected,setSelected]=useState<CatalogRow|null>(null),[original,setOriginal]=useState<CatalogEditor|null>(null);
  const [fresh,setFresh]=useState(false);
@@ -54,7 +55,7 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
    nextCursor:result.data.nextOffset===null?null:String(result.data.nextOffset)};
  },[kind,sophia,query,state]);
  const matches=(row:CatalogRow)=>(!state||row.available===(state==='confirmed'))&&(!query||row.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
- const data=useInfiniteData<CatalogRow>(load,true,matches);
+ const data=useInfiniteData<CatalogRow>(load,{key:['knowledge',kind,query,state],matches});
  const loadStates=useCallback(async(search:string)=>({options:stateOptions.filter(option=>option.label.toLocaleLowerCase().includes(search.toLocaleLowerCase())),nextOffset:null}),[]);
 
  async function edit(row:CatalogRow){
@@ -104,6 +105,7 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
   if(!selected||!original||busy||!canSubmit)return;
   const current=generation.current;
   const input={id:original.id,revision:original.revision,...(editedName?{name:name.trim()}:{}),...(editedContent?{content:content.trim()}:{})};
+  const finishUpdate=data.beginRowUpdate(fresh?undefined:selected.id);
   setBusy(true);
   try{
    const newRecord={id:original.id,name:name.trim(),content:content.trim()};
@@ -115,7 +117,7 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
    close();play('success');
   }catch{
    if(current===generation.current){toast.error('Não foi possível salvar a alteração.');play('error');}
-  }finally{setBusy(false);}
+  }finally{finishUpdate();setBusy(false);}
  }
  const columns:readonly TableColumn<CatalogRow>[]=[
   {key:'name',title:'Nome',grow:3,render:row=><>
@@ -126,8 +128,8 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
   {...updatedAtColumn,render:row=>formatUpdatedAt(row.updatedAt)},
   {key:'actions',title:'Ações',kind:'actions',render:row=><TableRowActions><Button iconOnly size="xs" variant="blue-hover" icon="edit" label={`Editar ${label.toLocaleLowerCase()}: ${row.name}`} disabled={deletion.states.get(row.id)==='pending'} onClick={()=>void edit(row)}/><Button iconOnly size="xs" variant="danger-hover" icon="trash" label={`Excluir ${label.toLocaleLowerCase()}: ${row.name}`} disabled={deletion.states.get(row.id)==='pending'} onClick={()=>setRemoving(row)}/></TableRowActions>},
  ];
- return <section className="settings-section-content memory-content" aria-label={`Lista de ${plural.toLocaleLowerCase()}`}>
-  <DataTable label={plural} columns={columns} rows={data.rows.filter(row=>deletion.states.get(row.id)!=='complete')} rowKey={row=>row.id}
+ return <>
+  <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label={plural} columns={columns} rows={data.rows.filter(row=>deletion.states.get(row.id)!=='complete')} rowKey={row=>row.id}
    loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore}
    emptyMessage={training?'Nenhum treinamento encontrado.':'Nenhuma skill encontrada.'}
    actions={<><FormInput type="search" label={`Pesquisar ${plural.toLocaleLowerCase()}`} containerClassName="memory-search"
@@ -137,5 +139,5 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
    busy={busy} canSubmit={canSubmit} name={name} content={content} onNameChange={setName} onContentChange={setContent}
    onSubmit={()=>void save()} onClose={close}/>
   <KnowledgeDeleteModal row={removing} label={label} onConfirm={()=>{if(removing)remove(removing.id);}} onClose={()=>setRemoving(null)}/>
- </section>;
+ </>;
 }

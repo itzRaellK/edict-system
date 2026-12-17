@@ -16,6 +16,26 @@
 .data-table th:first-child, .data-table td:first-child { text-align: left; }
 .data-table .data-date-column { white-space: nowrap; }
 .data-table td.data-email-column { white-space:nowrap; }
+.data-row td { position:relative; }
+.data-cell-content { transition:opacity 160ms var(--ease-out); }
+.data-row[aria-busy='true'] .data-cell-content { opacity:0; }
+.data-cell-skeleton {
+ position:absolute;
+ inset:var(--table-cell-padding-y) var(--table-cell-padding-x);
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ pointer-events:none;
+ opacity:0;
+ transition:opacity 160ms var(--ease-out);
+}
+.data-row td:first-child .data-cell-skeleton { justify-content:flex-start; }
+.data-cell-skeleton[data-updating='true'] { opacity:1; }
+@starting-style { .data-cell-skeleton[data-updating='true'] { opacity:0; } }
+:root[data-motion='off'] :is(.data-cell-content,.data-cell-skeleton) { transition:none; }
+@media (prefers-reduced-motion:reduce) {
+ .data-cell-content,.data-cell-skeleton { transition:none; }
+}
 .data-loading, .data-empty, .data-load-error { margin: 22px 14px; font-size: var(--font-small); color: var(--color-text-secondary); line-height: 1.6; }
 .data-load-error { color: var(--color-danger); }
 .data-load-error .button, .data-load-more { font-size: var(--font-small); min-height: var(--button-small-height); width: auto; }

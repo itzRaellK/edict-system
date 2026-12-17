@@ -11,6 +11,7 @@ import { Skeleton, SkeletonGroup } from '../Skeleton';
 import { Icon } from '../Icon';
 import { Button} from '../../design-system/primitives';
 import { SophiaMemories } from './SophiaMemories';
+import { useSessionCache } from '../data/session-cache';
 import { PreparedFiles } from './PreparedFiles';
 import { downloadFile } from '../documents/download';
 import { SophiaComposer } from './SophiaComposer';
@@ -170,6 +171,7 @@ function VoiceDocuments({items,onClose}:{items:ViewerItem[];onClose():void}){
 }
 
 export function SophiaWorkspace({ profile, visible, children }: { profile: UserProfile; visible: boolean; children: ReactNode }) {
+  const cache=useSessionCache();
   const sophia=useMemo<SophiaBridge>(()=>{const unavailable=async()=>({ok:false as const,code:window.edict?.sophia?'update_required':'unavailable'});return {uploadDocument:unavailable,downloadDocument:unavailable,list:unavailable,get:unavailable,submit:unavailable,status:unavailable,decideRecordChange:unavailable,inactivate:unavailable,folders:unavailable,saveFolder:unavailable,deleteFolder:unavailable,saveWorkspace:unavailable,memories:unavailable,saveMemory:unavailable,setMemory:unavailable,getMemory:unavailable,trainings:unavailable,getTraining:unavailable,saveTraining:unavailable,skills:unavailable,getSkill:unavailable,saveSkill:unavailable,createTraining:unavailable,createSkill:unavailable,deleteTraining:unavailable,deleteSkill:unavailable,providers:unavailable,...window.edict?.sophia};},[]);
   // Model provider of the chat: the backend lists the options; the choice stays on this computer and goes with each message.
   const [providers,setProviders]=useState<SophiaProviders|null>(null);
@@ -231,12 +233,13 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const loadFolders=async(after?:string)=>{const response=await sophia.folders(after?{after}:undefined);if(!live.current)return;if(response.ok){dispatch({type:'folders-loaded',items:response.data.items});setFoldersCursor(response.data.nextCursor);}else toast.error(failed('carregar as pastas')(response.code));};
   const loadFolderOptions=useCallback(async(search:string,offset:number)=>{const response=await sophia.folders({search,offset});if(!response.ok)throw new Error('Não foi possível carregar as pastas.');if(live.current)dispatch({type:'folders-loaded',items:response.data.items});return {options:response.data.items.map(item=>({value:item.id,label:item.name})),nextOffset:response.data.nextOffset??null};},[sophia]);
   const rememberState=(record:MemoryRecord)=>setMemoryStates(previous=>({...previous,[record.id]:{status:record.status,confirmed:record.confirmed}}));
-  const memoryAction=async(id:string,action:'confirm'|'forget')=>{const response=await sophia.setMemory({id,action});if(!live.current)return;if(response.ok){rememberState(response.data);play('success');}else{toast.error(failed('atualizar a memória')(response.code));play('error');}};
+  const memoryAction=async(id:string,action:'confirm'|'forget')=>{const response=await sophia.setMemory({id,action});if(!live.current)return;if(response.ok){cache?.invalidateQueries();rememberState(response.data);play('success');}else{toast.error(failed('atualizar a memória')(response.code));play('error');}};
   const decideRecord=async(input:RecordChangeDecision)=>{
     const response=await sophia.decideRecordChange(input);
     if(!live.current)return null;
     if(response.ok){
       const {change}=response.data;
+      if(change.state==='applied')cache?.invalidateQueries();
       dispatch({type:'record-decided',id:input.conversationId,requestId:input.requestId,change});
       // A batch where nothing was written sounds as an error; the card shows the reason of each item.
       play(change.items&&change.state==='applied'&&!change.items.some(item=>item.result==='applied')?'error':'success');

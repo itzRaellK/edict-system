@@ -10,6 +10,7 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useViewState} from '../data/session-cache';
 import {UserDeleteModal} from './UserDeleteModal';
 import {UserModal} from './UserModal';
 import {editorFromUser,type UserEditor} from './UserFields';
@@ -40,7 +41,7 @@ function useOptions(field:UserOptionField){
  },[field]);
 }
 export default function UsersPage({profile}:{profile:UserProfile}){
- const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
+ const [filters,setFilters]=useViewState<Record<string,SelectedOption|undefined>>('users:filters',{});
  const [editorLoading,setEditorLoading]=useState<ManagedUser|null>(null);
  const editorRequest=useRef(0);
  const [editor,setEditor]=useState<UserEditor|null>(null),[deleting,setDeleting]=useState<ManagedUser|null>(null);
@@ -53,7 +54,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  },[filters]);
- const data=useInfiniteData(loader,true,row=>matches(row,filters));
+ const data=useInfiniteData(loader,{key:['users',filters],matches:row=>matches(row,filters)});
  const loadUnits=useOptions('unit'),loadSectors=useOptions('sector'),loadRoles=useOptions('role'),loadStatuses=useOptions('status');
  const definitions:FilterDefinition[]=[
   {key:'search',kind:'text',label:'Nome, CPF ou e-mail',maxLength:320,selected:filters.search},
@@ -78,6 +79,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  async function save(){
   if(!editor||busy)return;
   if(editor.active&&(!editor.fields.unit_id||!editor.fields.sector_id||!editor.fields.role_id)){fail('validation');return;}
+  const finishUpdate=data.beginRowUpdate(editor.id);
   setBusy(true);setNotice('');play('submit');
   try{
    const result=await window.edict?.users.save({id:editor.id,fields:editor.fields});
@@ -85,10 +87,12 @@ export default function UsersPage({profile}:{profile:UserProfile}){
    if(result?.ok){data.upsert([result.data]);setEditor(null);setNotice('Usuário salvo.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  async function setStatus(row:ManagedUser){
-  if(busy)return;setBusy(true);setNotice('');
+  if(busy)return;
+  const finishUpdate=data.beginRowUpdate(row.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.users.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
@@ -96,17 +100,19 @@ export default function UsersPage({profile}:{profile:UserProfile}){
    if(result?.ok){if(result.data)data.upsert([result.data]);else data.remove(row.id);setNotice(result.data?.status==='active'?'Usuário ativado.':'Usuário inativado.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setNotice('');
+  if(!deleting||busy)return;
+  const finishUpdate=data.beginRowUpdate(deleting.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.users.remove({id:deleting.id});
    if(!alive.current)return;
    if(result?.ok){data.remove(deleting.id);setDeleting(null);setNotice('Usuário excluído.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  const renderers:Record<typeof usersTableColumns[number]['key'],TableColumn<ManagedUser>['render']>={
   name:row=>row.name,email:row=>row.corporate_email??'\u2014',sector:row=>row.sector?.name??'\u2014',unit:row=>row.unit?.name??'\u2014',role:row=>row.role?.name??'\u2014',status:row=><StatusChip status={row.status}/>,
@@ -118,7 +124,7 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  };
  const columns=usersTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-   <DataTable label="Usuários" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum usuário encontrado para estes filtros.':'Nenhum usuário cadastrado.'}
+   <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Usuários" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum usuário encontrado para estes filtros.':'Nenhum usuário cadastrado.'}
     actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo usuário" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>{setEditor({id:null,active:true,fields:emptyUserFields(),refs:{}});setNotice('');play('tap');}}/></>}/>
   <UserModal editor={editor} loading={!!editorLoading} busy={busy} onSubmit={()=>void save()} onClose={closeEditor}
    onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}/>

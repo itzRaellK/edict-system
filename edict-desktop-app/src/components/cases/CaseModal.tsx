@@ -1,3 +1,4 @@
+import type {BeginRowUpdate} from '../data/useRowUpdates';
 import {toast} from '../toast';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {caseFields,emptyCaseFields,formatLawsuit,lawsuitDigits,trackLabels,type Case,type CaseFailure,type CaseFields,type CaseOptionField,type CaseTrack} from '../../../shared/cases';
@@ -88,13 +89,14 @@ function CaseFieldsForm({editor,busy,onChange}:{editor:CaseEditor;busy:boolean;o
 }
 
 /** Shared create/edit modal of a process; the client and the starting track are chosen only on creation. */
-export function CaseModal({editor,onChange,onClose,onSaved}:{editor:CaseEditor|null;onChange(editor:CaseEditor):void;onClose():void;onSaved(row:Case):void}){
+export function CaseModal({editor,onChange,onClose,onSaved,beginRowUpdate}:{editor:CaseEditor|null;onChange(editor:CaseEditor):void;onClose():void;onSaved(row:Case):void;beginRowUpdate?:BeginRowUpdate}){
  const [busy,setBusy]=useState(false);
  const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
  async function save(){
   if(!editor||busy)return;
   if(!caseFields(editor.fields)){toast.error(caseMessages.validation);play('error');return;}
+  const finishUpdate=beginRowUpdate?.(editor.id);
   setBusy(true);play('submit');
   try{
    const result=await window.edict?.cases.save({id:editor.id,fields:editor.fields,...(editor.id?{}:{startTrack:editor.startTrack})});
@@ -102,7 +104,7 @@ export function CaseModal({editor,onChange,onClose,onSaved}:{editor:CaseEditor|n
    if(result?.ok){onSaved(result.data);play('success');}
    else{toast.error(caseMessages[result?.code??'unavailable']);play('error');}
   }catch{if(alive.current){toast.error(caseMessages.unavailable);play('error');}}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate?.();if(alive.current)setBusy(false);}
  }
  return <Modal open={!!editor} title="Processo" size="form" busy={busy} onClose={onClose} onSubmit={()=>void save()}
   formLabel={editor?.id?'Editar processo':'Novo processo'} formClassName="modal-form user-form">

@@ -8,6 +8,7 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useViewState} from '../data/session-cache';
 import {toast} from '../toast';
 import {ClientDeleteModal} from './ClientDeleteModal';
 import {clientMessages,editorFromClient,ownOrigin,type ClientEditor} from './ClientFields';
@@ -26,7 +27,7 @@ function matches(row:Client,selected:Record<string,SelectedOption|undefined>){
 }
 
 export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenContext}:{profile:UserProfile;onOpenFolder(client:Client):void;onOpenCases(client:Client):void;onOpenContext(client:Client):void}){
- const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
+ const [filters,setFilters]=useViewState<Record<string,SelectedOption|undefined>>('clients:filters',{});
  const [editor,setEditor]=useState<ClientEditor|null>(null),[editorLoading,setEditorLoading]=useState<Client|null>(null),[deleting,setDeleting]=useState<Client|null>(null);
  const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
@@ -37,7 +38,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
   if(!result?.ok)throw new Error(clientMessages[result?.code??'unavailable']);
   return result.data;
  },[filters]);
- const data=useInfiniteData(loader,true,row=>matches(row,filters));
+ const data=useInfiniteData(loader,{key:['clients',filters],matches:row=>matches(row,filters)});
  const filterOptions=(field:ClientFilterOption)=>async(search:string,offset:number)=>{
   const result=await window.edict?.clients.options({field,purpose:'filter',search,offset});
   if(!result?.ok)throw new Error(clientMessages[result?.code??'unavailable']);
@@ -72,7 +73,9 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
  }
  function close(){editorRequest.current++;setEditor(null);setEditorLoading(null);}
  async function setStatus(row:Client){
-  if(busy)return;setBusy(true);setNotice('');
+  if(busy)return;
+  const finishUpdate=data.beginRowUpdate(row.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.clients.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
@@ -80,20 +83,22 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
    if(result?.ok){if(result.data)data.upsert([result.data]);else data.remove(row.id);setNotice(result.data?.status==='active'?'Cliente ativado.':'Cliente inativado.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  const [removal,setRemoval]=useState<{id:string;documents:number|null}|null>(null);
  // The warning: irreversible, and the documents of the folder (when there are) go too, with the processes and context.
  const documentsGoing=removal&&removal.id===deleting?.id?removal.documents:null;
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setNotice('');
+  if(!deleting||busy)return;
+  const finishUpdate=data.beginRowUpdate(deleting.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.clients.remove({id:deleting.id});
    if(!alive.current)return;
    if(result?.ok){data.remove(deleting.id);setDeleting(null);setNotice('Cliente excluído.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  const renderers:Record<typeof clientsTableColumns[number]['key'],TableColumn<Client>['render']>={
   name:row=>row.name,document:row=>formatDocument(row.document,row.person_type),neighborhood:row=>row.neighborhood??'—',
@@ -111,10 +116,10 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
  };
  const columns=clientsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  <DataTable label="Clientes" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
+  <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Clientes" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhum cliente encontrado para estes filtros.':'Nenhum cliente cadastrado.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo cliente" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
-  <ClientModal editor={editor} loading={!!editorLoading} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={close}
+  <ClientModal beginRowUpdate={data.beginRowUpdate} editor={editor} loading={!!editorLoading} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={close}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Cliente salvo.');}}/>
   <ClientDeleteModal row={deleting} documents={documentsGoing} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;

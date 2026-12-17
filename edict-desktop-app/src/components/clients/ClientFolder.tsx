@@ -6,6 +6,8 @@ import {CaseModal,newCaseEditor,type CaseEditor} from '../cases/CaseModal';
 import {Button,FormInput} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Icon} from '../Icon';
+import {ViewSwitcher} from '../ViewSwitcher';
+import {useSessionCache,useViewState} from '../data/session-cache';
 import {DocumentThumbnail} from './DocumentThumbnail';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {saveClientDownload,uploads,useUploads} from './upload-queue';
@@ -57,8 +59,11 @@ function DocumentItems({items,view,busy,selected,onSelect,onOpen,onSave,onEdit,o
 
 export default function ClientFolder({client,profile,onBack}:{client:Client;profile:UserProfile;onBack():void}){
  const {play}=useExperience(),alive=useRef(false);
+ const cache=useSessionCache();
  const [place,setPlace]=useState<Place>({case:null});
- const [view,setView]=useState<'grid'|'list'>('grid'),[search,setSearch]=useState(''),[kind,setKind]=useState<DocumentKind|''>('');
+ const [view,setView]=useViewState<'grid'|'list'>(`documents:${client.id}:layout`,'grid');
+ const [search,setSearch]=useViewState(`documents:${client.id}:search`,'');
+ const [kind,setKind]=useViewState<DocumentKind|''>(`documents:${client.id}:kind`,'');
  const [documents,setDocuments]=useState<Record<string,ClientDocument[]>>({}),[cases,setCases]=useState<ClientCase[]>([]);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  // Messages go to the global toaster, over the page, never inside its layout.
@@ -72,7 +77,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
  // Selection box (click on an empty area and drag): the documents it touches are selected; Ctrl/⌘ adds to the selection.
  const [box,setBox]=useState<{x:number;y:number;width:number;height:number}|null>(null);
  const marquee=useRef<{x:number;y:number;base:Set<string>;moved:boolean}|null>(null),body=useRef<HTMLDivElement>(null);
- const [folder,setFolder]=useState<Folder>('all'),[dropTarget,setDropTarget]=useState<string|null>(null);
+ const [folder,setFolder]=useViewState<Folder>(`documents:${client.id}:folder`,'all'),[dropTarget,setDropTarget]=useState<string|null>(null);
  const dragDepth=useRef(0);
  const [linking,setLinking]=useState<DocumentLinks|null>(null);
  const [editing,setEditing]=useState<DocumentEditing|null>(null);
@@ -247,26 +252,26 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
     <Button variant="bare" type="button" onClick={()=>setPlace({case:null})}>Documentos</Button><span aria-hidden="true">/</span><span>Processos</span><span aria-hidden="true">/</span><span aria-current="page">{place.case.label}</span>
    </nav>}
   </header>
-  {!place.case&&<nav className="folder-tabs" aria-label="Pastas do cliente">
-   <Button variant="bare" type="button" aria-pressed={folder==='all'} onClick={()=>setFolder('all')}><Icon name="folder"/><span>Todos</span><small>{counts.personal+counts.office+counts.financial}</small></Button>
-   {(Object.keys(folderLabels) as Exclude<Folder,'all'>[]).map(id=><Button variant="bare" key={id} type="button" data-folder={id} aria-pressed={folder===id} onClick={()=>setFolder(id)} {...(id!=='process'?dragProps(id):{})}>
-    <Icon name="folder"/><span>{folderLabels[id]}</span><small>{counts[id]}</small>
-   </Button>)}
-  </nav>}
+  {!place.case&&<ViewSwitcher<Folder> className="folder-tabs" label="Pastas do cliente" value={folder} onSelect={setFolder}
+   options={[
+    {id:'all',label:'Todos',icon:'folder',detail:<small>{counts.personal+counts.office+counts.financial}</small>},
+    ...(Object.keys(folderLabels) as Exclude<Folder,'all'>[]).map(id=>({
+     id,label:folderLabels[id],icon:'folder' as const,detail:<small>{counts[id]}</small>,
+     buttonProps:id!=='process'?dragProps(id):undefined,
+    })),
+   ]}/>}
   <div className="client-folder-toolbar" role="toolbar" aria-label="Filtros dos documentos">
    <FormInput label="Pesquisar documentos" containerClassName="client-folder-search" value={search} maxLength={120} autoComplete="off" onChange={event=>setSearch(event.target.value)}/>
-   <div className="client-folder-kinds" role="group" aria-label="Tipo de arquivo">
-    <Button variant="bare" type="button" aria-pressed={!kind} onClick={()=>setKind('')}>Todos</Button>
-    {documentKinds.map(item=><Button variant="bare" key={item.id} type="button" aria-pressed={kind===item.id} onClick={()=>setKind(kind===item.id?'':item.id)}>{item.label}</Button>)}
-   </div>
+   <ViewSwitcher<DocumentKind|''> className="client-folder-kinds" label="Tipo de arquivo" value={kind}
+    options={[{id:'',label:'Todos'},...documentKinds]} onSelect={next=>setKind(kind===next?'':next)}/>
    <div className="client-folder-actions">
     {chosen.length>0&&<div className="folder-selection" role="status">
      <span>{chosen.length} {chosen.length===1?'selecionado':'selecionados'}</span>
      <Button iconOnly label={chosen.length===1?'Excluir o documento selecionado':`Excluir ${chosen.length} documentos selecionados`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(chosen)}/>
      <Button iconOnly label="Limpar seleção" icon="close" disabled={busy} onClick={()=>setSelected(new Set())}/>
     </div>}
-    <Button iconOnly label="Ver em miniaturas" icon="grid" aria-pressed={view==='grid'} onClick={()=>setView('grid')}/>
-    <Button iconOnly label="Ver em lista" icon="list" aria-pressed={view==='list'} onClick={()=>setView('list')}/>
+    <ViewSwitcher<'grid'|'list'> className="client-folder-view" label="Visualização dos documentos" value={view} onSelect={setView}
+     options={[{id:'grid',label:'Ver em miniaturas',icon:'grid',iconOnly:true},{id:'list',label:'Ver em lista',icon:'list',iconOnly:true}]}/>
     {!place.case&&<Button iconOnly label="Novo processo" icon="folder-plus" disabled={busy} onClick={()=>{const editor=newCaseEditor({id:profile.id,name:profile.name});
      setCaseEditor({...editor,clientFixed:true,fields:{...editor.fields,client_id:client.id},refs:{...editor.refs,client:{id:client.id,name:client.name}}});play('tap');}}/>}
     {place.case&&<Button iconOnly label="Referenciar documentos" icon="paperclip" disabled={busy} onClick={()=>void openLinking()}/>}
@@ -323,7 +328,7 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
 
   {/* A process is its own folder: creating it here is the same as in Processos, with this client chosen. */}
   <CaseModal editor={caseEditor} onChange={next=>setCaseEditor(current=>current&&current.id===next.id?next:current)} onClose={()=>setCaseEditor(null)}
-   onSaved={()=>{setCaseEditor(null);setNotice('Processo criado; a pasta dele já está disponível.');void load();}}/>
+   onSaved={()=>{cache?.invalidateQueries();setCaseEditor(null);setNotice('Processo criado; a pasta dele já está disponível.');void load();}}/>
 
   <DocumentLinkModal links={linking} busy={busy} onChange={setLinking} onSubmit={()=>void saveLinks()} onClose={()=>setLinking(null)}/>
 

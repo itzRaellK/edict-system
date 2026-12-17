@@ -25,6 +25,7 @@
   .client-folder-kinds button { border:1px solid var(--color-border); background:transparent; color:var(--color-text-secondary); border-radius:var(--radius-full); padding:4px 12px; font-size:var(--font-small); cursor:pointer; }
   .client-folder-kinds button[aria-pressed="true"] { color:var(--color-text); border-color:var(--color-accent); }
   .client-folder-actions { display:flex; align-items:center; gap:6px; margin-left:auto; }
+  .client-folder-view { display:flex; gap:inherit; }
   .client-folder-actions .icon-button[aria-pressed="true"] { color:var(--color-accent); }
   .client-folder-body { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:20px; padding-bottom:16px; }
   .folder-section h2 { display:flex; align-items:center; gap:8px; margin:0 0 10px; font-size:var(--font-subtitle); font-weight:500; }

@@ -28,7 +28,10 @@ export function SettingsPage({profile}:{profile:UserProfile}) {
   },[]);
   const selected=pages.find(page=>page.path===path) ?? pages[0];
   const Page=selected.Page;
-  return <WorkspacePage title="Configurações" navigation={<nav className="settings-sections" aria-label="Abas de configurações">{pages.map(page=><a key={page.id} href={page.path} aria-current={page===selected?'page':undefined} id={`settings-${page.id}-tab`}>{page.label}</a>)}</nav>}>
-    <section className="settings-section-content" key={selected.id} aria-labelledby={`settings-${selected.id}-tab`}><Suspense fallback={<PageSkeleton label={`Carregando ${selected.label}`} columns={selected.columns}/>}><Page profile={profile} /></Suspense></section>
+  const activeId=`settings-${selected.id}-tab`;
+  return <WorkspacePage title="Configurações" body={{key:selected.id,'aria-labelledby':activeId}}
+    tabs={{label:'Abas de configurações',activeId,
+   items:pages.map(page=>({id:`settings-${page.id}-tab`,href:page.path,label:page.label}))}}>
+    <Suspense fallback={<PageSkeleton label={`Carregando ${selected.label}`} columns={selected.columns}/>}><Page profile={profile} /></Suspense>
   </WorkspacePage>;
 }

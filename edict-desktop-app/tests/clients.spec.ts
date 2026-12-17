@@ -235,6 +235,42 @@ test('a lead is sent to Clientes with its data, origin and notes',async()=>{
  await expect(page.getByRole('button',{name:'Converter José Pereira em cliente'})).toHaveCount(0);
 });
 
+test('shared view switches select the current view, folder and file type',async()=>{
+ clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await login();
+ await expect(page.getByRole('dialog',{name:'Chamar a Sophia pela voz?'})).toHaveCount(0);
+ const home=page.getByRole('group',{name:'Visualização do Início'});
+ await expect(home.getByRole('button',{name:'Sophia',exact:true})).toHaveAttribute('aria-pressed','true');
+ await home.getByRole('button',{name:'Visão geral'}).press('Enter');
+ await expect(home.getByRole('button',{name:'Visão geral'})).toHaveAttribute('aria-pressed','true');
+ await home.getByRole('button',{name:'Sophia',exact:true}).click();
+ await expect(home.getByRole('button',{name:'Sophia',exact:true})).toHaveAttribute('aria-pressed','true');
+
+ await page.getByRole('button',{name:'Clientes',exact:true}).click();
+ await page.getByRole('button',{name:'Documentos de Maria Aparecida Souza'}).click();
+ const folders=page.getByRole('group',{name:'Pastas do cliente'});
+ await expect(folders.getByRole('button',{name:/^Todos/})).toHaveAttribute('aria-pressed','true');
+ await folders.getByRole('button',{name:/^Escritório/}).press('Space');
+ await expect(folders.getByRole('button',{name:/^Escritório/})).toHaveAttribute('aria-pressed','true');
+ await expect(page.getByRole('heading',{name:/^Pessoais/})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:/^Escritório/})).toBeVisible();
+
+ const types=page.getByRole('group',{name:'Tipo de arquivo'});
+ await types.getByRole('button',{name:'PDF',exact:true}).click();
+ await expect(types.getByRole('button',{name:'PDF',exact:true})).toHaveAttribute('aria-pressed','true');
+ await types.getByRole('button',{name:'PDF',exact:true}).click();
+ await expect(types.getByRole('button',{name:'Todos',exact:true})).toHaveAttribute('aria-pressed','true');
+ const layouts=page.getByRole('group',{name:'Visualização dos documentos'});
+ await layouts.getByRole('button',{name:'Ver em lista'}).click();
+ await expect(layouts.getByRole('button',{name:'Ver em lista'})).toHaveAttribute('aria-pressed','true');
+ await expect(layouts.getByRole('button',{name:'Ver em miniaturas'})).toHaveAttribute('aria-pressed','false');
+ await page.getByRole('button',{name:'Voltar aos clientes'}).click();
+ await page.getByRole('button',{name:'Documentos de Maria Aparecida Souza'}).click();
+ await expect(folders.getByRole('button',{name:/^Escritório/})).toHaveAttribute('aria-pressed','true');
+ await expect(layouts.getByRole('button',{name:'Ver em lista'})).toHaveAttribute('aria-pressed','true');
+});
+
 test('the folder icon opens the client folder, sends a file from disk and references it in a case folder',async()=>{
  clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
  const file=join(directory,'RG.pdf');await writeFile(file,'%PDF-1.4 conteúdo do RG');
@@ -244,7 +280,7 @@ test('the folder icon opens the client folder, sends a file from disk and refere
  await page.getByRole('button',{name:'Documentos de Maria Aparecida Souza'}).click();
  const folder=page.getByRole('region',{name:'Documentos de Maria Aparecida Souza'});
  await expect(folder.getByRole('heading',{level:2})).toHaveText(['Maria Aparecida Souza','Pessoais0','Escritório0','Financeiro0','Processos0']);
- await expect(folder.getByRole('navigation',{name:'Pastas do cliente'}).getByRole('button')).toHaveText(['Todos0','Pessoais0','Escritório0','Financeiro0','Processos0']);
+ await expect(folder.getByRole('group',{name:'Pastas do cliente'}).getByRole('button')).toHaveText(['Todos0','Pessoais0','Escritório0','Financeiro0','Processos0']);
  await expect(folder.getByText('123.456.789-00',{exact:false}).first()).toBeVisible();
  // Sending starts right away; the panel at the bottom right follows the real progress.
  await page.getByRole('button',{name:'Enviar documentos',exact:true}).click();

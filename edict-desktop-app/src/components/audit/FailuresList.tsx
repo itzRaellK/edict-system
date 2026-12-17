@@ -7,6 +7,7 @@ import {SummaryCards} from '../data/SummaryCards';
 import {TableFilters,type FilterValues} from '../data/TableFilters';
 import {formatUpdatedAt} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useViewState} from '../data/session-cache';
 import {StatusChip} from '../StatusChip';
 import {toast} from '../toast';
 import {FailureIssueModal} from './FailureIssueModal';
@@ -24,7 +25,7 @@ const readFilters=(values:FilterValues):IssueFilters=>({...(values.state?.value?
  * newest first, 100 at a time; open by default. Skill docs/skills/edict-observability.
  */
 export default function FailuresList(){
- const [values,setValues]=useState<FilterValues>({state:{value:'open',label:stateLabels.open}});
+ const [values,setValues]=useViewState<FilterValues>('failures:filters',{state:{value:'open',label:stateLabels.open}});
  const [open,setOpen]=useState<FailureIssue|null>(null),[busy,setBusy]=useState(false);
  const [summary,setSummary]=useState<FailureSummary|null|undefined>(undefined);
  const loadSummary=useCallback(()=>{
@@ -39,8 +40,9 @@ export default function FailuresList(){
   return result.data;
  },[values]);
  const filters=readFilters(values);
- const data=useInfiniteData(loader,true,row=>(!filters.state||row.state===filters.state)&&(!filters.origin||row.origin===filters.origin));
+ const data=useInfiniteData(loader,{key:['failures',filters],matches:row=>(!filters.state||row.state===filters.state)&&(!filters.origin||row.origin===filters.origin)});
  const setState=async(issue:FailureIssue,state:IssueState)=>{
+  const finishUpdate=data.beginRowUpdate(issue.id);
   setBusy(true);
   try{
    const result=await window.edict?.failureIssues.setState({id:issue.id,state});
@@ -48,7 +50,7 @@ export default function FailuresList(){
    data.upsert([result.data]);setOpen(current=>current?.id===issue.id?result.data:current);loadSummary();
    toast.success(state==='resolved'?'Falha marcada como resolvida.':state==='ignored'?'Falha ignorada.':'Falha reaberta.');
   }catch{toast.error(failureMessages.unavailable);}
-  finally{setBusy(false);}
+  finally{finishUpdate();setBusy(false);}
  };
  const renderers:Record<typeof failureTableColumns[number]['key'],TableColumn<FailureIssue>['render']>={
   place:row=>row.place,
@@ -72,7 +74,7 @@ export default function FailuresList(){
    {label:'Falhas diferentes no mês',value:summary?numbers.format(summary.issues_in_period):'—'},
    {label:'Pessoas afetadas no mês',value:summary?numbers.format(summary.people):'—'},
   ]}/>
-  <DataTable label="Falhas" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
+  <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Falhas" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={filters.state==='open'&&!filters.origin&&!filters.search?'Nenhuma falha aberta.':'Nenhuma falha encontrada para estes filtros.'}
    actions={<TableFilters filters={[
     {key:'search',kind:'text',label:'Onde ou código',selected:values.search},

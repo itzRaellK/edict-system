@@ -121,8 +121,82 @@ test('users pages 100 rows, searches the typed name and applies or clears filter
  await expect(page.locator('.data-row')).toHaveCount(5);
  await page.getByRole('button',{name:/^Filtros/}).click();
  await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
- await expect(page.locator('.data-row')).toHaveCount(100);
- expect(userCalls.filter(call=>call.operation==='list_users').at(-1)!.args.p_search).toBe('');
+ await expect(page.locator('.data-row')).toHaveCount(104);
+ expect(userCalls.filter(call=>call.operation==='list_users')).toHaveLength(lists+2);
+});
+
+test('only the updating row shows its skeleton and keeps its geometry, including on failure',async()=>{
+ resetUsers(40);delayUserOperation('set_user_status',900);
+ await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
+ const viewport=page.locator('.data-viewport');
+ const first=page.locator(`[data-row-key="${uid(6)}"]`), adjacent=page.locator(`[data-row-key="${uid(7)}"]`);
+ await expect(first).toContainText('Colaborador 006');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await viewport.evaluate(element=>{element.scrollTop=80;});
+ const readGeometry=async()=>({first:await first.boundingBox(),adjacent:await adjacent.boundingBox(),scroll:await viewport.evaluate(element=>element.scrollTop)});
+ const initial=await readGeometry();
+ const pages=()=>userCalls.filter(call=>call.operation==='list_users').length;
+ const initialPages=pages();
+ await first.getByRole('button',{name:'Inativar Colaborador 006'}).click();
+ const skeleton=first.locator('.data-cell-skeleton');
+ await expect(page.locator('.data-row[aria-busy="true"]')).toHaveCount(1);
+ await expect(skeleton).toHaveCount(7);
+ await expect(skeleton.first()).toHaveCSS('transition-property','opacity');
+ await expect(adjacent.getByText('Colaborador 007')).toBeVisible();
+ await expect(page.getByRole('table',{name:'Usuários'})).toHaveAttribute('aria-busy','false');
+ expect(await readGeometry()).toEqual(initial);
+ await expect(first.getByRole('button',{name:'Ativar Colaborador 006'})).toBeVisible();
+ await expect(skeleton).toHaveCount(0);
+ expect(await readGeometry()).toEqual(initial);
+ expect(pages()).toBe(initialPages);
+
+ await page.emulateMedia({reducedMotion:'reduce'});
+ userRows.splice(userRows.findIndex(row=>row.id===uid(7)),1);
+ await adjacent.getByRole('button',{name:'Inativar Colaborador 007'}).click();
+ await expect(adjacent.locator('.data-cell-skeleton').first()).toHaveCSS('transition-duration','0s');
+ await expect(adjacent.locator('.data-cell-skeleton')).toHaveCount(0);
+ await expect(adjacent.getByRole('button',{name:'Inativar Colaborador 007'})).toBeVisible();
+ expect(await readGeometry()).toEqual(initial);
+ expect(pages()).toBe(initialPages);
+});
+
+test('session cache restores filters, pages and scroll across navigation, then expires or clears on sign-out',async()=>{
+ resetUsers(104);await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
+ const rows=page.locator('.data-row'), viewport=page.locator('.data-viewport');
+ const reads=()=>userCalls.filter(call=>call.operation==='list_users');
+ await expect(rows).toHaveCount(100);
+ await page.getByRole('button',{name:'Filtros',exact:true}).click();
+ await page.getByRole('searchbox',{name:'Nome, CPF ou e-mail',exact:true}).fill('Colaborador');
+ await page.getByRole('button',{name:'Aplicar',exact:true}).click();
+ await expect.poll(()=>reads().at(-1)?.args.p_search).toBe('Colaborador');
+ await expect(rows).toHaveCount(100);
+ await viewport.evaluate(element=>{element.scrollTop=element.scrollHeight;});
+ await expect(rows).toHaveCount(104);
+ await viewport.evaluate(element=>{element.scrollTop=600;element.dispatchEvent(new Event('scroll'));});
+ const cachedReads=reads().length;
+ await page.getByRole('link',{name:'Setores',exact:true}).click();
+ await expect(page.getByRole('table',{name:'Setores'})).toBeVisible();
+ await page.getByRole('link',{name:'Usuários',exact:true}).click();
+ await expect(rows).toHaveCount(104);
+ await expect.poll(()=>viewport.evaluate(element=>element.scrollTop)).toBe(600);
+ await page.getByRole('button',{name:'Início',exact:true}).click();
+ await page.getByRole('button',{name:'Configurações',exact:true}).click();
+ await expect(rows).toHaveCount(104);
+ expect(reads()).toHaveLength(cachedReads);
+
+ await page.getByRole('link',{name:'Setores',exact:true}).click();
+ await expect(page.getByRole('table',{name:'Setores'})).toBeVisible();
+ await page.clock.setFixedTime(new Date(Date.now()+31_000));
+ await page.getByRole('link',{name:'Usuários',exact:true}).click();
+ await expect(rows).toHaveCount(100);
+ expect(reads()).toHaveLength(cachedReads+1);
+ expect(reads().at(-1)?.args.p_search).toBe('Colaborador');
+
+ await page.getByRole('button',{name:'Sair da conta',exact:true}).click();
+ await openUsers();
+ await expect(rows).toHaveCount(100);
+ expect(reads()).toHaveLength(cachedReads+2);
+ expect(reads().at(-1)?.args.p_search).toBe('');
 });
 
 test('users keeps the shared themes and compact density, with one input per row and a fixed modal',async()=>{
@@ -157,7 +231,7 @@ test('users keeps the shared themes and compact density, with one input per row 
 test('admin form exposes operational fields and preserves RH data on edit',async()=>{
  await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
  await expect(page).toHaveURL(/configuracoes\/usuarios$/);
- await expect(page.locator('.settings-sections a').first()).toHaveText('Usuários');
+ await expect(page.locator('.page-tabs a').first()).toHaveText('Usuários');
  await expect(page.locator('th')).toHaveText(['Nome','E-mail corporativo','Setor','Unidade','Papel','Status','Ações']);
  await page.getByRole('button',{name:'Novo usuário',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Usuário',exact:true});
@@ -342,12 +416,12 @@ test('lazy settings page shows its table-shaped skeleton without a duplicate tit
 test('all settings tabs share a headless content layout and the same larger toolbar gap',async()=>{
  await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
  const distances:number[]=[];
- for(const tab of ['Usu\u00e1rios','Integra\u00e7\u00f5es']){
+ for(const tab of ['Usu\u00e1rios','Secrets']){
   await page.getByRole('link',{name:tab,exact:true}).click();
   await expect(page.getByRole('table',{name:tab})).toBeVisible();
   await expect(page.locator('.settings-heading')).toHaveCount(0);
   distances.push(await page.evaluate(()=>{
-   const tabs=document.querySelector('.settings-sections')!.getBoundingClientRect();
+   const tabs=document.querySelector('.page-tabs')!.getBoundingClientRect();
    const toolbar=document.querySelector('.data-toolbar')!.getBoundingClientRect();return toolbar.top-tabs.bottom;
   }));
  }
@@ -355,24 +429,24 @@ test('all settings tabs share a headless content layout and the same larger tool
 });
 
 
-for(const tab of ['users','integrations'] as const)for(const [width,height] of [[1360,760],[640,760],[1920,1080]]){
+for(const tab of ['users','secrets'] as const)for(const [width,height] of [[1360,760],[640,760],[1920,1080]]){
  test(`table geometry stays fixed from lazy skeleton to loading and long records: ${tab} ${width}`,async()=>{
   await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});
   await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
   resetUsers(104);userRows[0].name='Colaborador com nome extenso para conferir a estabilidade das colunas';userRows[0].corporate_email='nome.completo.departamento.unidade@example.com';userRows[1].corporate_email='colaborador.sobrenome@escritorio.com.br';
   integrationRows.push(...Array.from({length:104},(_,index)=>({id:uid(index+1000),name:'BACKBLAZE_BUCKET_EDICT_BACKEND_APPLICATION_KEY_'+index,status:'active',updated_at:'2026-12-02T12:00:00Z',integration_id:uid(909),integration_name:'Integracao com nome longo de exemplo'})));
   delayUserOperation(tab==='users'?'list_users':'list_secrets',1800);
-  const label=tab==='users'?'Usu\u00e1rios':'Integra\u00e7\u00f5es';
+  const label=tab==='users'?'Usu\u00e1rios':'Secrets';
   await login();
   await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows()[0].webContents.session.webRequest.onBeforeRequest({urls:['file:///*']},(details,callback)=>{if(/\/(UsersPage|IntegrationsPage)-[^/]+\.js$/.test(details.url))setTimeout(()=>callback({cancel:false}),1400);else callback({cancel:false});});});
   await page.getByRole('button',{name:'Configura\u00e7\u00f5es',exact:true}).click();
-  if(tab==='integrations')await page.getByRole('link',{name:label,exact:true}).click();
+  if(tab==='secrets')await page.getByRole('link',{name:label,exact:true}).click();
   const measure=()=>page.evaluate(()=>{
    const rect=(element:Element|null)=>{if(!element)return null;const box=element.getBoundingClientRect();return {x:box.x,y:box.y,width:box.width,height:box.height};};
-   const container=document.querySelector('.settings-section-content')!;
-   return {content:rect(document.querySelector('.settings-content')),tabs:rect(document.querySelector('.settings-sections')),toolbar:rect(container.querySelector('.data-toolbar,.skeleton-page-toolbar')),table:rect(container.querySelector('table')),headers:[...container.querySelectorAll('th')].map(rect),overflow:document.documentElement.scrollWidth>innerWidth};
+   const container=document.querySelector('.workspace-page-body')!;
+   return {content:rect(document.querySelector('.workspace-page-content')),tabs:rect(document.querySelector('.page-tabs')),toolbar:rect(container.querySelector('.data-toolbar,.skeleton-page-toolbar')),table:rect(container.querySelector('table')),headers:[...container.querySelectorAll('th')].map(rect),overflow:document.documentElement.scrollWidth>innerWidth};
   });
-  await expect(page.locator('.settings-section-content')).toHaveAttribute('aria-labelledby',`settings-${tab}-tab`);
+  await expect(page.locator('.workspace-page-body')).toHaveAttribute('aria-labelledby',`settings-${tab}-tab`);
   await expect(page.locator('.skeleton-page')).toBeVisible();await expect(page.locator('.skeleton-page th')).toHaveCount(tab==='users'?7:5);const lazy=await measure();
   const table=page.getByRole('table',{name:label});await expect(table).toHaveAttribute('aria-busy','true');const loading=await measure();
   await expect(page.locator('.data-row')).toHaveCount(100);const loaded=await measure();
@@ -384,7 +458,7 @@ for(const tab of ['users','integrations'] as const)for(const [width,height] of [
   }
   const viewport=page.locator('.data-viewport');
   const scrollState=()=>page.evaluate(()=>{
-   const viewport=document.querySelector('.data-viewport')!,main=document.querySelector('.settings-page')!;
+   const viewport=document.querySelector('.data-viewport')!,main=document.querySelector('.workspace-page')!;
    const box=viewport.getBoundingClientRect(),row=document.querySelector('.data-row')!.getBoundingClientRect();
    return {top:viewport.scrollTop,height:viewport.clientHeight,content:viewport.scrollHeight,bottom:box.bottom,windowHeight:innerHeight,pageTop:main.scrollTop,pageHeight:main.clientHeight,pageContent:main.scrollHeight,rowTop:row.top};
   });
@@ -479,7 +553,7 @@ test('global tooltips preserve geometry, support hover and keyboard, and stay ab
 
 test('catalog tabs follow the agreed order and reuse fixed forms with local CRUD',async()=>{
  test.setTimeout(120000);await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
- await expect(page.getByRole('navigation',{name:'Abas de configurações'}).getByRole('link')).toHaveText(['Usuários','Setores','Unidades','Cargos','Tipos de contratos','Papéis','Origens','Integrações']);
+ await expect(page.getByRole('navigation',{name:'Abas de configurações'}).getByRole('link')).toHaveText(['Usuários','Setores','Unidades','Cargos','Tipos de contratos','Papéis','Origens','Secrets']);
  const tabs=[['Setores','sectors','Novo setor','Setor'],['Unidades','units','Nova unidade','Unidade'],['Cargos','job_positions','Novo cargo','Cargo'],['Tipos de contratos','contract_types','Novo tipo de contrato','Tipo de contrato'],['Papéis','roles','Novo papel','Papel']];
  for(const [label,catalog,add,singular]of tabs){
   await page.getByRole('link',{name:label,exact:true}).click();
@@ -553,7 +627,7 @@ test('neutral light, aligned branding and compact editor/confirmation variants s
   await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);
   const result=await page.evaluate(()=>{
    const mark=document.querySelector('.window-identity svg')!.getBoundingClientRect(),rail=document.querySelector('.workspace-sidebar')!.getBoundingClientRect();
-   const style=getComputedStyle(document.documentElement),tab=document.querySelector('.settings-sections a[aria-current="page"]')!;
+   const style=getComputedStyle(document.documentElement),tab=document.querySelector('.page-tabs a[aria-current="page"]')!;
    return {mark:mark.x+mark.width/2,rail:rail.x+rail.width/2,canvas:style.getPropertyValue('--color-background').trim(),ink:style.getPropertyValue('--color-text').trim(),brand:getComputedStyle(document.querySelector('.window-identity')!).color,tab:getComputedStyle(tab).color,selected:getComputedStyle(tab).borderBottomColor};
   });
   expect(result.mark).toBeCloseTo(result.rail,1);expect(result.canvas).toBe('#fafafa');expect(result.ink).toBe('#202124');expect(result.brand).toBe('rgb(32, 33, 36)');expect(result.tab).toBe('rgb(32, 33, 36)');expect(result.selected).toBe('rgb(29, 78, 216)');
@@ -575,9 +649,9 @@ test('neutral light, aligned branding and compact editor/confirmation variants s
 
 test('settings reads views directly and reuses the login profile across all tabs',async()=>{
  await showNativeTestWindow();await openUsers();await expect(page.locator('.data-row')).toHaveCount(3);expect(profileReadCount).toBe(1);
- for(const [name,view]of [['Setores','sectors_overview'],['Unidades','units_overview'],['Cargos','job_positions_overview'],['Tipos de contratos','contract_types_overview'],['Papéis','roles_overview'],['Integrações','secrets_overview'],['Usuários','user_overview']]){
+ for(const [name,view]of [['Setores','sectors_overview'],['Unidades','units_overview'],['Cargos','job_positions_overview'],['Tipos de contratos','contract_types_overview'],['Papéis','roles_overview'],['Secrets','secrets_overview'],['Usuários','user_overview']]){
   const count=userCalls.length,link=page.getByRole('link',{name,exact:true});await link.click();await expect(link).toHaveAttribute('aria-current','page');
-  await expect.poll(()=>userCalls.slice(count).some(call=>call.view===view)).toBe(true);await expect(page.locator('.data-table')).toBeVisible();
+  await expect.poll(()=>userCalls.slice(view==='user_overview'?0:count).some(call=>call.view===view)).toBe(true);await expect(page.locator('.data-table')).toBeVisible();
  }
  const result=await page.evaluate(async id=>{
   const user=await window.edict!.users.get({id});

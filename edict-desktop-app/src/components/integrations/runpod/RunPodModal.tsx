@@ -1,3 +1,4 @@
+import type {BeginRowUpdate} from '../../data/useRowUpdates';
 import {Button} from '../../../design-system/primitives';
 import {toast} from '../../toast';
 import {useEffect,useId,useMemo,useState} from 'react';
@@ -19,7 +20,7 @@ const scheduleOf=(pod:RunPodPod):RunPodSchedule=>({automatic:pod.automatic,start
 const startLabel=(time:string)=>`Liga às ${time}`,stopLabel=(time:string)=>`Desliga às ${time}`,idleLabel=(minutes:number)=>`Sem uso, desliga após ${minutes} min`;
 
 /** Automatic control of a pod: one field per line, saved straight to runpod.pods (audit by trigger). */
-export function RunPodModal({pod,onClose,onSaved}:{pod:RunPodPod|null;onClose():void;onSaved(pod:RunPodPod):void}){
+export function RunPodModal({pod,onClose,onSaved,beginRowUpdate}:{pod:RunPodPod|null;onClose():void;onSaved(pod:RunPodPod):void;beginRowUpdate?:BeginRowUpdate}){
  const formId=useId();
  const [draft,setDraft]=useState<RunPodSchedule|null>(null),[busy,setBusy]=useState(false);
  useEffect(()=>{if(pod){setDraft(scheduleOf(pod));}},[pod]);
@@ -31,13 +32,14 @@ export function RunPodModal({pod,onClose,onSaved}:{pod:RunPodPod|null;onClose():
   if(!pod||!draft)return;
   const values=runPodSchedule(draft);
   if(!values){toast.error(runPodMessages.validation);return;}
+  const finishUpdate=beginRowUpdate?.(pod.pod_id);
   setBusy(true);
   try{
    const result=await window.edict?.runpod.save({id:pod.id,values});
    if(result?.ok)onSaved(result.data);
    else toast.error(runPodMessages[result?.code??'unavailable']);
   }catch{toast.error(runPodMessages.unavailable);}
-  finally{setBusy(false);}
+  finally{finishUpdate?.();setBusy(false);}
  };
  return <Modal open={!!pod} size="form" title={pod?.name??'Pod'} formLabel={pod?.name??'Pod'} busy={busy} onClose={onClose} onSubmit={()=>void save()}>
   {draft&&<>

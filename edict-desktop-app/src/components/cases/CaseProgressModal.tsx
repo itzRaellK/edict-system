@@ -1,3 +1,4 @@
+import type {BeginRowUpdate} from '../data/useRowUpdates';
 import {toast} from '../toast';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {caseLabel,trackLabels,type Case,type CaseProgress} from '../../../shared/cases';
@@ -16,7 +17,7 @@ function describe(entry:CaseProgress){
 }
 
 /** Where the process is in the flow: complete the current activity, change the situation and read the history. */
-export function CaseProgressModal({row,onClose,onChanged}:{row:Case|null;onClose():void;onChanged(row:Case):void}){
+export function CaseProgressModal({row,onClose,onChanged,beginRowUpdate}:{row:Case|null;onClose():void;onChanged(row:Case):void;beginRowUpdate?:BeginRowUpdate}){
  const [history,setHistory]=useState<CaseProgress[]|null>(null),[busy,setBusy]=useState(false),[failed,setFailed]=useState(false);
  const alive=useRef(false),request=useRef(0),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -36,6 +37,7 @@ export function CaseProgressModal({row,onClose,onChanged}:{row:Case|null;onClose
  },[]);
  async function run(action:()=>Promise<{ok:true;data:Case}|{ok:false;code:keyof typeof caseMessages}|undefined>){
   if(!row||busy)return;
+  const finishUpdate=beginRowUpdate?.(row.id);
   setBusy(true);play('submit');
   try{
    const result=await action();
@@ -43,7 +45,7 @@ export function CaseProgressModal({row,onClose,onChanged}:{row:Case|null;onClose
    if(result?.ok){onChanged(result.data);play('success');void loadHistory(result.data.id);}
    else{toast.error(caseMessages[result?.code??'unavailable']);play('error');}
   }catch{if(alive.current){toast.error(caseMessages.unavailable);play('error');}}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate?.();if(alive.current)setBusy(false);}
  }
  const closed=!!row&&(row.situation.closes_case||row.status!=='active');
  return <Modal open={!!row} title="Andamento" size="user" busy={busy} onClose={onClose} footer={<Button variant="text" disabled={busy} onClick={onClose}>Fechar</Button>}>

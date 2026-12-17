@@ -193,3 +193,23 @@ O desktop usa `Button` para botões primários, secundários, de texto e destrut
 Ações só com ícone usam `iconOnly`, `label` acessível, tooltip compartilhado e tamanhos de densidade e toque do design system. Controles de layout próprio, como linhas da lista de Conversas e áreas de soltar arquivos, usam `variant="bare"` com o mesmo elemento nativo. Links que navegam para outra rota continuam links.
 
 O envio da Sophia usa a variante `blue`, com preenchimento azul e ícone branco nos três temas. O botão conserva a geometria do compositor por `layout="custom"`. As ações secundárias de vínculo de contato em Conversas usam `secondary-raised` para conservar o fundo elevado.
+
+## Estrutura de página — 17/12/2026
+
+`WorkspacePage` é a base das páginas do desktop. O layout padrão fornece margens responsivas, título, navegação da página, ações no cabeçalho e barra opcional acima do conteúdo. A área de conteúdo usa a largura entre as margens. Páginas com cartões ou gráficos acima da tabela usam `scroll` para rolar até a borda da janela.
+
+Início e login usam `layout="full"` para manter suas composições na superfície da janela. Páginas com abas passam os dados pela prop `tabs`. `PageTabs` renderiza os links, indica a aba ativa e mantém a geometria da barra durante o carregamento. A prop `body` recebe os atributos acessíveis e a chave da área de conteúdo, que a rota pode remontar ao trocar de aba.
+
+`SummaryCards` é a base das faixas de métricas usadas em Auditoria, Falhas e RunPod.
+
+`ViewSwitcher` é o seletor compartilhado para alternar visualizações ou filtros na tela atual. Recebe as opções e o valor selecionado, expõe o estado com `aria-pressed` e usa `Button` para texto, ícone e contadores. O Início, as pastas de Clientes e o painel de contexto usam o mesmo componente com os estilos de cada tela.
+
+## Cache de navegação do desktop
+
+`SessionCacheProvider` mantém o cache em memória para a conta aberta na janela. Ao sair da conta, trocar de conta ou fechar a janela, esse conteúdo é descartado. Cada consulta usa uma chave que inclui a lista, a aba ou o registro relacionado e os filtros aplicados.
+
+`useInfiniteData` reaproveita as páginas carregadas e o cursor durante 30 segundos. O cache guarda até 24 resultados de consulta e até 500 linhas por lista paginada. Ao voltar, `DataTable` ou a lista de Conversas restaura a posição da rolagem a partir das linhas disponíveis. Filtros aplicados e posições de rolagem ficam em um conjunto de até 64 entradas durante a sessão. Consultas vencidas ou removidas voltam à primeira página. Alterações reconciliadas pela lista invalidam as demais consultas, preservando a atualização local. Conversas continua atualizando a lista enquanto está visível.
+
+O perfil pessoal e o resumo de movimentações usam o mesmo cache. Consultas de detalhe e estados operacionais, como os do RunPod, mantêm suas leituras sob demanda.
+
+`DataTable` recebe os IDs em atualização e mostra o skeleton de cada coluna na linha correspondente. A linha conserva suas dimensões e as demais linhas continuam visíveis. `beginRowUpdate` inicia esse estado antes da escrita e a função que ele retorna encerra o estado no `finally`. As linhas recebem os novos dados quando a escrita é confirmada. Se a operação falhar, o conteúdo anterior reaparece. A transição de opacidade respeita a preferência de movimento reduzido.

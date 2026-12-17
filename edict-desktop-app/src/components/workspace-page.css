@@ -1,0 +1,22 @@
+@layer components {
+  .workspace-stage { width:100%; min-height:0; min-width:0; background-color:var(--color-background); }
+  .workspace-stage[hidden] { display:none; }
+  .workspace-page {
+    --workspace-padding-end:clamp(20px,4vw,64px);
+    display:flex;
+    flex-direction:column;
+    height:100%;
+    overflow:hidden;
+    padding-block:var(--page-padding-y) var(--space-8);
+    padding-inline:calc(var(--sidebar-width) + 30px) var(--workspace-padding-end);
+  }
+  .workspace-page-content, .workspace-page-body { display:flex; flex-direction:column; flex:1; min-height:0; width:100%; min-width:0; }
+  .workspace-page-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-shrink:0; }
+  .workspace-page-heading h1 { flex-shrink:0; font-size:var(--font-title); line-height:1.4; letter-spacing:0; outline:none; }
+  .workspace-page-body { padding-top:calc(var(--section-margin-bottom) + var(--component-gap)); }
+  .workspace-page-body .data-table { margin-top:0; }
+  /* Cards and charts scroll with the page, leaving the scrollbar at the window edge. */
+  .workspace-page.workspace-scroll { overflow-y:auto; scrollbar-gutter:stable; padding-inline-end:calc(var(--workspace-padding-end) - var(--scrollbar-size)); }
+  .workspace-scroll .workspace-page-content, .workspace-scroll .workspace-page-body { flex:none; }
+  @media(max-width:560px) { .workspace-page { --workspace-padding-end:var(--space-4); } }
+}

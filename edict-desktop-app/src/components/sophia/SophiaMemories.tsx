@@ -10,6 +10,7 @@ import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useViewState} from '../data/session-cache';
 import {TableFilters} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {SophiaKnowledge} from './SophiaKnowledge';
@@ -30,26 +31,25 @@ const tabFromLocation=()=>{
 
 export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:boolean;onClose():void;sophia:SophiaBridge;onChange(record:MemoryRecord):void;profile:UserProfile}){
  const {play}=useExperience();
- const [requestedTab,setTab]=useState(()=>tabFromLocation()),[search,setSearch]=useState(''),[query,setQuery]=useState('');
+ const [requestedTab,setTab]=useState(()=>tabFromLocation());
  const tab=requestedTab;
  const scope:MemoryScope=tab==='organization'?'organization':'personal';
  const catalog=tab==='trainings'||tab==='skills';
- const [selected,setSelected]=useState<SelectedOption|undefined>();
+ const [search,setSearch]=useViewState(`memories:${scope}:search`,'');
+ const [debounced,setDebounced]=useState(()=>({scope,value:search.trim()}));
+ const query=debounced.scope===scope?debounced.value:search.trim();
+ const [selected,setSelected]=useViewState<SelectedOption|undefined>(`memories:${scope}:filter`,undefined);
  const state=selected?(selected.value==='confirmed'?'confirmed':'pending'):undefined;
  const [editor,setEditor]=useState<{record:MemoryRecord;fresh:boolean}|null>(null),[content,setContent]=useState('');
  const [detailLoading,setDetailLoading]=useState(false),[busy,setBusy]=useState(false),[removing,setRemoving]=useState<MemoryRecord|null>(null);
  const deletion=useKnowledgeDeletion();
  const generation=useRef(0);
  useEffect(()=>{
-  const change=()=>{
-   const next=tabFromLocation();
-   if(next!==tab)setSelected(undefined);
-   setTab(next);
-  };
+  const change=()=>setTab(tabFromLocation());
   window.addEventListener('hashchange',change);
   return()=>window.removeEventListener('hashchange',change);
- },[tab]);
- useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),250);return()=>clearTimeout(timer);},[search]);
+ },[]);
+ useEffect(()=>{const timer=setTimeout(()=>setDebounced({scope,value:search.trim()}),250);return()=>clearTimeout(timer);},[scope,search]);
  useEffect(()=>{generation.current++;setEditor(null);setRemoving(null);setDetailLoading(false);return()=>{generation.current++;};},[open,tab]);
  const loader=useCallback(async(after:string|null)=>{
   const result=await sophia.memories({scope,search:query,...(state?{state}:{}),...(after?{after}:{} )});
@@ -57,7 +57,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
   return {rows:result.data.items,nextCursor:result.data.nextCursor};
  },[sophia,scope,query,state]);
  const matches=(item:MemoryRecord)=>(item.scope??'personal')===scope&&(!state||(state==='confirmed')===item.confirmed)&&(!query||item.truncated||item.content.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
- const data=useInfiniteData(loader,open&&!catalog,matches);
+ const data=useInfiniteData(loader,{key:['memories',scope,query,state],enabled:open&&!catalog,matches});
  const reconcile=(record:MemoryRecord)=>{if(record.status==='inactive')data.remove(record.id);else data.upsert([{...record,content:record.content.slice(0,240),truncated:record.content.length>240}]);onChange(record);};
  async function read(item:MemoryRecord){
   const current=++generation.current;setEditor({record:item,fresh:false});setContent('');setDetailLoading(true);
@@ -73,13 +73,16 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  function create(){generation.current++;setDetailLoading(false);setEditor({fresh:true,record:{id:crypto.randomUUID(),ownerId:profile.id,scope,content:'',confirmed:true,status:'active',updatedAt:new Date().toISOString(),sourceConversationId:null}});setContent('');}
  function back(){generation.current++;setEditor(null);setDetailLoading(false);}
  const canSubmit=!!editor&&!!content.trim()&&(editor.fresh||!editor.record.confirmed||content.trim()!==editor.record.content);
- async function save(){if(!editor||busy||detailLoading||!canSubmit)return;const current=generation.current;setBusy(true);try{
+ async function save(){if(!editor||busy||detailLoading||!canSubmit)return;
+  const current=generation.current;
+  const finishUpdate=data.beginRowUpdate(editor.fresh?undefined:editor.record.id);
+  setBusy(true);try{
   const result=await sophia.saveMemory({id:editor.record.id,scope:editor.record.scope??scope,content:content.trim(),...(!editor.fresh?{previousContent:editor.record.content}:{})});
   if(current!==generation.current)return;
   if(result.ok){reconcile(result.data);back();play('success');}else{toast.error(result.code==='memory_conflict'?'Esta memória mudou em outra sessão. Seu texto foi preservado.':result.code==='access_denied'?'Você precisa da permissão Treinar a Sophia para salvar uma memória do escritório.':'Não foi possível salvar a memória.');play('error');}
  }catch{
   if(current===generation.current){toast.error('Não foi possível salvar a memória.');play('error');}
- }finally{setBusy(false);}}
+ }finally{finishUpdate();setBusy(false);}}
  function remove(id:string){
   setRemoving(null);
   void deletion.remove(id,async()=>{
@@ -90,6 +93,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  }
  async function confirm(record:MemoryRecord){
   if(busy)return;
+  const finishUpdate=data.beginRowUpdate(record.id);
   setBusy(true);
   const current=generation.current;
   try{
@@ -99,7 +103,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
    reconcile(result.data);play('success');
   }catch{
    if(current===generation.current){toast.error('Não foi possível atualizar esta memória.');play('error');}
-  }finally{setBusy(false);}
+  }finally{finishUpdate();setBusy(false);}
  }
  const options=useCallback(async(search:string)=>({options:[{value:'confirmed',label:'Confirmadas'},{value:'pending',label:'Sugestões'}].filter(item=>item.label.toLowerCase().includes(search.toLowerCase())),nextOffset:null}),[]);
  const columns=useMemo<readonly TableColumn<MemoryRecord>[]>(()=>[
@@ -117,11 +121,17 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  ],[scope,profile.id,busy,deletion.states]);
  if(!open)return null;
  return <><WorkspacePage title="Memórias" as="section" className="memory-page" actions={<Button iconOnly label="Voltar para a conversa" icon="close" onClick={onClose}/>}
-  navigation={<nav className="settings-sections" aria-label="Abas de memórias">{tabs.map(item=><a key={item.id} href={`#/inicio/memorias/${item.slug}`} aria-current={tab===item.id?'page':undefined} onClick={event=>{if(busy){event.preventDefault();return;}setTab(item.id);setSelected(undefined);}}>{item.label}</a>)}</nav>}>
-  {catalog?<SophiaKnowledge key={tab} kind={tab==='trainings'?'training':'skill'} sophia={sophia} deletion={deletion}/>:<section className="settings-section-content memory-content" aria-label="Lista de memórias">
-   <DataTable label="Memórias cadastradas" columns={columns} rows={data.rows.filter(item=>deletion.states.get(item.id)!=='complete')} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
+  body={{className:'memory-content','aria-label':tab==='trainings'?'Lista de treinamentos':tab==='skills'?'Lista de skills':'Lista de memórias'}}
+  tabs={{label:'Abas de memórias',activeId:`memory-${tab}-tab`,
+   items:tabs.map(item=>({id:`memory-${item.id}-tab`,href:`#/inicio/memorias/${item.slug}`,label:item.label,
+    onClick:event=>{
+     if(busy){event.preventDefault();return;}
+     setTab(item.id);
+    }}))}}>
+  {catalog?<SophiaKnowledge key={tab} kind={tab==='trainings'?'training':'skill'} sophia={sophia} deletion={deletion}/>:
+   <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Memórias cadastradas" columns={columns} rows={data.rows.filter(item=>deletion.states.get(item.id)!=='complete')} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
     actions={<><FormInput type="search" label="Pesquisar memórias" containerClassName="memory-search" value={search} onChange={event=>setSearch(event.target.value)}/><TableFilters filters={[{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>setSelected(values.state)} onClear={()=>setSelected(undefined)}/>{<Button iconOnly variant="primary" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
-  </section>}
+  }
  </WorkspacePage>
  <MemoryEditModal open={!!editor} loading={detailLoading} busy={busy} canSubmit={canSubmit} content={content}
   onChange={setContent} onSubmit={()=>void save()} onClose={back}/>

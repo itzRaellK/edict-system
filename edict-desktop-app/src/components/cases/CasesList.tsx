@@ -8,6 +8,7 @@ import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilt
 import type {SelectedOption} from '../data/SearchableSelect';
 import {formatUpdatedAt} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useViewState} from '../data/session-cache';
 import {toast} from '../toast';
 import {CaseModal,caseMessages,newCaseEditor,type CaseEditor,editorFromCase} from './CaseModal';
 import {CaseProgressModal} from './CaseProgressModal';
@@ -40,7 +41,7 @@ function CaseNumbers({row}:{row:Case}){
 
 /** Every process, or only the processes of one client when `client` is given (Clientes → Processos). */
 export default function CasesList({profile,client}:{profile:UserProfile;client?:ProfileReference}){
- const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
+ const [filters,setFilters]=useViewState<Record<string,SelectedOption|undefined>>(`cases:${client?.id??'all'}:filters`,{});
  const [editor,setEditor]=useState<CaseEditor|null>(null),[progress,setProgress]=useState<Case|null>(null),[deleting,setDeleting]=useState<Case|null>(null);
  const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
@@ -51,7 +52,7 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   if(!result?.ok)throw new Error(caseMessages[result?.code??'unavailable']);
   return result.data;
  },[filters,client?.id]);
- const data=useInfiniteData(loader,true,row=>matches(row,filters,client));
+ const data=useInfiniteData(loader,{key:['cases',client?.id,filters],matches:row=>matches(row,filters,client)});
  const options=(field:CaseOptionField)=>async(search:string,offset:number)=>{
   const result=await window.edict?.cases.options({field,search,offset});
   if(!result?.ok)throw new Error(caseMessages[result?.code??'unavailable']);
@@ -76,24 +77,28 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   setNotice('');play('tap');
  }
  async function setStatus(row:Case){
-  if(busy)return;setBusy(true);setNotice('');
+  if(busy)return;
+  const finishUpdate=data.beginRowUpdate(row.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.cases.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
    if(result?.ok){if(result.data)data.upsert([result.data]);else data.remove(row.id);setNotice(result.data?.status==='active'?'Processo ativado.':'Processo inativado.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setNotice('');
+  if(!deleting||busy)return;
+  const finishUpdate=data.beginRowUpdate(deleting.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.cases.remove({id:deleting.id});
    if(!alive.current)return;
    if(result?.ok){data.remove(deleting.id);setDeleting(null);setNotice('Processo excluído.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  const renderers:Record<typeof casesTableColumns[number]['key'],TableColumn<Case>['render']>={
   number:row=><CaseNumbers row={row}/>,
@@ -109,13 +114,13 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
  };
  const columns=casesTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  <DataTable label={client?`Processos de ${client.name}`:'Processos'} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
+  <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label={client?`Processos de ${client.name}`:'Processos'} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhum processo encontrado para estes filtros.':client?'Nenhum processo deste cliente.':'Nenhum processo cadastrado.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/>
     <Button iconOnly label="Novo processo" icon="plus" variant="primary" disabled={busy} onClick={create}/></>}/>
-  <CaseModal editor={editor} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={()=>setEditor(null)}
+  <CaseModal beginRowUpdate={data.beginRowUpdate} editor={editor} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={()=>setEditor(null)}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Processo salvo.');}}/>
-  <CaseProgressModal row={progress} onClose={()=>setProgress(null)} onChanged={saved=>{data.upsert([saved]);setProgress(saved);}}/>
+  <CaseProgressModal beginRowUpdate={data.beginRowUpdate} row={progress} onClose={()=>setProgress(null)} onChanged={saved=>{data.upsert([saved]);setProgress(saved);}}/>
   <CaseDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }

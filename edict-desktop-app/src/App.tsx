@@ -6,6 +6,8 @@ import { ApplicationShell } from './components/ApplicationShell';
 import { AccessHelpModal } from './components/login/AccessHelpModal';
 import { Button, TextField } from './design-system/primitives';
 import { useExperience } from './feedback/ExperienceProvider';
+import { WorkspacePage } from './components/WorkspacePage';
+import { SessionCacheProvider } from './components/data/session-cache';
 import { HomePage } from './components/HomePage';
 import { Sidebar } from './components/Sidebar';
 import { SettingsPage } from './components/settings/SettingsPage';
@@ -169,7 +171,7 @@ export function App() {
   const status = booting ? 'Preparando acesso' : busy ? (account ? 'Encerrando sessão' : 'Autenticando') : invalid ? 'Verifique seu acesso' : account ? 'Sessão iniciada' : 'Aguardando acesso';
 
   return <ApplicationShell authenticated={!!account}>
-    {account ? <div className="workspace-layout">
+    {account ? <SessionCacheProvider key={account.id}><div className="workspace-layout">
       <Sidebar page={page} signingOut={signingOut} onProfile={() => { navigate('profile'); play('tap'); }} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onIntegrations={() => { navigate('integrations'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onMessaging={() => { navigate('messaging'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
       <HomePage key={`home:${account.id}`} profile={account.profile} visible={page==='home'} homeRequest={homeRequest} />
       {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id} profile={account.profile}/></Suspense>}
@@ -181,7 +183,7 @@ export function App() {
       {page==='profile' && <Suspense fallback={<ProfilePageSkeleton />}><ProfilePage key={account.id} profile={account.profile}/></Suspense>}
       {page==='settings' && <SettingsPage key={`settings:${account.id}`} profile={account.profile} />}
       <UploadPanel key={`uploads:${account.id}`} />
-    </div> : <main className="access-stage">
+    </div></SessionCacheProvider> : <WorkspacePage layout="full" title="Acesso ao Edict" className="access-stage">
       <OrbBackdrop state={neuralState} className="access-backdrop" />
       <div className="access-layout">
         <section className="brand-panel" aria-labelledby="brand-title">
@@ -212,7 +214,7 @@ export function App() {
             </div>}
         </section>
       </div>
-    </main>}
+    </WorkspacePage>}
     <Toaster />
     <AccessHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
     <PrivacyNotice open={!account && privacyOpen} onClose={() => setPrivacyOpen(false)} />

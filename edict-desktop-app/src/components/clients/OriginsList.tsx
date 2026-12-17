@@ -8,6 +8,7 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import {type SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useViewState} from '../data/session-cache';
 import {OriginDeleteModal} from './OriginDeleteModal';
 import {OriginModal,type OriginEditor} from './OriginModal';
 import {toast} from '../toast';
@@ -20,7 +21,7 @@ const messages:Record<ClientFailure,string>={
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
 
 export default function OriginsList({profile}:{profile:UserProfile}){
- const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
+ const [filters,setFilters]=useViewState<Record<string,SelectedOption|undefined>>('origins:filters',{});
  const [editor,setEditor]=useState<OriginEditor|null>(null),[deleting,setDeleting]=useState<Origin|null>(null);
  const [busy,setBusy]=useState(false);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
@@ -32,7 +33,7 @@ export default function OriginsList({profile}:{profile:UserProfile}){
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  },[filters]);
- const data=useInfiniteData(loader,true,row=>(!filters.search||includesText(row.name,filters.search.value))&&(!filters.user||(row.user?.id??null)===filters.user.value)&&(!filters.status||row.status===filters.status.value));
+ const data=useInfiniteData(loader,{key:['origins',filters],matches:row=>(!filters.search||includesText(row.name,filters.search.value))&&(!filters.user||(row.user?.id??null)===filters.user.value)&&(!filters.status||row.status===filters.status.value)});
  const options=(field:'origin'|'user')=>async(search:string,offset:number)=>{
   const result=await window.edict?.origins.options({field,search,offset});
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
@@ -49,32 +50,37 @@ export default function OriginsList({profile}:{profile:UserProfile}){
  async function save(){
   if(!editor||busy)return;
   if(!editor.fields.name.trim()){fail('validation');return;}
+  const finishUpdate=data.beginRowUpdate(editor.id);
   setBusy(true);setNotice('');play('submit');
   try{
    const result=await window.edict?.origins.save({id:editor.id,fields:editor.fields});
    if(!alive.current)return;
    if(result?.ok){data.upsert([result.data]);setEditor(null);setNotice('Origem salva.');play('success');}else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  async function setStatus(row:Origin){
-  if(busy)return;setBusy(true);setNotice('');
+  if(busy)return;
+  const finishUpdate=data.beginRowUpdate(row.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.origins.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
    if(result?.ok){if(result.data)data.upsert([result.data]);else data.remove(row.id);setNotice(result.data?.status==='active'?'Origem ativada.':'Origem inativada.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setNotice('');
+  if(!deleting||busy)return;
+  const finishUpdate=data.beginRowUpdate(deleting.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.origins.remove({id:deleting.id});
    if(!alive.current)return;
    if(result?.ok){data.remove(deleting.id);setDeleting(null);setNotice('Origem excluída.');play('success');}else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  const renderers:Record<typeof originsTableColumns[number]['key'],TableColumn<Origin>['render']>={
   name:row=>row.name,user:row=>row.user?.name??'—',description:row=>row.description??'—',
@@ -86,7 +92,7 @@ export default function OriginsList({profile}:{profile:UserProfile}){
  };
  const columns=originsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
-  <DataTable label="Origens" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
+  <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Origens" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhuma origem encontrada para estes filtros.':'Nenhuma origem cadastrada.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Nova origem" icon="plus" variant="primary" disabled={busy} onClick={()=>{setEditor({id:null,fields:{name:'',user_id:null,description:null},user:null});setNotice('');play('tap');}}/></>}/>
   <OriginModal editor={editor} busy={busy} loadUsers={loadUsers} onChange={setEditor} onSubmit={()=>void save()} onClose={()=>setEditor(null)}/>

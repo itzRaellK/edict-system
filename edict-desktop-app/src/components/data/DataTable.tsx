@@ -1,21 +1,35 @@
 import {toast} from '../toast';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import {SkeletonGroup} from '../Skeleton';
-import {TableSkeletonRows,TableColumnGroup,tableMinimumWidth,sizeTableColumns,type TableColumnLayout} from './TableStructure';
+import {TableCellSkeleton,TableSkeletonRows,TableColumnGroup,tableMinimumWidth,sizeTableColumns,type TableColumnLayout} from './TableStructure';
 import { Button } from '../../design-system/primitives';
-import { reducedMotion } from '../usePresence';
+import { reducedMotion,usePresence } from '../usePresence';
+import { useViewScroll } from './session-cache';
 import './data.css';
 
 export interface TableColumn<T> extends TableColumnLayout {render(row:T):ReactNode}
 interface Props<T> {
   label:string; columns:readonly TableColumn<T>[]; rows:T[]; rowKey(row:T):string;
   loading:boolean; hasMore:boolean; error:string; onLoadMore():void;
-  emptyMessage:string; actions?:ReactNode;
+  emptyMessage:string; actions?:ReactNode; cacheKey?:string; updatingRows?:ReadonlySet<string>;
 }
-export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,onLoadMore,emptyMessage,actions}:Props<T>) {
+
+function DataRow<T>({row,id,columns,updating}:{row:T;id:string;columns:readonly TableColumn<T>[];updating:boolean}){
+  const showSkeleton=usePresence(updating,160);
+  return <tr data-row-key={id} className="data-row" aria-busy={updating||undefined}>
+    {columns.map((column,index)=><td key={column.key} className={column.className}>
+      <div className="data-cell-content" inert={updating}>{column.render(row)}</div>
+      {showSkeleton&&<div className="data-cell-skeleton" data-updating={updating} aria-hidden="true">
+        <TableCellSkeleton column={column} first={index===0}/>
+      </div>}
+    </td>)}
+  </tr>;
+}
+
+export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,onLoadMore,emptyMessage,actions,cacheKey,updatingRows}:Props<T>) {
   useEffect(()=>{if(error)toast.error(error);},[error]);
   const table=useRef<HTMLTableElement>(null);
-  const viewport=useRef<HTMLDivElement>(null),sentinel=useRef<HTMLDivElement>(null),body=useRef<HTMLTableSectionElement>(null);
+  const sentinel=useRef<HTMLDivElement>(null),body=useRef<HTMLTableSectionElement>(null);
   useLayoutEffect(()=>{
     const element=table.current,container=viewport.current;if(!element||!container)return;
     const size=()=>sizeTableColumns(element,columns,container);
@@ -23,6 +37,7 @@ export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,on
     window.addEventListener('resize',size);
     return()=>{observer.disconnect();window.removeEventListener('resize',size);};
   },[columns,rows]);
+  const {ref:viewport,onScroll}=useViewScroll<HTMLDivElement>(cacheKey&&`table:${cacheKey}`,rows.length>0);
   const positions=useRef(new Map<string,number>());
   const animations=useRef<Animation[]>([]);
   useLayoutEffect(()=>{
@@ -63,9 +78,12 @@ export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,on
   },[hasMore,loading,error,onLoadMore]);
   return <div className="data-table min-w-0">
     <div className="data-toolbar relative z-4 flex items-center justify-end gap-1.5">{actions}</div>
-    <div className="data-viewport overflow-auto" ref={viewport} tabIndex={0} role="region" aria-label={label}>
+    <div className="data-viewport overflow-auto" ref={viewport} onScroll={onScroll} tabIndex={0} role="region" aria-label={label}>
       <table ref={table} style={{minWidth:tableMinimumWidth(columns)}} className="w-full border-collapse text-center text-detail" aria-label={label} aria-busy={loading}><TableColumnGroup columns={columns}/><thead><tr>{columns.map(column=><th key={column.key} scope="col" className={column.className}>{column.title}</th>)}</tr></thead>
-        <tbody ref={body}>{rows.map(row=><tr key={rowKey(row)} data-row-key={rowKey(row)} className="data-row">{columns.map(column=><td key={column.key} className={column.className}>{column.render(row)}</td>)}</tr>)}</tbody>
+        <tbody ref={body}>{rows.map(row=>{
+          const id=rowKey(row);
+          return <DataRow key={id} id={id} row={row} columns={columns} updating={updatingRows?.has(id)??false}/>;
+        })}</tbody>
         {/* First load: twenty rows fill the area. Next page: a single row at the end, so the scroll stops there until the
             rows arrive instead of running through placeholders. */}
         {loading&&<tbody className="data-skeleton-body" aria-hidden="true"><TableSkeletonRows columns={columns} rows={rows.length?1:20}/></tbody>}
@@ -73,6 +91,7 @@ export function DataTable<T>({label,columns,rows,rowKey,loading,hasMore,error,on
       {!loading&&!error&&!rows.length&&<p className="data-empty">{emptyMessage}</p>}
       {error&&<div className="data-load-error"><Button variant="text" onClick={onLoadMore}>Tentar novamente</Button></div>}
       {loading&&<SkeletonGroup label={`Carregando ${label}`}/>}
+      {!!updatingRows?.size&&<SkeletonGroup label={`Atualizando registros em ${label}`}/>}
       <div ref={sentinel} className="data-sentinel" />
       {hasMore&&!loading&&!error&&<Button className="data-load-more" variant="text" onClick={onLoadMore}>Carregar mais</Button>}
     </div>

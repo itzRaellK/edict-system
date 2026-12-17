@@ -12,6 +12,7 @@ import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
+import {useViewState} from '../data/session-cache';
 import {editorFromLead,leadMessages,type LeadEditor} from './LeadFields';
 import {LeadModal} from './LeadModal';
 import {ownOrigin,type ClientEditor} from '../clients/ClientFields';
@@ -44,7 +45,7 @@ function useOptions(field:LeadOptionField){
 }
 
 export default function LeadsPage({profile,channel}:{profile:UserProfile;channel:CommercialChannel}){
- const [filters,setFilters]=useState<Record<string,SelectedOption|undefined>>({});
+ const [filters,setFilters]=useViewState<Record<string,SelectedOption|undefined>>(`leads:${channel}:filters`,{});
  const [editorLoading,setEditorLoading]=useState<Lead|null>(null);
  const editorRequest=useRef(0);
  const [editor,setEditor]=useState<LeadEditor|null>(null),[deleting,setDeleting]=useState<Lead|null>(null);
@@ -58,7 +59,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  },[channel,filters]);
- const data=useInfiniteData(loader,true,row=>row.channel===channel&&matches(row,filters));
+ const data=useInfiniteData(loader,{key:['leads',channel,filters],matches:row=>row.channel===channel&&matches(row,filters)});
  const loadSituations=useOptions('situation'),loadUnits=useOptions('unit'),loadGuides=useOptions('guide');
  const loadTypes=useOptions('matter_type');
  const loadRecordStatus=useCallback(async()=>({options:statusOptions,nextOffset:null}),[]);
@@ -115,7 +116,9 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   finally{if(alive.current&&request===editorRequest.current)setEditorLoading(null);}
  }
  async function setStatus(row:Lead){
-  if(busy)return;setBusy(true);setNotice('');
+  if(busy)return;
+  const finishUpdate=data.beginRowUpdate(row.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.leads.setStatus({id:row.id,status:row.status==='active'?'inactive':'active'});
    if(!alive.current)return;
@@ -123,17 +126,19 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
    if(result?.ok){if(result.data)data.upsert([result.data]);else data.remove(row.id);setNotice(result.data?.status==='active'?'Lead ativado.':'Lead inativado.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  async function remove(){
-  if(!deleting||busy)return;setBusy(true);setNotice('');
+  if(!deleting||busy)return;
+  const finishUpdate=data.beginRowUpdate(deleting.id);
+  setBusy(true);setNotice('');
   try{
    const result=await window.edict?.leads.remove({id:deleting.id});
    if(!alive.current)return;
    if(result?.ok){data.remove(deleting.id);setDeleting(null);setNotice('Lead excluído.');play('success');}
    else fail(result?.code??'unavailable');
   }catch{if(alive.current)fail('unavailable');}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  const renderers:Record<typeof leadsTableColumns[number]['key'],TableColumn<Lead>['render']>={
   name:row=>row.name,
@@ -153,14 +158,14 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  const columns=leadsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
   <ContextSplit person={context} onClose={()=>setContext(null)}>
-  <DataTable label="Leads" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum lead encontrado para estes filtros.':'Nenhum lead cadastrado.'}
+  <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Leads" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum lead encontrado para estes filtros.':'Nenhum lead cadastrado.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo lead" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   </ContextSplit>
-  <ClientModal editor={converting} loading={convertLoading} onChange={setConverting} onClose={()=>{setConverting(null);setConvertLoading(false);}}
+  <ClientModal beginRowUpdate={data.beginRowUpdate} editor={converting} loading={convertLoading} onChange={setConverting} onClose={()=>{setConverting(null);setConvertLoading(false);}}
    onSaved={client=>{const lead=data.rows.find(row=>row.id===client.lead_id);
     // The database marks the converted lead as "Documentação completa" (trigger clients_lead_situation); shown at once.
     if(lead)data.upsert([{...lead,client_id:client.id,situation:{...lead.situation,name:'Documentação completa',sort_order:1}}]);setConverting(null);setNotice('Lead convertido em cliente.');}}/>
-  <LeadModal editor={editor} loading={!!editorLoading} channel={channel} onClose={closeEditor}
+  <LeadModal beginRowUpdate={data.beginRowUpdate} editor={editor} loading={!!editorLoading} channel={channel} onClose={closeEditor}
    onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}
    onSaved={lead=>{data.upsert([lead]);setEditor(null);setNotice('Lead salvo.');}}/>
   <LeadDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>

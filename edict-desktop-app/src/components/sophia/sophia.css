@@ -43,7 +43,7 @@
 .sophia-record-change > small[role="status"] { display:block; margin-top:var(--space-2); }
 @media(prefers-reduced-motion:reduce) { .sophia-record-item, .sophia-record-expand svg, .sophia-record-more-details { transition:none; } .sophia-record-item[data-revealed] { animation:none; } }
 /* Decoration stays behind independently scrollable text and writing. */
-.home-workspace { position: relative; overflow: hidden; }
+.home-workspace { position: relative; height: 100%; overflow: hidden; outline: none; }
 .sophia-workspace { position: relative; isolation: isolate; width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 0px; transition: grid-template-columns 280ms var(--ease-out); --sophia-panel-width: clamp(208px, 18vw, 248px); --sophia-copy-size: var(--font-control); }
 .sophia-workspace[hidden] { display: none; }
 .sophia-workspace.has-conversations { grid-template-columns: minmax(0, 1fr) var(--sophia-panel-width); }

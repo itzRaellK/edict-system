@@ -42,6 +42,24 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
  }
  if(request.url?.startsWith('/auth/v1/logout')){response.writeHead(204).end();return;}
  if(request.url?.startsWith('/v1/sophia/conversations')){response.end(JSON.stringify({items:[],nextCursor:null}));return;}
+ const url=new URL(request.url??'','http://fixture');
+ const rowId=url.searchParams.get('id')?.replace(/^eq\./,'');
+ if(request.method==='PATCH'&&url.pathname==='/rest/v1/users'&&rowId){
+  let body='';for await(const chunk of request)body+=chunk;
+  const values=JSON.parse(body);
+  if(values.status==='active'||values.status==='inactive'){
+   userCalls.push({operation:'set_user_status',args:{p_id:rowId,p_status:values.status},method:request.method,url:request.url});
+   const delay=operationDelays.get('set_user_status');if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+   const row=userRows.find(item=>item.id===rowId);
+   if(row){row.status=values.status;row.updated_at=new Date().toISOString();}
+   response.end(JSON.stringify(row?[{id:row.id}]:[]));return;
+  }
+  response.writeHead(404).end('{}');return;
+ }
+ if(request.method==='GET'&&url.pathname==='/rest/v1/user_overview'&&url.searchParams.get('limit')==='1'&&rowId){
+  const row=userRows.find(item=>item.id===rowId);
+  response.end(JSON.stringify(row?[row]:[]));return;
+ }
  const direct=viewRead(request);const operation=direct?.operation??request.url?.split('/').at(-1);
  if(operation==='get_my_profile'){profileReadCount++;
   response.end(JSON.stringify(profile));return;

@@ -8,6 +8,7 @@ import type { UserProfile } from '../../../shared/profile';
 import { Button, FormInput} from '../../design-system/primitives';
 import { formatPhone, phoneDigits } from '../commercial/LeadFields';
 import { SearchableSelect } from '../data/SearchableSelect';
+import { useSessionCache } from '../data/session-cache';
 import { Icon } from '../Icon';
 import { PrivacyNoticeContent } from '../privacy/PrivacyNotice';
 import { toast } from '../toast';
@@ -70,11 +71,12 @@ function ReadOnlyField({ label, value }: { label: string; value: string | null }
 }
 
 export default function ProfilePage({ profile }: { profile: UserProfile }) {
+  const cache=useSessionCache();
   const [tab, setTab] = useState(profileTab);
   const [dataVisited, setDataVisited] = useState(() => tab === 'data');
   const [loadAttempt, setLoadAttempt] = useState(0);
-  const [record, setRecord] = useState<PersonalProfile | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [record, setRecord] = useState<PersonalProfile | null>(()=>cache?.readQuery<PersonalProfile>('profile:personal')??null);
+  const [draft, setDraft] = useState<Draft | null>(()=>record&&toDraft(record));
   const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
@@ -96,11 +98,15 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
   useEffect(() => {
     if (!dataVisited) return;
     let active = true;
+    const revision=cache?.revision;
     async function load() {
       try {
+        const saved=loadAttempt===0?cache?.readQuery<PersonalProfile>('profile:personal'):undefined;
+        if(saved){setRecord(saved);setDraft(toDraft(saved));return;}
         const result = await window.edict?.auth.getPersonalProfile();
         if (!active) return;
         if (!result?.ok) { setLoadError(true); toast.error(errors[result?.code ?? 'unavailable']); return; }
+        if(cache?.revision===revision)cache?.writeQuery('profile:personal',result.data);
         const values = toDraft(result.data);
         setRecord(result.data);
         setDraft(values);
@@ -110,7 +116,7 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
     }
     void load();
     return () => { active = false; lookupRequest.current++; };
-  }, [dataVisited, loadAttempt]);
+  }, [cache, dataVisited, loadAttempt]);
 
 
   const dirty = initial && draft && editableKeys.some(key => draft[key] !== initial[key]);
@@ -168,6 +174,8 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
     try {
       const result = await window.edict?.auth.savePersonalProfile(update);
       if (!result?.ok) { toast.error(errors[result?.code ?? 'unavailable']); return; }
+      cache?.invalidateQueries();
+      cache?.writeQuery('profile:personal',result.data);
       const values = toDraft(result.data);
       setRecord(result.data);
       setDraft(values);

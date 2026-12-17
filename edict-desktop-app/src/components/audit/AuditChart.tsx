@@ -3,6 +3,7 @@ import {monthNames,type AuditCounts} from '../../../shared/audit';
 import {TableFilters,type FilterValues} from '../data/TableFilters';
 import {Skeleton} from '../Skeleton';
 import {SummaryCards} from '../data/SummaryCards';
+import {useSessionCache,useViewState} from '../data/session-cache';
 import {toast} from '../toast';
 import {auditFilterDefinitions,auditMessages,periodTitle,readFilters} from './audit-filters';
 
@@ -20,31 +21,40 @@ const plural=(value:number,one:string,many:string)=>`${numbers.format(value)} ${
 
 /** The summary and chart share the same filter, independently of the table. */
 export function AuditChart(){
- const [values,setValues]=useState<FilterValues>({});
- const [result,setResult]=useState<{values:FilterValues;counts:AuditCounts|null}>();
+ const cache=useSessionCache();
+ const [values,setValues]=useViewState<FilterValues>('audit:chart:filters',{});
+ const filters=readFilters(values);
+ const key=JSON.stringify(['audit:chart',filters]);
+ const [result,setResult]=useState<{key:string;counts:AuditCounts|null}|undefined>(()=>{
+  const saved=cache?.readQuery<AuditCounts>(key);
+  return saved?{key,counts:saved}:undefined;
+ });
  const [width,setWidth]=useState(640),[hover,setHover]=useState<number|null>(null);
  const box=useRef<HTMLDivElement>(null);
- const filters=readFilters(values);
- const currentResult=result?.values===values?result:undefined;
+ const currentResult=result?.key===key?result:undefined;
  const counts=currentResult?.counts;
  const loading=!currentResult;
  useEffect(()=>{
+  const saved=cache?.readQuery<AuditCounts>(key);
+  if(saved){setResult({key,counts:saved});return;}
   let cancelled=false;
+  const revision=cache?.revision;
   async function load(){
    try{
     const response=await window.edict?.audit.counts({filters:readFilters(values)});
     if(cancelled)return;
-    setResult({values,counts:response?.ok?response.data:null});
+    if(response?.ok&&cache?.revision===revision)cache?.writeQuery(key,response.data);
+    setResult({key,counts:response?.ok?response.data:null});
     if(!response?.ok)toast.error(auditMessages[response?.code??'unavailable']);
    }catch{
     if(cancelled)return;
-    setResult({values,counts:null});
+    setResult({key,counts:null});
     toast.error(auditMessages.unavailable);
    }
   }
   void load();
   return()=>{cancelled=true;};
- },[values]);
+ },[cache,key,values]);
  useLayoutEffect(()=>{
   const element=box.current;if(!element)return;
   const measure=()=>setWidth(Math.max(320,element.clientWidth));

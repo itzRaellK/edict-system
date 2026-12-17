@@ -17,9 +17,10 @@ export function CommercialPage({profile}:{profile:UserProfile}){
   return()=>window.removeEventListener('hashchange',change);
  },[]);
  const tabs=commercialTabs,selected=tabs.find(tab=>tab.path===path)??tabs[0];
- return <WorkspacePage title="Comercial" navigation={<nav className="settings-sections" aria-label="Abas do Comercial">{tabs.map(tab=><a key={tab.channel} href={tab.path} aria-current={tab===selected?'page':undefined} id={`commercial-${tab.channel}-tab`}>{tab.label}</a>)}</nav>}>
-  <section className="settings-section-content" key={selected.channel} aria-labelledby={`commercial-${selected.channel}-tab`}>
+ const activeId=`commercial-${selected.channel}-tab`;
+ return <WorkspacePage title="Comercial" body={{key:selected.channel,'aria-labelledby':activeId}}
+  tabs={{label:'Abas do Comercial',activeId,
+   items:tabs.map(tab=>({id:`commercial-${tab.channel}-tab`,href:tab.path,label:tab.label}))}}>
    <Suspense fallback={<PageSkeleton label={`Carregando ${selected.label}`} columns={leadsTableColumns}/>}><LeadsPage profile={profile} channel={selected.channel}/></Suspense>
-  </section>
  </WorkspacePage>;
 }
