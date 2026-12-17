@@ -78,6 +78,8 @@ A edição direta preenche nome e conteúdo atuais. `sophia.edit_knowledge` atua
 
 Criação e exclusão lógica usam sophia.create_knowledge e sophia.remove_knowledge. A listagem de skills mostra os registros independentes.
 
+Na exclusão lógica de skills e treinamentos, `sophia.log_movement()` grava `inactivated` quando a linha passa para `inactive`. A transição inversa grava `reactivated`. O mesmo gatilho classifica as mudanças de estado nas demais tabelas da Sophia que o utilizam.
+
 
 ## Base de conhecimento independente
 

@@ -1,12 +1,17 @@
 
 CREATE FUNCTION sophia.log_movement()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE item_id uuid;
+DECLARE item_id uuid; kind text:=lower(TG_OP); event_type text;
 BEGIN
   IF TG_OP='DELETE' THEN item_id:=OLD.id; ELSE item_id:=NEW.id; END IF;
+  IF TG_OP='UPDATE' AND OLD.status IS DISTINCT FROM NEW.status THEN
+    kind:=CASE WHEN NEW.status='inactive' THEN 'inactivated' ELSE 'reactivated' END;
+    event_type:=kind;
+  ELSE
+    event_type:='sophia.'||TG_TABLE_NAME||'.'||kind;
+  END IF;
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-  VALUES('sophia.'||TG_TABLE_NAME||'.'||lower(TG_OP),coalesce(users.current_actor_id()::text,'system'),
-    TG_TABLE_SCHEMA,TG_TABLE_NAME,item_id::text,lower(TG_OP));
+  VALUES(event_type,coalesce(users.current_actor_id()::text,'edict'),TG_TABLE_SCHEMA,TG_TABLE_NAME,item_id::text,kind);
   IF TG_OP='DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
 END;
 $$;

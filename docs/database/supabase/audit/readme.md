@@ -74,6 +74,7 @@ Aplicado e conferido com autorização do usuário. Leitura para qualquer usuár
 
 - **Índices:** `events_occurred_idx` (data e id, do mais recente) para período e paginação; `events_source_idx` para listar as origens sem ler a tabela inteira.
 - **`audit.event_action(tipo)`:** agrupa os tipos gravados pelas origens em movimentações legíveis: `created`, `updated`, `deleted`, `inactivated`, `reactivated`, `started`, `completed`, `failed` e `other`.
+- **Transições de status na Sophia e em Documentos:** os triggers de `log_movement()` gravam `inactivated` e `reactivated` quando o estado muda. O histórico de eventos `*.update` permanece imutável.
 - **`audit.events_overview`:** a tabela do painel, paginada no servidor (100 por página, ordem por data e id, do mais recente). Traz a movimentação, a origem (`schema.tabela`), o autor (`users.users`) e o nome do registro quando é cliente, lead ou usuário. A coluna `search` junta tipo, origem, notas, autor, nome do registro e id, para a busca livre.
 - **`audit.event_filter_options`:** opções dos filtros (20 por página): movimentações, origens existentes e pessoas.
 - **`audit.event_counts(de, até, 'day'|'month', movimentações, origens, autor, busca)`:** contagem do gráfico por dia ou por mês em horário de Brasília, no máximo 13 meses por chamada. Sem busca livre, lê só a tabela pelo índice de data; com busca, usa a view.
