@@ -1,5 +1,5 @@
 import type {SophiaConversation} from '../../../shared/sophia-workspace';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {Modal} from '../Modal';
 import {SearchableSelect} from '../data/SearchableSelect';
 
@@ -16,7 +16,7 @@ export function ConversationActionModal({action,folderId,folderName,busy,returnF
     onConfirm={deleting?onDelete:undefined} confirmLabel="Excluir conversa" canConfirm={!action?.chat.pending}
     onSubmit={deleting?undefined:onMove} submitLabel="Mover" submittingLabel="Movendo…"
     canSubmit={!!action&&folderId!==action.chat.folderId}
-    extraActions={!deleting&&<IconButton className="sophia-dialog-delete" size="xs" variant="danger-hover"
+    extraActions={!deleting&&<Button iconOnly className="sophia-dialog-delete" size="xs" variant="danger-hover"
       label="Excluir conversa" icon="trash" disabled={busy||!!action?.chat.pending} onClick={onAskDelete}/>}>
     {deleting?<div>
       <p>{action.chat.title}</p>

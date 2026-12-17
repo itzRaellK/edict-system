@@ -1,6 +1,4 @@
 @layer components {
-  .button.messaging-secondary { background: var(--color-background-raised); }
-  .button.messaging-secondary:hover:not(:disabled) { background: var(--color-ambient); }
   .messaging-tabs a { display: inline-flex; align-items: baseline; gap: 7px; padding-inline: 3px; }
   .messaging-tabs a[aria-current='page'] { border-bottom-color: var(--color-action-blue); font-weight: 600; }
   .messaging-tabs a span { color: var(--color-text-muted); font-size: var(--font-caption); font-variant-numeric: tabular-nums; }

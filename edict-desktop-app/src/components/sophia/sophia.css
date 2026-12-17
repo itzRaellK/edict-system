@@ -132,8 +132,7 @@
 .sophia-provider-menu > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font-size: var(--font-small); text-align: left; cursor: pointer; }
 .sophia-provider-menu > button:hover, .sophia-provider-menu > button:focus-visible { background: var(--color-hover); outline: none; }
 .sophia-provider-menu > button > svg { width: 14px; height: 14px; color: var(--color-accent); }
-.sophia-send { grid-column: 2; grid-row: 1 / span 2; align-self: end; display: inline-grid; place-items: center; width: var(--action-size-md, 36px); height: 100%; min-height: var(--action-size-md, 36px); max-height: 64px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-accent); cursor: pointer; transition: background-color 160ms var(--ease-out), opacity 160ms var(--ease-out); }
-.sophia-send:hover:not(:disabled) { background: var(--color-hover); }
+.sophia-send { grid-column: 2; grid-row: 1 / span 2; align-self: end; display: inline-grid; place-items: center; width: var(--action-size-md, 36px); height: 100%; min-height: var(--action-size-md, 36px); max-height: 64px; border: 0; border-radius: var(--radius-md); cursor: pointer; transition: background-color 160ms var(--ease-out), opacity 160ms var(--ease-out); }
 .sophia-send:focus-visible { outline: 1px solid var(--color-focus); outline-offset: 2px; }
 .sophia-send:disabled { cursor: default; opacity: .35; }
 .sophia-send > svg { width: 18px; height: 18px; }

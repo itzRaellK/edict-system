@@ -2,8 +2,7 @@ import {toast} from '../toast';
 import {Tooltip} from '../Tooltip';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_SECRET_BATCH } from '../../../shared/integrations';
-import { Button, IconButton, FormInput } from '../../design-system/primitives';
-import { Icon } from '../Icon';
+import { Button, FormInput } from '../../design-system/primitives';
 
 export interface DraftSecret { key:string; name:string; value:string }
 export interface DraftSecretBatch { integrationName:string; secrets:DraftSecret[] }
@@ -56,20 +55,21 @@ export function SecretBatchFields({draft,onChange,busy}:{draft:DraftSecretBatch;
   return <div className="secret-batch-fields">
     <FormInput containerClassName="secret-integration-field" label="Integração" data-modal-autofocus="" aria-label="Nome da integração" required maxLength={120} autoComplete="off" value={draft.integrationName} disabled={busy} onChange={event=>onChange({...draft,integrationName:event.target.value})} />
     <fieldset className={`secret-entry ${hasInput?'has-clear':''}`} aria-label="Preencher secret" onKeyDown={key}>
-      {hasInput&&<IconButton className="secret-clear-entry" size="xs" label="Limpar preenchimento" icon="close" disabled={busy} onClick={()=>{
+      {hasInput&&<Button iconOnly className="secret-clear-entry" size="xs" label="Limpar preenchimento" icon="close" disabled={busy} onClick={()=>{
         onChange({...draft,secrets:draft.secrets.map(item=>item.key===active.key?{...item,name:'',value:''}:item)});
         setEditing(false);nameField.current?.focus();
       }} />}
       <FormInput ref={nameField} label="Nome da secret" required={required} maxLength={120} autoComplete="off" value={active.name} disabled={busy||full} onChange={event=>update('name',event.target.value)} />
       <FormInput ref={valueField} label="Valor" aria-label="Valor da secret" type="password" required={required} maxLength={65536} autoComplete="new-password" spellCheck={false} value={active.value} disabled={busy||full} onChange={event=>update('value',event.target.value)} />
-      <Button type="button" className="secret-add-entry" variant="text" disabled={busy||full} onClick={prepare}><Icon name={editing?'check':'plus'} />{editing?'Atualizar na lista':'Adicionar à lista'}</Button>
+      <Button className="secret-add-entry" variant="text" icon={editing?'check':'plus'}
+        text={editing?'Atualizar na lista':'Adicionar à lista'} disabled={busy||full} onClick={prepare}/>
     </fieldset>
     <section className="secret-draft-list" aria-label="Secrets em rascunho">
       <div className="secret-list-heading"><span>Rascunhos</span><span>{list.length}</span></div>
       <ul tabIndex={0} aria-label="Lista de secrets em rascunho">
         {list.map(item=><li key={item.key}><Tooltip content={item.name}><span tabIndex={0}>{item.name}</span></Tooltip><div>
-          <IconButton size="xs" label={`Editar rascunho ${item.name}`} icon="edit" disabled={busy} onClick={()=>edit(item)} />
-          <IconButton size="xs" variant="danger-hover" label={`Remover rascunho ${item.name}`} icon="trash" disabled={busy} onClick={()=>onChange({...draft,secrets:draft.secrets.filter(entry=>entry.key!==item.key)})} />
+          <Button iconOnly size="xs" label={`Editar rascunho ${item.name}`} icon="edit" disabled={busy} onClick={()=>edit(item)} />
+          <Button iconOnly size="xs" variant="danger-hover" label={`Remover rascunho ${item.name}`} icon="trash" disabled={busy} onClick={()=>onChange({...draft,secrets:draft.secrets.filter(entry=>entry.key!==item.key)})} />
         </div></li>)}
       </ul>
     </section>

@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {messagingRefresh,type MessagingBridge,type MessagingConversation,type MessagingView} from '../../../shared/messaging';
 import type {UserProfile} from '../../../shared/profile';
-import {FormInput,IconButton} from '../../design-system/primitives';
+import {FormInput,Button} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {NewConversation} from './NewConversation';
 import {useInfiniteData} from '../data/useInfiniteData';
@@ -95,14 +95,14 @@ function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
       <div className="messaging-list" ref={list} aria-label="Lista de conversas" role="region" tabIndex={0}>
         {initial?<ConversationSkeleton/>:ordered.map((row,index)=>{
           const date=new Date(row.lastMessageAt);
-          return <button type="button" key={row.id} ref={index===0?firstResult:undefined} className="messaging-row" aria-current={selected?.id===row.id?'true':undefined}
+          return <Button variant="bare" type="button" key={row.id} ref={index===0?firstResult:undefined} className="messaging-row" aria-current={selected?.id===row.id?'true':undefined}
             onClick={event=>{selectedRow.current=event.currentTarget;setSelected(row);}}>
             <Avatar name={row.contactName}/>
             <span className="messaging-row-copy"><strong>{row.contactName}</strong><span>{row.preview??'Nenhuma mensagem'}</span></span>
             <span className="messaging-row-meta">
               <time dateTime={row.lastMessageAt}>{date.toDateString()===new Date().toDateString()?timeFormat.format(date):dateFormat.format(date)}</time>
             </span>
-          </button>;
+          </Button>;
         })}
         {error&&<MessagingError retry={()=>void (hasMore?loadMore():reload())}>{listError}</MessagingError>}
         {!initial&&!ordered.length&&!error&&<p className="messaging-feedback">{query?'Nenhuma conversa encontrada.':'Nenhuma conversa nesta aba.'}</p>}
@@ -158,7 +158,7 @@ export default function MessagingPage({profile}:{profile:UserProfile}){
 
   if(!views&&!error)return <MessagingPageSkeleton/>;
   const view=views?.find(item=>item.id===requestedView)??views?.[0];
-  return <MessagingLayout actions={view&&bridge&&<IconButton className="settings-add"
+  return <MessagingLayout actions={view&&bridge&&<Button iconOnly variant="primary"
     label="Nova conversa" icon="plus" aria-haspopup="dialog" disabled={!view.queues.length} onClick={()=>setComposing(true)}/>}
     navigation={!!views?.length&&<nav className="settings-sections messaging-tabs" aria-label="Áreas de conversas">
     {views.map(item=><a key={item.id} href={`#/conversas/${item.id}`} aria-current={item.id===view?.id?'page':undefined}>

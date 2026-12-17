@@ -1136,6 +1136,7 @@ test('organiza conversas por pasta, preserva rascunhos na sessão e restaura os 
 test('limita a escrita longa, mantém leitura e envio acessíveis e respeita os temas', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await enterSophia();
+  await expect(page.locator('.sophia-connection')).toHaveText('Conectado');
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1360, 760));
   const composer = page.getByLabel('Mensagem para a Sophia');
   const longText = Array.from({ length: 100 }, (_, index) => `Linha ${index + 1}: conteúdo de teste para verificar leitura e escrita extensas.`).join('\n');
@@ -1163,6 +1164,27 @@ test('limita a escrita longa, mantém leitura e envio acessíveis e respeita os 
   await expect(composer).toBeInViewport();
   await expect(page.getByRole('button', { name: 'Enviar mensagem', exact: true })).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('envio da Sophia tem fundo azul e ícone branco nos três temas', async () => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await enterSophia();
+  await expect(page.locator('.sophia-connection')).toHaveText('Conectado');
+  await expect(page.locator('dialog.app-modal[open]')).toHaveCount(0);
+  const composer=page.getByRole('textbox',{name:'Mensagem para a Sophia',exact:true});
+  const send=page.getByRole('button',{name:'Enviar mensagem',exact:true});
+  await expect(send).toBeDisabled();
+  await composer.fill('Mensagem de teste');
+  await expect(composer).toHaveValue('Mensagem de teste');
+  await expect(send).toBeEnabled();
+  for(const theme of ['dark-gray','dark-blue','light']){
+    await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);
+    await page.mouse.move(1,1);
+    await expect(send).toHaveCSS('background-color','rgb(37, 99, 235)');
+    await expect(send).toHaveCSS('color','rgb(255, 255, 255)');
+    await send.hover();
+    await expect(send).toHaveCSS('background-color','rgb(29, 78, 216)');
+  }
 });
 
 test('mantém contraste dos textos sobre a esfera e saída vermelha nos três temas', async () => {

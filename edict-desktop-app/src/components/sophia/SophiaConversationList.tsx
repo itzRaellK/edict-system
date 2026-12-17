@@ -1,8 +1,7 @@
 import {useEffect,useRef,useState,type Dispatch,type ReactNode} from 'react';
 import type {SophiaAction,SophiaConversation,SophiaFolder,SophiaSession} from '../../../shared/sophia-workspace';
 import {Icon} from '../Icon';
-import {Tooltip} from '../Tooltip';
-import {Button,IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {FolderDeleteModal} from './FolderDeleteModal';
 import {toast} from '../toast';
 import {FolderCreateModal} from './FolderCreateModal';
@@ -60,10 +59,13 @@ export function SophiaConversationList({deletingChats,deletingFolders,session,di
   const busy=deletingChats.has(chat.id);
   return <li key={chat.id} className={`sophia-conversation-item ${chat.id===session.activeId?'is-selected':''}`}>
    <div className="sophia-conversation-row" aria-busy={busy}>
-    <Tooltip content={chat.title}><button className="sophia-conversation-link" disabled={busy} type="button" aria-current={chat.id===session.activeId?'true':undefined} onClick={()=>{dispatch({type:'activate',id:chat.id});setAction(null);onSelectConversation();}}><span>{busy?'Excluindo…':chat.title}</span>{busy&&<Icon name="refresh" className="sophia-deleting-spinner"/>}</button></Tooltip>
+    <Button variant="bare" className="sophia-conversation-link" disabled={busy} tooltip={chat.title}
+      aria-current={chat.id===session.activeId?'true':undefined} onClick={()=>{dispatch({type:'activate',id:chat.id});setAction(null);onSelectConversation();}}>
+      <span>{busy?'Excluindo…':chat.title}</span>{busy&&<Icon name="refresh" className="sophia-deleting-spinner"/>}
+    </Button>
     <div className="sophia-row-actions" inert={busy} hidden={busy}>
-     <IconButton id={`chat-menu-${chat.id}`} size="xs" label={`Opções de ${chat.title}`} icon="more" aria-haspopup="dialog" onClick={()=>openAction(chat,'organize',`chat-menu-${chat.id}`)}/>
-     <IconButton id={`chat-delete-${chat.id}`} size="xs" variant="danger-hover" label={`Excluir ${chat.title}`} icon="trash" aria-haspopup="dialog" disabled={!!chat.pending} onClick={()=>openAction(chat,'delete',`chat-delete-${chat.id}`)}/>
+     <Button iconOnly id={`chat-menu-${chat.id}`} size="xs" label={`Opções de ${chat.title}`} icon="more" aria-haspopup="dialog" onClick={()=>openAction(chat,'organize',`chat-menu-${chat.id}`)}/>
+     <Button iconOnly id={`chat-delete-${chat.id}`} size="xs" variant="danger-hover" label={`Excluir ${chat.title}`} icon="trash" aria-haspopup="dialog" disabled={!!chat.pending} onClick={()=>openAction(chat,'delete',`chat-delete-${chat.id}`)}/>
     </div>
    </div>
   </li>;
@@ -76,15 +78,15 @@ export function SophiaConversationList({deletingChats,deletingFolders,session,di
     if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
    }
   }}>
-   <div className="sophia-list-heading">{navigationControl}<h2>Conversas</h2><IconButton size="xs" label="Memórias da Sophia" icon="spark" onClick={onMemories}/></div>
-   <Button variant="text" className="sophia-text-action sophia-new-conversation" aria-label="Criar nova conversa" onClick={onNewConversation}><Icon name="plus"/>Nova conversa</Button>
+   <div className="sophia-list-heading">{navigationControl}<h2>Conversas</h2><Button iconOnly size="xs" label="Memórias da Sophia" icon="spark" onClick={onMemories}/></div>
+   <Button variant="text" className="sophia-text-action sophia-new-conversation" label="Criar nova conversa" icon="plus" text="Nova conversa" onClick={onNewConversation}/>
    <div className="sophia-list-scroll">
-    <div className="sophia-folder-heading"><h3>Pastas</h3><IconButton ref={createButton} size="xs" label="Criar pasta" icon="folder-plus" aria-expanded={creatingFolder} onClick={()=>setCreatingFolder(true)}/></div>
+    <div className="sophia-folder-heading"><h3>Pastas</h3><Button iconOnly ref={createButton} size="xs" label="Criar pasta" icon="folder-plus" aria-expanded={creatingFolder} onClick={()=>setCreatingFolder(true)}/></div>
     {!session.folders.length&&<p className="sophia-list-empty">Organize suas conversas em pastas.</p>}
     {session.folders.map(folder=><section className="sophia-folder" key={folder.id}>
      <div className="sophia-folder-row" aria-busy={deletingFolders.has(folder.id)}>
-      <button type="button" className="sophia-folder-toggle" disabled={deletingFolders.has(folder.id)} aria-expanded={!folder.collapsed} aria-controls={`folder-${folder.id}`} onClick={()=>dispatch({type:'toggle-folder',id:folder.id})}><Icon name="chevron-down"/><Icon name="folder"/><span>{deletingFolders.has(folder.id)?'Excluindo…':folder.name}</span>{deletingFolders.has(folder.id)&&<Icon name="refresh" className="sophia-deleting-spinner"/>}</button>
-      <div className="sophia-row-actions"><IconButton id={`folder-delete-${folder.id}`} size="xs" variant="danger-hover" label={`Excluir pasta ${folder.name}`} disabled={deletingFolders.has(folder.id)} icon="trash" aria-haspopup="dialog" onClick={()=>{actionOrigin.current=`folder-delete-${folder.id}`;setDeletingFolder(folder);}}/></div>
+      <Button variant="bare" type="button" className="sophia-folder-toggle" disabled={deletingFolders.has(folder.id)} aria-expanded={!folder.collapsed} aria-controls={`folder-${folder.id}`} onClick={()=>dispatch({type:'toggle-folder',id:folder.id})}><Icon name="chevron-down"/><Icon name="folder"/><span>{deletingFolders.has(folder.id)?'Excluindo…':folder.name}</span>{deletingFolders.has(folder.id)&&<Icon name="refresh" className="sophia-deleting-spinner"/>}</Button>
+      <div className="sophia-row-actions"><Button iconOnly id={`folder-delete-${folder.id}`} size="xs" variant="danger-hover" label={`Excluir pasta ${folder.name}`} disabled={deletingFolders.has(folder.id)} icon="trash" aria-haspopup="dialog" onClick={()=>{actionOrigin.current=`folder-delete-${folder.id}`;setDeletingFolder(folder);}}/></div>
      </div>
      <div className={`sophia-folder-content ${folder.collapsed?'':'is-expanded'}`} aria-hidden={folder.collapsed} inert={folder.collapsed}>
       <div className="sophia-folder-content-clip"><ul id={`folder-${folder.id}`}>{chats.filter(chat=>chat.folderId===folder.id).map(conversation)}</ul></div>

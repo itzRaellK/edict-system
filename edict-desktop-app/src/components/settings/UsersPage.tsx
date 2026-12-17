@@ -3,7 +3,7 @@ import {usersTableColumns} from './table-layouts';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {type UserProfile} from '../../../shared/profile';
 import {emptyUserFields,userSearch,type ManagedUser,type UserFailure,type UserFilters,type UserOptionField} from '../../../shared/users';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {StatusChip} from '../StatusChip';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
@@ -111,15 +111,15 @@ export default function UsersPage({profile}:{profile:UserProfile}){
  const renderers:Record<typeof usersTableColumns[number]['key'],TableColumn<ManagedUser>['render']>={
   name:row=>row.name,email:row=>row.corporate_email??'\u2014',sector:row=>row.sector?.name??'\u2014',unit:row=>row.unit?.name??'\u2014',role:row=>row.role?.name??'\u2014',status:row=><StatusChip status={row.status}/>,
   actions:row=><TableRowActions>
-   <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
-   <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
-   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setNotice('');}}/>}
+   <Button iconOnly size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
+   <Button iconOnly size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
+   {<Button iconOnly size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setNotice('');}}/>}
   </TableRowActions>
  };
  const columns=usersTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
    <DataTable label="Usuários" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum usuário encontrado para estes filtros.':'Nenhum usuário cadastrado.'}
-    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo usuário" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>{setEditor({id:null,active:true,fields:emptyUserFields(),refs:{}});setNotice('');play('tap');}}/></>}/>
+    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo usuário" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>{setEditor({id:null,active:true,fields:emptyUserFields(),refs:{}});setNotice('');play('tap');}}/></>}/>
   <UserModal editor={editor} loading={!!editorLoading} busy={busy} onSubmit={()=>void save()} onClose={closeEditor}
    onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)}/>
   <UserDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>

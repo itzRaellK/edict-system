@@ -9,7 +9,7 @@ import { OrbBackdrop } from '../OrbBackdrop';
 import { orbStateByProgress } from '../../ambient/sophiaOrbState';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
 import { Icon } from '../Icon';
-import { Button, IconButton } from '../../design-system/primitives';
+import { Button} from '../../design-system/primitives';
 import { SophiaMemories } from './SophiaMemories';
 import { PreparedFiles } from './PreparedFiles';
 import { downloadFile } from '../documents/download';
@@ -88,7 +88,7 @@ function RetrievedFiles({files}:{files:SophiaDocument[]}) {
   return <>
     <ul className="sophia-prepared-files sophia-retrieved-files" aria-label="Documentos encontrados">
       {files.map(file=><li key={file.id}><span>{file.name}</span>
-        <IconButton label={'Baixar '+file.name} icon={busy===file.id?'refresh':'download'} size="xs"
+        <Button iconOnly label={'Baixar '+file.name} icon={busy===file.id?'refresh':'download'} size="xs"
           className={busy===file.id?'sophia-download-pending':''} disabled={busy!==null} onClick={()=>void download(file)}/>
       </li>)}
     </ul>
@@ -116,7 +116,7 @@ function CopyMessage({text,duration}: {text: string; duration?: string|null}) {
 
   const copied = feedback === 'Mensagem copiada';
   return <div className="sophia-message-actions">
-    <IconButton label="Copiar mensagem" title={feedback || 'Copiar mensagem'}
+    <Button iconOnly label="Copiar mensagem" title={feedback || 'Copiar mensagem'}
       icon={copied ? 'check' : 'copy'} size="xs" variant="blue-hover"
       onClick={() => void copy()} />
     {duration && <span className="sophia-message-duration" aria-label={'Respondida em '+duration}>{duration}</span>}
@@ -133,7 +133,7 @@ export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memor
   const asked=(requestId?:string)=>messages.find(item=>item.role==='user'&&item.requestId===requestId);
   const quote=(text:string)=>'“'+(text.length>80?text.slice(0,77)+'…':text)+'”';
   return <div className="sophia-message-list">{timeline.map((message,index) => <Fragment key={message.requestId?`${message.role}:${message.requestId}`:message.id}><article className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
-    <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3>{message.role==='assistant'&&timeline[index-1]?.requestId!==message.requestId&&asked(message.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(message.requestId)!.text)}</p>}<div className="sophia-attachments">{message.documents?.map(document=><button type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
+    <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3>{message.role==='assistant'&&timeline[index-1]?.requestId!==message.requestId&&asked(message.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(message.requestId)!.text)}</p>}<div className="sophia-attachments">{message.documents?.map(document=><Button variant="bare" type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></Button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
     {message.reply?.preparedDocuments?.length ? <PreparedFiles files={message.reply.preparedDocuments} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area==='client') ? <SophiaDocumentCards files={message.reply.retrievedDocuments.filter(file=>file.area==='client')} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area!=='client') ? <RetrievedFiles files={message.reply.retrievedDocuments.filter(file=>file.area!=='client')} /> : null}
@@ -519,7 +519,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const orbState=currentPulse?.state??(activeRun
     ?activeRun.progress?orbStateByProgress[activeRun.progress.stage]:'thinking'
     :pendingRuns.length||composerFocused?'attentive':'idle');
-  const panelToggle=<IconButton ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="sophia-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
+  const panelToggle=<Button iconOnly ref={panelTrigger} label={panelOpen?'Recolher painel de conversas':'Mostrar conversas'} icon="panel-open" aria-expanded={panelOpen} aria-controls="sophia-conversations-panel" onClick={()=>setPanelOpen(current=>!current)} />;
   return <><section className={`sophia-workspace ${panelOpen ? 'has-conversations' : ''}`} hidden={!visible||memoriesOpen} aria-label="Sophia">
     <OrbBackdrop state={orbState} />
     <div className="sophia-main" inert={narrow && panelOpen}>
@@ -545,7 +545,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     </div>
     <div id="sophia-conversations-panel" className={`sophia-conversations-panel ${panelOpen ? 'is-open' : ''}`} aria-hidden={!panelOpen} inert={!panelOpen}>
       <SophiaConversationList deletingChats={deletingChats} deletingFolders={deletingFolders} loadFolderOptions={loadFolderOptions} saveFolder={saveFolder} moveConversation={moveConversation} onMemories={()=>{setMemoriesOpen(true);location.hash='#/inicio/memorias';play('tap');}} moreFolders={foldersCursor?<Button variant="text" onClick={()=>void loadFolders(foldersCursor)}>Mais pastas</Button>:undefined} deleteFolder={deleteFolder} navigationControl={narrow&&panelOpen?panelToggle:undefined} active={panelOpen && visible} modal={narrow} onSelectConversation={() => { if (narrow) closePanel(); }} session={session} dispatch={listDispatch} onNewConversation={newConversation} onClose={closePanel} />
-      {panelOpen&&nextCursor&&<button type="button" className="sophia-text-action" onClick={()=>void loadList(nextCursor)}>Mais conversas</button>}
+      {panelOpen&&nextCursor&&<Button variant="bare" type="button" className="sophia-text-action" onClick={()=>void loadList(nextCursor)}>Mais conversas</Button>}
     </div>
   </section>
     <SophiaMemories open={memoriesOpen&&visible} profile={profile} onClose={()=>{setMemoriesOpen(false);location.hash='#/inicio';}} sophia={sophia} onChange={rememberState}/>

@@ -2,7 +2,7 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {formatBytes} from '../../../shared/client-documents';
 import {elapsedTime} from '../../../shared/sophia-workspace';
 import type {SophiaDocumentTask,SophiaProgress} from '../../../shared/sophia';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {uploads,useUploads,type UploadItem} from './upload-queue';
 import './upload-panel.css';
@@ -125,12 +125,12 @@ export function UploadPanel(){
  return <section className="upload-panel" data-open={open} aria-label="Movimentações de documentos">
   <header className="upload-panel-header">
    <strong role="status">{title}</strong>
-   <IconButton size="xs" label={open?'Recolher movimentações':'Mostrar movimentações'} icon="chevron-down" className="upload-panel-toggle" aria-expanded={open} aria-controls={listId}
+   <Button iconOnly size="xs" label={open?'Recolher movimentações':'Mostrar movimentações'} icon="chevron-down" className="upload-panel-toggle" aria-expanded={open} aria-controls={listId}
     onClick={()=>{
      if(open)setDismissed(current=>new Set([...current,...list.filter(item=>item.state==='done').map(item=>item.token)]));
      setOpen(!open);
     }}/>
-   <IconButton size="xs" label="Fechar movimentações" icon="close" variant="danger-hover" disabled={!!active} onClick={()=>{uploads.clear();setDismissed(current=>new Set([...current,...taskIds]));setVisible(BATCH);}}/>
+   <Button iconOnly size="xs" label="Fechar movimentações" icon="close" variant="danger-hover" disabled={!!active} onClick={()=>{uploads.clear();setDismissed(current=>new Set([...current,...taskIds]));setVisible(BATCH);}}/>
   </header>
   <div className="upload-panel-collapse" inert={!open} aria-hidden={!open}>
    <div className="upload-panel-clip">
@@ -142,7 +142,7 @@ export function UploadPanel(){
        <span className="upload-row-name" title={item.name}>{item.name}</span>
        <span className="upload-row-meta">{movementStatus(item)}{item.size>0?' · '+formatBytes(item.size):''}{(item.state==='done'||item.state==='failed')&&elapsedTime(item.startedAt,item.finishedAt)?' · '+elapsedTime(item.startedAt,item.finishedAt):''}</span>
       </div>
-      {item.state==='failed'&&(item.kind==='upload'||item.kind==='delete')&&<IconButton size="xs" label={item.kind==='delete'?`Tentar excluir ${item.name} novamente`:`Tentar enviar ${item.name} novamente`} icon="refresh" variant="blue-hover" onClick={()=>uploads.retry(item.token)}/>}
+      {item.state==='failed'&&(item.kind==='upload'||item.kind==='delete')&&<Button iconOnly size="xs" label={item.kind==='delete'?`Tentar excluir ${item.name} novamente`:`Tentar enviar ${item.name} novamente`} icon="refresh" variant="blue-hover" onClick={()=>uploads.retry(item.token)}/>}
      </div>)}
     </div>
    </div>

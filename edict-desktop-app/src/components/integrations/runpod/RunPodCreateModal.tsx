@@ -1,7 +1,7 @@
 import {toast} from '../../toast';
 import {useEffect,useRef,useState} from 'react';
 import {runPodMessages,type RunPodOffer} from '../../../../shared/runpod';
-import {IconButton} from '../../../design-system/primitives';
+import {Button} from '../../../design-system/primitives';
 import {SearchableSelect} from '../../data/SearchableSelect';
 import {Modal} from '../../Modal';
 
@@ -45,7 +45,7 @@ export function RunPodCreateModal({open,onClose,onCreated}:{open:boolean;onClose
   finally{setBusy(false);}
  };
  return <Modal open={open} size="field" title="Novo pod de documentos" busy={busy} onClose={onClose}
-  actions={<IconButton size="xs" label="Atualizar ofertas" icon="refresh" disabled={busy||loading||registerPending} onClick={()=>void refresh()}/>}
+  actions={<Button iconOnly size="xs" label="Atualizar ofertas" icon="refresh" disabled={busy||loading||registerPending} onClick={()=>void refresh()}/>}
   onSubmit={()=>void create()} formLabel="Novo pod de documentos" canSubmit={!!selected&&!loading}
   submitLabel={registerPending?'Concluir vínculo':'Criar e ligar'} submittingLabel="Aguarde…">
   <>

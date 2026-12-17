@@ -5,7 +5,7 @@ import {WorkspacePage} from '../WorkspacePage';
 import {MemoryEditModal} from './MemoryEditModal';
 import {KnowledgeDeletionFeedback,useKnowledgeDeletion} from './useKnowledgeDeletion';
 import {StatusChip} from '../StatusChip';
-import {FormInput,IconButton} from '../../design-system/primitives';
+import {FormInput,Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
@@ -104,23 +104,23 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  const options=useCallback(async(search:string)=>({options:[{value:'confirmed',label:'Confirmadas'},{value:'pending',label:'Sugestões'}].filter(item=>item.label.toLowerCase().includes(search.toLowerCase())),nextOffset:null}),[]);
  const columns=useMemo<readonly TableColumn<MemoryRecord>[]>(()=>[
   {key:'content',title:'Conteúdo',grow:3,render:item=><>
-   {deletion.states.get(item.id)!=='pending'&&<button className="memory-preview" type="button" onClick={()=>void read(item)}>{item.content}</button>}
+   {deletion.states.get(item.id)!=='pending'&&<Button variant="bare" className="memory-preview" type="button" onClick={()=>void read(item)}>{item.content}</Button>}
    <KnowledgeDeletionFeedback state={deletion.states.get(item.id)} retry={()=>remove(item.id)}/>
   </>},
   {key:'state',title:'Situação',render:item=><StatusChip status={item.confirmed?'active':'inactive'} activeLabel={scope==='organization'?'Publicada':'Confirmada'} inactiveLabel="Sugestão"/>},
   {...updatedAtColumn,render:item=>formatUpdatedAt(item.updatedAt)},
   {key:'actions',title:'Ações',kind:'actions',render:item=><TableRowActions>
-   {<IconButton size="xs" variant="blue-hover" label={`Editar memória: ${item.content}`} icon="edit" disabled={deletion.states.get(item.id)==='pending'} onClick={()=>void read(item)}/>}
-   {!item.confirmed&&<IconButton size="xs" variant="blue-hover" label={scope==='organization'?'Publicar memória':'Confirmar memória'} icon="check" disabled={busy||deletion.states.get(item.id)==='pending'} onClick={()=>void confirm(item)}/>}
-   {<IconButton size="xs" variant="danger-hover" label={`Esquecer memória: ${item.content}`} icon="trash" disabled={busy||deletion.states.get(item.id)==='pending'} onClick={()=>setRemoving(item)}/>}
+   {<Button iconOnly size="xs" variant="blue-hover" label={`Editar memória: ${item.content}`} icon="edit" disabled={deletion.states.get(item.id)==='pending'} onClick={()=>void read(item)}/>}
+   {!item.confirmed&&<Button iconOnly size="xs" variant="blue-hover" label={scope==='organization'?'Publicar memória':'Confirmar memória'} icon="check" disabled={busy||deletion.states.get(item.id)==='pending'} onClick={()=>void confirm(item)}/>}
+   {<Button iconOnly size="xs" variant="danger-hover" label={`Esquecer memória: ${item.content}`} icon="trash" disabled={busy||deletion.states.get(item.id)==='pending'} onClick={()=>setRemoving(item)}/>}
   </TableRowActions>},
  ],[scope,profile.id,busy,deletion.states]);
  if(!open)return null;
- return <><WorkspacePage title="Memórias" as="section" className="memory-page" actions={<IconButton label="Voltar para a conversa" icon="close" onClick={onClose}/>}
+ return <><WorkspacePage title="Memórias" as="section" className="memory-page" actions={<Button iconOnly label="Voltar para a conversa" icon="close" onClick={onClose}/>}
   navigation={<nav className="settings-sections" aria-label="Abas de memórias">{tabs.map(item=><a key={item.id} href={`#/inicio/memorias/${item.slug}`} aria-current={tab===item.id?'page':undefined} onClick={event=>{if(busy){event.preventDefault();return;}setTab(item.id);setSelected(undefined);}}>{item.label}</a>)}</nav>}>
   {catalog?<SophiaKnowledge key={tab} kind={tab==='trainings'?'training':'skill'} sophia={sophia} deletion={deletion}/>:<section className="settings-section-content memory-content" aria-label="Lista de memórias">
    <DataTable label="Memórias cadastradas" columns={columns} rows={data.rows.filter(item=>deletion.states.get(item.id)!=='complete')} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
-    actions={<><FormInput type="search" label="Pesquisar memórias" containerClassName="memory-search" value={search} onChange={event=>setSearch(event.target.value)}/><TableFilters filters={[{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>setSelected(values.state)} onClear={()=>setSelected(undefined)}/>{<IconButton className="settings-add" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
+    actions={<><FormInput type="search" label="Pesquisar memórias" containerClassName="memory-search" value={search} onChange={event=>setSearch(event.target.value)}/><TableFilters filters={[{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>setSelected(values.state)} onClear={()=>setSelected(undefined)}/>{<Button iconOnly variant="primary" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
   </section>}
  </WorkspacePage>
  <MemoryEditModal open={!!editor} loading={detailLoading} busy={busy} canSubmit={canSubmit} content={content}

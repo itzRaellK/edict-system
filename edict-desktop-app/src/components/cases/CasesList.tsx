@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {caseLabel,caseSearch,formatLawsuit,type Case,type CaseFailure,type CaseFilters,type CaseOptionField} from '../../../shared/cases';
 import type {ProfileReference,UserProfile} from '../../../shared/profile';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
@@ -101,10 +101,10 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   responsible:row=>row.responsible.name,stage:row=>`${row.stage.name} · ${row.activity.name}`,situation:row=>row.situation.name,
   updated_at:row=>formatUpdatedAt(row.updated_at),
   actions:row=>{const label=caseLabel(row);return <TableRowActions>
-   <IconButton size="sm" label={`Andamento de ${label}`} icon="list" variant="blue-hover" disabled={busy} onClick={()=>{setProgress(row);setNotice('');play('tap');}}/>
-   <IconButton size="sm" label={`Editar ${label}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({...editorFromCase(row),clientFixed:!!client});setNotice('');play('tap');}}/>
-   <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${label}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void setStatus(row)}/>
-   <IconButton size="sm" label={`Excluir ${label}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setNotice('');}}/>
+   <Button iconOnly size="sm" label={`Andamento de ${label}`} icon="list" variant="blue-hover" disabled={busy} onClick={()=>{setProgress(row);setNotice('');play('tap');}}/>
+   <Button iconOnly size="sm" label={`Editar ${label}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({...editorFromCase(row),clientFixed:!!client});setNotice('');play('tap');}}/>
+   <Button iconOnly size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${label}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void setStatus(row)}/>
+   <Button iconOnly size="sm" label={`Excluir ${label}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setNotice('');}}/>
   </TableRowActions>;},
  };
  const columns=casesTableColumns.map(column=>({...column,render:renderers[column.key]}));
@@ -112,7 +112,7 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   <DataTable label={client?`Processos de ${client.name}`:'Processos'} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhum processo encontrado para estes filtros.':client?'Nenhum processo deste cliente.':'Nenhum processo cadastrado.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/>
-    <IconButton label="Novo processo" icon="plus" className="settings-add" disabled={busy} onClick={create}/></>}/>
+    <Button iconOnly label="Novo processo" icon="plus" variant="primary" disabled={busy} onClick={create}/></>}/>
   <CaseModal editor={editor} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={()=>setEditor(null)}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Processo salvo.');}}/>
   <CaseProgressModal row={progress} onClose={()=>setProgress(null)} onChanged={saved=>{data.upsert([saved]);setProgress(saved);}}/>

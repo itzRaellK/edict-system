@@ -1,7 +1,7 @@
 import {toast} from '../toast';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {CatalogKey,CatalogRow,CatalogFailure,CatalogFilters} from '../../../shared/catalogs';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {StatusChip} from '../StatusChip';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
@@ -50,11 +50,11 @@ export default function CatalogPage({catalog}:{catalog:CatalogKey}){
   try{const result=await window.edict?.catalogs.remove({catalog,id:deleting.id});if(!alive.current)return;if(result?.ok){data.remove(deleting.id);setDeleting(null);setNotice('Registro excluído.');play('success');}else fail(result?.code??'unavailable');}catch{if(alive.current)fail('unavailable');}finally{if(alive.current)setBusy(false);}
  }
  const renderers:Record<typeof catalogTableColumns[number]['key']|typeof rolesTableColumns[number]['key'],TableColumn<CatalogRow>['render']>={name:row=>row.name,description:row=>row.description??'—',status:row=><StatusChip status={row.status}/>,updated_at:row=>formatUpdatedAt(row.updated_at),actions:row=>{
-  return <TableRowActions><IconButton size="sm" icon="edit" variant="blue-hover" label={`Editar ${row.name}`} disabled={busy} onClick={()=>edit(row)}/><IconButton size="sm" icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} disabled={busy} onClick={()=>void setStatus(row)}/><IconButton size="sm" icon="trash" variant="danger-hover" label={`Excluir ${row.name}`} disabled={busy} onClick={()=>{setNotice('');setDeleting(row);}}/></TableRowActions>;
+  return <TableRowActions><Button iconOnly size="sm" icon="edit" variant="blue-hover" label={`Editar ${row.name}`} disabled={busy} onClick={()=>edit(row)}/><Button iconOnly size="sm" icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} disabled={busy} onClick={()=>void setStatus(row)}/><Button iconOnly size="sm" icon="trash" variant="danger-hover" label={`Excluir ${row.name}`} disabled={busy} onClick={()=>{setNotice('');setDeleting(row);}}/></TableRowActions>;
  }};
  const columns=(catalog==='roles'?rolesTableColumns:catalogTableColumns).map(column=>({...column,render:renderers[column.key]}));
  return <>
-  <DataTable label={label.plural} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(option=>option!==undefined)?'Nenhum registro encontrado para estes filtros.':'Nenhum registro cadastrado.'} actions={<><TableFilters filters={[{key:'name',kind:'text',label:'Nome',selected:filters.name},{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label={label.add} icon="plus" className="settings-add" disabled={busy} onClick={()=>edit()}/></>}/>
+  <DataTable label={label.plural} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(option=>option!==undefined)?'Nenhum registro encontrado para estes filtros.':'Nenhum registro cadastrado.'} actions={<><TableFilters filters={[{key:'name',kind:'text',label:'Nome',selected:filters.name},{key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus}]} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label={label.add} icon="plus" variant="primary" disabled={busy} onClick={()=>edit()}/></>}/>
  <CatalogModal editor={editor} singular={label.singular} addLabel={label.add} busy={busy} onChange={setEditor} onSubmit={()=>void save()} onClose={()=>setEditor(null)}/>
  <CatalogDeleteModal row={deleting} singular={label.singular} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;

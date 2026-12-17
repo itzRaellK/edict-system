@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { SophiaDocument } from '../../../shared/sophia';
 import { formatBytes } from '../../../shared/client-documents';
-import { IconButton } from '../../design-system/primitives';
+import { Button } from '../../design-system/primitives';
 import { useExperience } from '../../feedback/ExperienceProvider';
 import { DocumentThumbnail } from '../clients/DocumentThumbnail';
 import './sophia-document-cards.css';
@@ -32,12 +32,12 @@ export function SophiaDocumentCards({ files }: { files: SophiaDocument[] }) {
   return <>
     <ul className="sophia-document-cards" aria-label="Documentos encontrados">
       {files.map((file, index) => <li key={file.id} className="sophia-document-card">
-        <button type="button" className="sophia-document-open" aria-label={'Abrir ' + file.name} onClick={() => { setViewing(index); play('tap'); }}>
+        <Button variant="bare" type="button" className="sophia-document-open" aria-label={'Abrir ' + file.name} onClick={() => { setViewing(index); play('tap'); }}>
           <DocumentThumbnail id={file.id} name={file.name} mimeType={file.mimeType} hasThumbnail={!!file.thumbnail} />
           <span className="sophia-document-name">{file.name}</span>
           <span className="sophia-document-size">{formatBytes(file.bytes)}</span>
-        </button>
-        <IconButton size="xs" label={'Baixar ' + file.name} icon={busy === file.id ? 'refresh' : 'download'} variant="blue-hover"
+        </Button>
+        <Button iconOnly size="xs" label={'Baixar ' + file.name} icon={busy === file.id ? 'refresh' : 'download'} variant="blue-hover"
           className={'sophia-document-save' + (busy === file.id ? ' sophia-download-pending' : '')} disabled={busy !== null} onClick={() => void save(file.id)} />
       </li>)}
     </ul>

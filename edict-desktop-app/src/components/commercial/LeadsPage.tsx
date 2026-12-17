@@ -5,9 +5,8 @@ import {leadsTableColumns} from './table-layouts';
 import {type CommercialChannel,type UserProfile} from '../../../shared/profile';
 import {emptyLeadFields,leadSearch,type LeadFilterOptionField,type Lead,type LeadFailure,type LeadFilters,type LeadOptionField} from '../../../shared/leads';
 import {formatCpf} from '../../../shared/cpf';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
-import {Tooltip} from '../Tooltip';
 import {ContextSplit,type ContextPerson} from '../context/ContextPanel';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
@@ -24,7 +23,7 @@ const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Ina
 /** "!" of a CPF repeated in other leads: the tooltip gives the count and the click filters by that CPF. */
 function RepeatedCpf({row,onFilter}:{row:Lead;onFilter():void}){
  const text=`CPF em mais ${row.same_cpf_count} lead${row.same_cpf_count===1?'':'s'}. Clique para ver todos.`;
- return <Tooltip content={text}><button type="button" className="record-repeat-badge" aria-label={text} onClick={onFilter}>!</button></Tooltip>;
+ return <Button variant="bare" className="record-repeat-badge" label={text} text="!" tooltip={text} onClick={onFilter}/>;
 }
 function readFilters(selected:Record<string,SelectedOption|undefined>):LeadFilters {
  return Object.fromEntries(Object.entries(selected).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value]));
@@ -141,21 +140,21 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   cpf:row=>row.same_cpf_count?<span className="lead-cpf">{formatCpf(row.cpf)}<RepeatedCpf row={row} onFilter={()=>setFilters({search:{value:formatCpf(row.cpf),label:formatCpf(row.cpf)}})}/></span>:formatCpf(row.cpf),matter_type:row=>row.matter_type.name,city:row=>row.city??'—',unit:row=>row.unit.name,
   situation:row=>row.situation.name,
   actions:row=><TableRowActions>
-   {!row.client_id&&row.status==='active'?<IconButton size="sm" label={`Converter ${row.name} em cliente`} icon="people" variant="blue-hover" disabled={busy||!!editorLoading||convertLoading} onClick={()=>void convert(row)}/>
+   {!row.client_id&&row.status==='active'?<Button iconOnly size="sm" label={`Converter ${row.name} em cliente`} icon="people" variant="blue-hover" disabled={busy||!!editorLoading||convertLoading} onClick={()=>void convert(row)}/>
     // Already a client (or inactive): the place of the action stays, so the other actions keep their columns.
     :<span aria-hidden="true" className="inline-block size-8 shrink-0"/>}
-   <IconButton size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading}
+   <Button iconOnly size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading}
     onClick={()=>setContext(current=>current?.document===row.cpf?null:{name:row.name,document:row.cpf})}/>
-   {<IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>}
-   {<IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>}
-   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setNotice('');}}/>}
+   {<Button iconOnly size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>}
+   {<Button iconOnly size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>}
+   {<Button iconOnly size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setNotice('');}}/>}
   </TableRowActions>
  };
  const columns=leadsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
   <ContextSplit person={context} onClose={()=>setContext(null)}>
   <DataTable label="Leads" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum lead encontrado para estes filtros.':'Nenhum lead cadastrado.'}
-   actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo lead" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
+   actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo lead" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   </ContextSplit>
   <ClientModal editor={converting} loading={convertLoading} onChange={setConverting} onClose={()=>{setConverting(null);setConvertLoading(false);}}
    onSaved={client=>{const lead=data.rows.find(row=>row.id===client.lead_id);

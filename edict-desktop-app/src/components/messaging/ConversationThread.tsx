@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState,type FormEvent} from 'react';
 import {deliveryError,messagingCanSend,messagingRefresh,nationalPhone,type MessagingBridge,type MessagingConversation,type MessagingIdentity,type MessagingMessage,type MessagingPersonKind} from '../../../shared/messaging';
 import type {UserProfile} from '../../../shared/profile';
-import {Button,FormTextarea,IconButton} from '../../design-system/primitives';
+import {Button,FormTextarea} from '../../design-system/primitives';
 import {toast} from '../toast';
 import {formatPhone} from '../commercial/LeadFields';
 import {AddContact} from './AddContact';
@@ -63,7 +63,7 @@ function MessageBubble({message,showDate,startsRun,endsRun,simulated,onRetry}:{
       </div>
       {message.local==='failed'?<footer className="messaging-message-meta messaging-message-retry" role="alert">
         <span data-failed="true">{sendFailure}</span>
-        <button type="button" onClick={()=>onRetry(message)}>Tentar novamente</button>
+        <Button variant="bare" type="button" onClick={()=>onRetry(message)}>Tentar novamente</Button>
       </footer>:<footer className={showTime?'messaging-message-meta':'sr-only'} aria-live={message.direction==='outbound'?'polite':undefined}>
         <time dateTime={message.occurredAt}>{timeFormat.format(occurredAt)}</time>
         {delivery&&<span data-failed={message.deliveryStatus==='failed'}>{simulated&&message.deliveryStatus==='delivered'?'Entrega simulada':delivery}</span>}
@@ -272,27 +272,27 @@ export function ConversationThread({bridge,conversation,profile,onChange,onBack}
   return <section className="messaging-thread" aria-label={`Conversa com ${conversation.contactName}`}
     onKeyDown={event=>{if(event.key==='Escape'&&contextOpen&&!event.defaultPrevented)closeContext();}}>
     <header className="messaging-thread-header">
-      <IconButton className="min-[741px]:hidden" size="sm" label="Voltar à lista de conversas" icon="chevron-left" onClick={onBack}/>
+      <Button iconOnly className="min-[741px]:hidden" size="sm" label="Voltar à lista de conversas" icon="chevron-left" onClick={onBack}/>
       <Avatar name={conversation.contactName}/>
       <div className="messaging-thread-title">
         <h2>{conversation.contactName}{conversation.link&&<span className="messaging-link-label">{linkLabels[conversation.link]}</span>}</h2>
         <p>{[conversation.phone?formatPhone(nationalPhone(conversation.phone)):null,conversation.channelName].filter(Boolean).join(' · ')}</p>
       </div>
       {simulated&&<span className="messaging-simulation-label">Simulação</span>}
-      <IconButton label={conversation.link?'Trocar contato':'Vincular contato'} icon="people" variant="blue-hover" onClick={()=>setChanging(true)}/>
-      <IconButton ref={contextToggle} label={contextOpen?'Recolher painel de contexto':'Mostrar contexto'} icon="panel-open"
+      <Button iconOnly label={conversation.link?'Trocar contato':'Vincular contato'} icon="people" variant="blue-hover" onClick={()=>setChanging(true)}/>
+      <Button iconOnly ref={contextToggle} label={contextOpen?'Recolher painel de contexto':'Mostrar contexto'} icon="panel-open"
         aria-expanded={contextOpen} aria-controls={contextId} onClick={toggleContext}/>
     </header>
     <div className={`context-split messaging-thread-body ${contextOpen?'is-open':''}`}>
       <div className="messaging-thread-main">
         {identity?.state==='unknown'&&<div className="messaging-identity" role="status">
           <p>Este número não está nos seus contatos.</p>
-          <Button variant="secondary" className="messaging-secondary" onClick={()=>setAdding('client')}>Adicionar contato</Button>
+          <Button variant="secondary-raised" onClick={()=>setAdding('client')}>Adicionar contato</Button>
         </div>}
         {identity?.state==='ambiguous'&&<div className="messaging-identity" role="status">
           <p>Este número está em mais de um cadastro. De quem é?</p>
           <div className="messaging-identity-choices">{identity.candidates.map(candidate=>
-            <Button key={candidate.kind+candidate.id} variant="secondary" className="messaging-secondary"
+            <Button key={candidate.kind+candidate.id} variant="secondary-raised"
               onClick={()=>void link(candidate.kind,candidate.id)}>{personLabel(candidate)}</Button>)}</div>
         </div>}
         <div className="messaging-history" ref={scroll} tabIndex={0} aria-label="Histórico de mensagens" role="region"
@@ -318,7 +318,7 @@ export function ConversationThread({bridge,conversation,profile,onChange,onBack}
               onKeyDown={event=>{
                 if(event.key==='Enter'&&!event.shiftKey&&!event.nativeEvent.isComposing){event.preventDefault();event.currentTarget.form?.requestSubmit();}
               }}/>
-            <IconButton type="submit" label={simulated?'Enviar mensagem simulada':'Enviar mensagem'} variant="primary" size="sm" icon="send" disabled={!history.ready||!body.trim()}/>
+            <Button iconOnly type="submit" label={simulated?'Enviar mensagem simulada':'Enviar mensagem'} variant="primary" size="sm" icon="send" disabled={!history.ready||!body.trim()}/>
           </form>
         </div>:<p className="messaging-feedback">Envio indisponível neste canal.</p>}
       </div>

@@ -1,6 +1,6 @@
 import {useCallback,useState} from 'react';
 import {actionLabels,displayAuditAction,sourceLabel,type AuditEvent} from '../../../shared/audit';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,type FilterValues} from '../data/TableFilters';
@@ -36,7 +36,7 @@ export default function AuditList(){
   source:row=>sourceLabel(row.source),
   record:row=>recordLabel(row),
   actor:row=>who(row),
-  actions:row=><TableRowActions><IconButton size="sm" label={`Ver evento de ${formatUpdatedAt(row.occurred_at)}`} icon="eye" variant="blue-hover" onClick={()=>{setOpen(row);play('tap');}}/></TableRowActions>,
+  actions:row=><TableRowActions><Button iconOnly size="sm" label={`Ver evento de ${formatUpdatedAt(row.occurred_at)}`} icon="eye" variant="blue-hover" onClick={()=>{setOpen(row);play('tap');}}/></TableRowActions>,
  };
  const columns=auditTableColumns.map(column=>({...column,render:renderers[column.key]}));
  const filtered=Object.keys(values).some(key=>values[key]!==undefined);

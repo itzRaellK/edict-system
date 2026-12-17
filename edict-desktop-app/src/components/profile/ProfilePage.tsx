@@ -5,7 +5,7 @@ import { dateFromBrazilian, dateToBrazilian, formatBrazilianDateInput } from '..
 import { personalProfileUpdate, type PersonalProfile, type PersonalProfileFields, type PersonalProfileResult } from '../../../shared/personal-profile';
 import { postalDigits } from '../../../shared/postal-code';
 import type { UserProfile } from '../../../shared/profile';
-import { Button, FormInput, IconButton } from '../../design-system/primitives';
+import { Button, FormInput} from '../../design-system/primitives';
 import { formatPhone, phoneDigits } from '../commercial/LeadFields';
 import { SearchableSelect } from '../data/SearchableSelect';
 import { Icon } from '../Icon';
@@ -199,9 +199,9 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
   }
 
   return <ProfileLayout tab={tab} actions={tab === 'data' && <>
-    {dirty && <IconButton icon="refresh" label="Descartar alterações" disabled={saving} onClick={discard} />}
-    <IconButton type="submit" icon="save" label="Salvar alterações" title={saving ? 'Salvando…' : 'Salvar alterações'}
-      className="settings-add" form={formId} disabled={!dirty || saving || lookingUp} aria-busy={saving} />
+    {dirty && <Button iconOnly icon="refresh" label="Descartar alterações" disabled={saving} onClick={discard} />}
+    <Button iconOnly type="submit" icon="save" label="Salvar alterações" title={saving ? 'Salvando…' : 'Salvar alterações'}
+      variant="primary" form={formId} disabled={!dirty || saving || lookingUp} aria-busy={saving} />
   </>}>
     {tab === 'privacy' ? <div className="profile-privacy"><PrivacyNoticeContent /></div> : loadError ? <div>
       <Button type="button" variant="secondary" className="w-auto" onClick={() => { setLoadError(false); setLoadAttempt(attempt => attempt + 1); }}>Tentar novamente</Button>
@@ -225,7 +225,7 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
                   edit('postal_code', formatPostalCode(event.target.value));
                   setLookingUp(false);
                 }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void findPostalCode(); } }} />
-                <IconButton size="xs" label="Buscar CEP" icon="search" disabled={saving || lookingUp} onClick={() => void findPostalCode()} />
+                <Button iconOnly size="xs" label="Buscar CEP" icon="search" disabled={saving || lookingUp} onClick={() => void findPostalCode()} />
               </div>
             </div>
             <div className="profile-field">

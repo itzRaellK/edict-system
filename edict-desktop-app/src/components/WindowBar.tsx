@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { IconButton } from '../design-system/primitives';
+import { Button } from '../design-system/primitives';
 import { OrbMark } from './OrbMark';
 import { ThemeSettings } from './ThemeSettings';
 import { NotificationAction } from './WorkspaceActions';
@@ -22,9 +22,9 @@ export function WindowBar({ onMaximized, authenticated = false }: { onMaximized(
       <div className="window-utilities">{authenticated && <NotificationAction size="sm" />}<ThemeSettings size="sm" /></div>
       {window.edict && <>
         <span className="window-divider" aria-hidden="true" /><div className="window-controls">
-        <IconButton size="sm" label="Minimizar" icon="minimize" onClick={() => control('minimize')} />
-        <IconButton size="sm" label={maximized ? 'Restaurar janela' : 'Maximizar'} icon={maximized ? 'restore' : 'maximize'} onClick={() => control('toggleMaximize')} />
-        <IconButton size="sm" variant="danger-hover" className="window-close" label="Fechar Edict" icon="close" onClick={() => control('close')} /></div>
+        <Button iconOnly size="sm" label="Minimizar" icon="minimize" onClick={() => control('minimize')} />
+        <Button iconOnly size="sm" label={maximized ? 'Restaurar janela' : 'Maximizar'} icon={maximized ? 'restore' : 'maximize'} onClick={() => control('toggleMaximize')} />
+        <Button iconOnly size="sm" variant="danger-hover" className="window-close" label="Fechar Edict" icon="close" onClick={() => control('close')} /></div>
       </>}
     </div>
   </header>;

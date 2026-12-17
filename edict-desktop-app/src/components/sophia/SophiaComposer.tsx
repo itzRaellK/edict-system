@@ -1,8 +1,7 @@
 import { CLIENT_FILE_EXTENSIONS } from '../../../shared/client-documents';
 import { useId, useLayoutEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
-import { IconButton } from '../../design-system/primitives';
+import { Button } from '../../design-system/primitives';
 import { Icon } from '../Icon';
-import { Tooltip } from '../Tooltip';
 
 /**
  * One field: the text on top, a subtle footer below with attach, model provider, activation by voice and voice, and the
@@ -48,22 +47,25 @@ export function SophiaComposer({ value, onChange, onSend, focusRequest, busy = f
     }
   };
   const current=providers.find(item=>item.id===provider);
-  return <div className="sophia-composer-group">{attachments.length>0&&<div className="sophia-attachments" aria-label="Arquivos selecionados">{attachments.map(item=><div className="sophia-attachment" key={item.id}><span>{item.name}</span><IconButton size="xs" icon={item.uploading?'refresh':'close'} label={item.uploading?'Enviando '+item.name:'Remover '+item.name} className={item.uploading?'is-uploading':''} disabled={busy} onClick={()=>onRemove?.(item.id)}/></div>)}</div>}<form className="sophia-composer" aria-label="Escrever para a Sophia" onSubmit={submit} onMouseDown={event=>{if(event.target===event.currentTarget){event.preventDefault();field.current?.focus();}}}>
+  return <div className="sophia-composer-group">{attachments.length>0&&<div className="sophia-attachments" aria-label="Arquivos selecionados">{attachments.map(item=><div className="sophia-attachment" key={item.id}><span>{item.name}</span><Button iconOnly size="xs" icon={item.uploading?'refresh':'close'} label={item.uploading?'Enviando '+item.name:'Remover '+item.name} className={item.uploading?'is-uploading':''} disabled={busy} onClick={()=>onRemove?.(item.id)}/></div>)}</div>}<form className="sophia-composer" aria-label="Escrever para a Sophia" onSubmit={submit} onMouseDown={event=>{if(event.target===event.currentTarget){event.preventDefault();field.current?.focus();}}}>
     <input ref={files} className="sr-only" tabIndex={-1} type="file" multiple accept={CLIENT_FILE_EXTENSIONS.map(extension=>"."+extension).join(",")} aria-label="Selecionar documentos" onChange={event=>{onAttach?.(Array.from(event.target.files??[]));event.target.value='';}}/>
     <textarea maxLength={12000} ref={field} rows={1} value={value} aria-label="Mensagem para a Sophia" placeholder="Converse com a Sophia…" onChange={event => onChange(event.target.value)} onKeyDown={keyDown} onFocus={onFocus} onBlur={onBlur} />
     <div className="sophia-composer-footer">
       <div className="sophia-composer-tools">
-        <IconButton size="xs" icon="paperclip" label="Anexar documentos" disabled={busy} onClick={()=>files.current?.click()}/>
+        <Button iconOnly size="xs" icon="paperclip" label="Anexar documentos" disabled={busy} onClick={()=>files.current?.click()}/>
         {providers.length>1&&current&&<>
-          <Tooltip content="Provedor de IA"><button type="button" className="sophia-provider" popoverTarget={menuId} aria-haspopup="menu" aria-label={'Provedor de IA: '+current.label}><span>{current.label}</span><Icon name="chevron-down"/></button></Tooltip>
+          <Button variant="bare" className="sophia-provider" popoverTarget={menuId} aria-haspopup="menu"
+            label={'Provedor de IA: '+current.label} tooltip="Provedor de IA" icon="chevron-down" iconPosition="end">
+            <span>{current.label}</span>
+          </Button>
           <div ref={menu} id={menuId} popover="auto" role="menu" aria-label="Provedor de IA" className="sophia-provider-menu">
-            {providers.map(item=><button key={item.id} type="button" role="menuitemradio" aria-checked={item.id===provider} onClick={()=>{onProvider?.(item.id);menu.current?.hidePopover();field.current?.focus();}}><span>{item.label}</span>{item.id===provider&&<Icon name="check"/>}</button>)}
+            {providers.map(item=><Button variant="bare" key={item.id} type="button" role="menuitemradio" aria-checked={item.id===provider} onClick={()=>{onProvider?.(item.id);menu.current?.hidePopover();field.current?.focus();}}><span>{item.label}</span>{item.id===provider&&<Icon name="check"/>}</Button>)}
           </div>
         </>}
-        {onWakeToggle&&<IconButton size="xs" icon={wakeOn?'sound':'muted'} variant="blue-hover" aria-pressed={wakeOn} label={wakeOn?'Silenciar a ativação por voz ("Ei Sophia")':'Ligar a ativação por voz ("Ei Sophia")'} onClick={onWakeToggle}/>}
-        {onVoice&&<IconButton size="xs" icon="mic" variant={voiceActive?'danger-hover':'blue-hover'} aria-pressed={voiceActive} label={voiceActive?'Encerrar conversa por voz':'Conversar por voz'} onClick={onVoice}/>}
+        {onWakeToggle&&<Button iconOnly size="xs" icon={wakeOn?'sound':'muted'} variant="blue-hover" aria-pressed={wakeOn} label={wakeOn?'Silenciar a ativação por voz ("Ei Sophia")':'Ligar a ativação por voz ("Ei Sophia")'} onClick={onWakeToggle}/>}
+        {onVoice&&<Button iconOnly size="xs" icon="mic" variant={voiceActive?'danger-hover':'blue-hover'} aria-pressed={voiceActive} label={voiceActive?'Encerrar conversa por voz':'Conversar por voz'} onClick={onVoice}/>}
       </div>
     </div>
-    <Tooltip content="Enviar mensagem"><button type="submit" className="sophia-send" aria-label="Enviar mensagem" disabled={!canSend}><Icon name="send"/></button></Tooltip>
+    <Button iconOnly variant="blue" layout="custom" type="submit" className="sophia-send" label="Enviar mensagem" icon="send" disabled={!canSend}/>
   </form></div>;
 }

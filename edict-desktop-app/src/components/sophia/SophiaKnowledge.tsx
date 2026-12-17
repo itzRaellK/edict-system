@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SophiaBridge} from '../../../shared/sophia';
-import {FormInput,IconButton} from '../../design-system/primitives';
+import {FormInput,Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
@@ -119,12 +119,12 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
  }
  const columns:readonly TableColumn<CatalogRow>[]=[
   {key:'name',title:'Nome',grow:3,render:row=><>
-   {deletion.states.get(row.id)!=='pending'&&<button type="button" className="memory-preview" onClick={()=>void edit(row)}>{row.name}</button>}
+   {deletion.states.get(row.id)!=='pending'&&<Button variant="bare" type="button" className="memory-preview" onClick={()=>void edit(row)}>{row.name}</Button>}
    <KnowledgeDeletionFeedback state={deletion.states.get(row.id)} retry={()=>remove(row.id)}/>
   </>},
   {key:'state',title:'Situação',render:row=><StatusChip status={row.available?'active':'inactive'} activeLabel="Em uso" inactiveLabel="Fora do catálogo"/>},
   {...updatedAtColumn,render:row=>formatUpdatedAt(row.updatedAt)},
-  {key:'actions',title:'Ações',kind:'actions',render:row=><TableRowActions><IconButton size="xs" variant="blue-hover" icon="edit" label={`Editar ${label.toLocaleLowerCase()}: ${row.name}`} disabled={deletion.states.get(row.id)==='pending'} onClick={()=>void edit(row)}/><IconButton size="xs" variant="danger-hover" icon="trash" label={`Excluir ${label.toLocaleLowerCase()}: ${row.name}`} disabled={deletion.states.get(row.id)==='pending'} onClick={()=>setRemoving(row)}/></TableRowActions>},
+  {key:'actions',title:'Ações',kind:'actions',render:row=><TableRowActions><Button iconOnly size="xs" variant="blue-hover" icon="edit" label={`Editar ${label.toLocaleLowerCase()}: ${row.name}`} disabled={deletion.states.get(row.id)==='pending'} onClick={()=>void edit(row)}/><Button iconOnly size="xs" variant="danger-hover" icon="trash" label={`Excluir ${label.toLocaleLowerCase()}: ${row.name}`} disabled={deletion.states.get(row.id)==='pending'} onClick={()=>setRemoving(row)}/></TableRowActions>},
  ];
  return <section className="settings-section-content memory-content" aria-label={`Lista de ${plural.toLocaleLowerCase()}`}>
   <DataTable label={plural} columns={columns} rows={data.rows.filter(row=>deletion.states.get(row.id)!=='complete')} rowKey={row=>row.id}
@@ -132,7 +132,7 @@ export function SophiaKnowledge({sophia,kind,deletion}:{sophia:SophiaBridge;kind
    emptyMessage={training?'Nenhum treinamento encontrado.':'Nenhuma skill encontrada.'}
    actions={<><FormInput type="search" label={`Pesquisar ${plural.toLocaleLowerCase()}`} containerClassName="memory-search"
     value={search} maxLength={200} onChange={event=>setSearch(event.target.value)}/>
-    <TableFilters filters={[{key:'state',label:'Situação',selected:filter,loadOptions:loadStates}]} onApply={values=>setFilter(values.state)} onClear={()=>setFilter(undefined)}/><IconButton className="settings-add" icon="plus" label={`Adicionar ${label.toLocaleLowerCase()}`} onClick={create}/></>}/>
+    <TableFilters filters={[{key:'state',label:'Situação',selected:filter,loadOptions:loadStates}]} onApply={values=>setFilter(values.state)} onClear={()=>setFilter(undefined)}/><Button iconOnly variant="primary" icon="plus" label={`Adicionar ${label.toLocaleLowerCase()}`} onClick={create}/></>}/>
   <KnowledgeEditModal open={!!selected} training={training} label={label} loading={loading} editable={!!original}
    busy={busy} canSubmit={canSubmit} name={name} content={content} onNameChange={setName} onContentChange={setContent}
    onSubmit={()=>void save()} onClose={close}/>

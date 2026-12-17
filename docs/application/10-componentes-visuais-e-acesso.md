@@ -53,7 +53,7 @@ Correção explícita posterior em 01/12/2026: botões usam `--radius-full: 9999
 No Light, ação principal azul `#2563EB`, hover e acentos `#1D4ED8`, texto sobre a ação branco `#FFFFFF`, foco azul e seleção/hover com transparência do mesmo azul. Esses tokens substituem os tons anteriores `#385B70`, `#446E85` e seus derivados. Botões de adicionar, login, salvar/aplicar e estados de seleção usam a mesma base. Saída e exclusão continuam no vermelho já definido.
 
 
-Os botões de ícone usam exclusivamente o componente global `IconButton`, com tamanhos xs/sm/md definidos nos tokens como quadrados de 28/32/36 px e tamanho de toque de 40 px. No modo compacto xs/sm/md usam 24/28/32 px; a barra usa sm, com redução adicional para xs em telas estreitas. Alvos de toque permanecem em 40 px. Páginas não sobrescrevem largura/altura ou raio. Fechar a janela usa a variante global danger-hover; não há regra particular deformando o botão em 38 × 32 px.
+Os botões de ícone usam exclusivamente o componente global `Button` com `iconOnly`, com tamanhos xs/sm/md definidos nos tokens como quadrados de 28/32/36 px e tamanho de toque de 40 px. No modo compacto xs/sm/md usam 24/28/32 px; a barra usa sm, com redução adicional para xs em telas estreitas. Alvos de toque permanecem em 40 px. Páginas não sobrescrevem largura/altura ou raio. Fechar a janela usa a variante global danger-hover; não há regra particular deformando o botão em 38 × 32 px.
 
 Revisão do modal após o checkpoint `fe746cf`: tamanho fixo por variante, 440×600 px no cadastro e 440×360 px nos compactos, limitado à viewport. O corpo ocupa o espaço restante entre header/footer e recebe rolagem interna. Cadastro de secrets mantém um editor único e lista de nomes de rascunhos, sem expandir o modal a cada item.
 
@@ -98,7 +98,7 @@ Tailwind CSS e @tailwindcss/vite 4.3.5 estão instalados com versões exatas no 
 
 `design-system/tailwind.css` configura as camadas theme/base/components/utilities e detecta fontes apenas no diretório src, incluindo módulos carregados por demanda. O reset anterior foi mantido, sem importar Preflight nesta adoção. As cores e fontes de catálogo do framework são substituídas por aliases dos tokens da aplicação: bg-canvas, bg-action, text-ink, text-title, text-subtitle, text-body, text-detail, entre outros. A troca de tema e a escala de densidade continuam automáticas, sem duplicação de paletas. O espaçamento base é 4 px, evitando que a fonte de raiz de 10 px reduza novamente as medidas em rem do catálogo padrão.
 
-Button, IconButton, FormInput, ApplicationShell, DataTable/TableRowActions, Modal, filtros e StatusChip já usam a composição de utilitários. Regras compartilhadas de variantes aplicam @apply; arquivos CSS que precisam desses aliases usam @reference. Os estilos específicos estão na camada components, com utilities acima para composição previsível. Dimensões fixas de modal, animações, glass cube e detalhes próprios da aplicação continuam em CSS específico. `rounded-pill` referencia o raio full existente de 9999 px.
+Button, FormInput, ApplicationShell, DataTable/TableRowActions, Modal, filtros e StatusChip já usam a composição de utilitários. Regras compartilhadas de variantes aplicam @apply; arquivos CSS que precisam desses aliases usam @reference. Os estilos específicos estão na camada components, com utilities acima para composição previsível. Dimensões fixas de modal, animações, glass cube e detalhes próprios da aplicação continuam em CSS específico. `rounded-pill` referencia o raio full existente de 9999 px.
 
 Novos componentes devem usar os componentes globais e os papéis do tema. Para classes Tailwind condicionais, use nomes completos em mapas, sem concatenar fragmentos de utilitários. A variante compact expressa a mesma condição de largura/altura quando uma diferença estrutural for necessária; fontes já respondem pelos tokens.
 
@@ -140,7 +140,7 @@ Ajuste global das paginas de Configuracoes: SettingsPage aplica settings-section
 
 ## Tooltip global - 02/12/2026
 
-`src/components/Tooltip.tsx` substitui as dicas nativas: `IconButton` usa o componente automaticamente, mantendo label acessivel e tratando a prop title apenas como conteudo da dica. Conversas e nomes de secrets em rascunho tambem usam Tooltip. E-mail na tabela e exibido inteiro e nao depende de tooltip.
+`src/components/Tooltip.tsx` substitui as dicas nativas: `Button` com `iconOnly` usa o componente automaticamente, mantendo label acessivel e tratando a prop title apenas como conteudo da dica. Conversas e nomes de secrets em rascunho tambem usam Tooltip. E-mail na tabela e exibido inteiro e nao depende de tooltip.
 
 Tooltip clona um unico elemento que aceite ref/eventos, sem wrapper que altere flex/grid ou geometria. Aceita conteudo textual/contextual, preserva eventos e refs do gatilho e liga a descricao por aria-describedby enquanto aberto. Hover do mouse abre apos 400 ms; foco de teclado abre imediatamente. Escape fecha apenas a dica, preservando foco e modal; clique, blur e rolagem a dispensam. O mouse pode entrar na propria dica sem fecha-la. Nao substituir labels por tooltips nem esconder informacao essencial apenas neles.
 
@@ -151,7 +151,7 @@ A dica usa popover manual na camada superior, dentro do dialog quando necessario
 
 FormTextarea e o campo multilinha global, com label acessivel, placeholder, quatro linhas por padrao, fonte/cores/densidade existentes e resize desabilitado para preservar a geometria do modal. CatalogPage reutiliza esse campo em criacao e edicao dos cinco catalogos; quebras de linha persistem na descricao existente, sem alterar contratos ou SQLs.
 
-SelectionChip e o componente global para itens selecionados: fundo tonal e contorno sutis, formato full, indicacao de selecao, nome com tooltip e IconButton de remocao. Selecao protegida usa cadeado com explicacao acessivel. RolePermissions organiza os chips em linhas com quebra e rolagem interna; mantem lotes de 20, deltas de atribuicao e acesso completo automatico do admin. Os botoes preservam a geometria global e o hover vermelho na remocao.
+SelectionChip e o componente global para itens selecionados: fundo tonal e contorno sutis, formato full, indicacao de selecao, nome com tooltip e botão de remoção. Selecao protegida usa cadeado com explicacao acessivel. RolePermissions organiza os chips em linhas com quebra e rolagem interna; mantem lotes de 20, deltas de atribuicao e acesso completo automatico do admin. Os botoes preservam a geometria global e o hover vermelho na remocao.
 
 Validacao: build e quatro cenarios Electron existentes aprovados, incluindo CRUD dos cinco catalogos, quatro linhas e altura na escala compacta, descricao com quebras de linha apos salvar/reabrir, chips/remocao e cadeados administrativos, permissao settings.manage e mesma geometria de criacao/edicao. Preview local com fixtures: .cache/screenshots/roles-permissions-light.png.
 
@@ -185,3 +185,11 @@ A lista Sophia reserva seis pixels para evitar recortar contornos de ícones. Co
 Cada diálogo tem um componente próprio na pasta da funcionalidade e usa o `Modal` compartilhado. A prop `onSubmit` monta o formulário e o rodapé padrão, `onConfirm` monta a ação de confirmação, e `footer` atende escolhas e avisos com botões próprios. Os componentes das funcionalidades compõem os campos e botões compartilhados e definem os dados e as ações de cada diálogo.
 
 Validação e falhas operacionais passam pelo toaster global, inclusive durante o uso de um diálogo. Com um modal nativo aberto, o mesmo toaster aparece em um popover dentro dele, acima do conteúdo e acessível pelo teclado. A falha de envio de mensagem continua abaixo da mensagem, com a ação de tentar novamente.
+
+## Botões de ação — 17/12/2026
+
+O desktop usa `Button` para botões primários, secundários, de texto e destrutivos em páginas, abas e modais. `variant` escolhe as cores pelos tokens do tema. `icon` e `iconPosition` definem o ícone, `text` ou os filhos fornecem o conteúdo, e `radius` permite escolher um token de raio quando a composição precisa. O padrão continua totalmente arredondado.
+
+Ações só com ícone usam `iconOnly`, `label` acessível, tooltip compartilhado e tamanhos de densidade e toque do design system. Controles de layout próprio, como linhas da lista de Conversas e áreas de soltar arquivos, usam `variant="bare"` com o mesmo elemento nativo. Links que navegam para outra rota continuam links.
+
+O envio da Sophia usa a variante `blue`, com preenchimento azul e ícone branco nos três temas. O botão conserva a geometria do compositor por `layout="custom"`. As ações secundárias de vínculo de contato em Conversas usam `secondary-raised` para conservar o fundo elevado.

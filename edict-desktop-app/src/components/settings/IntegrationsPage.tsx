@@ -3,7 +3,7 @@ import {integrationsTableColumns} from './table-layouts';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {type UserProfile} from '../../../shared/profile';
 import type {IntegrationFailure,SecretFilters,SecretSummary} from '../../../shared/integrations';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {StatusChip} from '../StatusChip';
 import {newSecretBatch,filledSecrets} from './SecretBatchFields';
@@ -99,16 +99,16 @@ export default function IntegrationsPage({profile}:{profile:UserProfile}) {
  const renderers:Record<typeof integrationsTableColumns[number]['key'],TableColumn<SecretSummary>['render']>={
   integration:row=>row.integration?.name??'\u2014',name:row=>row.name,status:row=><StatusChip status={row.status} activeLabel="Ativa" inactiveLabel="Inativa"/>,updated_at:row=>formatUpdatedAt(row.updated_at),
   actions:row=><TableRowActions>
-      <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({mode:'edit',id:row.id,name:row.name,value:'',integrationName:row.integration?.name});setNotice('');}} />
-      <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void changeStatus(row)} />
-      {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(row)} />}
+      <Button iconOnly size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({mode:'edit',id:row.id,name:row.name,value:'',integrationName:row.integration?.name});setNotice('');}} />
+      <Button iconOnly size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void changeStatus(row)} />
+      {<Button iconOnly size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(row)} />}
     </TableRowActions>
  };
  const columns=integrationsTableColumns.map(column=>({...column,render:renderers[column.key]}));
   return <>
       <SecretModal editor={editor} busy={busy} onChange={setEditor} onSubmit={()=>void save()} onClose={()=>setEditor(null)}/>
       <DataTable label="Secrets" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(value=>value!==undefined)?'Nenhuma secret encontrada para estes filtros.':'Você ainda não cadastrou secrets.'}
-        actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})} /><IconButton label="Nova secret" icon="plus" className="settings-add" disabled={busy} onClick={()=>{setEditor({mode:'create',batch:newSecretBatch()});setNotice('');}} /></>} />
+        actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})} /><Button iconOnly label="Nova secret" icon="plus" variant="primary" disabled={busy} onClick={()=>{setEditor({mode:'create',batch:newSecretBatch()});setNotice('');}} /></>} />
     <SecretDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
   </>;
 }

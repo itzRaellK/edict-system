@@ -3,17 +3,41 @@ import { forwardRef, useId, type ButtonHTMLAttributes, type InputHTMLAttributes,
 import {Tooltip} from '../components/Tooltip';
 import { Icon, type IconName } from '../components/Icon';
 
-export function Button({ variant = 'primary', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'text' | 'danger' }) {
-  return <button className={`button inline-flex items-center justify-center rounded-pill button-${variant} ${className}`} {...props} />;
-}
+export type ButtonSize = 'xxs' | 'xs' | 'sm' | 'md';
+type ButtonVariant = 'default' | 'primary' | 'secondary' | 'secondary-raised' | 'text' | 'danger' | 'danger-hover' | 'blue' | 'blue-hover' | 'bare';
+type ButtonContent =
+  | {iconOnly:true;icon:IconName;label:string}
+  | {iconOnly?:false;icon?:IconName;label?:string};
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & ButtonContent & {
+  variant?:ButtonVariant;
+  layout?:'standard'|'custom';
+  size?:ButtonSize;
+  radius?:'full'|'control'|'none';
+  text?:string;
+  tooltip?:ReactNode;
+  badge?:ReactNode;
+  iconPosition?:'start'|'end';
+  iconClassName?:string;
+};
 
-export type IconButtonSize = 'xxs' | 'xs' | 'sm' | 'md';
-interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
-  label: string; icon: IconName; size?: IconButtonSize;
-  variant?: 'default' | 'primary' | 'danger' | 'danger-hover' | 'blue-hover'; badge?: ReactNode;
-}
-export const IconButton = forwardRef<HTMLButtonElement,IconButtonProps>(function IconButton({label,icon,size='md',variant='default',badge,className='',title,...props},ref) {
-  return <Tooltip content={title??label}><button ref={ref} type="button" aria-label={label} data-size={size} className={`icon-button inline-flex shrink-0 items-center justify-center rounded-pill ${variant!=='default'?`icon-button-${variant}`:''} ${className}`} {...props}><Icon name={icon} />{badge}</button></Tooltip>;
+/** One native button for text, icons, and controls whose layout comes from their parent. */
+export const Button = forwardRef<HTMLButtonElement,ButtonProps>(function Button({
+  iconOnly,icon,label,text,children,size='md',radius,tooltip,title,badge,iconPosition='start',iconClassName,
+  variant=iconOnly?'default':'primary',layout='standard',className='',type='button',...props
+},ref) {
+  const standardLayout=variant!=='bare'&&layout==='standard';
+  const geometry=standardLayout?(iconOnly?'icon-button inline-flex shrink-0 items-center justify-center':'button inline-flex items-center justify-center'):'';
+  const appearance=variant==='bare'?'':`button-${variant}`;
+  const glyph=icon&&<Icon name={icon} className={iconClassName}/>;
+  const hint=tooltip??title??(iconOnly?label:undefined);
+  const trigger=<button ref={ref} type={type} aria-label={label} data-size={iconOnly?size:undefined} data-radius={radius}
+    className={[geometry,appearance,standardLayout&&!radius?'rounded-pill':'',className].filter(Boolean).join(' ')} {...props}>
+    {iconPosition==='start'&&glyph}
+    {children??text}
+    {iconPosition==='end'&&glyph}
+    {badge}
+  </button>;
+  return hint?<Tooltip content={hint}>{trigger}</Tooltip>:trigger;
 });
 
 export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { label: string; icon: IconName; invalid?: boolean; trailing?: ReactNode }>(

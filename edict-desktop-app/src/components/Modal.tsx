@@ -1,6 +1,6 @@
 import {useLayoutEffect,useId,useRef,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
-import {Button,IconButton} from '../design-system/primitives';
+import {Button} from '../design-system/primitives';
 import {registerToastDialog,toast} from './toast';
 import {usePresence} from './usePresence';
 import './modal.css';
@@ -117,7 +117,7 @@ export function Modal({
         <h2 id={titleId}>{shown.title}</h2>
         <div className="modal-header-actions flex shrink-0 items-center gap-2">
           {shown.actions}
-          <IconButton size="xs" label="Fechar modal" icon="close" variant="danger-hover" disabled={busy||!open} onClick={onClose}/>
+          <Button iconOnly size="xs" label="Fechar modal" icon="close" variant="danger-hover" disabled={busy||!open} onClick={onClose}/>
         </div>
       </header>
       <div className="modal-body min-h-0 flex-1 overflow-y-auto text-body">{shown.body}</div>

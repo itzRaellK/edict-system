@@ -12,8 +12,6 @@
 .settings-empty, .settings-access { font-size: var(--font-body); color: var(--color-text-secondary); line-height: 1.7; margin: 32px 0; }
 @media(max-width:560px) { .workspace-stage.settings-page { --workspace-padding-end:var(--space-4); } }
 
-.icon-button.settings-add { background: var(--color-primary-start); color: var(--color-primary-text); }
-.icon-button.settings-add:hover { background: var(--color-primary-hover); }
 
 .settings-sections a[aria-current="page"] { color:var(--color-text); border-bottom-color: var(--color-accent); }
 

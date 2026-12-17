@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {originsTableColumns} from './table-layouts';
 import type {UserProfile} from '../../../shared/profile';
 import type {ClientFailure,Origin} from '../../../shared/clients';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
@@ -79,16 +79,16 @@ export default function OriginsList({profile}:{profile:UserProfile}){
  const renderers:Record<typeof originsTableColumns[number]['key'],TableColumn<Origin>['render']>={
   name:row=>row.name,user:row=>row.user?.name??'—',description:row=>row.description??'—',
   actions:row=><TableRowActions>
-   <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({id:row.id,fields:{name:row.name,user_id:row.user?.id??null,description:row.description},user:row.user});setNotice('');play('tap');}}/>
-   <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void setStatus(row)}/>
-   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setNotice('');}}/>}
+   <Button iconOnly size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({id:row.id,fields:{name:row.name,user_id:row.user?.id??null,description:row.description},user:row.user});setNotice('');play('tap');}}/>
+   <Button iconOnly size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void setStatus(row)}/>
+   {<Button iconOnly size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setNotice('');}}/>}
   </TableRowActions>,
  };
  const columns=originsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
   <DataTable label="Origens" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhuma origem encontrada para estes filtros.':'Nenhuma origem cadastrada.'}
-   actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Nova origem" icon="plus" className="settings-add" disabled={busy} onClick={()=>{setEditor({id:null,fields:{name:'',user_id:null,description:null},user:null});setNotice('');play('tap');}}/></>}/>
+   actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Nova origem" icon="plus" variant="primary" disabled={busy} onClick={()=>{setEditor({id:null,fields:{name:'',user_id:null,description:null},user:null});setNotice('');play('tap');}}/></>}/>
   <OriginModal editor={editor} busy={busy} loadUsers={loadUsers} onChange={setEditor} onSubmit={()=>void save()} onClose={()=>setEditor(null)}/>
   <OriginDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;

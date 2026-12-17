@@ -2,7 +2,7 @@ import {toast} from '../toast';
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {OptionsSkeleton} from './DataSkeleton';
-import { Button, IconButton } from '../../design-system/primitives';
+import { Button} from '../../design-system/primitives';
 import { Icon } from '../Icon';
 import { FILTER_BATCH_SIZE } from '../../../shared/pagination';
 import { usePresence } from '../usePresence';
@@ -101,8 +101,8 @@ export function SearchableSelect({label,selected,onChange,loadOptions,disabled=f
   return <div className="searchable-select" ref={root} onBlur={event=>{if(event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)&&!list.current?.contains(event.relatedTarget as Node)) dismiss();}}>
     <label className="sr-only" htmlFor={id}>{label}</label>
     <div className="searchable-input"><input ref={input} id={id} role="combobox" aria-autocomplete="list" aria-expanded={expanded} aria-controls={listId} aria-activedescendant={open?listId+'-'+Math.min(active,choices.length-1):undefined} autoComplete="off" maxLength={120} placeholder={label} disabled={disabled} value={open?search:multiple?'':selected?.label ?? ''} onClick={show} onKeyDown={key} onChange={event=>{setSearch(event.target.value);setOpen(true);}} />
-      {!multiple && selected!==undefined && <IconButton size="xs" label={`Limpar ${label}`} icon="close" onClick={()=>{onChange(undefined);setSearch('');}} />}
-      <IconButton size="xs" label={`Opções de ${label}`} icon="chevron-down" aria-expanded={expanded} onClick={()=>{if(open)dismiss();else {show();input.current?.focus();}}} />
+      {!multiple && selected!==undefined && <Button iconOnly size="xs" label={`Limpar ${label}`} icon="close" onClick={()=>{onChange(undefined);setSearch('');}} />}
+      <Button iconOnly size="xs" label={`Opções de ${label}`} icon="chevron-down" aria-expanded={expanded} onClick={()=>{if(open)dismiss();else {show();input.current?.focus();}}} />
     </div>
     {present && createPortal(<div data-state={expanded?'open':'closed'} inert={!expanded} className="searchable-options" popover="manual" data-search-options="" style={position} onPointerDown={event=>event.stopPropagation()} ref={list} onScroll={event=>{const el=event.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<48 && next!==null && !loading && !error) void load(search,next,false);}}>
       <div role="listbox" id={listId} aria-label={`Opções de ${label}`} aria-busy={loading} aria-multiselectable={multiple||undefined}>{choices.map((option,index)=><div key={option.value ?? '__null'} id={listId+'-'+index} role="option" aria-selected={isChecked(option)} className={active===index?'option-active':''} onMouseDown={event=>event.preventDefault()} onClick={()=>choose(option)}><span className="searchable-option-label">{option.label}</span>{isChecked(option)&&<Icon name="check" className="searchable-option-check"/>}</div>)}</div>

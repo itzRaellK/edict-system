@@ -2,7 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {clientsTableColumns} from './table-layouts';
 import type {UserProfile} from '../../../shared/profile';
 import {clientSearch,emptyClientFields,formatDocument,type Client,type ClientFailure,type ClientFilterOption,type ClientFilters} from '../../../shared/clients';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
@@ -99,12 +99,12 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
   name:row=>row.name,document:row=>formatDocument(row.document,row.person_type),neighborhood:row=>row.neighborhood??'—',
   city:row=>row.city??'—',origin:row=>row.origin?.name??'—',
   actions:row=><TableRowActions>
-   <IconButton size="sm" label={`Documentos de ${row.name}`} icon="folder" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenFolder(row)}/>
-   <IconButton size="sm" label={`Processos de ${row.name}`} icon="scale" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenCases(row)}/>
-   <IconButton size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenContext(row)}/>
-   <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
-   <IconButton size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
-   {<IconButton size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setRemoval(null);setNotice('');
+   <Button iconOnly size="sm" label={`Documentos de ${row.name}`} icon="folder" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenFolder(row)}/>
+   <Button iconOnly size="sm" label={`Processos de ${row.name}`} icon="scale" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenCases(row)}/>
+   <Button iconOnly size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenContext(row)}/>
+   <Button iconOnly size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
+   <Button iconOnly size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
+   {<Button iconOnly size="sm" label={`Excluir ${row.name}`} icon="trash" variant="danger-hover" disabled={busy||!!editorLoading} onClick={()=>{setDeleting(row);setRemoval(null);setNotice('');
     // What goes with the client is read now, to show before the person confirms.
     void window.edict?.clients.removal({id:row.id}).then(result=>{if(alive.current&&result?.ok)setRemoval({id:row.id,documents:result.data.documents});}).catch(()=>{});}}/>}
   </TableRowActions>,
@@ -113,7 +113,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
  return <>
   <DataTable label="Clientes" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhum cliente encontrado para estes filtros.':'Nenhum cliente cadastrado.'}
-   actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><IconButton label="Novo cliente" icon="plus" className="settings-add" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
+   actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo cliente" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   <ClientModal editor={editor} loading={!!editorLoading} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={close}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Cliente salvo.');}}/>
   <ClientDeleteModal row={deleting} documents={documentsGoing} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>

@@ -1,3 +1,4 @@
+import {Button} from '../../../design-system/primitives';
 import {toast} from '../../toast';
 import {useEffect,useId,useMemo,useState} from 'react';
 import {runPodMessages,runPodSchedule,shortTime,weekdayLabels,type RunPodPod,type RunPodSchedule} from '../../../../shared/runpod';
@@ -45,14 +46,14 @@ export function RunPodModal({pod,onClose,onSaved}:{pod:RunPodPod|null;onClose():
      <span className="integration-switch-label" id={`${formId}-automatic`}>Automático</span>
      <p className="integration-note">Liga o pod alguns minutos antes do horário e quando uma leitura precisar dele; desliga no fim do horário ou depois do tempo sem uso. Horário de Brasília.</p>
     </div>
-    <button type="button" role="switch" className="integration-switch" aria-labelledby={`${formId}-automatic`} aria-checked={draft.automatic} disabled={busy} onClick={()=>set('automatic',!draft.automatic)}><span/></button>
+    <Button variant="bare" type="button" role="switch" className="integration-switch" aria-labelledby={`${formId}-automatic`} aria-checked={draft.automatic} disabled={busy} onClick={()=>set('automatic',!draft.automatic)}><span/></Button>
    </div>
    <SearchableSelect label="Hora de ligar" emptyOption={false} disabled={busy} selected={{value:draft.start_time,label:startLabel(draft.start_time)}} loadOptions={loadStart} onChange={option=>option?.value&&set('start_time',option.value)}/>
    <SearchableSelect label="Hora de desligar" emptyOption={false} disabled={busy} selected={{value:draft.stop_time,label:stopLabel(draft.stop_time)}} loadOptions={loadStop} onChange={option=>option?.value&&set('stop_time',option.value)}/>
    <SearchableSelect label="Minutos sem uso" emptyOption={false} disabled={busy} selected={{value:String(draft.idle_minutes),label:idleLabel(draft.idle_minutes)}} loadOptions={loadIdle} onChange={option=>option?.value&&set('idle_minutes',Number(option.value))}/>
    <div className="integration-days" role="group" aria-label="Dias da semana">
-    {weekdayLabels.map(([day,short,name])=><button key={day} type="button" className="integration-day" aria-pressed={draft.weekdays.includes(day)} aria-label={name} disabled={busy}
-     onClick={()=>set('weekdays',draft.weekdays.includes(day)?draft.weekdays.filter(item=>item!==day):[...draft.weekdays,day].sort((a,b)=>a-b))}>{short}</button>)}
+    {weekdayLabels.map(([day,short,name])=><Button variant="bare" key={day} type="button" className="integration-day" aria-pressed={draft.weekdays.includes(day)} aria-label={name} disabled={busy}
+     onClick={()=>set('weekdays',draft.weekdays.includes(day)?draft.weekdays.filter(item=>item!==day):[...draft.weekdays,day].sort((a,b)=>a-b))}>{short}</Button>)}
    </div>
   </>}
  </Modal>;

@@ -173,6 +173,7 @@
 
 :root {
   --color-action-blue: #2563eb;
+  --color-action-blue-hover: #1d4ed8;
   --color-chip-active: #86d9a7;
   --color-chip-active-bg: rgb(40 170 96 / 15%);
   --color-chip-inactive: #bcc1cb;

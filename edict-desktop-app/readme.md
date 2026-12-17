@@ -235,7 +235,7 @@ Verificação do experimento: build e seis cenários afetados de interface valid
 
 ## Atualização local de linhas e sinalização
 
-`DataTable` centraliza alinhamento (primeira coluna à esquerda; demais ao centro) e animações de entrada/deslocamento; `TableRowActions` organiza ações e `IconButton` fornece os hovers azul/branco e vermelho/branco. `StatusChip` usa verde para ativo e cinza para inativo. O azul principal do Light permanece igual.
+`DataTable` centraliza alinhamento (primeira coluna à esquerda; demais ao centro) e animações de entrada/deslocamento; `TableRowActions` organiza ações e `Button` com `iconOnly` fornece os hovers azul/branco e vermelho/branco. `StatusChip` usa verde para ativo e cinza para inativo. O azul principal do Light permanece igual.
 
 `useInfiniteData.upsert/remove` reconcilia as respostas das mutações com as linhas existentes, mantém cursor/rolagem e os filtros, deduplica as próximas páginas e sobrepõe mudanças locais às respostas em andamento. Não há reload após cada CRUD. Novas linhas entram no início, com movimento discreto e respeito a movimento reduzido; feedback não desloca o conteúdo da página.
 
@@ -259,7 +259,7 @@ Validação da densidade: build e seis cenários direcionados de interface passa
 
 Tailwind CSS e @tailwindcss/vite 4.3.5 estão fixados no manifesto e lockfile. O Vite compila as classes localmente. `design-system/tailwind.css` mapeia as cores/fontes existentes com @theme inline e limita a detecção de classes a src; o reset anterior continua e CSS específico fica na camada components. Espaçamento base de 4 px preserva as medidas ao usar raiz compacta de 10 px.
 
-A composição já é usada por Button, IconButton, FormInput, ApplicationShell, tabela/ações, Modal, filtros e chips de status. Variantes reaproveitam @apply/@reference, os três temas e a escala 15/12/10. O cubo e as animações continuam nos estilos próprios. Novos componentes devem seguir os aliases semânticos, sem repetir cores ou tamanhos de fonte nas páginas.
+A composição já é usada por Button, FormInput, ApplicationShell, tabela/ações, Modal, filtros e chips de status. Variantes reaproveitam @apply/@reference, os três temas e a escala 15/12/10. O cubo e as animações continuam nos estilos próprios. Novos componentes devem seguir os aliases semânticos, sem repetir cores ou tamanhos de fonte nas páginas.
 
 A frase do login não contém quebra forçada: ocupa uma linha em 1360×760 e adapta naturalmente em outras dimensões. O rótulo Entrar fica centralizado independentemente da seta à direita. [Contrato e fontes oficiais](../docs/application/10-componentes-visuais-e-acesso.md).
 
@@ -269,7 +269,7 @@ Edição de secrets usa a variante global Modal short: altura fixa 320 px na esc
 
 ## Usuarios em Configuracoes - 02/12/2026
 
-A rota #/configuracoes/usuarios e importada sob demanda, ao lado de Integracoes, reutilizando ApplicationShell, DataTable/TableRowActions, TableFilters/SearchableSelect, Modal, FormInput/IconButton, StatusChip e useInfiniteData. Lista ate 100 por chamada, opcoes ate 20, Vazio corresponde a NULL e Aplicar/Limpar seguem o contrato global. Cadastro/edicao usam a variante form: 440 px de largura e altura fixa 560 px normal/460 px compacta, limitada a viewport, com uma coluna e scroll interno. Seletores no modal criam o portal dentro do dialog, preservando a camada superior e o foco.
+A rota #/configuracoes/usuarios e importada sob demanda, ao lado de Integracoes, reutilizando ApplicationShell, DataTable/TableRowActions, TableFilters/SearchableSelect, Modal, FormInput/Button, StatusChip e useInfiniteData. Lista ate 100 por chamada, opcoes ate 20, Vazio corresponde a NULL e Aplicar/Limpar seguem o contrato global. Cadastro/edicao usam a variante form: 440 px de largura e altura fixa 560 px normal/460 px compacta, limitada a viewport, com uma coluna e scroll interno. Seletores no modal criam o portal dentro do dialog, preservando a camada superior e o foco.
 
 O desktop chama as RPCs users diretamente pela sessao Supabase no processo principal. Nao depende da VPS para CRUD de perfis e nao envia conexao privilegiada/tokens ao renderer. Cada operacao revalida perfil administrativo; banco confere admin ativo e restringe argumentos/retornos. Alteracoes reconciliam somente as linhas afetadas e preservam cursores/filtros.
 
@@ -287,7 +287,7 @@ Usuarios e a primeira aba de Configuracoes e a rota padrao da engrenagem. Tabela
 
 Seletores globais usam lotes de 20, seis linhas completas e popover nativo para escapar de recortes do dialog/scroll. Foco unico no contorno externo do combobox, sem borda/outline adicional no input interno. Regras e SQLs foram atualizados no Supabase.
 
-CEP tem IconButton de pesquisa; main consulta somente o endpoint ViaCEP permitido e resolve a cidade oficial por IBGE e UF na RPC administrativa users.resolve_postal_city. Preenchimento manual e consultas antigas sao preservados/descartados conforme a identidade atual do formulario; numero/complemento nao sao substituidos pela consulta. Nenhum catalogo de CEPs e criado. Alteracao da ponte requer reiniciar npm run dev.
+CEP tem botão de pesquisa com `Button iconOnly`; main consulta somente o endpoint ViaCEP permitido e resolve a cidade oficial por IBGE e UF na RPC administrativa users.resolve_postal_city. Preenchimento manual e consultas antigas sao preservados/descartados conforme a identidade atual do formulario; numero/complemento nao sao substituidos pela consulta. Nenhum catalogo de CEPs e criado. Alteracao da ponte requer reiniciar npm run dev.
 
 Os demais dados pessoais, endereco, contrato, cargo, salarios, contas bancarias e Pix pertencem a futura gestao de RH, conforme o recorte administrativo confirmado. O modal nao consulta nem reenvia esses campos; save_user atualiza somente as oito colunas iniciais, preservando os demais dados no banco.
 
@@ -330,7 +330,7 @@ Revisao de Configuracoes e Sophia: todas as abas usam o afastamento comum defini
 
 DataTable mantem filtro/adicionar fora da area rolavel e cabecalho sticky dentro da mesma tabela das celulas. SettingsPage oferece altura delimitada com flex/min-height:0 para todas as abas, deixando apenas as linhas rolarem. O excesso horizontal fica na tabela. TableStructure e os metadados unicos em settings/table-layouts.ts alinham skeleton lazy, skeleton de consulta, dados e paginacao; gutter existe desde o inicio. E-mails ficam inteiros em uma linha, sem reticencias ou sobreposicao, com largura reservada e expansao para enderecos extensos.
 
-Tooltip e global e nao cria wrapper de layout. IconButton, conversas e nomes de rascunhos passam a usar a dica personalizada no lugar do title nativo. Preserva refs/eventos, nomes acessiveis, mouse, foco por teclado e Escape; fica sobreposta inclusive em dialog, limitada a viewport e usando os tres temas/densidade/movimento reduzido.
+Tooltip e global e nao cria wrapper de layout. Botões de ícone, conversas e nomes de rascunhos passam a usar a dica personalizada no lugar do title nativo. Preserva refs/eventos, nomes acessiveis, mouse, foco por teclado e Escape; fica sobreposta inclusive em dialog, limitada a viewport e usando os tres temas/densidade/movimento reduzido.
 
 
 Validacao: build e nove cenarios direcionados de interface aprovados nas execucoes finais (seis combinacoes de aba/resolucao, endereco extenso, tooltip e CRUD). Conferidos 1360x760, 640x760 e 1920x1080; geometria entre skeleton lazy/consulta/dados, cabecalho/toolbar fixos, rolagem e paginacao de 100, alinhamento horizontal, e-mail completo sem sobreposicao e tooltip nos tres temas com mouse/teclado/Escape dentro do dialog. As verificacoes anteriores de filtros, recuperacao de falha e atualizacao local tambem passaram. Capturas com dados sinteticos: .cache/screenshots/table-fixed-header-users.png e tooltip-global-light.png.
@@ -412,7 +412,7 @@ Validação: build desktop, 12 testes de núcleo de conversa/feedback e cinco ce
 
 Ponte inclui folders/saveFolder/deleteFolder/saveWorkspace/memories/saveMemory/setMemory, com sessão no main e contratos limitados. Reabrir npm run dev/start carrega o preload atualizado. Supabase conserva pastas, vínculos, mensagens, rascunhos e memórias; cache React e expansão/recolhimento são estado visual temporário. Rascunho sincroniza após 800 ms ou blur, compara o texto anterior e preserva edição local em erro. Sem fila offline durável.
 
-SophiaMemories reutiliza Modal/FormTextarea/Button/IconButton/Skeleton para gravação manual, revisão/edição e esquecimento. Sugestões na resposta exigem Guardar na memória/Descartar. Confirmação é recuperada junto do histórico e não é inferida do texto do modelo. Pastas persistem antes de fechar o modal, opções pesquisam no servidor em 20 e exclusão resolve todos os chats da pasta no servidor.
+SophiaMemories reutiliza Modal/FormTextarea/Button/Skeleton para gravação manual, revisão/edição e esquecimento. Sugestões na resposta exigem Guardar na memória/Descartar. Confirmação é recuperada junto do histórico e não é inferida do texto do modelo. Pastas persistem antes de fechar o modal, opções pesquisam no servidor em 20 e exclusão resolve todos os chats da pasta no servidor.
 
 Validação final: build, 17 testes de núcleo/transporte e cenários Electron de persistência, organização/exclusão, histórico, feedback e edição/cancelamento aprovados nas execuções finais. FormTextarea global tem rótulo acessível estável por aria-labelledby, sem incorporar o conteúdo editado. Prévia sintética: .cache/screenshots/sophia-memories-light.png. Backend/banco ativos e limites em docs/application/17-persistencia-e-memoria-sophia.md.
 

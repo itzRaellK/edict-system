@@ -1,3 +1,4 @@
+import {Button} from '../../design-system/primitives';
 import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { NeuralState } from '../../ambient/NeuralRenderer';
@@ -38,10 +39,10 @@ export function VoiceOrb({ state, connecting, working, readLevel, onStop, closin
   const description = 'Sophia: ' + label.toLocaleLowerCase('pt-BR');
 
   return createPortal(<Tooltip content={description + busy + '. Clique para encerrar.'}>
-    <button type="button" className="voice-orb" data-closing={closing || undefined} disabled={closing} style={offset ? { bottom: offset + 16 } : undefined}
+    <Button variant="bare" type="button" className="voice-orb" data-closing={closing || undefined} disabled={closing} style={offset ? { bottom: offset + 16 } : undefined}
       aria-label={'Encerrar conversa por voz (' + description + ')'} onClick={onStop}>
       <NeuralField state={state} readLevel={readLevel} />
       <span className="sr-only" role="status">{label + busy}</span>
-    </button>
+    </Button>
   </Tooltip>, document.body);
 }

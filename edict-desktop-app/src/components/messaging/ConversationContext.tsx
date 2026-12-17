@@ -1,7 +1,7 @@
 import {toast} from '../toast';
 import {useEffect,useRef,useState} from 'react';
 import type {MessagingBriefing,MessagingBridge,MessagingContext,MessagingConversation} from '../../../shared/messaging';
-import {Button,IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {ContextEventItem} from '../context/ContextPanel';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 
@@ -62,7 +62,7 @@ export function ConversationContext({bridge,conversation,id,open,onClose}:{
     <div className="context-panel-content messaging-context-inner">
       <header className="context-panel-head">
         <div><h2>Contexto</h2><p>{conversation.contactName}</p></div>
-        <IconButton size="sm" icon="close" variant="danger-hover" label="Fechar painel de contexto" onClick={onClose}/>
+        <Button iconOnly size="sm" icon="close" variant="danger-hover" label="Fechar painel de contexto" onClick={onClose}/>
       </header>
       <div className="context-panel-list messaging-context-content" aria-busy={pending}>
         {failed&&<div className="context-empty">
@@ -87,7 +87,7 @@ export function ConversationContext({bridge,conversation,id,open,onClose}:{
           {hasSources?<>
             <section className="messaging-briefing" aria-busy={analyzing}>
               <header><h3>Análise da Sophia</h3>
-                <IconButton size="sm" variant="primary" icon={briefing?'refresh':'sparkle'}
+                <Button iconOnly size="sm" variant="primary" icon={briefing?'refresh':'sparkle'}
                   label={analyzing?'Analisando contexto':briefing?'Atualizar análise':'Analisar contexto'}
                   disabled={analyzing} onClick={()=>void analyze()}/>
               </header>

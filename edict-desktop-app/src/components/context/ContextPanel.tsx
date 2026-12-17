@@ -1,7 +1,7 @@
 import {toast} from '../toast';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {TimelineEvent} from '../../../shared/context';
-import {Button,IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import './context.css';
@@ -117,10 +117,10 @@ export function ContextPanel({person,onClose}:{person:ContextPerson;onClose():vo
  return <div className="context-panel-content" onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}}}>
   <header className="context-panel-head">
    <div><h2>Contexto</h2><p>{person.name} · {formatDocument(person.document)}</p></div>
-   <IconButton size="sm" icon="close" variant="danger-hover" label="Fechar contexto" onClick={onClose}/>
+   <Button iconOnly size="sm" icon="close" variant="danger-hover" label="Fechar contexto" onClick={onClose}/>
   </header>
   {events&&events.length>0&&<div className="context-filters" role="group" aria-label="Filtrar por demanda">
-   {filters.map(([value,label])=><button key={value} type="button" className="context-filter" aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}
+   {filters.map(([value,label])=><Button variant="bare" key={value} type="button" className="context-filter" aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</Button>)}
   </div>}
   <div className="context-panel-list">
    {!events&&!error&&<TimelineSkeleton/>}

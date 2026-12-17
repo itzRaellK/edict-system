@@ -41,6 +41,7 @@ async function login(){
  await page.getByLabel('Senha',{exact:true}).fill('fixture-password');
  await page.getByRole('button',{name:'Entrar',exact:true}).click();
  await expect(page.getByRole('button',{name:'Configurações',exact:true})).toBeVisible();
+ await page.getByRole('dialog',{name:'Chamar a Sophia pela voz?'}).getByRole('button',{name:'Agora não'}).click();
 }
 async function openUsers(){
  await login();await page.getByRole('button',{name:'Configurações',exact:true}).click();
@@ -460,7 +461,7 @@ test('global tooltips preserve geometry, support hover and keyboard, and stay ab
   if(index===2)await page.screenshot({path:join(root,'.cache/screenshots/tooltip-global-light.png')});
   await page.mouse.move(100,300);await expect(tip).toHaveCount(0);
  }
- await page.getByRole('link',{name:'Integra\u00e7\u00f5es',exact:true}).focus();
+ await page.getByRole('link',{name:'Secrets',exact:true}).focus();
  await page.keyboard.press('Tab');
  const filter=page.getByRole('button',{name:'Filtros',exact:true});await expect(filter).toBeFocused();
  await expect(page.getByRole('tooltip')).toHaveText('Filtros');

@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
 import {getDocument,GlobalWorkerOptions,type PDFDocumentProxy,type RenderTask} from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {documentKind,formatBytes,type PreviewFile} from '../../../shared/client-documents';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {Modal} from '../Modal';
 import {Skeleton} from '../Skeleton';
@@ -93,9 +93,9 @@ function PdfView({file,zoom,onZoom}:{file:PreviewFile;zoom:number;onZoom(directi
     :Array.from({length:pdf.numPages},(_,index)=><PdfPage key={index} pdf={pdf} number={index+1} width={pageWidth} onVisible={setPage}/>)}
   </div>
   {pdf&&pdf.numPages>1&&<div className="viewer-pager" role="group" aria-label="Páginas">
-   <IconButton size="sm" label="Página anterior" icon="chevron-left" disabled={page<=1} onClick={()=>go(page-1)}/>
+   <Button iconOnly size="sm" label="Página anterior" icon="chevron-left" disabled={page<=1} onClick={()=>go(page-1)}/>
    <span aria-live="polite">Página {page} de {pdf.numPages}</span>
-   <IconButton size="sm" label="Próxima página" icon="chevron-right" disabled={page>=pdf.numPages} onClick={()=>go(page+1)}/>
+   <Button iconOnly size="sm" label="Próxima página" icon="chevron-right" disabled={page>=pdf.numPages} onClick={()=>go(page+1)}/>
   </div>}
  </div>;
 }
@@ -152,17 +152,17 @@ export function FileViewer({open,items,index,onIndex,onClose,load,onDownload}:{o
  const actions=item&&<>
   <span className="file-viewer-meta">{formatBytes(item.byte_size)}{items.length>1?` · ${index+1} de ${items.length}`:''}</span>
   {zoomable&&<div className="file-viewer-zoom" role="group" aria-label="Zoom">
-   <IconButton size="xs" label="Diminuir zoom" icon="minimize" disabled={zoom<=ZOOMS[0]} onClick={()=>changeZoom(-1)}/>
-   <button type="button" className="file-viewer-zoom-value" aria-label="Voltar ao tamanho ajustado" onClick={()=>setZoom(1)}>{Math.round(zoom*100)}%</button>
-   <IconButton size="xs" label="Aumentar zoom" icon="plus" disabled={zoom>=ZOOMS.at(-1)!} onClick={()=>changeZoom(1)}/>
+   <Button iconOnly size="xs" label="Diminuir zoom" icon="minimize" disabled={zoom<=ZOOMS[0]} onClick={()=>changeZoom(-1)}/>
+   <Button variant="bare" type="button" className="file-viewer-zoom-value" aria-label="Voltar ao tamanho ajustado" onClick={()=>setZoom(1)}>{Math.round(zoom*100)}%</Button>
+   <Button iconOnly size="xs" label="Aumentar zoom" icon="plus" disabled={zoom>=ZOOMS.at(-1)!} onClick={()=>changeZoom(1)}/>
   </div>}
-  <IconButton size="xs" label="Baixar" icon="download" variant="blue-hover" onClick={()=>onDownload(item)}/>
+  <Button iconOnly size="xs" label="Baixar" icon="download" variant="blue-hover" onClick={()=>onDownload(item)}/>
  </>;
  return <Modal open={open&&!!item} title={item?.name??''} size="viewer" className="file-viewer" actions={actions} onClose={onClose}>
   <div className="file-viewer-stage">
-   {index>0&&<IconButton className="file-viewer-nav file-viewer-prev" label="Arquivo anterior" icon="chevron-left" onClick={()=>onIndex(index-1)}/>}
+   {index>0&&<Button iconOnly className="file-viewer-nav file-viewer-prev" label="Arquivo anterior" icon="chevron-left" onClick={()=>onIndex(index-1)}/>}
    <div className="file-viewer-content" data-kind={kind}>{content}</div>
-   {index<items.length-1&&<IconButton className="file-viewer-nav file-viewer-next" label="Próximo arquivo" icon="chevron-right" onClick={()=>onIndex(index+1)}/>}
+   {index<items.length-1&&<Button iconOnly className="file-viewer-nav file-viewer-next" label="Próximo arquivo" icon="chevron-right" onClick={()=>onIndex(index+1)}/>}
   </div>
  </Modal>;
 }

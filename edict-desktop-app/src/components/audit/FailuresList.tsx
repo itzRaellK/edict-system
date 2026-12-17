@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {failureMessages,originLabels,stateLabels,type FailureIssue,type FailureSummary,type IssueFilters,type IssueOrigin,type IssueState} from '../../../shared/failure-issues';
 import {currentPeriod,periodRange} from '../../../shared/audit';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {SummaryCards} from '../data/SummaryCards';
 import {TableFilters,type FilterValues} from '../data/TableFilters';
@@ -58,10 +58,10 @@ export default function FailuresList(){
   last_seen_at:row=>formatUpdatedAt(row.last_seen_at),
   state:row=><StatusChip status={row.state==='open'?'active':'inactive'} activeLabel={stateLabels.open} inactiveLabel={stateLabels[row.state]}/>,
   actions:row=><TableRowActions>
-   <IconButton size="sm" label={`Ver falha ${row.code} em ${row.place}`} icon="eye" variant="blue-hover" onClick={()=>setOpen(row)}/>
+   <Button iconOnly size="sm" label={`Ver falha ${row.code} em ${row.place}`} icon="eye" variant="blue-hover" onClick={()=>setOpen(row)}/>
    {row.state==='open'
-    ?<IconButton size="sm" label="Marcar como resolvida" icon="check" variant="blue-hover" disabled={busy} onClick={()=>void setState(row,'resolved')}/>
-    :<IconButton size="sm" label="Reabrir" icon="refresh" variant="blue-hover" disabled={busy} onClick={()=>void setState(row,'open')}/>}
+    ?<Button iconOnly size="sm" label="Marcar como resolvida" icon="check" variant="blue-hover" disabled={busy} onClick={()=>void setState(row,'resolved')}/>
+    :<Button iconOnly size="sm" label="Reabrir" icon="refresh" variant="blue-hover" disabled={busy} onClick={()=>void setState(row,'open')}/>}
   </TableRowActions>,
  };
  const columns=failureTableColumns.map(column=>({...column,render:renderers[column.key]}));

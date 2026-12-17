@@ -1,3 +1,4 @@
+import {Button} from '../../design-system/primitives';
 import {useRef,useState} from 'react';
 import type {VoiceFileRequest} from '../../../shared/sophia';
 import {CLIENT_FILE_EXTENSIONS,clientFileProblem} from '../../../shared/client-documents';
@@ -29,13 +30,13 @@ export function VoiceFiles({request,onFiles,onClose}:{request:VoiceFileRequest|n
  return <Modal open={!!request} title="Enviar documentos" size="fields" onClose={onClose}>
   <input ref={input} className="sr-only" tabIndex={-1} type="file" multiple accept={CLIENT_FILE_EXTENSIONS.map(extension=>'.'+extension).join(',')} aria-label="Selecionar documentos"
    onChange={event=>{const files=Array.from(event.target.files??[]);event.target.value='';accept(files);}}/>
-  <button type="button" className="voice-files-drop" data-over={over}
+  <Button variant="bare" type="button" className="voice-files-drop" data-over={over}
    onClick={()=>input.current?.click()}
    onDragOver={event=>{if(!event.dataTransfer.types.includes('Files'))return;event.preventDefault();event.dataTransfer.dropEffect='copy';setOver(true);}}
    onDragLeave={()=>setOver(false)}
    onDrop={event=>{event.preventDefault();setOver(false);accept(Array.from(event.dataTransfer.files));}}>
    <Icon name="plus"/><span>{over?'Solte para enviar':'Arraste os arquivos para cá ou clique para escolher'}</span>
    {target&&<span className="voice-files-target">{target.client} · {target.action==='treat'?'tratar e guardar':'guardar como estão'}</span>}
-  </button>
+  </Button>
  </Modal>;
 }

@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
-import {Button,IconButton} from '../design-system/primitives';
+import {Button} from '../design-system/primitives';
 import {useMovementsOffset} from './clients/useMovementsOffset';
 import {toast,useToastDialog,useToasts} from './toast';
 import './toaster.css';
@@ -22,7 +22,7 @@ export function Toaster(){
   {items.map(item=><div key={item.id} className="toast" data-tone={item.tone} role={item.tone==='error'?'alert':'status'}>
    <span className="toast-text">{item.text}</span>
    {item.action&&<Button variant="text" className="toast-action" onClick={()=>{toast.dismiss(item.id);item.action!.run();}}>{item.action.label}</Button>}
-   <IconButton size="xxs" icon="close" label="Fechar aviso" onClick={()=>toast.dismiss(item.id)}/>
+   <Button iconOnly size="xxs" icon="close" label="Fechar aviso" onClick={()=>toast.dismiss(item.id)}/>
   </div>)}
  </div>;
  return dialog?createPortal(content,dialog):content;

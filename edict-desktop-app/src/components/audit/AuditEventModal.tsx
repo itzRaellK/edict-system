@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {actionLabels,displayAuditAction,sourceLabel,type AuditAction,type AuditEvent,type AuditSnapshot} from '../../../shared/audit';
 import {Skeleton} from '../Skeleton';
-import {IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {Modal} from '../Modal';
 import {formatUpdatedAt} from '../data/TableStructure';
 import {toast} from '../toast';
@@ -54,7 +54,7 @@ export function AuditEventModal({event,onClose}:{event:AuditEvent|null;onClose()
      {event.record_label&&<strong>{event.record_label}</strong>}
      <code>{event.record_id}</code>
     </div>
-    <IconButton size="xs" label="Copiar ID do registro" icon="copy" variant="blue-hover" onClick={()=>void copy(event.record_id)}/>
+    <Button iconOnly size="xs" label="Copiar ID do registro" icon="copy" variant="blue-hover" onClick={()=>void copy(event.record_id)}/>
    </section>
    {notes&&<p className="audit-event-notes">{notes}</p>}
    {snapshot!=='failed'&&<section className="audit-event-data" aria-label="Dados do registro">

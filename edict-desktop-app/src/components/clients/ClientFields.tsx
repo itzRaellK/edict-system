@@ -2,7 +2,7 @@ import {toast} from '../toast';
 import {useCallback,useRef,useState,type InputHTMLAttributes} from 'react';
 import {documentDigits,formatDocument,formatPostalCode,postalCodeDigits,type ClientDetail,type ClientFailure,type ClientFields as Fields,type ClientFormOption,type PersonType} from '../../../shared/clients';
 import type {ProfileReference} from '../../../shared/profile';
-import {FormInput,FormTextarea,IconButton} from '../../design-system/primitives';
+import {FormInput,FormTextarea,Button} from '../../design-system/primitives';
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 import {formatPhone,phoneDigits} from '../commercial/LeadFields';
@@ -88,7 +88,7 @@ export function ClientFields({editor,busy,onChange}:{editor:ClientEditor;busy:bo
     <FormInput label="CEP" inputMode="numeric" maxLength={9} disabled={busy} autoComplete="off" value={formatPostalCode(fields.postal_code)}
      onChange={event=>{lookupRequest.current++;change('postal_code',postalCodeDigits(event.target.value)||null);setLookingUp(false);}}
      onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();void findPostalCode();}}}/>
-    <IconButton size="xs" label="Buscar CEP" icon="search" variant="blue-hover" disabled={busy||lookingUp} onClick={()=>void findPostalCode()}/>
+    <Button iconOnly size="xs" label="Buscar CEP" icon="search" variant="blue-hover" disabled={busy||lookingUp} onClick={()=>void findPostalCode()}/>
    </div>
    {field('address','Endereço (rua e número)',200)}
    {field('neighborhood','Bairro',120)}

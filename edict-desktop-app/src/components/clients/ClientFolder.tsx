@@ -3,7 +3,7 @@ import {formatDocument,type Client} from '../../../shared/clients';
 import {documentCategories,documentKind,documentKinds,formatBytes,type ChosenFile,type ClientCase,type ClientDocument,type DocumentCategory,type DocumentFailure,type DocumentKind,clientFileProblem} from '../../../shared/client-documents';
 import type {UserProfile} from '../../../shared/profile';
 import {CaseModal,newCaseEditor,type CaseEditor} from '../cases/CaseModal';
-import {Button,FormInput,IconButton} from '../../design-system/primitives';
+import {Button,FormInput} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Icon} from '../Icon';
 import {DocumentThumbnail} from './DocumentThumbnail';
@@ -39,18 +39,18 @@ function DocumentItems({items,view,busy,selected,onSelect,onOpen,onSave,onEdit,o
   onKeyDown:(event:React.KeyboardEvent)=>{if(event.key==='Enter'){event.preventDefault();onOpen(item);}},
  };
  const actions=(item:ClientDocument)=><div className="folder-item-actions">
-  <IconButton size="xs" label={`Baixar ${item.name}`} icon="download" variant="blue-hover" disabled={busy} onClick={()=>onSave(item)}/>
-  {!onUnlink&&<IconButton size="xs" label={`Editar ${item.name}`} icon="edit" variant="blue-hover" disabled={busy||item.status!=='active'} onClick={()=>onEdit(item)}/>}
-  {onUnlink&&<IconButton size="xs" label={`Remover referência de ${item.name}`} icon="close" variant="danger-hover" disabled={busy} onClick={()=>onUnlink(item)}/>}
-  {!onUnlink&&<IconButton size="xs" label={`Excluir ${item.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>onDelete(item)}/>}
+  <Button iconOnly size="xs" label={`Baixar ${item.name}`} icon="download" variant="blue-hover" disabled={busy} onClick={()=>onSave(item)}/>
+  {!onUnlink&&<Button iconOnly size="xs" label={`Editar ${item.name}`} icon="edit" variant="blue-hover" disabled={busy||item.status!=='active'} onClick={()=>onEdit(item)}/>}
+  {onUnlink&&<Button iconOnly size="xs" label={`Remover referência de ${item.name}`} icon="close" variant="danger-hover" disabled={busy} onClick={()=>onUnlink(item)}/>}
+  {!onUnlink&&<Button iconOnly size="xs" label={`Excluir ${item.name}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>onDelete(item)}/>}
  </div>;
  if(view==='list')return <div className="folder-list" role="list">{items.map(item=><div key={item.id} role="listitem" className="folder-list-row" data-status={item.status} data-selected={selected.has(item.id)||undefined} data-select-id={onUnlink?undefined:item.id}>
-  <button type="button" className="folder-list-open" {...pick(item)}><Icon name="document"/><span className="folder-name">{item.name}</span></button>
+  <Button variant="bare" className="folder-list-open" icon="document" {...pick(item)}><span className="folder-name">{item.name}</span></Button>
   <span>{documentKinds.find(kind=>kind.id===documentKind(item.mime_type))?.label}</span><span>{formatBytes(item.byte_size)}</span>
   <span>{new Date(item.created_at).toLocaleDateString('pt-BR')}</span><span>{item.uploaded_by?.name??'—'}</span>{actions(item)}
  </div>)}</div>;
  return <div className="folder-grid" role="list">{items.map(item=><div key={item.id} role="listitem" className="folder-card" data-status={item.status} data-selected={selected.has(item.id)||undefined} data-select-id={onUnlink?undefined:item.id}>
-  <button type="button" className="folder-card-open" {...pick(item)} aria-label={onUnlink?`Abrir ${item.name}`:item.name}><DocumentThumbnail id={item.id} name={item.name} mimeType={item.mime_type} hasThumbnail={item.has_thumbnail}/><span className="folder-name">{item.name}</span></button>
+  <Button variant="bare" type="button" className="folder-card-open" {...pick(item)} aria-label={onUnlink?`Abrir ${item.name}`:item.name}><DocumentThumbnail id={item.id} name={item.name} mimeType={item.mime_type} hasThumbnail={item.has_thumbnail}/><span className="folder-name">{item.name}</span></Button>
   <div className="folder-card-meta"><span>{formatBytes(item.byte_size)}</span>{actions(item)}</div>
  </div>)}</div>;
 }
@@ -236,39 +236,41 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
   onDragEnter={event=>{if(event.dataTransfer.types.includes('Files'))dragDepth.current++;}}
   onDragLeave={()=>{dragDepth.current=Math.max(0,dragDepth.current-1);if(!dragDepth.current)setDropTarget(null);}}>
   <header className="client-folder-header">
-   <Button variant="text" className="client-folder-back" onClick={place.case?()=>setPlace({case:null}):onBack}><Icon name="chevron-left"/>{place.case?'Voltar à pasta do cliente':'Voltar aos clientes'}</Button>
+   <Button variant="text" className="client-folder-back" icon="chevron-left" onClick={place.case?()=>setPlace({case:null}):onBack}>
+    {place.case?'Voltar à pasta do cliente':'Voltar aos clientes'}
+   </Button>
    <div className="client-folder-identity">
     <span className="client-folder-avatar" aria-hidden="true">{initials(client.name)}</span>
     <div><h2>{client.name}</h2><p>{formatDocument(client.document,client.person_type)}{client.city?' · '+client.city:''}</p></div>
    </div>
    {place.case&&<nav aria-label="Local na pasta" className="client-folder-path">
-    <button type="button" onClick={()=>setPlace({case:null})}>Documentos</button><span aria-hidden="true">/</span><span>Processos</span><span aria-hidden="true">/</span><span aria-current="page">{place.case.label}</span>
+    <Button variant="bare" type="button" onClick={()=>setPlace({case:null})}>Documentos</Button><span aria-hidden="true">/</span><span>Processos</span><span aria-hidden="true">/</span><span aria-current="page">{place.case.label}</span>
    </nav>}
   </header>
   {!place.case&&<nav className="folder-tabs" aria-label="Pastas do cliente">
-   <button type="button" aria-pressed={folder==='all'} onClick={()=>setFolder('all')}><Icon name="folder"/><span>Todos</span><small>{counts.personal+counts.office+counts.financial}</small></button>
-   {(Object.keys(folderLabels) as Exclude<Folder,'all'>[]).map(id=><button key={id} type="button" data-folder={id} aria-pressed={folder===id} onClick={()=>setFolder(id)} {...(id!=='process'?dragProps(id):{})}>
+   <Button variant="bare" type="button" aria-pressed={folder==='all'} onClick={()=>setFolder('all')}><Icon name="folder"/><span>Todos</span><small>{counts.personal+counts.office+counts.financial}</small></Button>
+   {(Object.keys(folderLabels) as Exclude<Folder,'all'>[]).map(id=><Button variant="bare" key={id} type="button" data-folder={id} aria-pressed={folder===id} onClick={()=>setFolder(id)} {...(id!=='process'?dragProps(id):{})}>
     <Icon name="folder"/><span>{folderLabels[id]}</span><small>{counts[id]}</small>
-   </button>)}
+   </Button>)}
   </nav>}
   <div className="client-folder-toolbar" role="toolbar" aria-label="Filtros dos documentos">
    <FormInput label="Pesquisar documentos" containerClassName="client-folder-search" value={search} maxLength={120} autoComplete="off" onChange={event=>setSearch(event.target.value)}/>
    <div className="client-folder-kinds" role="group" aria-label="Tipo de arquivo">
-    <button type="button" aria-pressed={!kind} onClick={()=>setKind('')}>Todos</button>
-    {documentKinds.map(item=><button key={item.id} type="button" aria-pressed={kind===item.id} onClick={()=>setKind(kind===item.id?'':item.id)}>{item.label}</button>)}
+    <Button variant="bare" type="button" aria-pressed={!kind} onClick={()=>setKind('')}>Todos</Button>
+    {documentKinds.map(item=><Button variant="bare" key={item.id} type="button" aria-pressed={kind===item.id} onClick={()=>setKind(kind===item.id?'':item.id)}>{item.label}</Button>)}
    </div>
    <div className="client-folder-actions">
     {chosen.length>0&&<div className="folder-selection" role="status">
      <span>{chosen.length} {chosen.length===1?'selecionado':'selecionados'}</span>
-     <IconButton label={chosen.length===1?'Excluir o documento selecionado':`Excluir ${chosen.length} documentos selecionados`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(chosen)}/>
-     <IconButton label="Limpar seleção" icon="close" disabled={busy} onClick={()=>setSelected(new Set())}/>
+     <Button iconOnly label={chosen.length===1?'Excluir o documento selecionado':`Excluir ${chosen.length} documentos selecionados`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>setDeleting(chosen)}/>
+     <Button iconOnly label="Limpar seleção" icon="close" disabled={busy} onClick={()=>setSelected(new Set())}/>
     </div>}
-    <IconButton label="Ver em miniaturas" icon="grid" aria-pressed={view==='grid'} onClick={()=>setView('grid')}/>
-    <IconButton label="Ver em lista" icon="list" aria-pressed={view==='list'} onClick={()=>setView('list')}/>
-    {!place.case&&<IconButton label="Novo processo" icon="folder-plus" disabled={busy} onClick={()=>{const editor=newCaseEditor({id:profile.id,name:profile.name});
+    <Button iconOnly label="Ver em miniaturas" icon="grid" aria-pressed={view==='grid'} onClick={()=>setView('grid')}/>
+    <Button iconOnly label="Ver em lista" icon="list" aria-pressed={view==='list'} onClick={()=>setView('list')}/>
+    {!place.case&&<Button iconOnly label="Novo processo" icon="folder-plus" disabled={busy} onClick={()=>{const editor=newCaseEditor({id:profile.id,name:profile.name});
      setCaseEditor({...editor,clientFixed:true,fields:{...editor.fields,client_id:client.id},refs:{...editor.refs,client:{id:client.id,name:client.name}}});play('tap');}}/>}
-    {place.case&&<IconButton label="Referenciar documentos" icon="paperclip" disabled={busy} onClick={()=>void openLinking()}/>}
-    <IconButton label="Enviar documentos" icon="plus" className="settings-add" disabled={busy} onClick={()=>void choose()}/>
+    {place.case&&<Button iconOnly label="Referenciar documentos" icon="paperclip" disabled={busy} onClick={()=>void openLinking()}/>}
+    <Button iconOnly label="Enviar documentos" icon="plus" variant="primary" disabled={busy} onClick={()=>void choose()}/>
    </div>
   </div>
   <div className="client-folder-body" ref={body} aria-busy={loading} onKeyDown={keys}
@@ -304,13 +306,13 @@ export default function ClientFolder({client,profile,onBack}:{client:Client;prof
      <h2 id={`folder-${section.id}`}>{section.label}<span>{section.items.length}</span></h2>
      {section.items.length?<DocumentItems items={section.items} {...itemProps} onUnlink={'references' in section?(item=>void unlink(item)):undefined}/>
       :'references' in section?<p className="folder-empty">Nenhum documento referenciado. Use “Referenciar documentos” para incluir documentos pessoais, do escritório ou financeiros sem duplicá-los.</p>
-      :<button type="button" className="folder-dropzone" onClick={()=>void choose()}><Icon name="plus"/><span>{search||kind?empty:'Arraste arquivos para cá ou clique para enviar'}</span></button>}
+      :<Button variant="bare" type="button" className="folder-dropzone" onClick={()=>void choose()}><Icon name="plus"/><span>{search||kind?empty:'Arraste arquivos para cá ou clique para enviar'}</span></Button>}
     </section>)}
     {!place.case&&(folder==='all'||folder==='process')&&<section className="folder-section" aria-labelledby="folder-process">
      <h2 id="folder-process">Processos<span>{cases.length}</span></h2>
-     {cases.length?<div className="folder-cases" role="list">{cases.map(item=><button key={item.id} type="button" role="listitem" className="folder-case" data-status={item.status} onClick={()=>setPlace({case:item})}>
+     {cases.length?<div className="folder-cases" role="list">{cases.map(item=><Button variant="bare" key={item.id} type="button" role="listitem" className="folder-case" data-status={item.status} onClick={()=>setPlace({case:item})}>
       <Icon name="folder"/><span className="folder-name">{item.label}</span><span className="folder-case-count">{item.document_count} {item.document_count===1?'documento':'documentos'}</span>
-     </button>)}</div>:<p className="folder-empty">Nenhuma pasta de processo. Crie uma para reunir os documentos de cada processo.</p>}
+     </Button>)}</div>:<p className="folder-empty">Nenhuma pasta de processo. Crie uma para reunir os documentos de cada processo.</p>}
     </section>}
    </>}
   </div>

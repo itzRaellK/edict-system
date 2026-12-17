@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {runPodMessages,shortTime,weekdayLabels,type RunPodBilling,type RunPodFailure,type RunPodPod,type RunPodState} from '../../../../shared/runpod';
-import {IconButton} from '../../../design-system/primitives';
+import {Button} from '../../../design-system/primitives';
 import {DataTable,TableRowActions,type TableColumn} from '../../data/DataTable';
 import {SummaryCards} from '../../data/SummaryCards';
 import {formatUpdatedAt} from '../../data/TableStructure';
@@ -122,9 +122,9 @@ export default function RunPodIntegration(){
    const running=on(row.state),busy=acting===pod.id;
    return <TableRowActions>
     {running
-     ?<IconButton size="sm" label={`Desligar ${row.name}`} icon="pause" variant="danger-hover" disabled={busy||!row.state} aria-busy={busy} onClick={()=>void act(pod,'stop')}/>
-     :<IconButton size="sm" label={`Ligar ${row.name}`} icon="play" variant="blue-hover" disabled={busy||!row.state||row.state.status==='TERMINATED'} aria-busy={busy} onClick={()=>void act(pod,'start')}/>}
-    <IconButton size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>setEditing(pod)}/>
+     ?<Button iconOnly size="sm" label={`Desligar ${row.name}`} icon="pause" variant="danger-hover" disabled={busy||!row.state} aria-busy={busy} onClick={()=>void act(pod,'stop')}/>
+     :<Button iconOnly size="sm" label={`Ligar ${row.name}`} icon="play" variant="blue-hover" disabled={busy||!row.state||row.state.status==='TERMINATED'} aria-busy={busy} onClick={()=>void act(pod,'start')}/>}
+    <Button iconOnly size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>setEditing(pod)}/>
    </TableRowActions>;
   },
  };
@@ -145,8 +145,8 @@ export default function RunPodIntegration(){
  <DataTable label="Pods do RunPod" columns={columns} rows={rows} rowKey={row=>row.podId} loading={loading||paging} hasMore={!!nextCursor} error={error} onLoadMore={loadMore}
    emptyMessage="Nenhum pod encontrado no RunPod."
    actions={<>
-    <IconButton label="Atualizar estado" icon="refresh" disabled={loading||!!acting} onClick={()=>void load()}/>
-    <IconButton label="Novo pod de documentos" icon="plus" variant="primary" onClick={()=>setCreating(true)}/>
+    <Button iconOnly label="Atualizar estado" icon="refresh" disabled={loading||!!acting} onClick={()=>void load()}/>
+    <Button iconOnly label="Novo pod de documentos" icon="plus" variant="primary" onClick={()=>setCreating(true)}/>
    </>}/>
   <RunPodCreateModal open={creating} onClose={()=>setCreating(false)} onCreated={()=>{setCreating(false);toast.success('Pod criado. O modelo fica disponível após o carregamento.');void load();}}/>
   <RunPodModal pod={editing} onClose={()=>setEditing(null)} onSaved={pod=>{configurations.current.set(pod.pod_id,pod);setRows(current=>current.map(row=>row.podId===pod.pod_id?{...row,configuration:pod}:row));setEditing(null);}}/>

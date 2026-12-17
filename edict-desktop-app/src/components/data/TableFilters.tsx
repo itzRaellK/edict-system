@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
-import { Button, FormInput, IconButton } from '../../design-system/primitives';
+import { Button, FormInput} from '../../design-system/primitives';
 import { FILTER_BATCH_SIZE } from '../../../shared/pagination';
 import { SearchableSelect, type OptionPage, type SelectedOption } from './SearchableSelect';
 import { usePresence } from '../usePresence';
@@ -50,9 +50,9 @@ export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:F
     setOpen(value=>!value);
   }
   return <div className="table-filters" ref={root}>
-    <IconButton ref={trigger} className="filter-trigger" label={active?`Filtros (${active} ativos)`:'Filtros'} title="Filtros" icon="filter" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={toggle} badge={active>0?<span className="filter-count">{active}</span>:undefined} />
+    <Button iconOnly ref={trigger} className="filter-trigger" label={active?`Filtros (${active} ativos)`:'Filtros'} title="Filtros" icon="filter" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={toggle} badge={active>0?<span className="filter-count">{active}</span>:undefined} />
     {present&&<div id={id} data-state={open?'open':'closed'} inert={!open} className="filters-popover fixed overflow-auto" style={position} role="group" aria-label="Filtros da tabela" onBlur={event=>{const next=event.relatedTarget as Element|null;if(next&&!root.current?.contains(next)&&!next.closest('[data-search-options]'))setOpen(false);}}>
-      <div className="filters-heading flex items-center justify-between"><strong>Filtros</strong><IconButton size="xs" label="Fechar filtros" icon="close" onClick={()=>{setOpen(false);trigger.current?.focus();}} /></div>
+      <div className="filters-heading flex items-center justify-between"><strong>Filtros</strong><Button iconOnly size="xs" label="Fechar filtros" icon="close" onClick={()=>{setOpen(false);trigger.current?.focus();}} /></div>
       {filters.map(filter=>filter.kind==='text'
         ?<FormInput key={filter.key} type="search" label={filter.label} containerClassName="filter-text" disabled={!open} maxLength={filter.maxLength??160} autoComplete="off" value={draft[filter.key]?.label??''}
           onChange={event=>{const text=event.target.value;setDraft(current=>({...current,[filter.key]:text.trim()?{value:text.trim(),label:text}:undefined}));}}

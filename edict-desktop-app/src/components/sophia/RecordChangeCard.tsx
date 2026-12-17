@@ -1,7 +1,7 @@
 import {toast} from '../toast';
 import {useId,useState} from 'react';
 import type {RecordChange,RecordChangeDecision,RecordChangeItem} from '../../../shared/sophia';
-import {Button,IconButton} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {Icon} from '../Icon';
 import {Tooltip} from '../Tooltip';
 
@@ -62,9 +62,9 @@ function BatchItem({item,operation,feminine,pending,busy,removed,revealed,onTogg
         {short.length>0&&<span className="sophia-record-item-summary">{short.join(' · ')}</span>}
       </div>
       <ItemState item={item} operation={operation} feminine={feminine} removed={removed} creating={busy&&pending&&!item.blocked&&!removed}/>
-      {more.length>0&&<IconButton size="xs" icon="chevron-down" className="sophia-record-expand" aria-expanded={open} aria-controls={id}
+      {more.length>0&&<Button iconOnly size="xs" icon="chevron-down" className="sophia-record-expand" aria-expanded={open} aria-controls={id}
         label={open?`Recolher dados de ${item.title}`:`Ver todos os dados de ${item.title}`} onClick={()=>setOpen(value=>!value)}/>}
-      {pending&&!item.blocked&&<IconButton size="xs" icon={removed?'plus':'close'} variant={removed?'blue-hover':'danger-hover'} disabled={busy}
+      {pending&&!item.blocked&&<Button iconOnly size="xs" icon={removed?'plus':'close'} variant={removed?'blue-hover':'danger-hover'} disabled={busy}
         label={removed?`Voltar ${item.title} ao lote`:`Tirar ${item.title} do lote`} onClick={onToggle}/>}
     </div>
     {reason&&<p className="sophia-record-item-reason">{item.blocked&&<Icon name="lock"/>}{reason}</p>}

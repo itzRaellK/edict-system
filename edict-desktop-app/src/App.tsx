@@ -1,11 +1,10 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import type { Account, AuthFailure } from '../shared/auth';
 import type { NeuralState } from './ambient/NeuralRenderer';
-import { Icon } from './components/Icon';
 import { OrbBackdrop } from './components/OrbBackdrop';
 import { ApplicationShell } from './components/ApplicationShell';
 import { AccessHelpModal } from './components/login/AccessHelpModal';
-import { Button, IconButton, TextField } from './design-system/primitives';
+import { Button, TextField } from './design-system/primitives';
 import { useExperience } from './feedback/ExperienceProvider';
 import { HomePage } from './components/HomePage';
 import { Sidebar } from './components/Sidebar';
@@ -196,12 +195,15 @@ export function App() {
               <div className="card-heading"><h1>Entrar</h1><p>Acesse seu ambiente de trabalho.</p></div>
               <form onSubmit={signIn} noValidate aria-label="Entrar na conta" aria-busy={busy} onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false); }}>
                 <TextField ref={emailField} id="email" name="email" label="E-mail corporativo" icon="mail" type="email" placeholder="seu.nome@escritorio.com.br" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={320} value={email} disabled={busy} onChange={(event) => { setEmail(event.target.value); setFields(current => ({ ...current, email: undefined })); setError(false); }} invalid={!!fields.email} required />
-                <TextField ref={passwordField} id="password" name="password" label="Senha" icon="lock" type={visible ? 'text' : 'password'} placeholder={usableSavedPassword?'Senha memorizada neste computador':'Sua senha'} autoComplete="current-password" maxLength={4096} value={password} disabled={busy} onChange={(event) => { setPassword(event.target.value); setFields(current => ({ ...current, password: undefined })); setError(false); }} invalid={!!fields.password} required trailing={<IconButton className="password-toggle" label={visible ? 'Ocultar senha' : 'Mostrar senha'} icon={visible ? 'eye-off' : 'eye'} aria-pressed={visible} onClick={() => setVisible(current => !current)} disabled={busy} />} />
+                <TextField ref={passwordField} id="password" name="password" label="Senha" icon="lock" type={visible ? 'text' : 'password'} placeholder={usableSavedPassword?'Senha memorizada neste computador':'Sua senha'} autoComplete="current-password" maxLength={4096} value={password} disabled={busy} onChange={(event) => { setPassword(event.target.value); setFields(current => ({ ...current, password: undefined })); setError(false); }} invalid={!!fields.password} required trailing={<Button iconOnly className="password-toggle" label={visible ? 'Ocultar senha' : 'Mostrar senha'} icon={visible ? 'eye-off' : 'eye'} aria-pressed={visible} onClick={() => setVisible(current => !current)} disabled={busy} />} />
                 <label className="login-remember"><input type="checkbox" checked={remember} disabled={busy} onChange={event=>{
                   const checked=event.target.checked;setRemember(checked);
                   if(!checked){void window.edict?.auth.forget().then(()=>setSavedEmail('')).catch(()=>{setRemember(true);reportError('Não foi possível remover o acesso memorizado. Tente novamente.');});}
                 }} />Memorizar usuário e senha</label>
-                <Button className="sign-in-button relative text-center" type="submit" disabled={busy}>{busy ? <><span className="spinner" /> Entrando…</> : <><span>Entrar</span><Icon name="arrow" className="pointer-events-none absolute right-4" /></>}</Button>
+                <Button className="sign-in-button relative text-center" type="submit" disabled={busy}
+                  icon={busy?undefined:'arrow'} iconPosition="end" iconClassName="pointer-events-none absolute right-4">
+                  {busy ? <><span className="spinner" /> Entrando…</> : <span>Entrar</span>}
+                </Button>
               </form>
               <div className="access-help flex-wrap gap-x-4">
                 <Button variant="text" onClick={() => { play('tap'); setHelpOpen(true); }}>Solicitar redefinição de senha</Button>

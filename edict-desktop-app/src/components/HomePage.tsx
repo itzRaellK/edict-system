@@ -1,3 +1,4 @@
+import {Button} from '../design-system/primitives';
 import { useEffect, useRef, useState } from 'react';
 import { firstName, type UserProfile } from '../../shared/profile';
 import { SophiaWorkspace } from './sophia/SophiaWorkspace';
@@ -10,9 +11,9 @@ export function HomePage({ profile, homeRequest, visible }: { profile: UserProfi
   useEffect(() => { if (visible) main.current?.focus({ preventScroll: true }); }, [visible]);
   useEffect(() => { if (homeRequest) { setView('sophia'); main.current?.focus({ preventScroll: true }); } }, [homeRequest]);
   const switcher = <div className="home-view-switch" role="group" aria-label="Visualização do Início">
-    <button type="button" aria-pressed={view === 'sophia'} onClick={() => { if (view !== 'sophia') { setView('sophia'); play('tap'); } }}>Sophia</button>
+    <Button variant="bare" type="button" aria-pressed={view === 'sophia'} onClick={() => { if (view !== 'sophia') { setView('sophia'); play('tap'); } }}>Sophia</Button>
     <span aria-hidden="true">/</span>
-    <button type="button" aria-pressed={view === 'overview'} onClick={() => { if (view !== 'overview') { setView('overview'); play('tap'); } }}>Visão geral</button>
+    <Button variant="bare" type="button" aria-pressed={view === 'overview'} onClick={() => { if (view !== 'overview') { setView('overview'); play('tap'); } }}>Visão geral</Button>
   </div>;
   return <main hidden={!visible} ref={main} tabIndex={-1} className="workspace-stage home-workspace" id="page-home" aria-label="Início">
     <SophiaWorkspace profile={profile} visible={visible && view === 'sophia'}>{switcher}</SophiaWorkspace>
