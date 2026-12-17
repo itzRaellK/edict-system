@@ -7,7 +7,7 @@ import {SummaryCards} from '../data/SummaryCards';
 import {TableFilters,type FilterValues} from '../data/TableFilters';
 import {formatUpdatedAt} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
-import {useViewState} from '../data/session-cache';
+import {useSessionCache,useViewState} from '../data/session-cache';
 import {StatusChip} from '../StatusChip';
 import {toast} from '../toast';
 import {FailureIssueModal} from './FailureIssueModal';
@@ -25,14 +25,28 @@ const readFilters=(values:FilterValues):IssueFilters=>({...(values.state?.value?
  * newest first, 100 at a time; open by default. Skill docs/skills/edict-observability.
  */
 export default function FailuresList(){
+ const cache=useSessionCache();
  const [values,setValues]=useViewState<FilterValues>('failures:filters',{state:{value:'open',label:stateLabels.open}});
  const [open,setOpen]=useState<FailureIssue|null>(null),[busy,setBusy]=useState(false);
- const [summary,setSummary]=useState<FailureSummary|null|undefined>(undefined);
- const loadSummary=useCallback(()=>{
-  const {from,to}=periodRange({period:'month',...currentPeriod()});
-  void window.edict?.failureIssues.summary({from,to}).then(result=>setSummary(result?.ok?result.data:null),()=>setSummary(null));
- },[]);
- useEffect(loadSummary,[loadSummary]);
+ const {from,to}=periodRange({period:'month',...currentPeriod()});
+ const summaryKey=JSON.stringify(['failures:summary',from,to]);
+ const revision=cache?.revision;
+ const [summaryResult,setSummaryResult]=useState<{key:string;value:FailureSummary|null|undefined}>(()=>({
+  key:summaryKey,value:cache?.readQuery<FailureSummary>(summaryKey),
+ }));
+ const summary=summaryResult.key===summaryKey?summaryResult.value:undefined;
+ useEffect(()=>{
+  const saved=cache?.readQuery<FailureSummary>(summaryKey);
+  if(saved){setSummaryResult({key:summaryKey,value:saved});return;}
+  let active=true;
+  const finish=(value:FailureSummary|null)=>{
+   if(!active)return;
+   if(value&&cache?.revision===revision)cache?.writeQuery(summaryKey,value);
+   setSummaryResult({key:summaryKey,value});
+  };
+  void window.edict?.failureIssues.summary({from,to}).then(result=>finish(result.ok?result.data:null),()=>finish(null));
+  return()=>{active=false;};
+ },[cache,from,to,summaryKey,revision]);
  useEffect(()=>{if(summary===null)toast.error('Não consegui carregar o resumo das falhas.');},[summary]);
  const loader=useCallback(async(after:string|null)=>{
   const result=await window.edict?.failureIssues.list({after,filters:readFilters(values)});
@@ -47,7 +61,7 @@ export default function FailuresList(){
   try{
    const result=await window.edict?.failureIssues.setState({id:issue.id,state});
    if(!result?.ok){toast.error(failureMessages[result?.code??'unavailable']);return;}
-   data.upsert([result.data]);setOpen(current=>current?.id===issue.id?result.data:current);loadSummary();
+   data.upsert([result.data]);setOpen(current=>current?.id===issue.id?result.data:current);
    toast.success(state==='resolved'?'Falha marcada como resolvida.':state==='ignored'?'Falha ignorada.':'Falha reaberta.');
   }catch{toast.error(failureMessages.unavailable);}
   finally{finishUpdate();setBusy(false);}

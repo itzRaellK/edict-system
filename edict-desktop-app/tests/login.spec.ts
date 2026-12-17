@@ -55,6 +55,7 @@ const communityPod={...configuredPod,id:'10000000-0000-4000-8000-000000000913',p
 let provisionRequests:unknown[]=[],podRegistrations:unknown[]=[];
 let checkedCommunity=false;
 let auditDetailFailures=false;
+let auditReads:string[];
 
 
 test.beforeAll(async () => {
@@ -136,11 +137,20 @@ test.beforeAll(async () => {
     } else if(request.url?.startsWith('/rest/v1/pods?')&&request.method==='POST') {
       let body='';for await(const chunk of request)body+=chunk;
       podRegistrations.push(JSON.parse(body));response.writeHead(201).end(JSON.stringify({id:newPod.id}));
+    } else if(auditDetailFailures&&request.url==='/rest/v1/rpc/event_counts') {
+      auditReads.push('event_counts');
+      let body='';for await(const chunk of request)body+=chunk;
+      response.end(JSON.stringify([{bucket:JSON.parse(body).p_from.slice(0,10),total:9,failed:0}]));
+    } else if(auditDetailFailures&&request.url==='/rest/v1/rpc/summary') {
+      auditReads.push('summary');
+      response.end(JSON.stringify({open_issues:1,occurrences:9,issues_in_period:2,people:3}));
     } else if(auditDetailFailures&&request.url?.startsWith('/rest/v1/events_overview?')) {
+      auditReads.push('events');
       response.end(JSON.stringify([{id:'10000000-0000-4000-8000-000000000001',occurred_at:new Date().toISOString(),
         event_type:'customers.client_created',action:'created',source:'customers.clients',record_id:'10000000-0000-4000-8000-000000000002',
         notes:'insert',actor:null,record_label:'Registro de teste'}]));
     } else if(auditDetailFailures&&request.url?.startsWith('/rest/v1/issues_overview?')) {
+      auditReads.push('issues');
       const now=new Date().toISOString();
       response.end(JSON.stringify([{id:'10000000-0000-4000-8000-000000000003',origin:'client',client:'desktop',place:'Teste',
         code:'fixture_error',state:'open',occurrences:1,first_seen_at:now,last_seen_at:now,updated_at:now,resolved_at:null,resolved_by:null}]));
@@ -195,6 +205,7 @@ test.beforeAll(async () => {
 
 test.beforeEach(async ({}, testInfo) => {
   auditDetailFailures=false;
+  auditReads=[];
   closed = false;
   resetSophiaFixture();
   resetMessagingFixture();
@@ -1402,6 +1413,41 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',asy
   const add=await page.getByRole('button',{name:'Nova secret',exact:true}).boundingBox();
   const filter=await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).boundingBox();
   expect(filter!.x).toBeLessThan(add!.x);
+});
+
+test('Auditoria mantém a altura dos resumos e reutiliza as consultas ao trocar de aba',async()=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  auditDetailFailures=true;
+  await enterSophia();
+  await page.getByRole('button',{name:'Auditoria',exact:true}).click();
+  const tabs=[
+    {name:'Movimentações',summary:'Movimentações do período',row:'Registro de teste'},
+    {name:'Falhas',summary:'Resumo das falhas',row:'fixture_error'},
+  ];
+  for(const [width,height] of [[1360,740],[1440,900]]){
+    await page.setViewportSize({width,height});
+    const heights:number[]=[];
+    for(const tab of tabs){
+      await page.getByRole('link',{name:tab.name,exact:true}).click();
+      const strip=page.locator(`dl[aria-label="${tab.summary}"]`);
+      await expect(strip).toHaveAttribute('aria-busy','false');
+      await expect(strip.getByText('9',{exact:true}).first()).toBeVisible();
+      await expect(page.getByRole('cell',{name:tab.row,exact:true})).toBeVisible();
+      heights.push(await strip.evaluate(element=>element.getBoundingClientRect().height));
+    }
+    expect(heights[1]).toBeCloseTo(heights[0],1);
+  }
+  expect(auditReads.sort()).toEqual(['event_counts','events','issues','summary']);
+
+  await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
+  await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
+  await expect(page.getByRole('cell',{name:'fixture_error',exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Movimentações',exact:true}).click();
+  await expect(page.getByRole('cell',{name:'Registro de teste',exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'Falhas',exact:true}).click();
+  await expect(page.getByRole('cell',{name:'fixture_error',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Filtros',exact:true})).toBeVisible();
+  expect(auditReads.sort()).toEqual(['event_counts','events','issues','issues','summary']);
 });
 
 test('falhas ao abrir detalhes da Auditoria aparecem no toaster do modal',async()=>{

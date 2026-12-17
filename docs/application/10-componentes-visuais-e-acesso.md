@@ -210,6 +210,8 @@ Início e login usam `layout="full"` para manter suas composições na superfíc
 
 `useInfiniteData` reaproveita as páginas carregadas e o cursor durante 30 segundos. O cache guarda até 24 resultados de consulta e até 500 linhas por lista paginada. Ao voltar, `DataTable` ou a lista de Conversas restaura a posição da rolagem a partir das linhas disponíveis. Filtros aplicados e posições de rolagem ficam em um conjunto de até 64 entradas durante a sessão. Consultas vencidas ou removidas voltam à primeira página. Alterações reconciliadas pela lista invalidam as demais consultas, preservando a atualização local. Conversas continua atualizando a lista enquanto está visível.
 
-O perfil pessoal e o resumo de movimentações usam o mesmo cache. Consultas de detalhe e estados operacionais, como os do RunPod, mantêm suas leituras sob demanda.
+O perfil pessoal e os resumos de Movimentações e Falhas usam o mesmo cache. O resumo de Falhas usa o intervalo do mês como chave e é atualizado quando o estado de uma falha muda. Consultas de detalhe e estados operacionais, como os do RunPod, mantêm suas leituras sob demanda.
+
+`SummaryCards` reserva uma linha para detalhes em cada indicador. Movimentações e Falhas mantêm a mesma altura de faixa quando exibidas com a mesma densidade e disposição de colunas.
 
 `DataTable` recebe os IDs em atualização e mostra o skeleton de cada coluna na linha correspondente. A linha conserva suas dimensões e as demais linhas continuam visíveis. `beginRowUpdate` inicia esse estado antes da escrita e a função que ele retorna encerra o estado no `finally`. As linhas recebem os novos dados quando a escrita é confirmada. Se a operação falhar, o conteúdo anterior reaparece. A transição de opacidade respeita a preferência de movimento reduzido.
