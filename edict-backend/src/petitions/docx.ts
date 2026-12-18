@@ -1,0 +1,134 @@
+import JSZip from 'jszip';
+import {ServiceError} from '../errors.js';
+import {inlineRuns,type WrittenBlock} from './blocks.js';
+
+/**
+ * Builds a petition from the single base DOCX of its type. The base owns every visual decision (letterhead, page, named
+ * styles, signatures); this module only writes blocks in the markers and points to those styles, so changing a style in
+ * Word changes every petition generated afterwards. Styles are found by their visible name, which Word preserves.
+ */
+export const BASE_STYLES={
+  address:'Edict Endereçamento',heading:'Edict Título',subheading:'Edict Subtítulo',action:'Edict Ação',
+  paragraph:'Edict Parágrafo',quotation:'Edict Citação',letters:'Edict Alínea',numbers:'Edict Numerada',
+  summary:'Edict Quadro',summaryLabel:'Edict Quadro Rótulo',summaryValue:'Edict Quadro Valor',
+  bold:'Edict Destaque',check:'Edict Conferir',
+} as const;
+type StyleRole=keyof typeof BASE_STYLES;
+/** Markers, each alone in its own paragraph. Regions receive blocks; lines receive one text and keep their style. */
+export const BASE_MARKERS=['enderecamento','corpo','local','responsavel','anexos'] as const;
+type Marker=typeof BASE_MARKERS[number];
+const REQUIRED:readonly Marker[]=['corpo'];
+
+export interface PetitionContent {
+  address:string;
+  body:readonly WrittenBlock[];
+  /** City and date line of the closing. */
+  place:string;
+  responsible:string;
+  attachments:readonly WrittenBlock[];
+  /** Party and representative: the first mention of each in the body is bold without depending on the model. */
+  names:readonly string[];
+}
+
+const escape=(value:string)=>value.replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,'')
+  .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const unescape=(value:string)=>value.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+const PARAGRAPH=/<w:p(?:\s(?:[^>]*[^>\/])?)?>(?:(?!<w:p[\s>])[\s\S])*?<\/w:p>/g;
+const textOf=(xml:string)=>[...xml.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map(match=>unescape(match[1]!)).join('');
+const markerOf=(paragraph:string)=>/^\{\{([a-z_]+)\}\}$/.exec(textOf(paragraph).trim())?.[1];
+
+interface Base {zip:JSZip;document:string;numbering:string;styles:Map<string,{id:string;numbering?:string}>;markers:string[]}
+async function open(bytes:Uint8Array):Promise<Base>{
+  const zip=await JSZip.loadAsync(bytes).catch(()=>{throw new ServiceError('petition_base_invalid',422,'not a DOCX');});
+  const read=async(path:string)=>await zip.file(path)?.async('string')??'';
+  const [document,styleXml,numbering]=await Promise.all([read('word/document.xml'),read('word/styles.xml'),read('word/numbering.xml')]);
+  if(!document)throw new ServiceError('petition_base_invalid',422,'not a DOCX');
+  const styles=new Map<string,{id:string;numbering?:string}>();
+  for(const [xml,attributes] of styleXml.matchAll(/<w:style\s([^>]*)>[\s\S]*?<\/w:style>/g)){
+    const id=/w:styleId="([^"]+)"/.exec(attributes!)?.[1],name=/<w:name w:val="([^"]+)"/.exec(xml)?.[1];
+    if(id&&name)styles.set(unescape(name),{id,numbering:/<w:numId w:val="(\d+)"/.exec(xml)?.[1]});
+  }
+  return {zip,document,numbering,styles,markers:(document.match(PARAGRAPH)??[]).map(markerOf).filter(value=>value!==undefined)};
+}
+
+/** What a base DOCX lacks or has in excess; empty when it can be used. The screen shows it when the file is sent. */
+export async function checkBase(bytes:Uint8Array){
+  const base=await open(bytes);return problems(base);
+}
+function problems(base:Base){
+  const known=new Set<string>(BASE_MARKERS),every=[...new Set([...textOf(base.document).matchAll(/\{\{([^}]*)\}\}/g)].map(match=>match[1]!))];
+  return {
+    missingStyles:Object.values(BASE_STYLES).filter(name=>!base.styles.has(name)),
+    missingMarkers:REQUIRED.filter(name=>!base.markers.includes(name)),
+    // Unknown, repeated or sharing the paragraph with other text: it would stay visible in the petition.
+    invalidMarkers:every.filter(name=>!known.has(name)||base.markers.filter(marker=>marker===name).length!==1),
+  };
+}
+
+export async function renderPetition(bytes:Uint8Array,content:PetitionContent):Promise<Buffer>{
+  const base=await open(bytes),found=problems(base),lacking=Object.values(found).flat();
+  if(lacking.length)throw new ServiceError('petition_base_invalid',422,lacking.join(', '));
+  const style=(role:StyleRole)=>base.styles.get(BASE_STYLES[role])!;
+  const pending=new Set(content.names.map(name=>name.trim()).filter(Boolean));
+  let numbering=base.numbering;
+
+  const run=(value:string,character?:'bold'|'check')=>
+    `<w:r>${character?`<w:rPr><w:rStyle w:val="${escape(style(character).id)}"/></w:rPr>`:''}<w:t xml:space="preserve">${escape(value)}</w:t></w:r>`;
+  const runs=(value:string)=>inlineRuns(value).map(item=>run(item.text,item.style==='plain'?undefined:item.style)).join('');
+  const paragraph=(role:StyleRole,value:string,extra='')=>
+    `<w:p><w:pPr><w:pStyle w:val="${escape(style(role).id)}"/>${extra}</w:pPr>${runs(value)}</w:p>`;
+  const emphasize=(value:string)=>{
+    for(const name of pending){
+      const at=value.indexOf(name);
+      if(at<0)continue;
+      pending.delete(name);
+      const inside=(value.slice(0,at).match(/\*\*/g)?.length??0)%2===1;
+      if(!inside)value=value.slice(0,at)+'**'+name+'**'+value.slice(at+name.length);
+    }
+    return value;
+  };
+  /** A list with its own counter, as Word creates them: the person can insert or remove an item and it renumbers. */
+  const list=(role:'letters'|'numbers',items:readonly string[])=>{
+    const source=style(role).numbering,abstract=source&&new RegExp(`<w:num w:numId="${source}"[^>]*>\\s*<w:abstractNumId w:val="(\\d+)"`).exec(numbering)?.[1];
+    if(!abstract)throw new ServiceError('petition_base_invalid',422,BASE_STYLES[role]+' without numbering');
+    const id=Math.max(...[...numbering.matchAll(/<w:num w:numId="(\d+)"/g)].map(match=>Number(match[1])))+1;
+    const entry=`<w:num w:numId="${id}"><w:abstractNumId w:val="${abstract}"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`;
+    const end=numbering.search(/<w:numIdMacAtCleanup|<\/w:numbering>/);
+    numbering=numbering.slice(0,end)+entry+numbering.slice(end);
+    return items.map(item=>paragraph(role,item,`<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr>`)).join('');
+  };
+  const summary=(rows:readonly {label:string;value:string}[])=>{
+    const cell=(role:StyleRole,value:string,width:number)=>`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="pct"/></w:tcPr>${paragraph(role,value)}</w:tc>`;
+    return `<w:tbl><w:tblPr><w:tblStyle w:val="${escape(style('summary').id)}"/><w:tblW w:w="5000" w:type="pct"/>`
+      +'<w:tblLook w:val="0080" w:firstRow="0" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>'
+      +'<w:tblGrid><w:gridCol w:w="3600"/><w:gridCol w:w="5400"/></w:tblGrid>'
+      +rows.map(row=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell('summaryLabel',row.label,2000)}${cell('summaryValue',row.value,3000)}</w:tr>`).join('')
+      +'</w:tbl>';
+  };
+  const write=(blocks:readonly WrittenBlock[])=>blocks.map((block,index)=>{
+    switch(block.type){
+      case 'heading':return paragraph('heading',block.text,block.numbered?'':'<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>');
+      case 'letters':case 'numbers':return list(block.type,block.items);
+      // Word joins two tables in sequence and needs a paragraph after one that ends the region.
+      case 'summary':return summary(block.rows)+(blocks[index+1]===undefined||blocks[index+1]!.type==='summary'?'<w:p/>':'');
+      case 'paragraph':return paragraph('paragraph',emphasize(block.text));
+      default:return paragraph(block.type,block.text);
+    }
+  }).join('');
+  const line=(original:string,value:string)=>/^<w:p(?:\s[^>]*)?>\s*(?:<w:pPr>[\s\S]*?<\/w:pPr>|<w:pPr\/>)?/.exec(original)![0]+runs(value)+'</w:p>';
+
+  const written:Record<Marker,(original:string)=>string>={
+    enderecamento:()=>paragraph('address',content.address),
+    corpo:()=>write(content.body),
+    local:original=>line(original,content.place),
+    responsavel:original=>line(original,`**${content.responsible}**`),
+    anexos:()=>write(content.attachments),
+  };
+  const document=base.document.replace(PARAGRAPH,original=>{
+    const marker=markerOf(original);
+    return marker?written[marker as Marker](original):original;
+  });
+  base.zip.file('word/document.xml',document);
+  if(numbering)base.zip.file('word/numbering.xml',numbering);
+  return base.zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
+}

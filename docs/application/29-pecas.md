@@ -1,6 +1,6 @@
 # Peças
 
-Data: 18/12/2026. Estado: **proposta em revisão, não implementada.**
+Data: 18/12/2026. Estado: **etapa 1 (prova do visual) implementada; o restante é proposta em revisão.**
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
@@ -22,16 +22,17 @@ Os sete modelos LOAS do RMadv sustentam a decisão. Eles têm 43 parágrafos em 
 
 ## DOCX base
 
-O arquivo tem timbre, cabeçalho, rodapé, margens, assinaturas fixas e os estilos nomeados do Word. No lugar do conteúdo, tem só quatro regiões:
+O arquivo tem timbre, cabeçalho, rodapé, margens, assinaturas fixas e os estilos nomeados do Word. O conteúdo entra em cinco marcadores, cada um sozinho no seu parágrafo:
 
-| Região | Conteúdo |
+| Marcador | Conteúdo |
 | --- | --- |
 | `{{enderecamento}}` | Juízo a que a peça se dirige |
-| `{{corpo}}` | Da qualificação aos pedidos e valor da causa |
-| `{{fechamento}}` | Cidade, data e responsável |
-| `{{anexos}}` | O que vem depois da assinatura, como quesitos e rol de documentos |
+| `{{corpo}}` | Blocos, da qualificação ao valor da causa |
+| `{{local}}` | Linha de cidade e data, preenchida pelo sistema |
+| `{{responsavel}}` | Responsável pelo processo, preenchido pelo sistema |
+| `{{anexos}}` | Blocos depois da assinatura, como quesitos e rol de documentos |
 
-Um tipo de peça pode dispensar regiões. `{{corpo}}` é obrigatória.
+Só `{{corpo}}` é obrigatório. O base da petição inicial está em `docs/petitions/peticao-inicial/base.docx`, com o timbre do M01 em papel A4; o modelo original usava papel Carta.
 
 ## Como o visual fica padronizado
 
@@ -39,15 +40,15 @@ A IA não escolhe fonte, cor, tamanho ou espaçamento. Ela devolve uma lista de 
 
 | Bloco | Estilo no Word | Uso |
 | --- | --- | --- |
-| `titulo` | Edict Título | Seções; o código numera (I, II, III) |
-| `subtitulo` | Edict Subtítulo | Divisões da seção |
-| `acao` | Edict Ação | Nome da ação, centralizado em negrito |
-| `paragrafo` | Edict Parágrafo | Texto corrido |
-| `citacao` | Edict Citação | Lei ou julgado, com recuo |
-| `alineas` | Edict Alínea | Pedidos: a), b), c) |
-| `numerada` | Edict Numerada | Quesitos e rol de documentos |
-| `quadro` | Edict Quadro | Resumo em duas colunas, rótulo e valor |
-| `texto_fixo` | O do próprio texto | Redação literal do prompt |
+| `heading` | Edict Título | Seções, com numeração automática do Word (I, II, III), que se refaz na edição |
+| `subheading` | Edict Subtítulo | Divisões da seção |
+| `action` | Edict Ação | Nome da ação, centralizado em negrito |
+| `paragraph` | Edict Parágrafo | Texto corrido |
+| `quotation` | Edict Citação | Lei ou julgado, com recuo |
+| `letters` | Edict Alínea | Pedidos: a), b), c) |
+| `numbers` | Edict Numerada | Quesitos e rol de documentos |
+| `summary` | Edict Quadro | Resumo em duas colunas, rótulo e valor |
+| `fixed` | O do próprio texto | Redação literal do prompt |
 
 **Negrito.** Títulos, nome da ação e rótulos do quadro já são negrito pelo estilo. No nome da parte e do representante, o código aplica. Dentro de parágrafos, a IA só pode marcar `**trecho**`, e o prompt do tipo diz quando. Outra marcação é recusada.
 
@@ -95,7 +96,7 @@ A correção lê o rascunho atual de volta em blocos, pelos estilos nomeados, e 
 
 | Assunto | RMadv | Edict |
 | --- | --- | --- |
-| Modelo | Um DOCX por cenário, com cerca de 40 campos | Um DOCX por tipo de peça, com 4 regiões |
+| Modelo | Um DOCX por cenário, com cerca de 40 campos | Um DOCX por tipo de peça, com 5 marcadores |
 | Variação | Novo arquivo | Prompt do tema |
 | Entrada | Tarefa do ADVBOX | Pessoa inicia pelo processo |
 | Provas | Pasta do Drive lida em cada geração | Leitura já guardada por documento |
@@ -125,7 +126,7 @@ Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as par
 | Modelos por fluxo | `petitionWriting` e `petitionReview` em `FLOW_MODELS` |
 | Telas | `edict-desktop-app/src/components/petitions` |
 
-O envio do DOCX base confere as regiões e os estilos e recusa o arquivo se faltar algum, dizendo qual. O backend já tem `jszip`; falta uma biblioteca para alterar o XML, porque `saxes` apenas lê.
+O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se faltar algum, dizendo qual (`checkBase`). Os estilos são achados pelo nome visível, então o base pode ser editado no Word. A montagem usa só o `jszip`, já presente no backend.
 
 ## Dados pessoais
 
@@ -134,7 +135,7 @@ O envio do DOCX base confere as regiões e os estilos e recusa o arquivo se falt
 
 ## Etapas
 
-1. **Prova do visual:** criar o DOCX base da petição inicial e o montador, com uma peça LOAS fictícia para conferir no Word. Sem banco e sem IA.
+1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
 2. **Prompts:** escrever o prompt da petição inicial e o do tema LOAS a partir do material do RMadv.
 3. **Estrutura:** gerar e aplicar os SQLs de `petitions`.
 4. **Geração:** provas, criação, validação e revisão.
