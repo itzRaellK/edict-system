@@ -1,4 +1,4 @@
-# Schema `petitions`: peças
+# Schema `pleadings`: peças
 
 Data: 18/12/2026. Estado: **proposta em revisão. Nada foi aplicado no Supabase e ainda não há SQL.**
 
@@ -19,7 +19,7 @@ O fluxo, a interface e as diferenças em relação ao RMadv estão em [peças](.
 
 O bloco universal (`status`, criação, atualização e inativação) fica implícito em todas.
 
-### `petitions.petition_types` (tipo de peça)
+### `pleadings.pleading_types` (tipo de peça)
 
 Exemplos: petição inicial, embargos.
 
@@ -28,21 +28,21 @@ Exemplos: petição inicial, embargos.
 | `id` | `uuid` | PK |
 | `name` | `varchar(120)` | Obrigatório; único sem diferenciar maiúsculas |
 
-### `petitions.petition_bases` (DOCX base)
+### `pleadings.pleading_bases` (DOCX base)
 
 Um DOCX base por tipo de peça, com histórico de versões.
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `petition_type_id` | `uuid` | FK para `petitions.petition_types` |
+| `pleading_type_id` | `uuid` | FK para `pleadings.pleading_types` |
 | `number` | `integer` | Sequencial por tipo |
-| `storage_key` | `text` | `petitions/bases/{id}.docx` no Backblaze; único |
+| `storage_key` | `text` | `pleadings/bases/{id}.docx` no Backblaze; único |
 | `file_id` | `text` | Versão exata do arquivo no Backblaze |
 | `sha256` | `char(64)` | Hash do arquivo |
 | `published_at`, `published_by` | `timestamptz`, `uuid` | Vazios no rascunho |
 
-### `petitions.prompts`
+### `pleadings.prompts`
 
 Uma tabela para as três camadas. Todo prompt pertence a um tipo de peça, e as duas FKs de `matters` dizem a camada:
 
@@ -55,7 +55,7 @@ Uma tabela para as três camadas. Todo prompt pertence a um tipo de peça, e as 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `petition_type_id` | `uuid` | FK para `petitions.petition_types` |
+| `pleading_type_id` | `uuid` | FK para `pleadings.pleading_types` |
 | `practice_area_id` | `uuid` | FK para `matters.practice_areas`; só na camada de área |
 | `matter_type_id` | `uuid` | FK para `matters.matter_types`; só na camada de tema, e a área vem dele |
 | `name` | `varchar(160)` | Só no tema, onde é obrigatório; único por tipo de peça e tipo de ação |
@@ -64,26 +64,26 @@ Um CHECK impede as duas FKs juntas. Índices únicos parciais garantem um prompt
 
 O mesmo tipo de ação pode ter vários temas. O catálogo tem um único "Benefício de Prestação Continuada (BPC/LOAS)", que atende pessoa com deficiência e pessoa idosa; nesse caso, a pessoa escolhe o tema.
 
-### `petitions.prompt_versions`
+### `pleadings.prompt_versions`
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `prompt_id` | `uuid` | FK para `petitions.prompts` |
+| `prompt_id` | `uuid` | FK para `pleadings.prompts` |
 | `number` | `integer` | Sequencial por prompt |
 | `instructions` | `text` | Texto do prompt, com os textos fixos |
 | `published_at`, `published_by` | `timestamptz`, `uuid` | Vazios no rascunho |
 
-Em `petition_bases` e `prompt_versions` há no máximo um rascunho, e vale a publicada de maior número. Versão publicada não muda (trigger); editar cria outro rascunho. Cada camada tem versões próprias, então ajustar um tema não afeta os demais.
+Em `pleading_bases` e `prompt_versions` há no máximo um rascunho, e vale a publicada de maior número. Versão publicada não muda (trigger); editar cria outro rascunho. Cada camada tem versões próprias, então ajustar um tema não afeta os demais.
 
-### `petitions.petitions` (peça)
+### `pleadings.pleadings` (peça)
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `case_id` | `uuid` | FK para `matters.cases`, `ON DELETE RESTRICT` |
-| `petition_type_id` | `uuid` | FK para `petitions.petition_types` |
-| `theme_id` | `uuid` | Opcional: FK para o tema em `petitions.prompts`, do mesmo tipo de peça e de um tipo de ação do processo (trigger) |
+| `pleading_type_id` | `uuid` | FK para `pleadings.pleading_types` |
+| `theme_id` | `uuid` | Opcional: FK para o tema em `pleadings.prompts`, do mesmo tipo de peça e de um tipo de ação do processo (trigger) |
 | `instructions` | `text` | Opcional: orientação da pessoa para este caso |
 | `concluded_at`, `concluded_by` | `timestamptz`, `uuid` | Conclusão pela pessoa, após a conferência |
 | `document_id` | `uuid` | FK para `documents.documents`: arquivo final na pasta do processo |
@@ -97,14 +97,14 @@ Cliente, responsável, área e tipo de ação vêm do processo. Uma peça sem te
 | Em conferência | Há rascunho e a peça não foi concluída |
 | Concluída | `concluded_at` preenchido |
 
-### `petitions.generations` (execução da IA)
+### `pleadings.generations` (execução da IA)
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK; também é o id do job |
-| `petition_id` | `uuid` | FK para `petitions.petitions` |
+| `pleading_id` | `uuid` | FK para `pleadings.pleadings` |
 | `kind` | `text` | `creation` ou `correction` |
-| `petition_base_id` | `uuid` | DOCX base usado |
+| `pleading_base_id` | `uuid` | DOCX base usado |
 | `base_draft_id` | `uuid` | Rascunho corrigido; obrigatório em `correction` |
 | `state` | `text` | `queued`, `running`, `completed`, `failed` |
 | `run_until` | `timestamptz` | Prazo da execução |
@@ -113,47 +113,47 @@ Cliente, responsável, área e tipo de ação vêm do processo. Uma peça sem te
 
 Um índice único parcial garante uma geração em andamento por peça. `state` é estado técnico de execução, como `documents.processing_state`, e não a situação de negócio.
 
-### `petitions.generation_prompts` (prompts usados)
+### `pleadings.generation_prompts` (prompts usados)
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `generation_id` | `uuid` | FK para `petitions.generations` |
-| `prompt_version_id` | `uuid` | FK para `petitions.prompt_versions`; único por geração |
+| `generation_id` | `uuid` | FK para `pleadings.generations` |
+| `prompt_version_id` | `uuid` | FK para `pleadings.prompt_versions`; único por geração |
 
 Registra a versão exata de cada camada que escreveu a peça.
 
-### `petitions.drafts` (rascunho DOCX)
+### `pleadings.drafts` (rascunho DOCX)
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `petition_id` | `uuid` | FK para `petitions.petitions` |
+| `pleading_id` | `uuid` | FK para `pleadings.pleadings` |
 | `number` | `integer` | Sequencial por peça; o maior é o atual |
 | `origin` | `text` | `generated`, `edited` ou `uploaded` |
 | `generation_id` | `uuid` | Obrigatório em `generated` |
-| `storage_key` | `text` | `clients/{cliente}/petitions/{peça}/{rascunho}.docx`; único |
+| `storage_key` | `text` | `clients/{cliente}/pleadings/{peça}/{rascunho}.docx`; único |
 | `file_id` | `text` | Versão exata do arquivo no Backblaze |
 | `sha256` | `char(64)` | Hash do arquivo |
 
 Cada gravação cria um rascunho; nenhum é sobrescrito. Quem salva informa o número que abriu e o banco recusa a gravação se já houver outro mais novo.
 
-### `petitions.generation_sources` (fontes por bloco)
+### `pleadings.generation_sources` (fontes por bloco)
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `generation_id` | `uuid` | FK para `petitions.generations` |
+| `generation_id` | `uuid` | FK para `pleadings.generations` |
 | `block` | `varchar(40)` | Indicador do bloco, gravado no DOCX para localizar o trecho mesmo após edições |
 | `document_id` | `uuid` | FK para `documents.documents`; `SET NULL` na exclusão do documento |
 | `page` | `integer` | Página, quando houver |
 
-### `petitions.pending_items` (a conferir)
+### `pleadings.pending_items` (a conferir)
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `petition_id` | `uuid` | FK para `petitions.petitions` |
+| `pleading_id` | `uuid` | FK para `pleadings.pleadings` |
 | `generation_id` | `uuid` | Geração que apontou a pendência |
 | `block` | `varchar(40)` | Bloco da pendência, quando houver |
 | `description` | `text` | O que falta e qual documento ou ação resolve |

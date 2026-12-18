@@ -3,10 +3,10 @@ import {ServiceError} from '../errors.js';
 
 /**
  * What the model writes: content blocks, never formatting. Each block takes the style of the same role in the base DOCX
- * of the petition type (docs/application/29-pecas.md). Inside a text only **bold** and [A conferir: ...] are markup.
+ * of the pleading type (docs/application/29-pecas.md). Inside a text only **bold** and [A conferir: ...] are markup.
  */
 const text=z.string().trim().min(1);
-export const PetitionBlock=z.discriminatedUnion('type',[
+export const PleadingBlock=z.discriminatedUnion('type',[
   z.object({type:z.literal('heading'),text,numbered:z.boolean()}).strict(),
   z.object({type:z.literal('subheading'),text}).strict(),
   z.object({type:z.literal('action'),text}).strict(),
@@ -17,11 +17,11 @@ export const PetitionBlock=z.discriminatedUnion('type',[
   z.object({type:z.literal('summary'),rows:z.array(z.object({label:text,value:text}).strict()).min(1)}).strict(),
   z.object({type:z.literal('fixed'),name:text,values:z.array(z.object({name:text,value:text}).strict())}).strict(),
 ]);
-export type PetitionBlock=z.output<typeof PetitionBlock>;
-export type WrittenBlock=Exclude<PetitionBlock,{type:'fixed'}>;
+export type PleadingBlock=z.output<typeof PleadingBlock>;
+export type WrittenBlock=Exclude<PleadingBlock,{type:'fixed'}>;
 export type Inline={text:string;style:'plain'|'bold'|'check'};
 
-const invalid=(detail:string)=>new ServiceError('petition_block_invalid',422,detail);
+const invalid=(detail:string)=>new ServiceError('pleading_block_invalid',422,detail);
 
 /** Splits a text into its runs; any markup outside the contract is refused instead of reaching the document. */
 export function inlineRuns(value:string):Inline[]{
@@ -41,14 +41,14 @@ export function fixedTexts(...prompts:string[]):Map<string,string[]>{
   const texts=new Map<string,string[]>();
   for(const prompt of prompts)for(const match of prompt.matchAll(/\[\[texto:\s*([^\]]+?)\s*\]\]([\s\S]*?)\[\[fim\]\]/g)){
     const name=match[1]!,lines=match[2]!.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-    if(texts.has(name)||!lines.length)throw new ServiceError('petition_fixed_text_invalid',422,name);
+    if(texts.has(name)||!lines.length)throw new ServiceError('pleading_fixed_text_invalid',422,name);
     texts.set(name,lines);
   }
   return texts;
 }
 
 /** Replaces each reference to a fixed passage by the exact wording of the prompt. */
-export function resolveFixed(blocks:readonly PetitionBlock[],texts:ReadonlyMap<string,string[]>):WrittenBlock[]{
+export function resolveFixed(blocks:readonly PleadingBlock[],texts:ReadonlyMap<string,string[]>):WrittenBlock[]{
   return blocks.flatMap((block):WrittenBlock[]=>{
     if(block.type!=='fixed')return [block];
     const lines=texts.get(block.name);

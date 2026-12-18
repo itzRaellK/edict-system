@@ -3,9 +3,9 @@ import {ServiceError} from '../errors.js';
 import {inlineRuns,type WrittenBlock} from './blocks.js';
 
 /**
- * Builds a petition from the single base DOCX of its type. The base owns every visual decision (letterhead, page, named
+ * Builds a pleading from the single base DOCX of its type. The base owns every visual decision (letterhead, page, named
  * styles, signatures); this module only writes blocks in the markers and points to those styles, so changing a style in
- * Word changes every petition generated afterwards. Styles are found by their visible name, which Word preserves.
+ * Word changes every pleading generated afterwards. Styles are found by their visible name, which Word preserves.
  */
 export const BASE_STYLES={
   address:'Edict Endereçamento',heading:'Edict Título',subheading:'Edict Subtítulo',action:'Edict Ação',
@@ -19,7 +19,7 @@ export const BASE_MARKERS=['enderecamento','corpo','local','responsavel','anexos
 type Marker=typeof BASE_MARKERS[number];
 const REQUIRED:readonly Marker[]=['corpo'];
 
-export interface PetitionContent {
+export interface PleadingContent {
   address:string;
   body:readonly WrittenBlock[];
   /** City and date line of the closing. */
@@ -39,10 +39,10 @@ const markerOf=(paragraph:string)=>/^\{\{([a-z_]+)\}\}$/.exec(textOf(paragraph).
 
 interface Base {zip:JSZip;document:string;numbering:string;styles:Map<string,{id:string;numbering?:string}>;markers:string[]}
 async function open(bytes:Uint8Array):Promise<Base>{
-  const zip=await JSZip.loadAsync(bytes).catch(()=>{throw new ServiceError('petition_base_invalid',422,'not a DOCX');});
+  const zip=await JSZip.loadAsync(bytes).catch(()=>{throw new ServiceError('pleading_base_invalid',422,'not a DOCX');});
   const read=async(path:string)=>await zip.file(path)?.async('string')??'';
   const [document,styleXml,numbering]=await Promise.all([read('word/document.xml'),read('word/styles.xml'),read('word/numbering.xml')]);
-  if(!document)throw new ServiceError('petition_base_invalid',422,'not a DOCX');
+  if(!document)throw new ServiceError('pleading_base_invalid',422,'not a DOCX');
   const styles=new Map<string,{id:string;numbering?:string}>();
   for(const [xml,attributes] of styleXml.matchAll(/<w:style\s([^>]*)>[\s\S]*?<\/w:style>/g)){
     const id=/w:styleId="([^"]+)"/.exec(attributes!)?.[1],name=/<w:name w:val="([^"]+)"/.exec(xml)?.[1];
@@ -60,14 +60,14 @@ function problems(base:Base){
   return {
     missingStyles:Object.values(BASE_STYLES).filter(name=>!base.styles.has(name)),
     missingMarkers:REQUIRED.filter(name=>!base.markers.includes(name)),
-    // Unknown, repeated or sharing the paragraph with other text: it would stay visible in the petition.
+    // Unknown, repeated or sharing the paragraph with other text: it would stay visible in the pleading.
     invalidMarkers:every.filter(name=>!known.has(name)||base.markers.filter(marker=>marker===name).length!==1),
   };
 }
 
-export async function renderPetition(bytes:Uint8Array,content:PetitionContent):Promise<Buffer>{
+export async function renderPleading(bytes:Uint8Array,content:PleadingContent):Promise<Buffer>{
   const base=await open(bytes),found=problems(base),lacking=Object.values(found).flat();
-  if(lacking.length)throw new ServiceError('petition_base_invalid',422,lacking.join(', '));
+  if(lacking.length)throw new ServiceError('pleading_base_invalid',422,lacking.join(', '));
   const style=(role:StyleRole)=>base.styles.get(BASE_STYLES[role])!;
   const pending=new Set(content.names.map(name=>name.trim()).filter(Boolean));
   let numbering=base.numbering;
@@ -90,7 +90,7 @@ export async function renderPetition(bytes:Uint8Array,content:PetitionContent):P
   /** A list with its own counter, as Word creates them: the person can insert or remove an item and it renumbers. */
   const list=(role:'letters'|'numbers',items:readonly string[])=>{
     const source=style(role).numbering,abstract=source&&new RegExp(`<w:num w:numId="${source}"[^>]*>\\s*<w:abstractNumId w:val="(\\d+)"`).exec(numbering)?.[1];
-    if(!abstract)throw new ServiceError('petition_base_invalid',422,BASE_STYLES[role]+' without numbering');
+    if(!abstract)throw new ServiceError('pleading_base_invalid',422,BASE_STYLES[role]+' without numbering');
     const id=Math.max(...[...numbering.matchAll(/<w:num w:numId="(\d+)"/g)].map(match=>Number(match[1])))+1;
     const entry=`<w:num w:numId="${id}"><w:abstractNumId w:val="${abstract}"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`;
     const end=numbering.search(/<w:numIdMacAtCleanup|<\/w:numbering>/);

@@ -6,7 +6,7 @@ O [schema `messaging`](messaging/readme.md) reúne canais, contatos, conversas, 
 
 ## Peças
 
-O [schema proposto de peças](petitions/readme.md) descreve tipos de peça com DOCX base único, prompts por área e tema, gerações, rascunhos e pendências. O desenho está em revisão e ainda não foi aplicado.
+O [schema proposto de peças](pleadings/readme.md) descreve tipos de peça com DOCX base único, prompts por área e tema, gerações, rascunhos e pendências. O desenho está em revisão e ainda não foi aplicado.
 
 ## Privacidade
 

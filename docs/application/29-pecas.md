@@ -4,7 +4,7 @@ Data: 18/12/2026. Estado: **etapa 1 (prova do visual) implementada; o restante �
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
-A referência é o módulo já testado no RMadv, descrito em `docs/archives/petition/pecas.md`. As tabelas estão no [schema `petitions`](../database/supabase/petitions/readme.md).
+A referência é o módulo já testado no RMadv, descrito em `docs/archives/petition/pecas.md`. As tabelas estão no [schema `pleadings`](../database/supabase/pleadings/readme.md).
 
 ## Ideia central
 
@@ -37,7 +37,7 @@ O arquivo tem timbre, cabeçalho, rodapé, margens, assinaturas fixas e os estil
 
 As assinaturas seguem os modelos do escritório: os dois sócios lado a lado, com nome em negrito e OAB, e o responsável centralizado abaixo, também com OAB.
 
-Só `{{corpo}}` é obrigatório. O base da petição inicial está em `docs/petitions/peticao-inicial/base.docx`, com o timbre do M01 em papel A4; o modelo original usava papel Carta.
+Só `{{corpo}}` é obrigatório. O base da petição inicial está em `docs/pleadings/peticao-inicial/base.docx`, com o timbre do M01 em papel A4; o modelo original usava papel Carta.
 
 ## Como o visual fica padronizado
 
@@ -123,13 +123,13 @@ Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as par
 
 | Parte | Local previsto |
 | --- | --- |
-| Contrato dos blocos | `edict-backend/src/petitions/blocks.ts` |
-| Montagem e leitura do DOCX, sem IA | `edict-backend/src/petitions/docx.ts` |
-| Reunião das provas | `edict-backend/src/petitions/evidence.ts` |
-| Criação e revisão | `edict-backend/src/petitions/generation.ts` |
-| Fila própria | `edict-petitions` em `jobs.ts` |
-| Modelos por fluxo | `petitionWriting` e `petitionReview` em `FLOW_MODELS` |
-| Telas | `edict-desktop-app/src/components/petitions` |
+| Contrato dos blocos | `edict-backend/src/pleadings/blocks.ts` |
+| Montagem e leitura do DOCX, sem IA | `edict-backend/src/pleadings/docx.ts` |
+| Reunião das provas | `edict-backend/src/pleadings/evidence.ts` |
+| Criação e revisão | `edict-backend/src/pleadings/generation.ts` |
+| Fila própria | `edict-pleadings` em `jobs.ts` |
+| Modelos por fluxo | `pleadingWriting` e `pleadingReview` em `FLOW_MODELS` |
+| Telas | `edict-desktop-app/src/components/pleadings` |
 
 O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se faltar algum, dizendo qual (`checkBase`). Os estilos são achados pelo nome visível, então o base pode ser editado no Word. A montagem usa só o `jszip`, já presente no backend.
 
@@ -142,7 +142,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 
 1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
 2. **Prompts:** escrever os prompts da petição inicial, do previdenciário e do tema LOAS a partir do material do RMadv.
-3. **Estrutura:** gerar e aplicar os SQLs de `petitions`.
+3. **Estrutura:** gerar e aplicar os SQLs de `pleadings`.
 4. **Geração:** provas, criação, validação e revisão.
 5. **Telas:** tipos e temas, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
 6. **Correção** e início pela Sophia.
