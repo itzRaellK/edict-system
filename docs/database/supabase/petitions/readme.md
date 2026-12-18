@@ -28,47 +28,53 @@ Exemplos: petição inicial, embargos.
 | `id` | `uuid` | PK |
 | `name` | `varchar(120)` | Obrigatório; único sem diferenciar maiúsculas |
 
-### `petitions.petition_type_versions`
+### `petitions.petition_bases` (DOCX base)
 
-Cada versão reúne o DOCX base e o prompt geral, que mudam juntos.
+Um DOCX base por tipo de peça, com histórico de versões.
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `petition_type_id` | `uuid` | FK para `petitions.petition_types` |
 | `number` | `integer` | Sequencial por tipo |
-| `instructions` | `text` | Prompt geral: seções, redação, negrito e textos fixos |
-| `storage_key` | `text` | `petitions/bases/{id}.docx` no Backblaze, da versão em que o arquivo foi enviado |
+| `storage_key` | `text` | `petitions/bases/{id}.docx` no Backblaze; único |
 | `file_id` | `text` | Versão exata do arquivo no Backblaze |
 | `sha256` | `char(64)` | Hash do arquivo |
 | `published_at`, `published_by` | `timestamptz`, `uuid` | Vazios no rascunho |
 
-Alterar só o prompt cria uma versão que aponta para o mesmo arquivo.
+### `petitions.prompts`
 
-### `petitions.themes` (tema)
+Uma tabela para as três camadas. Todo prompt pertence a um tipo de peça, e as duas FKs de `matters` dizem a camada:
 
-Exemplo: "BPC/LOAS à pessoa com deficiência", do tipo petição inicial.
+| Camada | `practice_area_id` | `matter_type_id` | Exemplo em petição inicial | Quantidade |
+| --- | --- | --- | --- | --- |
+| Geral | vazio | vazio | Seções, tom e negrito | Um por tipo de peça |
+| Área | preenchido | vazio | Previdenciário: INSS, perícia, quesitos | Um por tipo de peça e área |
+| Tema | vazio | preenchido | BPC/LOAS à pessoa com deficiência | Vários por tipo de ação |
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `petition_type_id` | `uuid` | FK para `petitions.petition_types` |
-| `matter_type_id` | `uuid` | FK para `matters.matter_types`; vazio quando serve a qualquer tipo de ação |
-| `name` | `varchar(160)` | Obrigatório; único por tipo de peça |
+| `practice_area_id` | `uuid` | FK para `matters.practice_areas`; só na camada de área |
+| `matter_type_id` | `uuid` | FK para `matters.matter_types`; só na camada de tema, e a área vem dele |
+| `name` | `varchar(160)` | Só no tema, onde é obrigatório; único por tipo de peça e tipo de ação |
+
+Um CHECK impede as duas FKs juntas. Índices únicos parciais garantem um prompt geral por tipo e um por área.
 
 O mesmo tipo de ação pode ter vários temas. O catálogo tem um único "Benefício de Prestação Continuada (BPC/LOAS)", que atende pessoa com deficiência e pessoa idosa; nesse caso, a pessoa escolhe o tema.
 
-### `petitions.theme_versions`
+### `petitions.prompt_versions`
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `theme_id` | `uuid` | FK para `petitions.themes` |
-| `number` | `integer` | Sequencial por tema |
-| `instructions` | `text` | Prompt do tema |
+| `prompt_id` | `uuid` | FK para `petitions.prompts` |
+| `number` | `integer` | Sequencial por prompt |
+| `instructions` | `text` | Texto do prompt, com os textos fixos |
 | `published_at`, `published_by` | `timestamptz`, `uuid` | Vazios no rascunho |
 
-Nas duas tabelas de versão há no máximo um rascunho, e vale a publicada de maior número. Versão publicada não muda (trigger); editar cria outro rascunho. Tipo e tema têm versões separadas, então ajustar um tema não afeta os demais.
+Em `petition_bases` e `prompt_versions` há no máximo um rascunho, e vale a publicada de maior número. Versão publicada não muda (trigger); editar cria outro rascunho. Cada camada tem versões próprias, então ajustar um tema não afeta os demais.
 
 ### `petitions.petitions` (peça)
 
@@ -76,12 +82,13 @@ Nas duas tabelas de versão há no máximo um rascunho, e vale a publicada de ma
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `case_id` | `uuid` | FK para `matters.cases`, `ON DELETE RESTRICT` |
-| `theme_id` | `uuid` | FK para `petitions.themes`; o tipo de peça vem do tema |
+| `petition_type_id` | `uuid` | FK para `petitions.petition_types` |
+| `theme_id` | `uuid` | Opcional: FK para o tema em `petitions.prompts`, do mesmo tipo de peça e de um tipo de ação do processo (trigger) |
 | `instructions` | `text` | Opcional: orientação da pessoa para este caso |
 | `concluded_at`, `concluded_by` | `timestamptz`, `uuid` | Conclusão pela pessoa, após a conferência |
 | `document_id` | `uuid` | FK para `documents.documents`: arquivo final na pasta do processo |
 
-Cliente, responsável e tipo de ação vêm do processo. A situação mostrada na tela é calculada na view, sem coluna gravada:
+Cliente, responsável, área e tipo de ação vêm do processo. Uma peça sem tema, como embargos de declaração, usa só as camadas geral e de área. A situação mostrada na tela é calculada na view, sem coluna gravada:
 
 | Situação | Condição |
 | --- | --- |
@@ -97,8 +104,7 @@ Cliente, responsável e tipo de ação vêm do processo. A situação mostrada n
 | `id` | `uuid` | PK; também é o id do job |
 | `petition_id` | `uuid` | FK para `petitions.petitions` |
 | `kind` | `text` | `creation` ou `correction` |
-| `petition_type_version_id` | `uuid` | Versão do tipo usada: DOCX base e prompt geral |
-| `theme_version_id` | `uuid` | Versão do tema usada |
+| `petition_base_id` | `uuid` | DOCX base usado |
 | `base_draft_id` | `uuid` | Rascunho corrigido; obrigatório em `correction` |
 | `state` | `text` | `queued`, `running`, `completed`, `failed` |
 | `run_until` | `timestamptz` | Prazo da execução |
@@ -106,6 +112,16 @@ Cliente, responsável e tipo de ação vêm do processo. A situação mostrada n
 | `error_code` | `varchar(64)` | Só em `failed` |
 
 Um índice único parcial garante uma geração em andamento por peça. `state` é estado técnico de execução, como `documents.processing_state`, e não a situação de negócio.
+
+### `petitions.generation_prompts` (prompts usados)
+
+| Coluna | Tipo | Regra |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `generation_id` | `uuid` | FK para `petitions.generations` |
+| `prompt_version_id` | `uuid` | FK para `petitions.prompt_versions`; único por geração |
+
+Registra a versão exata de cada camada que escreveu a peça.
 
 ### `petitions.drafts` (rascunho DOCX)
 

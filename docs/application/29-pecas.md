@@ -13,8 +13,11 @@ Decisão do usuário em 18/12/2026: um único DOCX base por tipo de peça. As va
 | Camada | O que define | Exemplo |
 | --- | --- | --- |
 | **Tipo de peça** | O DOCX base e o prompt geral: ordem das seções e regras de redação | Petição inicial, embargos |
-| **Tema** | Um prompt curto com o que é próprio do assunto | BPC/LOAS à pessoa com deficiência |
+| **Área** | Um prompt com as regras comuns do ramo, dentro do tipo de peça | Inicial previdenciária: INSS, perícia, quesitos |
+| **Tema** | Um prompt curto com o que é próprio do benefício ou da ação; opcional | BPC/LOAS à pessoa com deficiência |
 | **Caso** | Processo, documentos do cliente e orientação opcional da pessoa | — |
+
+A área e o tipo de ação já estão no processo. Os prompts são somados do geral para o específico e, se houver conflito, vale o mais específico. Uma regra do INSS fica em um só lugar e serve a todos os benefícios. Embargos de declaração, por exemplo, podem dispensar o tema.
 
 Assunto novo é um prompt novo. Tipo de peça novo é um DOCX base e um prompt geral. Nenhum dos dois exige mudança no código.
 
@@ -60,7 +63,7 @@ Mudar fonte, cor ou espaçamento é editar o estilo no DOCX base. Todas as peça
 
 ## Prompts
 
-Um prompt por tipo e um por tema. A revisão usa os mesmos textos, com uma instrução fixa do sistema para comparar a minuta com as regras e as provas. No RMadv, criação e revisão tinham prompts separados que repetiam a maior parte do conteúdo.
+Um prompt por tipo de peça, um por área dentro dele e um por tema. A revisão usa os mesmos textos, com uma instrução fixa do sistema para comparar a minuta com as regras e as provas. No RMadv, criação e revisão tinham prompts separados que repetiam a maior parte do conteúdo.
 
 O prompt do tema traz, em texto livre:
 
@@ -83,9 +86,9 @@ A IA só indica `inss` e o código insere a redação exata. Assim, o DOCX únic
 
 ## Fluxo
 
-1. **Início.** No processo, a pessoa escolhe **Nova peça**, o tipo e o tema. O tema já vem selecionado quando só um atende ao tipo de ação.
+1. **Início.** No processo, a pessoa escolhe **Nova peça** e o tipo. A área vem do processo. O tema já vem selecionado quando só um atende ao tipo de ação.
 2. **Provas.** O backend reúne cadastro, processo e documentos da pasta do cliente, lendo os que ainda não têm leitura. O que não puder ser lido vira pendência.
-3. **Criação.** A IA recebe os dois prompts e as provas e devolve os blocos por região, cada um com documento e página.
+3. **Criação.** A IA recebe os prompts das camadas e as provas e devolve os blocos por região, cada um com documento e página.
 4. **Validação.** O código confere blocos permitidos, textos fixos existentes, fontes citadas, datas e NB. O valor por extenso é escrito pelo código.
 5. **Revisão.** Outra chamada compara os blocos com as provas e propõe trocas por bloco.
 6. **Montagem.** O código gera o DOCX a partir do base e dos blocos revisados.
@@ -112,7 +115,7 @@ Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passa
 - **Processos:** ação **Peças** na linha, com as peças daquele processo e **Nova peça**.
 - **Página Peças:** tabela de todas as peças.
 - **Conferência:** documento ao centro; pendências e fontes ao lado.
-- **Tipos e temas:** lista de tipos, cada um com o DOCX base, o prompt e seus temas. Editar cria rascunho; publicar passa a valer para as próximas peças.
+- **Tipos e prompts:** lista de tipos, cada um com o DOCX base, o prompt geral, os de área e os temas. Editar cria rascunho; publicar passa a valer para as próximas peças.
 
 Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as partes específicas na pasta da rota.
 
@@ -138,7 +141,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 ## Etapas
 
 1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
-2. **Prompts:** escrever o prompt da petição inicial e o do tema LOAS a partir do material do RMadv.
+2. **Prompts:** escrever os prompts da petição inicial, do previdenciário e do tema LOAS a partir do material do RMadv.
 3. **Estrutura:** gerar e aplicar os SQLs de `petitions`.
 4. **Geração:** provas, criação, validação e revisão.
 5. **Telas:** tipos e temas, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
