@@ -51,6 +51,8 @@ export const FLOW_MODELS = {
   documentExtraction: documentModel('fast'), // transcription of pages and images without text
   documentQuality: documentModel('balanced'), // visual quality inspection
   trainings: 'balanced', // teachings, skills and trained tasks
+  pleadingWriting: 'strong', // pleading written from the prompts and the case documents
+  pleadingReview: 'strong', // second reading of the pleading against the same documents
 } satisfies Record<string, ModelChoice>;
 export type FlowName = keyof typeof FLOW_MODELS;
 export type LocalCapability = 'vision' | 'text';
@@ -74,6 +76,8 @@ export type ExecutionMode = 'development' | 'production';
 // Configuração sem sigilo. Ajustar aqui e reconstruir/reiniciar o serviço.
 // Não ler parâmetros operacionais ou modelos de variáveis de ambiente.
 export const executionSettings = {
+  /** Writing a whole pleading is one long answer. */
+  pleadings: { requestTimeoutMs: 5 * 60 * 1000 },
   server: {
     port: 3100,
     runWaitMs:8000,

@@ -6,7 +6,8 @@ import {ServiceError} from '../errors.js';
  * of the pleading type (docs/application/29-pecas.md). Inside a text only **bold** and [A conferir: ...] are markup.
  */
 const text=z.string().trim().min(1);
-export const PleadingBlock=z.discriminatedUnion('type',[
+// A plain union: structured outputs accept anyOf, and a discriminated union would be sent as oneOf.
+export const PleadingBlock=z.union([
   z.object({type:z.literal('heading'),text,numbered:z.boolean()}).strict(),
   z.object({type:z.literal('subheading'),text}).strict(),
   z.object({type:z.literal('action'),text}).strict(),
@@ -36,14 +37,17 @@ export function inlineRuns(value:string):Inline[]{
   return runs;
 }
 
-/** Literal passages of a prompt: [[texto: name]] ... [[fim]]. Each line is a paragraph and may have {{value}} fields. */
+/**
+ * Literal passages of the prompts: [[texto: name]] ... [[fim]]. Each line is a paragraph and may have {{value}} fields.
+ * Prompts come from the general to the specific, and a later one may redefine a passage.
+ */
 export function fixedTexts(...prompts:string[]):Map<string,string[]>{
   const texts=new Map<string,string[]>();
-  for(const prompt of prompts)for(const match of prompt.matchAll(/\[\[texto:\s*([^\]]+?)\s*\]\]([\s\S]*?)\[\[fim\]\]/g)){
+  for(const prompt of prompts){const own=new Set<string>();for(const match of prompt.matchAll(/\[\[texto:\s*([^\]]+?)\s*\]\]([\s\S]*?)\[\[fim\]\]/g)){
     const name=match[1]!,lines=match[2]!.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
-    if(texts.has(name)||!lines.length)throw new ServiceError('pleading_fixed_text_invalid',422,name);
-    texts.set(name,lines);
-  }
+    if(own.has(name)||!lines.length)throw new ServiceError('pleading_fixed_text_invalid',422,name);
+    own.add(name);texts.set(name,lines);
+  }}
   return texts;
 }
 

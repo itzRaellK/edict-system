@@ -1,6 +1,6 @@
 # Peças
 
-Data: 18/12/2026. Estado: **etapa 1 (prova do visual) implementada; o restante é proposta em revisão.**
+Data: 18/12/2026. Estado: **etapas 1 (visual) e 2 (prompts e núcleo da geração) implementadas no backend, sem banco, rota ou tela. O restante é proposta em revisão.**
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
@@ -89,7 +89,7 @@ A IA só indica `inss` e o código insere a redação exata. Assim, o DOCX únic
 1. **Início.** No processo, a pessoa escolhe **Nova peça** e o tipo. A área vem do processo. O tema já vem selecionado quando só um atende ao tipo de ação.
 2. **Provas.** O backend reúne cadastro, processo e documentos da pasta do cliente, lendo os que ainda não têm leitura. O que não puder ser lido vira pendência.
 3. **Criação.** A IA recebe os prompts das camadas e as provas e devolve os blocos por região, cada um com documento e página.
-4. **Validação.** O código confere blocos permitidos, textos fixos existentes, fontes citadas, datas e NB. O valor por extenso é escrito pelo código.
+4. **Validação.** O código confere blocos, textos fixos e fontes citadas; uma resposta fora do contrato é refeita uma vez. Data, valor em reais, NB ou CPF que não apareça nos documentos vira pendência.
 5. **Revisão.** Outra chamada compara os blocos com as provas e propõe trocas por bloco.
 6. **Montagem.** O código gera o DOCX a partir do base e dos blocos revisados.
 7. **Conferência.** A pessoa vê o documento, as pendências e as fontes, e edita.
@@ -141,9 +141,9 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 ## Etapas
 
 1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
-2. **Prompts:** escrever os prompts da petição inicial, do previdenciário e do tema LOAS a partir do material do RMadv.
+2. **Prompts e núcleo (feitos em 18/12/2026):** os três primeiros prompts ficam em `docs/pleadings/peticao-inicial`, escritos a partir da orientação do escritório. `generatePleading` escreve, valida, revisa e devolve o conteúdo do DOCX. `node scripts/check-pleading.mjs`, no backend, gera um caso LOAS fictício com o modelo real, sem gravar no banco.
 3. **Estrutura:** gerar e aplicar os SQLs de `pleadings`.
-4. **Geração:** provas, criação, validação e revisão.
+4. **Geração no sistema:** reunir as provas do processo, fila, gravação da peça e das pendências.
 5. **Telas:** tipos e temas, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
 6. **Correção** e início pela Sophia.
 
