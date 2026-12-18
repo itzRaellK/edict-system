@@ -4,7 +4,7 @@ Data: 18/12/2026. Estado: **etapa 1 (prova do visual) implementada; o restante �
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
-A referência é o módulo já testado no RMadv, descrito em `docs/archives/petition/pecas.md`. As tabelas estão no [schema `pleadings`](../database/supabase/pleadings/readme.md).
+A referência é o módulo já testado no RMadv, descrito em `docs/archives/pleadings/pecas.md`. As tabelas estão no [schema `pleadings`](../database/supabase/pleadings/readme.md).
 
 ## Ideia central
 
@@ -136,7 +136,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 ## Dados pessoais
 
 - A [pseudonimização](27-pseudonimizacao.md) troca CPF, RG, telefone e outros números antes do envio ao modelo. Nome, CID e conteúdo de laudos seguem em texto, porque a peça depende deles.
-- Os DOCX de `docs/archives/petition/loas-originais` contêm dados de casos reais e ficam fora do Git.
+- Os DOCX de `docs/archives/pleadings/loas-originais` contêm dados de casos reais e ficam fora do Git.
 
 ## Etapas
 
