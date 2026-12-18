@@ -18,3 +18,5 @@ playwright-report/
 
 # Documentos pessoais reais usados só para medir o OCR local; nunca versionar.
 docs/archives/DOCUMENTOS PESSOAIS.pdf
+# Petições de casos reais (CPF, NB, saúde) que originaram os modelos; nunca versionar.
+docs/archives/petition/loas-originais/

@@ -4,6 +4,10 @@
 
 O [schema `messaging`](messaging/readme.md) reúne canais, contatos, conversas, mensagens e chamados. Filas e etapas alimentam as abas Atendimento, Financeiro, RH e Comercial. A primeira versão usa um provedor simulado, com 100 conversas e 20 mensagens por página, e contagens agrupadas no banco.
 
+## Peças
+
+O [schema proposto de peças](petitions/readme.md) descreve roteiros, modelos DOCX, gerações, rascunhos e pendências. O desenho está em revisão e ainda não foi aplicado.
+
 ## Privacidade
 
 O [schema proposto de privacidade](privacy/readme.md) descreve a guarda de acessos com consulta administrativa, versões do aviso e ciência dos colaboradores. O desenho está em descoberta e ainda não foi aplicado.
