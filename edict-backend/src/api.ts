@@ -10,7 +10,7 @@ import { Identity } from './auth.js';
 import { Audit } from './audit.js';
 import { Documents } from './documents.js';
 import { Queue } from 'bullmq';
-import { RunQueue,messagingSendJob,queueNames,redisConnection } from './jobs.js';
+import { RunQueue,messagingSendJob,pleadingJob,queueNames,redisConnection } from './jobs.js';
 import { createApp } from './app.js';
 import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
@@ -22,6 +22,7 @@ import {captureProcessFailures,recordFailure,useFailureDatabase} from './failure
 import {RecordManagement} from './record-management.js';
 import {recordAdapters} from './record-adapters.js';
 import {Messaging} from './messaging.js';
+import {Pleadings} from './pleadings/service.js';
 import {openTunnel,publicAddress} from './integrations/tunnel.js';
 
 async function main(){
@@ -38,6 +39,8 @@ async function main(){
   const outbound=new Queue(queueNames.messaging,{connection:redisConnection(config.settings.redisUrl)});
   outbound.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   const dispatch=async(messageId:string)=>{await outbound.add(messagingSendJob,{messageId},{jobId:messageId,attempts:1,removeOnComplete:{age:86400,count:1000},removeOnFail:{age:7*86400,count:1000}});};
+  const pleadingQueue=new Queue(queueNames.pleadings,{connection:redisConnection(config.settings.redisUrl)});
+  pleadingQueue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   const clientDocuments=new ClientDocuments(database,storage,config.settings.documentsDirectory);
   // Files of the documents of a deleted client leave storage after the deletion commits (screen and Sophia alike).
   const removeObjects=(keys:string[])=>clientDocuments.removeObjects(keys);
@@ -48,6 +51,8 @@ async function main(){
       trainings:new Trainings(database,provider),clientDocuments,voice:new Voice(vault),
       records:new RecordManagement(database,recordAdapters({removeObjects}),removeObjects),
       messaging:new Messaging(database,provider,audit,dispatch),
+      pleadings:new Pleadings({database,storage,archive,provider,clientDocuments,audit,
+        dispatch:async task=>{await pleadingQueue.add(pleadingJob,task,{jobId:task.generationId,attempts:1,removeOnComplete:{age:86400,count:1000},removeOnFail:{age:7*86400,count:1000}});}}),
       twilioWebhook:async(path,signature,pairs)=>{
         const base=await publicUrl();
         if(!base)return 'not_configured';
@@ -62,7 +67,7 @@ async function main(){
         where:`${({screen:'tela',main:'processo principal',bridge:'ponte'} as const)[failure.where]} · ${failure.place}`,code:failure.code,actorId,
         correlationId:failure.correlationId??null,exceptionMessage:failure.message??null,exceptionStacktrace:failure.stack??null,appVersion:failure.appVersion??null}),
     },config.settings.server.webOrigins);
-    app.addHook('onClose',async()=>{await runs.close();await outbound.close();await database.end();});
+    app.addHook('onClose',async()=>{await runs.close();await outbound.close();await pleadingQueue.close();await database.end();});
     for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void app.close();});
     // Túnel público só do webhook da Twilio, com as secrets do conjunto ngrok; sem elas, a API segue sem túnel.
     // O fechamento é registrado antes do listen (o Fastify não aceita hooks depois) e o túnel abre com a API ouvindo.
@@ -70,6 +75,6 @@ async function main(){
     app.addHook('onClose',async()=>{await closeTunnel();});
     await app.listen({host:config.settings.server.host,port:config.settings.server.port});
     closeTunnel=openTunnel(vault,config.settings.server.port);
-  } catch {await runs.close();await outbound.close();await database.end();throw new Error('backend_start_failed');}
+  } catch {await runs.close();await outbound.close();await pleadingQueue.close();await database.end();throw new Error('backend_start_failed');}
 }
 main().catch(()=>{console.error(JSON.stringify({event:'backend.start.failed'}));process.exitCode=1;});

@@ -1,0 +1,60 @@
+/** Peças (schema pleadings): the records and the agents live in the backend; the page never sees storage keys. */
+export type PleadingSituation='new'|'generating'|'reviewing'|'failed'|'concluded';
+export interface Pleading {
+  id:string;caseId:string;clientId:string;clientName:string;matterType:string;lawsuitNumber:string|null;protocolNumber:string|null;
+  type:string;responsible:string|null;situation:PleadingSituation;errorCode:string|null;draftId:string|null;draftNumber:number|null;
+  pendingCount:number;status:'active'|'inactive';updatedAt:string;
+}
+export interface PleadingPending {id:string;origin:'text'|'note'|'unsupported';description:string;resolved:boolean;resolvedBy:string|null}
+export interface PleadingDraft {id:string;number:number;origin:'generated'|'edited'|'uploaded';author:string|null;createdAt:string}
+export interface PleadingDetail {
+  pleading:Pleading&{instructions:string|null;concludedAt:string|null};
+  pending:PleadingPending[];knowledge:{title:string;training:boolean}[];drafts:PleadingDraft[];
+}
+export interface PleadingOptions {types:{id:string;name:string;hasBase:boolean}[];people:{id:string;name:string}[]}
+export interface PleadingCreate {id:string;caseId:string;typeId:string;responsibleId:string|null;instructions:string|null}
+export type PleadingResult<T>={ok:true;data:T}|{ok:false;code:string};
+export interface PleadingsBridge {
+  list(input:{after?:string;caseId?:string}):Promise<PleadingResult<{rows:Pleading[];nextCursor:string|null}>>;
+  options():Promise<PleadingResult<PleadingOptions>>;
+  cases(input:{search:string;offset:number}):Promise<PleadingResult<{options:{id:string;label:string}[];nextOffset:number|null}>>;
+  get(input:{id:string}):Promise<PleadingResult<PleadingDetail>>;
+  create(input:PleadingCreate):Promise<PleadingResult<PleadingDetail>>;
+  generate(input:{id:string}):Promise<PleadingResult<null>>;
+  conclude(input:{id:string}):Promise<PleadingResult<null>>;
+  remove(input:{id:string}):Promise<PleadingResult<null>>;
+  resolve(input:{id:string;resolved:boolean}):Promise<PleadingResult<null>>;
+  /** Native dialogs: the page receives only whether something was saved or sent. */
+  save(input:{draftId:string}):Promise<PleadingResult<{done:boolean}>>;
+  upload(input:{id:string;after:number}):Promise<PleadingResult<{done:boolean}>>;
+}
+export const pleadingOperations=['list','options','cases','get','create','generate','conclude','remove','resolve'] as const;
+export type PleadingOperation=typeof pleadingOperations[number];
+/** The list and the open pleading are read again while an agent is working. */
+export const pleadingRefreshMs=6_000;
+
+export const pleadingUuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+export function pleadingRequest(operation:PleadingOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null{
+  const base='/v1/pleadings';
+  if(operation==='options')return input===undefined?{path:base+'/options',method:'GET'}:null;
+  if(!input||typeof input!=='object'||Array.isArray(input))return null;
+  const value=input as Record<string,unknown>,only=(...keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
+  if(operation==='list'){
+    if(!only('after','caseId')||value.after!==undefined&&!(typeof value.after==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value.after))||value.caseId!==undefined&&!pleadingUuid(value.caseId))return null;
+    const query=new URLSearchParams(Object.entries(value).filter(([,item])=>item!==undefined) as [string,string][]);
+    return {path:base+(query.size?'?'+query:''),method:'GET'};
+  }
+  if(operation==='cases'){
+    if(!only('search','offset')||typeof value.search!=='string'||value.search.length>120||!Number.isSafeInteger(value.offset)||(value.offset as number)<0)return null;
+    return {path:base+'/cases?'+new URLSearchParams({search:value.search,offset:String(value.offset)}),method:'GET'};
+  }
+  if(!pleadingUuid(value.id))return null;
+  if(operation==='create'){
+    if(!only('id','caseId','typeId','responsibleId','instructions')||!pleadingUuid(value.caseId)||!pleadingUuid(value.typeId)||value.responsibleId!==null&&!pleadingUuid(value.responsibleId)
+      ||value.instructions!==null&&(typeof value.instructions!=='string'||value.instructions.length>4000))return null;
+    return {path:base,method:'POST',body:JSON.stringify(value)};
+  }
+  if(operation==='resolve')return only('id','resolved')&&typeof value.resolved==='boolean'?{path:base+'/pending/'+value.id,method:'POST',body:JSON.stringify({resolved:value.resolved})}:null;
+  if(!only('id'))return null;
+  return operation==='get'?{path:`${base}/${value.id}`,method:'GET'}:{path:`${base}/${value.id}/${operation==='remove'?'delete':operation}`,method:'POST'};
+}

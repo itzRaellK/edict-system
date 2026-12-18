@@ -8,9 +8,9 @@ export interface StoredObject {id:string;key:string;bytes:number;sha1:string;cre
 export interface ObjectStore {put(key:string,bytes:Buffer,type:string,signal?:AbortSignal):Promise<StoredObject>;get(key:string,signal?:AbortSignal):Promise<Buffer>;remove?(object:StoredObject,signal?:AbortSignal):Promise<void>}
 type Authorization={token:string;apiUrl:string;downloadUrl:string;accountId:string;bucketId:string;fingerprint:string;until:number};
 const endpoint=(value:string)=>{const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||!['backblazeb2.com','backblaze.com'].some(domain=>url.hostname===domain||url.hostname.endsWith('.'+domain)))throw new ServiceError('storage_unavailable');return value.replace(/\/$/,'');};
-/** Client folder: clients/{client}/{personal|office|financial|lawsuits/{lawsuit}}/{file name with masked document}, plus thumbnails/{document}.jpg and contexts/{document}.json (document context). */
+/** Client folder: clients/{client}/{personal|office|financial|lawsuits/{lawsuit}}/{file name with masked document}, plus thumbnails/{document}.jpg, contexts/{document}.json (document context) and pleadings/{pleading}/{draft}.docx. */
 export function clientKey(key:string){
- return /^clients\/[0-9a-f-]{36}\/(?:(?:personal|office|financial|lawsuits\/[0-9a-f-]{36})\/[^/\x00-\x1f]{1,200}|thumbnails\/[0-9a-f-]{36}\.jpg|contexts\/[0-9a-f-]{36}\.json)$/i.test(key);
+ return /^clients\/[0-9a-f-]{36}\/(?:(?:personal|office|financial|lawsuits\/[0-9a-f-]{36})\/[^/\x00-\x1f]{1,200}|thumbnails\/[0-9a-f-]{36}\.jpg|contexts\/[0-9a-f-]{36}\.json|pleadings\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.docx)$/i.test(key);
 }
 /** Storage limit for stored files; uploads above one part use the B2 large file API. */
 export const STORED_FILE_LIMIT=executionSettings.documents.maxStoredFileBytes;
@@ -36,7 +36,7 @@ export class Backblaze implements ObjectStore {
   if(!bucket||bucket.bucketType!=='allPrivate'||allowed.namePrefix)throw new ServiceError('storage_not_configured');
   this.authorization={token:data.authorizationToken,apiUrl:endpoint(storage.apiUrl),downloadUrl:endpoint(storage.downloadUrl),accountId:data.accountId,bucketId:bucket.bucketId,fingerprint,until:Date.now()+20*60*60*1000};return this.authorization;
  }
- private key(key:string){if(!/^(?:(?:ai\/materials|office\/documents)\/[0-9a-f-]{36}\/(?:original\.(?:pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)|extracted\.json)|clients\/[0-9a-f-]{36}\/documents\/[0-9a-f-]{36}\/(?:arquivo\.pdf|extracted\.json))$/i.test(key)&&!clientKey(key))throw new ServiceError('invalid_request',400);return key;}
+ private key(key:string){if(!/^(?:(?:ai\/materials|office\/documents)\/[0-9a-f-]{36}\/(?:original\.(?:pdf|docx|xlsx|csv|txt|png|jpg|jpeg|webp)|extracted\.json)|clients\/[0-9a-f-]{36}\/documents\/[0-9a-f-]{36}\/(?:arquivo\.pdf|extracted\.json)|pleadings\/bases\/[0-9a-f-]{36}\.docx)$/i.test(key)&&!clientKey(key))throw new ServiceError('invalid_request',400);return key;}
  private async retry<T>(operation:()=>Promise<T>,signal?:AbortSignal):Promise<T>{
   for(let attempt=0;;attempt++){
    signal?.throwIfAborted();

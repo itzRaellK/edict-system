@@ -13,6 +13,8 @@ import { WakeModel } from './wake-model.cjs';
 import { appendFile } from 'node:fs/promises';
 import { WAKE_PHRASES } from '../shared/voice.js';
 import { messagingOperations } from '../shared/messaging.js';
+import { pleadingOperations } from '../shared/pleadings.js';
+import { PleadingFiles } from './pleading-files.cjs';
 import { errorReport, failedBridgeResult, failureReport, FailureReporter, newTraceId } from '../shared/failures.js';
 import { callTrace } from './correlation.cjs';
 
@@ -154,6 +156,9 @@ void app.whenReady().then(() => {
     ipcMain.handle('client-documents:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClientDocuments(operation,input);});
   }
   const clientFiles=new ClientFiles(auth,()=>window);
+  const pleadingFiles=new PleadingFiles(auth,()=>window);
+  for(const operation of pleadingOperations)ipcMain.handle('pleadings:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.pleadings(operation,input);});
+  for(const operation of ['save','upload'] as const)ipcMain.handle('pleadings:'+operation,(event,input:unknown)=>{assertTrusted(event);return pleadingFiles[operation](input);});
   const voice=new VoiceBridge(auth,()=>window,appDirectory);
   const wakeModel=new WakeModel(appDirectory);
   // Activation by voice: the isolated window hears the phrases; only "heard" (with recent audio) reaches the main page.

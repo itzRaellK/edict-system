@@ -25,4 +25,6 @@ GRANT INSERT (generation_id,position,training_id,title,content) ON pleadings.gen
 GRANT INSERT (id,pleading_id,number,origin,generation_id,storage_key,file_id,sha256) ON pleadings.drafts TO edict_backend;
 GRANT INSERT (generation_id,region,block,document_id,page) ON pleadings.generation_sources TO edict_backend;
 GRANT INSERT (pleading_id,generation_id,origin,description) ON pleadings.pending_items TO edict_backend;
-GRANT UPDATE (concluded_at,concluded_by,document_id), DELETE ON pleadings.pleadings TO edict_backend;
+GRANT INSERT (id,case_id,pleading_type_id,responsible_user_id,instructions), UPDATE (concluded_at,concluded_by,document_id), DELETE ON pleadings.pleadings TO edict_backend;
+-- Novo rascunho tira da lista o que nao foi resolvido no anterior.
+GRANT UPDATE (resolved_at,status) ON pleadings.pending_items TO edict_backend;

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {zodTextFormat} from 'openai/helpers/zod';
-import {chooseKnowledge,correctPleading,generatePleading,missingInformation,pendingItems,preparePleading} from '../dist/pleadings/generation.js';
+import {ages,chooseKnowledge,correctPleading,generatePleading,missingInformation,pendingItems,preparePleading} from '../dist/pleadings/generation.js';
 import {fixedTexts} from '../dist/pleadings/blocks.js';
 import {renderPleading} from '../dist/pleadings/docx.js';
 import {PleadingGuide,guideText} from '../dist/pleadings/guides/contract.js';
@@ -76,6 +76,10 @@ test('an answer outside the contract gets one correction, then fails',async()=>{
   await assert.rejects(run('não é JSON','{}'),{code:'invalid_model_response'});
   const bad={...keep,changes:[{region:'body',index:9,action:'remove',entry:null,reason:'x'}]};
   await assert.rejects(run(draft(),bad,bad),{code:'pleading_review_invalid'});
+});
+test('the age of each date in a document is counted by the code',()=>{
+  assert.deepEqual(ages('Referência 07/2026, vencimento 15/07/2026, emissão 20/11/2026, nascimento 14/05/1979, processo 12/34/2026, futuro 01/2027','18/12/2026'),
+    {'07/2026':5,'15/07/2026':5,'20/11/2026':0});
 });
 test('dates, amounts and benefit numbers without evidence become pending items',()=>{
   const value=draft();value.body.push(e(p('DER 11/03/2026, NB 700.000.000-1, R$ 650,00 e R$ 99,00. [A conferir: agência]')));

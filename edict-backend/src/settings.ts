@@ -78,7 +78,14 @@ export type ExecutionMode = 'development' | 'production';
 // Não ler parâmetros operacionais ou modelos de variáveis de ambiente.
 export const executionSettings = {
   /** Writing a whole pleading is one long answer. */
-  pleadings: { requestTimeoutMs: 5 * 60 * 1000 },
+  pleadings: {
+    requestTimeoutMs: 5 * 60 * 1000,
+    /** A whole run: reading what was never read, preparing, writing and correcting. */
+    limitMs: 20 * 60 * 1000,
+    concurrency: 2,
+    /** Text of the documents sent in one run; above it, the last pages stay out and the person is told. */
+    maxCaseCharacters: 500_000,
+  },
   server: {
     port: 3100,
     runWaitMs:8000,

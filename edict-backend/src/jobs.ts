@@ -23,7 +23,9 @@ export interface Runs {
 type RunWaitEvent='progress'|'completed'|'failed';
 type RunWaitEvents=QueueEventsListener&Record<`${RunWaitEvent}:${string}`,()=>void>;
 
-export const queueNames={sophia:'edict-sophia',operations:'edict-operations',processing:'edict-processing',messaging:'edict-messaging'};
+export const queueNames={sophia:'edict-sophia',operations:'edict-operations',processing:'edict-processing',messaging:'edict-messaging',pleadings:'edict-pleadings'};
+/** A run of the pleading agents; the id of the generation is the id of the job. */
+export const pleadingJob='pleadings.generate';
 /** Envio de uma mensagem das Conversas por um canal real (Twilio); o id da mensagem é o id do job, sem duplicar. */
 export const messagingSendJob='messaging.send';
 export const twilioSyncJob='twilio.sync';

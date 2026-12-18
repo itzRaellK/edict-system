@@ -1,5 +1,6 @@
 import {ServiceError} from './errors.js';
 import type {RecordDatabase} from './record-management.js';
+import {deletePleadings} from './pleadings/removal.js';
 
 /**
  * Deleting a client for good, shared by the Clients screen and the record contract. Kept apart from client-records so
@@ -26,7 +27,8 @@ export async function clientRemoval(db:RecordDatabase,clientId:string){
  */
 export async function deleteClient(db:RecordDatabase,clientId:string,revision:string|null,removeObjects?:RemoveObjects){
   const {rows:documents}=await db.query<{id:string}>('SELECT id FROM documents.documents WHERE client_id=$1 ORDER BY id',[clientId]);
-  const keys:string[]=[];
+  // The pleadings hold their case, so they go first; their drafts leave storage with the other files.
+  const keys:string[]=await deletePleadings(db,'client_id',clientId);
   for(const document of documents){
     const {rows}=await db.query<{data:{key:string;thumbnail_key:string|null;context_key:string|null}}>(
       "SELECT documents.delete_client_document(current_setting('request.jwt.claim.sub')::uuid,users.current_actor_id(),$1) AS data",[document.id]);

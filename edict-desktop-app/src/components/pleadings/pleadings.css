@@ -1,0 +1,14 @@
+@layer components {
+  /* Peças: versions, items to check and the guides used, in one scrolling column. */
+  .pleading-detail { display:grid; grid-template-columns:minmax(0,1fr); width:100%; align-content:start; gap:16px; }
+  .pleading-skeleton { height:72px; }
+  .modal-form .pleading-state { margin:0; font-size:var(--font-body); color:var(--color-text); }
+  .pleading-list { list-style:none; margin:0; padding:0; display:grid; gap:10px; }
+  .pleading-list li { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .pleading-line { display:grid; gap:2px; font-size:var(--font-body); color:var(--color-text); }
+  .pleading-list small { font-size:var(--font-caption); color:var(--color-text-secondary); }
+  .modal-form .pleading-check { display:flex; align-items:flex-start; gap:10px; font-size:var(--font-body); color:var(--color-text); cursor:pointer; }
+  .modal-form .pleading-check input { flex:0 0 14px; width:14px; height:14px; margin-top:2px; accent-color:var(--color-accent); }
+  .pleading-check [data-resolved=true] { color:var(--color-text-secondary); text-decoration:line-through; }
+  .modal-form .pleading-note { margin:0; white-space:pre-wrap; font-size:var(--font-body); color:var(--color-text); }
+}

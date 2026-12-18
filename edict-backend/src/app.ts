@@ -19,6 +19,7 @@ import type { Voice } from './voice.js';
 import type { RunPodControl } from './integrations/runpod.js';
 import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './record-management.js';
 import {MessagingHistoryQuery,MessagingLinkBody,MessagingListQuery,MessagingPeopleQuery,MessagingSendBody,MessagingSimulationBody,MessagingStartBody,type Messaging} from './messaging.js';
+import {PleadingCasesQuery,PleadingCreateBody,PleadingListQuery,type Pleadings} from './pleadings/service.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export const DesktopFailureSchema=z.object({
@@ -42,6 +43,7 @@ export interface AppServices {
   clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
   messaging?:Messaging;
+  pleadings?:Pick<Pleadings,'list'|'options'|'cases'|'get'|'create'|'generate'|'resolve'|'draft'|'saveDraft'|'conclude'|'remove'>;
   records?:Pick<RecordManagement,'decide'>&Partial<Pick<RecordManagement,'clientRemoval'|'deleteClient'>>;
   /** GPU pods of Integrações → RunPod: the RunPod key never leaves the backend; each start and stop goes to audit. */
   pods?:Pick<RunPodControl,'inventory'|'stateOf'|'startByHand'|'stopByHand'|'billing'>&Partial<Pick<RunPodControl,'catalog'|'createDocumentPod'>>;
@@ -141,6 +143,35 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     app.get('/v1/messaging/people',request=>messaging.people(request.actor!,parse(MessagingPeopleQuery,request.query)));
     app.post('/v1/messaging/conversations',request=>messaging.start(request.actor!,parse(MessagingStartBody,request.body)));
     app.post('/v1/messaging/simulations',async request=>({conversation:await messaging.simulate(request.actor!,parse(MessagingSimulationBody,request.body))}));
+  }
+  if(services.pleadings){
+    const pleadings=services.pleadings;
+    const parse=<T>(schema:z.ZodType<T>,value:unknown)=>{
+      const result=schema.safeParse(value);
+      if(!result.success)throw new ServiceError('invalid_request',400);
+      return result.data;
+    };
+    const id=(params:unknown)=>parse(z.object({id:z.uuid()}),params).id,runs={config:{rateLimit:{max:executionSettings.server.runsPerMinute,timeWindow:'1 minute'}}};
+    app.get('/v1/pleadings',request=>pleadings.list(request.actor!,parse(PleadingListQuery,request.query)));
+    app.get('/v1/pleadings/options',request=>pleadings.options(request.actor!));
+    app.get('/v1/pleadings/cases',request=>pleadings.cases(request.actor!,parse(PleadingCasesQuery,request.query)));
+    app.post('/v1/pleadings',runs,async(request,reply)=>reply.code(201).send(await pleadings.create(request.actor!,parse(PleadingCreateBody,request.body))));
+    app.get('/v1/pleadings/:id',(request,reply)=>{reply.header('Cache-Control','private, no-store');return pleadings.get(request.actor!,id(request.params));});
+    for(const [path,work] of [['generate','generate'],['conclude','conclude'],['delete','remove']] as const)
+      app.post('/v1/pleadings/:id/'+path,runs,async(request,reply)=>{await pleadings[work](request.actor!,id(request.params));return reply.code(204).send();});
+    app.post('/v1/pleadings/pending/:id',async(request,reply)=>{
+      await pleadings.resolve(request.actor!,id(request.params),parse(z.object({resolved:z.boolean()}).strict(),request.body).resolved);return reply.code(204).send();
+    });
+    app.get('/v1/pleadings/drafts/:id/content',async(request,reply)=>{
+      const file=await pleadings.draft(request.actor!,id(request.params));
+      return reply.header('Cache-Control','private, no-store').header('X-Content-Type-Options','nosniff')
+        .header('Content-Disposition',"attachment; filename*=UTF-8''"+encodeURIComponent(file.name)).type(file.mime).send(file.body);
+    });
+    app.post('/v1/pleadings/:id/drafts',{bodyLimit:executionSettings.documents.maxFileBytes+1},async(request,reply)=>{
+      const {after}=parse(z.object({after:z.coerce.number().int().min(0)}).strict(),request.query);
+      if(!request.body||typeof (request.body as AsyncIterable<Uint8Array>)[Symbol.asyncIterator]!=='function')throw new ServiceError('invalid_request',400);
+      await pleadings.saveDraft(request.actor!,id(request.params),after,request.body as AsyncIterable<Uint8Array>);return reply.code(204).send();
+    });
   }
   app.get('/v1/documents/:id/original',async(request,reply)=>{
     const id=z.uuid().safeParse((request.params as {id:string}).id);if(!id.success||!services.archive)throw new ServiceError('document_not_found',404);

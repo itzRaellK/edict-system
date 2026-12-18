@@ -1,6 +1,6 @@
 # Peças
 
-Data: 18/12/2026. Estado: **etapas 1 (visual) e 2 (guias e agentes) implementadas no backend, sem banco, rota ou tela. O restante é proposta em revisão.**
+Data: 18/12/2026. Estado: **etapas 1 a 5 implementadas: visual, guias e agentes, banco, geração em fila e tela Peças. Faltam o editor no Edict, a correção de um DOCX editado e o início pela Sophia.**
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
@@ -143,12 +143,22 @@ Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passa
 
 ## Interface
 
-- **Processos:** ação **Peças** na linha, com as peças daquele processo e **Nova peça**.
-- **Página Peças:** tabela de todas as peças.
-- **Conferência:** documento ao centro; pendências e fontes ao lado.
-- **Tipos de peça:** cada um com o DOCX base e as assinaturas. Os treinamentos ficam na página Memórias.
+Página **Peças** (`#/pecas`, ícone `document`), entre Processos e Comercial:
 
-Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as partes específicas na pasta da rota.
+- **Tabela:** cliente, peça, tipo de ação, responsável, situação, itens a conferir e Atualizado em, com abrir, baixar e excluir.
+- **Nova peça:** processo, tipo, responsável que assina e orientação opcional. Enviar já põe a peça na fila.
+- **Janela da peça:** versões com download, envio da versão editada, lista A conferir com marcação, guias e treinamentos usados, **Escrever de novo** e **Concluir**.
+
+A tabela e a janela se atualizam a cada 6 segundos enquanto os agentes escrevem. Concluir guarda a versão atual na pasta do processo e fecha a peça. O cadastro de tipos, DOCX base e assinaturas ainda não tem tela.
+
+## Execução
+
+- Rotas em `/v1/pleadings`, com a sessão da pessoa. A fila `edict-pleadings` tem vagas próprias (2) e não disputa com o chat. Uma execução por peça, com limite de 20 minutos.
+- O worker lê os documentos da pasta do cliente e do processo atual. Documento nunca lido é lido na hora e fica pronto para as próximas peças. A pasta de outro processo da mesma pessoa fica de fora.
+- Documento sem leitura, lido em parte ou extenso demais entra na lista A conferir. Sem nenhum documento legível, a peça não é escrita.
+- A idade das datas dos documentos é calculada pelo código. Em teste real, o modelo havia errado a conta da validade do comprovante.
+- Escrever de novo cria outra versão. O que a pessoa já resolveu fica; o restante da lista é substituído.
+- Excluir a peça apaga os rascunhos do armazenamento. Excluir o cliente exclui as peças dele.
 
 ## Encaixe no código
 
@@ -175,8 +185,8 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
 2. **Guias e agentes (feitos em 18/12/2026):** no backend, `node scripts/check-pleading.mjs` gera um caso LOAS fictício com o modelo real. `--choose` testa a escolha, `--missing` a falta de documentos e `--correct` a correção de erros plantados. Nada é gravado no banco.
 3. **Estrutura:** schema `pleadings` e OAB em Meu perfil aplicados em 18/12/2026.
-4. **Geração no sistema:** reunir as provas do processo, fila, gravação da peça e das pendências.
-5. **Telas:** tipos de peça, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
+4. **Geração no sistema (feita em 18/12/2026):** serviço `Pleadings` (`src/pleadings/service.ts`), fila, worker e rotas.
+5. **Tela Peças (feita em 18/12/2026):** criação, acompanhamento, conferência, download e envio da versão editada. Depois, o editor com o [ONLYOFFICE](22-editor-de-documentos.md).
 6. **Correção** e início pela Sophia.
 
 ## Decisões pendentes

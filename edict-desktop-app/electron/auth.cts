@@ -17,6 +17,7 @@ import {userRequest,userPage,userDetail,managedUser,type UserOperation,type User
 import { backendAddress } from './backend-config.cjs';
 import { sophiaRequest, type SophiaOperation, type SophiaResult } from '../shared/sophia.js';
 import {messagingBriefing,messagingContext,messagingRequest,type MessagingOperation,type MessagingResult} from '../shared/messaging.js';
+import {pleadingRequest,type PleadingOperation,type PleadingResult} from '../shared/pleadings.js';
 import { createReadStream, readFileSync } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { stat } from 'node:fs/promises';
@@ -510,6 +511,21 @@ export class DesktopAuth {
         const briefing=messagingBriefing(result);
         return briefing?{ok:true,data:briefing}:{ok:false,code:'unavailable'};
       }
+      return {ok:true,data:result};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+
+  async pleadings(operation:PleadingOperation,input:unknown):Promise<PleadingResult<unknown>>{
+    const request=pleadingRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion;
+    try{
+      const response=await this.backendFetch(request.path,{method:request.method,body:request.body,
+        headers:request.body?{'content-type':'application/json'}:undefined,signal:AbortSignal.timeout(operation==='conclude'||operation==='remove'?60_000:20_000)});
+      if(!response||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
+      const result=response.status===204?null:await response.json();
+      if(version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
+      if(!response.ok)return {ok:false,code:typeof result?.error==='string'&&/^[a-z_]{1,80}$/.test(result.error)?result.error:'unavailable'};
       return {ok:true,data:result};
     }catch{return {ok:false,code:'unavailable'};}
   }

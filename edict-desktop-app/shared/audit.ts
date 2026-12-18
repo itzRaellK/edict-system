@@ -44,6 +44,8 @@ export function displayAuditAction(event:Pick<AuditEvent,'action'|'event_type'>)
 /** Readable names of the most common origins; others show as schema · table. */
 const sourceLabels:Record<string,string>={
  'customers.clients':'Clientes','customers.leads':'Leads','customers.origins':'Origens','matters.cases':'Processos','matters.case_progress':'Andamento de processos',
+ 'pleadings.pleadings':'Peças','pleadings.generations':'Escrita de peças','pleadings.drafts':'Rascunhos de peças','pleadings.pending_items':'Conferência de peças','pleadings.generation_trainings':'Orientações usadas em peças',
+ 'pleadings.generation_sources':'Fontes de peças','pleadings.pleading_types':'Tipos de peça','pleadings.pleading_bases':'Documentos base de peças','pleadings.signatures':'Assinaturas de peças','backend.pleadings':'Uso do modelo em peças',
  'matters.practice_areas':'Áreas','matters.matter_types':'Tipos de ação','documents.documents':'Documentos','documents.sections':'Trechos de documentos',
  'documents.message_documents':'Anexos do chat','documents.case_documents':'Documentos de processos','sophia.messages':'Mensagens da Sophia',
  'sophia.conversations':'Conversas da Sophia','sophia.memories':'Memórias','sophia.trainings':'Treinamentos','sophia.skills':'Skills','sophia.folders':'Pastas da Sophia',

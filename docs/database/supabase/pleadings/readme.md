@@ -1,6 +1,6 @@
 # Schema `pleadings`: peças
 
-Data: 18/12/2026. Estado: **aplicado e conferido no Supabase em 18/12/2026**, com autorização do usuário, junto com `users.users.oab`. São 9 tabelas com RLS, 5 views e o tipo Petição inicial com as três assinaturas. Ainda não há DOCX base nem peças. No mesmo dia saiu a ligação fixa entre textos e tipos de peça (decisão do usuário): o agente escolhe os treinamentos.
+Data: 18/12/2026. Estado: **aplicado e conferido no Supabase em 18/12/2026**, com autorização do usuário, junto com `users.users.oab`. São 9 tabelas com RLS, 5 views e o tipo Petição inicial com as três assinaturas. O DOCX base da petição inicial foi enviado no mesmo dia. No mesmo dia saiu a ligação fixa entre textos e tipos de peça (decisão do usuário): o agente escolhe os treinamentos.
 
 Fluxo, agentes e interface em [peças](../../../application/29-pecas.md).
 
@@ -42,13 +42,13 @@ Calculada em `pleadings_overview`, sem coluna gravada: `new`, `generating`, `rev
 
 ## Escrita e acesso
 
-- O app grava direto tipos, assinaturas, peças e a resolução de pendências, com grants por coluna e RLS por usuário ativo.
+- A tela usa as rotas do backend, que escreve direto nas tabelas na sessão da pessoa. Por isso o schema não está em `pgrst.db_schemas`.
+- Os grants permitem ao app gravar direto tipos, assinaturas, peças e a resolução de pendências, com grants por coluna e RLS por usuário ativo.
 - O backend grava DOCX base, execuções, rascunhos, fontes, pendências e a conclusão, e exclui a peça com os arquivos.
 - Excluir um processo com peças é recusado.
 
 ## Pendências
 
-- Acrescentar `pleadings` a `pgrst.db_schemas` quando a tela existir.
 - `traces.runs` exige conversa; peças iniciadas pela tela precisam de vínculo com a execução.
 - Cadastros de agências do INSS e de subseções judiciárias.
 

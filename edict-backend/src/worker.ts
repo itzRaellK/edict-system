@@ -18,14 +18,15 @@ import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
 import {OrganizationDirectory} from './organization-directory.js';
 import { AgentRuntime } from './agents/runtime.js';
-import { documentProcessingJob,messagingSendJob,queueNames,redisConnection,twilioInboundJob,twilioSyncJob } from './jobs.js';
+import { documentProcessingJob,messagingSendJob,pleadingJob,queueNames,redisConnection,twilioInboundJob,twilioSyncJob } from './jobs.js';
 import { Twilio } from './integrations/twilio.js';
 import { publicAddress } from './integrations/tunnel.js';
 import type { DocumentProcessingTask,RunTask,RunResult,ReportRunProgress } from './contracts.js';
 import { billingNotice, documentRunNotice, publicError } from './errors.js';
-import { LOCAL_DOCUMENTS } from './settings.js';
+import { LOCAL_DOCUMENTS, executionSettings } from './settings.js';
 import { TraceWriter } from './traces.js';
 import {ClientDocuments} from './client-documents.js';
+import {Pleadings,type PleadingTask} from './pleadings/service.js';
 import {RecordManagement} from './record-management.js';
 import {recordSearchTool} from './record-search.js';
 import {clientContextTool} from './context-read.js';
@@ -80,6 +81,11 @@ async function main() {
     if(job.name===twilioInboundJob)return twilio.pullInbound();
     throw new Error('unknown_messaging_job');
   },{connection,concurrency:4,maxStalledCount:0});
+  // Pleadings have their own queue: a long writing never holds a place of the chat.
+  const pleadings=new Pleadings({database,storage,archive,provider,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),audit:new Audit(database)});
+  const pleadingWorker=new Worker<PleadingTask,void,typeof pleadingJob>(queueNames.pleadings,async job=>{
+    try{await pleadings.run(job.data);}catch(error){throw new Error(publicError(error).code);}
+  },{connection,concurrency:executionSettings.pleadings.concurrency,maxStalledCount:0});
   const messagingQueue=new Queue(queueNames.messaging,{connection});
   const operations=new Queue(queueNames.operations,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
@@ -115,7 +121,7 @@ async function main() {
   },{connection,concurrency:config.settings.workers.maintenanceConcurrency});
   const connectionFailed=()=>console.error(JSON.stringify({event:'worker.connection.failed'}));
   worker.on('error',connectionFailed);operations.on('error',connectionFailed);maintenance.on('error',connectionFailed);
-  processing.on('error',connectionFailed);messaging.on('error',connectionFailed);messagingQueue.on('error',connectionFailed);
+  processing.on('error',connectionFailed);messaging.on('error',connectionFailed);pleadingWorker.on('error',connectionFailed);messagingQueue.on('error',connectionFailed);
   messaging.on('failed',(job,error)=>{const code=publicError(error).code;void reportFailure({origin:'job',where:job?.name===twilioSyncJob?'Worker · sincronização da Twilio':job?.name===twilioInboundJob?'Worker · busca de mensagens recebidas (Twilio)':'Worker · envio de mensagem (Twilio)',
     code,detail:publicError(error).detail??null,correlationId:job?.id?`job-${job.id}`:null});});
   processing.on('failed',(job,error)=>{
@@ -124,6 +130,12 @@ async function main() {
     const {actorId,authId,conversationId,requestId}=job.data;
     void conversations.fail({id:actorId,authId},{requestId,conversationId,message:''},documentRunNotice(code),code).catch(()=>{});
     void reportFailure({origin:'job',where:'Worker · tratamento documental',code,actorId,correlationId:requestId});
+  });
+  pleadingWorker.on('failed',(job,error)=>{
+    if(!job)return;
+    const code=/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:'other',{actorId,authId,generationId}=job.data;
+    void pleadings.fail({id:actorId,authId,name:'',role:''},generationId,code).catch(()=>{});
+    void reportFailure({origin:'job',where:'Worker · criação de peça',code,actorId,correlationId:generationId});
   });
   // Maintenance and schedules (cleanup, GPU opening): each failed attempt is recorded with the job's own reason.
   maintenance.on('failed',(job,error)=>{void reportFailure({origin:'job',where:`Worker · ${job?.name??'manutenção'}`,code:/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:'other',
@@ -160,7 +172,7 @@ async function main() {
   let closing=false;
   const close=async()=>{
     if(closing)return;closing=true;
-    await Promise.all([worker.close(),processing.close(),maintenance.close(),messaging.close()]);
+    await Promise.all([worker.close(),processing.close(),maintenance.close(),messaging.close(),pleadingWorker.close()]);
     await operations.close();await messagingQueue.close();await database.end();
   };
   for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void close();});
