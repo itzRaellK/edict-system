@@ -1,4 +1,5 @@
 import { dateFromBrazilian, dateToBrazilian } from './dates.js';
+import { oabValue } from './oab.js';
 import { postalDigits } from './postal-code.js';
 
 export interface PersonalProfileFields {
@@ -14,6 +15,7 @@ export interface PersonalProfileFields {
   neighborhood: string | null;
   city_id: string | null;
   clothing_size: string | null;
+  oab: string | null;
 }
 
 export interface PersonalProfile extends PersonalProfileFields {
@@ -29,7 +31,7 @@ export type PersonalProfileResult = { ok: true; data: PersonalProfile }
 
 const detailLimits = { address: 240, address_number: 32, address_complement: 120, neighborhood: 120, clothing_size: 32 } as const;
 const nullableColumns = [
-  'gender', 'personal_email', 'birth_date', 'phone', 'postal_code', 'city_id', ...Object.keys(detailLimits),
+  'gender', 'personal_email', 'birth_date', 'phone', 'postal_code', 'city_id', 'oab', ...Object.keys(detailLimits),
   'cpf', 'corporate_email', 'city_label', 'job_position', 'contract_type',
 ];
 export const personalProfileColumns = ['name', ...nullableColumns].join(',');
@@ -68,6 +70,10 @@ export function personalProfileUpdate(data: unknown): Partial<PersonalProfileFie
       case 'phone':
         if (text && !/^[0-9]{10,13}$/.test(text)) return null;
         update.phone = text;
+        break;
+      case 'oab':
+        if (text && !oabValue(text)) return null;
+        update.oab = text ? oabValue(text) : null;
         break;
       case 'postal_code':
         if (text && !postalDigits(text)) return null;

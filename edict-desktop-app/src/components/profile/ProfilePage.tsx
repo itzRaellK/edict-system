@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttri
 import { formatPostalCode } from '../../../shared/clients';
 import { formatCpf } from '../../../shared/cpf';
 import { dateFromBrazilian, dateToBrazilian, formatBrazilianDateInput } from '../../../shared/dates';
+import { formatOab, oabValue } from '../../../shared/oab';
 import { personalProfileUpdate, type PersonalProfile, type PersonalProfileFields, type PersonalProfileResult } from '../../../shared/personal-profile';
 import { postalDigits } from '../../../shared/postal-code';
 import type { UserProfile } from '../../../shared/profile';
@@ -22,6 +23,7 @@ const personalFields: Field[] = [
   { key: 'personal_email', label: 'E-mail pessoal', type: 'email', maxLength: 320, autoComplete: 'email' },
   { key: 'phone', label: 'Celular', type: 'tel', maxLength: 21, autoComplete: 'tel' },
   { key: 'clothing_size', label: 'Tamanho de roupa', maxLength: 32 },
+  { key: 'oab', label: 'OAB', placeholder: 'UF 000.000', maxLength: 16 },
 ];
 const addressFields: Field[] = [
   { key: 'address', label: 'Logradouro', maxLength: 240, autoComplete: 'address-line1', wide: true },
@@ -37,6 +39,7 @@ function toDraft(profile: PersonalProfile): Draft {
     ...Object.fromEntries(editableKeys.map(key => [key, profile[key] ?? ''])) as Record<keyof PersonalProfileFields, string>,
     city_label: profile.city_label ?? '', birth_date: dateToBrazilian(profile.birth_date),
     phone: formatPhone(profile.phone), postal_code: formatPostalCode(profile.postal_code),
+    oab: formatOab(profile.oab),
   };
 }
 
@@ -166,6 +169,7 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
       if (initial[key] === draft[key]) continue;
       const value = key === 'birth_date' ? dateFromBrazilian(draft[key]) : key === 'phone' ? phoneDigits(draft[key]) : draft[key];
       if (value === undefined) { toast.error('Informe uma data de nascimento válida em DD/MM/AAAA.'); return; }
+      if (key === 'oab' && draft.oab.trim() && !oabValue(draft.oab)) { toast.error('Informe a OAB com a UF e o número, como MG 123.456.'); return; }
       changes[key] = value;
     }
     const update = personalProfileUpdate(changes);

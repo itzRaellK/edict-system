@@ -514,6 +514,8 @@ Estrutura ampliada e conferida no Supabase de desenvolvimento em 11/12/2026. As 
 
 A página tem as abas **Meus dados** e **Privacidade e LGPD**. A primeira agrupa dados pessoais, endereço e vínculo profissional. Nome, gênero, nascimento, e-mail pessoal, celular, endereço e tamanho de roupa são editáveis. CPF, e-mail corporativo, cargo, tipo de contrato, setor, unidade e papel são exibidos para consulta. Cidade e UF são apresentadas juntas a partir do vínculo com o catálogo do IBGE.
 
+**OAB (18/12/2026).** `users.users.oab` guarda UF e número, como `MG221911`. É opcional, única e editada pelo titular em Dados pessoais, que aceita a forma `OAB/MG 221.911`. O trigger confere a UF no catálogo do IBGE. As peças leem daqui a OAB de quem assina.
+
 Para instalação nova, crie `users.current_actor_id()` e as tabelas de `geo` antes de `users.my_personal_profile`. Os campos de endereço e contato do titular seguem a mesma proteção das fotos de gênero e nascimento na Auditoria.
 
 

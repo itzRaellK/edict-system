@@ -308,6 +308,10 @@ BEGIN
     IF NEW.phone IS DISTINCT FROM OLD.phone AND NEW.phone IS NOT NULL AND NEW.phone !~ '^[0-9]{10,13}$' THEN
       RAISE EXCEPTION 'invalid_phone' USING ERRCODE='22023';
     END IF;
+    IF NEW.oab IS DISTINCT FROM OLD.oab AND NEW.oab IS NOT NULL AND (NEW.oab !~ '^[A-Z]{2}[0-9]{1,6}[A-Z]?$'
+       OR NOT EXISTS (SELECT 1 FROM geo.states st WHERE st.abbreviation=left(NEW.oab,2))) THEN
+      RAISE EXCEPTION 'invalid_oab' USING ERRCODE='22023';
+    END IF;
     IF NEW.postal_code IS DISTINCT FROM OLD.postal_code AND NEW.postal_code IS NOT NULL AND NEW.postal_code !~ '^[0-9]{5}-?[0-9]{3}$' THEN
       RAISE EXCEPTION 'invalid_postal_code' USING ERRCODE='22023';
     END IF;

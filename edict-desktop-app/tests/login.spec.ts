@@ -24,7 +24,7 @@ let profileMode: 'active' | 'denied' | 'unavailable' = 'active';
 const profileCity = { value: '00000000-0000-4000-8000-000000000138', label: 'São Paulo - SP' };
 const samplePersonalProfile: PersonalProfile = {
   name: 'Pessoa de Teste', gender: null, personal_email: null, birth_date: '1996-03-05', phone: null, postal_code: null,
-  address: null, address_number: null, address_complement: null, neighborhood: null, city_id: null, clothing_size: null,
+  address: null, address_number: null, address_complement: null, neighborhood: null, city_id: null, clothing_size: null, oab: null,
   cpf: '12345678901', corporate_email: 'colaborador@example.com', city_label: null, job_position: 'Analista',
   contract_type: 'CLT',
 };
@@ -517,6 +517,7 @@ test('a prévia de privacidade pode ser lida antes do login e pelo perfil', asyn
 
 test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, testInfo) => {
   test.setTimeout(60_000);
+  test.setTimeout(60_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await enterSophia();
   await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1120, 660));
@@ -566,6 +567,12 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await birth.fill('29/02/1996');
   await profile.getByLabel('Celular').fill('11999990000');
   await profile.getByLabel('Tamanho de roupa').fill('M');
+  const oab = profile.getByLabel('OAB', { exact: true });
+  await oab.fill('221.911');
+  await save.click();
+  await expect(page.locator('.toaster').getByRole('alert').last()).toContainText('OAB com a UF');
+  expect(personalWrites).toHaveLength(0);
+  await oab.fill('oab/mg 221.911');
   await profile.getByLabel('CEP', { exact: true }).fill('01001000');
   await profile.getByLabel('Logradouro').fill('Praça da Sé');
   await profile.getByRole('combobox', { name: 'Cidade e UF' }).fill('São Paulo');
@@ -583,7 +590,7 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await expect(page.getByText('Perfil atualizado.', { exact: true })).toBeVisible();
   expect(personalWrites).toEqual([{
     name: 'Pessoa Atualizada', gender: 'Outros', personal_email: 'pessoa@example.com', birth_date: '1996-02-29',
-    phone: '11999990000', postal_code: '01001000', address: 'Praça da Sé', city_id: profileCity.value, clothing_size: 'M',
+    phone: '11999990000', postal_code: '01001000', address: 'Praça da Sé', city_id: profileCity.value, clothing_size: 'M', oab: 'MG221911',
   }]);
   const rejected = await page.evaluate(() => window.edict!.auth.savePersonalProfile({ id: 'outro' } as never));
   expect(rejected).toEqual({ ok: false, code: 'validation' });
@@ -592,6 +599,7 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await expect(name).toHaveValue('Pessoa Atualizada');
   await expect(birth).toHaveValue('29/02/1996');
   await expect(gender).toHaveValue('Outros');
+  await expect(oab).toHaveValue('MG 221.911');
   await expect(profile.getByRole('combobox', { name: 'Cidade e UF' })).toHaveValue('São Paulo - SP');
   const theme = page.getByRole('button', { name: 'Alternar tema', exact: true });
   await theme.click();

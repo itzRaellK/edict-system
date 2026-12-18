@@ -1,6 +1,6 @@
 # Schema `pleadings`: peças
 
-Data: 18/12/2026. Estado: **SQLs escritos e testados em PostgreSQL 17 local e em transação desfeita no Supabase. Ainda não aplicado.**
+Data: 18/12/2026. Estado: **aplicado e conferido no Supabase em 18/12/2026**, com autorização do usuário, junto com `users.users.oab`. São 10 tabelas com RLS, 6 views e o tipo Petição inicial com as três assinaturas. Ainda não há DOCX base, prompts ligados nem peças.
 
 Fluxo, agentes e interface em [peças](../../../application/29-pecas.md).
 

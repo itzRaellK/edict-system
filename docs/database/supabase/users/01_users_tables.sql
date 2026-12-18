@@ -125,6 +125,8 @@ CREATE TABLE users.users (
   neighborhood text,
   city_id uuid,
   clothing_size text,
+  -- UF e numero, como MG123456; opcional, so para advogados.
+  oab varchar(9) CONSTRAINT users_oab_check CHECK (oab ~ '^[A-Z]{2}[0-9]{1,6}[A-Z]?$') CONSTRAINT users_oab_key UNIQUE,
   unit_id uuid REFERENCES users.units (id) ON DELETE RESTRICT,
   sector_id uuid REFERENCES users.sectors (id) ON DELETE RESTRICT,
   role_id uuid REFERENCES users.roles (id) ON DELETE RESTRICT,

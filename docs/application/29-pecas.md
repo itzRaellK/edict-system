@@ -155,7 +155,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 
 1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
 2. **Prompts e núcleo (feitos em 18/12/2026):** os três primeiros prompts ficam em `docs/pleadings/peticao-inicial`, escritos a partir da orientação do escritório. `generatePleading` escreve, valida, revisa e devolve o conteúdo do DOCX. `node scripts/check-pleading.mjs`, no backend, gera um caso LOAS fictício com o modelo real, sem gravar no banco.
-3. **Estrutura:** SQLs de `pleadings` escritos e testados; falta aplicar, junto com a OAB em Meu perfil.
+3. **Estrutura:** schema `pleadings` e OAB em Meu perfil aplicados em 18/12/2026.
 4. **Geração no sistema:** reunir as provas do processo, fila, gravação da peça e das pendências.
 5. **Telas:** tipos e temas, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
 6. **Correção** e início pela Sophia.

@@ -12,7 +12,8 @@ SELECT u.id,u.name,u.gender,u.personal_email,u.birth_date,
        u.cpf,u.corporate_email,u.is_sector_leader,u.is_unit_manager,
        (SELECT c.name||' - '||s.abbreviation FROM geo.cities c JOIN geo.states s ON s.id=c.state_id WHERE c.id=u.city_id) AS city_label,
        (SELECT j.name FROM users.job_positions j WHERE j.id=u.job_position_id) AS job_position,
-       (SELECT t.name FROM users.contract_types t WHERE t.id=u.contract_type_id) AS contract_type
+       (SELECT t.name FROM users.contract_types t WHERE t.id=u.contract_type_id) AS contract_type,
+       u.oab
 FROM users.users u
 WHERE u.status='active' AND u.id=(SELECT users.current_actor_id())
 WITH LOCAL CHECK OPTION;

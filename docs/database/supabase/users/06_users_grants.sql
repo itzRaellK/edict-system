@@ -34,7 +34,7 @@ GRANT EXECUTE ON FUNCTION users.current_actor_id() TO authenticated;
 
 -- Dados pessoais do proprio titular. Nenhum grant para essas colunas na tabela.
 GRANT SELECT ON users.my_personal_profile TO authenticated;
-GRANT UPDATE (name,gender,personal_email,birth_date,phone,postal_code,address,address_number,address_complement,neighborhood,city_id,clothing_size)
+GRANT UPDATE (name,gender,personal_email,birth_date,phone,postal_code,address,address_number,address_complement,neighborhood,city_id,clothing_size,oab)
 ON users.my_personal_profile TO authenticated;
 
 -- BEGIN USER MANAGEMENT
