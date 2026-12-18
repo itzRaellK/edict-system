@@ -32,6 +32,8 @@ O arquivo tem timbre, cabeçalho, rodapé, margens, assinaturas fixas e os estil
 | `{{responsavel}}` | Responsável pelo processo, preenchido pelo sistema |
 | `{{anexos}}` | Blocos depois da assinatura, como quesitos e rol de documentos |
 
+As assinaturas seguem os modelos do escritório: os dois sócios lado a lado, com nome em negrito e OAB, e o responsável centralizado abaixo, também com OAB.
+
 Só `{{corpo}}` é obrigatório. O base da petição inicial está em `docs/petitions/peticao-inicial/base.docx`, com o timbre do M01 em papel A4; o modelo original usava papel Carta.
 
 ## Como o visual fica padronizado

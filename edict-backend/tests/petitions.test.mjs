@@ -33,6 +33,14 @@ test('letterhead, footer and styles of the base reach the petition untouched',as
   for(const path of ['word/styles.xml','word/header1.xml','word/footer1.xml','word/media/image1.png'])
     assert.equal(await part(result,path),await part(base,path));
 });
+test('the partners sign side by side and the responsible lawyer below, as in the models of the office',async()=>{
+  const xml=await part(await renderPetition(base,content(loas)),'word/document.xml');
+  const table=xml.match(/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?<\/w:tbl>/g).find(item=>item.includes('OAB/MG'));
+  assert.equal(table.match(/<w:tr>/g).length,1);
+  assert.deepEqual(table.match(/<w:tc>[\s\S]*?<\/w:tc>/g).map(cell=>paragraphs(cell).map(item=>item.text)),
+    [['RAFAEL MORAES PEREIRA','OAB/MG 142.862'],['PHILIPE SILVA REIS PEREIRA','OAB/MG 167.582']]);
+  assert.deepEqual(paragraphs(xml.slice(xml.indexOf(table)+table.length)).slice(0,2).map(item=>item.text),['NOME DO RESPONSÁVEL','[A conferir: OAB do responsável]']);
+});
 test('each list restarts its own counter and the headings share one',async()=>{
   const result=await renderPetition(base,content(loas)),items=paragraphs(await part(result,'word/document.xml'));
   const ids=style=>items.filter(item=>item.style===style).map(item=>/w:numId w:val="(\d+)"/.exec(item.xml)?.[1]);
