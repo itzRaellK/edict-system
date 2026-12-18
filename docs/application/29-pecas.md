@@ -2,51 +2,114 @@
 
 Data: 18/12/2026. Estado: **proposta em revisão, não implementada.**
 
-O módulo prepara e corrige petições a partir do processo, dos documentos do cliente e dos modelos do escritório. A IA escolhe o modelo, preenche e revisa. Uma pessoa confere, edita o DOCX e conclui.
+O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
 A referência é o módulo já testado no RMadv, descrito em `docs/archives/petition/pecas.md`. As tabelas estão no [schema `petitions`](../database/supabase/petitions/readme.md).
+
+## Ideia central
+
+Decisão do usuário em 18/12/2026: um único DOCX base por tipo de peça. As variações ficam em prompts por tema, sem um arquivo para cada cenário.
+
+| Camada | O que define | Exemplo |
+| --- | --- | --- |
+| **Tipo de peça** | O DOCX base e o prompt geral: ordem das seções e regras de redação | Petição inicial, embargos |
+| **Tema** | Um prompt curto com o que é próprio do assunto | BPC/LOAS à pessoa com deficiência |
+| **Caso** | Processo, documentos do cliente e orientação opcional da pessoa | — |
+
+Assunto novo é um prompt novo. Tipo de peça novo é um DOCX base e um prompt geral. Nenhum dos dois exige mudança no código.
+
+Os sete modelos LOAS do RMadv sustentam a decisão. Eles têm 43 parágrafos em comum e diferem só em texto: nome da ação, quadro-resumo e blocos do cenário. A formatação é manual em todos, sem estilos nomeados, e um deles já usa outro tamanho de fonte em parte do texto.
+
+## DOCX base
+
+O arquivo tem timbre, cabeçalho, rodapé, margens, assinaturas fixas e os estilos nomeados do Word. No lugar do conteúdo, tem só quatro regiões:
+
+| Região | Conteúdo |
+| --- | --- |
+| `{{enderecamento}}` | Juízo a que a peça se dirige |
+| `{{corpo}}` | Da qualificação aos pedidos e valor da causa |
+| `{{fechamento}}` | Cidade, data e responsável |
+| `{{anexos}}` | O que vem depois da assinatura, como quesitos e rol de documentos |
+
+Um tipo de peça pode dispensar regiões. `{{corpo}}` é obrigatória.
+
+## Como o visual fica padronizado
+
+A IA não escolhe fonte, cor, tamanho ou espaçamento. Ela devolve uma lista de blocos, e o código aplica a cada um o estilo de mesmo nome no DOCX base.
+
+| Bloco | Estilo no Word | Uso |
+| --- | --- | --- |
+| `titulo` | Edict Título | Seções; o código numera (I, II, III) |
+| `subtitulo` | Edict Subtítulo | Divisões da seção |
+| `acao` | Edict Ação | Nome da ação, centralizado em negrito |
+| `paragrafo` | Edict Parágrafo | Texto corrido |
+| `citacao` | Edict Citação | Lei ou julgado, com recuo |
+| `alineas` | Edict Alínea | Pedidos: a), b), c) |
+| `numerada` | Edict Numerada | Quesitos e rol de documentos |
+| `quadro` | Edict Quadro | Resumo em duas colunas, rótulo e valor |
+| `texto_fixo` | O do próprio texto | Redação literal do prompt |
+
+**Negrito.** Títulos, nome da ação e rótulos do quadro já são negrito pelo estilo. No nome da parte e do representante, o código aplica. Dentro de parágrafos, a IA só pode marcar `**trecho**`, e o prompt do tipo diz quando. Outra marcação é recusada.
+
+**Vermelho.** Só em `[A conferir: ...]`, aplicado pelo código.
+
+Mudar fonte, cor ou espaçamento é editar o estilo no DOCX base. Todas as peças novas daquele tipo seguem a mudança, em qualquer tema.
+
+## Prompts
+
+Um prompt por tipo e um por tema. A revisão usa os mesmos textos, com uma instrução fixa do sistema para comparar a minuta com as regras e as provas. No RMadv, criação e revisão tinham prompts separados que repetiam a maior parte do conteúdo.
+
+O prompt do tema traz, em texto livre:
+
+- quando se aplica e o que confirmar nas provas;
+- o que entra no quadro-resumo;
+- situações do tema, cada uma em poucas linhas. Em LOAS: Bolsa Família, vínculo encerrado, menor com pensão, pedido sem decisão, restabelecimento;
+- fundamentos, pedidos e quesitos próprios.
+
+As situações se combinam. Um menor com pensão e vínculo encerrado usa as duas orientações na mesma peça, o que exigia adaptar um modelo no formato antigo.
+
+**Textos fixos.** Trechos que não podem variar, como a qualificação do INSS ou a declaração de autenticidade, ficam no prompt entre marcas:
+
+```text
+[[texto: inss]]
+INSTITUTO NACIONAL DO SEGURO SOCIAL – INSS, autarquia federal...
+[[fim]]
+```
+
+A IA só indica `inss` e o código insere a redação exata. Assim, o DOCX único não deixa a IA reescrever o que o escritório já definiu.
+
+## Fluxo
+
+1. **Início.** No processo, a pessoa escolhe **Nova peça**, o tipo e o tema. O tema já vem selecionado quando só um atende ao tipo de ação.
+2. **Provas.** O backend reúne cadastro, processo e documentos da pasta do cliente, lendo os que ainda não têm leitura. O que não puder ser lido vira pendência.
+3. **Criação.** A IA recebe os dois prompts e as provas e devolve os blocos por região, cada um com documento e página.
+4. **Validação.** O código confere blocos permitidos, textos fixos existentes, fontes citadas, datas e NB. O valor por extenso é escrito pelo código.
+5. **Revisão.** Outra chamada compara os blocos com as provas e propõe trocas por bloco.
+6. **Montagem.** O código gera o DOCX a partir do base e dos blocos revisados.
+7. **Conferência.** A pessoa vê o documento, as pendências e as fontes, e edita.
+8. **Conclusão.** O DOCX vai para a pasta do processo. A atividade do processo continua sendo concluída em Andamento.
+
+A correção lê o rascunho atual de volta em blocos, pelos estilos nomeados, e segue do passo 3. Uma peça feita fora do Edict entra como referência de conteúdo e sai no padrão do escritório.
 
 ## O que muda em relação ao RMadv
 
 | Assunto | RMadv | Edict |
 | --- | --- | --- |
-| Entrada | Tarefa importada do ADVBOX a cada 5 minutos | Pessoa inicia pelo processo |
-| Tipo de peça | Tipo de processo do ADVBOX mapeado para benefício | Tipo de ação do processo (`matters`) |
-| Provas | Pasta do Drive lida em cada geração | Pasta do cliente, com a leitura já guardada por documento |
-| Modelos e rascunhos | Volume do editor e SQLite por 48 horas | Backblaze, com cada versão preservada |
-| Fila | Tabela `operacoes` com reservas | BullMQ no worker, com o resultado no banco |
-| Modelo de IA | Fixo em `config.json` | Nível por fluxo em `FLOW_MODELS` |
-| Acesso ao banco | RPCs do schema `core` | Escrita direta com RLS |
-| Destino | Publicação no Google Drive | Pasta do processo no Edict |
+| Modelo | Um DOCX por cenário, com cerca de 40 campos | Um DOCX por tipo de peça, com 4 regiões |
+| Variação | Novo arquivo | Prompt do tema |
+| Entrada | Tarefa do ADVBOX | Pessoa inicia pelo processo |
+| Provas | Pasta do Drive lida em cada geração | Leitura já guardada por documento |
+| Rascunhos | SQLite por 48 horas | Backblaze, com cada versão preservada |
+| Destino | Google Drive | Pasta do processo no Edict |
 
-## O que se mantém
-
-- Roteiro com instruções de criação e de revisão, e versões publicadas imutáveis.
-- DOCX com `{{campo}}` como base visual. A IA devolve texto por campo e o código aplica no arquivo.
-- Duas passagens da IA: criação e revisão, com saída estruturada e validada.
-- Fonte por campo, pendências explícitas e `[A conferir: ...]` em vermelho quando falta prova.
-- Conferência humana obrigatória antes da conclusão.
-
-## Fluxo
-
-1. **Início.** No processo, a pessoa escolhe **Nova peça** e o roteiro, que já vem selecionado quando só um atende ao tipo de ação. Pode escrever uma orientação para o caso.
-2. **Provas.** O backend reúne o cadastro, o processo e os documentos da pasta do cliente. Documentos ainda sem leitura são lidos neste momento. Os que não puderem ser lidos, como arquivos acima de 10 MB, viram pendência.
-3. **Modelo.** A IA escolhe entre os modelos do roteiro pela orientação de uso e pelas provas. Se as provas não permitem decidir, a geração para e pergunta à pessoa.
-4. **Campos do sistema.** O código preenche o que já é conhecido: nome da parte, responsável pelo processo e valor da causa por extenso.
-5. **Criação.** A IA preenche os demais campos, cada um com documento e página.
-6. **Validação.** O código confere campos obrigatórios, existência das fontes citadas, formato de datas e do NB.
-7. **Revisão.** Outra chamada compara a minuta com as provas e propõe ajustes só em campos variáveis. O texto fixo do modelo não muda; uma correção necessária nele vira pendência.
-8. **Conferência.** A pessoa vê o DOCX, as pendências e as fontes, e edita.
-9. **Conclusão.** O DOCX vai para a pasta do processo como `{CPF/CNPJ} - Petição inicial.docx`. A atividade "Elaborar petição inicial" continua sendo concluída em Andamento.
-
-A correção segue o mesmo caminho a partir do rascunho atual ou de um DOCX enviado.
+Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passagens da IA, fontes, pendências e conferência humana.
 
 ## Interface
 
 - **Processos:** ação **Peças** na linha, com as peças daquele processo e **Nova peça**.
-- **Página Peças:** tabela de todas as peças, com cliente, processo, roteiro, responsável, situação e Atualizado em.
+- **Página Peças:** tabela de todas as peças.
 - **Conferência:** documento ao centro; pendências e fontes ao lado.
-- **Roteiros:** instruções e modelos DOCX, com rascunho e publicação.
+- **Tipos e temas:** lista de tipos, cada um com o DOCX base, o prompt e seus temas. Editar cria rascunho; publicar passa a valer para as próximas peças.
 
 Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as partes específicas na pasta da rota.
 
@@ -54,33 +117,32 @@ Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as par
 
 | Parte | Local previsto |
 | --- | --- |
-| Leitura e preenchimento do DOCX, sem IA | `edict-backend/src/petitions/docx.ts` |
+| Contrato dos blocos | `edict-backend/src/petitions/blocks.ts` |
+| Montagem e leitura do DOCX, sem IA | `edict-backend/src/petitions/docx.ts` |
 | Reunião das provas | `edict-backend/src/petitions/evidence.ts` |
-| Escolha, criação e revisão | `edict-backend/src/petitions/generation.ts` |
-| Fila própria, para não disputar vaga com o chat | `edict-petitions` em `jobs.ts` |
+| Criação e revisão | `edict-backend/src/petitions/generation.ts` |
+| Fila própria | `edict-petitions` em `jobs.ts` |
 | Modelos por fluxo | `petitionWriting` e `petitionReview` em `FLOW_MODELS` |
 | Telas | `edict-desktop-app/src/components/petitions` |
 
-O backend já tem `jszip` para abrir o DOCX. Falta uma biblioteca para alterar o XML; `saxes`, usada hoje, apenas lê. Nos sete modelos tratados, todo `{{campo}}` está inteiro em um único trecho de formatação, o que simplifica o preenchimento. Modelos editados no Word podem quebrar um campo em vários trechos, então o envio do modelo precisa conferir isso.
-
-Roteiros são separados dos treinamentos da Sophia. Treinamento é texto consultado por assunto; roteiro tem versão imutável, dois conjuntos de instruções e arquivos DOCX. A Sophia poderá iniciar uma peça e informar sua situação pelo mesmo backend, em etapa posterior.
+O envio do DOCX base confere as regiões e os estilos e recusa o arquivo se faltar algum, dizendo qual. O backend já tem `jszip`; falta uma biblioteca para alterar o XML, porque `saxes` apenas lê.
 
 ## Dados pessoais
 
 - A [pseudonimização](27-pseudonimizacao.md) troca CPF, RG, telefone e outros números antes do envio ao modelo. Nome, CID e conteúdo de laudos seguem em texto, porque a peça depende deles.
-- Os DOCX de `docs/archives/petition/loas-originais` contêm dados de casos reais e ficam fora do Git. Os modelos usados pelo produto são os tratados, sem CPF nem NB.
+- Os DOCX de `docs/archives/petition/loas-originais` contêm dados de casos reais e ficam fora do Git.
 
 ## Etapas
 
-1. **Estrutura:** revisar este desenho, gerar e aplicar os SQLs de `petitions`.
-2. **Motor DOCX:** ler campos, preencher, remover seção vazia e renumerar, com testes nos sete modelos LOAS.
-3. **Roteiros:** tela, publicação e carga do roteiro LOAS.
-4. **Geração:** provas, escolha do modelo, criação, validação e revisão.
-5. **Conferência:** primeiro com baixar e reenviar o DOCX; depois com o [ONLYOFFICE](22-editor-de-documentos.md).
-6. **Correção** de peça existente e início pela Sophia.
+1. **Prova do visual:** criar o DOCX base da petição inicial e o montador, com uma peça LOAS fictícia para conferir no Word. Sem banco e sem IA.
+2. **Prompts:** escrever o prompt da petição inicial e o do tema LOAS a partir do material do RMadv.
+3. **Estrutura:** gerar e aplicar os SQLs de `petitions`.
+4. **Geração:** provas, criação, validação e revisão.
+5. **Telas:** tipos e temas, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
+6. **Correção** e início pela Sophia.
 
 ## Decisões pendentes
 
-1. **Início da peça.** Recomendação: sempre por uma pessoa. A alternativa é gerar sozinha quando o processo chegar a "Elaborar petição inicial".
-2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar o roteiro. A alternativa é apagar os intermediários.
+1. **Início da peça.** Recomendação: sempre por uma pessoa.
+2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar os prompts.
 3. **Agências do INSS e jurisdições.** Recomendação: trazer os cadastros do RMdata, ligados a `geo` pelo código IBGE. Sem eles, o endereçamento sai sempre para conferência.

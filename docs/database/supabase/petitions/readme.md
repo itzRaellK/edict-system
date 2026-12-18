@@ -19,57 +19,56 @@ O fluxo, a interface e as diferenças em relação ao RMadv estão em [peças](.
 
 O bloco universal (`status`, criação, atualização e inativação) fica implícito em todas.
 
-### `petitions.playbooks` (roteiro)
+### `petitions.petition_types` (tipo de peça)
 
-Ensina a IA a preparar um tipo de peça. Exemplo: "BPC/LOAS à pessoa com deficiência, petição inicial".
-
-| Coluna | Tipo | Regra |
-| --- | --- | --- |
-| `id` | `uuid` | PK |
-| `name` | `varchar(160)` | Obrigatório; único sem diferenciar maiúsculas |
-
-### `petitions.playbook_matter_types`
-
-Tipos de ação em que o roteiro pode ser usado.
+Exemplos: petição inicial, embargos.
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `playbook_id` | `uuid` | FK para `petitions.playbooks` |
-| `matter_type_id` | `uuid` | FK para `matters.matter_types`; único por roteiro |
+| `name` | `varchar(120)` | Obrigatório; único sem diferenciar maiúsculas |
 
-O mesmo tipo pode ter vários roteiros. O catálogo atual tem um único "Benefício de Prestação Continuada (BPC/LOAS)", que atende pessoa com deficiência e pessoa idosa. Nesse caso, a pessoa escolhe o roteiro ao iniciar a peça.
+### `petitions.petition_type_versions`
 
-### `petitions.playbook_versions`
-
-| Coluna | Tipo | Regra |
-| --- | --- | --- |
-| `id` | `uuid` | PK |
-| `playbook_id` | `uuid` | FK para `petitions.playbooks` |
-| `number` | `integer` | Sequencial por roteiro |
-| `shared_instructions` | `text` | Redação de referência e regras válidas na criação e na revisão |
-| `creation_instructions` | `text` | Instruções da criação |
-| `review_instructions` | `text` | Instruções da revisão |
-| `published_at`, `published_by` | `timestamptz`, `uuid` | Vazios no rascunho |
-
-Há no máximo um rascunho por roteiro. A versão em uso é a publicada de maior número. Depois de publicada, a versão e seus modelos não mudam (trigger); editar cria outro rascunho.
-
-`shared_instructions` existe porque os dois prompts LOAS do RMadv repetem a mesma redação de referência e o mesmo catálogo de modelos. Com o texto em um só lugar, criação e revisão não divergem.
-
-### `petitions.templates` (modelo DOCX)
+Cada versão reúne o DOCX base e o prompt geral, que mudam juntos.
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
-| `playbook_version_id` | `uuid` | FK para `petitions.playbook_versions` |
-| `name` | `varchar(160)` | Exemplo: "Vínculo encerrado e Bolsa Família"; único por versão |
-| `usage_guidance` | `text` | Quando usar este modelo; é o que a IA lê para escolher |
-| `sort_order` | `integer` | Posição na lista |
-| `storage_key` | `text` | `petitions/templates/{id}.docx` no Backblaze; único por versão |
+| `petition_type_id` | `uuid` | FK para `petitions.petition_types` |
+| `number` | `integer` | Sequencial por tipo |
+| `instructions` | `text` | Prompt geral: seções, redação, negrito e textos fixos |
+| `storage_key` | `text` | `petitions/bases/{id}.docx` no Backblaze, da versão em que o arquivo foi enviado |
 | `file_id` | `text` | Versão exata do arquivo no Backblaze |
 | `sha256` | `char(64)` | Hash do arquivo |
+| `published_at`, `published_by` | `timestamptz`, `uuid` | Vazios no rascunho |
 
-Os campos `{{campo}}` são lidos do próprio DOCX, sem cópia no banco. Uma versão nova do roteiro pode apontar para o mesmo arquivo da anterior.
+Alterar só o prompt cria uma versão que aponta para o mesmo arquivo.
+
+### `petitions.themes` (tema)
+
+Exemplo: "BPC/LOAS à pessoa com deficiência", do tipo petição inicial.
+
+| Coluna | Tipo | Regra |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `petition_type_id` | `uuid` | FK para `petitions.petition_types` |
+| `matter_type_id` | `uuid` | FK para `matters.matter_types`; vazio quando serve a qualquer tipo de ação |
+| `name` | `varchar(160)` | Obrigatório; único por tipo de peça |
+
+O mesmo tipo de ação pode ter vários temas. O catálogo tem um único "Benefício de Prestação Continuada (BPC/LOAS)", que atende pessoa com deficiência e pessoa idosa; nesse caso, a pessoa escolhe o tema.
+
+### `petitions.theme_versions`
+
+| Coluna | Tipo | Regra |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `theme_id` | `uuid` | FK para `petitions.themes` |
+| `number` | `integer` | Sequencial por tema |
+| `instructions` | `text` | Prompt do tema |
+| `published_at`, `published_by` | `timestamptz`, `uuid` | Vazios no rascunho |
+
+Nas duas tabelas de versão há no máximo um rascunho, e vale a publicada de maior número. Versão publicada não muda (trigger); editar cria outro rascunho. Tipo e tema têm versões separadas, então ajustar um tema não afeta os demais.
 
 ### `petitions.petitions` (peça)
 
@@ -77,7 +76,7 @@ Os campos `{{campo}}` são lidos do próprio DOCX, sem cópia no banco. Uma vers
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `case_id` | `uuid` | FK para `matters.cases`, `ON DELETE RESTRICT` |
-| `playbook_id` | `uuid` | FK para `petitions.playbooks` |
+| `theme_id` | `uuid` | FK para `petitions.themes`; o tipo de peça vem do tema |
 | `instructions` | `text` | Opcional: orientação da pessoa para este caso |
 | `concluded_at`, `concluded_by` | `timestamptz`, `uuid` | Conclusão pela pessoa, após a conferência |
 | `document_id` | `uuid` | FK para `documents.documents`: arquivo final na pasta do processo |
@@ -98,13 +97,13 @@ Cliente, responsável e tipo de ação vêm do processo. A situação mostrada n
 | `id` | `uuid` | PK; também é o id do job |
 | `petition_id` | `uuid` | FK para `petitions.petitions` |
 | `kind` | `text` | `creation` ou `correction` |
-| `playbook_version_id` | `uuid` | Versão do roteiro usada |
-| `template_id` | `uuid` | Modelo escolhido pela IA ou pela pessoa; vazio até a escolha |
+| `petition_type_version_id` | `uuid` | Versão do tipo usada: DOCX base e prompt geral |
+| `theme_version_id` | `uuid` | Versão do tema usada |
 | `base_draft_id` | `uuid` | Rascunho corrigido; obrigatório em `correction` |
 | `state` | `text` | `queued`, `running`, `completed`, `failed` |
 | `run_until` | `timestamptz` | Prazo da execução |
 | `finished_at` | `timestamptz` | Fim |
-| `error_code` | `varchar(64)` | Só em `failed`; `template_undecided` pede que a pessoa escolha o modelo e gere de novo |
+| `error_code` | `varchar(64)` | Só em `failed` |
 
 Um índice único parcial garante uma geração em andamento por peça. `state` é estado técnico de execução, como `documents.processing_state`, e não a situação de negócio.
 
@@ -123,13 +122,13 @@ Um índice único parcial garante uma geração em andamento por peça. `state` 
 
 Cada gravação cria um rascunho; nenhum é sobrescrito. Quem salva informa o número que abriu e o banco recusa a gravação se já houver outro mais novo.
 
-### `petitions.generation_sources` (fontes por campo)
+### `petitions.generation_sources` (fontes por bloco)
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
 | `id` | `uuid` | PK |
 | `generation_id` | `uuid` | FK para `petitions.generations` |
-| `field` | `varchar(80)` | Campo do modelo, como `der` |
+| `block` | `varchar(40)` | Indicador do bloco, gravado no DOCX para localizar o trecho mesmo após edições |
 | `document_id` | `uuid` | FK para `documents.documents`; `SET NULL` na exclusão do documento |
 | `page` | `integer` | Página, quando houver |
 
@@ -140,15 +139,15 @@ Cada gravação cria um rascunho; nenhum é sobrescrito. Quem salva informa o n�
 | `id` | `uuid` | PK |
 | `petition_id` | `uuid` | FK para `petitions.petitions` |
 | `generation_id` | `uuid` | Geração que apontou a pendência |
-| `field` | `varchar(80)` | Campo do modelo, quando houver |
+| `block` | `varchar(40)` | Bloco da pendência, quando houver |
 | `description` | `text` | O que falta e qual documento ou ação resolve |
 | `resolved_at`, `resolved_by` | `timestamptz`, `uuid` | Resolução pela pessoa |
 
 ## Cadastros de endereçamento
 
-Todos os modelos LOAS pedem `orgao_julgador`, `subsecao`, `cidade_jurisdicao`, `cidade_agencia_inss` e `endereco_inss`. O RMadv resolve esses campos com três tabelas de referência: agências do INSS, municípios de cada agência e jurisdição por município.
+As iniciais previdenciárias precisam do juízo, da subseção e da agência do INSS com endereço. O RMadv resolve esses dados com três tabelas de referência: agências do INSS, municípios de cada agência e jurisdição por município.
 
-O mesmo conteúdo serviria aqui ligado a `geo` pelo código IBGE. Fica fora da primeira versão do schema até a decisão sobre trazer esses cadastros. Sem eles, os campos saem como `[A conferir: ...]`; a IA não deduz competência.
+O mesmo conteúdo serviria aqui ligado a `geo` pelo código IBGE. Fica fora da primeira versão do schema até a decisão sobre trazer esses cadastros. Sem eles, esses dados saem como `[A conferir: ...]`; a IA não deduz competência.
 
 ## Escrita e acesso
 
