@@ -4,12 +4,12 @@ import type {Usage} from '../contracts.js';
 import {ServiceError} from '../errors.js';
 import {executionSettings} from '../settings.js';
 import {PleadingBlock,fixedTexts,inlineRuns,resolveFixed} from './blocks.js';
-import type {PleadingContent} from './docx.js';
+import type {PleadingContent,Signature} from './docx.js';
 
 /** One case as the model sees it. Documents are numbered from 1 in this order, and the sources point to those numbers. */
 export interface PleadingCase {
   client:{name:string;registration:Record<string,string>};
-  responsible:string;
+  signatures:readonly Signature[];
   /** Process data that the registration already has: matter type, protocol, lawsuit number. */
   process:Record<string,string>;
   guidance?:string;
@@ -141,7 +141,7 @@ export async function generatePleading(provider:ModelProvider,prompts:readonly s
     reviewing+'\n\n<minuta>\n'+JSON.stringify({...draft,body:numbered(draft.body),attachments:numbered(draft.attachments)})+'\n</minuta>',
     value=>{const result=validate(applyReview(draft,value),fixed,subject);changes=value.changes;return result;});
   const content:PleadingContent={
-    address:reviewed.address,place:reviewed.city+', data da assinatura eletrônica.',responsible:subject.responsible.toLocaleUpperCase('pt-BR'),
+    address:reviewed.address,place:reviewed.city+', data da assinatura eletrônica.',signatures:subject.signatures,
     body:resolveFixed(reviewed.body.map(item=>item.block),fixed),attachments:resolveFixed(reviewed.attachments.map(item=>item.block),fixed),
     names:[subject.client.name.toLocaleUpperCase('pt-BR')],
   };

@@ -11,20 +11,26 @@ export const BASE_STYLES={
   address:'Edict Endereçamento',heading:'Edict Título',subheading:'Edict Subtítulo',action:'Edict Ação',
   paragraph:'Edict Parágrafo',quotation:'Edict Citação',letters:'Edict Alínea',numbers:'Edict Numerada',
   summary:'Edict Quadro',summaryLabel:'Edict Quadro Rótulo',summaryValue:'Edict Quadro Valor',
+  signature:'Edict Assinatura',signatureOab:'Edict Assinatura OAB',
   bold:'Edict Destaque',check:'Edict Conferir',
 } as const;
 type StyleRole=keyof typeof BASE_STYLES;
 /** Markers, each alone in its own paragraph. Regions receive blocks; lines receive one text and keep their style. */
-export const BASE_MARKERS=['enderecamento','corpo','local','responsavel','anexos'] as const;
+export const BASE_MARKERS=['enderecamento','corpo','local','assinaturas','anexos'] as const;
 type Marker=typeof BASE_MARKERS[number];
 const REQUIRED:readonly Marker[]=['corpo'];
+
+/** Who signs, by line and place in the line; a null name is a responsible person not yet known. */
+export interface Signature {line:number;position:number;name:string|null;oab:string|null}
+/** MG221911, as the registration keeps it, becomes OAB/MG 221.911. */
+export const formatOab=(oab:string)=>`OAB/${oab.slice(0,2)} ${oab.slice(2).replace(/^\d+/,digits=>digits.replace(/\B(?=(\d{3})+$)/g,'.'))}`;
 
 export interface PleadingContent {
   address:string;
   body:readonly WrittenBlock[];
   /** City and date line of the closing. */
   place:string;
-  responsible:string;
+  signatures:readonly Signature[];
   attachments:readonly WrittenBlock[];
   /** Party and representative: the first mention of each in the body is bold without depending on the model. */
   names:readonly string[];
@@ -115,13 +121,24 @@ export async function renderPleading(bytes:Uint8Array,content:PleadingContent):P
       default:return paragraph(block.type,block.text);
     }
   }).join('');
+  /** One row per line of signatures, in equal columns without borders: one name is centered, two stand side by side. */
+  const signatures=()=>[...new Set(content.signatures.map(item=>item.line))].sort((a,b)=>a-b).map(number=>{
+    const people=content.signatures.filter(item=>item.line===number).sort((a,b)=>a.position-b.position),width=Math.floor(5000/people.length);
+    return '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid>'
+      +people.map(()=>`<w:gridCol w:w="${Math.floor(9071/people.length)}"/>`).join('')+'</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>'
+      +people.map(person=>`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="pct"/></w:tcPr>`
+        +paragraph('signature',person.name?.toLocaleUpperCase('pt-BR')??'[A conferir: responsável pela peça]')
+        +paragraph('signatureOab',person.oab?formatOab(person.oab):`[A conferir: OAB${person.name?' de '+person.name:' do responsável'}]`)+'</w:tc>').join('')
+      // Word joins tables in sequence: a paragraph almost without height keeps the lines apart.
+      +'</w:tr></w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>';
+  }).join('');
   const line=(original:string,value:string)=>/^<w:p(?:\s[^>]*)?>\s*(?:<w:pPr>[\s\S]*?<\/w:pPr>|<w:pPr\/>)?/.exec(original)![0]+runs(value)+'</w:p>';
 
   const written:Record<Marker,(original:string)=>string>={
     enderecamento:()=>paragraph('address',content.address),
     corpo:()=>write(content.body),
     local:original=>line(original,content.place),
-    responsavel:original=>line(original,`**${content.responsible}**`),
+    assinaturas:signatures,
     anexos:()=>write(content.attachments),
   };
   const document=base.document.replace(PARAGRAPH,original=>{

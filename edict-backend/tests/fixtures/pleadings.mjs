@@ -2,6 +2,9 @@
 const p=text=>({type:'paragraph',text}),h=(text,numbered=true)=>({type:'heading',text,numbered});
 const fixed=(name,values={})=>({type:'fixed',name,values:Object.entries(values).map(([name,value])=>({name,value}))});
 
+export const signatures=[{line:1,position:1,name:'Rafael Moraes Pereira',oab:'MG142862'},{line:1,position:2,name:'Philipe Silva Reis Pereira',oab:'MG167582'},
+  {line:2,position:1,name:'Advogada Exemplo',oab:null}];
+
 export const prompt=`
 [[texto: inss]]
 em face do **INSTITUTO NACIONAL DO SEGURO SOCIAL – INSS**, autarquia federal, inscrita no CNPJ sob o nº 29.979.036/0001-40, com endereço na Agência da Previdência Social de {{cidade_agencia}}, {{endereco_agencia}}, pelos fatos e fundamentos a seguir expostos.
@@ -44,7 +47,7 @@ export const loas={
     {type:'letters',items:['a concessão da gratuidade da justiça;','a concessão da tutela de urgência para implantação imediata do benefício;','a citação do INSS, por meio de seu representante legal, para, querendo, contestar no prazo legal, sob pena de sofrer os efeitos da revelia;','a realização de perícia médica e de avaliação social;','a procedência do pedido, com a concessão do benefício desde **10/03/2026 (DER)** e o pagamento das parcelas vencidas.']},
     h('DO VALOR DA CAUSA'),p('Dá-se à causa o valor de [A conferir: cálculo das parcelas vencidas e vincendas].'),
   ],
-  place:'Governador Valadares/MG, data da assinatura eletrônica.',responsible:'NOME DO RESPONSÁVEL',
+  place:'Governador Valadares/MG, data da assinatura eletrônica.',signatures,
   attachments:[
     h('QUESITOS PARA A PERÍCIA MÉDICA'),{type:'numbers',items:['Qual é a condição de saúde da parte autora e desde quando há registro dela?','Há impedimento de natureza física, mental, intelectual ou sensorial?','O impedimento produz efeitos por prazo igual ou superior a dois anos?']},
     h('QUESITOS PARA A AVALIAÇÃO SOCIAL'),{type:'numbers',items:['Quem mora na residência e qual é a renda de cada pessoa?','Quais barreiras a parte autora enfrenta na vida diária?']},
@@ -66,5 +69,5 @@ export const consumer={
     {type:'letters',items:['a citação da ré;','a declaração de inexistência do débito;','a exclusão do nome do autor dos cadastros de inadimplentes;','a condenação da ré ao pagamento de indenização por danos morais.']},
     h('DO VALOR DA CAUSA'),p('Dá-se à causa o valor de [A conferir: soma dos pedidos].'),
   ],
-  place:'Governador Valadares/MG, data da assinatura eletrônica.',responsible:'NOME DO RESPONSÁVEL',attachments:[],names:['JOÃO EXEMPLO DE SOUZA'],
+  place:'Governador Valadares/MG, data da assinatura eletrônica.',signatures,attachments:[],names:['JOÃO EXEMPLO DE SOUZA'],
 };

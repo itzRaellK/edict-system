@@ -25,17 +25,17 @@ Os sete modelos LOAS do RMadv sustentam a decisão. Eles têm 43 parágrafos em 
 
 ## DOCX base
 
-O arquivo tem timbre, cabeçalho, rodapé, margens, assinaturas fixas e os estilos nomeados do Word. O conteúdo entra em cinco marcadores, cada um sozinho no seu parágrafo:
+O arquivo tem timbre, cabeçalho, rodapé, margens e os estilos nomeados do Word. O conteúdo entra em cinco marcadores, cada um sozinho no seu parágrafo:
 
 | Marcador | Conteúdo |
 | --- | --- |
 | `{{enderecamento}}` | Juízo a que a peça se dirige |
 | `{{corpo}}` | Blocos, da qualificação ao valor da causa |
 | `{{local}}` | Linha de cidade e data, preenchida pelo sistema |
-| `{{responsavel}}` | Responsável pelo processo, preenchido pelo sistema |
+| `{{assinaturas}}` | Quem assina, conforme a configuração do tipo de peça |
 | `{{anexos}}` | Blocos depois da assinatura, como quesitos e rol de documentos |
 
-As assinaturas seguem os modelos do escritório: os dois sócios lado a lado, com nome em negrito e OAB, e o responsável centralizado abaixo, também com OAB.
+As assinaturas são configuráveis por tipo de peça: quais nomes, em que linha e em que posição. A configuração inicial segue os modelos do escritório: os dois sócios lado a lado e o responsável centralizado abaixo, todos com OAB. O nome e a OAB de colaboradores vêm do cadastro.
 
 Só `{{corpo}}` é obrigatório. O base da petição inicial está em `docs/pleadings/peticao-inicial/base.docx`, com o timbre do M01 em papel A4; o modelo original usava papel Carta.
 
@@ -60,6 +60,19 @@ A IA não escolhe fonte, cor, tamanho ou espaçamento. Ela devolve uma lista de 
 **Vermelho.** Só em `[A conferir: ...]`, aplicado pelo código.
 
 Mudar fonte, cor ou espaçamento é editar o estilo no DOCX base. Todas as peças novas daquele tipo seguem a mudança, em qualquer tema.
+
+## Agentes e conhecimento
+
+| Agente | Faz |
+| --- | --- |
+| **Criação** (`writer`) | Escreve a peça a partir dos prompts e das provas |
+| **Correção** (`reviewer`) | Compara uma minuta com os prompts e as provas e corrige. Revisa toda peça criada e também corrige um rascunho editado por uma pessoa |
+
+A definição do agente fica no código: papel, formato de blocos, regras de prova e validação. O conhecimento fica em **skills, na página Memórias**, ligadas ao agente, ao tipo de peça, à área ou ao tema. Assim, o escritório melhora os agentes editando texto, pela tela ou pelo chat com a Sophia, sem publicar versão do sistema. Cada execução guarda a cópia do texto que usou.
+
+## Responsável
+
+Ao iniciar a peça, a pessoa informa o responsável e a orientação do caso. O sistema de tarefas ainda não existe; quando existir, a tarefa fornecerá os dois.
 
 ## Prompts
 
@@ -86,7 +99,7 @@ A IA só indica `inss` e o código insere a redação exata. Assim, o DOCX únic
 
 ## Fluxo
 
-1. **Início.** No processo, a pessoa escolhe **Nova peça** e o tipo. A área vem do processo. O tema já vem selecionado quando só um atende ao tipo de ação.
+1. **Início.** No processo, a pessoa escolhe **Nova peça**, o tipo, o responsável e, se quiser, escreve uma orientação. A área vem do processo. O tema já vem selecionado quando só um atende ao tipo de ação.
 2. **Provas.** O backend reúne cadastro, processo e documentos da pasta do cliente, lendo os que ainda não têm leitura. O que não puder ser lido vira pendência.
 3. **Criação.** A IA recebe os prompts das camadas e as provas e devolve os blocos por região, cada um com documento e página.
 4. **Validação.** O código confere blocos, textos fixos e fontes citadas; uma resposta fora do contrato é refeita uma vez. Data, valor em reais, NB ou CPF que não apareça nos documentos vira pendência.
@@ -142,13 +155,13 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 
 1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
 2. **Prompts e núcleo (feitos em 18/12/2026):** os três primeiros prompts ficam em `docs/pleadings/peticao-inicial`, escritos a partir da orientação do escritório. `generatePleading` escreve, valida, revisa e devolve o conteúdo do DOCX. `node scripts/check-pleading.mjs`, no backend, gera um caso LOAS fictício com o modelo real, sem gravar no banco.
-3. **Estrutura:** gerar e aplicar os SQLs de `pleadings`.
+3. **Estrutura:** SQLs de `pleadings` escritos e testados; falta aplicar, junto com a OAB em Meu perfil.
 4. **Geração no sistema:** reunir as provas do processo, fila, gravação da peça e das pendências.
 5. **Telas:** tipos e temas, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
 6. **Correção** e início pela Sophia.
 
 ## Decisões pendentes
 
-1. **Início da peça.** Recomendação: sempre por uma pessoa.
+1. **Início da peça.** Por uma pessoa, até existirem tarefas.
 2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar os prompts.
 3. **Agências do INSS e jurisdições.** Recomendação: trazer os cadastros do RMdata, ligados a `geo` pelo código IBGE. Sem eles, o endereçamento sai sempre para conferência.

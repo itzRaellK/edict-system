@@ -33,13 +33,18 @@ test('letterhead, footer and styles of the base reach the pleading untouched',as
   for(const path of ['word/styles.xml','word/header1.xml','word/footer1.xml','word/media/image1.png'])
     assert.equal(await part(result,path),await part(base,path));
 });
+const rows=xml=>(xml.match(/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?<\/w:tbl>/g)??[]).filter(table=>table.includes('EdictAssinatura'))
+  .map(table=>table.match(/<w:tc>[\s\S]*?<\/w:tc>/g).map(cell=>paragraphs(cell).map(item=>item.text)));
 test('the partners sign side by side and the responsible lawyer below, as in the models of the office',async()=>{
-  const xml=await part(await renderPleading(base,content(loas)),'word/document.xml');
-  const table=xml.match(/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?<\/w:tbl>/g).find(item=>item.includes('OAB/MG'));
-  assert.equal(table.match(/<w:tr>/g).length,1);
-  assert.deepEqual(table.match(/<w:tc>[\s\S]*?<\/w:tc>/g).map(cell=>paragraphs(cell).map(item=>item.text)),
-    [['RAFAEL MORAES PEREIRA','OAB/MG 142.862'],['PHILIPE SILVA REIS PEREIRA','OAB/MG 167.582']]);
-  assert.deepEqual(paragraphs(xml.slice(xml.indexOf(table)+table.length)).slice(0,2).map(item=>item.text),['NOME DO RESPONSÁVEL','[A conferir: OAB do responsável]']);
+  assert.deepEqual(rows(await part(await renderPleading(base,content(loas)),'word/document.xml')),[
+    [['RAFAEL MORAES PEREIRA','OAB/MG 142.862'],['PHILIPE SILVA REIS PEREIRA','OAB/MG 167.582']],
+    [['ADVOGADA EXEMPLO','[A conferir: OAB de Advogada Exemplo]']]]);
+});
+test('names and places of the signatures are data, not part of the base',async()=>{
+  const who=(line,position,name,oab)=>({line,position,name,oab});
+  const xml=await part(await renderPleading(base,{...content(loas),signatures:[who(2,1,'C','BA9'),who(1,2,null,null),who(1,1,'A','MG1234'),who(1,3,'B','SP123456A')]}),'word/document.xml');
+  assert.deepEqual(rows(xml),[[['A','OAB/MG 1.234'],['[A conferir: responsável pela peça]','[A conferir: OAB do responsável]'],['B','OAB/SP 123.456A']],[['C','OAB/BA 9']]]);
+  assert.deepEqual(rows(await part(await renderPleading(base,{...content(loas),signatures:[]}),'word/document.xml')),[]);
 });
 test('each list restarts its own counter and the headings share one',async()=>{
   const result=await renderPleading(base,content(loas)),items=paragraphs(await part(result,'word/document.xml'));
