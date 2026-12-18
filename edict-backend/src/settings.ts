@@ -51,7 +51,7 @@ export const FLOW_MODELS = {
   documentExtraction: documentModel('fast'), // transcription of pages and images without text
   documentQuality: documentModel('balanced'), // visual quality inspection
   trainings: 'balanced', // teachings, skills and trained tasks
-  pleadingTrainings: 'balanced', // which office trainings serve a pleading, by title and opening
+  pleadingPreparation: 'balanced', // guides and trainings that serve a pleading, and the information the case has
   pleadingWriting: 'strong', // pleading written from the prompts and the case documents
   pleadingReview: 'strong', // second reading of the pleading against the same documents
 } satisfies Record<string, ModelChoice>;

@@ -1,6 +1,6 @@
 # Peças
 
-Data: 18/12/2026. Estado: **etapas 1 (visual) e 2 (prompts e núcleo da geração) implementadas no backend, sem banco, rota ou tela. O restante é proposta em revisão.**
+Data: 18/12/2026. Estado: **etapas 1 (visual) e 2 (guias e agentes) implementadas no backend, sem banco, rota ou tela. O restante é proposta em revisão.**
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
@@ -8,13 +8,14 @@ A referência é o módulo já testado no RMadv, descrito em `docs/archives/plea
 
 ## Ideia central
 
-Decisões do usuário em 18/12/2026: um único DOCX base por tipo de peça, e o conhecimento em treinamentos, sem um arquivo para cada cenário e sem cadastro de ligação.
+Decisões do usuário em 18/12/2026: um único DOCX base por tipo de peça, uma base estruturada por assunto no backend e treinamentos nas Memórias para o que for específico, sem um arquivo para cada cenário e sem cadastro de ligação.
 
 | Parte | O que define | Quem cuida |
 | --- | --- | --- |
-| **Agente (código)** | Papel, formato dos blocos, uso das provas, validação, revisão | Desenvolvimento |
+| **Motor (código)** | Formato dos blocos, regras de prova, validação, montagem do DOCX | Desenvolvimento |
+| **Guias** | Base de cada assunto, em campos | Desenvolvimento, com validação de um advogado |
 | **DOCX base** | Visual do tipo de peça | Escritório |
-| **Treinamentos** | Como o escritório trata cada assunto | Escritório, na página Memórias |
+| **Treinamentos** | Ajustes e preferências do escritório | Escritório, na página Memórias |
 | **Caso** | Processo, documentos do cliente e orientação da pessoa | Quem pede a peça |
 
 Os sete modelos LOAS do RMadv sustentam a decisão. Eles têm 43 parágrafos em comum e diferem só em texto. A formatação é manual em todos, sem estilos nomeados, e um deles já usa outro tamanho de fonte em parte do texto.
@@ -59,37 +60,52 @@ Mudar fonte, cor ou espaçamento é editar o estilo no DOCX base. Todas as peça
 
 ## Agentes
 
-| Agente | Faz |
+| Etapa | Faz | Função |
+| --- | --- | --- |
+| **Preparo** | Escolhe guias e treinamentos e levanta as informações do caso | `preparePleading` |
+| **Criação** | Escreve a peça em blocos, com a fonte de cada um | `writePleading` |
+| **Correção** | Compara qualquer minuta com a lista de conferência e as provas e propõe trocas por bloco | `correctPleading` |
+
+As etapas são independentes. O preparo mostra o que falta antes de gastar uma geração, e a correção aceita minuta da IA ou de uma pessoa. Ler de volta um DOCX editado ainda falta.
+
+## Guias
+
+Um guia é a ficha de um assunto, em dados, separada do motor (`edict-backend/src/pleadings/guides`). Campos:
+
+| Campo | Uso |
 | --- | --- |
-| **Criação** | Escolhe os treinamentos e escreve a peça a partir deles e das provas |
-| **Correção** | Compara a minuta com os mesmos treinamentos e provas e corrige. Hoje revisa toda peça criada; corrigir um rascunho editado por uma pessoa ainda falta |
+| `covers` | De que trata; é o que o agente lê para escolher |
+| `information` | O que o caso deve trazer, em quais documentos, se é obrigatório e quando se aplica |
+| `types`, `points` | Tipos de caso e pontos que podem aparecer: quando usar e como tratar |
+| `sections`, `writing` | Partes da peça em ordem e regras de redação |
+| `checks` | Lista que só a correção recebe e confirma item a item |
+| `fixed` | Textos literais, inseridos pelo código |
+
+Há dois: **Petição inicial: regras gerais** (parte da orientação do escritório que vale para qualquer benefício) e **BPC/LOAS** (parte específica de LOAS deficiente, modelos LIA e prompts do RMadv). BPC/LOAS reúne concessão, pedido sem decisão, restabelecimento e menor de idade. Pessoa idosa não tem orientação do escritório. Um advogado ainda precisa validar os dois.
+
+Assunto novo é um arquivo novo e uma linha em `index.ts`. O motor recebe a lista pronta, então ela pode passar a vir do banco sem mudar os agentes.
 
 ## Treinamentos
 
-- **Escolha.** O agente recebe título e início de cada treinamento publicado e escolhe os que servem à peça e ao caso, do mais geral ao mais específico. Os escolhidos entram inteiros.
-- **Agrupamento.** Um treinamento pode tratar de uma ação ou de uma família, com cada tipo descrito dentro dele. O de BPC/LOAS reúne concessão, pedido sem decisão, restabelecimento e menor de idade. O agente aplica as partes que as provas sustentam.
-- **Título.** É o que mais ajuda a escolha. Use assunto e tipo de peça, como "BPC/LOAS: petição inicial".
-- **Transparência.** A peça mostra os treinamentos usados e guarda a cópia do texto. A pessoa pode trocá-los e gerar de novo.
-- **Sem treinamento.** A peça sai com a base do código e um aviso de que falta orientação.
+Os publicados em Memórias entram na mesma escolha, pelo título e pelo início do texto, e vão inteiros para os dois agentes. Ordem de força:
 
-Treinamento diz como o escritório faz. Skill é uma capacidade que o modelo executa com uma função externa, como um cálculo ou uma consulta; nenhuma está ligada às peças ainda. Memórias pessoais e do escritório não entram nas peças.
+1. O motor: formato e regras de prova nunca mudam.
+2. O treinamento: redação, ordem e preferências.
+3. O guia do assunto e, por último, o geral.
 
-Os dois primeiros textos estão em `docs/pleadings/treinamentos`, como ponto de partida para o cadastro nas Memórias:
+Valor, data, número ou nome escrito em guia ou treinamento não é prova. Nos testes, um treinamento mandava usar um valor da causa na falta de cálculo: a correção o retira, e o código marca qualquer valor sem documento.
 
-| Texto | Origem |
-| --- | --- |
-| Petição inicial: regras gerais | Parte da orientação do escritório que vale para qualquer benefício |
-| BPC/LOAS: petição inicial | Parte da orientação específica de LOAS deficiente, modelos LIA e prompts do RMadv |
+A peça mostra o que foi usado e guarda a cópia do texto. Sem guia nem treinamento do assunto, a peça sai com a base do motor e um aviso.
+
+Treinamento diz como o escritório faz. Skill é uma capacidade que o modelo executa com uma função externa; nenhuma está ligada às peças ainda. Memórias pessoais e do escritório não entram nas peças.
 
 ## Responsável
 
 Ao iniciar a peça, a pessoa informa o responsável e a orientação do caso. O sistema de tarefas ainda não existe; quando existir, a tarefa fornecerá os dois.
 
-## Textos fixos e revisão
+## Textos fixos
 
-A revisão usa os mesmos treinamentos da criação, com uma instrução fixa do sistema para comparar a minuta com as regras e as provas.
-
-**Textos fixos.** Trechos que não podem variar, como a qualificação do INSS ou a declaração de autenticidade, ficam no treinamento entre marcas:
+**Textos fixos.** Trechos que não podem variar, como a qualificação do INSS ou a declaração de autenticidade, ficam em `fixed` no guia ou, em um treinamento, entre marcas:
 
 ```text
 [[texto: inss]]
@@ -101,8 +117,8 @@ A IA só indica `inss` e o código insere a redação exata. Assim, o DOCX únic
 
 ## Fluxo
 
-1. **Início.** No processo, a pessoa escolhe **Nova peça**, o tipo, o responsável e, se quiser, escreve uma orientação. O agente escolhe os treinamentos.
-2. **Provas.** O backend reúne cadastro, processo e documentos da pasta do cliente, lendo os que ainda não têm leitura. O que não puder ser lido vira pendência.
+1. **Início.** No processo, a pessoa escolhe **Nova peça**, o tipo, o responsável e, se quiser, escreve uma orientação.
+2. **Preparo.** O backend reúne cadastro, processo e documentos da pasta do cliente, lendo os que ainda não têm leitura. O agente escolhe guias e treinamentos e levanta as informações. Falta de informação obrigatória é mostrada antes da escrita.
 3. **Criação.** A IA recebe os treinamentos e as provas e devolve os blocos por região, cada um com documento e página.
 4. **Validação.** O código confere blocos, textos fixos e fontes citadas; uma resposta fora do contrato é refeita uma vez. Data, valor em reais, NB ou CPF que não apareça nos documentos vira pendência.
 5. **Revisão.** Outra chamada compara os blocos com as provas e propõe trocas por bloco.
@@ -141,9 +157,10 @@ Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as par
 | Contrato dos blocos | `edict-backend/src/pleadings/blocks.ts` |
 | Montagem e leitura do DOCX, sem IA | `edict-backend/src/pleadings/docx.ts` |
 | Reunião das provas | `edict-backend/src/pleadings/evidence.ts` |
-| Criação e revisão | `edict-backend/src/pleadings/generation.ts` |
+| Preparo, criação e correção | `edict-backend/src/pleadings/generation.ts` |
+| Guias por assunto | `edict-backend/src/pleadings/guides` |
 | Fila própria | `edict-pleadings` em `jobs.ts` |
-| Modelos por fluxo | `pleadingTrainings`, `pleadingWriting` e `pleadingReview` em `FLOW_MODELS` |
+| Modelos por fluxo | `pleadingPreparation`, `pleadingWriting` e `pleadingReview` em `FLOW_MODELS` |
 | Telas | `edict-desktop-app/src/components/pleadings` |
 
 O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se faltar algum, dizendo qual (`checkBase`). Os estilos são achados pelo nome visível, então o base pode ser editado no Word. A montagem usa só o `jszip`, já presente no backend.
@@ -156,7 +173,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 ## Etapas
 
 1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
-2. **Treinamentos e núcleo (feitos em 18/12/2026):** `chooseTrainings` escolhe e `generatePleading` escreve, valida e revisa. No backend, `node scripts/check-pleading.mjs` gera um caso LOAS fictício com o modelo real, e `--choose` testa só a escolha em seis casos parecidos. Nada é gravado no banco.
+2. **Guias e agentes (feitos em 18/12/2026):** no backend, `node scripts/check-pleading.mjs` gera um caso LOAS fictício com o modelo real. `--choose` testa a escolha, `--missing` a falta de documentos e `--correct` a correção de erros plantados. Nada é gravado no banco.
 3. **Estrutura:** schema `pleadings` e OAB em Meu perfil aplicados em 18/12/2026.
 4. **Geração no sistema:** reunir as provas do processo, fila, gravação da peça e das pendências.
 5. **Telas:** tipos de peça, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).

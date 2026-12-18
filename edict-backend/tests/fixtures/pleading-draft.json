@@ -1,0 +1,536 @@
+{
+ "address": "EXCELENTÍSSIMO(A) SENHOR(A) JUIZ(A) FEDERAL DO JUIZADO ESPECIAL FEDERAL DA [A conferir: subseção judiciária de Governador Valadares/MG]",
+ "city": "Governador Valadares/MG",
+ "body": [
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "MARIA FICTÍCIA DA SILVA, brasileira, solteira, auxiliar de limpeza, portadora do RG MG-00.000.000, inscrita no CPF sob o nº 111.444.777-35, residente e domiciliada na Rua Exemplo, nº 100, Bairro Modelo, Governador Valadares/MG, CEP 35000-000, por seu procurador infra-assinado (procuração anexa), vem, respeitosamente, à presença de Vossa Excelência propor a presente"
+   },
+   "sources": [
+    {
+     "document": 1,
+     "page": 1
+    },
+    {
+     "document": 3,
+     "page": 1
+    },
+    {
+     "document": 4,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "action",
+    "text": "AÇÃO DE CONCESSÃO DE BENEFÍCIO ASSISTENCIAL DE PRESTAÇÃO CONTINUADA (BPC/LOAS) À PESSOA COM DEFICIÊNCIA, COM PEDIDO DE TUTELA DE URGÊNCIA"
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "fixed",
+    "name": "inss",
+    "values": [
+     {
+      "name": "cidade_agencia",
+      "value": "Governador Valadares/MG"
+     },
+     {
+      "name": "endereco_agencia",
+      "value": "[A conferir: endereço da Agência da Previdência Social de Governador Valadares/MG]"
+     }
+    ]
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "DA GRATUIDADE DA JUSTIÇA",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "fixed",
+    "name": "gratuidade",
+    "values": []
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "DOS FATOS",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "A parte autora requereu administrativamente o Benefício de Prestação Continuada à Pessoa com Deficiência em 10/03/2026, sob o NB 700.000.000-1. O pedido foi indeferido em 22/05/2026, ao fundamento de que a renda familiar por pessoa seria superior a 1/4 do salário mínimo vigente na data do requerimento."
+   },
+   "sources": [
+    {
+     "document": 5,
+     "page": 1
+    },
+    {
+     "document": 5,
+     "page": 3
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "summary",
+    "rows": [
+     {
+      "label": "NÚMERO DO BENEFÍCIO",
+      "value": "NB 700.000.000-1"
+     },
+     {
+      "label": "DER",
+      "value": "10/03/2026"
+     },
+     {
+      "label": "MOTIVO DO INDEFERIMENTO",
+      "value": "Renda familiar por pessoa superior a 1/4 do salário mínimo vigente na data do requerimento"
+     },
+     {
+      "label": "CID",
+      "value": "M51.1 – transtorno de disco lombar com radiculopatia"
+     },
+     {
+      "label": "PROFISSÃO",
+      "value": "Auxiliar de limpeza"
+     },
+     {
+      "label": "ESPECIALIDADE DA PERÍCIA",
+      "value": "Ortopedia"
+     }
+    ]
+   },
+   "sources": [
+    {
+     "document": 1,
+     "page": 1
+    },
+    {
+     "document": 5,
+     "page": 1
+    },
+    {
+     "document": 5,
+     "page": 3
+    },
+    {
+     "document": 6,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "Conforme documentação médica em anexo, a parte autora apresenta CID M51.1, transtorno de disco lombar com radiculopatia, e encontra-se em acompanhamento desde janeiro de 2023. O relatório médico de 02/02/2026, subscrito pelo Dr. Médico Fictício, descreve dor irradiada, limitação para carregar peso, agachar e permanecer em pé, bem como quadro crônico com limitação por prazo indeterminado."
+   },
+   "sources": [
+    {
+     "document": 6,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "A ressonância magnética da coluna lombar, realizada em 15/01/2026, identificou hérnia discal em L4-L5 com compressão radicular."
+   },
+   "sources": [
+    {
+     "document": 7,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "subheading",
+    "text": "Da vulnerabilidade social"
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "A parte autora está inscrita no CadÚnico, no qual consta renda por pessoa declarada de R$ 0,00 e declaração de despesa com medicamentos. A situação registrada demonstra a vulnerabilidade econômica enfrentada pela requerente."
+   },
+   "sources": [
+    {
+     "document": 10,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "subheading",
+    "text": "Do vínculo empregatício encerrado"
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "Na memória de cálculo administrativa, o INSS considerou como renda da parte autora a remuneração de R$ 1.518,00 vinculada à empresa Limpeza Fictícia Ltda. Contudo, o CNIS emitido em 18/08/2026 e a carteira de trabalho comprovam que o vínculo foi encerrado em 30/11/2025, tendo a última remuneração sido recebida em 11/2025, antes da DER de 10/03/2026, sem vínculos ou contribuições posteriores."
+   },
+   "sources": [
+    {
+     "document": 5,
+     "page": 2
+    },
+    {
+     "document": 8,
+     "page": 1
+    },
+    {
+     "document": 9,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "subheading",
+    "text": "Do Programa Bolsa Família"
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "O INSS também incluiu o Programa Bolsa Família, no valor de R$ 650,00, na memória de cálculo da renda. O extrato do benefício confirma o recebimento da parcela referente a 03/2026 nesse valor."
+   },
+   "sources": [
+    {
+     "document": 5,
+     "page": 2
+    },
+    {
+     "document": 11,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "Diante do impedimento de longo prazo, das limitações funcionais comprovadas e da situação de vulnerabilidade social, requer a concessão do Benefício de Prestação Continuada desde a DER, em 10/03/2026."
+   },
+   "sources": [
+    {
+     "document": 5,
+     "page": 1
+    },
+    {
+     "document": 6,
+     "page": 1
+    },
+    {
+     "document": 10,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "DO DIREITO",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "fixed",
+    "name": "direito_loas",
+    "values": []
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "DA TUTELA DE URGÊNCIA",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "fixed",
+    "name": "tutela",
+    "values": []
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "A probabilidade do direito decorre do impedimento de longo prazo superior a dois anos causado pelo CID M51.1, transtorno de disco lombar com radiculopatia, acompanhado desde janeiro de 2023 e com limitação por prazo indeterminado, bem como da miserabilidade comprovada. Estão preenchidos, portanto, os dois requisitos previstos no art. 20 da Lei nº 8.742/1993."
+   },
+   "sources": [
+    {
+     "document": 6,
+     "page": 1
+    },
+    {
+     "document": 10,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "O perigo de dano é evidente, pois a parte autora não tem como prover a própria manutenção. Requer-se, assim, a implantação imediata do benefício, sob pena de multa diária."
+   },
+   "sources": [
+    {
+     "document": 10,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "DA CONDENAÇÃO AOS HONORÁRIOS CONTRATUAIS",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "fixed",
+    "name": "honorarios",
+    "values": []
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "DA DECLARAÇÃO DE AUTENTICIDADE DOS DOCUMENTOS JUNTADOS",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "fixed",
+    "name": "autenticidade",
+    "values": []
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "DOS PEDIDOS",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "Diante do exposto, requer:"
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "letters",
+    "items": [
+     "a concessão da gratuidade da justiça;",
+     "a concessão da tutela de urgência, com a implantação imediata do benefício, sob pena de multa diária;",
+     "a citação do INSS, por meio de seu representante legal, para, querendo, contestar no prazo legal, sob pena de sofrer os efeitos da revelia;",
+     "a realização de perícia médica, na especialidade de **Ortopedia**, e de avaliação social;",
+     "após a apresentação dos laudos periciais, em obediência ao princípio do contraditório (arts. 9º e 10 do CPC), a abertura de vista à parte autora, a fim de que possa se manifestar sobre o conteúdo dos laudos, solicitar eventuais esclarecimentos e apresentar parecer de assistente técnico, nos termos do art. 477, § 1º, do CPC;",
+     "a procedência do pedido, com a concessão do **Benefício Assistencial de Prestação Continuada (BPC/LOAS)** desde a DER, em 10/03/2026, e o pagamento das parcelas vencidas, corrigidas e acrescidas de juros de mora (Súmula 148 do STJ);",
+     "a condenação do INSS ao pagamento de honorários advocatícios, se houver recurso;",
+     "a produção de todas as provas em direito admitidas, especialmente documental, pericial e testemunhal;",
+     "a condenação do INSS ao pagamento dos honorários contratuais, no percentual de 30% (trinta por cento), nos termos do art. 389 do Código Civil."
+    ]
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "DO VALOR DA CAUSA",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "paragraph",
+    "text": "Dá-se à causa o valor de [A conferir: cálculo do valor da causa]."
+   },
+   "sources": []
+  }
+ ],
+ "attachments": [
+  {
+   "block": {
+    "type": "heading",
+    "text": "QUESITOS PARA A PERÍCIA MÉDICA",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "numbers",
+    "items": [
+     "A parte autora apresenta transtorno de disco lombar com radiculopatia, CID M51.1?",
+     "A hérnia discal L4-L5 com compressão radicular está presente?",
+     "A condição de saúde causa dor irradiada?",
+     "A condição de saúde limita a parte autora para carregar peso?",
+     "A condição de saúde limita a parte autora para agachar?",
+     "A condição de saúde limita a parte autora para permanecer em pé?",
+     "As limitações constatadas impedem ou restringem o exercício de atividade que exija esforço físico, carregamento de peso, agachamento ou permanência em pé?",
+     "O impedimento produz ou pode produzir efeitos por período mínimo de dois anos?",
+     "As limitações, em interação com barreiras, podem obstruir a participação plena e efetiva da parte autora na sociedade em igualdade de condições com as demais pessoas?"
+    ]
+   },
+   "sources": [
+    {
+     "document": 6,
+     "page": 1
+    },
+    {
+     "document": 7,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "QUESITOS PARA A AVALIAÇÃO SOCIAL (ESTUDO SOCIOECONÔMICO)",
+    "numbered": true
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "numbers",
+    "items": [
+     "Descreva as condições de moradia da parte autora.",
+     "Informe as despesas mensais essenciais verificadas no domicílio.",
+     "Informe se há despesas contínuas relacionadas ao tratamento de saúde da parte autora.",
+     "Descreva as barreiras enfrentadas pela parte autora para realizar atividades da vida diária.",
+     "Informe se a parte autora necessita de apoio de terceiros para realizar atividades da vida diária.",
+     "Descreva a rede de apoio efetivamente disponível à parte autora.",
+     "Avalie se as condições econômicas e sociais verificadas comprometem a manutenção digna da parte autora."
+    ]
+   },
+   "sources": [
+    {
+     "document": 6,
+     "page": 1
+    },
+    {
+     "document": 10,
+     "page": 1
+    }
+   ]
+  },
+  {
+   "block": {
+    "type": "heading",
+    "text": "ROL DE DOCUMENTOS ANEXOS",
+    "numbered": false
+   },
+   "sources": []
+  },
+  {
+   "block": {
+    "type": "numbers",
+    "items": [
+     "Procuração, assinada em 20/08/2026.",
+     "Declaração de hipossuficiência, assinada em 20/08/2026.",
+     "Documento de identidade da parte autora.",
+     "Comprovante de residência referente a 07/2026.",
+     "Processo administrativo do INSS, relativo ao NB 700.000.000-1.",
+     "Relatório médico de 02/02/2026.",
+     "Ressonância magnética da coluna lombar de 15/01/2026.",
+     "CNIS emitido em 18/08/2026.",
+     "Carteira de trabalho.",
+     "Folha-resumo do CadÚnico.",
+     "Extrato do Programa Bolsa Família referente a 03/2026."
+    ]
+   },
+   "sources": [
+    {
+     "document": 1,
+     "page": 1
+    },
+    {
+     "document": 2,
+     "page": 1
+    },
+    {
+     "document": 3,
+     "page": 1
+    },
+    {
+     "document": 4,
+     "page": 1
+    },
+    {
+     "document": 5,
+     "page": 1
+    },
+    {
+     "document": 6,
+     "page": 1
+    },
+    {
+     "document": 7,
+     "page": 1
+    },
+    {
+     "document": 8,
+     "page": 1
+    },
+    {
+     "document": 9,
+     "page": 1
+    },
+    {
+     "document": 10,
+     "page": 1
+    },
+    {
+     "document": 11,
+     "page": 1
+    }
+   ]
+  }
+ ],
+ "notes": [
+  "Há divergência quanto à profissão: a procuração informa auxiliar de limpeza, enquanto o requerimento administrativo registra do lar; foi adotada a informação da procuração assinada.",
+  "O CadÚnico registra a existência de motocicleta 2009; o bem não foi mencionado na peça.",
+  "Há declaração de despesa com medicamentos, mas não foram apresentados valores, notas fiscais ou recibos."
+ ]
+}
