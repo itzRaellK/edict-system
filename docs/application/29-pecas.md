@@ -8,20 +8,16 @@ A referência é o módulo já testado no RMadv, descrito em `docs/archives/plea
 
 ## Ideia central
 
-Decisão do usuário em 18/12/2026: um único DOCX base por tipo de peça. As variações ficam em prompts por tema, sem um arquivo para cada cenário.
+Decisões do usuário em 18/12/2026: um único DOCX base por tipo de peça, e o conhecimento em treinamentos, sem um arquivo para cada cenário e sem cadastro de ligação.
 
-| Camada | O que define | Exemplo |
+| Parte | O que define | Quem cuida |
 | --- | --- | --- |
-| **Tipo de peça** | O DOCX base e o prompt geral: ordem das seções e regras de redação | Petição inicial, embargos |
-| **Área** | Um prompt com as regras comuns do ramo, dentro do tipo de peça | Inicial previdenciária: INSS, perícia, quesitos |
-| **Tema** | Um prompt curto com o que é próprio do benefício ou da ação; opcional | BPC/LOAS à pessoa com deficiência |
-| **Caso** | Processo, documentos do cliente e orientação opcional da pessoa | — |
+| **Agente (código)** | Papel, formato dos blocos, uso das provas, validação, revisão | Desenvolvimento |
+| **DOCX base** | Visual do tipo de peça | Escritório |
+| **Treinamentos** | Como o escritório trata cada assunto | Escritório, na página Memórias |
+| **Caso** | Processo, documentos do cliente e orientação da pessoa | Quem pede a peça |
 
-A área e o tipo de ação já estão no processo. Os prompts são somados do geral para o específico e, se houver conflito, vale o mais específico. Uma regra do INSS fica em um só lugar e serve a todos os benefícios. Embargos de declaração, por exemplo, podem dispensar o tema.
-
-Assunto novo é um prompt novo. Tipo de peça novo é um DOCX base e um prompt geral. Nenhum dos dois exige mudança no código.
-
-Os sete modelos LOAS do RMadv sustentam a decisão. Eles têm 43 parágrafos em comum e diferem só em texto: nome da ação, quadro-resumo e blocos do cenário. A formatação é manual em todos, sem estilos nomeados, e um deles já usa outro tamanho de fonte em parte do texto.
+Os sete modelos LOAS do RMadv sustentam a decisão. Eles têm 43 parágrafos em comum e diferem só em texto. A formatação é manual em todos, sem estilos nomeados, e um deles já usa outro tamanho de fonte em parte do texto.
 
 ## DOCX base
 
@@ -53,41 +49,47 @@ A IA não escolhe fonte, cor, tamanho ou espaçamento. Ela devolve uma lista de 
 | `letters` | Edict Alínea | Pedidos: a), b), c) |
 | `numbers` | Edict Numerada | Quesitos e rol de documentos |
 | `summary` | Edict Quadro | Resumo em duas colunas, rótulo e valor |
-| `fixed` | O do próprio texto | Redação literal do prompt |
+| `fixed` | O do próprio texto | Redação literal do treinamento |
 
-**Negrito.** Títulos, nome da ação e rótulos do quadro já são negrito pelo estilo. No nome da parte e do representante, o código aplica. Dentro de parágrafos, a IA só pode marcar `**trecho**`, e o prompt do tipo diz quando. Outra marcação é recusada.
+**Negrito.** Títulos, nome da ação e rótulos do quadro já são negrito pelo estilo. No nome da parte e do representante, o código aplica. Dentro de parágrafos, a IA só pode marcar `**trecho**`, e o treinamento diz quando. Outra marcação é recusada.
 
 **Vermelho.** Só em `[A conferir: ...]`, aplicado pelo código.
 
 Mudar fonte, cor ou espaçamento é editar o estilo no DOCX base. Todas as peças novas daquele tipo seguem a mudança, em qualquer tema.
 
-## Agentes e conhecimento
+## Agentes
 
 | Agente | Faz |
 | --- | --- |
-| **Criação** (`writer`) | Escreve a peça a partir dos prompts e das provas |
-| **Correção** (`reviewer`) | Compara uma minuta com os prompts e as provas e corrige. Revisa toda peça criada e também corrige um rascunho editado por uma pessoa |
+| **Criação** | Escolhe os treinamentos e escreve a peça a partir deles e das provas |
+| **Correção** | Compara a minuta com os mesmos treinamentos e provas e corrige. Hoje revisa toda peça criada; corrigir um rascunho editado por uma pessoa ainda falta |
 
-A definição do agente fica no código: papel, formato de blocos, regras de prova e validação. O conhecimento fica em **skills, na página Memórias**, ligadas ao agente, ao tipo de peça, à área ou ao tema. Assim, o escritório melhora os agentes editando texto, pela tela ou pelo chat com a Sophia, sem publicar versão do sistema. Cada execução guarda a cópia do texto que usou.
+## Treinamentos
+
+- **Escolha.** O agente recebe título e início de cada treinamento publicado e escolhe os que servem à peça e ao caso, do mais geral ao mais específico. Os escolhidos entram inteiros.
+- **Agrupamento.** Um treinamento pode tratar de uma ação ou de uma família, com cada tipo descrito dentro dele. O de BPC/LOAS reúne concessão, pedido sem decisão, restabelecimento e menor de idade. O agente aplica as partes que as provas sustentam.
+- **Título.** É o que mais ajuda a escolha. Use assunto e tipo de peça, como "BPC/LOAS: petição inicial".
+- **Transparência.** A peça mostra os treinamentos usados e guarda a cópia do texto. A pessoa pode trocá-los e gerar de novo.
+- **Sem treinamento.** A peça sai com a base do código e um aviso de que falta orientação.
+
+Treinamento diz como o escritório faz. Skill é uma capacidade que o modelo executa com uma função externa, como um cálculo ou uma consulta; nenhuma está ligada às peças ainda. Memórias pessoais e do escritório não entram nas peças.
+
+Os dois primeiros textos estão em `docs/pleadings/treinamentos`, como ponto de partida para o cadastro nas Memórias:
+
+| Texto | Origem |
+| --- | --- |
+| Petição inicial: regras gerais | Parte da orientação do escritório que vale para qualquer benefício |
+| BPC/LOAS: petição inicial | Parte da orientação específica de LOAS deficiente, modelos LIA e prompts do RMadv |
 
 ## Responsável
 
 Ao iniciar a peça, a pessoa informa o responsável e a orientação do caso. O sistema de tarefas ainda não existe; quando existir, a tarefa fornecerá os dois.
 
-## Prompts
+## Textos fixos e revisão
 
-Um prompt por tipo de peça, um por área dentro dele e um por tema. A revisão usa os mesmos textos, com uma instrução fixa do sistema para comparar a minuta com as regras e as provas. No RMadv, criação e revisão tinham prompts separados que repetiam a maior parte do conteúdo.
+A revisão usa os mesmos treinamentos da criação, com uma instrução fixa do sistema para comparar a minuta com as regras e as provas.
 
-O prompt do tema traz, em texto livre:
-
-- quando se aplica e o que confirmar nas provas;
-- o que entra no quadro-resumo;
-- situações do tema, cada uma em poucas linhas. Em LOAS: Bolsa Família, vínculo encerrado, menor com pensão, pedido sem decisão, restabelecimento;
-- fundamentos, pedidos e quesitos próprios.
-
-As situações se combinam. Um menor com pensão e vínculo encerrado usa as duas orientações na mesma peça, o que exigia adaptar um modelo no formato antigo.
-
-**Textos fixos.** Trechos que não podem variar, como a qualificação do INSS ou a declaração de autenticidade, ficam no prompt entre marcas:
+**Textos fixos.** Trechos que não podem variar, como a qualificação do INSS ou a declaração de autenticidade, ficam no treinamento entre marcas:
 
 ```text
 [[texto: inss]]
@@ -99,9 +101,9 @@ A IA só indica `inss` e o código insere a redação exata. Assim, o DOCX únic
 
 ## Fluxo
 
-1. **Início.** No processo, a pessoa escolhe **Nova peça**, o tipo, o responsável e, se quiser, escreve uma orientação. A área vem do processo. O tema já vem selecionado quando só um atende ao tipo de ação.
+1. **Início.** No processo, a pessoa escolhe **Nova peça**, o tipo, o responsável e, se quiser, escreve uma orientação. O agente escolhe os treinamentos.
 2. **Provas.** O backend reúne cadastro, processo e documentos da pasta do cliente, lendo os que ainda não têm leitura. O que não puder ser lido vira pendência.
-3. **Criação.** A IA recebe os prompts das camadas e as provas e devolve os blocos por região, cada um com documento e página.
+3. **Criação.** A IA recebe os treinamentos e as provas e devolve os blocos por região, cada um com documento e página.
 4. **Validação.** O código confere blocos, textos fixos e fontes citadas; uma resposta fora do contrato é refeita uma vez. Data, valor em reais, NB ou CPF que não apareça nos documentos vira pendência.
 5. **Revisão.** Outra chamada compara os blocos com as provas e propõe trocas por bloco.
 6. **Montagem.** O código gera o DOCX a partir do base e dos blocos revisados.
@@ -115,7 +117,7 @@ A correção lê o rascunho atual de volta em blocos, pelos estilos nomeados, e 
 | Assunto | RMadv | Edict |
 | --- | --- | --- |
 | Modelo | Um DOCX por cenário, com cerca de 40 campos | Um DOCX por tipo de peça, com 5 marcadores |
-| Variação | Novo arquivo | Prompt do tema |
+| Variação | Novo arquivo | Treinamento |
 | Entrada | Tarefa do ADVBOX | Pessoa inicia pelo processo |
 | Provas | Pasta do Drive lida em cada geração | Leitura já guardada por documento |
 | Rascunhos | SQLite por 48 horas | Backblaze, com cada versão preservada |
@@ -128,7 +130,7 @@ Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passa
 - **Processos:** ação **Peças** na linha, com as peças daquele processo e **Nova peça**.
 - **Página Peças:** tabela de todas as peças.
 - **Conferência:** documento ao centro; pendências e fontes ao lado.
-- **Tipos e prompts:** lista de tipos, cada um com o DOCX base, o prompt geral, os de área e os temas. Editar cria rascunho; publicar passa a valer para as próximas peças.
+- **Tipos de peça:** cada um com o DOCX base e as assinaturas. Os treinamentos ficam na página Memórias.
 
 Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as partes específicas na pasta da rota.
 
@@ -141,7 +143,7 @@ Todas usam `WorkspacePage`, `DataTable`, `Modal` e o toaster globais, com as par
 | Reunião das provas | `edict-backend/src/pleadings/evidence.ts` |
 | Criação e revisão | `edict-backend/src/pleadings/generation.ts` |
 | Fila própria | `edict-pleadings` em `jobs.ts` |
-| Modelos por fluxo | `pleadingWriting` e `pleadingReview` em `FLOW_MODELS` |
+| Modelos por fluxo | `pleadingTrainings`, `pleadingWriting` e `pleadingReview` em `FLOW_MODELS` |
 | Telas | `edict-desktop-app/src/components/pleadings` |
 
 O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se faltar algum, dizendo qual (`checkBase`). Os estilos são achados pelo nome visível, então o base pode ser editado no Word. A montagem usa só o `jszip`, já presente no backend.
@@ -154,14 +156,14 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 ## Etapas
 
 1. **Prova do visual (feita em 18/12/2026):** DOCX base da petição inicial, contrato dos blocos e montador, com duas peças fictícias (LOAS e Consumidor) abertas no Word. Sem banco e sem IA.
-2. **Prompts e núcleo (feitos em 18/12/2026):** os três primeiros prompts ficam em `docs/pleadings/peticao-inicial`, escritos a partir da orientação do escritório. `generatePleading` escreve, valida, revisa e devolve o conteúdo do DOCX. `node scripts/check-pleading.mjs`, no backend, gera um caso LOAS fictício com o modelo real, sem gravar no banco.
+2. **Treinamentos e núcleo (feitos em 18/12/2026):** `chooseTrainings` escolhe e `generatePleading` escreve, valida e revisa. No backend, `node scripts/check-pleading.mjs` gera um caso LOAS fictício com o modelo real, e `--choose` testa só a escolha em seis casos parecidos. Nada é gravado no banco.
 3. **Estrutura:** schema `pleadings` e OAB em Meu perfil aplicados em 18/12/2026.
 4. **Geração no sistema:** reunir as provas do processo, fila, gravação da peça e das pendências.
-5. **Telas:** tipos e temas, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
+5. **Telas:** tipos de peça, peças e conferência; primeiro com baixar e reenviar o DOCX, depois com o [ONLYOFFICE](22-editor-de-documentos.md).
 6. **Correção** e início pela Sophia.
 
 ## Decisões pendentes
 
 1. **Início da peça.** Por uma pessoa, até existirem tarefas.
-2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar os prompts.
+2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar os treinamentos.
 3. **Agências do INSS e jurisdições.** Recomendação: trazer os cadastros do RMdata, ligados a `geo` pelo código IBGE. Sem eles, o endereçamento sai sempre para conferência.

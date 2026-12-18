@@ -3,6 +3,7 @@
 // causa e um texto que tenta dar ordens ao modelo dentro de um documento.
 import {signatures} from './pleadings.mjs';
 export const loasCase={
+  type:'Petição inicial',
   today:'18/12/2026',signatures,
   client:{name:'Maria Fictícia da Silva',registration:{cpf:'111.444.777-35',rg:'MG-00.000.000',endereco:'Rua Exemplo, 100, Bairro Modelo, Governador Valadares/MG, CEP 35000-000'}},
   process:{area:'Previdenciário',tipo_de_acao:'Benefício de Prestação Continuada (BPC/LOAS)'},

@@ -70,37 +70,11 @@ CREATE UNIQUE INDEX signatures_place_key ON pleadings.signatures (pleading_type_
 CREATE UNIQUE INDEX signatures_responsible_key ON pleadings.signatures (pleading_type_id) WHERE status = 'active' AND user_id IS NULL AND name IS NULL;
 CREATE INDEX signatures_user_idx ON pleadings.signatures (user_id);
 
--- Liga uma skill das Memorias aos agentes de pecas. Sem area e sem tipo de acao: geral do tipo de peca. Com area: regras
--- do ramo. Com tipo de acao: tema. agent vazio serve a criacao e a correcao.
-CREATE TABLE pleadings.prompts (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  pleading_type_id uuid NOT NULL REFERENCES pleadings.pleading_types (id) ON DELETE CASCADE,
-  practice_area_id uuid REFERENCES matters.practice_areas (id) ON DELETE RESTRICT,
-  matter_type_id uuid REFERENCES matters.matter_types (id) ON DELETE RESTRICT,
-  agent text CHECK (agent IN ('writer', 'reviewer')),
-  skill_id uuid NOT NULL REFERENCES sophia.skills (id) ON DELETE RESTRICT,
-  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  created_by uuid,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by uuid,
-  inactivated_at timestamptz,
-  inactivated_by uuid,
-  CHECK (
-    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
-    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
-  ),
-  CHECK (practice_area_id IS NULL OR matter_type_id IS NULL)
-);
-CREATE UNIQUE INDEX prompts_skill_key ON pleadings.prompts (pleading_type_id, practice_area_id, matter_type_id, skill_id) NULLS NOT DISTINCT;
-CREATE INDEX prompts_skill_idx ON pleadings.prompts (skill_id);
-
 -- Peca de um processo. Responsavel e orientacao sao informados no inicio; quando existirem tarefas, virao delas.
 CREATE TABLE pleadings.pleadings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE RESTRICT,
   pleading_type_id uuid NOT NULL REFERENCES pleadings.pleading_types (id) ON DELETE RESTRICT,
-  theme_id uuid REFERENCES pleadings.prompts (id) ON DELETE RESTRICT,
   responsible_user_id uuid REFERENCES users.users (id) ON DELETE RESTRICT,
   instructions text CHECK (btrim(instructions) <> ''),
   concluded_at timestamptz,
@@ -151,13 +125,13 @@ CREATE TABLE pleadings.generations (
 CREATE INDEX generations_pleading_idx ON pleadings.generations (pleading_id, created_at DESC);
 CREATE UNIQUE INDEX generations_open_key ON pleadings.generations (pleading_id) WHERE state IN ('queued', 'running');
 
--- Copia do texto de cada prompt como estava na execucao, na ordem em que foi usado.
-CREATE TABLE pleadings.generation_prompts (
+-- Treinamentos das Memorias que o agente usou, com a copia do texto como estava na execucao.
+CREATE TABLE pleadings.generation_trainings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   generation_id uuid NOT NULL REFERENCES pleadings.generations (id) ON DELETE CASCADE,
   position smallint NOT NULL CHECK (position > 0),
-  skill_id uuid REFERENCES sophia.skills (id) ON DELETE SET NULL,
-  name varchar(120) NOT NULL,
+  training_id uuid REFERENCES sophia.trainings (id) ON DELETE SET NULL,
+  title varchar(120) NOT NULL,
   content text NOT NULL,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
