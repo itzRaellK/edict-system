@@ -25,6 +25,8 @@ Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas 
 | [Supabase e SQLite](database/readme.md) | Dados centrais, segredos e conteúdo local |
 | [Arquivos e Backblaze B2](plans/armazenamento-de-arquivos.md) | Separação entre arquivos e cadastros, regiões e relação com o Drive |
 | [Ramos e acessos](plans/organizacao-e-acessos.md) | Organização configurável e contexto do colaborador |
+| [Sistema de tarefas](plans/tarefas.md) | Demanda, processo e tarefa; pessoas, datas e tarefas que movem o processo (em discussão) |
+| [Etapas dos processos](plans/etapas-dos-processos.md) | Página Etapas, protocolos e resultados, análise e nova tabela de Peças (em espera) |
 | [Usuários e permissões](database/supabase/users/readme.md) | Proposta de tabelas e colunas para revisão antes dos SQLs |
 | [Início e navegação](application/04-inicio-e-navegacao.md) | Sidebar de ícones, barra da janela, temas, feedbacks e evolução do pós-login |
 | [Secrets em conjunto](application/11-secrets-em-conjunto.md) | Cadastro atômico de várias credenciais por integração e exemplo Backblaze |
