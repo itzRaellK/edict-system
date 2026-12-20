@@ -3,12 +3,8 @@ import {z} from 'zod';
 import type {Actor} from './contracts.js';
 import {ServiceError} from './errors.js';
 import type {Specialist} from './agents/sophia-contract.js';
-import {createAgent,type OfficeMemory} from './agents/agent.js';
-import {documentCapabilities,type CommonCapabilities} from './agents/capabilities.js';
+import {createFlowAgent} from './agents/agent.js';
 import {AGENTS} from './agents/catalog.js';
-import type {ModelProvider} from './agents/provider.js';
-import {executionSettings} from './settings.js';
-import {traceStep} from './traces.js';
 import {searchIn} from './record-search.js';
 import {describePersonContext,readPersonContext} from './context-read.js';
 import {withSession,type RecordDatabase} from './record-management.js';
@@ -18,7 +14,7 @@ import {withSession,type RecordDatabase} from './record-management.js';
  * part of the name or CPF/CNPJ; homonyms come back to choose), joins the registration of the client and of the leads of
  * the same person, the context in layers (demand in focus, general, background: demands, interactions, documents with
  * their reading and processes) and the open items in one fixed shape, read by code and always the same (person_context).
- * The agent interprets them for the objective and hands back its analysis next to that exact data.
+ * It is an internal system, without a model call: it gathers the data and the Sophia interprets and answers.
  * docs/application/26-administrador-de-contexto.md.
  */
 export const ContextManagerRequest=z.object({
@@ -121,22 +117,8 @@ export function personContextTool(database:Pick<pg.Pool,'connect'>,actor:Actor,a
     }};
 }
 
-const AgentRequest=ContextManagerRequest.extend({
-  objective:z.string().trim().min(1).max(2000).describe('O que a pessoa quer saber ou resolver, completo e com o contexto da conversa que importa.'),
-}).strict();
-export function contextManagerAgent(provider:ModelProvider,person:Specialist,options:{signal:AbortSignal;authorize():Promise<void>;caseSearch?:Specialist;
-  common?:CommonCapabilities;officeMemory?:readonly OfficeMemory[]}){
-  const lookups=[person,...(options.caseSearch?[options.caseSearch]:[])];
-  return createAgent(AGENTS.context_manager,{provider,model:executionSettings.agents.flows.contextManager,requestSchema:AgentRequest,maxToolRounds:2,
-    signal:options.signal,authorize:options.authorize,common:options.common,officeMemory:options.officeMemory,tools:documentCapabilities(lookups),
-    description:'Agente Administrador de Contexto: use para qualquer pergunta sobre uma pessoa (cliente ou lead): quem é, cadastro, situação, demandas, processos, movimentações, documentos e pendências. Envie o objetivo, o nome (completo ou parte) ou o CPF/CNPJ e, se o pedido for sobre um assunto, o foco. Devolve a análise e os dados exatos em que ela se apoia; com homônimos, devolve as opções para a pessoa escolher. Só lê. Para listas e contagens de vários cadastros, use record_search.',
-    instructions:'Os dados da pessoa já estão em evidence. Analise-os para responder ao objetivo: o que eles mostram, o que está pendente, o que se contradiz entre cadastro, documentos e movimentações e o que falta para concluir. Cite datas, nomes e números como estão nos dados. Diferencie fato registrado de interpretação sua. Antecedentes de outras demandas entram só como pano de fundo, dizendo de qual demanda vieram. Documento ainda não lido tem conteúdo desconhecido. Consulte outra ferramenta só se os dados entregues não bastarem. Escreva a análise em até dois parágrafos curtos, sem repetir a lista de dados, que segue junto.',
-    async prepare(raw){
-      const {objective,...request}=readRequest(AgentRequest,raw);
-      const evidence=await traceStep('tool',person.id,JSON.stringify(request),()=>person.run(JSON.stringify(request)),output=>({output:output.text}));
-      const data=JSON.parse(evidence.text) as Record<string,unknown>;
-      // Nobody found, or more than one person: there is nothing to interpret, the question goes back at once.
-      if(!data.pessoa)return {objective,result:{status:'clarification',text:evidence.text,sources:evidence.sources}};
-      return {objective,evidence:[{text:evidence.text,sources:evidence.sources}],attach:analise=>JSON.stringify({analise,...data})};
-    }});
+export function contextManagerAgent(person:Specialist){
+  return createFlowAgent(AGENTS.context_manager,{requestSchema:ContextManagerRequest,
+    description:'Agente Administrador de Contexto: use para qualquer pergunta sobre uma pessoa (cliente ou lead): quem é, cadastro, situação, demandas, processos, movimentações, documentos e o estado de cada um, pendências. Recebe o nome (completo ou parte) ou o CPF/CNPJ e, se o pedido for sobre um assunto, o foco. Devolve tudo organizado num formato fixo, com resumo em números; com homônimos, devolve as opções para a pessoa escolher. Só lê. Para listas e contagens de vários cadastros, use record_search.',
+    async run(request){const {text,sources}=await person.run(request);return {status:'completed',text,sources};}});
 }

@@ -145,8 +145,8 @@ export class AgentRuntime {
    const recordsService=this.services.records;
    const personContext=this.services.personContext?.(actor,authorize),auditQuery=this.services.auditQuery?.(actor,authorize);
    const caseSearch=this.services.caseSearch?.(actor,authorize);
-   const contextManager=personContext&&this.provider?contextManagerAgent(this.provider,personContext,{signal,authorize,caseSearch,common:office,officeMemory}):undefined;
-   const auditInspector=auditQuery&&this.provider?auditInspectorAgent(this.provider,auditQuery,{signal,authorize,common:office,officeMemory}):undefined;
+   const contextManager=personContext?contextManagerAgent(personContext):undefined;
+   const auditInspector=auditQuery?auditInspectorAgent(auditQuery):undefined;
    const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
    const readRecordAttachments=archive?.recordAttachments?.bind(archive);
    const recordAttachmentInput=!storeOriginals&&recordsService&&readRecordAttachments?{

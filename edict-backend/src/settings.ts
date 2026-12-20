@@ -43,8 +43,6 @@ export type ModelChoice = ModelTier | { provider: ModelProviderName; tier: Model
 export const FLOW_MODELS = {
   sophia: 'strong', // Sophia's answer (chat and voice)
   organizationalKnowledge: 'balanced', // people, teams and leadership agent
-  contextManager: 'balanced', // everything about a client or lead, interpreted for the objective
-  auditInspector: 'balanced', // what happened in the Edict and what went wrong
   records: 'balanced', // records agent (universal contract)
   memory: 'fast', // conversation summary
   messagingBriefing: 'fast', // evidence from the linked client record for the person handling a conversation

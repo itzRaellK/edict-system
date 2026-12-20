@@ -18,17 +18,13 @@ const State=new StateSchema({evidence:z.array(z.custom<ContextEvidence>()).defau
  decision:Decision.nullable().default(null),usage:z.array(z.custom<Usage>()).default([]),rounds:z.number().default(0)});
 /** A confirmed rule of the office that applies to whoever works in it; truncated ones continue in memory_read. */
 export interface OfficeMemory {id:string;content:string;truncated?:boolean}
-/** What a preparation hands over: the objective and, when already gathered, the evidence. A result ends the task there. */
-export interface PreparedTask {objective:string;guidance?:PublishedGuidance;evidence?:ContextEvidence[];result?:Pick<SpecialistResult,'text'|'sources'|'status'>;
- /** Puts exact data next to the conclusion, so the coordinator does not depend on numbers rewritten by the model. */
- attach?:(conclusion:string)=>string}
 /**
  * The base of every agent that reasons: its record says who it is (definition.ts), it receives an objective from the
  * coordinator, chooses closed tools, gathers evidence, applies what the office taught and hands back a sourced result.
  */
 export function createAgent(profile:AgentProfile,options:{description:string;instructions:string;requestSchema?:z.ZodType;officeMemory?:readonly OfficeMemory[];model:ModelChoice;
  provider:ModelProvider;tools:readonly AgentTool[];common?:CommonCapabilities;allowedEffects?:readonly ('read'|'write')[];signal:AbortSignal;authorize():Promise<void>;maxToolRounds?:number;maxOutputTokens?:number;toolContext?:()=>unknown;
- prepare?:(request:string)=>Promise<PreparedTask>}):Specialist&{toolIds:readonly string[]}{
+ prepare?:(request:string)=>Promise<{objective:string;guidance?:PublishedGuidance}>}):Specialist&{toolIds:readonly string[]}{
  const available=[...options.tools,...options.common?.tools??[]],ids=new Set<string>();
  for(const tool of available){if(ids.has(tool.id)||tool.effect==='write'&&!options.allowedEffects?.includes('write'))throw new ServiceError('invalid_capability_catalog');ids.add(tool.id);}
  const officeMemory=options.officeMemory?.length?options.officeMemory.map(({id,content,truncated})=>({id,content,truncated:truncated??false})):undefined;
@@ -36,9 +32,7 @@ export function createAgent(profile:AgentProfile,options:{description:string;ins
  return {id:profile.id,kind:'agent',description:options.description,toolIds:available.map(tool=>tool.id),...(options.requestSchema?{requestSchema:options.requestSchema}:{}),async run(request):Promise<SpecialistResult>{
   options.signal.throwIfAborted();
   if(options.prepare)await options.authorize();
-  const prepared:PreparedTask=options.prepare?await options.prepare(request):{objective:request};
-  if(prepared.result)return {contractVersion:1,specialistId:profile.id,...prepared.result};
-  const {objective,guidance}=prepared;
+  const {objective,guidance}=options.prepare?await options.prepare(request):{objective:request,guidance:undefined};
   const tools=new Map(available.map(tool=>[tool.id,tool]));
   const graph=new StateGraph(State)
    .addNode('reason',async state=>{
@@ -90,17 +84,18 @@ export function createAgent(profile:AgentProfile,options:{description:string;ins
    })
    .addEdge(START,'reason').addConditionalEdges('reason',state=>state.decision?.kind==='tools'?'tools':END,['tools',END])
    .addConditionalEdges('tools',state=>state.concluded?END:'reason',['reason',END]).compile();
-  const state=await graph.invoke({evidence:prepared.evidence??[]}, {signal:options.signal,recursionLimit:16});
+  const state=await graph.invoke({}, {signal:options.signal,recursionLimit:16});
   const decision=state.decision!,sources=new Map([...(guidance?.sources??[]),...state.evidence.flatMap(item=>item.sources)].map(source=>[source.id,source]));
   if(!decision.text.trim()||decision.sourceIds.some(id=>!sources.has(id)))throw new ServiceError('invalid_model_reference',502);
-  const result:SpecialistResult={contractVersion:1,status:decision.kind==='unavailable'?'unavailable':decision.kind==='clarify'?'clarification':'completed',specialistId:profile.id,text:prepared.attach?.(decision.text)??decision.text,sources:decision.sourceIds.map(id=>sources.get(id)!),usage:state.usage,...(state.concluded?{final:true as const}:{})};
+  const result:SpecialistResult={contractVersion:1,status:decision.kind==='unavailable'?'unavailable':decision.kind==='clarify'?'clarification':'completed',specialistId:profile.id,text:decision.text,sources:decision.sourceIds.map(id=>sources.get(id)!),usage:state.usage,...(state.concluded?{final:true as const}:{})};
   return result;
  }};
 }
 
 /**
- * An agent whose flow is fixed in code (reading a file page by page, treating a batch): same record, same contract and
- * same boundary; the model works inside each step instead of choosing tools.
+ * An agent whose flow is fixed in code: an internal system that fetches and hands back data to the Sophia, or a job with
+ * set steps (reading a file page by page, treating a batch). Same record, same contract and same boundary. It only calls
+ * a model when a step itself needs one, such as seeing a page.
  */
 export function createFlowAgent(profile:AgentProfile,options:{description:string;requestSchema:z.ZodType;run(request:string):Promise<Omit<SpecialistResult,'specialistId'|'contractVersion'>>}):Specialist{
  return {id:profile.id,kind:'agent',description:options.description,requestSchema:options.requestSchema,

@@ -32,7 +32,7 @@ A Sophia coordena o turno. Ela usa o contexto da conversa e delega pelo catálog
 | Qualidade documental (`document_quality`) | Conferência visual ou de legibilidade de um arquivo disponível na conversa. | Produz um parecer com páginas e fontes a partir da inspeção. |
 | Preparo de documentos (`document_prepare`) | Tratar anexos, agrupar páginas, conferir titularidade e entregar os arquivos à pasta do cliente. | Orquestra a inspeção e a análise. Confirma o destino quando a titularidade diverge. |
 
-O [Administrador de Contexto](26-administrador-de-contexto.md) e o [Inspetor de Auditoria](../plans/subagente-de-auditoria.md) são agentes desde 20/12/2026: analisam o que consultam e devolvem a conclusão à Sophia. Busca em cadastros, leitura de documentos e histórico da conversa são ferramentas. Propor e confirmar conhecimento continua na Sophia.
+O [Administrador de Contexto](26-administrador-de-contexto.md) e o [Inspetor de Auditoria](../plans/subagente-de-auditoria.md) são agentes desde 20/12/2026, sem IA própria: buscam os dados e os entregam à Sophia. Busca em cadastros, leitura de documentos e histórico da conversa são ferramentas. Propor e confirmar conhecimento continua na Sophia.
 
 ### Revisão dos limites de contexto
 

@@ -73,7 +73,7 @@ export class RecordManagementTurn {
     let selected:BatchContext|null=null;
     const agent=createAgent(AGENTS.record_management,{
       common:office?.common,officeMemory:office?.memory,provider,model:executionSettings.agents.flows.records,signal:this.scope.signal,authorize:this.scope.authorize,
-      maxToolRounds:office?.common?3:lookup.length?2:1,toolContext:()=>({originalMessage:selected?.originalMessage??this.message,
+      maxToolRounds:lookup.length?2:1,toolContext:()=>({originalMessage:selected?.originalMessage??this.message,
         ...(selected?{currentMessage:this.message,attachmentBatch:{index:selected.batch.index,total:selected.batch.total,
           parts:selected.reading,issues:selected.issues,previousOperation:selected.previous?.operation,previousEntity:selected.previous?.entity}}:{})}),
       description:`Registros do sistema. Delegue para preparar a criação, atualização, inativação, reativação ou exclusão definitiva de registros. Tipos disponíveis neste turno: ${catalog}. Encaminhe o pedido com os dados fornecidos. Cada proposta aceita de 1 a ${RECORD_BATCH_LIMIT} registros e aguarda confirmação da pessoa. Use esta capacidade quando a pessoa pedir o próximo lote de registros de um anexo já revisado. Pedido de guardar um documento na pasta segue a capacidade documental.`,
