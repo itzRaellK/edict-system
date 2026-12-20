@@ -5,6 +5,8 @@ RUN npm ci --ignore-scripts
 COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev --ignore-scripts
+# npm silently skips optional packages that fail to download; stop here if the ngrok Linux binary is missing.
+RUN node -e "require('@ngrok/ngrok')"
 
 FROM node:24.11.0-bookworm-slim
 ENV NODE_ENV=production
