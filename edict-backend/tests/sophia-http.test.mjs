@@ -136,8 +136,8 @@ test('workspace routes use the authenticated owner and reject caller approval, o
 test('any active person can list, open and edit office knowledge through the API',async()=>{
  const service=services(),id=randomUUID(),revision='2026-12-03T12:34:56.123456Z',calls=[];
  service.trainings={
-  list:async()=>({items:[],nextOffset:null}),listSkills:async()=>({items:[],nextOffset:null}),
-  get:async()=>({id,title:'Training'}),getSkill:async()=>({id,name:'Skill',content:'Content',revision}),
+  list:async()=>({items:[],nextOffset:null}),
+  get:async()=>({id,title:'Training',revision}),
   edit:async(...args)=>{calls.push(args);return {updatedAt:revision};},
  };
  service.workspace={memories:async()=>({items:[],nextCursor:null}),getMemory:async()=>({id,scope:'organization'})};
@@ -145,12 +145,13 @@ test('any active person can list, open and edit office knowledge through the API
  try{
   const changes={name:'Edited',revision};
   assert.equal((await app.inject({method:'GET',url:'/v1/sophia/trainings',headers})).statusCode,200);
-  assert.equal((await app.inject({method:'GET',url:'/v1/sophia/skills/'+id,headers})).statusCode,200);
+  assert.equal((await app.inject({method:'GET',url:'/v1/sophia/trainings/'+id,headers})).statusCode,200);
   assert.equal((await app.inject({method:'GET',url:'/v1/sophia/memories?scope=organization',headers})).statusCode,200);
   assert.equal((await app.inject({method:'GET',url:'/v1/sophia/memories/'+id,headers})).statusCode,200);
-  assert.equal((await app.inject({method:'POST',url:'/v1/sophia/skills/'+id,headers,payload:{...changes,published:true}})).statusCode,400);
-  const edited=await app.inject({method:'POST',url:'/v1/sophia/skills/'+id,headers,payload:changes});
+  assert.equal((await app.inject({method:'POST',url:'/v1/sophia/trainings/'+id,headers,payload:{...changes,published:true}})).statusCode,400);
+  assert.equal((await app.inject({method:'GET',url:'/v1/sophia/skills',headers})).statusCode,404);
+  const edited=await app.inject({method:'POST',url:'/v1/sophia/trainings/'+id,headers,payload:changes});
   assert.equal(edited.statusCode,200);
-  assert.equal(calls.length,1);assert.deepEqual(calls[0].slice(1),['skill',id,changes]);
+  assert.equal(calls.length,1);assert.deepEqual(calls[0].slice(1),[id,changes]);
  }finally{await app.close();}
 });

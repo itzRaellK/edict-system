@@ -14,7 +14,7 @@ Instruções em [sophia-persona.ts](../../edict-backend/src/agents/sophia-person
 
 Desktop envia conversationId, requestId e message. A sessão validada determina a identidade; o banco fornece o histórico. Não aceitar modelo, papéis, mensagens system ou transcrição montada pelo cliente.
 
-LangGraph prepara memória, solicita decisão estruturada, executa especialistas conhecidos e retorna à coordenação. O subagente organizacional consulta perfis, colegas, equipes e lideranças em qualquer setor/unidade; há também busca textual na própria conversa. Contrato: [pesquisa organizacional](15-pesquisa-organizacional-sophia.md). Fluxos jurídicos, OCR, Backblaze e demais skills exigem implementação específica. A análise documental automática da base anterior foi retirada.
+LangGraph prepara memória, solicita decisão estruturada, executa especialistas conhecidos e retorna à coordenação. O Agente de Conhecimento Organizacional consulta perfis, colegas, equipes e lideranças em qualquer setor/unidade; há também busca textual na própria conversa. Contrato: [pesquisa organizacional](15-pesquisa-organizacional-sophia.md). Fluxos jurídicos, OCR, Backblaze e demais skills exigem implementação específica. A análise documental automática da base anterior foi retirada.
 
 Sophia pode responder diretamente a saudações, conversa cotidiana e informações gerais. Dados e ações do sistema exigem capacidades disponíveis e autorizadas. Referências devem pertencer às fontes efetivamente fornecidas.
 

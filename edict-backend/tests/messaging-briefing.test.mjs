@@ -58,6 +58,7 @@ test('Conversas lê o cadastro e a pasta da pessoa vinculada antes de a Sophia a
       return {rows:[{demands:[],interactions:[],documents,cases:[]}]};
     }
     if(sql.includes('messaging.messages'))return {rows:[]};
+    if(sql.includes('sophia.memories_overview'))return {rows:[{content:'Confira o telefone antes de encerrar.'}]};
     assert.fail('Consulta inesperada');
   }})};
   let calls=0;

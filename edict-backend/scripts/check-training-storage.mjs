@@ -56,24 +56,15 @@ try{
  const fullText='Synthetic source. '.repeat(3000),extraction={units:[{label:'Source',text:fullText}],coverage:'full',issues:[]};
  await call('SELECT documents.finish_processing($1,$2,$3,$4,$5,$6)',[owner.authId,owner.id,chatDoc,claimChat,JSON.stringify({key:null,extraction,units:1,processed:1,coverage:'full',analysis:{summary:'Synthetic understanding'}}),'[]']);
  const storedChat=(await call('SELECT extracted_key,extraction FROM documents.documents WHERE id=$1',[chatDoc])).rows[0];check(storedChat.extracted_key,null);check(storedChat.extraction.units[0].text,fullText);
- const training=randomUUID(),common=randomUUID(),specific=randomUUID();
- await call('SELECT sophia.save_training($1,$2,$3,$4,$5,$6,$7)',[owner.authId,owner.id,training,chat,JSON.stringify({title:'Synthetic training',understanding:'Synthetic',questions:[]}),JSON.stringify([extraction]),JSON.stringify([{id:common,name:'Common rules',kind:'common',content:'Shared criteria'},{id:specific,name:'Specific task',kind:'procedure',content:fullText}])]);
- await assert.rejects(call('SELECT sophia.publish_training($1,$2,$3)',[owner.authId,owner.id,training]),/access_denied/);checks++;
+ const training=randomUUID();
+ await call('SELECT sophia.create_training($1,$2,$3,$4,$5,$6,$7,$8)',[owner.authId,owner.id,training,'Synthetic training',fullText,'[]',JSON.stringify([extraction]),chat]);
  const {Trainings}=await import('../dist/trainings.js');const service=new Trainings({query:call},{});
- await assert.rejects(service.get(colleague,training),/training_not_found/);checks++;
- check((await service.get(owner,training)).skills.length,2);
- await assert.rejects(call('SELECT sophia.edit_skill($1,$2,$3,$4,$5,$6)',[owner.authId,owner.id,specific,'Specific task','Changed','stale']),/skill_conflict/);checks++;
- await call('SELECT sophia.publish_training($1,$2,$3)',[fixtures[2].authId,fixtures[2].id,training]);check((await service.get(owner,training)).skills.every(skill=>skill.published),true);
+ check((await service.get(owner,training)).understanding,fullText.trim());
  await call('UPDATE sophia.conversations SET active_request_id=NULL,active_request_until=NULL WHERE id=$1',[chat]);await call('SELECT sophia.delete_conversations($1,$2,$3)',[owner.authId,owner.id,[chat]]);
  check((await call('SELECT count(*)::integer AS count FROM documents.documents WHERE id=$1',[chatDoc])).rows[0].count,0);
  check((await call('SELECT count(*)::integer AS count FROM documents.sections WHERE document_id=$1',[chatDoc])).rows[0].count,0);
  check((await call('SELECT source_conversation_id FROM sophia.trainings WHERE id=$1',[training])).rows[0].source_conversation_id,null);
- check((await service.get(owner,training)).skills.length,2);check((await call('SELECT count(*)::integer AS count FROM documents.documents WHERE id=$1',[doc])).rows[0].count,1);
-
- stage='chat-revision';await assert.rejects(call('SELECT sophia.revise_training($1,$2,$3,$4,$5)',[owner.authId,owner.id,training,JSON.stringify({previousUnderstanding:'Synthetic',understanding:'Changed',questions:[]}),JSON.stringify([{id:specific,content:'Changed',previousContent:fullText}])]),/access_denied/);checks++;
- await call('SELECT sophia.revise_training($1,$2,$3,$4,$5)',[fixtures[2].authId,fixtures[2].id,training,JSON.stringify({previousUnderstanding:'Synthetic',understanding:'Corrected understanding',questions:[]}),JSON.stringify([{id:specific,content:'Only this scope changes.',previousContent:fullText}])]);
- const revised=await service.get(owner,training);check(revised.skills.length,2);check(revised.skills.find(skill=>skill.id===common).content,'Shared criteria');check(revised.skills.find(skill=>skill.id===specific).content,'Only this scope changes.');
- await assert.rejects(call('SELECT sophia.revise_training($1,$2,$3,$4,$5)',[fixtures[2].authId,fixtures[2].id,training,JSON.stringify({previousUnderstanding:'Synthetic',understanding:'Stale',questions:[]}),JSON.stringify([])]),/skill_conflict/);checks++;
+ check((await service.get(owner,training)).id,training);check((await call('SELECT count(*)::integer AS count FROM documents.documents WHERE id=$1',[doc])).rows[0].count,1);
 
  stage='explicit-archive';const archiveChat=randomUUID(),archiveDoc=randomUUID(),archiveRequest=randomUUID(),originalKey=owner.id+'/'+archiveDoc+'.txt';
  await call('SELECT documents.save_chat_upload($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',[owner.authId,owner.id,archiveDoc,archiveChat,'archive.txt','text/plain',40,'a'.repeat(64),originalKey,'temporary']);

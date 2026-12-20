@@ -14,7 +14,9 @@ import type {Conversations} from '../conversations.js';
 import {currentModelProvider,executionSettings,withModelProvider} from '../settings.js';
 import {traceStep,type TraceWriter} from '../traces.js';
 import {organizationFacts} from '../organization.js';
-import {organizationalAgent} from './organization.js';
+import {organizationalKnowledgeAgent} from './organizational-knowledge.js';
+import {contextManagerAgent} from '../context-manager.js';
+import {auditInspectorAgent} from '../audit-inspector.js';
 import {clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
 import type {DeliveredDocuments} from '../client-documents.js';
 
@@ -39,10 +41,10 @@ export interface RuntimeServices {
  caseSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** Read-only context of a person in layers (schema context), chat and voice. */
  clientContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
- /** The context administrator: what the Sophia asks about a person (replaces client_context at her level). */
- contextManager?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
- /** What happened in the Edict: audit trail and failure record, read in the session of whoever asks. */
- auditInspector?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
+ /** Exact data about a person, read by the context administrator and by trained tasks. */
+ personContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
+ /** Audit trail and failure record, read by the audit inspector in the session of whoever asks. */
+ auditQuery?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  trainings?:Trainings;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
@@ -113,7 +115,7 @@ export class AgentRuntime {
    if(task.input.purpose==='training'){
     // Compatibility with existing callers. This path also only proposes.
     await progress?.({stage:'consolidating'});
-    const proposed=await knowledge.proposeTeaching({type:'training',documentIds:task.input.documentIds??[],messageIds:[],useCurrentMessage:true});
+    const proposed=await knowledge.proposeTeaching({documentIds:task.input.documentIds??[],messageIds:[],useCurrentMessage:true});
     const usage=[...documents.usage,...proposed.usage??[]];
     const text=knowledge.event?'Conteúdo preparado.':proposed.text;
     const result=knowledge.complete({text,model:usage.at(-1)?.model??'',inputTokens:usage.reduce((sum,item)=>sum+item.inputTokens,0),
@@ -129,13 +131,22 @@ export class AgentRuntime {
     ...this.services.trainings?.readTools()??[],
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
    ]);
+   // What the office taught reaches every agent; personal memories stay with the Sophia, who talks to the person.
+   const agentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
+   const officeMemory=memories.filter(item=>item.scope==='organization');
+   const officeTools=[...this.services.trainings?.readTools()??[],
+    ...(this.services.workspace?memoryCapabilities(this.services.workspace,agentScope,officeMemory.map(item=>item.id),true):[])];
+   const office=new CommonCapabilities(agentScope,officeTools);
+   const agentShared=new CommonCapabilities(agentScope,[...(storeOriginals?[]:documentCapabilities(this.services.documents?.tools(actor,signal,task.input.conversationId)??[])),...officeTools]);
    const archive=this.services.documents;
    const checkpoints=archive?.treatmentCheckpoints?.(actor);
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision,checkpoints};
    // Record Management loads the selected attachments only for a proposal that uses them.
    const recordsService=this.services.records;
-   const contextManager=this.services.contextManager?.(actor,authorize);
+   const personContext=this.services.personContext?.(actor,authorize),auditQuery=this.services.auditQuery?.(actor,authorize);
    const caseSearch=this.services.caseSearch?.(actor,authorize);
+   const contextManager=personContext&&this.provider?contextManagerAgent(this.provider,personContext,{signal,authorize,caseSearch,common:office,officeMemory}):undefined;
+   const auditInspector=auditQuery&&this.provider?auditInspectorAgent(this.provider,auditQuery,{signal,authorize,common:office,officeMemory}):undefined;
    const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
    const readRecordAttachments=archive?.recordAttachments?.bind(archive);
    const recordAttachmentInput=!storeOriginals&&recordsService&&readRecordAttachments?{
@@ -223,26 +234,26 @@ export class AgentRuntime {
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
     facts:[organizationFacts(organization),...(pending.length?[{text:JSON.stringify({pendingRequests:pending.map(item=>({requestId:item.requestId,request:item.text})),
      instruction:'Pedidos desta conversa ainda em andamento, em paralelo com este; cada um terá a própria resposta quando terminar. Não refaça nenhum deles. Se a pessoa perguntar pelo andamento, diga que ainda está em curso e que você avisa ao terminar. Para cancelar a pedido da pessoa, use request_cancel. Se o pedido atual depender do resultado de um deles, use request_wait antes de continuar.'}),
-     sources:pending.map(item=>({id:'request:'+item.requestId,label:'Pedido em andamento'}))}]:[]),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions,topics:teaching.skills.map(skill=>({id:skill.id,name:skill.name,published:skill.published}))},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. teaching_publish serve para disponibilizar um treinamento antigo que ainda está fora do catálogo do escritório. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
+     sources:pending.map(item=>({id:'request:'+item.requestId,label:'Pedido em andamento'}))}]:[]),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
     specialists:[
      ...requestTools,
      ...knowledge.tools(),
      ...(records&&this.provider?[records.agent(this.provider,recordAdapters({defaultUnit:organization.unit}),
-       [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize),caseSearch])]:[]),
+       [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize),caseSearch],{common:office,memory:officeMemory})]:[]),
      ...(this.services.recordSearch?[this.services.recordSearch(actor,authorize)]:[]),
      ...(caseSearch?[caseSearch]:[]),
      ...(contextManager?[contextManager]:this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
-     ...(this.services.auditInspector?[this.services.auditInspector(actor,authorize)]:[]),
+     ...(auditInspector?[auditInspector]:[]),
      ...(quality?[quality]:[]),
      ...(preparation?[preparation]:[]),
      ...consult,
      ...(folderSave?[folderSave]:[]),
      ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,
-      {documents:documents.facts},shared,documentReviewMessage,[contextManager,caseSearch].filter(tool=>tool!==undefined))]:[]),
+      {documents:documents.facts},agentShared,documentReviewMessage,[personContext,caseSearch].filter(tool=>tool!==undefined),officeMemory)]:[]),
      ...shared.forSophia(),
-     ...(this.provider?[organizationalAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,shared)]:[]),
-     {id:'conversation_history',kind:'tool',description:'Buscar uma expressao no historico desta conversa. E uma ferramenta de consulta, nao um subagente.',
+     ...(this.provider?[organizationalKnowledgeAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,agentShared,officeMemory)]:[]),
+     {id:'conversation_history',kind:'tool',description:'Buscar uma expressao no historico desta conversa. E uma ferramenta de consulta, nao um agente.',
       run:async query=>{
        const records=await this.services.conversations.search(actor,task.input.conversationId,query);
        return {specialistId:'conversation_history',text:JSON.stringify(records),sources:records.map(item=>({id:'message:'+item.id,label:'Historico desta conversa'})),sourceMessageIds:records.map(item=>item.id)};
@@ -262,7 +273,7 @@ export class AgentRuntime {
     return result;
    }catch(error){
     const code=publicError(error).code;
-    if(knowledge.event?.kind!=='confirm'||!result.reply||!['skill_conflict','knowledge_proposal_conflict','access_denied','training_not_found'].includes(code))throw error;
+    if(knowledge.event?.kind!=='confirm'||!result.reply||!['knowledge_conflict','knowledge_proposal_conflict','access_denied','training_not_found'].includes(code))throw error;
     const text=code==='access_denied'?'Essa proposta precisa da confirmação de alguém com a permissão Treinar a Sophia.':
       'Essa proposta mudou desde que foi apresentada. Vamos revisar a versão atual antes de confirmar.';
     const declined={...result,text,reply:{...result.reply,kind:'clarify' as const,text}};

@@ -1,5 +1,9 @@
 # Supabase central
 
+## Agentes
+
+O [schema `agents`](agents/readme.md) guarda a ficha de cada agente, suas ferramentas e o que elas acessam. Foi aplicado em 20/12/2026 e é sincronizado pelo worker a partir do código.
+
 ## Conversas
 
 O [schema `messaging`](messaging/readme.md) reúne canais, contatos, conversas, mensagens e chamados. Filas e etapas alimentam as abas Atendimento, Financeiro, RH e Comercial. A primeira versão usa um provedor simulado, com 100 conversas e 20 mensagens por página, e contagens agrupadas no banco.

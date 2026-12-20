@@ -240,7 +240,7 @@ Interface não oferece seletor de finalidade ou formulário de entendimento. Fal
 
 Release `20261203-nav-knowledge-febbb7898b0d`. API e worker atualizados. Saúde 200, acesso documental sem sessão 401 e papel restrito no Supabase. Redis, portas e os outros 19 containers com suas imagens, redes e volumes foram preservados.
 
-Validação: 65 testes de backend aprovados (um cenário externo de Redis ignorado), 59 testes de núcleo do desktop e dois cenários no Electron. O teste do Supabase executou proposta, concorrência, CRUD independente e última referência de arquivo com rollback. Comparadas 34 funções canônicas. No Backblaze, dois objetos sintéticos verificaram exclusão restrita à chave e repetição segura. O worker retenta a remoção de fontes arquivadas que perderam a última referência ativa. [Fluxo](20-ensinamentos-e-skills.md).
+Validação: 65 testes de backend aprovados (um cenário externo de Redis ignorado), 59 testes de núcleo do desktop e dois cenários no Electron. O teste do Supabase executou proposta, concorrência, CRUD independente e última referência de arquivo com rollback. Comparadas 34 funções canônicas. No Backblaze, dois objetos sintéticos verificaram exclusão restrita à chave e repetição segura. O worker retenta a remoção de fontes arquivadas que perderam a última referência ativa. [Fluxo](20-memorias-e-treinamentos.md).
 
 
 ## Definições explicadas pela Sophia

@@ -66,7 +66,7 @@ export function PleadingModal({row,onClose,onChanged,onConclude}:{row:Pleading|n
     </li>)}</ul>
    </fieldset>}
    {detail.knowledge.length>0&&<fieldset className="user-field-group"><legend>O que orientou a escrita</legend>
-    <ul className="pleading-list">{detail.knowledge.map(item=><li key={item.title}><span className="pleading-line"><span>{item.title}</span><small>{item.training?'Treinamento das Memórias':'Guia do sistema'}</small></span></li>)}</ul>
+    <ul className="pleading-list">{detail.knowledge.map(item=><li key={item.title}><span className="pleading-line"><span>{item.title}</span><small>{item.training?'Treinamento das Memórias':item.title==='Memória do escritório'?'Regras do escritório':'Guia do sistema'}</small></span></li>)}</ul>
    </fieldset>}
    {pleading.instructions&&<fieldset className="user-field-group"><legend>Orientação</legend><p className="pleading-note">{pleading.instructions}</p></fieldset>}
   </div>}

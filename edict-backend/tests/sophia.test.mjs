@@ -18,7 +18,7 @@ test('Sophia answers normal conversation directly with structured, server-bound 
  assert.equal(call.model,'strong');assert.ok(call.schema);assert.match(call.instructions,/calor humano/);assert.match(call.instructions,/ortografia, acentuação e concordância/);assert.match(call.instructions,/não os consulte, deduza ou apresente/);
  assert.match(call.instructions,/Memória guarda um fato, preferência ou regra/);
  assert.match(call.instructions,/Criar um treinamento é registrar o passo a passo/);
- assert.match(call.instructions,/Construir uma habilidade é definir instruções reutilizáveis/);
+ assert.doesNotMatch(call.instructions,/skill|construir uma habilidade/i);
  assert.match(call.instructions,/respondida sem consultar registros ou propor gravação/);
  assert.equal(result.reply.conversationId,ctx.input.conversationId);assert.equal(result.reply.requestId,ctx.input.requestId);
  assert.equal(result.reply.kind,'reply');assert.equal(result.text,'Oi! Vamos nessa.');
@@ -80,7 +80,7 @@ test('parallel graph executions never share messages or actor context',async()=>
 });
 test('an independent question recovers from an invalid decision while a document is being saved', {timeout:5000}, async()=>{
  const document=context('Colaborador','Trate e guarde o documento fictício.');
- const question=context('Colaborador','O que é uma skill?');
+ const question=context('Colaborador','O que é um treinamento?');
  const questionMessage={...question.context.messages[0],turn:2};
  question.actor=document.actor;
  question.input.conversationId=document.input.conversationId;
@@ -98,11 +98,11 @@ test('an independent question recovers from an invalid decision while a document
  const flow=sophiaFlow({respond:async call=>{
   if(call.instructions.includes(questionMessage.id)){
    questionDecisions++;
-   if(questionDecisions===1)return output(decision('Uma skill reúne instruções reutilizáveis.',{
+   if(questionDecisions===1)return output(decision('Um treinamento registra como o escritório faz algo.',{
     delegations:[{specialistId:'request_wait',request:document.input.requestId}],
    }));
    assert.match(call.instructions,/A decisão anterior foi rejeitada/);
-   return output(decision('Uma skill reúne instruções reutilizáveis.'));
+   return output(decision('Um treinamento registra como o escritório faz algo.'));
   }
   documentDecisions++;
   if(documentDecisions===1)return output(decision('',{kind:'delegate',delegations:[{specialistId:'document_preparation',request:'Tratar e guardar.'}]}));
@@ -114,7 +114,7 @@ test('an independent question recovers from an invalid decision while a document
  try{
   await saving.promise;
   const answer=await flow.run(question);
-  assert.equal(answer.text,'Uma skill reúne instruções reutilizáveis.');
+  assert.equal(answer.text,'Um treinamento registra como o escritório faz algo.');
   assert.equal(answer.reply.requestId,question.input.requestId);
   assert.equal(answer.inputTokens,4);
   assert.equal(waits,0);

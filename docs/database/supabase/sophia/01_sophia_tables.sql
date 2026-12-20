@@ -98,21 +98,6 @@ CREATE TABLE sophia.trainings (
  CHECK((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL))
 );
 CREATE INDEX trainings_owner_recent ON sophia.trainings(owner_id,created_at DESC,id) WHERE status='active';
-CREATE TABLE sophia.skills (
- id uuid PRIMARY KEY,training_id uuid REFERENCES sophia.trainings(id) ON DELETE RESTRICT,
- name varchar(120) NOT NULL,kind text NOT NULL CHECK(kind IN ('common','procedure')),content text NOT NULL CHECK(btrim(content)<>''),
- source_content jsonb NOT NULL DEFAULT '[]',
- published_at timestamptz,published_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
- status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
- created_at timestamptz NOT NULL DEFAULT clock_timestamp(),created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
- updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),updated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
- inactivated_at timestamptz,inactivated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
- CHECK((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL))
-);
-CREATE INDEX skills_training ON sophia.skills(training_id) WHERE status='active';
-CREATE INDEX skills_published ON sophia.skills(published_at DESC,id) WHERE status='active' AND published_at IS NOT NULL;
-
 CREATE INDEX trainings_conversation ON sophia.trainings(source_conversation_id,created_at DESC,id) WHERE status='active';
 
 CREATE INDEX trainings_source_content ON sophia.trainings USING gin(source_content jsonb_path_ops);
-CREATE INDEX skills_source_content ON sophia.skills USING gin(source_content jsonb_path_ops);

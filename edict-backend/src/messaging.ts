@@ -5,6 +5,7 @@ import {ServiceError} from './errors.js';
 import {withSession,type RecordDatabase} from './record-management.js';
 import type {ModelProvider} from './agents/provider.js';
 import type {Audit} from './audit.js';
+import {officeMemories} from './workspace.js';
 import {prepareMessagingBriefing} from './messaging-briefing.js';
 import {messagingContextIn} from './messaging-context.js';
 
@@ -110,16 +111,16 @@ export class Messaging {
   }
 
   async briefing(actor:Actor,conversationId:string,requestId:string){
-    const {context,history}=await withSession(this.database,actor,async db=>{
+    const {context,history,officeMemory}=await withSession(this.database,actor,async db=>{
       const context=await messagingContextIn(db,conversationId);
-      if(!context.registration&&!context.events.length&&!context.processes.length)return {context,history:[]};
+      if(!context.registration&&!context.events.length&&!context.processes.length)return {context,history:[],officeMemory:[]};
       const {rows}=await db.query<{direction:string;body:string}>(`SELECT direction,left(body,380) AS body FROM messaging.messages
         WHERE conversation_id=$1 AND status='active' AND direction IN ('inbound','outbound')
         ORDER BY occurred_at DESC,id DESC LIMIT 10`,[conversationId]);
-      return {context,history:rows.reverse()};
+      return {context,history:rows.reverse(),officeMemory:await officeMemories(db)};
     },{readOnly:true});
     if(!this.provider||!this.audit)throw new ServiceError('integration_unavailable');
-    return prepareMessagingBriefing(this.provider,this.audit,actor,requestId,context,history);
+    return prepareMessagingBriefing(this.provider,this.audit,actor,requestId,context,history,officeMemory);
   }
 
   simulate(actor:Actor,input:z.infer<typeof MessagingSimulationBody>){

@@ -21,6 +21,3 @@ CREATE POLICY edict_backend_read ON sophia.memories FOR SELECT TO edict_backend 
 
 ALTER TABLE sophia.trainings ENABLE ROW LEVEL SECURITY;
 CREATE POLICY backend_read ON sophia.trainings FOR SELECT TO edict_backend USING(true);
-
-ALTER TABLE sophia.skills ENABLE ROW LEVEL SECURITY;
-CREATE POLICY backend_read ON sophia.skills FOR SELECT TO edict_backend USING(true);

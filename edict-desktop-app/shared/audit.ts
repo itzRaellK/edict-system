@@ -49,6 +49,7 @@ const sourceLabels:Record<string,string>={
  'matters.practice_areas':'Áreas','matters.matter_types':'Tipos de ação','documents.documents':'Documentos','documents.sections':'Trechos de documentos',
  'documents.message_documents':'Anexos do chat','documents.case_documents':'Documentos de processos','sophia.messages':'Mensagens da Sophia',
  'sophia.conversations':'Conversas da Sophia','sophia.memories':'Memórias','sophia.trainings':'Treinamentos','sophia.skills':'Skills','sophia.folders':'Pastas da Sophia',
+ 'agents.agents':'Agentes','agents.tools':'Ferramentas dos agentes','agents.agent_tools':'Ferramentas de cada agente','agents.tool_resources':'Acessos das ferramentas',
  'backend.sophia_runs':'Pedidos da Sophia','backend.document_uploads':'Envios de documentos','users.users':'Usuários','users.sectors':'Setores','users.units':'Unidades',
  'users.job_positions':'Cargos','users.contract_types':'Tipos de contrato','users.roles':'Papéis','integrations.integrations':'Integrações','integrations.secrets':'Secrets',
  'context.demands':'Demandas','context.interactions':'Movimentações do cliente','runpod.pods':'Pods de GPU','backend.requests':'Falhas do backend','backend.jobs':'Falhas do worker','backend.desktop':'Falhas do desktop','runpod.balances':'Saldo do RunPod','runpod.charges':'Gastos do RunPod',

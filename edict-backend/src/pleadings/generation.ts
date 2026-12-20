@@ -5,6 +5,8 @@ import {ServiceError} from '../errors.js';
 import {executionSettings} from '../settings.js';
 import {PleadingBlock,fixedTexts,inlineRuns,resolveFixed} from './blocks.js';
 import type {PleadingContent,Signature} from './docx.js';
+import {agentIdentity} from '../agents/definition.js';
+import {AGENTS} from '../agents/catalog.js';
 import {guideText,type PleadingGuide} from './guides/contract.js';
 
 /** One case as the model sees it. Documents are numbered from 1 in this order, and the sources point to those numbers. */
@@ -84,8 +86,8 @@ Nunca complete por suposição. Devolva todos os itens, com a mesma key, uma vez
 export interface GatheredItem {key:string;name:string;required:boolean;status:'found'|'missing'|'conflict'|'not_applicable';value:string|null;
   sources:{document:number;page:number|null}[];note:string|null}
 /** What the agents know before writing: the guides and trainings chosen and what the case has of each information asked. */
-export interface PleadingWork {guides:PleadingGuide[];trainings:PleadingTraining[];information:GatheredItem[]}
-export interface PleadingKnowledge {guides:readonly PleadingGuide[];trainings:readonly PleadingTraining[]}
+export interface PleadingWork {guides:PleadingGuide[];trainings:PleadingTraining[];officeMemory?:readonly string[];information:GatheredItem[]}
+export interface PleadingKnowledge {guides:readonly PleadingGuide[];trainings:readonly PleadingTraining[];officeMemory?:readonly string[]}
 
 /** Whole months between each month or date written in a document and today: the model gets the age, never the arithmetic. */
 export function ages(text:string,today:string){
@@ -163,7 +165,7 @@ export const missingInformation=(work:Pick<PleadingWork,'information'>)=>work.in
 
 export async function preparePleading(provider:ModelProvider,knowledge:PleadingKnowledge,subject:PleadingCase,signal:AbortSignal,usage:Usage[]=[]):Promise<PleadingWork>{
   const chosen=await chooseKnowledge(provider,knowledge,subject,signal,usage);
-  return {...chosen,information:await gatherInformation(provider,chosen.guides,subject,signal,usage)};
+  return {...chosen,...(knowledge.officeMemory?.length?{officeMemory:knowledge.officeMemory}:{}),information:await gatherInformation(provider,chosen.guides,subject,signal,usage)};
 }
 
 /** Refuses what cannot become a document: markup, fixed passages and sources outside the contract. */
@@ -211,7 +213,8 @@ function applyReview(draft:PleadingDraft,review:Review):PleadingDraft{
 }
 
 const knowledgeText=(work:PleadingWork,agent:'writer'|'reviewer')=>'\n\n<guias>\n'+(work.guides.map(guide=>guideText(guide,agent)).join('\n\n---\n\n')||'(nenhum)')
-  +'\n</guias>\n\n<treinamentos>\n'+(work.trainings.map(training=>`# ${training.title}\n\n${training.content.trim()}`).join('\n\n---\n\n')||'(nenhum)')+'\n</treinamentos>';
+  +'\n</guias>\n\n<treinamentos>\n'+(work.trainings.map(training=>`# ${training.title}\n\n${training.content.trim()}`).join('\n\n---\n\n')||'(nenhum)')+'\n</treinamentos>'
+  +(work.officeMemory?.length?'\n\n<memoria_do_escritorio>\nRegras do escritório para todo o trabalho. Orientam a redação e nunca servem de prova.\n'+work.officeMemory.map(item=>'- '+item).join('\n')+'\n</memoria_do_escritorio>':'');
 const materialText=(work:PleadingWork,subject:PleadingCase)=>caseText(subject)+'\n\n<levantamento>\n'
   +JSON.stringify(work.information.map(({name,status,value,sources,note})=>({informacao:name,status,value,sources,note})))+'\n</levantamento>';
 /** Fixed passages in order of strength: general guide, subject guide, trainings of the office. */
@@ -221,14 +224,14 @@ const passages=(work:PleadingWork)=>fixedTexts(...work.guides.map(guide=>guideTe
 export async function writePleading(provider:ModelProvider,work:PleadingWork,subject:PleadingCase,signal:AbortSignal,usage:Usage[]=[]):Promise<PleadingDraft>{
   const fixed=passages(work);
   return ask(provider,{model:executionSettings.agents.flows.pleadingWriting,name:'pleading_draft',schema:draftSchema,signal,
-    instructions:contract+knowledgeText(work,'writer'),content:materialText(work,subject)+`\n\nEscreva a peça: ${subject.type}.`},usage,value=>validate(value,fixed,subject));
+    instructions:agentIdentity(AGENTS.pleading_creation)+'\n'+contract+knowledgeText(work,'writer'),content:materialText(work,subject)+`\n\nEscreva a peça: ${subject.type}.`},usage,value=>validate(value,fixed,subject));
 }
 
 /** The correction agent: compares any draft, written by the other agent or by a person, with the guides and the evidence. */
 export async function correctPleading(provider:ModelProvider,work:PleadingWork,subject:PleadingCase,draft:PleadingDraft,signal:AbortSignal,usage:Usage[]=[]){
   const fixed=passages(work),numbered=(entries:PleadingDraft['body'])=>entries.map((item,index)=>({index:index+1,...item}));
   return ask(provider,{model:executionSettings.agents.flows.pleadingReview,name:'pleading_review',schema:reviewSchema,signal,
-    instructions:contract+knowledgeText(work,'reviewer'),content:materialText(work,subject)+'\n\n'+reviewing+'\n\n<minuta>\n'
+    instructions:agentIdentity(AGENTS.pleading_correction)+'\n'+contract+knowledgeText(work,'reviewer'),content:materialText(work,subject)+'\n\n'+reviewing+'\n\n<minuta>\n'
       +JSON.stringify({...draft,body:numbered(draft.body),attachments:numbered(draft.attachments)})+'\n</minuta>'},usage,
     value=>({draft:validate(applyReview(draft,value),fixed,subject),changes:value.changes}));
 }

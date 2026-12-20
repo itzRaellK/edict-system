@@ -51,5 +51,5 @@ Cada vez que aconteceu. Só inserção; retenção de 90 dias.
 ## Escrita e leitura
 
 - Escrita só pelo backend (`edict_backend`), por uma função que insere a ocorrência e atualiza a issue na mesma transação (contagem, última vez, reabertura). Sem DELETE direto; a purga por retenção gera evento em `audit`.
-- Leitura pela aba Falhas da Auditoria e pelo subagente `audit_inspector`: views paginadas no servidor (100 por página, opções de 20), contagens por RPC, qualquer usuário ativo (`users.session_access`).
+- Leitura pela aba Falhas da Auditoria e pelo Agente Inspetor de Auditoria (`audit_inspector`): views paginadas no servidor (100 por página, opções de 20), contagens por RPC, qualquer usuário ativo (`users.session_access`).
 - Mudar o estado de uma issue é escrita direta com grant por coluna (`state`), com audit pelo trigger único.

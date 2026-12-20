@@ -13,6 +13,7 @@ import {withSession,type RecordDatabase} from '../record-management.js';
 import {executionSettings} from '../settings.js';
 import {checkBase,renderPleading,type Signature} from './docx.js';
 import {generatePleading,type PleadingCase,type PleadingTraining} from './generation.js';
+import {officeMemories} from '../workspace.js';
 import {guideText} from './guides/contract.js';
 import {pleadingGuides} from './guides/index.js';
 import {deletePleadings} from './removal.js';
@@ -120,7 +121,8 @@ export class Pleadings {
       // The client folder and this case; the folder of another case of the same person is not evidence here.
       const documents=(await db.query<{id:string;title:string}>(`SELECT id,title FROM documents.documents WHERE area='client' AND client_id=$1 AND status='active' AND (case_id IS NULL OR case_id=$2) ORDER BY created_at,id`,[pleading.client_id,pleading.case_id])).rows;
       const trainings=(await db.query<PleadingTraining>("SELECT id,title,understanding AS content FROM sophia.trainings WHERE status='active' AND published_at IS NOT NULL ORDER BY updated_at DESC,id LIMIT 200")).rows;
-      return {generation,pleading,client,signatures,documents,trainings};
+      const officeMemory=await officeMemories(db);
+      return {generation,pleading,client,signatures,documents,trainings,officeMemory};
     });
     if(!loaded)return;
     const {pleading,client,documents}=loaded,read=await this.read(actor,documents,signal);
@@ -132,7 +134,7 @@ export class Pleadings {
       ...(pleading.instructions?{guidance:pleading.instructions}:{}),signatures:loaded.signatures,documents:read.documents.map(({title,pages})=>({title,pages})),
       today:new Date().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})};
     const base=await this.services.storage.get(loaded.generation.base_key,signal);
-    const result=await generatePleading(this.services.provider,{guides:pleadingGuides,trainings:loaded.trainings},subject,signal);
+    const result=await generatePleading(this.services.provider,{guides:pleadingGuides,trainings:loaded.trainings,officeMemory:loaded.officeMemory},subject,signal);
     const bytes=await renderPleading(base,result.content),draftId=randomUUID(),key=`clients/${pleading.client_id}/pleadings/${task.pleadingId}/${draftId}.docx`;
     const stored=await this.services.storage.put(key,bytes,DOCX,signal);
     try{
@@ -140,7 +142,8 @@ export class Pleadings {
         if(!(await db.query("SELECT 1 FROM pleadings.generations WHERE id=$1 AND state='running' FOR UPDATE",[task.generationId])).rowCount)throw new ServiceError('pleading_superseded',409);
         await db.query(`INSERT INTO pleadings.drafts(id,pleading_id,number,origin,generation_id,storage_key,file_id,sha256)
           SELECT $1,$2,coalesce(max(number),0)+1,'generated',$3,$4,$5,$6 FROM pleadings.drafts WHERE pleading_id=$2`,[draftId,task.pleadingId,task.generationId,key,stored.id,sha(bytes)]);
-        const used=[...result.work.guides.map(guide=>({id:null as string|null,title:guide.title,content:guideText(guide,'reviewer')})),...result.work.trainings];
+        const used=[...result.work.guides.map(guide=>({id:null as string|null,title:guide.title,content:guideText(guide,'reviewer')})),...result.work.trainings,
+          ...(loaded.officeMemory.length?[{id:null,title:'Memória do escritório',content:loaded.officeMemory.map(item=>'- '+item).join('\n')}]:[])];
         await db.query(`INSERT INTO pleadings.generation_trainings(generation_id,position,training_id,title,content)
           SELECT $1,x.position,x.id,x.title,x.content FROM jsonb_to_recordset($2::jsonb) AS x(position smallint,id uuid,title text,content text)`,[task.generationId,JSON.stringify(used.map((item,index)=>({...item,position:index+1})))]);
         const sources=(['body','attachments'] as const).flatMap(region=>result.draft[region].flatMap((item,index)=>item.sources.map(source=>({region,block:index+1,document:read.documents[source.document-1]!.id,page:source.page}))));

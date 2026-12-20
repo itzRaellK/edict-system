@@ -6,7 +6,7 @@ export const documentUploadCalls:string[]=[];
 export function failDocumentUploadOnce(){failUpload=true;}
 let uploadGate:Promise<void>|null=null;const uploadReleases=new Set<()=>void>();
 export function holdNextDocumentUploadFixture(){let release!:()=>void;uploadGate=new Promise<void>(resolve=>{release=()=>{uploadReleases.delete(release);resolve();};});uploadReleases.add(release);return release;}
-export const trainingFixtures=new Map<string,any>(),skillFixtures=new Map<string,any>();
+export const trainingFixtures=new Map<string,any>();
 export const documentFixtures=new Map<string,any>();
 export const folderFixtures=new Map<string,any>(),memoryFixtures=new Map<string,any>();
 export const memoryListCalls:{scope:string;after:string|null;search:string}[]=[];
@@ -38,25 +38,25 @@ const backgroundDocumentJobs=new Map<string,()=>void>();
 export function completeBackgroundDocumentFixture(requestId:string){backgroundDocumentJobs.get(requestId)?.();}
 export function failSophiaReplyOnce(){failReply=true;}
 export function failSophiaBatchOnce(){failBatch=true;}
-export function resetSophiaFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();skillFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();sophiaFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;sophiaCalls.length=0;sophiaStatusCalls.length=0;sophiaProgressFixtures.clear();sophiaHistoryCalls.length=0;sophiaHistoryDelivered.length=0;sophiaDelay=0;failBatch=false;failReply=false;}
+export function resetSophiaFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();sophiaFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;sophiaCalls.length=0;sophiaStatusCalls.length=0;sophiaProgressFixtures.clear();sophiaHistoryCalls.length=0;sophiaHistoryDelivered.length=0;sophiaDelay=0;failBatch=false;failReply=false;}
 export function delaySophiaFixture(ms:number){sophiaDelay=ms;}
 export async function serveSophiaFixture(request:IncomingMessage,response:ServerResponse) {
  if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
  const url=new URL(request.url!,'http://fixture');
  const parts=url.pathname.split('/');
  const body=async()=>{let raw='';for await(const chunk of request)raw+=chunk;return JSON.parse(raw||'{}');};
- if(parts[3]==='trainings'||parts[3]==='skills'){
-  const trainings=parts[3]==='trainings',records=trainings?trainingFixtures:skillFixtures;
+ if(parts[3]==='trainings'){
+  const records=trainingFixtures;
   if(!parts[4]){
    if(request.method==='POST'){
     const input=await body(),updatedAt=new Date().toISOString();
-    const fields=trainings?{title:input.name,understanding:input.content,questions:[],skills:[],skillCount:0,publishedCount:1}:{name:input.name,content:input.content};
+    const fields={title:input.name,understanding:input.content,questions:[]};
     records.set(input.id,{id:input.id,...fields,published:true,updatedAt,revision:updatedAt});
     response.writeHead(201).end(JSON.stringify({id:input.id,updatedAt}));return;
    }
    const search=(url.searchParams.get('search')??'').toLowerCase();
    const offset=Number(url.searchParams.get('offset')??0),state=url.searchParams.get('state');
-   const items=[...records.values()].filter(row=>(trainings?row.title:row.name).toLowerCase().includes(search)
+   const items=[...records.values()].filter(row=>row.title.toLowerCase().includes(search)
     &&(!state||(state==='confirmed')===row.published));
    response.end(JSON.stringify({items:items.slice(offset,offset+100),nextOffset:items.length>offset+100?offset+100:null}));return;
   }
@@ -71,8 +71,8 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
   if(request.method==='POST'){
    const input=await body();
    if(input.revision!==revision){response.writeHead(409).end(JSON.stringify({error:'knowledge_conflict'}));return;}
-   if(input.name!==undefined)item[trainings?'title':'name']=input.name;
-   if(input.content!==undefined)item[trainings?'understanding':'content']=input.content;
+   if(input.name!==undefined)item.title=input.name;
+   if(input.content!==undefined)item.understanding=input.content;
    item.revision=item.updatedAt=new Date().toISOString();
    response.end(JSON.stringify({updatedAt:item.updatedAt}));return;
   }
@@ -180,7 +180,7 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
    const reply={version:1,conversationId:chat.id,requestId:input.requestId,kind:failReply?'error':'reply',text,sources:[],handoff:null};
    if(suggestMemory){suggestMemory=false;const item={id:randomUUID(),content:'Prefiro respostas diretas.',sourceConversationId:chat.id,status:'active',confirmed:false,updatedAt:new Date().toISOString()};memoryFixtures.set(item.id,item);(reply as any).memorySuggestions=[{id:item.id,content:item.content}];}
    if(input.purpose==='training'||/aprenda este procedimento/i.test(input.message)){
-    chat.pendingTeaching={id:input.requestId,title:'Conferência documental',understanding:'Conferir identificação e comprovante.',questions:[],skills:[],skillCount:0,publishedCount:1,published:true};
+    chat.pendingTeaching={id:input.requestId,title:'Conferência documental',understanding:'Conferir identificação e comprovante.',questions:[],published:true};
    }
    if(chat.pendingTeaching&&/só é necessário quando houver/i.test(input.message)){
     chat.pendingTeaching.understanding='Conferir identificação. Conferir comprovante, se houver.';

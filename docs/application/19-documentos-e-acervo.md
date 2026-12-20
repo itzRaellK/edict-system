@@ -18,7 +18,7 @@ Esse é o caminho dos arquivos gravados pelo fluxo anterior. A busca e o downloa
 ## Pastas dos clientes (decisão de 05/12/2026, implementada)
 
 **Duas áreas que não se misturam:**
-- `ai/materials/` guarda só o material enviado para virar memória, treinamento ou skill.
+- `ai/materials/` guarda só o material enviado para virar memória ou treinamento.
 - `clients/` guarda os documentos dos clientes. Isso inclui os que a habilidade de preparo (girar, separar, renomear) trata no chat a pedido da pessoa: eles vão para a pasta do cliente, nunca para `ai/materials/`.
 
 **Estrutura** (cada cliente tem sua pasta, identificada pelo ID do cadastro, que nunca muda):
@@ -103,8 +103,8 @@ Os materiais lidos pela IA continuam limitados a 10 MB.
 
 | Finalidade | Para quê | Onde fica | Situação |
 |---|---|---|---|
-| Leitura do anexo no chat | A Sophia entender o arquivo e responder; a partir disso ela pode propor memória, treinamento ou skill, ou guardar o arquivo na pasta do cliente | Supabase, preso à conversa (`documents.documents` com `retention='chat'`); some com a exclusão da conversa | Implementado |
-| Material de IA | Base de memórias, treinamentos e skills | `ai/materials/` no Backblaze, com manifesto da extração, seções e índice de busca | Implementado; não muda |
+| Leitura do anexo no chat | A Sophia entender o arquivo e responder; a partir disso ela pode propor memória ou treinamento, ou guardar o arquivo na pasta do cliente | Supabase, preso à conversa (`documents.documents` com `retention='chat'`); some com a exclusão da conversa | Implementado |
+| Material de IA | Base de memórias e treinamentos | `ai/materials/` no Backblaze, com manifesto da extração, seções e índice de busca | Implementado; não muda |
 | Contexto documental do cliente | Registrar o que cada documento do cliente é e contém, para consulta e reuso | Ligado ao documento e ao cliente | Implementado em 05/12/2026 |
 
 ## Contexto documental do cliente (decisão de 05/12/2026, implementada)
@@ -157,7 +157,7 @@ O preparo recebe os originais do lote (PDFs e imagens JPG ou PNG, até 20) e o C
 
 Os PDFs preparados ficam temporariamente em volume privado por até 24 horas, com nome final e páginas de origem. A resposta lista os arquivos para conferência. Excluir o chat ou a pasta remove os arquivos preparados temporários.
 
-Um pedido para criar memória, habilidade ou treinamento segue sua própria proposta de conteúdo e confirmação. A intenção vem do contexto, do que a pessoa pediu e do material indicado.
+Um pedido para criar memória ou treinamento segue sua própria proposta de conteúdo e confirmação. A intenção vem do contexto, do que a pessoa pediu e do material indicado.
 
 ## Consulta de documentos pela Sophia
 

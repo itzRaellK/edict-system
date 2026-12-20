@@ -12,6 +12,8 @@ import {readingUnavailable} from '../document-processing/reading.js';
 import {DocumentQuality,documentHolder,documentSubject,documentTitle,documentType,flattenForm,isSigned,pageHolder,type HolderDifference,type QualityInput,type QualityReport} from '../document-processing/quality.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {ModelProvider} from './provider.js';
+import {createFlowAgent} from './agent.js';
+import {AGENTS} from './catalog.js';
 import {PreparedDestinationSchema,type SourceReference,type Specialist,type SpecialistResult} from './sophia-contract.js';
 import type {ReportRunProgress} from '../contracts.js';
 import type {PreparedDocuments} from '../document-processing/prepared.js';
@@ -52,8 +54,8 @@ export function documentQualityAgent(provider:ModelProvider,scope:AgentExecution
   if(!ids.length)return null;
   const requestSchema=z.object({documentId:z.enum(ids as [string,...string[]])}).strict();
   const quality=new DocumentQuality(provider,undefined,'visual');
-  return {
-    id:'document_quality',kind:'agent',requestSchema,
+  return createFlowAgent(AGENTS.document_quality,{
+    requestSchema,
     description:'Inspecionar a qualidade visual e a legibilidade de um PDF ou imagem da conversa. Aponta achados por página. Use o ID do arquivo realmente solicitado. A consulta não salva nem modifica arquivos.',
     async run(request){
       let parsed:unknown;
@@ -63,11 +65,11 @@ export function documentQualityAgent(provider:ModelProvider,scope:AgentExecution
       await scope.authorize();
       const source=await read(input.documentId);
       const {report,usage}=await quality.analyze(source,{...scope,progress});
-      return {contractVersion:1,status:'completed',specialistId:'document_quality',
+      return {status:'completed',
         text:summary(report),
         sources:[{id:'document:'+source.id,label:source.name}],contextItems:contextItems(report),usage};
     },
-  };
+  });
 }
 
 /** A merged page and where it came from: the attachment and its own page number. */
@@ -196,8 +198,8 @@ export function documentPreparationAgent(
   const quality=new DocumentQuality(provider);
   const pending=new Map<string,Promise<SpecialistResult>>();
 
-  return {
-    id:'document_prepare',kind:'agent',requestSchema,
+  return createFlowAgent(AGENTS.document_prepare,{
+    requestSchema,
     description:'Tratamento universal de documentos: recebe o lote inteiro, de qualquer tipo. Junta PDFs e imagens, identifica cada documento, agrupa frente e verso e páginas relacionadas, corrige a rotação e gera um PDF nomeado por documento. Word, Excel, áudio, vídeo e os demais tipos são guardados como estão, com o título e a pasta de keepFiles. PDFs assinados digitalmente ficam intactos. Informe todos os anexos do lote e o CPF declarado pela pessoa ou o nome do cliente. Use client_documents para salvar na pasta e unspecified enquanto o destino estiver aberto. Se a titularidade divergir do cliente da pasta, a ferramenta pergunta se deve guardar o lote no destino indicado. Com a autorização na mensagem atual, retome os mesmos anexos e o mesmo destino com holderApproval. acceptHeld é reservado aos problemas de qualidade. Se não houver cliente cadastrado, os PDFs ficam disponíveis para download.',
     async run(request){
       const parsed=requestSchema.parse(JSON.parse(request));
@@ -395,5 +397,5 @@ export function documentPreparationAgent(
       pending.set(key,preparation);
       return preparation;
     },
-  };
+  });
 }

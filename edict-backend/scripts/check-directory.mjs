@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {createDatabase} from '../dist/database.js';
 import {OrganizationDirectory,OrganizationResearch} from '../dist/organization-directory.js';
 import {sophiaFlow} from '../dist/agents/flows.js';
-import {organizationalAgent} from '../dist/agents/organization.js';
+import {organizationalKnowledgeAgent} from '../dist/agents/organizational-knowledge.js';
 import {OpenAIProvider} from '../dist/agents/provider.js';
 import {VaultSecrets} from '../dist/integrations/vault.js';
 import {organizationFacts} from '../dist/organization.js';
@@ -115,7 +115,7 @@ try{
    const input={conversationId,requestId:randomUUID(),message:text},signal=AbortSignal.timeout(120000);
    turns.push({id:randomUUID(),requestId:input.requestId,turn:turns.length/2+1,role:'user',text,createdAt:new Date().toISOString(),reply:null});
    const context={...history,messages:[...turns]},current={id:syntheticSelf.userId,authId:actor.auth_user_id,name:syntheticSelf.name,role:'admin',isAdmin:true,permissions:[]};
-   const output=await flow.run({actor:current,input,context,signal,authorize:async()=>{},saveSummary:async()=>{},facts:[organizationFacts(syntheticSelf)],specialists:[organizationalAgent(wrapped,syntheticSelf,signal,async()=>{},{reader:safeReader,authId:actor.auth_user_id,history:context})]});
+   const output=await flow.run({actor:current,input,context,signal,authorize:async()=>{},saveSummary:async()=>{},facts:[organizationFacts(syntheticSelf)],specialists:[organizationalKnowledgeAgent(wrapped,syntheticSelf,signal,async()=>{},{reader:safeReader,authId:actor.auth_user_id,history:context})]});
    assert.equal(/\badmin(?:istrador)?\b|permissões/i.test(output.text),false);assertions++;
    turns.push({id:randomUUID(),requestId:input.requestId,turn:turns.at(-1).turn,role:'assistant',text:output.text,createdAt:new Date().toISOString(),reply:output.reply});
    return output;

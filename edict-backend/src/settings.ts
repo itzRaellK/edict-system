@@ -42,15 +42,17 @@ export const currentModelProvider = (): ModelProviderName => requestProvider.get
 export type ModelChoice = ModelTier | { provider: ModelProviderName; tier: ModelTier };
 export const FLOW_MODELS = {
   sophia: 'strong', // Sophia's answer (chat and voice)
-  organization: 'balanced', // people, teams and leadership subagent
-  records: 'balanced', // records subagent (universal contract)
+  organizationalKnowledge: 'balanced', // people, teams and leadership agent
+  contextManager: 'balanced', // everything about a client or lead, interpreted for the objective
+  auditInspector: 'balanced', // what happened in the Edict and what went wrong
+  records: 'balanced', // records agent (universal contract)
   memory: 'fast', // conversation summary
   messagingBriefing: 'fast', // evidence from the linked client record for the person handling a conversation
   documentReading: documentModel('balanced'), // document reading with page images (PDF blocks)
   documentAnalysis: 'balanced', // understanding of a transcription, text only: whose, relation to the client, points
   documentExtraction: documentModel('fast'), // transcription of pages and images without text
   documentQuality: documentModel('balanced'), // visual quality inspection
-  trainings: 'balanced', // teachings, skills and trained tasks
+  trainings: 'balanced', // teachings and trained tasks
   pleadingPreparation: 'balanced', // guides and trainings that serve a pleading, and the information the case has
   pleadingWriting: 'strong', // pleading written from the prompts and the case documents
   pleadingReview: 'strong', // second reading of the pleading against the same documents

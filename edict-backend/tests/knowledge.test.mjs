@@ -38,7 +38,7 @@ test('any collaborator can propose office knowledge',async()=>{
 
 test('this refers to the selected earlier message and proposal retains the full source',async()=>{
   const messageId=randomUUID(),source={id:messageId,text:'Conferir identificação. Pedir comprovante se houver.'};
-  const knowledge=turn('Transforme isso em uma habilidade.',{
+  const knowledge=turn('Transforme isso em um treinamento.',{
     documents:{sources:async()=>[]},
     conversations:{sourceMessages:async(_actor,id,ids)=>{assert.equal(id,conversationId);assert.deepEqual(ids,[messageId]);return [source];}},
     trainings:{prepareTeaching:async(_actor,input,_docs,_signal,_authorize,messages)=>{
@@ -46,12 +46,12 @@ test('this refers to the selected earlier message and proposal retains the full 
       return {name:'Conferência',content:source.text,questions:[],sources:[source],usage:[]};
     }},
   });
-  await invoke(knowledge,'teaching_create',{type:'skill',documentIds:[],messageIds:[messageId],useCurrentMessage:false});
-  assert.equal(knowledge.event.proposal.operation,'create_skill');
+  await invoke(knowledge,'teaching_create',{documentIds:[],messageIds:[messageId],useCurrentMessage:false});
+  assert.equal(knowledge.event.proposal.operation,'create_training');
   assert.equal(knowledge.event.proposal.content,source.text);
   assert.deepEqual(knowledge.event.proposal.sources,[source]);
   const reply=knowledge.complete({text:'',model:'synthetic',inputTokens:0,outputTokens:0,reply:{}});
-  assert.match(reply.text,/^Preparei a habilidade\. Ficou assim\./);
-  assert.match(reply.text,/Posso salvar essa habilidade para o escritório\?$/);
+  assert.match(reply.text,/^Preparei o treinamento\. Ficou assim\./);
+  assert.match(reply.text,/Posso salvar esse treinamento para o escritório\?$/);
   assert.doesNotMatch(reply.text,/Salvei|consolidada|rascunho/);
 });

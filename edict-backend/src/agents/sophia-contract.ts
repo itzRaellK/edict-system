@@ -31,7 +31,6 @@ export interface SophiaReply {
   preparedDocuments?:PreparedDocument[];
   preparedDestination?:PreparedDestination;
   knowledgePreview?:string;
-  training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:'personal'|'organization'}[];
   /**
    * Voice: the window to choose or drop files opens for this client and action, already confirmed with the person; the

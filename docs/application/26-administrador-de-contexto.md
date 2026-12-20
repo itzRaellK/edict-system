@@ -1,6 +1,6 @@
 # Administrador de contexto
 
-Decisão do usuário em 08/12/2026. Uma capacidade reúne as informações de uma pessoa e entrega à Sophia o contexto que ela usa para responder. A implementação atual é a ferramenta de leitura `context_manager` em `edict-backend/src/context-manager.ts`, já disponível no chat e na voz.
+Decisão do usuário em 08/12/2026. Uma capacidade reúne as informações de uma pessoa e entrega à Sophia o contexto que ela usa para responder. Desde 20/12/2026 é um agente (`context_manager`, em `edict-backend/src/context-manager.ts`): a ferramenta `person_context` reúne os dados por código, e o agente os interpreta para o objetivo recebido. Está disponível no chat e na voz. Ver [agentes do Edict](30-agentes.md).
 
 ## Papel
 
@@ -16,7 +16,7 @@ Decisão do usuário em 08/12/2026. Uma capacidade reúne as informações de um
 4. **Pendências:** todas as das movimentações, com data, assunto e autor.
 5. **Resumo em números:** demandas, processos, movimentações, documentos, documentos sem contexto e pendências.
 
-O resultado de uma consulta identificada é montado por código e contém `pessoa`, `resumo`, `cadastro`, `contexto` e `pendencias`. A ferramenta envia o JSON inteiro. A Sophia usa a ficha já publicada para responder sobre documentos e abre o arquivo ou a transcrição quando a pergunta exige mais detalhe.
+O resultado de uma consulta identificada é montado por código e contém `pessoa`, `resumo`, `cadastro`, `contexto` e `pendencias`. O agente acrescenta `analise` e envia à Sophia o JSON inteiro. A Sophia usa a ficha já publicada para responder sobre documentos e abre o arquivo ou a transcrição quando a pergunta exige mais detalhe.
 
 Em **Conversas**, a leitura parte do CPF/CNPJ retornado pelo vínculo da conversa na sessão ativa. O painel usa a mesma leitura do Administrador de Contexto e mostra o cadastro mesmo quando ainda não há documentos, processos, demandas ou movimentações. Os documentos da pasta aparecem com seu estado de leitura, inclusive quando não têm demanda vinculada. O painel mostra até 60 registros recentes por tipo e indica o total quando há outros. **Analisar contexto** usa esses registros como fontes, junto com o recorte recente da conversa para priorizar o assunto. Abrir o painel é somente leitura e não chama o modelo.
 
@@ -27,7 +27,7 @@ Perguntas gerais sobre documentos usam `focus: null`. Em uma execução observad
 ## Escopo inicial e próximos passos
 
 - **Entra:** lead, cliente, demandas, movimentações, documentos da pasta e processos. Tarefas treinadas pode consultar o mesmo contexto ao analisar o caso de uma pessoa identificada e usa a origem de cada informação ao citar outras demandas.
-- **Fica de fora, por decisão do usuário:** memórias. Hoje elas são pessoais ou do escritório, não do cliente.
+- **Memórias:** o agente lê a memória do escritório e os treinamentos para orientar a análise. Eles não fazem parte do contexto do cliente.
 - **Próximos passos:**
   - desempenho, que depende da distância até o banco (cerca de 3 s por consulta com o projeto em `us-west-2`).
 

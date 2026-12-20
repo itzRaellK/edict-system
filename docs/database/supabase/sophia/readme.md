@@ -54,35 +54,35 @@ Detalhamento da revisão aplicada e da interface: [memórias pessoais e do escri
 sophia.register_document_run recebe IDs dos documentos e registra mensagem/vínculos atomicamente, validando dono e repetição do pedido. Mensagem do usuário pode ter texto vazio quando o registro vem desta função com anexos; sem anexos, register_run mantém texto obrigatório. prepare_run aceita até dez minutos para anexos e qualifica a posição do recorte de memórias, evitando ambiguidade SQL. Histórico traz metadados dos anexos numa consulta paginada. Anexos comuns pertencem ao chat: a exclusão apaga seu material transitório exclusivo. Acervo, memórias e ensinamentos independentes são preservados.
 
 
-## Ensinamentos e skills
+## Treinamentos
 
-sophia.trainings conserva a fonte integral, o procedimento e as questões. sophia.skills conserva instruções reutilizáveis e sua fonte. Metadados/status/audit universais; source_conversation_id SET NULL preserva conhecimento consolidado quando o chat é apagado. revise_training atualiza os mesmos registros de forma atômica, com comparação do conteúdo anterior. Apenas conteúdo publicado entra no catálogo global; fonte privada não é exposta. Publicar exige admin/sophia.train. Não há fine-tuning ou publicação automática. [Contrato e fluxo](../../../application/20-ensinamentos-e-skills.md).
+`sophia.trainings` conserva a fonte integral, o procedimento e as questões, com metadados, status e audit universais. `source_conversation_id` usa SET NULL e preserva o treinamento quando o chat é apagado. Apenas conteúdo publicado entra no catálogo; a fonte privada não é exposta. Não há fine-tuning ou publicação automática. [Memórias e treinamentos](../../../application/20-memorias-e-treinamentos.md).
+
+Em 20/12/2026, por decisão do usuário, a tabela `sophia.skills`, a view `skills_overview` e as funções `save_training`, `edit_skill`, `publish_training`, `revise_training`, `create_knowledge`, `edit_knowledge` e `remove_knowledge` foram removidas do Supabase. `create_training`, `edit_training` e `remove_training` assumiram as escritas de treinamentos. Os eventos antigos de skills permanecem em `audit`. Contagens de objetos e menções anteriores neste documento são históricas.
 
 
 ## Confirmação de conhecimento pelo chat
 
 A mudança usa o `response` JSON que já existe em `sophia.messages`. O evento privado do servidor guarda a proposta exibida, com tipo, ação, destino e conteúdo exatos. Uma confirmação ou descarte encerra a proposta. Uma nova proposta substitui a anterior. O histórico do dono mantém o texto da revisão. A carga privada da proposta anterior é descartada quando confirmada, descartada ou substituída. Nenhuma tabela nova é necessária.
 
-O mesmo fluxo prepara e mostra o conteúdo ao usuário, pede uma confirmação e aplica o destino apresentado. Uma memória pessoal confirmada vale para o dono. Uma memória do escritório, skill ou treinamento confirmado por `sophia.train` ou admin entra no catálogo do escritório na mesma transação. Colaboradores comuns podem criar e editar as próprias memórias pessoais. O conteúdo do escritório fica disponível para consulta quando confirmado. Uma revisão mantém o conteúdo vigente até a confirmação e compara a versão antes de efetivar. Registros privados antigos permanecem disponíveis no alcance original.
+O mesmo fluxo prepara e mostra o conteúdo ao usuário, pede uma confirmação e aplica o destino apresentado. Uma memória pessoal confirmada vale para o dono. Uma memória do escritório ou um treinamento confirmado entra no catálogo do escritório na mesma transação. Colaboradores comuns podem criar e editar as próprias memórias pessoais. O conteúdo do escritório fica disponível para consulta quando confirmado. Uma revisão mantém o conteúdo vigente até a confirmação e compara a versão antes de efetivar. Registros privados antigos permanecem disponíveis no alcance original.
 
 `sophia.finish_knowledge_run` vincula a confirmação à proposta mais recente e ao turno autenticado. Aplica a mudança e conclui o turno na mesma transação, utilizando as funções de domínio existentes. A Sophia interpreta “pode” e equivalentes no contexto do diálogo. O modelo recebe a referência da proposta apresentada em turno anterior. O registro de execução é privado e não sai pela API. O delete da conversa elimina as propostas; conhecimento já confirmado continua sujeito às regras do registro de destino.
 
 O script check-knowledge-confirmation.mjs confere a proposta, a confirmação, os conflitos concorrentes e as permissões no Supabase com dados sintéticos, papel edict_backend e rollback completo.
 
 
-## Gestão de treinamentos e skills
+## Gestão de treinamentos
 
-A área de Memórias oferece Pessoais para todos. Escritório, Treinamentos e Skills são abas de gestão reservadas a admin e `sophia.train`. A API restringe listagens, detalhes e edições pelo mesmo perfil. A Sophia continua utilizando o catálogo autorizado de conhecimento confirmado em conversas.
+A área de Memórias tem as abas Pessoais, Escritório e Treinamentos, para qualquer usuário ativo.
 
-A edição direta preenche nome e conteúdo atuais. `sophia.edit_knowledge` atualiza título/entendimento de um treinamento ou nome/conteúdo de uma skill. A função verifica a permissão no banco, bloqueia a linha e compara `updated_at` com a versão aberta. As operações editam somente os campos enviados e preservam associação, fonte, perguntas e disponibilidade. Os triggers registram atualização e autoria. O catálogo de skills usa a view privada `sophia.skills_overview`; o de treinamentos continua com `sophia.trainings_overview`.
+A edição direta preenche nome e conteúdo atuais. `sophia.edit_training` bloqueia a linha, compara `updated_at` com a versão aberta e altera só os campos enviados, preservando fonte, perguntas e disponibilidade. Criação e exclusão lógica usam `sophia.create_training` e `sophia.remove_training`. O catálogo usa a view privada `sophia.trainings_overview`.
 
-Criação e exclusão lógica usam sophia.create_knowledge e sophia.remove_knowledge. A listagem de skills mostra os registros independentes.
-
-Na exclusão lógica de skills e treinamentos, `sophia.log_movement()` grava `inactivated` quando a linha passa para `inactive`. A transição inversa grava `reactivated`. O mesmo gatilho classifica as mudanças de estado nas demais tabelas da Sophia que o utilizam.
+Na exclusão lógica, `sophia.log_movement()` grava `inactivated` quando a linha passa para `inactive`. A transição inversa grava `reactivated`. O mesmo gatilho classifica as mudanças de estado nas demais tabelas da Sophia que o utilizam.
 
 
 ## Base de conhecimento independente
 
-Memória guarda fatos, regras ou preferências. Treinamento guarda o procedimento em `understanding`. Skill guarda instruções reutilizáveis para a Sophia e os subagentes, incluindo quando usá-las. Um treinamento novo tem publicação própria. Uma skill nova é independente e pode citar treinamentos e ferramentas. `training_id` em skills é opcional e identifica apenas seções do formato antigo; a atualização incorpora essas seções ao texto do treinamento e preserva seus registros históricos. Criação, edição e exclusão lógica compartilham as permissões e metadados da aplicação.
+Memória guarda fatos, regras ou preferências. Treinamento guarda o procedimento em `understanding` e tem publicação própria.
 
-Fontes de arquivo vêm da extração já autorizada e são conservadas em `source_content` de treinamentos e skills. IDs dos documentos permitem identificar o uso efetivo. Uma exclusão lógica tira o uso do catálogo. Se um documento arquivado usada como fonte de conhecimento ficar sem registro de conhecimento ativo e sem mensagem ativa, fica indisponível e a fila limpa os objetos do Backblaze. A conclusão da limpeza fica em `documents.documents.storage_purged_at`. Falhas de rede deixam a limpeza pendente. Arquivos de acervo sem relação com a base de conhecimento ficam fora dessa regra.
+Fontes de arquivo vêm da extração já autorizada e são conservadas em `source_content` de treinamentos. IDs dos documentos permitem identificar o uso efetivo. Uma exclusão lógica tira o uso do catálogo. Se um documento arquivado usada como fonte de conhecimento ficar sem registro de conhecimento ativo e sem mensagem ativa, fica indisponível e a fila limpa os objetos do Backblaze. A conclusão da limpeza fica em `documents.documents.storage_purged_at`. Falhas de rede deixam a limpeza pendente. Arquivos de acervo sem relação com a base de conhecimento ficam fora dessa regra.

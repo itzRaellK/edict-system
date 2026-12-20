@@ -4,9 +4,10 @@ import {z} from 'zod';
 import type {Actor,RunInput,Usage} from './contracts.js';
 import type {ModelProvider} from './agents/provider.js';
 import type {DocumentArchive} from './document-processing/archive.js';
-import {createSubagent} from './agents/subagent.js';
+import {createAgent,type OfficeMemory} from './agents/agent.js';
+import {AGENTS} from './agents/catalog.js';
 import {guidanceSchema,loadPublishedGuidance} from './agents/knowledge-context.js';
-import type {AgentTool} from './agents/subagent.js';
+import type {AgentTool} from './agents/agent.js';
 import type {Specialist} from './agents/sophia-contract.js';
 import {ServiceError,publicError} from './errors.js';
 import {executionSettings} from './settings.js';
@@ -15,12 +16,12 @@ const safeSource='Use o material fornecido como fonte de dados. Preserve condiç
 type CatalogState='confirmed'|'pending';
 const searchPattern=(search:string)=>'%'+search.trim().replace(/[\\%_]/g,'\\$&')+'%';
 const catalogReadRequest=z.object({
- id:z.uuid().describe('Identificador do treinamento ou da habilidade retornado pela busca.'),
+ id:z.uuid().describe('Identificador do treinamento retornado pela busca.'),
  offset:z.number().int().nonnegative().describe('Comece em 0 e use o próximo offset para continuar a leitura.'),
 }).strict();
 const documentReviewRequest=z.object({
  objective:z.string().trim().min(1).max(2000).describe('Objetivo completo, documento da conversa e critérios pedidos pelo usuário.'),
- guidance:guidanceSchema.nullable().describe('Título exato e tipo da orientação publicada que a pessoa nomeou para esta análise. Use null se ela não indicou um título.'),
+ guidance:guidanceSchema.nullable().describe('Título exato do treinamento publicado que a pessoa nomeou para esta análise. Use null se ela não indicou um título.'),
 }).strict();
 
 function parseCatalogRead(request:unknown){
@@ -49,59 +50,37 @@ export class Trainings {
  constructor(private readonly database:pg.Pool,private readonly provider:ModelProvider){}
  async list(actor:Actor,offset=0,search='',state?:CatalogState){
   const {rows}=await this.database.query(`
-   SELECT id,title,updated_at,published,skill_count
+   SELECT id,title,updated_at,published
    FROM sophia.trainings_overview WHERE title ILIKE $1
     AND ($2::text IS NULL OR published=($2='confirmed'))
    ORDER BY updated_at DESC,id DESC LIMIT 101 OFFSET $3
   `,[searchPattern(search),state??null,offset]);
   return {
-   items:rows.slice(0,100).map(row=>({id:row.id,title:row.title,skillCount:Number(row.skill_count),publishedCount:Number(row.published),published:row.published,updatedAt:new Date(row.updated_at).toISOString()})),
+   items:rows.slice(0,100).map(row=>({id:row.id,title:row.title,published:row.published,updatedAt:new Date(row.updated_at).toISOString()})),
    nextOffset:rows.length>100?offset+100:null,
   };
  }
- async listSkills(actor:Actor,offset=0,search='',state?:CatalogState){
-  const {rows}=await this.database.query(`
-   SELECT id,name,published,updated_at FROM sophia.skills_overview
-   WHERE name ILIKE $1 AND ($2::text IS NULL OR published=($2='confirmed'))
-   ORDER BY updated_at DESC,id DESC LIMIT 101 OFFSET $3
-  `,[searchPattern(search),state??null,offset]);
-  return {
-   items:rows.slice(0,100).map(row=>({id:row.id,name:row.name,published:row.published,updatedAt:new Date(row.updated_at).toISOString()})),
-   nextOffset:rows.length>100?offset+100:null,
-  };
- }
- async getSkill(actor:Actor,id:string){
-  const {rows:[row]}=await this.database.query<{id:string;name:string;content:string;revision:string}>(`
-   SELECT s.id,s.name,s.content,to_jsonb(s.updated_at)#>>'{}' AS revision FROM sophia.skills s
-   WHERE s.id=$1 AND s.status='active' AND s.training_id IS NULL`,[id]);
-  if(!row)throw new ServiceError('skill_not_found',404);
-  return row;
- }
- async edit(actor:Actor,kind:'training'|'skill',id:string,input:{name?:string;content?:string;revision:string}){
+ async edit(actor:Actor,id:string,input:{name?:string;content?:string;revision:string}){
   try{
-   const {rows:[row]}=await this.database.query<{updated_at:Date}>(`SELECT sophia.edit_knowledge($1,$2,$3,$4,$5,$6,$7) AS updated_at`,
-    [actor.authId,actor.id,kind,id,input.name??null,input.content??null,input.revision]);
+   const {rows:[row]}=await this.database.query<{updated_at:Date}>(`SELECT sophia.edit_training($1,$2,$3,$4,$5,$6) AS updated_at`,
+    [actor.authId,actor.id,id,input.name??null,input.content??null,input.revision]);
    return {updatedAt:row.updated_at.toISOString()};
   }catch(error){throw publicError(error);}
  }
- async create(actor:Actor,kind:'training'|'skill',input:{id:string;name:string;content:string}){
+ async create(actor:Actor,input:{id:string;name:string;content:string}){
   try{
-   const {rows:[row]}=await this.database.query<{updated_at:Date}>(`SELECT sophia.create_knowledge($1,$2,$3,$4,$5,$6,'[]','[]',NULL) AS updated_at`,
-    [actor.authId,actor.id,kind,input.id,input.name,input.content]);
+   const {rows:[row]}=await this.database.query<{updated_at:Date}>(`SELECT sophia.create_training($1,$2,$3,$4,$5,'[]','[]',NULL) AS updated_at`,
+    [actor.authId,actor.id,input.id,input.name,input.content]);
    return {id:input.id,updatedAt:row.updated_at.toISOString()};
   }catch(error){throw publicError(error);}
  }
- async remove(actor:Actor,kind:'training'|'skill',id:string){
-  try{await this.database.query('SELECT sophia.remove_knowledge($1,$2,$3,$4)',[actor.authId,actor.id,kind,id]);}
+ async remove(actor:Actor,id:string){
+  try{await this.database.query('SELECT sophia.remove_training($1,$2,$3)',[actor.authId,actor.id,id]);}
   catch(error){throw publicError(error);}
  }
  async get(actor:Actor,id:string,includePublished=false){
   const {rows:[row]}=await this.database.query<TrainingSnapshot&{revision:string}>(`
-   SELECT t.id,t.title,t.published_at IS NOT NULL AS published,to_jsonb(t.updated_at)#>>'{}' AS revision,t.understanding,t.questions,
-    (SELECT coalesce(jsonb_agg(jsonb_build_object(
-      'id',s.id,'name',s.name,'kind',s.kind,'content',s.content,'published',s.published_at IS NOT NULL
-     ) ORDER BY (s.kind='common') DESC,s.created_at,s.id),'[]'::jsonb)
-     FROM sophia.skills s WHERE s.training_id=t.id AND s.status='active') AS skills
+   SELECT t.id,t.title,t.published_at IS NOT NULL AS published,to_jsonb(t.updated_at)#>>'{}' AS revision,t.understanding,t.questions
    FROM sophia.trainings t
    WHERE t.id=$1 AND t.status='active'
   `,[id]);
@@ -109,7 +88,7 @@ export class Trainings {
   const {revision,...snapshot}=row;
   return includePublished?{...snapshot,revision}:snapshot;
  }
- async prepareTeaching(actor:Actor,input:RunInput,archive:Pick<DocumentArchive,'sources'>,signal:AbortSignal,authorize:()=>Promise<void>,messages:readonly {id:string;text:string}[]=[],kind:'training'|'skill'='training'){
+ async prepareTeaching(actor:Actor,input:RunInput,archive:Pick<DocumentArchive,'sources'>,signal:AbortSignal,authorize:()=>Promise<void>,messages:readonly {id:string;text:string}[]=[]){
   const sources=await archive.sources(actor,input.documentIds??[],signal);
   for(const message of [...messages,...(input.message.trim()?[{id:input.requestId,text:input.message}]:[])]){
    if(message.text.trim())sources.push({id:'message:'+message.id,name:'Mensagem da conversa',coverage:'full',issues:[],units:[{label:'Texto',text:message.text}]});
@@ -120,9 +99,7 @@ export class Trainings {
    return parts;
   }));
   if(!segments.length)throw new ServiceError('invalid_request',400);
-  const instructions=kind==='training'
-    ?'Organize um treinamento único, com o procedimento, suas seções, critérios e exceções. Mantenha os tópicos no conteúdo do treinamento.'
-    :'Escreva uma única skill: instruções reutilizáveis para a Sophia e seus subagentes. Inclua quando usá-la, como agir, quais fontes consultar e como lidar com situações ambíguas. Mencione ferramentas somente quando identificadas no material.';
+  const instructions='Organize um treinamento único, com o procedimento, suas seções, critérios e exceções. Mantenha os tópicos no conteúdo do treinamento.';
   const usage:Usage[]=[],parts:z.infer<typeof preparedContent>[]=[];
   let batch:typeof segments=[],length=0;
   const prepare=async()=>{
@@ -148,18 +125,6 @@ export class Trainings {
   catch{throw new ServiceError('invalid_model_response',502);}
  }
  async current(actor:Actor,conversationId:string){const row=(await this.database.query(`SELECT id FROM sophia.trainings WHERE source_conversation_id=$1 AND owner_id=$2 AND status='active' ORDER BY created_at DESC,id DESC LIMIT 1`,[conversationId,actor.id])).rows[0];return row?this.get(actor,row.id):null;}
- async prepareRevision(previous:TrainingSnapshot,correction:string,signal:AbortSignal,authorize:()=>Promise<void>){
-  const ids=previous.skills.map(skill=>skill.id);if(!correction.trim()||!ids.length)throw new ServiceError('invalid_request',400);
-  const schema=z.object({understanding:z.string().max(12000),questions:z.array(z.string()),changes:z.array(z.object({id:z.enum(ids as [string,...string[]]),content:z.string().min(1)}).strict()),explanation:z.string().max(4000)}).strict();
-  await authorize();const result=await this.provider.respond({model:executionSettings.agents.flows.trainings,instructions:'Atualize a memória de procedimento existente conforme a correção expressa do usuário. Preserve todos os critérios e condições que ele não alterou. Retorne somente os registros afetados em changes, com conteúdo completo de cada um; seus IDs não mudam. Não crie novas regras nem requisitos por suposição. Se a correção esclarecer uma dúvida, retire-a de questions e dos pontos a esclarecer de todos os registros afetados. Mantenha dúvidas não respondidas. A fonte antiga é evidência histórica; a correção atual do autor prevalece. Diferencie informação documental de meios de acesso; nunca incorpore senhas reais. explanation descreve objetivamente o que mudou. Português brasileiro natural.',schema,schemaName:'teaching_revision',input:[{role:'user',content:JSON.stringify({memory:previous,correction})}],signal,maxOutputTokens:12000});
-  let revision:z.infer<typeof schema>;try{revision=schema.parse(JSON.parse(result.text));}catch{throw new ServiceError('invalid_model_response',502);}
-  if(new Set(revision.changes.map(item=>item.id)).size!==revision.changes.length)throw new ServiceError('invalid_model_response',502);
-  const changes=revision.changes.map(item=>({...item,previousContent:previous.skills.find(skill=>skill.id===item.id)!.content}));
-  return {
-   data:{previousUnderstanding:previous.understanding,understanding:revision.understanding,questions:revision.questions},
-   changes,usage:[{model:result.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens}],
-  };
- }
  readTools():AgentTool[]{
   return [
    {
@@ -202,54 +167,23 @@ export class Trainings {
       WHERE t.id=$1 AND t.status='active' AND t.published_at IS NOT NULL
      `,[id])).rows[0];
      if(!row)throw new ServiceError('training_not_found',404);
-     const topics=(await this.database.query(`
-      SELECT id,name,kind FROM sophia.skills WHERE training_id=$1 AND status='active' AND published_at IS NOT NULL
-      ORDER BY (kind='common') DESC,name,id
-     `,[row.id])).rows;
      const text=row.understanding+'\n'+row.questions.join('\n');
      if(offset>text.length)throw new ServiceError('invalid_request',400);
      const content=text.slice(offset,offset+6000),nextOffset=offset+6000<text.length?offset+6000:null;
-     return {text:JSON.stringify({id:row.id,title:row.title,content,offset,totalCharacters:text.length,nextOffset,topics,revision:row.updated_at}),
+     return {text:JSON.stringify({id:row.id,title:row.title,content,offset,totalCharacters:text.length,nextOffset,revision:row.updated_at}),
       sources:[{id:'training:'+row.id,label:row.title}]};
-    },
-   },
-   {
-    id:'find_skill',effect:'read',description:'Pesquisar habilidades publicadas por nome ou assunto.',
-    run:async(query:string)=>{
-     const rows=(await this.database.query(`
-      SELECT id,name,kind FROM sophia.skills WHERE status='active' AND training_id IS NULL AND published_at IS NOT NULL
-      AND (name ILIKE $1 OR to_tsvector('portuguese',content) @@ plainto_tsquery('portuguese',$2))
-      ORDER BY name,id LIMIT 20
-     `,[searchPattern(query),query])).rows;
-     return {text:JSON.stringify({items:rows,complete:rows.length<20}),
-      sources:rows.length?rows.map(row=>({id:'skill:'+row.id,label:row.name})):[{id:'skill:catalog',label:'Pesquisa de orientações publicadas'}]};
-    },
-   },
-   {
-    id:'read_skill',effect:'read',requestSchema:catalogReadRequest,
-    description:'Ler instruções de uma habilidade publicada. Use a referência encontrada na busca e continue pelo próximo offset quando necessário.',
-    run:async(request:unknown)=>{
-     const {id,offset}=parseCatalogRead(request);
-     const row=(await this.database.query(`
-      SELECT name,content,updated_at FROM sophia.skills WHERE id=$1 AND status='active' AND training_id IS NULL AND published_at IS NOT NULL
-     `,[id])).rows[0];
-     if(!row)throw new ServiceError('skill_not_found',404);
-     const text=row.name+'\n'+row.content;
-     if(offset>text.length)throw new ServiceError('invalid_request',400);
-     return {text:JSON.stringify({totalCharacters:text.length,offset,content:text.slice(offset,offset+12000),revision:row.updated_at,
-      nextOffset:offset+12000<text.length?offset+12000:null}),sources:[{id:'skill:'+id,label:row.name}]};
     },
    },
   ];
  }
- agent(actor:Actor,provider:ModelProvider,documents:Specialist[],signal:AbortSignal,authorize:()=>Promise<void>,context?:unknown,shared?:CommonCapabilities,documentReviewMessage?:string,caseContext:Specialist[]=[]){
+ agent(actor:Actor,provider:ModelProvider,documents:Specialist[],signal:AbortSignal,authorize:()=>Promise<void>,context?:unknown,shared?:CommonCapabilities,documentReviewMessage?:string,caseContext:Specialist[]=[],officeMemory?:readonly OfficeMemory[]){
   const documentReview=documentReviewMessage!==undefined;
   const tools=[...documentCapabilities(caseContext),...(shared?[]:[...this.readTools(),...documentCapabilities(documents)])];
-  const description='Executar análise orientada por treinamentos e habilidades do escritório, combinando critérios, fontes e documentos autorizados. Não cria nem altera processos.';
-  const instructions='Você executa procedimentos aprovados, coordenado pela Sophia. Busque a orientação pelo assunto, mesmo quando o pedido não trouxer o título. Leia o treinamento ou a habilidade correspondente antes de concluir. Se a busca voltar vazia, tente uma expressão mais curta do mesmo assunto. Confira cada critério contra documentos efetivamente consultados. Não confunda não localizado com inexistente, nem orientação do escritório com exigência legal universal. Respeite condições e dúvidas pendentes. Não invente regras, documentos, fatos ou aprovação. Não execute ações externas; forneça resultado fundamentado e pendências. Se não existir orientação publicada, explique essa ausência.';
-  const agent=createSubagent({id:'trained_task',description:description+(documentReview?
-   ' Para revisar um anexo com uma orientação publicada que a pessoa nomeou, encaminhe o título exato e o tipo em guidance. Para os demais pedidos, use guidance null.':''),
-   instructions:instructions+(caseContext.length?' Ao analisar um cliente ou lead identificado, use context_manager se disponível. Se receber um CNJ ou protocolo, use case_search para localizar o processo. Use os fatos da demanda em foco e o contexto geral pertinente. Ao mencionar outra demanda, cite de qual ela veio. Separe estágio, atividade e situação registrada de qualquer conclusão da análise; siga o processo certo e peça esclarecimento em caso de dúvida.':'')+(documentReview?' Se guidance estiver disponível, comece pelos critérios que ela contém e cite a fonte aplicável. Separe o que está escrito no anexo do que a orientação exige. Para ler a minuta use document_read com o UUID da fonte e offset 0. Consulte o documento antes de afirmar que contém ou omite um item. Se precisar de mais texto da orientação, use o próximo offset. Se guidance estiver indisponível, use a busca normal.':''),
+  const description='Executar análise orientada por treinamentos do escritório, combinando critérios, fontes e documentos autorizados. Não cria nem altera processos.';
+  const instructions='Siga os procedimentos aprovados. Busque a orientação pelo assunto, mesmo quando o pedido não trouxer o título. Leia o treinamento correspondente antes de concluir. Se a busca voltar vazia, tente uma expressão mais curta do mesmo assunto. Confira cada critério contra documentos efetivamente consultados. Não confunda não localizado com inexistente, nem orientação do escritório com exigência legal universal. Respeite condições e dúvidas pendentes. Não invente regras, documentos, fatos ou aprovação. Não execute ações externas; forneça resultado fundamentado e pendências. Se não existir orientação publicada, explique essa ausência.';
+  return createAgent(AGENTS.trained_task,{officeMemory,requestSchema:documentReview?documentReviewRequest:undefined,description:description+(documentReview?
+   ' Para revisar um anexo com um treinamento publicado que a pessoa nomeou, encaminhe o título exato em guidance. Para os demais pedidos, use guidance null.':''),
+   instructions:instructions+(caseContext.length?' Ao analisar um cliente ou lead identificado, use person_context se disponível. Se receber um CNJ ou protocolo, use case_search para localizar o processo. Use os fatos da demanda em foco e o contexto geral pertinente. Ao mencionar outra demanda, cite de qual ela veio. Separe estágio, atividade e situação registrada de qualquer conclusão da análise; siga o processo certo e peça esclarecimento em caso de dúvida.':'')+(documentReview?' Se guidance estiver disponível, comece pelos critérios que ela contém e cite a fonte aplicável. Separe o que está escrito no anexo do que a orientação exige. Para ler a minuta use document_read com o UUID da fonte e offset 0. Consulte o documento antes de afirmar que contém ou omite um item. Se precisar de mais texto da orientação, use o próximo offset. Se guidance estiver indisponível, use a busca normal.':''),
    model:executionSettings.agents.flows.trainings,provider,tools,common:shared,signal,authorize,maxToolRounds:4,toolContext:()=>context,
    prepare:documentReview?async request=>{
     let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
@@ -259,7 +193,6 @@ export class Trainings {
     return {objective,guidance:guidance?await loadPublishedGuidance(guidance,shared?.tools??tools,signal,documentReviewMessage):undefined};
    }:undefined,
   });
-  return documentReview?{...agent,requestSchema:documentReviewRequest}:agent;
  }
 }
 
@@ -269,5 +202,4 @@ export interface TrainingSnapshot {
  title:string;
  understanding:string;
  questions:string[];
- skills:{id:string;name:string;kind:'common'|'procedure';content:string;published:boolean}[];
 }

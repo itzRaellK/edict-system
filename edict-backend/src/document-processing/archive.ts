@@ -15,6 +15,9 @@ import {withSession} from '../record-management.js';
 import {ServiceError,publicError} from '../errors.js';
 import {extract,fileTypes,formatDocumentPoint,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
+import {runAgent} from '../agents/agent.js';
+import {agentIdentity} from '../agents/definition.js';
+import {AGENTS} from '../agents/catalog.js';
 import {incompleteDocumentResponse,readingUnavailable,readWithRetry} from './reading.js';
 import {redactPages} from './redact.js';
 import type {RecordAttachment} from './record-attachments.js';
@@ -301,7 +304,7 @@ export class DocumentArchive {
  private asker(instructions:string,usage:Usage[],signal:AbortSignal,authorize?:()=>Promise<void>):Ask{
   return async(input,schema,rules=instructions,model=executionSettings.agents.flows.documentAnalysis,schemaName='document_understanding')=>{
    const narrative=narrativeSchemas[(narrativeSchemas as readonly z.ZodType[]).indexOf(schema)]?.extend({personNames});
-   const response=await readWithRetry(this.provider,{model,instructions:narrative?rules+' '+contextWriting:rules,input,schema:narrative??schema,schemaName,timeoutMs:executionSettings.documents.requestTimeoutMs,maxOutputTokens:null,signal},authorize);
+   const response=await readWithRetry(this.provider,{model,instructions:agentIdentity(AGENTS.document_reading)+'\n'+(narrative?rules+' '+contextWriting:rules),input,schema:narrative??schema,schemaName,timeoutMs:executionSettings.documents.requestTimeoutMs,maxOutputTokens:null,signal},authorize);
    usage.push({model:response.model,inputTokens:response.inputTokens,outputTokens:response.outputTokens});
    try{
     const value=JSON.parse(response.text);
@@ -311,7 +314,11 @@ export class DocumentArchive {
    }catch{throw new ServiceError('invalid_model_response',502);}
   };
  }
- async process(actor:Actor,id:string,signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress):Promise<Usage[]>{
+ /** The document reading agent: reads the file once and keeps what it understood for the other agents. */
+ process(actor:Actor,id:string,signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress):Promise<Usage[]>{
+  return runAgent(AGENTS.document_reading,id,()=>this.readDocument(actor,id,signal,authorize,progress));
+ }
+ private async readDocument(actor:Actor,id:string,signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress):Promise<Usage[]>{
   await progress?.({stage:'opening_document'});
   const info=await this.get(actor,id),isChat=info.retention==='chat',isClient=info.area==='client';
   const claim=randomUUID(),item=await this.rpc('claim_processing',[actor.authId,actor.id,id,claim]);

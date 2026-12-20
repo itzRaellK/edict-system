@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {parseOrganization,organizationFacts} from '../dist/organization.js';
-import {organizationalAgent} from '../dist/agents/organization.js';
+import {organizationalKnowledgeAgent} from '../dist/agents/organizational-knowledge.js';
 import {sophiaFlow} from '../dist/agents/flows.js';
 import {AgentRuntime} from '../dist/agents/runtime.js';
 import {ServiceError} from '../dist/errors.js';
@@ -30,18 +30,18 @@ test('Sophia answers a basic organizational question in one model call with conf
 test('organizational subagent chooses its RPC-backed tool, reasons over its result and accounts for usage',async()=>{
  const source=org(),calls=[];let authorizations=0;
  const provider={respond:async call=>{calls.push(call);return response(calls.length===1?{kind:'tools',text:'',toolCalls:[{toolId:'get_my_organization',request:'Consultar liderancas'}],sourceIds:[]}:{kind:'result',text:'Dois lideres no setor e nenhum gestor cadastrado.',toolCalls:[],sourceIds:['organization:current_user']});}};
- const agent=organizationalAgent(provider,source,new AbortController().signal,async()=>{authorizations++;});
+ const agent=organizationalKnowledgeAgent(provider,source,new AbortController().signal,async()=>{authorizations++;});
  const result=await agent.run('Analise com quem devo conversar sobre uma duvida da equipe.');
  assert.equal(agent.kind,'agent');assert.equal(calls.length,2);assert.equal(calls[0].model,'balanced');
  assert.match(JSON.stringify(calls[1].input),/Lider B/);assert.equal(authorizations,3);assert.equal(result.usage.length,2);
  const ctx=context(source);ctx.specialists=[{...agent,run:async()=>result}];let sophiaCalls=0;
- const output=await sophiaFlow({respond:async()=>response(++sophiaCalls===1?decision('',{kind:'delegate',delegations:[{specialistId:'organization',request:'Analisar'}]}):decision('Resultado confirmado',{sourceIds:['organization:current_user']}))}).run(ctx);
+ const output=await sophiaFlow({respond:async()=>response(++sophiaCalls===1?decision('',{kind:'delegate',delegations:[{specialistId:'organizational_knowledge',request:'Analisar'}]}):decision('Resultado confirmado',{sourceIds:['organization:current_user']}))}).run(ctx);
  assert.equal(output.usage.length,4);assert.equal(output.inputTokens,8);
 });
 
 test('subagent rejects unknown tools, invented sources and facts without consulting a tool',async()=>{
  for(const value of [{kind:'tools',text:'',toolCalls:[{toolId:'arbitrary_sql',request:'select secret'}],sourceIds:[]},{kind:'result',text:'Inventado',toolCalls:[],sourceIds:[]},{kind:'unavailable',text:'Sem dados',toolCalls:[],sourceIds:['forged']}]){
-  const agent=organizationalAgent({respond:async()=>response(value)},org(),new AbortController().signal,async()=>{});
+  const agent=organizationalKnowledgeAgent({respond:async()=>response(value)},org(),new AbortController().signal,async()=>{});
   await assert.rejects(agent.run('Consultar organizacao'));
  }
 });
@@ -56,7 +56,7 @@ test('runtime combines preparation and context, and preserves revocation at atom
 
 
 test('a subagent must attribute a limitation to the evidence it actually consulted',async()=>{
- let calls=0;const agent=organizationalAgent({respond:async()=>response(++calls===1?{kind:'tools',text:'',toolCalls:[{toolId:'get_my_organization',request:'Liderancas'}],sourceIds:[]}:{kind:'unavailable',text:'Sem liderancas cadastradas.',toolCalls:[],sourceIds:[]})},org(),new AbortController().signal,async()=>{});
+ let calls=0;const agent=organizationalKnowledgeAgent({respond:async()=>response(++calls===1?{kind:'tools',text:'',toolCalls:[{toolId:'get_my_organization',request:'Liderancas'}],sourceIds:[]}:{kind:'unavailable',text:'Sem liderancas cadastradas.',toolCalls:[],sourceIds:[]})},org(),new AbortController().signal,async()=>{});
  await assert.rejects(agent.run('Identificar liderancas'),/invalid_model_response/);
 });
 

@@ -97,7 +97,7 @@ Valor, data, número ou nome escrito em guia ou treinamento não é prova. Nos t
 
 A peça mostra o que foi usado e guarda a cópia do texto. Sem guia nem treinamento do assunto, a peça sai com a base do motor e um aviso.
 
-Treinamento diz como o escritório faz. Skill é uma capacidade que o modelo executa com uma função externa; nenhuma está ligada às peças ainda. Memórias pessoais e do escritório não entram nas peças.
+Treinamento diz como o escritório faz. A memória do escritório orienta os agentes de Criação e de Correção desde 20/12/2026 e nunca serve de prova. A memória pessoal não entra nas peças.
 
 ## Responsável
 

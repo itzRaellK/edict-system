@@ -1,5 +1,7 @@
 # Enriquecimento de contexto do modelo
 
+> **20/12/2026:** as skills da Sophia foram removidas por decisão do usuário. Onde este plano cita skills, vale só a parte de memórias e treinamentos. Uma tabela de prompts e documentos para enriquecer agentes ainda será definida.
+
 **Estado** · Direção aprovada em 08/12/2026. O piloto abaixo usa o chat escrito e o catálogo publicado. A adoção por outros subagentes continua proposta.
 
 O backend vai selecionar trechos de memórias, treinamentos e skills pertinentes a cada execução e disponibilizá-los à Sophia ou ao subagente responsável. A mesma estrutura atende diferentes capacidades. Cada etapa define quais fontes fazem sentido e quais orientações precisam estar disponíveis antes de chamar o modelo.
@@ -10,7 +12,7 @@ O backend vai selecionar trechos de memórias, treinamentos e skills pertinentes
 | --- | --- |
 | Chat da Sophia e abas de Memórias, Treinamentos e Skills | Entrada do pedido, cadastro das orientações de teste e apresentação da resposta. A Sophia já recebe prévias das memórias confirmadas. |
 | `trained_task` | Executa análises delegadas no chat e já sabe buscar e ler orientações publicadas. É o primeiro consumidor da seleção compartilhada. |
-| `organization` | Já recebe o catálogo comum. Serve como exemplo de uma futura adoção com escopo próprio e consultas profissionais. |
+| Agente de Conhecimento Organizacional | Já recebe o catálogo comum. Serve como exemplo de uma futura adoção com escopo próprio e consultas profissionais. |
 | `document_quality` e `document_prepare` | Usam contratos próprios de inspeção e tratamento. Servem para verificar que os fluxos objetivos mantêm seu comportamento durante o piloto. |
 
 O piloto parte do chat e dos catálogos existentes. Atendimento presencial, com fila, responsáveis e histórico operacional, está documentado como proposta de outro módulo. [Início e catálogos](../../edict-desktop-app/src/components/sophia/SophiaMemories.tsx) · [Catálogo comum](../../edict-backend/src/agents/capabilities.ts) · [Contrato de subagentes](../application/21-contrato-de-subagentes.md) · [Proposta de atendimento](../flows/atendimento-e-qualidade.md)
@@ -24,7 +26,7 @@ O piloto parte do chat e dos catálogos existentes. Atendimento presencial, com 
 | Treinamento | Procedimento do escritório, com etapas, condições e dúvidas registradas | Ativo e publicado |
 | Skill | Instruções reutilizáveis que explicam quando e como aplicar uma orientação | Ativa e publicada |
 
-Treinamentos e skills continuam registros independentes. A seleção usa os registros na origem e carrega somente o recorte útil para a execução. Sugestões e rascunhos ficam no fluxo de confirmação. [Memórias](../application/18-memorias-pessoais-e-do-escritorio.md) · [Treinamentos e skills](../application/20-ensinamentos-e-skills.md)
+Treinamentos e skills continuam registros independentes. A seleção usa os registros na origem e carrega somente o recorte útil para a execução. Sugestões e rascunhos ficam no fluxo de confirmação. [Memórias](../application/18-memorias-pessoais-e-do-escritorio.md) · [Treinamentos e skills](../application/20-memorias-e-treinamentos.md)
 
 ## Como selecionar e entregar
 

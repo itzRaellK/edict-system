@@ -116,7 +116,7 @@ export class TraceWriter {
     if(!roots.length)return;
     const byId=new Map(steps.map(step=>[step.id,step]));
     const path=(step:Step)=>{const names=[step.name];for(let parent=step.parentId&&byId.get(step.parentId);parent;parent=parent.parentId?byId.get(parent.parentId):undefined)names.unshift(parent.name);return names.join(' › ');};
-    await recordFailures(client,roots.map(step=>({origin:'tool' as const,where:`${step.kind==='subagent'?'Subagente':'Ferramenta'} ${path(step)}`,
+    await recordFailures(client,roots.map(step=>({origin:'tool' as const,where:`${step.kind==='subagent'?'Agente':'Ferramenta'} ${path(step)}`,
       code:step.errorCode??'other',detail:step.errorDetail??null,actorId:run.actorId,correlationId:run.requestId})));
   }
   /** Retention of 30 days (traces.purge_expired), from the daily cleanup. */

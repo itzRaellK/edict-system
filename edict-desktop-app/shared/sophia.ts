@@ -5,7 +5,6 @@ export interface SophiaReply {
   retrievedDocuments?:SophiaDocument[];
   preparedDocuments?:PreparedSophiaDocument[];
   knowledgePreview?:string;
-  training?:{id:string;title:string;skillCount:number};
   memorySuggestions?:{id:string;content:string;scope?:MemoryScope}[];
   /** Voice: the window to choose or drop files opens for this client and action, already confirmed with the person. */
   requestFiles?:VoiceFileRequest;
@@ -43,13 +42,10 @@ export interface StoredSophiaMessage {documents?:SophiaDocument[];id:string;requ
 export interface ConversationPage {items:{id:string;title:string;folderId?:string|null;updatedAt:string}[];nextCursor:string|null}
 export type MemoryScope='personal'|'organization';
 export interface MemoryRecord {id:string;ownerId?:string;scope?:MemoryScope;truncated?:boolean;content:string;sourceConversationId:string|null;confirmed:boolean;status:string;updatedAt:string}
-export interface TrainingRecord {id:string;title:string;skillCount:number;publishedCount:number;published?:boolean;updatedAt:string}
+export interface TrainingRecord {id:string;title:string;published:boolean;updatedAt:string}
 export interface TrainingDetail {
  id:string;title:string;understanding:string;questions:string[];revision:string;
- skills:{id:string;name:string;kind:'common'|'procedure';content:string;published:boolean}[];
 }
-export interface SkillRecord {id:string;name:string;trainingTitle?:string;published:boolean;updatedAt:string}
-export interface SkillDetail {id:string;name:string;content:string;revision:string}
 export type KnowledgeEdit={id:string;revision:string;name?:string;content?:string};
 type KnowledgeQuery={offset?:number;search?:string;state?:'confirmed'|'pending'};
 export interface SophiaFolderRecord {id:string;name:string;updatedAt:string}
@@ -83,13 +79,8 @@ export interface SophiaBridge {
   trainings(input?:KnowledgeQuery):Promise<SophiaResult<{items:TrainingRecord[];nextOffset:number|null}>>;
   getTraining(input:{id:string}):Promise<SophiaResult<TrainingDetail>>;
   saveTraining(input:KnowledgeEdit):Promise<SophiaResult<{updatedAt:string}>>;
-  skills(input?:KnowledgeQuery):Promise<SophiaResult<{items:SkillRecord[];nextOffset:number|null}>>;
-  getSkill(input:{id:string}):Promise<SophiaResult<SkillDetail>>;
-  saveSkill(input:KnowledgeEdit):Promise<SophiaResult<{updatedAt:string}>>;
   createTraining(input:{id:string;name:string;content:string}):Promise<SophiaResult<{id:string;updatedAt:string}>>;
-  createSkill(input:{id:string;name:string;content:string}):Promise<SophiaResult<{id:string;updatedAt:string}>>;
   deleteTraining(input:{id:string}):Promise<SophiaResult<null>>;
-  deleteSkill(input:{id:string}):Promise<SophiaResult<null>>;
   list(input?:{after?:string}):Promise<SophiaResult<ConversationPage>>;
   get(input:{conversationId:string;beforeTurn?:number}):Promise<SophiaResult<ConversationDetail>>;
   submit(input:{conversationId:string;requestId:string;message:string;documentIds?:string[];purpose?:'training'|'voice';documentAction?:'treat'|'store';provider?:string}):Promise<SophiaResult<SophiaRun>>;
@@ -116,10 +107,10 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
     if(skip!==undefined&&(!Array.isArray(skip)||skip.length>50||skip.some(key=>typeof key!=='string'||!/^\d{1,8}$/.test(key))))return null;
     return {method:'POST',path:`/v1/sophia/conversations/${conversationId}/record-changes/${requestId}`,body:JSON.stringify(skip?.length?{decision,skip}:{decision})};
   }
-  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'|'documentTasks'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],skills:['offset','search','state'],getSkill:['id'],saveSkill:['id','name','content','revision'],createTraining:['id','name','content'],createSkill:['id','name','content'],deleteTraining:['id'],deleteSkill:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction','provider'],providers:[],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'|'documentTasks'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],createTraining:['id','name','content'],deleteTraining:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction','provider'],providers:[],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
-  const catalog=operation==='trainings'||operation==='skills';
+  const catalog=operation==='trainings';
   if(operation==='folders'||operation==='memories'||catalog){
     if(value.after!==undefined&&(typeof value.after!=='string'||value.after.length>300))return null;
     if(value.search!==undefined&&(typeof value.search!=='string'||value.search.length>200))return null;
@@ -132,25 +123,19 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
     return {path:'/v1/sophia/'+operation+(query.size?'?'+query:''),method:'GET'};
   }
   if(operation==='getMemory')return uuid(value.id)?{path:'/v1/sophia/memories/'+value.id,method:'GET'}:null;
-  if(operation==='getTraining'||operation==='getSkill'){
-    const resource=operation==='getTraining'?'trainings':'skills';
-    return uuid(value.id)?{path:'/v1/sophia/'+resource+'/'+value.id,method:'GET'}:null;
-  }
-  if(operation==='createTraining'||operation==='createSkill'){
+  if(operation==='getTraining')return uuid(value.id)?{path:'/v1/sophia/trainings/'+value.id,method:'GET'}:null;
+  if(operation==='createTraining'){
     const {id,name,content}=value;
     if(!uuid(id)||typeof name!=='string'||!name.trim()||name.trim().length>120||typeof content!=='string'||!content.trim())return null;
-    return post('/v1/sophia/'+(operation==='createTraining'?'trainings':'skills'),{id,name,content});
+    return post('/v1/sophia/trainings',{id,name,content});
   }
-  if(operation==='deleteTraining'||operation==='deleteSkill'){
-    return uuid(value.id)?post('/v1/sophia/'+(operation==='deleteTraining'?'trainings':'skills')+'/'+value.id+'/delete',{}):null;
-  }
-  if(operation==='saveTraining'||operation==='saveSkill'){
+  if(operation==='deleteTraining')return uuid(value.id)?post('/v1/sophia/trainings/'+value.id+'/delete',{}):null;
+  if(operation==='saveTraining'){
     const {id,name,content,revision}=value;
     if(!uuid(id)||typeof revision!=='string'||revision.length>40||!Number.isFinite(Date.parse(revision))
       ||name===undefined&&content===undefined||name!==undefined&&(typeof name!=='string'||!name.trim()||name.trim().length>120)
       ||content!==undefined&&(typeof content!=='string'||!content.trim()))return null;
-    const resource=operation==='saveTraining'?'trainings':'skills';
-    return post('/v1/sophia/'+resource+'/'+id,{name,content,revision});
+    return post('/v1/sophia/trainings/'+id,{name,content,revision});
   }
   if(operation==='saveFolder')return uuid(value.id)&&typeof value.name==='string'&&!!value.name.trim()&&value.name.length<=60?post('/v1/sophia/folders',value):null;
   if(operation==='deleteFolder')return uuid(value.id)?post('/v1/sophia/folders/'+value.id+'/delete',{}):null;

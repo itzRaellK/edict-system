@@ -26,7 +26,7 @@ Depois, a pedido do usuário, tudo isso virou um **registro global de falhas** r
 
 ## 2. Subagente `audit_inspector`
 
-**Aplicado em 11/12/2026** como ferramenta de leitura (`edict-backend/src/audit-inspector.ts`), no molde do `context_manager`: uma ferramenta com quatro perguntas (`overview`, `events`, `record_history`, `failures`), montada em código, sem chamada de modelo, na sessão de quem pergunta. Movimentações vêm de `audit`; falhas, do schema `failures`. RPC nova `audit.event_breakdown` (por origem e por pessoa). A tabela abaixo era a proposta.
+**Desde 20/12/2026 é um agente**, que escolhe as consultas e explica o que aconteceu; a ferramenta passou a se chamar `audit_query`, com filtro por tipo de ação e aviso quando a busca por texto vem vazia. **Aplicado em 11/12/2026** como ferramenta de leitura (`edict-backend/src/audit-inspector.ts`), no molde do `context_manager`: uma ferramenta com quatro perguntas (`overview`, `events`, `record_history`, `failures`), montada em código, sem chamada de modelo, na sessão de quem pergunta. Movimentações vêm de `audit`; falhas, do schema `failures`. RPC nova `audit.event_breakdown` (por origem e por pessoa). A tabela abaixo era a proposta.
 
 Só leitura, na sessão de quem pergunta (`users.session_access`). Ferramentas tipadas:
 

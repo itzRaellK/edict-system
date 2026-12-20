@@ -43,9 +43,9 @@ export const VOICE_SCOPES:Record<VoiceScope,ScopeDefinition>={
 const ACTIVITY:Record<string,VoiceScope>={
  client_folder_find:'searching_documents',client_folder_open:'opening_document',document_read:'opening_document',document_search:'opening_document',
  client_folder_save:'saving',document_prepare:'treating',document_quality:'treating',
- organization:'organization',query_organization:'organization',get_my_organization:'organization',
+ organizational_knowledge:'organization',query_organization:'organization',get_my_organization:'organization',
  personal_memory:'memory',memory_read:'memory',memory_suggestion:'memory',
- find_skill:'knowledge',read_skill:'knowledge',find_training:'knowledge',read_training:'knowledge',trained_task:'knowledge',
+ find_training:'knowledge',read_training:'knowledge',trained_task:'knowledge',
  conversation_history:'history',request_wait:'waiting_other',request_cancel:'cancelling',
 };
 /** Stages reported inside long tasks (no capability id): reading, treating, organizing, saving. */

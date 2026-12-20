@@ -4,7 +4,7 @@ Definição aprovada em 02/12/2026; implementação aplicada no Supabase e publi
 
 ## Responsabilidades
 
-A Sophia conversa e coordena. O subagente `organization` interpreta objetivos, seleciona ferramentas, combina resultados e devolve fatos com fontes. RPC é ferramenta, não subagente. Inicialmente só há fatos do schema users: não anunciar tarefas, dígitos, cobertura de cidades ou integrações ainda inexistentes.
+A Sophia conversa e coordena. O Agente de Conhecimento Organizacional (`organizational_knowledge`) interpreta objetivos, seleciona ferramentas, combina resultados e devolve fatos com fontes. RPC é ferramenta, não agente. Inicialmente só há fatos do schema users: não anunciar tarefas, dígitos, cobertura de cidades ou integrações ainda inexistentes.
 
 O Nextadv separa consulta estruturada de busca semântica: um gateway aceita contratos/operacoes fechados e encaminha aos handlers de tarefas, dígitos e cobertura. Índice, projeções e embeddings são outra infraestrutura. Aqui não haverá cópia de cadastros, embeddings, tokenização ou gateway SQL genérico. As tabelas de origem continuam canônicas.
 

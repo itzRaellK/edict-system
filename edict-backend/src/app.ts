@@ -33,7 +33,7 @@ export interface AppServices {
   archive?:Pick<DocumentArchive,'upload'|'original'> & Partial<Pick<DocumentArchive,'prune'|'listByCpf'>>;
   preparedDocuments?:Pick<PreparedDocuments,'locate'|'read'|'forDeletion'|'remove'>;
   workspace?:Workspace;
-  trainings?:Pick<Trainings,'list'|'get'|'listSkills'|'getSkill'|'edit'|'create'|'remove'>;
+  trainings?:Pick<Trainings,'list'|'get'|'edit'|'create'|'remove'>;
   authenticate(header:unknown):Promise<Actor>;
   runs:Runs;
   conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'|'inactivateMany'>&Partial<Pick<Conversations,'documentTasks'>>;
@@ -399,33 +399,30 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     search:z.string().max(200).optional(),state:z.enum(['confirmed','pending']).optional()}).strict();
   const editKnowledge=z.object({name:z.string().trim().min(1).max(120).optional(),content:z.string().trim().min(1).optional(),
     revision:z.iso.datetime({offset:true})}).strict().refine(value=>value.name!==undefined||value.content!==undefined);
-  for(const kind of ['training','skill'] as const){
-    const path='/v1/sophia/'+(kind==='training'?'trainings':'skills');
-    app.get(path,async(request,reply)=>{
-      const actor=request.actor!,{offset,search,state}=parse(catalogQuery,request.query);
-      reply.header('Cache-Control','private, no-store');
-      return kind==='training'?trainings().list(actor,offset,search,state):trainings().listSkills(actor,offset,search,state);
-    });
-    app.post(path,async(request,reply)=>{
-      const actor=request.actor!;
-      const input=parse(z.object({id:z.uuid(),name:z.string().trim().min(1).max(120),content:z.string().trim().min(1)}).strict(),request.body);
-      return reply.code(201).send(await trainings().create(actor,kind,input));
-    });
-    app.post(path+'/:id/delete',async(request,reply)=>{
-      const actor=request.actor!;
-      await trainings().remove(actor,kind,recordId(request.params));
-      return reply.code(204).send();
-    });
-    app.get(path+'/:id',async(request,reply)=>{
-      const actor=request.actor!,id=recordId(request.params);
-      reply.header('Cache-Control','private, no-store');
-      return kind==='training'?trainings().get(actor,id,true):trainings().getSkill(actor,id);
-    });
-    app.post(path+'/:id',async request=>{
-      const actor=request.actor!,id=recordId(request.params),changes=parse(editKnowledge,request.body);
-      return trainings().edit(actor,kind,id,changes);
-    });
-  }
+  app.get('/v1/sophia/trainings',async(request,reply)=>{
+    const actor=request.actor!,{offset,search,state}=parse(catalogQuery,request.query);
+    reply.header('Cache-Control','private, no-store');
+    return trainings().list(actor,offset,search,state);
+  });
+  app.post('/v1/sophia/trainings',async(request,reply)=>{
+    const actor=request.actor!;
+    const input=parse(z.object({id:z.uuid(),name:z.string().trim().min(1).max(120),content:z.string().trim().min(1)}).strict(),request.body);
+    return reply.code(201).send(await trainings().create(actor,input));
+  });
+  app.post('/v1/sophia/trainings/:id/delete',async(request,reply)=>{
+    const actor=request.actor!;
+    await trainings().remove(actor,recordId(request.params));
+    return reply.code(204).send();
+  });
+  app.get('/v1/sophia/trainings/:id',async(request,reply)=>{
+    const actor=request.actor!,id=recordId(request.params);
+    reply.header('Cache-Control','private, no-store');
+    return trainings().get(actor,id,true);
+  });
+  app.post('/v1/sophia/trainings/:id',async request=>{
+    const actor=request.actor!,id=recordId(request.params),changes=parse(editKnowledge,request.body);
+    return trainings().edit(actor,id,changes);
+  });
   const twilio=executionSettings.integrations.twilio;
   app.post(twilio.webhookPath,{bodyLimit:twilio.webhookBodyLimitBytes,config:{rateLimit:{max:twilio.webhookRequestsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     if(!services.twilioWebhook)throw new ServiceError('twilio_webhook_unconfigured',503);

@@ -11,7 +11,7 @@ import {OpenAIProvider} from '../dist/agents/provider.js';
 import {sophiaFlow} from '../dist/agents/flows.js';
 import {AgentRuntime} from '../dist/agents/runtime.js';
 import {OrganizationDirectory} from '../dist/organization-directory.js';
-import {organizationalAgent} from '../dist/agents/organization.js';
+import {organizationalKnowledgeAgent} from '../dist/agents/organizational-knowledge.js';
 const config=readConfig(),database=createDatabase(config),latencyOnly=process.argv.includes('--latency');
 let client,step='connect',queryCount=0;const samples=[],generated=[];
 try{
@@ -47,7 +47,7 @@ try{
   if(source.sector)assert.ok(normalized(d.text).includes(normalized(source.sector.name)));
   for(const person of [...source.sectorLeaders,...source.unitManagers])assert.ok(normalized(d.text).includes(normalized(person.name)));
   assert.ok(d.reply.sources.some(item=>item.id==='organization:current_user'));
-  step='subagent';const agent=organizationalAgent(provider,source,AbortSignal.timeout(90000),async()=>{await identity.profile(actor.authId);});
+  step='subagent';const agent=organizationalKnowledgeAgent(provider,source,AbortSignal.timeout(90000),async()=>{await identity.profile(actor.authId);});
   const analysis=await agent.run('Consulte meu contexto organizacional e explique a diferenca entre minha lideranca de setor e a gestao da minha unidade, usando apenas os dados disponiveis.');
   assert.ok(analysis.sources.some(item=>item.id==='organization:current_user'));assert.ok(analysis.usage.length>=2);
   console.log(JSON.stringify({organizationalReply:true,actualSubagent:true,subagentModel:analysis.usage[0].model,separateContexts:true,idempotentRequests:true}));

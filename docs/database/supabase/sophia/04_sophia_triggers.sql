@@ -19,6 +19,3 @@ CREATE TRIGGER guard_workspace_link BEFORE INSERT OR UPDATE ON sophia.memories F
 
 CREATE TRIGGER set_metadata BEFORE INSERT OR UPDATE ON sophia.trainings FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 CREATE TRIGGER log_movement AFTER INSERT OR UPDATE OR DELETE ON sophia.trainings FOR EACH ROW EXECUTE FUNCTION sophia.log_movement();
-
-CREATE TRIGGER set_metadata BEFORE INSERT OR UPDATE ON sophia.skills FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
-CREATE TRIGGER log_movement AFTER INSERT OR UPDATE OR DELETE ON sophia.skills FOR EACH ROW EXECUTE FUNCTION sophia.log_movement();

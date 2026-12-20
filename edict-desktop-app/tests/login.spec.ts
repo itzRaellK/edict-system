@@ -2022,7 +2022,7 @@ test('Sophia recebe respostas na conversa correta e recupera o histórico pelo b
  expect(sophiaCalls[0].authorized).toBe(true);
  expect(Object.keys(sophiaCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
  const exposed=await page.evaluate(()=>({account:window.edict!.auth.getAccount(),sophiaKeys:Object.keys(window.edict!.sophia),storage:JSON.stringify(localStorage)}));
- expect(exposed.sophiaKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','skills','getSkill','saveSkill','createTraining','createSkill','deleteTraining','deleteSkill','uploadDocument','downloadDocument'].sort());
+ expect(exposed.sophiaKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','createTraining','deleteTraining','uploadDocument','downloadDocument'].sort());
  expect(exposed.storage).not.toContain('access_token');
  await page.evaluate(()=>window.edict!.auth.signOut());
  await enterSophia();
@@ -2502,7 +2502,7 @@ test('mostra páginas lidas e muda a esfera com o andamento real da Sophia',asyn
  await expect(status).toContainText('Conferindo a qualidade…');
  await expect(status).toContainText('3 de 4 páginas conferidas');
  await expect(orb).toHaveAttribute('data-state','analyzing');
- sophiaProgressFixtures.set(requestId,{sequence:4,stage:'consulting',activity:'organization'});
+ sophiaProgressFixtures.set(requestId,{sequence:4,stage:'consulting',activity:'organizational_knowledge'});
  await expect(orb).toHaveAttribute('data-state','searching');
  sophiaProgressFixtures.set(requestId,{sequence:5,stage:'responding'});
  await expect(orb).toHaveAttribute('data-state','responding');
@@ -2662,11 +2662,11 @@ test('a Sophia aprende com o documento no chat e salva após a confirmação',as
  await expect(page.getByText('Salvei o treinamento para o escritório.',{exact:true})).toBeVisible();
 });
 
-test('treinamentos e skills são independentes e a exclusão deixa as abas disponíveis',async()=>{
+test('treinamentos são editados pela tela e a exclusão deixa as abas disponíveis',async()=>{
  test.setTimeout(60_000);
  const id=crypto.randomUUID();
  trainingFixtures.set(id,{id,title:'Conferência documental',understanding:'Conferir identificação e comprovante.',
-  updatedAt:new Date().toISOString(),questions:[],skills:[],skillCount:0,publishedCount:1,published:true});
+  updatedAt:new Date().toISOString(),questions:[],published:true});
  await enterSophia();
  await page.getByRole('button',{name:'Mostrar conversas'}).click();
  await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
@@ -2682,39 +2682,37 @@ test('treinamentos e skills são independentes e a exclusão deixa as abas dispo
  await detail.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(detail).toHaveCount(0);
  await expect(trainings.getByRole('row',{name:/Conferência revisada.*Em uso/})).toBeVisible();
- await page.getByRole('link',{name:'Skills',exact:true}).click();
- const skills=page.getByRole('table',{name:'Skills',exact:true});
- await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
- const skill=page.getByRole('dialog',{name:'Skill',exact:true});
- await page.getByRole('button',{name:'Adicionar skill',exact:true}).click();
- await skill.getByRole('textbox',{name:'Nome',exact:true}).fill('Conferência específica');
- await skill.getByRole('textbox',{name:'Orientação',exact:true}).fill('Conferir comprovante legível, se houver.');
- await skill.getByRole('button',{name:'Salvar',exact:true}).click();
- await expect(skill).toHaveCount(0);
- await skills.getByRole('button',{name:'Editar skill: Conferência específica',exact:true}).click();
- await expect(skill.getByRole('textbox',{name:'Orientação',exact:true})).toHaveValue('Conferir comprovante legível, se houver.');
- await skill.getByRole('button',{name:'Cancelar',exact:true}).click();
- await expect(skill).toHaveCount(0);
- await skills.getByRole('button',{name:'Excluir skill: Conferência específica',exact:true}).click();
- const confirm=page.getByRole('dialog',{name:'Excluir skill?',exact:true}),release=holdNextDeletionFixture();
+ await expect(page.getByRole('link',{name:'Skills',exact:true})).toHaveCount(0);
+ await page.getByRole('button',{name:'Adicionar treinamento',exact:true}).click();
+ await detail.getByRole('textbox',{name:'Nome',exact:true}).fill('Conferência específica');
+ await detail.getByRole('textbox',{name:'Procedimento',exact:true}).fill('Conferir comprovante legível, se houver.');
+ await detail.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(detail).toHaveCount(0);
+ await trainings.getByRole('button',{name:'Editar treinamento: Conferência específica',exact:true}).click();
+ await expect(detail.getByRole('textbox',{name:'Procedimento',exact:true})).toHaveValue('Conferir comprovante legível, se houver.');
+ await detail.getByRole('button',{name:'Cancelar',exact:true}).click();
+ await expect(detail).toHaveCount(0);
+ await trainings.getByRole('button',{name:'Excluir treinamento: Conferência específica',exact:true}).click();
+ const confirm=page.getByRole('dialog',{name:'Excluir treinamento?',exact:true}),release=holdNextDeletionFixture();
  failSophiaBatchOnce();
  try{
   await confirm.getByRole('button',{name:'Excluir',exact:true}).click();
   await expect(confirm).toHaveCount(0);
-  await expect(skills.getByRole('status')).toContainText('Excluindo…');
-  await expect(skills.getByRole('button',{name:'Editar skill: Conferência específica',exact:true})).toBeDisabled();
+  await expect(trainings.getByRole('status')).toContainText('Excluindo…');
+  await expect(trainings.getByRole('button',{name:'Editar treinamento: Conferência específica',exact:true})).toBeDisabled();
+  await page.getByRole('link',{name:'Escritório',exact:true}).click();
+  await expect(page.getByText('Nenhuma memória salva.',{exact:true})).toBeVisible();
   await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
+  await expect(trainings.getByRole('status')).toContainText('Excluindo…');
   await expect(trainings.getByText('Conferência revisada',{exact:true})).toBeVisible();
-  await page.getByRole('link',{name:'Skills',exact:true}).click();
-  await expect(skills.getByRole('status')).toContainText('Excluindo…');
  }finally{release();}
  await expect(page.locator('.toaster').getByRole('alert')).toHaveText('Não foi possível excluir.');
- await skills.getByRole('button',{name:'Tentar novamente',exact:true}).click();
- await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
- const search=page.getByRole('searchbox',{name:'Pesquisar skills',exact:true});
+ await trainings.getByRole('button',{name:'Tentar novamente',exact:true}).click();
+ await expect(trainings.getByText('Conferência específica',{exact:true})).toHaveCount(0);
+ const search=page.getByRole('searchbox',{name:'Pesquisar treinamentos',exact:true});
  await search.fill('sem correspondência');
  await expect(search).toHaveValue('sem correspondência');
- await expect(page.getByText('Nenhuma skill encontrada.',{exact:true})).toBeVisible();
+ await expect(page.getByText('Nenhum treinamento encontrado.',{exact:true})).toBeVisible();
 });
 
 test('falha de envio fica na mensagem e tenta novamente sem perder ou duplicar o anexo',async()=>{

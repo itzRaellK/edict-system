@@ -183,16 +183,13 @@ BEGIN
  FOR item IN
   SELECT v.* FROM documents.documents v
   WHERE v.area='ai' AND v.retention='archive' AND v.storage_purged_at IS NULL AND v.processing_state='ready'
-    AND (EXISTS(SELECT 1 FROM sophia.trainings t WHERE t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
-      OR EXISTS(SELECT 1 FROM sophia.skills s WHERE s.source_content @> jsonb_build_array(jsonb_build_object('id',v.id))))
+    AND EXISTS(SELECT 1 FROM sophia.trainings t WHERE t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
     AND NOT EXISTS(SELECT 1 FROM sophia.trainings t WHERE t.status='active' AND t.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
-    AND NOT EXISTS(SELECT 1 FROM sophia.skills s WHERE s.status='active' AND s.source_content @> jsonb_build_array(jsonb_build_object('id',v.id)))
     AND NOT EXISTS(SELECT 1 FROM documents.message_documents md WHERE md.document_id=v.id AND md.status='active')
   ORDER BY v.updated_at,v.id LIMIT least(greatest(coalesce(p_limit,1),1),25) FOR UPDATE OF v SKIP LOCKED
  LOOP
   reference:=jsonb_build_array(jsonb_build_object('id',item.id));
   IF EXISTS(SELECT 1 FROM sophia.trainings t WHERE t.status='active' AND t.source_content @> reference)
-    OR EXISTS(SELECT 1 FROM sophia.skills s WHERE s.status='active' AND s.source_content @> reference)
     OR EXISTS(SELECT 1 FROM documents.message_documents md WHERE md.document_id=item.id AND md.status='active') THEN CONTINUE; END IF;
   IF item.status='active' THEN UPDATE documents.documents v SET status='inactive' WHERE v.id=item.id; END IF;
   RETURN QUERY SELECT item.id,item.original_key,item.extracted_key;

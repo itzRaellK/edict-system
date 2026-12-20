@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {test} from 'node:test';
 import {interactionDefinition,InteractionRecordRequest} from '../dist/context-records.js';
 import {clientContext,clientContextTool} from '../dist/context-read.js';
-import {contextManagerTool} from '../dist/context-manager.js';
+import {personContextTool} from '../dist/context-manager.js';
 
 const actor={id:randomUUID(),authId:randomUUID(),name:'Pessoa de Teste'};
 
@@ -118,7 +118,7 @@ test('o administrador devolve a ficha inteira e conta uma vez os itens ligados a
     assert.fail('Consulta inesperada');
   },release(){}};
   let authorized=0;
-  const tool=contextManagerTool({connect:async()=>db},actor,async()=>{authorized++;});
+  const tool=personContextTool({connect:async()=>db},actor,async()=>{authorized++;});
   const result=await tool.run(JSON.stringify({person:name,focus:null}));
   assert.equal(authorized,1);
   assert.equal(queries.length,2);

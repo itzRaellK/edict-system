@@ -10,7 +10,7 @@ Cada documento tem um UUID. O cadastro no Supabase acompanha o arquivo atual, e 
 
 O acervo pessoal usa `ai/materials/{document_id}/original.ext` e `ai/materials/{document_id}/extracted.json`. O nome de download fica no cadastro. O prefixo `clients/{client_id}/documents/{document_id}/arquivo.pdf` está reservado ao módulo de clientes. Repetir um envio com o mesmo UUID e hash preserva a operação original. Uma colisão com conteúdo diferente retorna conflito.
 
-Uma referência a arquivo em chat, treinamento ou skill usa o UUID do documento. Quando a última referência ativa a uma fonte de conhecimento arquivada é retirada, o worker remove os objetos físicos e registra a conclusão no cadastro. O acervo pessoal independente fica disponível ao dono.
+Uma referência a arquivo em chat ou treinamento usa o UUID do documento. Quando a última referência ativa a uma fonte de conhecimento arquivada é retirada, o worker remove os objetos físicos e registra a conclusão no cadastro. O acervo pessoal independente fica disponível ao dono.
 
 A view `documents.document_overview` reúne os documentos ativos para leitura pelo backend. Funções privadas validam dono, conversa, pedido e integridade. RLS e grants restringem a Data API. Triggers mantêm os metadados universais e registram as movimentações no audit.
 

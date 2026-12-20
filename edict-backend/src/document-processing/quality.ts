@@ -9,6 +9,8 @@ import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,executionSettin
   type DocumentInspectionProfile,type DocumentInspectionStrategy} from '../settings.js';
 import type {Extraction} from './extract.js';
 import type {TreatmentCheckpoints} from './archive.js';
+import {agentIdentity} from '../agents/definition.js';
+import {AGENTS} from '../agents/catalog.js';
 import {incompleteDocumentResponse,readingUnavailable,readWithRetry} from './reading.js';
 import {validCnpj,validCpf} from '../privacy/personal-data.js';
 import {inParallel} from '../parallel.js';
@@ -193,7 +195,7 @@ export class DocumentQuality {
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
     const result=await readWithRetry(this.provider,{
-      model,schema,schemaName,instructions,input,signal:scope.signal,maxOutputTokens:null,timeoutMs:executionSettings.documents.requestTimeoutMs,
+      model,schema,schemaName,instructions:agentIdentity(AGENTS.document_quality)+'\n'+instructions,input,signal:scope.signal,maxOutputTokens:null,timeoutMs:executionSettings.documents.requestTimeoutMs,
     },()=>scope.authorize());
     usage.push({model:result.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
     try{return schema.parse(JSON.parse(result.text));}

@@ -59,8 +59,6 @@ Reabrir desktop carrega o novo IPC getMemory e as regras de transporte. Não foi
 Validação do ajuste de modal após 8e47d2b: build desktop e quatro cenários Electron aprovados, incluindo criação/edição, conteúdo extenso, usuário comum, tabela preservada, skeleton sem mudança de dimensões e tela 360×640. O limite permanece 32000 caracteres por memória, sem limite separado de palavras. Esse campo não limitará nem substituirá o armazenamento integral dos documentos do fluxo futuro. Nenhuma alteração adicional no banco ou backend foi necessária para o modal.
 
 
-## Treinamentos e Skills na mesma área
+## Treinamentos na mesma área
 
-As duas abas usam a tabela, pesquisa, filtros, botão Editar e modal de texto das Memórias. Treinamentos editam nome e entendimento. Skills editam nome e orientação e mostram o treinamento ao qual pertencem. O formulário atualiza apenas os campos editados. Fontes, vínculos e disponibilidade são preservados. Quando outra pessoa altera a versão aberta, o servidor retorna conflito e o texto fica no formulário.
-
-A permissão é aplicada também nas rotas administrativas de lista, detalhe e escrita. A aba Pessoais permanece por dono. Os catálogos usados pela Sophia durante uma conversa continuam com as regras de leitura de conhecimento confirmado do runtime. Implementação local e validação com rollback registradas no espelho do schema Sophia.
+A aba Treinamentos usa a tabela, pesquisa, filtros, botão Editar e modal de texto das Memórias, para qualquer usuário ativo. O formulário atualiza apenas o nome e o procedimento editados. Fontes e disponibilidade são preservadas. Quando outra pessoa altera a versão aberta, o servidor retorna conflito e o texto fica no formulário. A aba Skills foi removida em 20/12/2026. Consulte [memórias e treinamentos](20-memorias-e-treinamentos.md).

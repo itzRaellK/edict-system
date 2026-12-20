@@ -24,8 +24,10 @@ try{
   client=await db.connect();
   await client.query('BEGIN');
   stage='restricted_role';
-  await client.query('GRANT edict_backend TO postgres WITH SET TRUE');
-  await client.query('SET LOCAL ROLE edict_backend');
+  if((await client.query('SELECT current_user AS role')).rows[0].role!=='edict_backend'){
+    await client.query('GRANT edict_backend TO postgres WITH SET TRUE');
+    await client.query('SET LOCAL ROLE edict_backend');
+  }
   const database={query:(sql,args)=>client.query(sql,args)};
   const conversations=new Conversations(database),workspace=new Workspace(database);
   const newRun=async(conversationId,message)=>{
@@ -77,57 +79,48 @@ try{
   passed.push('proposta visível, isolamento de chat, troca de alcance, confirmação única e payload privado');
 
   stage='published_revision';
-  const trainingChat=randomUUID(),trainingId=randomUUID(),skillId=randomUUID();
+  const trainingChat=randomUUID(),trainingId=randomUUID();
   const previous='Pedir comprovante em todos os casos.',next='Pedir comprovante apenas se houver.';
   await client.query('SELECT sophia.save_workspace($1,$2,$3,$4)',[actor.authId,actor.id,trainingChat,{}]);
-  await client.query('SELECT sophia.save_training($1,$2,$3,$4,$5,$6,$7)',[actor.authId,actor.id,trainingId,trainingChat,
-    {title:'Conferência sintética',understanding:previous,questions:[]},'[]',JSON.stringify([{id:skillId,name:'Comprovante',kind:'procedure',content:previous}])]);
-  await client.query('SELECT sophia.publish_training($1,$2,$3)',[actor.authId,actor.id,trainingId]);
+  await client.query("SELECT sophia.create_training($1,$2,$3,$4,$5,'[]','[]',$6)",[actor.authId,actor.id,trainingId,'Conferência sintética',previous,trainingChat]);
   const provider=new OpenAIProvider(new VaultSecrets(db)),trainings=new Trainings(database,provider);
   const snapshot=await trainings.get(actor,trainingId),revisionRun=await newRun(trainingChat,next);
   await prepare(revisionRun);
-  const revision={id:revisionRun.requestId,operation:'revise_training',trainingId,snapshot,
-    data:{previousUnderstanding:previous,understanding:next,questions:[]},changes:[{id:skillId,previousContent:previous,content:next}],
-    preview:'Revisão de skill do escritório\n'+next,question:'Quer aplicar esta revisão para o escritório?'};
+  const revision={id:revisionRun.requestId,operation:'update_training',trainingId,previousContent:previous,content:next,
+    preview:'Preparei a revisão. Ficou assim.\n'+next,question:'Posso salvar a revisão?'};
   await finish(revisionRun,revision.preview+'\n\n'+revision.question,{kind:'proposal',proposal:revision});
   assert.deepEqual(await trainings.get(actor,trainingId),snapshot);
   const apply=await newRun(trainingChat,'Manda ver.');await prepare(apply);
   await client.query('SAVEPOINT stale_training');
-  await client.query('SELECT sophia.edit_skill($1,$2,$3,$4,$5,$6)',[actor.authId,actor.id,skillId,'Comprovante','Mudança concorrente.',previous]);
-  await rejected(()=>finish(apply,'Apliquei a revisão.',{kind:'confirm',id:revision.id}),/skill_conflict/);
+  const opened=await trainings.get(actor,trainingId,true);
+  await trainings.edit(actor,trainingId,{content:'Mudança concorrente.',revision:opened.revision});
+  await rejected(()=>finish(apply,'Apliquei a revisão.',{kind:'confirm',id:revision.id}),/knowledge_conflict/);
   await client.query('ROLLBACK TO SAVEPOINT stale_training');
   await client.query('RELEASE SAVEPOINT stale_training');
   await finish(apply,'Apliquei a revisão.',{kind:'confirm',id:revision.id});
   const saved=await trainings.get(actor,trainingId);
-  assert.equal(saved.skills[0].id,skillId);assert.equal(saved.skills[0].published,true);assert.equal(saved.skills[0].content,next);
+  assert.equal(saved.published,true);assert.equal(saved.understanding,next);
   passed.push('versão publicada preservada, conflito concorrente e revisão confirmada');
 
   stage='catalog_edit';
-  const standaloneId=randomUUID();
-  await trainings.create(actor,'skill',{id:standaloneId,name:'Skill sintética',content:next});
-  const beforeTraining=await trainings.get(actor,trainingId,true),beforeSkill=await trainings.getSkill(actor,standaloneId);
-  const denied={...actor,isAdmin:false,permissions:['sophia.run']};
-  await assert.rejects(trainings.list(denied),/access_denied/);
-  await assert.rejects(trainings.listSkills(denied),/access_denied/);
-  await assert.rejects(trainings.edit(denied,'skill',standaloneId,{name:'Nome recusado',revision:beforeSkill.revision}),/access_denied/);
-  await assert.rejects(trainings.remove(denied,'skill',standaloneId),/access_denied/);
-  await rejected(()=>client.query('SELECT sophia.edit_knowledge($1,$2,$3,$4,$5,$6,$7)',
-    [actor.authId,randomUUID(),'skill',standaloneId,'Identidade forjada',null,beforeSkill.revision]),/access_denied/);
-  await trainings.edit(actor,'training',trainingId,{name:'Conferência editada',revision:beforeTraining.revision});
-  await trainings.edit(actor,'skill',standaloneId,{content:'Conferir comprovante legível, se houver.',revision:beforeSkill.revision});
-  await rejected(()=>trainings.edit(actor,'skill',standaloneId,{content:'Versão antiga',revision:beforeSkill.revision}),/knowledge_conflict/);
-  assert.equal((await trainings.get(actor,trainingId,true)).title,'Conferência editada');
-  const catalog=await trainings.listSkills(actor,0,'sintética','confirmed');
-  assert.ok(catalog.items.some(item=>item.id===standaloneId));
-  assert.ok(catalog.items.every(item=>item.id!==skillId));
-  assert.equal((await trainings.getSkill(actor,standaloneId)).content,'Conferir comprovante legível, se houver.');
-  await trainings.remove(actor,'training',trainingId);
-  assert.equal((await trainings.getSkill(actor,standaloneId)).id,standaloneId);
-  await trainings.remove(actor,'skill',standaloneId);
-  await assert.rejects(trainings.getSkill(actor,standaloneId),/skill_not_found/);
-  const publicEdit=(await client.query("SELECT has_function_privilege('authenticated','sophia.edit_knowledge(uuid,uuid,text,uuid,text,text,timestamptz)','EXECUTE') AS allowed")).rows[0].allowed;
+  const otherId=randomUUID();
+  await trainings.create(actor,{id:otherId,name:'Treinamento sintético',content:next});
+  const before=await trainings.get(actor,otherId,true);
+  await rejected(()=>client.query('SELECT sophia.edit_training($1,$2,$3,$4,$5,$6)',
+    [actor.authId,randomUUID(),otherId,'Identidade forjada',null,before.revision]),/access_denied/);
+  await trainings.edit(actor,otherId,{name:'Treinamento editado',content:'Conferir comprovante legível, se houver.',revision:before.revision});
+  await rejected(()=>trainings.edit(actor,otherId,{content:'Versão antiga',revision:before.revision}),/knowledge_conflict/);
+  const catalog=await trainings.list(actor,0,'Treinamento editado','confirmed');
+  assert.ok(catalog.items.some(item=>item.id===otherId));
+  const reader=trainings.readTools(),found=JSON.parse((await reader.find(tool=>tool.id==='find_training').run('Treinamento editado')).text);
+  assert.ok(found.items.some(item=>item.id===otherId));
+  assert.match((await reader.find(tool=>tool.id==='read_training').run({id:otherId,offset:0})).text,/comprovante legível/);
+  await trainings.remove(actor,otherId);
+  await assert.rejects(trainings.get(actor,otherId),/training_not_found/);
+  assert.equal((await trainings.get(actor,trainingId)).id,trainingId);
+  const publicEdit=(await client.query("SELECT has_function_privilege('authenticated','sophia.edit_training(uuid,uuid,uuid,text,text,timestamptz)','EXECUTE') AS allowed")).rows[0].allowed;
   assert.equal(publicEdit,false);
-  passed.push('CRUD independente, acesso restrito e controle de concorrência');
+  passed.push('cadastro, busca e leitura de treinamentos, acesso restrito e controle de concorrência');
 
   stage='archive_cleanup';
   const documentId=randomUUID(),processingId=randomUUID(),attachmentChat=randomUUID(),attachmentRequest=randomUUID();
@@ -142,16 +135,16 @@ try{
   const pendingCleanup=async()=>(await client.query('SELECT * FROM documents.claim_knowledge_cleanup(25)')).rows.find(row=>row.id===documentId);
   assert.equal(await pendingCleanup(),undefined);
   const a=randomUUID(),b=randomUUID();
-  for(const [kind,id] of [['training',a],['skill',b]]){
-    await client.query("SELECT sophia.create_knowledge($1,$2,$3,$4,$5,$6,'[]',$7,NULL)",[...parameters,kind,id,'Referência sintética',next,sourceIds]);
+  for(const id of [a,b]){
+    await client.query("SELECT sophia.create_training($1,$2,$3,$4,$5,'[]',$6,NULL)",[...parameters,id,'Referência sintética',next,sourceIds]);
   }
   const attachmentInput={conversationId:attachmentChat,requestId:attachmentRequest,message:'Documento sintético.',documentIds:[documentId]};
   await client.query('SELECT sophia.register_document_run($1,$2,$3,$4,$5,$6)',[...parameters,attachmentChat,attachmentRequest,attachmentInput.message,attachmentInput.documentIds]);
   await prepare(attachmentInput);
   await finish(attachmentInput,'Documento analisado.');
-  await trainings.remove(actor,'training',a);
+  await trainings.remove(actor,a);
   assert.equal(await pendingCleanup(),undefined);
-  await trainings.remove(actor,'skill',b);
+  await trainings.remove(actor,b);
   assert.equal(await pendingCleanup(),undefined);
   await client.query('SELECT sophia.delete_conversations($1,$2,$3)',[...parameters,[attachmentChat]]);
   assert.deepEqual(await pendingCleanup(),{id:documentId,original_key:key,extracted_key:extracted});
@@ -172,17 +165,17 @@ try{
       const result=await runtime.run({input,actorId:actor.id,authId:actor.authId,fingerprint:'synthetic-language-check'});
       return {input,result};
     };
-    const proposed=await speak('Transforme isso em uma habilidade.');
-    assert.match(proposed.result.text,/^Preparei a skill\. Ficou assim\./);
+    const proposed=await speak('Transforme isso em um treinamento.');
+    assert.match(proposed.result.text,/^Preparei o treinamento\. Ficou assim\./);
     assert.match(proposed.result.text,/comprovante/i);
     await assert.rejects(trainings.get(actor,proposed.input.requestId),/training_not_found/);
-    assert.match(proposed.result.text,/Posso salvar para o escritório\?$/);
+    assert.match(proposed.result.text,/Posso salvar esse treinamento para o escritório\?$/);
     const accepted=await speak('Pode sim.');
-    assert.equal(accepted.result.text,'Salvei a skill para o escritório.');
-    const skill=await trainings.getSkill(actor,proposed.input.requestId);
-    assert.ok((await trainings.listSkills(actor,0,skill.name,'confirmed')).items.some(item=>item.id===skill.id));
-    assert.match(skill.content,/comprovante/i);
-    passed.push('modelo real liga “isso” à mensagem anterior e uma confirmação disponibiliza a skill');
+    assert.equal(accepted.result.text,'Salvei o treinamento para o escritório.');
+    const training=await trainings.get(actor,proposed.input.requestId);
+    assert.ok((await trainings.list(actor,0,training.title,'confirmed')).items.some(item=>item.id===training.id));
+    assert.match(training.understanding,/comprovante/i);
+    passed.push('modelo real liga “isso” à mensagem anterior e uma confirmação disponibiliza o treinamento');
   }
   await client.query('ROLLBACK');
   console.log(JSON.stringify({passed,rolledBack:true,live}));

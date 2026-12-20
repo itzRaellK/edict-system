@@ -66,3 +66,9 @@ export class Workspace {
   const {rows}=await this.database.query('SELECT sophia.set_memory_state($1,$2,$3,$4) AS data',[actor.authId,actor.id,id,action]);return memory(rows[0].data);
  }
 }
+
+/** Confirmed memories of the office, newest first, for agents that run outside the chat. */
+export async function officeMemories(db:{query(sql:string):Promise<{rows:any[]}>}):Promise<string[]>{
+ const {rows}=await db.query("SELECT left(content,2000) AS content FROM sophia.memories_overview WHERE scope='organization' AND confirmed_at IS NOT NULL ORDER BY updated_at DESC,id DESC LIMIT 20");
+ return rows.map(row=>row.content as string);
+}

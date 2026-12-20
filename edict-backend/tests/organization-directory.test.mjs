@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {zodTextFormat} from 'openai/helpers/zod';
 import {OrganizationDirectory,OrganizationResearch,DirectoryQuerySchema} from '../dist/organization-directory.js';
-import {organizationalAgent} from '../dist/agents/organization.js';
+import {organizationalKnowledgeAgent} from '../dist/agents/organizational-knowledge.js';
 const ref=name=>({id:randomUUID(),name}),unitA=ref('Unidade A'),unitB=ref('Unidade B'),sector=ref('TI'),job=ref('Analista');
 const person=(name,unit=unitA)=>({userId:randomUUID(),name,jobPosition:job,unit,sector,isSectorLeader:false,isUnitManager:false});
 const profile=p=>({...p,sectorLeaders:[],unitManagers:[],sectorLeadersTotal:0,unitManagersTotal:0});
@@ -66,6 +66,6 @@ test('LangGraph specialist can resolve a colleague then query leadership using a
   if(modelCalls===2){assert.match(JSON.stringify(call.input),/Unidade B/);return response({kind:'tools',text:'',toolCalls:[{toolId:'query_organization',request:request({operation:'leaders',person:reference('context'),leadership:'unit'})}],sourceIds:['organization:person:'+bruno.userId]});}
   return response({kind:'result',text:'Contexto consultado.',toolCalls:[],sourceIds:['organization:person:'+bruno.userId]});
  }};
- const agent=organizationalAgent(provider,self,new AbortController().signal,async()=>{}, {reader,authId:'auth-session',history});
+ const agent=organizationalKnowledgeAgent(provider,self,new AbortController().signal,async()=>{}, {reader,authId:'auth-session',history});
  const result=await agent.run('Quem é o gestor da unidade do Bruno?');assert.equal(modelCalls,3);assert.equal(result.usage.length,3);assert.equal(calls.at(-1).q.unitId,unitB.id);assert.equal(calls.at(-1).q.sectorId,null);
 });

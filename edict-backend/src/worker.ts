@@ -12,7 +12,7 @@ import { VaultSecrets } from './integrations/vault.js';
 import { createModelProvider } from './agents/model-router.js';
 import { RunPodControl,podSchedules } from './integrations/runpod.js';
 import { Audit } from './audit.js';
-import { captureProcessFailures,reportFailure,useFailureDatabase } from './failures.js';
+import {captureProcessFailures,reportFailure,useFailureDatabase,guard} from './failures.js';
 import { sophiaFlow } from './agents/flows.js';
 import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
@@ -30,13 +30,15 @@ import {Pleadings,type PleadingTask} from './pleadings/service.js';
 import {RecordManagement} from './record-management.js';
 import {recordSearchTool} from './record-search.js';
 import {clientContextTool} from './context-read.js';
-import {contextManagerTool} from './context-manager.js';
+import {personContextTool} from './context-manager.js';
 import {caseSearchTool} from './case-records.js';
-import {auditInspectorTool} from './audit-inspector.js';
+import {syncAgentCatalog} from './agents/catalog-sync.js';
+import {auditQueryTool} from './audit-inspector.js';
 
 async function main() {
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   useFailureDatabase(database);captureProcessFailures('worker');
+  guard(syncAgentCatalog(database),'Worker · fichas dos agentes');
   const documents=new Documents(config.settings.documentsDirectory);
   const identity=new Identity(config,database);
   const vault=new VaultSecrets(database),pod=new RunPodControl(vault,podSchedules(database)),provider=createModelProvider(vault,pod);
@@ -50,7 +52,7 @@ async function main() {
   const runtime=new AgentRuntime(flow,{
     documentWindow:LOCAL_DOCUMENTS?signal=>pod.requireDocumentWindow(signal):undefined,
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
-    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),contextManager:(actor,authorize)=>contextManagerTool(database,actor,authorize),auditInspector:(actor,authorize)=>auditInspectorTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),
+    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),personContext:(actor,authorize)=>personContextTool(database,actor,authorize),auditQuery:(actor,authorize)=>auditQueryTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
   const twilio=new Twilio(vault,database,publicAddress(vault));
   const connection=redisConnection(config.settings.redisUrl,true);

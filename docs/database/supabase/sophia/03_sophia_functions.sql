@@ -442,79 +442,13 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION sophia.save_training(p_auth uuid,p_actor uuid,p_id uuid,p_conversation uuid,p_data jsonb,p_source jsonb,p_skills jsonb)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE entry jsonb;
-BEGIN
- PERFORM users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- PERFORM 1 FROM sophia.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active' FOR UPDATE;
- IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
- PERFORM users.resolve_sophia_actor(p_auth,p_actor);
- IF EXISTS(SELECT 1 FROM sophia.trainings WHERE id=p_id) THEN
-  IF NOT EXISTS(SELECT 1 FROM sophia.trainings WHERE id=p_id AND owner_id=p_actor AND source_conversation_id=p_conversation) THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;RETURN;
- END IF;
- IF jsonb_typeof(p_source) IS DISTINCT FROM 'array' OR jsonb_typeof(p_skills) IS DISTINCT FROM 'array' OR jsonb_array_length(p_skills) NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
- INSERT INTO sophia.trainings(id,owner_id,title,understanding,questions,source_content,source_conversation_id) VALUES(p_id,p_actor,p_data->>'title',p_data->>'understanding',p_data->'questions',p_source,p_conversation);
- FOR entry IN SELECT value FROM jsonb_array_elements(p_skills) LOOP
-  INSERT INTO sophia.skills(id,training_id,name,kind,content) VALUES((entry->>'id')::uuid,p_id,entry->>'name',entry->>'kind',entry->>'content');
- END LOOP;
-END;
-$$;
-
-CREATE FUNCTION sophia.edit_skill(p_auth uuid,p_actor uuid,p_id uuid,p_name text,p_content text,p_previous text)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor jsonb; item sophia.skills; training sophia.trainings;
-BEGIN
- actor:=users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- SELECT * INTO item FROM sophia.skills WHERE id=p_id AND status='active' FOR UPDATE;
- IF NOT FOUND THEN RAISE EXCEPTION 'skill_not_found' USING ERRCODE='P0001'; END IF;
- SELECT * INTO training FROM sophia.trainings WHERE id=item.training_id;
- actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF item.content IS DISTINCT FROM p_previous THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
- IF nullif(btrim(p_name),'') IS NULL OR length(p_name)>120 OR nullif(btrim(p_content),'') IS NULL THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
- UPDATE sophia.skills SET name=btrim(p_name),content=p_content WHERE id=p_id;
-END;
-$$;
-
-CREATE FUNCTION sophia.publish_training(p_auth uuid,p_actor uuid,p_id uuid)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor jsonb;
-BEGIN
- actor:=users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- PERFORM 1 FROM sophia.trainings WHERE id=p_id AND status='active' FOR UPDATE;
- IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
- actor:=users.resolve_sophia_actor(p_auth,p_actor);
- UPDATE sophia.skills SET published_at=clock_timestamp(),published_by=p_actor WHERE training_id=p_id AND status='active' AND published_at IS NULL;
-END;
-$$;
-
-CREATE FUNCTION sophia.revise_training(p_auth uuid,p_actor uuid,p_id uuid,p_data jsonb,p_updates jsonb)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor jsonb; training sophia.trainings; entry jsonb; item sophia.skills;
-BEGIN
- actor:=users.resolve_sophia_actor(p_auth,p_actor);PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- SELECT * INTO training FROM sophia.trainings WHERE id=p_id AND status='active' FOR UPDATE;
- IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
- actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF training.understanding IS DISTINCT FROM p_data->>'previousUnderstanding' THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
- FOR entry IN SELECT value FROM jsonb_array_elements(p_updates) LOOP
-  SELECT * INTO item FROM sophia.skills WHERE id=(entry->>'id')::uuid AND training_id=p_id AND status='active' FOR UPDATE;
-  IF NOT FOUND OR item.content IS DISTINCT FROM entry->>'previousContent' THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
-  IF nullif(btrim(entry->>'content'),'') IS NULL THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
-  UPDATE sophia.skills SET content=entry->>'content' WHERE id=item.id;
- END LOOP;
- UPDATE sophia.trainings SET understanding=p_data->>'understanding',questions=p_data->'questions' WHERE id=p_id;
-END;
-$$;
-
--- Cada registro novo tem um único tipo de conhecimento.
-CREATE FUNCTION sophia.create_knowledge(p_auth uuid,p_actor uuid,p_kind text,p_id uuid,p_name text,p_content text,p_questions jsonb,p_sources jsonb,p_conversation uuid)
+-- Treinamento do escritorio, criado na tela ou confirmado no chat.
+CREATE FUNCTION sophia.create_training(p_auth uuid,p_actor uuid,p_id uuid,p_name text,p_content text,p_questions jsonb,p_sources jsonb,p_conversation uuid)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor jsonb; modified timestamptz; source_id uuid;
+DECLARE modified timestamptz; source_id uuid;
 BEGIN
- actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF p_kind IS NULL OR p_kind NOT IN ('training','skill') OR p_id IS NULL
-    OR nullif(btrim(p_name),'') IS NULL OR length(btrim(p_name))>120 OR nullif(btrim(p_content),'') IS NULL
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);
+ IF p_id IS NULL OR nullif(btrim(p_name),'') IS NULL OR length(btrim(p_name))>120 OR nullif(btrim(p_content),'') IS NULL
     OR jsonb_typeof(p_sources) IS DISTINCT FROM 'array' OR jsonb_typeof(p_questions) IS DISTINCT FROM 'array' THEN
    RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
  END IF;
@@ -528,34 +462,23 @@ BEGIN
       AND (d.retention='archive' OR d.conversation_id=p_conversation) FOR UPDATE OF d;
    IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
  END LOOP;
- actor:=users.resolve_sophia_actor(p_auth,p_actor);
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);
  PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- IF p_kind='training' THEN
-   INSERT INTO sophia.trainings(id,owner_id,title,understanding,questions,source_content,source_conversation_id,published_at)
-   VALUES(p_id,p_actor,btrim(p_name),btrim(p_content),p_questions,p_sources,p_conversation,clock_timestamp()) RETURNING updated_at INTO modified;
- ELSE
-   INSERT INTO sophia.skills(id,name,kind,content,source_content,published_at,published_by)
-   VALUES(p_id,btrim(p_name),'procedure',btrim(p_content),p_sources,clock_timestamp(),p_actor) RETURNING updated_at INTO modified;
- END IF;
+ INSERT INTO sophia.trainings(id,owner_id,title,understanding,questions,source_content,source_conversation_id,published_at)
+ VALUES(p_id,p_actor,btrim(p_name),btrim(p_content),p_questions,p_sources,p_conversation,clock_timestamp()) RETURNING updated_at INTO modified;
  RETURN modified;
 END;
 $$;
 
-CREATE FUNCTION sophia.remove_knowledge(p_auth uuid,p_actor uuid,p_kind text,p_id uuid)
+CREATE FUNCTION sophia.remove_training(p_auth uuid,p_actor uuid,p_id uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor jsonb;
 BEGIN
- actor:=users.resolve_sophia_actor(p_auth,p_actor);
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);
  PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- IF p_kind='training' THEN
-   PERFORM 1 FROM sophia.trainings WHERE id=p_id FOR UPDATE;
- ELSIF p_kind='skill' THEN
-   PERFORM 1 FROM sophia.skills WHERE id=p_id AND training_id IS NULL FOR UPDATE;
- ELSE RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+ PERFORM 1 FROM sophia.trainings WHERE id=p_id FOR UPDATE;
  IF NOT FOUND THEN RETURN; END IF;
- actor:=users.resolve_sophia_actor(p_auth,p_actor);
- IF p_kind='training' THEN UPDATE sophia.trainings SET status='inactive' WHERE id=p_id AND status='active';
- ELSE UPDATE sophia.skills SET status='inactive' WHERE id=p_id AND status='active'; END IF;
+ PERFORM users.resolve_sophia_actor(p_auth,p_actor);
+ UPDATE sophia.trainings SET status='inactive' WHERE id=p_id AND status='active';
 END;
 $$;
 
@@ -567,7 +490,6 @@ DECLARE
   previous jsonb;
   previous_message uuid;
   proposal jsonb;
-  snapshot jsonb;
   target uuid;
   operation text;
   event_kind text := p_event->>'kind';
@@ -590,7 +512,7 @@ BEGIN
       OR nullif(btrim(p_event#>>'{proposal,preview}'),'') IS NULL
       OR nullif(btrim(p_event#>>'{proposal,question}'),'') IS NULL
       OR coalesce(p_event#>>'{proposal,operation}','') NOT IN
-        ('personal_memory','publish_office_memory','create_office_training','create_training','create_skill','save_training','publish_training','revise_training','update_training')
+        ('personal_memory','publish_office_memory','create_training','update_training')
     THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
     IF position(p_event#>>'{proposal,preview}' IN coalesce(p_result#>>'{reply,knowledgePreview}',p_result->>'text'))=0
       OR position(p_event#>>'{proposal,question}' IN p_result->>'text')=0
@@ -612,38 +534,12 @@ BEGIN
           PERFORM sophia.save_memory(p_auth,p_actor,target,proposal->>'content','personal',p_conversation,NULL,true);
         WHEN 'publish_office_memory' THEN
           PERFORM sophia.save_memory(p_auth,p_actor,target,proposal->>'content','organization',p_conversation,NULL,true);
-        WHEN 'create_training','create_skill' THEN
-          PERFORM sophia.create_knowledge(p_auth,p_actor,CASE operation WHEN 'create_training' THEN 'training' ELSE 'skill' END,
-            target,proposal->>'name',proposal->>'content',coalesce(proposal->'questions','[]'),proposal->'sources',p_conversation);
+        WHEN 'create_training' THEN
+          PERFORM sophia.create_training(p_auth,p_actor,target,proposal->>'name',proposal->>'content',coalesce(proposal->'questions','[]'),proposal->'sources',p_conversation);
         WHEN 'update_training' THEN
           UPDATE sophia.trainings SET understanding=proposal->>'content' WHERE id=(proposal->>'trainingId')::uuid
             AND owner_id=p_actor AND source_conversation_id=p_conversation AND status='active' AND understanding=proposal->>'previousContent';
           IF NOT FOUND THEN RAISE EXCEPTION 'knowledge_conflict' USING ERRCODE='P0001'; END IF;
-        WHEN 'create_office_training' THEN
-          PERFORM sophia.save_training(p_auth,p_actor,target,p_conversation,proposal->'data',proposal->'sources',proposal->'skills');
-          PERFORM sophia.publish_training(p_auth,p_actor,target);
-        WHEN 'save_training' THEN
-          PERFORM sophia.save_training(p_auth,p_actor,target,p_conversation,proposal->'data',proposal->'sources',proposal->'skills');
-          IF (proposal->>'publish')::boolean THEN PERFORM sophia.publish_training(p_auth,p_actor,target); END IF;
-        WHEN 'publish_training','revise_training' THEN
-          target:=(proposal->>'trainingId')::uuid;
-          PERFORM 1 FROM sophia.trainings WHERE id=target AND owner_id=p_actor AND source_conversation_id=p_conversation AND status='active' FOR UPDATE;
-          IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
-          PERFORM 1 FROM sophia.skills WHERE training_id=target AND status='active' ORDER BY id FOR UPDATE;
-          SELECT jsonb_build_object('id',t.id,'title',t.title,'understanding',t.understanding,'questions',t.questions,
-            'skills',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',s.id,'name',s.name,'kind',s.kind,'content',s.content,
-                'published',s.published_at IS NOT NULL) ORDER BY (s.kind='common') DESC,s.created_at,s.id),'[]'::jsonb)
-              FROM sophia.skills s WHERE s.training_id=t.id AND s.status='active'))
-          INTO snapshot FROM sophia.trainings t WHERE t.id=target;
-          IF snapshot IS DISTINCT FROM (proposal->'snapshot')-'published'
-            OR ((proposal->'snapshot')?'published' AND (proposal#>>'{snapshot,published}')::boolean IS DISTINCT FROM
-              (SELECT t.published_at IS NOT NULL FROM sophia.trainings t WHERE t.id=target))
-          THEN RAISE EXCEPTION 'skill_conflict' USING ERRCODE='P0001'; END IF;
-          IF operation='publish_training' THEN
-            PERFORM sophia.publish_training(p_auth,p_actor,target);
-          ELSE
-            PERFORM sophia.revise_training(p_auth,p_actor,target,proposal->'data',proposal->'changes');
-          END IF;
         ELSE RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
       END CASE;
     END IF;
@@ -659,46 +555,29 @@ END;
 $$;
 
 -- Edicao humana pela area de gestao. O timestamp preserva a precisao da leitura.
-CREATE FUNCTION sophia.edit_knowledge(p_auth uuid,p_actor uuid,p_kind text,p_id uuid,p_name text,p_content text,p_expected timestamptz)
+CREATE FUNCTION sophia.edit_training(p_auth uuid,p_actor uuid,p_id uuid,p_name text,p_content text,p_expected timestamptz)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE
-  actor jsonb;
   training sophia.trainings;
-  skill sophia.skills;
   modified timestamptz;
   cleaned_name text := btrim(p_name);
   cleaned_content text := btrim(p_content);
 BEGIN
-  actor:=users.resolve_sophia_actor(p_auth,p_actor);
-  IF p_kind IS NULL OR p_kind NOT IN ('training','skill') OR p_id IS NULL OR p_expected IS NULL
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
+  IF p_id IS NULL OR p_expected IS NULL
      OR (p_name IS NULL AND p_content IS NULL)
      OR (p_name IS NOT NULL AND (cleaned_name='' OR length(cleaned_name)>120))
      OR (p_content IS NOT NULL AND cleaned_content='') THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
   END IF;
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
-
-  IF p_kind='training' THEN
-    SELECT * INTO training FROM sophia.trainings WHERE id=p_id AND status='active' FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
-  ELSE
-    SELECT * INTO skill FROM sophia.skills WHERE id=p_id AND training_id IS NULL AND status='active' FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'skill_not_found' USING ERRCODE='P0001'; END IF;
-  END IF;
-
-  actor:=users.resolve_sophia_actor(p_auth,p_actor);
-  IF p_kind='training' THEN
-    IF training.updated_at IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'knowledge_conflict' USING ERRCODE='P0001'; END IF;
-    UPDATE sophia.trainings SET title=coalesce(cleaned_name,title),understanding=coalesce(cleaned_content,understanding)
-    WHERE id=p_id AND ((p_name IS NOT NULL AND title IS DISTINCT FROM cleaned_name)
-      OR (p_content IS NOT NULL AND understanding IS DISTINCT FROM cleaned_content)) RETURNING updated_at INTO modified;
-    RETURN coalesce(modified,training.updated_at);
-  ELSE
-    IF skill.updated_at IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'knowledge_conflict' USING ERRCODE='P0001'; END IF;
-    UPDATE sophia.skills SET name=coalesce(cleaned_name,name),content=coalesce(cleaned_content,content)
-    WHERE id=p_id AND ((p_name IS NOT NULL AND name IS DISTINCT FROM cleaned_name)
-      OR (p_content IS NOT NULL AND content IS DISTINCT FROM cleaned_content)) RETURNING updated_at INTO modified;
-    RETURN coalesce(modified,skill.updated_at);
-  END IF;
+  SELECT * INTO training FROM sophia.trainings WHERE id=p_id AND status='active' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
+  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
+  IF training.updated_at IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'knowledge_conflict' USING ERRCODE='P0001'; END IF;
+  UPDATE sophia.trainings SET title=coalesce(cleaned_name,title),understanding=coalesce(cleaned_content,understanding)
+  WHERE id=p_id AND ((p_name IS NOT NULL AND title IS DISTINCT FROM cleaned_name)
+    OR (p_content IS NOT NULL AND understanding IS DISTINCT FROM cleaned_content)) RETURNING updated_at INTO modified;
+  RETURN coalesce(modified,training.updated_at);
 END;
 $$;
