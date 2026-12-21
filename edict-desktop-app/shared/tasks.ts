@@ -1,6 +1,7 @@
 import {rowQuery,type TableWrite} from './table-write.js';
 import {optionsQuery,viewQuery,where,searchable,personSearch,type ViewQuery} from './view-query.js';
 import {FILTER_BATCH_SIZE,TABLE_BATCH_SIZE} from './pagination.js';
+import {today} from './dates.js';
 import {isPeriodKey,wherePeriod,type PeriodFilter} from './period.js';
 import type {ProfileReference} from './profile.js';
 
@@ -40,8 +41,7 @@ const moment=(value:unknown):value is string=>text(value,64)&&!Number.isNaN(Date
 const select='id,case_id,type,description,pleading_id,starts_on,due_on,completed_at,created_at,updated_at,client,process,responsible,followers,author';
 export const taskSearch=(value:string)=>personSearch(value,'search',['search']);
 
-/** Today in Brasília, as an ISO day. */
-export const today=(now=new Date())=>new Date(now.getTime()-3*3600000).toISOString().slice(0,10);
+export {today};
 export const isOverdue=(task:Pick<Task,'due_on'|'completed_at'>,now=new Date())=>!task.completed_at&&task.due_on<today(now);
 
 export function taskFields(value:unknown):TaskFields|null {

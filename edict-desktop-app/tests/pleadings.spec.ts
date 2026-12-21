@@ -207,14 +207,24 @@ test('a task is created from the actions of Processos and Clientes, and one of a
  await expect(form.getByRole('combobox',{name:'Processo'})).toBeDisabled();await expect(form.getByRole('combobox',{name:'Processo'})).toHaveValue(`João Fictício Pereira · 9000974037 · ${matter.name}`);
  await save.click();await expect(page.getByText('Escolha a tarefa.')).toBeVisible();await pick('Tarefa','Redigir petição inicial');await form.getByLabel('Anotação (opcional)').fill('Destacar a renda da família.');
  await pick('Responsável',other.name);await form.getByRole('combobox',{name:'Acompanhantes'}).click();await expect(page.getByRole('option',{name:other.name})).toHaveCount(0);await page.getByRole('option',{name:person.name}).click();await page.keyboard.press('Escape');
- await expect(form.getByLabel('Início')).toHaveValue(br(iso(0)));await form.getByLabel('Prazo').fill(br(iso(-1)));await save.click();await expect(page.getByText('O prazo não pode ser antes do início.')).toBeVisible();
- await form.getByLabel('Prazo').fill(br(iso(2)));await page.screenshot({path:info.outputPath('nova-tarefa.png')});await save.click();await expect(form).toHaveCount(0);await expect(page.getByText('Tarefa criada. A peça entrou na fila de Peças.')).toBeVisible();
+ await expect(form.getByRole('combobox',{name:'Início'})).toHaveValue(br(iso(0)));await form.getByRole('combobox',{name:'Prazo'}).fill(br(iso(-1)));await save.click();await expect(page.getByText('O prazo não pode ser antes do início.')).toBeVisible();
+ // The calendar: opens over the modal, disables days before the start and answers mouse and keyboard.
+ const due=form.getByRole('combobox',{name:'Prazo'}),calendar=page.getByRole('dialog',{name:'Calendário de Prazo'}),day=(value:string)=>calendar.locator(`[data-day="${value}"]`);
+ await due.fill('');await form.getByRole('button',{name:'Calendário de Prazo'}).click();await expect(calendar).toBeVisible();await expect(day(iso(0))).toBeFocused();
+ const box=(await calendar.boundingBox())!;expect(box.y).toBeGreaterThan(0);expect(box.y+box.height).toBeLessThanOrEqual(await page.evaluate(()=>innerHeight));expect(box.x+box.width).toBeLessThanOrEqual(await page.evaluate(()=>innerWidth));
+ if(iso(0).slice(8)!=='01'){await expect(day(iso(-1))).toHaveAttribute('aria-disabled','true');await day(iso(-1)).click({force:true});await expect(calendar).toBeVisible();await expect(due).toHaveValue('');}
+ await page.screenshot({path:info.outputPath('calendario.png')});await day(iso(0)).focus();await page.keyboard.press('ArrowRight');await expect(day(iso(1))).toBeFocused();await page.keyboard.press('Enter');
+ await expect(calendar).toHaveCount(0);await expect(due).toHaveValue(br(iso(1)));await expect(due).toBeFocused();
+ // Month and year are one click away, and Escape closes only the calendar.
+ await due.click();await calendar.getByRole('button',{name:/Escolher mês e ano/}).click();await page.screenshot({path:info.outputPath('calendario-meses.png')});await calendar.getByRole('button',{name:/Escolher ano/}).click();await calendar.getByRole('button',{name:'2028',exact:true}).click();
+ await calendar.getByRole('button',{name:'Fevereiro',exact:true}).click();await expect(day('2028-02-29')).toBeVisible();await page.keyboard.press('Escape');await expect(calendar).toHaveCount(0);await expect(form).toBeVisible();await expect(due).toHaveValue(br(iso(1)));
+ await form.getByRole('combobox',{name:'Prazo'}).fill(br(iso(2)));await page.screenshot({path:info.outputPath('nova-tarefa.png')});await save.click();await expect(form).toHaveCount(0);await expect(page.getByText('Tarefa criada. A peça entrou na fila de Peças.')).toBeVisible();
  expect(tasks).toEqual([expect.objectContaining({case_id:uid(51),task_type_id:uid(81),description:'Destacar a renda da família.',responsible_user_id:other.id,starts_on:iso(0),due_on:iso(2)})]);
  expect(followers).toEqual([{task_id:tasks[0]!.id,user_id:person.id}]);expect(dispatched).toEqual([uid(81)]);
  // From a client, the process is chosen among the ones of that client; without a process there is no task.
  await page.getByRole('button',{name:'Clientes',exact:true}).click();await page.getByRole('button',{name:'Nova tarefa para Rui Fictício Lima'}).click();await expect(page.getByText('Rui Fictício Lima ainda não tem processo. Crie o processo antes da tarefa.')).toBeVisible();await expect(form).toHaveCount(0);
  expect(await page.locator('.data-viewport').evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath('clientes.png')});
- await page.getByRole('button',{name:'Nova tarefa para Maria Fictícia da Silva'}).click();await pick('Tarefa','Corrigir petição inicial');await pick('Processo',/9000114-00\.2026/);await pick('Responsável',other.name);await form.getByLabel('Prazo').fill(br(iso(3)));
+ await page.getByRole('button',{name:'Nova tarefa para Maria Fictícia da Silva'}).click();await pick('Tarefa','Corrigir petição inicial');await pick('Processo',/9000114-00\.2026/);await pick('Responsável',other.name);await form.getByRole('combobox',{name:'Prazo'}).fill(br(iso(3)));
  // When the pleading cannot start, the task stays and the reason is told.
  await save.click();await expect(page.getByText(/A tarefa foi criada, mas a peça não entrou na fila\. Este processo não tem uma peça deste tipo/)).toBeVisible();expect(tasks).toHaveLength(2);expect(tasks[1]).toMatchObject({case_id:uid(50),description:null});
 });

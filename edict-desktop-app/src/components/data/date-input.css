@@ -1,0 +1,28 @@
+@layer components {
+  /* The field looks like the selectors; the calendar floats above dialogs, with one size for every view. */
+  .date-input { min-width:0; }
+  .date-calendar { --date-cell:32px; inset:auto; position:fixed; z-index:100; width:calc(var(--date-cell) * 7 + 22px); margin:0; padding:10px; border:1px solid var(--color-border); border-radius:var(--radius-control);
+    background:var(--color-background-raised); color:var(--color-text); box-shadow:0 12px 32px var(--color-overlay); font-size:var(--font-small); }
+  .date-calendar header { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:6px; }
+  .date-calendar button { cursor:pointer; }
+  .date-title { flex:1; min-height:28px; border:0; border-radius:var(--radius-full); background:none; color:var(--color-text); font:inherit; font-weight:500; }
+  .date-title:not(:disabled):hover { background:var(--color-hover); }
+  .date-title:disabled { cursor:default; }
+  .date-days { height:calc(var(--date-cell) * 7); }
+  .date-days [role=row] { display:grid; grid-template-columns:repeat(7,var(--date-cell)); }
+  .date-days [role=columnheader] { display:grid; place-items:center; height:var(--date-cell); color:var(--color-text-secondary); font-size:var(--font-caption); }
+  .date-days [role=gridcell] { width:var(--date-cell); height:var(--date-cell); padding:0; border:1px solid transparent; border-radius:var(--radius-full); background:none; color:var(--color-text); font:inherit; font-variant-numeric:tabular-nums; }
+  .date-days [data-outside] { color:var(--color-text-secondary); opacity:.6; }
+  .date-days [data-today] { border-color:var(--color-border); font-weight:600; }
+  .date-choices { display:grid; grid-template-columns:repeat(3,1fr); align-content:space-evenly; gap:4px; height:calc(var(--date-cell) * 7); }
+  .date-choices button { height:36px; border:0; border-radius:var(--radius-full); background:none; color:var(--color-text); font:inherit; }
+  .date-days [role=gridcell]:hover, .date-choices button:hover { background:var(--color-hover); }
+  .date-days [role=gridcell][aria-selected=true], .date-choices button[aria-pressed=true] { background:var(--color-primary-start); color:var(--color-primary-text); opacity:1; }
+  .date-days [role=gridcell][aria-disabled=true] { opacity:.3; cursor:not-allowed; background:none; }
+  .date-calendar button:focus-visible { outline:2px solid var(--color-focus); outline-offset:-1px; }
+  .date-calendar footer { display:flex; justify-content:space-between; margin-top:6px; padding-top:6px; border-top:1px solid var(--color-border); }
+  .date-calendar footer .button { width:auto; min-height:28px; padding:4px 10px; font-size:var(--font-small); }
+  .date-calendar[data-state="open"] { animation:overlay-enter 180ms var(--ease-out) both; }
+  .date-calendar[data-state="closed"] { animation:overlay-exit 180ms var(--ease-out) both; pointer-events:none; }
+}
+@media (max-width:1366px), (max-height:768px) { @layer components { .date-calendar { --date-cell:28px; } } }

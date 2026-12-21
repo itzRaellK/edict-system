@@ -219,3 +219,7 @@ O perfil pessoal e os resumos de Movimentações e Falhas usam o mesmo cache. O 
 ## Opções com duas linhas · 21/12/2026
 
 `SearchableSelect` aceita `detailed` quando nomes iguais precisam de uma segunda linha, como os processos de um cliente. Cada opção traz `detail`. A lista mantém a altura padrão, com quatro opções completas no espaço de seis, e rolagem. O modal `fields-selects` atende três seletores e um texto longo, como Nova peça.
+
+## Campo de data · 21/12/2026
+
+`DateInput` (`src/components/data/DateInput.tsx`) é o campo de data global: digitação em DD/MM/AAAA e calendário próprio, com o visual dos seletores. O valor é o dia em ISO, vazio enquanto a data não está completa. O calendário abre acima dos modais, aceita `min` e `max`, tem visões de dias, meses e anos, atalhos Hoje e Limpar, teclado (setas, Home, End, PageUp, PageDown, Enter e Escape) e respeita tema, densidade e movimento reduzido. Não usar o seletor de data do navegador nem criar outro campo de data.

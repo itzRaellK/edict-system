@@ -1,12 +1,13 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {Case} from '../../../shared/cases';
-import {dateFromBrazilian,dateToBrazilian,formatBrazilianDateInput} from '../../../shared/dates';
-import {today,type Task,type TaskFailure} from '../../../shared/tasks';
-import {FormInput,FormTextarea} from '../../design-system/primitives';
+import {today} from '../../../shared/dates';
+import type {Task,TaskFailure} from '../../../shared/tasks';
+import {FormTextarea} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
 import {SelectionChip} from '../SelectionChip';
 import {processNumber} from '../cases/case-option';
+import {DateInput} from '../data/DateInput';
 import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 import {includesText} from '../data/TableFilters';
 import {pleadingMessage} from '../pleadings/pleading-text';
@@ -42,7 +43,7 @@ export function TaskCreateModal({target,onClose}:{target:TaskTarget|null;onClose
  useEffect(()=>{
   setDraft(null);
   if(!target)return;
-  const blank:Draft={description:'',followers:[],starts:dateToBrazilian(today()),due:''};
+  const blank:Draft={description:'',followers:[],starts:today(),due:''};
   if('process' in target){setDraft({...blank,process:chosen(target.process.client.name,choice(target.process))});return;}
   let active=true;const {id,name}=target.client;
   void window.edict?.cases.list({filters:{client:id,status:'active'}}).catch(()=>undefined).then(result=>{
@@ -74,7 +75,7 @@ export function TaskCreateModal({target,onClose}:{target:TaskTarget|null;onClose
  }
  async function save(){
   if(busy||!draft)return;
-  const starts=dateFromBrazilian(draft.starts),due=dateFromBrazilian(draft.due);
+  const {starts,due}=draft;
   if(!draft.type?.value)return refuse('Escolha a tarefa.');
   if(!draft.process?.value)return refuse('Escolha o processo.');
   if(!responsible)return refuse('Escolha o responsável.');
@@ -102,8 +103,8 @@ export function TaskCreateModal({target,onClose}:{target:TaskTarget|null;onClose
     {draft.followers.map(item=><SelectionChip key={item.value} compact label={item.label} disabled={busy} removeLabel={`Remover ${item.label}`} onRemove={()=>toggle(item)}/>)}
    </div>}
    <div className="task-dates">
-    {(['starts','due'] as const).map(field=><FormInput key={field} label={field==='starts'?'Início':'Prazo'} inputMode="numeric" maxLength={10} autoComplete="off" disabled={busy} value={draft[field]}
-     onChange={event=>set({[field]:formatBrazilianDateInput(event.target.value)})}/>)}
+    <DateInput label="Início" disabled={busy} value={draft.starts} onChange={starts=>set({starts})}/>
+    <DateInput label="Prazo" disabled={busy} value={draft.due} min={draft.starts||undefined} onChange={due=>set({due})}/>
    </div>
   </>}
  </Modal>;

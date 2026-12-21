@@ -1,3 +1,5 @@
+/** Today in Brasília, as an ISO day. */
+export const today=(now=new Date())=>new Date(now.getTime()-3*3600000).toISOString().slice(0,10);
 /** Presentation follows Brazil; transport and SQL retain date-only ISO strings. */
 export function dateToBrazilian(value:string|null):string {
  if(!value)return '';
