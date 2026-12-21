@@ -4,7 +4,7 @@ import {z} from 'zod';
 import type {ModelProvider} from '../agents/provider.js';
 import type {Audit} from '../audit.js';
 import type {ClientDocuments} from '../client-documents.js';
-import type {Actor} from '../contracts.js';
+import type {Actor,Usage} from '../contracts.js';
 import type {DocumentArchive} from '../document-processing/archive.js';
 import {ServiceError,publicError} from '../errors.js';
 import {guard,reportFailure} from '../failures.js';
@@ -12,7 +12,9 @@ import type {Backblaze} from '../integrations/backblaze.js';
 import {withSession,type RecordDatabase} from '../record-management.js';
 import {executionSettings} from '../settings.js';
 import {checkBase,readPleading,renderPleading,type Signature} from './docx.js';
-import {fixPleading,generatePleading,type PleadingCase,type PleadingTraining} from './generation.js';
+import {readPersonContext} from '../context-read.js';
+import {lookAtOriginal,officeContext} from './evidence.js';
+import {fixPleading,generatePleading,type DocumentReading,type PleadingCase,type PleadingTraining} from './generation.js';
 import {officeMemories} from '../workspace.js';
 import {guideText} from './guides/contract.js';
 import {pleadingGuides} from './guides/index.js';
@@ -32,7 +34,7 @@ export const PleadingCreateBody=z.object({id:z.uuid(),caseId:z.uuid(),typeId:z.u
 /** taskId: the task that asked for a correction, whose text guides it. */
 export interface PleadingTask {generationId:string;pleadingId:string;actorId:string;authId:string;taskId?:string}
 type Storage=Pick<Backblaze,'put'|'get'|'streamById'|'removeClientObject'>;
-interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;archive:Pick<DocumentArchive,'process'|'sources'>;provider:ModelProvider;
+interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;archive:Pick<DocumentArchive,'process'|'sources'|'original'>;provider:ModelProvider;
   clientDocuments:Pick<ClientDocuments,'upload'>;audit?:Pick<Audit,'event'>;dispatch?:(task:PleadingTask)=>Promise<void>}
 
 const overview=`p.id,p.case_id AS "caseId",p.client_id AS "clientId",p.client_name AS "clientName",c.client->>'document' AS "clientDocument",c.practice_area->>'name' AS "area",
@@ -174,30 +176,36 @@ export class Pleadings {
         (SELECT d.file_id FROM pleadings.drafts d WHERE d.id=g.base_draft_id) AS current_file`,[task.generationId,limitMs])).rows[0];
       if(!generation)return null;
       const pleading=(await db.query<Record<string,any>>(`SELECT p.case_id,p.client_id,p.pleading_type,p.instructions,c.practice_area->>'name' AS area,c.matter_type->>'name' AS matter,
-        c.secondary_matter_types AS secondary,c.protocol_number,c.lawsuit_number,concat_ws(' · ',c.phase->>'name',c.step->>'name') AS step FROM pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.id=p.case_id WHERE p.id=$1`,[task.pleadingId])).rows[0]!;
+        c.secondary_matter_types AS secondary,c.protocol_number,c.lawsuit_number,c.notes,concat_ws(' · ',c.phase->>'name',c.step->>'name') AS step FROM pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.id=p.case_id WHERE p.id=$1`,[task.pleadingId])).rows[0]!;
       // A correction follows the task that asked for it; without one, the guidance of the pleading.
       if(task.taskId)pleading.instructions=(await db.query('SELECT description FROM tasks.tasks WHERE id=$1',[task.taskId])).rows[0]?.description??pleading.instructions;
       const client=(await db.query<{fields:Record<string,string|null>;labels:Record<string,string|null>}>('SELECT fields,labels FROM customers.client_edit_details WHERE id=$1',[pleading.client_id])).rows[0]!;
       const signatures=(await db.query<Signature>('SELECT line,position,name,oab FROM pleadings.pleading_signatures WHERE pleading_id=$1 ORDER BY line,position',[task.pleadingId])).rows;
-      // The client folder and this case; the folder of another case of the same person is not evidence here.
-      const documents=(await db.query<{id:string;title:string}>(`SELECT id,title FROM documents.documents WHERE area='client' AND client_id=$1 AND status='active' AND (case_id IS NULL OR case_id=$2) ORDER BY created_at,id`,[pleading.client_id,pleading.case_id])).rows;
+      // The client folder and this case; of another case of the same person, only what this one references.
+      const documents=(await db.query<{id:string;title:string}>(`SELECT id,title FROM documents.documents WHERE area='client' AND client_id=$1 AND status='active' AND (case_id IS NULL OR case_id=$2 OR id IN (SELECT id FROM documents.case_references WHERE case_id=$2)) ORDER BY created_at,id`,[pleading.client_id,pleading.case_id])).rows;
       const trainings=(await db.query<PleadingTraining>("SELECT id,title,understanding AS content FROM sophia.trainings WHERE status='active' AND published_at IS NOT NULL ORDER BY updated_at DESC,id LIMIT 200")).rows;
       const officeMemory=await officeMemories(db);
-      return {generation,pleading,client,signatures,documents,trainings,officeMemory};
+      const context=officeContext(await readPersonContext(db,client.fields.document!),pleading.matter,{process:pleading.notes,client:client.fields.notes??null});
+      return {generation,pleading,client,signatures,documents,trainings,officeMemory,context};
     });
     if(!loaded)return;
     const {pleading,client,documents}=loaded,read=await this.read(actor,documents,signal);
+    const looked:Usage[]=[];
     const subject:PleadingCase={type:pleading.pleading_type,client:{name:client.fields.name!,registration:Object.fromEntries(Object.entries({
       cpf_cnpj:client.fields.document,rg:client.fields.identity_number,telefone:client.fields.phone,cep:client.fields.postal_code,endereco:client.fields.address,
       bairro:client.fields.neighborhood,cidade:client.labels.city??client.fields.city_name}).filter((entry):entry is [string,string]=>!!entry[1]))},
       process:Object.fromEntries(Object.entries({area:pleading.area,tipo_de_acao:pleading.matter,tipos_secundarios:(pleading.secondary as {name:string}[]).map(item=>item.name).join(', '),
         protocolo:pleading.protocol_number,numero_cnj:pleading.lawsuit_number,etapa:pleading.step}).filter((entry):entry is [string,string]=>!!entry[1])),
-      ...(pleading.instructions?{guidance:pleading.instructions}:{}),signatures:loaded.signatures,documents:read.documents.map(({title,pages})=>({title,pages})),
+      ...(pleading.instructions?{guidance:pleading.instructions}:{}),signatures:loaded.signatures,documents:read.documents.map(({id:_id,...document})=>document),...(loaded.context?{context:loaded.context}:{}),
+      // One doubt that cannot be taken to the original stays a doubt; it never stops the pleading.
+      look:(document,page,question)=>lookAtOriginal(this.services.provider,this.services.archive,actor,read.documents[document-1]!.id,page,question,signal,looked)
+        .catch(error=>{if(signal.aborted)throw error;guard(Promise.reject(error),'Peças · conferência no original',actor.id);return null;}),
       today:new Date().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})};
     const base=await this.services.storage.get(loaded.generation.base_key,signal);
     const knowledge={guides:pleadingGuides,trainings:loaded.trainings,officeMemory:loaded.officeMemory},{current_file:current}=loaded.generation;
     const result=current?await fixPleading(this.services.provider,knowledge,subject,await readPleading(await this.download(current)),signal)
       :await generatePleading(this.services.provider,knowledge,subject,signal);
+    result.usage.unshift(...looked);
     const bytes=await renderPleading(base,result.content),draftId=randomUUID(),key=`clients/${pleading.client_id}/pleadings/${task.pleadingId}/${draftId}.docx`;
     const stored=await this.services.storage.put(key,bytes,DOCX,signal);
     try{
@@ -232,14 +240,15 @@ export class Pleadings {
    * to the person instead of silently left out.
    */
   private async read(actor:Actor,documents:readonly {id:string;title:string}[],signal:AbortSignal){
-    const result:{id:string;title:string;pages:string[]}[]=[],pending:{origin:'note';description:string}[]=[];let room=executionSettings.pleadings.maxCaseCharacters;
+    const result:{id:string;title:string;pages:string[];total?:number;known?:DocumentReading}[]=[],pending:{origin:'note';description:string}[]=[];let room=executionSettings.pleadings.maxCaseCharacters;
     for(const document of documents){
       signal.throwIfAborted();
-      let pages:string[]=[],partial=false;
+      let pages:string[]=[],partial=false,known:DocumentReading|undefined;
       try{
         let source=await this.services.archive.sources(actor,[document.id],signal).catch(error=>{if(publicError(error).code==='document_not_ready')return null;throw error;});
         if(!source){await this.services.archive.process(actor,document.id,signal);source=await this.services.archive.sources(actor,[document.id],signal);}
         pages=(source[0]!.units as {text:string}[]).map(unit=>unit.text);partial=source[0]!.coverage!=='full';
+        const {analysis,issues}=source[0]!;known={...(analysis?{kind:analysis.kind,summary:analysis.summary,points:analysis.points,uncertainties:analysis.uncertainties}:{}),issues};
       }catch(error){
         if(signal.aborted)throw error;
         guard(Promise.reject(error),'Peças · leitura de documento',actor.id);
@@ -247,9 +256,9 @@ export class Pleadings {
       if(!pages.some(page=>page.trim())){pending.push({origin:'note',description:`Não consegui ler o documento "${document.title}". Confira o conteúdo dele.`});continue;}
       const kept:string[]=[];
       for(const page of pages){if(page.length>room)break;kept.push(page);room-=page.length;}
-      if(kept.length<pages.length)pending.push({origin:'note',description:`O documento "${document.title}" é extenso: usei ${kept.length} de ${pages.length} páginas.`});
+      if(kept.length<pages.length)pending.push({origin:'note',description:`O documento "${document.title}" é extenso: usei o texto de ${kept.length} de ${pages.length} páginas e, das demais, só a leitura já feita.`});
       else if(partial)pending.push({origin:'note',description:`O documento "${document.title}" foi lido em parte. Confira as páginas sem leitura.`});
-      if(kept.length)result.push({id:document.id,title:document.title,pages:kept});
+      result.push({id:document.id,title:document.title,pages:kept,total:pages.length,...(known?{known}:{})});
     }
     if(!result.length)throw new ServiceError('pleading_without_documents',409);
     return {documents:result,pending};

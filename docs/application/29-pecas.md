@@ -68,6 +68,21 @@ Mudar fonte, cor ou espaçamento é editar o estilo no DOCX base. Todas as peça
 
 As etapas são independentes. O preparo mostra o que falta antes de gastar uma geração, e a correção aceita minuta da IA ou de uma pessoa. A correção relê o DOCX atual pelos estilos do base (`readPleading`), inclusive depois de editado no Word.
 
+## O que se sabe e o que se confere · 21/12/2026
+
+Decisão do usuário: a peça parte do que já se sabe dos documentos e, quando falta algo ou há dúvida, o agente confere o documento.
+
+| No caso | Papel |
+| --- | --- |
+| **Leitura** de cada documento (tipo, resumo, pontos com página, dúvidas, problemas) | Ponto de partida. Localiza e interpreta; não prova número, data ou nome |
+| **Páginas** transcritas | Prova |
+| **Conferências**: perguntas respondidas olhando a página original | Prova, e prevalecem sobre a transcrição |
+| **Contexto**: demandas, atendimentos, processos e anotações do cliente e do processo | Orientação. O que só aparece nele vira `[A conferir: ...]` |
+
+No preparo, o agente aponta as dúvidas que mudam a peça, com documento, página e pergunta. O código abre só aquela página, no modelo de leitura (o pod ou o provedor em uso), e o levantamento é refeito com as respostas. São até 10 conferências por execução (`pleadings.maxChecks`). A que falhar continua como dúvida, sem parar a peça.
+
+Entram os documentos gerais do cliente, os da pasta do processo e os que o processo referencia em outras pastas. Quando o texto não cabe, as páginas excedentes ficam representadas pela leitura e ainda podem ser conferidas. As conversas de atendimento ainda não entram.
+
 ## Guias
 
 Um guia é a ficha de um assunto, em dados, separada do motor (`edict-backend/src/pleadings/guides`). Campos:

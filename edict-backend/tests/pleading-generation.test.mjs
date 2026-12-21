@@ -12,7 +12,7 @@ import {loasCase} from './fixtures/pleading-case.mjs';
 
 const folder=new URL('../../docs/pleadings/peticao-inicial/',import.meta.url),knowledge={guides:pleadingGuides,trainings:catalog};
 const keys=pleadingGuides.flatMap(guide=>guide.information.map(item=>guide.id+'/'+item.id));
-const gathered=(changes={})=>({items:keys.map(key=>({key,status:'found',value:'x',sources:[{document:1,page:1}],note:null,...changes[key]}))});
+const gathered=(changes={},checks=[])=>({checks,items:keys.map(key=>({key,status:'found',value:'x',sources:[{document:1,page:1}],note:null,...changes[key]}))});
 const chosen={choices:[1,2,4]}; // both guides and the preference training
 const e=(block,...sources)=>({block,sources:sources.map(([document,page])=>({document,page}))});
 const p=text=>({type:'paragraph',text});
@@ -45,7 +45,7 @@ test('what is missing is known before writing',async()=>{
   assert.deepEqual(missingInformation(work).map(item=>item.key),['bpc-loas/doenca']); // despesas is optional
 });
 test('the gathered information needs a value, a real source and every item once',async()=>{
-  for(const bad of [gathered({'bpc-loas/doenca':{sources:[]}}),gathered({'bpc-loas/doenca':{sources:[{document:99,page:1}]}}),{items:gathered().items.slice(1)}])
+  for(const bad of [gathered({'bpc-loas/doenca':{sources:[]}}),gathered({'bpc-loas/doenca':{sources:[{document:99,page:1}]}}),{checks:[],items:gathered().items.slice(1)}])
     await assert.rejects(preparePleading(fake(chosen,bad,bad),knowledge,loasCase,signal),error=>/pleading_(information|source)_invalid/.test(error.code));
 });
 test('a more specific text may redefine a fixed passage, but not twice in the same text',()=>{
@@ -60,6 +60,19 @@ test('prepares, writes, corrects and reaches the DOCX',async()=>{
   assert.equal(result.content.place,'Governador Valadares/MG, data da assinatura eletrônica.');assert.equal(result.content.body.length,4);
   await renderPleading(await readFile(new URL('base.docx',folder)),result.content);
   for(const call of calls)assert.doesNotMatch(JSON.stringify(zodTextFormat(call.schema,call.schemaName)),/"oneOf"/); // structured outputs refuse it
+});
+test('what is known of each document leads; a doubt goes to the original page before writing',async()=>{
+  const asked=[],documents=loasCase.documents.map((item,index)=>index===4?{...item,total:9,known:{kind:'Processo administrativo',summary:'Benefício indeferido por renda.',points:['Renda, PG. 2'],uncertainties:['Valor da renda pouco legível.'],issues:[]}}:item);
+  const subject={...loasCase,documents,context:{geral:[{relato:'Contou no atendimento que recebe R$ 77,00 de ajuda.'}]},look:async(...input)=>{asked.push(input);return input[1]===2?'R$ 468,00':null;}};
+  const doubts=[{document:5,page:2,question:'Qual é a renda por pessoa?'},{document:5,page:8,question:'Há decisão?'},{document:5,page:10,question:'Página que não existe'},{document:99,page:1,question:'Documento que não existe'}];
+  const written=draft();written.body.push(e(p('Renda de R$ 468,00 e ajuda de R$ 77,00.'),[5,2]));
+  const provider=fake(chosen,gathered({},doubts),gathered(),written,keep),result=await generatePleading(provider,knowledge,subject,signal),text=index=>provider.calls[index].input[0].content;
+  assert.deepEqual(provider.calls.map(call=>call.schemaName),['pleading_choice','pleading_information','pleading_information','pleading_draft','pleading_review']);
+  assert.deepEqual(asked,[[5,2,'Qual é a renda por pessoa?'],[5,8,'Há decisão?']]);
+  assert.match(text(0),/Benefício indeferido por renda/);assert.match(text(1),/"leitura":\{"tipo":"Processo administrativo"/);assert.match(text(1),/"duvidas":\["Valor da renda/);assert.match(text(1),/"total_de_paginas":9/);assert.doesNotMatch(text(1),/"conferencias":/);
+  for(const index of [2,3,4]){assert.match(text(index),/"conferencias":\[\{"pagina":2,"pergunta":"Qual é a renda por pessoa\?","resposta":"R\$ 468,00"\},\{"pagina":8,"pergunta":"Há decisão\?","resposta":null\}\]/);assert.match(text(index),/"contexto":\{/);}
+  // The original page is evidence; what was only told to the office is not.
+  assert.deepEqual(result.pending.filter(item=>item.origin==='unsupported').map(item=>item.description),['R$ 77,00 não aparece nos documentos do caso']);
 });
 test('the correction replaces, removes and inserts by the original numbers, on any draft',async()=>{
   const work={guides:[...pleadingGuides],trainings:[],information:[]};

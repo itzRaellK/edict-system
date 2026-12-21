@@ -94,8 +94,11 @@ export const executionSettings = {
     /** A whole run: reading what was never read, preparing, writing and correcting. */
     limitMs: 20 * 60 * 1000,
     concurrency: 2,
-    /** Text of the documents sent in one run; above it, the last pages stay out and the person is told. */
+    /** Text of the documents sent in one run; above it, the last pages stay out: the reading of the document speaks for them, the agent can look at one, and the person is told. */
     maxCaseCharacters: 500_000,
+    /** Doubts taken to the original pages in one run, and how many at once. */
+    maxChecks: 10,
+    parallelChecks: 3,
   },
   server: {
     port: 3100,

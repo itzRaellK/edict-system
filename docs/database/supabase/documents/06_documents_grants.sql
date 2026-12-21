@@ -19,6 +19,8 @@ GRANT USAGE ON SCHEMA documents TO authenticated;
 REVOKE ALL ON documents.case_documents FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON documents.client_documents, documents.case_references, matters.client_cases FROM PUBLIC, anon, service_role;
 GRANT SELECT ON documents.client_documents, documents.case_references, matters.client_cases TO authenticated;
+-- As pecas leem tambem os documentos referenciados no processo.
+GRANT SELECT ON documents.case_references TO edict_backend;
 REVOKE ALL ON FUNCTION documents.client_document_row(uuid), documents.check_case_document(),
   documents.client_actor(uuid,uuid), documents.plan_client_document(uuid,uuid,uuid,text,uuid,text,text),
   documents.save_client_document(uuid,uuid,uuid,uuid,text,uuid,text,text,text,text,bigint,text,text),

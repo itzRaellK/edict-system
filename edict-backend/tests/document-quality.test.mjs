@@ -225,6 +225,19 @@ test('Sophia prepares imperfect readable PDFs, withholds review pages and return
   assert.equal((await PDFDocument.load(staged[0].bytes)).getPage(0).getRotation().angle,0);
 });
 
+test('the client named by the person is enough: the CPF read in the files is accepted only when it is theirs',async()=>{
+ const source=await pdfInput(),cpf='52998224725',other='11144477735',clients=[{document:cpf,name:'Maria Clara Souza Lima'},{document:other,name:'Maria Clara Dias'}];
+ const provider={respond:async()=>output({documents:[],reviewPages:[]})};
+ const ask=async(message,typed)=>{let used=null;const agent=documentPreparationAgent(provider,scope(),[{id:'document:'+source.id,label:source.name}],async()=>source,async()=>[],[message],undefined,undefined,
+   async()=>{throw new Error('unused');},async(_actor,name)=>clients.filter(item=>item.name.toLowerCase().startsWith(name.toLowerCase())),undefined,async(_actor,document)=>{const client=clients.find(item=>item.document===document)??null;used=document;return client;});
+  const result=await agent.run(JSON.stringify({documentIds:[source.id],cpf:typed,client:null,destination:'client_documents'})).catch(error=>({text:'seguiu: '+error.message}));
+  return {refused:/Qual CPF/.test(result.text),used};};
+ assert.equal((await ask('Trate os documentos da cliente MARIA CLARA SOUZA LIMA.',cpf)).refused,false);
+ assert.equal((await ask('Trate os documentos da Maria Clara Souza.',cpf)).refused,false);
+ // Two clients begin with this name, another client was named, or nobody was: the CPF of the files decides nothing.
+ for(const [message,typed] of [['Trate os documentos da Maria Clara.',cpf],['Trate os documentos da Maria Clara Dias.',cpf],['Trate estes documentos.',cpf],['Trate os documentos da Maria Clara Dias.','00000000000']])assert.equal((await ask(message,typed)).refused,true,message);
+});
+
 test('a mixed attachment asks before saving and keeps the context from the document reading',async()=>{
  const source=await pdfInput(),actor={id:randomUUID(),authId:randomUUID()};
  const conversationId=randomUUID(),cpf='52998224725',deliveries=[],retained=[];

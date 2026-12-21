@@ -74,6 +74,13 @@ export function documentQualityAgent(provider:ModelProvider,scope:AgentExecution
 
 /** A merged page and where it came from: the attachment and its own page number. */
 interface SourcePage {sourceId:string;name:string;page:number}
+/** The part of the client's name the person wrote: the whole name, or its first words. */
+function namedIn(name:string,messages:readonly string[]):string|null{
+  const fold=(text:string)=>' '+text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+  const said=messages.map(fold),words=name.trim().split(/\s+/);
+  for(let count=words.length;count;count--){const part=words.slice(0,count).join(' ');if(said.some(text=>text.includes(fold(part))))return count===words.length?name:part;}
+  return null;
+}
 const holderApprovalSchema=z.object({
   quote:z.string().trim().min(1).describe('Trecho literal da mensagem mais recente em que a pessoa autorizou salvar este lote, após o aviso de titularidade.'),
 }).strict().nullable().optional();
@@ -246,6 +253,14 @@ export function documentPreparationAgent(
         return {inputs:inputs as (QualityInput&{bytes:Buffer})[],signed};
       };
       let cpf=typed&&cpfs.has(typed)?typed:null;
+      // The person named the client and the CPF came from the files: it counts when it is the CPF of the client they named.
+      if(!cpf&&typed&&clientOf){
+        const known=await clientOf(scope.actor,typed),mentioned=known&&namedIn(known.name,userMessages);
+        if(mentioned){
+          const found=mentioned===known.name||!findClient?{document:typed}:await resolveClientByName(findClient,scope.actor,mentioned);
+          if('document' in found&&found.document===typed)cpf=typed;
+        }
+      }
       if(!cpf&&client&&findClient){
         const found=await resolveClientByName(findClient,scope.actor,client);
         if('note' in found)return clarify(JSON.stringify(found.note));
@@ -256,7 +271,7 @@ export function documentPreparationAgent(
         const loaded=await readAll();
         if(loaded.problem)return loaded.problem;
         batch.forEach(id=>originals?.retain(id));
-        return clarify('Qual CPF ou nome do cliente devo usar para os PDFs?');
+        return clarify('Qual CPF ou nome do cliente devo usar para os PDFs?'+(typed?' O CPF enviado não foi digitado pela pessoa. Se ela disse o nome do cliente, repita o pedido com esse nome em client e cpf null; se não disse, pergunte a ela.':''));
       }
       const key=JSON.stringify([batch,cpf,destination,acceptHeld,keepTogether,parsed.keepFiles,parsed.holderApproval]);
       const previous=pending.get(key);
