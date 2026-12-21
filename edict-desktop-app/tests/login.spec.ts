@@ -528,7 +528,7 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   releasePersonalRead?.();
   const name = profile.getByLabel('Nome', { exact: true });
   const gender = profile.getByRole('combobox', { name: 'Gênero' });
-  const birth = profile.getByLabel('Data de nascimento');
+  const birth = profile.getByRole('combobox', { name: 'Data de nascimento' });
   const save = profile.getByRole('button', { name: 'Salvar alterações' });
   await expect(name).toHaveValue('Pessoa de Teste');
   await expect(birth).toHaveValue('05/03/1996');
@@ -554,7 +554,7 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await page.screenshot({ path: testInfo.outputPath('perfil-dark-gray.png') });
   await birth.fill('31/02/1996');
   await save.click();
-  await expect(page.locator('.toaster').getByRole('alert')).toContainText('data de nascimento válida');
+  await expect(page.locator('.toaster').getByRole('alert')).toContainText('Data de nascimento: informe uma data válida');
   expect(personalWrites).toHaveLength(0);
   await name.fill('Pessoa Atualizada');
   await gender.click();
@@ -564,7 +564,16 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   }
   await genderOptions.getByRole('option', { name: 'Outros' }).click();
   await profile.getByLabel('E-mail pessoal').fill('pessoa@example.com');
-  await birth.fill('29/02/1996');
+  // Pasted in another format, typed without zeros, and finally chosen by typing.
+  const paste = (text: string) => birth.evaluate((element, value) => {
+    const data = new DataTransfer(); data.setData('text', value);
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, text);
+  await paste('1990-12-31'); await expect(birth).toHaveValue('31/12/1990');
+  await paste(' 7 de março de 1988 '); await expect(birth).toHaveValue('07/03/1988');
+  await birth.fill(''); await birth.pressSequentially('5/3/1996'); await expect(birth).toHaveValue('05/03/1996');
+  await page.screenshot({ path: testInfo.outputPath('perfil-calendario.png') });
+  await birth.fill('29/02/1996'); await page.keyboard.press('Escape');
   await profile.getByLabel('Celular').fill('11999990000');
   await profile.getByLabel('Tamanho de roupa').fill('M');
   const oab = profile.getByLabel('OAB', { exact: true });

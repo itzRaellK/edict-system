@@ -1,6 +1,6 @@
-import {useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent} from 'react';
+import {useEffect,useId,useLayoutEffect,useRef,useState,type ClipboardEvent,type KeyboardEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {dateFromBrazilian,dateToBrazilian,formatBrazilianDateInput,today} from '../../../shared/dates';
+import {dateFromBrazilian,dateFromPaste,dateToBrazilian,formatBrazilianDateInput,today} from '../../../shared/dates';
 import {monthNames} from '../../../shared/period';
 import {Button} from '../../design-system/primitives';
 import {usePresence} from '../usePresence';
@@ -19,10 +19,10 @@ const longDate=(value:string)=>`${weekdays[utc(value).getUTCDay()]}, ${utc(value
 type View='days'|'months'|'years';
 
 /**
- * Global date field: DD/MM/AAAA typed, or chosen in the calendar. `value` is an ISO day, empty while the text is not a
- * complete date. `min` and `max` disable days in the calendar; a typed date is still checked by the form.
+ * Global date field: DD/MM/AAAA typed, a date pasted in any usual format, or a day chosen in the calendar. `value` is an
+ * ISO day, empty while the text is not a complete date; that text also makes the field invalid, so the form is not sent. `min` and `max` disable days in the calendar; a typed date is still checked by the form.
  */
-export function DateInput({label,value,onChange,disabled=false,min,max}:{label:string;value:string;onChange(value:string):void;disabled?:boolean;min?:string;max?:string}){
+export function DateInput({label,value,onChange,disabled=false,min,max,placeholder=label}:{label:string;value:string;onChange(value:string):void;disabled?:boolean;min?:string;max?:string;placeholder?:string}){
  const id=useId(),[text,setText]=useState(()=>dateToBrazilian(value)),[open,setOpen]=useState(false),[view,setView]=useState<View>('days');
  const [cursor,setCursor]=useState(()=>value||today()),[position,setPosition]=useState({top:0,left:0});
  const expanded=open&&!disabled,present=usePresence(expanded);
@@ -30,6 +30,7 @@ export function DateInput({label,value,onChange,disabled=false,min,max}:{label:s
  // A value set from outside replaces the text; an incomplete text being typed is kept.
  useEffect(()=>{setText(current=>(dateFromBrazilian(current)??'')===value?current:dateToBrazilian(value));},[value]);
  useEffect(()=>{if(disabled)setOpen(false);},[disabled]);
+ useEffect(()=>{input.current?.setCustomValidity(text&&!dateFromBrazilian(text)?`${label}: informe uma data válida em DD/MM/AAAA.`:'');},[text,label]);
  useLayoutEffect(()=>{
   const element=panel.current;
   if(!present||!element)return;
@@ -63,6 +64,11 @@ export function DateInput({label,value,onChange,disabled=false,min,max}:{label:s
  }
  function close(){setOpen(false);input.current?.focus();}
  function type(next:string){const formatted=formatBrazilianDateInput(next),day=dateFromBrazilian(formatted)??'';setText(formatted);if(day)setCursor(day);if(day!==value)onChange(day);}
+ function paste(event:ClipboardEvent<HTMLInputElement>){
+  // Without a recognised date, the browser pastes the text as if it were typed.
+  const day=dateFromPaste(event.clipboardData.getData('text'));
+  if(day){event.preventDefault();type(dateToBrazilian(day));}
+ }
  function choose(day:string){if(blocked(day))return;setText(dateToBrazilian(day));setCursor(day);if(day!==value)onChange(day);close();}
  function move(day:string){focusDay.current=true;setCursor(day);}
  function dayKey(event:KeyboardEvent){
@@ -77,8 +83,8 @@ export function DateInput({label,value,onChange,disabled=false,min,max}:{label:s
  return <div className="date-input" ref={root} onBlur={event=>{const next=event.relatedTarget as Node|null;if(next&&!root.current?.contains(next)&&!panel.current?.contains(next))setOpen(false);}}>
   <label className="sr-only" htmlFor={id}>{label}</label>
   <div className="searchable-input">
-   <input ref={input} id={id} role="combobox" aria-haspopup="dialog" aria-expanded={expanded} aria-controls={id+'-calendar'} inputMode="numeric" autoComplete="off" maxLength={10} placeholder={label} disabled={disabled} value={text}
-    onClick={()=>show()} onChange={event=>type(event.target.value)} onKeyDown={event=>{
+   <input ref={input} id={id} role="combobox" aria-haspopup="dialog" aria-expanded={expanded} aria-controls={id+'-calendar'} inputMode="numeric" autoComplete="off" maxLength={10} placeholder={placeholder} disabled={disabled} value={text}
+    onClick={()=>show()} onPaste={paste} onChange={event=>type(event.target.value)} onKeyDown={event=>{
      if(event.key==='ArrowDown'){event.preventDefault();show(true);}
      if(event.key==='Enter'&&open){event.preventDefault();setOpen(false);}
     }}/>

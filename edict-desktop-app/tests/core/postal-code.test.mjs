@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
-const {dateToBrazilian,dateFromBrazilian,formatBrazilianDateInput}=require('../../dist-electron/shared/dates.js');
+const {dateToBrazilian,dateFromBrazilian,dateFromPaste,formatBrazilianDateInput}=require('../../dist-electron/shared/dates.js');
 const {postalDigits,parsePostalResponse}=require('../../dist-electron/shared/postal-code.js');
 const {lookupPostalAddress}=require('../../dist-electron/electron/postal-code.cjs');
 test('Brazilian dates round-trip without timezone changes and reject invalid dates',()=>{
@@ -11,7 +11,12 @@ test('Brazilian dates round-trip without timezone changes and reject invalid dat
  assert.equal(dateFromBrazilian('29/02/2024'),'2024-02-29');
  for(const value of ['29/02/2023','31/04/2026','12/31/1990','2026-12-31'])assert.equal(dateFromBrazilian(value),undefined);
  assert.equal(dateFromBrazilian(''),null);
- assert.equal(formatBrazilianDateInput('31121990'),'31/12/1990');
+ for(const [typed,shown] of [['31121990','31/12/1990'],['5/','05/'],['05/3/','05/03/'],['5/3/1996','05/03/1996'],['05/03/19967','05/03/1996'],['5','5'],['05/3','05/3']])assert.equal(formatBrazilianDateInput(typed).replace(/\/$/,''),shown.replace(/\/$/,''));
+});
+test('a pasted date is read in the usual formats and anything else is left to the person',()=>{
+ for(const text of ['05/03/1996',' 5/3/1996 ','5-3-1996','05.03.1996','05 03 1996','05031996','5/3/96','1996-03-05','1996-03-05T10:20:00Z','05/03/1996 10:20','5 de março de 1996','05 mar 1996'])assert.equal(dateFromPaste(text,'2026-12-21'),'1996-03-05',text);
+ assert.equal(dateFromPaste('1/2/30','2026-12-21'),'2030-02-01');
+ for(const text of ['31/02/1996','12/31/1990','texto','123.456.789-01',''])assert.equal(dateFromPaste(text),null,text);
 });
 const address={cep:'01001-000',logradouro:'Praça Exemplo',bairro:'Centro',uf:'SP',ibge:'3550308'};
 test('postal lookup accepts only eight digits, validates the provider response and resolves the exact IBGE/UF',async()=>{

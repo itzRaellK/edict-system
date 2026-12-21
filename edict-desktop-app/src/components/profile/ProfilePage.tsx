@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import { formatPostalCode } from '../../../shared/clients';
 import { formatCpf } from '../../../shared/cpf';
-import { dateFromBrazilian, dateToBrazilian, formatBrazilianDateInput } from '../../../shared/dates';
+import { today } from '../../../shared/dates';
 import { formatOab, oabValue } from '../../../shared/oab';
 import { personalProfileUpdate, type PersonalProfile, type PersonalProfileFields, type PersonalProfileResult } from '../../../shared/personal-profile';
 import { postalDigits } from '../../../shared/postal-code';
 import type { UserProfile } from '../../../shared/profile';
 import { Button, FormInput} from '../../design-system/primitives';
 import { formatPhone, phoneDigits } from '../commercial/LeadFields';
+import { DateInput } from '../data/DateInput';
 import { SearchableSelect } from '../data/SearchableSelect';
 import { useSessionCache } from '../data/session-cache';
 import { Icon } from '../Icon';
@@ -19,7 +20,7 @@ type Field = { key: keyof PersonalProfileFields; label: string; wide?: boolean }
 const personalFields: Field[] = [
   { key: 'name', label: 'Nome', maxLength: 120, autoComplete: 'name', required: true, wide: true },
   { key: 'gender', label: 'Gênero' },
-  { key: 'birth_date', label: 'Data de nascimento', placeholder: 'DD/MM/AAAA', maxLength: 10, inputMode: 'numeric', autoComplete: 'bday' },
+  { key: 'birth_date', label: 'Data de nascimento' },
   { key: 'personal_email', label: 'E-mail pessoal', type: 'email', maxLength: 320, autoComplete: 'email' },
   { key: 'phone', label: 'Celular', type: 'tel', maxLength: 21, autoComplete: 'tel' },
   { key: 'clothing_size', label: 'Tamanho de roupa', maxLength: 32 },
@@ -37,7 +38,7 @@ type Draft = Record<keyof PersonalProfileFields, string> & { city_label: string 
 function toDraft(profile: PersonalProfile): Draft {
   return {
     ...Object.fromEntries(editableKeys.map(key => [key, profile[key] ?? ''])) as Record<keyof PersonalProfileFields, string>,
-    city_label: profile.city_label ?? '', birth_date: dateToBrazilian(profile.birth_date),
+    city_label: profile.city_label ?? '',
     phone: formatPhone(profile.phone), postal_code: formatPostalCode(profile.postal_code),
     oab: formatOab(profile.oab),
   };
@@ -81,6 +82,8 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
   const [record, setRecord] = useState<PersonalProfile | null>(()=>cache?.readQuery<PersonalProfile>('profile:personal')??null);
   const [draft, setDraft] = useState<Draft | null>(()=>record&&toDraft(record));
   const [loadError, setLoadError] = useState(false);
+  // An incomplete date lives only in its field: discarding starts that field again.
+  const [discards, setDiscards] = useState(0);
   const [saving, setSaving] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const lookupRequest = useRef(0);
@@ -127,6 +130,7 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
   function discard() {
     lookupRequest.current++;
     setDraft(initial);
+    setDiscards(count => count + 1);
     setLookingUp(false);
   }
 
@@ -161,14 +165,22 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
     if (!city) toast.info('Selecione a cidade no catálogo.');
   }
 
+  /** The browser's own validation goes to the toaster, one field at a time. */
+  function refuse(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const field = event.currentTarget.querySelector<HTMLInputElement>('input:invalid');
+    if (!field || field !== event.target) return;
+    toast.error(field.validity.customError ? field.validationMessage : `Confira o campo “${field.getAttribute('aria-label')}”.`);
+    field.focus();
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || !initial || !dirty || saving || lookingUp) return;
     const changes: Record<string, string | null> = {};
     for (const key of editableKeys) {
       if (initial[key] === draft[key]) continue;
-      const value = key === 'birth_date' ? dateFromBrazilian(draft[key]) : key === 'phone' ? phoneDigits(draft[key]) : draft[key];
-      if (value === undefined) { toast.error('Informe uma data de nascimento válida em DD/MM/AAAA.'); return; }
+      const value = key === 'phone' ? phoneDigits(draft[key]) : draft[key];
       if (key === 'oab' && draft.oab.trim() && !oabValue(draft.oab)) { toast.error('Informe a OAB com a UF e o número, como MG 123.456.'); return; }
       changes[key] = value;
     }
@@ -200,12 +212,16 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
           loadOptions={loadGenders} disabled={saving} onChange={option => edit(key, option?.value ?? '')} />
       </div>;
     }
+    if (key === 'birth_date') return <div className="profile-field" key={key}>
+      <span className="text-ink-secondary" aria-hidden="true">{label}</span>
+      <DateInput key={discards} label={label} placeholder="DD/MM/AAAA" value={draft?.birth_date ?? ''} max={today()} disabled={saving} onChange={value => edit(key, value)} />
+    </div>;
     const id = `${scope}-${key}`;
     return <div className={wide ? 'profile-field profile-field-wide' : 'profile-field'} key={key}>
       <label className="text-ink-secondary" htmlFor={id} aria-hidden="true">{label}</label>
       <FormInput id={id} label={label} aria-label={label} placeholder="" {...input} value={draft?.[key] ?? ''} disabled={saving} onChange={event => {
         const text = event.target.value;
-        edit(key, key === 'birth_date' ? formatBrazilianDateInput(text) : key === 'phone' ? formatPhone(text) : text);
+        edit(key, key === 'phone' ? formatPhone(text) : text);
       }} />
     </div>;
   }
@@ -218,7 +234,7 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
     {tab === 'privacy' ? <div className="profile-privacy"><PrivacyNoticeContent /></div> : loadError ? <div>
       <Button type="button" variant="secondary" className="w-auto" onClick={() => { setLoadError(false); setLoadAttempt(attempt => attempt + 1); }}>Tentar novamente</Button>
     </div> : draft && record ? <>
-      <form id={formId} className="profile-form" onSubmit={event => void save(event)} aria-busy={saving}>
+      <form id={formId} className="profile-form" onInvalid={refuse} onSubmit={event => void save(event)} aria-busy={saving}>
         <fieldset className="user-field-group" disabled={saving}>
           <legend>Dados pessoais</legend>
           <div className="profile-section-fields">
