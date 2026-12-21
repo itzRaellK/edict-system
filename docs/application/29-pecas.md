@@ -98,7 +98,7 @@ O modelo diz onde a parte mora, pelo comprovante de residência, e quais questõ
 - **Perícia:** a especialidade daquela subseção para a condição de saúde comprovada.
 - **Jurisprudência:** até 12 temas citáveis da área. O agente cita no máximo três, só os diretamente aplicáveis, com a tese literal ou, se houver só resumo, com as próprias palavras. Tema citado fora dessa lista vira aviso.
 
-Por enquanto, juízo e INSS valem para o Previdenciário em Minas Gerais.
+Por enquanto, juízo e INSS valem para o Previdenciário em Minas Gerais, na Bahia e no Espírito Santo.
 
 ## Guias
 
@@ -229,4 +229,4 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 
 1. **Início da peça.** Por uma pessoa, até existirem tarefas.
 2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar os treinamentos.
-3. **Jurisdição fora de Minas, Justiça Estadual e do Trabalho.** Faltam as fontes.
+3. **Justiça Estadual e do Trabalho.** Faltam as fontes.

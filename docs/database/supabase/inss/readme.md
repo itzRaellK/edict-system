@@ -45,4 +45,4 @@ A view `agencies_overview` traz a agência com a cidade e as cidades que ela ate
 
 ## Carga de 21/12/2026
 
-Oito agências e nove cidades vinculadas, do RMdata. Conferidas: Belo Horizonte, Governador Valadares, Ipatinga e Manhuaçu. A conferir: Teófilo Otoni (o link registrado como prova trata de Araçuaí), Vitória da Conquista, Rio de Janeiro e São Paulo. Fonte oficial para completar: [rede de atendimento do INSS](https://www.gov.br/inss/pt-br/canais_atendimento/rede-de-atendimento).
+Oito agências e nove cidades vinculadas, do RMdata. No mesmo dia, as oito foram conferidas na [relação de unidades do INSS de 2026](https://www.gov.br/inss/pt-br/acesso-a-informacao/licitacoes-e-contratos/contratos-termos-aditivos-e-de-rescisao-administracao-central-em-brasilia/outros/2026/Localidades_de_entregas_do_equipamentos.pdf), com correção do CEP de Teófilo Otoni e do endereço de Vitória da Conquista. A mesma relação traz as demais agências do país e serve para ampliar o cadastro.

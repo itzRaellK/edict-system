@@ -77,18 +77,20 @@ Detalhes em [Peças](../../../application/29-pecas.md). Os precedentes entregues
 
 ## Carga de 21/12/2026
 
-Veio do RMdata, em transação somente leitura, sem dado de cliente.
+Minas e os temas vieram do RMdata, em transação somente leitura, sem dado de cliente. Bahia e Espírito Santo vieram direto das fontes oficiais.
 
 | Conteúdo | Registros |
 | --- | ---: |
-| Subseções do TRF6 | 26 |
-| Cidades de Minas vinculadas | 852 |
+| Minas (TRF6): subseções e cidades | 26 e 852 de 853 |
+| Bahia (TRF1): subseções e cidades | 16 e 417 de 417 |
+| Espírito Santo (TRF2): subseções e cidades | 6 e 78 de 78 |
 | Temas (STF, STJ e TNU) | 323, dos quais 244 citáveis |
 | Processos dos temas | 424 |
 
-- Divisa Nova/MG não veio na fonte: a peça sai para conferência.
+- Divisa Nova/MG fica sem vínculo, e a peça sai para conferência. O [mapeamento do TRF6](https://portal.trf6.jus.br/wp-content/uploads/2026/04/Compilado-Estudos-e-Mapeamento-Organizacao-Judiciaria-do-TRF6-1.pdf#page=22) indica Poços de Caldas, mas a Portaria Presi nº 170/2026 omitiu a cidade. Confirmar com a subseção antes de cadastrar.
 - Os 8 temas correlatos ao previdenciário e o de assistência social entraram em Previdenciário (decisão do usuário). Ficaram de fora 23: tributário, administrativo e penal.
-- Fonte das subseções: [jurisdições da SJMG](https://sjmg.trf6.jus.br/jurisdicoes/).
+- Fontes das subseções: [SJMG](https://sjmg.trf6.jus.br/jurisdicoes/), [SJBA](https://www.trf1.jus.br/sjba/sjba/jurisdicao) e [Resolução TRF2-RSP-2022/00107, arts. 14 a 17](https://www10.trf2.jus.br/corregedoria/trf2-rsp-2022-00107/).
+- As sedes das seções (Belo Horizonte, Salvador e Vitória) usam o nome da cidade.
 
 ## O que o RMadv faz e o plano dele previa
 
@@ -98,7 +100,7 @@ Veio do RMdata, em transação somente leitura, sem dado de cliente.
 
 ## Falta
 
-1. Fonte das cidades da Bahia e do Espírito Santo, comarcas e varas do trabalho.
+1. Comarcas, varas do trabalho e especialidade da perícia nas demais subseções.
 2. Prazo e regras do comprovante de residência por subseção: hoje são um texto no guia da petição inicial e podem virar tabela.
 3. Súmulas e decisões do TRF6 e de turmas recursais.
 4. Tela para manter os cadastros. Por enquanto só o backend lê, na sessão da pessoa.
