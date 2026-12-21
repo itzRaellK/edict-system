@@ -45,6 +45,8 @@ const source='pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.
 /** Typed searches ignore case and accents; a term without letters is also compared as digits, so masks do not matter. */
 const plain=(column:string)=>`translate(lower(${column}),'áàâãéêíóôõúüç','aaaaeeiooouuc')`;
 const searchTerm=(value:string|undefined)=>{const text=(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();return {text,digits:/\p{L}/u.test(text)?'':text.replace(/\D/g,'')};};
+/** An RG kept only with digits goes to the pleading as it is written: 12.345.678 or 12.345.678-9. */
+export const identityNumber=(value:string|null|undefined)=>value?.trim().replace(/^(\d{1,2})(\d{3})(\d{3})([\dXx])?$/,(_,a,b,c,d)=>`${a}.${b}.${c}${d?'-'+d:''}`);
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 
 /** The pleadings of the cases: the records, the queue of the agents, the drafts and the conclusion in the case folder. */
@@ -192,7 +194,7 @@ export class Pleadings {
     const {pleading,client,documents}=loaded,read=await this.read(actor,documents,signal);
     const looked:Usage[]=[];
     const subject:PleadingCase={type:pleading.pleading_type,client:{name:client.fields.name!,registration:Object.fromEntries(Object.entries({
-      cpf_cnpj:client.fields.document,rg:client.fields.identity_number,telefone:client.fields.phone,cep:client.fields.postal_code,endereco:client.fields.address,
+      cpf_cnpj:client.fields.document,rg:identityNumber(client.fields.identity_number),telefone:client.fields.phone,cep:client.fields.postal_code,endereco:client.fields.address,
       bairro:client.fields.neighborhood,cidade:client.labels.city??client.fields.city_name}).filter((entry):entry is [string,string]=>!!entry[1]))},
       process:Object.fromEntries(Object.entries({area:pleading.area,tipo_de_acao:pleading.matter,tipos_secundarios:(pleading.secondary as {name:string}[]).map(item=>item.name).join(', '),
         protocolo:pleading.protocol_number,numero_cnj:pleading.lawsuit_number,etapa:pleading.step}).filter((entry):entry is [string,string]=>!!entry[1])),

@@ -103,12 +103,12 @@ export async function renderPleading(bytes:Uint8Array,content:PleadingContent):P
     numbering=numbering.slice(0,end)+entry+numbering.slice(end);
     return items.map(item=>paragraph(role,item,`<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${id}"/></w:numPr>`)).join('');
   };
-  const summary=(rows:readonly {label:string;value:string}[])=>{
-    const cell=(role:StyleRole,value:string,width:number)=>`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="pct"/></w:tcPr>${paragraph(role,value)}</w:tc>`;
+  const summary=(rows:readonly {label:string;values:readonly string[]}[])=>{
+    const cell=(role:StyleRole,values:readonly string[],width:number)=>`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="pct"/></w:tcPr>${values.map(value=>paragraph(role,value)).join('')}</w:tc>`;
     return `<w:tbl><w:tblPr><w:tblStyle w:val="${escape(style('summary').id)}"/><w:tblW w:w="5000" w:type="pct"/>`
       +'<w:tblLook w:val="0080" w:firstRow="0" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="1" w:noVBand="1"/></w:tblPr>'
       +'<w:tblGrid><w:gridCol w:w="3600"/><w:gridCol w:w="5400"/></w:tblGrid>'
-      +rows.map(row=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell('summaryLabel',row.label,2000)}${cell('summaryValue',row.value,3000)}</w:tr>`).join('')
+      +rows.map(row=>`<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell('summaryLabel',[row.label],2000)}${cell('summaryValue',row.values,3000)}</w:tr>`).join('')
       +'</w:tbl>';
   };
   const write=(blocks:readonly WrittenBlock[])=>blocks.map((block,index)=>{
@@ -175,9 +175,9 @@ export async function readPleading(bytes:Uint8Array):Promise<ReadContent>{
   for(const [xml] of body.matchAll(element)){
     const into=signed?content.attachments:content.body;
     if(xml.startsWith('<w:tbl>')){
-      const cells=(xml.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g)??[]).map(row=>(row.match(/<w:tc>[\s\S]*?<\/w:tc>/g)??[]).map(cell=>({role:roleOf(cell),text:(cell.match(PARAGRAPH)??[]).map(marked).filter(Boolean).join(' ')})));
+      const cells=(xml.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g)??[]).map(row=>(row.match(/<w:tc>[\s\S]*?<\/w:tc>/g)??[]).map(cell=>({role:roleOf(cell),texts:(cell.match(PARAGRAPH)??[]).map(marked).filter(Boolean)})));
       if(cells.flat().some(cell=>cell.role==='signature'||cell.role==='signatureOab')){signed=true;continue;}
-      const rows=cells.filter(row=>row.length>1&&row[0]!.text&&row[1]!.text).map(row=>({label:row[0]!.text,value:row.slice(1).map(cell=>cell.text).join(' ')}));
+      const rows=cells.filter(row=>row.length>1&&row[0]!.texts.length&&row[1]!.texts.length).map(row=>({label:row[0]!.texts.join(' '),values:row.slice(1).flatMap(cell=>cell.texts)}));
       if(rows.length)into.push({type:'summary',rows});
       continue;
     }

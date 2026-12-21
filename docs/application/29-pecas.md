@@ -83,6 +83,12 @@ No preparo, o agente aponta as dúvidas que mudam a peça, com documento, págin
 
 Entram os documentos gerais do cliente, os da pasta do processo e os que o processo referencia em outras pastas. Quando o texto não cabe, as páginas excedentes ficam representadas pela leitura e ainda podem ser conferidas. As conversas de atendimento ainda não entram.
 
+### Cadastro e quadro-resumo · 21/12/2026
+
+- **Cadastro do cliente:** completa a qualificação com o que faltar nos documentos, como o RG, e a peça avisa que o dado veio do cadastro. Se o documento assinado divergir, vale o documento.
+- **Carteira de identidade nova (CIN):** o registro geral é o próprio CPF. Sem RG no cadastro, a peça usa só o CPF e não pede o RG.
+- **Quadro-resumo:** cada valor fica na própria linha, então cada CID aparece abaixo do outro.
+
 ## Guias
 
 Um guia é a ficha de um assunto, em dados, separada do motor (`edict-backend/src/pleadings/guides`). Campos:
@@ -212,4 +218,4 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 
 1. **Início da peça.** Por uma pessoa, até existirem tarefas.
 2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar os treinamentos.
-3. **Agências do INSS e jurisdições.** Recomendação: trazer os cadastros do RMdata, ligados a `geo` pelo código IBGE. Sem eles, o endereçamento sai sempre para conferência.
+3. **Agências do INSS e jurisdições.** Jurisdição e jurisprudência ficam no schema [`judiciary`](../database/supabase/judiciary/readme.md) e as agências no [`inss`](../database/supabase/inss/readme.md) (decisão do usuário em 21/12/2026). As colunas e a origem dos dados aguardam aprovação. Até lá, o endereçamento sai para conferência.

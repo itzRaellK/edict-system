@@ -50,7 +50,7 @@ Calculada em `pleadings_overview`, sem coluna gravada: `new`, `generating`, `rev
 ## Pendências
 
 - `traces.runs` exige conversa; peças iniciadas pela tela precisam de vínculo com a execução.
-- Cadastros de agências do INSS e de subseções judiciárias.
+- Cadastros de subseções e jurisprudência ([`judiciary`](../judiciary/readme.md)) e de agências do INSS ([`inss`](../inss/readme.md)), em desenho.
 
 ## Instalação
 

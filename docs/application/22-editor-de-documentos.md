@@ -76,3 +76,5 @@ Gerar, Concluir e Excluir são recusados enquanto outra pessoa edita. Baixar sem
 ### Tamanho e tema
 
 O editor acompanha a densidade da página: `DocumentEditor` desenha a moldura em 90% e, na densidade compacta, em 80% (`--editor-scale`, por `transform`; a propriedade `zoom` não alcança o conteúdo da moldura). As réguas ficam ocultas e o painel direito começa recolhido. Ao trocar entre claro e escuro, o documento é reaberto atrás do atual, já no tema novo.
+
+O documento abre em 120%, na edição e na visualização. O ONLYOFFICE esmaece cabeçalho e rodapé enquanto se edita o corpo; `edict.html` desliga esse véu, para o timbre aparecer com as cores do arquivo. A função é achada pelo que ela desenha: se uma versão nova mudar isso, o véu volta e nada mais é afetado. Ao alterar `edict.html`, aumente o `?v=` em `DocumentEditor` e reinicie o contêiner `editor`, que recria a cópia compactada da página.

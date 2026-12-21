@@ -28,6 +28,11 @@ test('one base serves different themes, always through its named styles',async()
     assert.match(name.xml,new RegExp(`EdictDestaque"/></w:rPr><w:t[^>]*>${source.names[0]}<`));
   }
 });
+test('each CID has its own line in the summary, and is read back as it was written',async()=>{
+  const result=await renderPleading(base,content(loas)),items=paragraphs(await part(result,'word/document.xml')),first=items.findIndex(item=>item.text.startsWith('M54.5'));
+  assert.deepEqual(items.slice(first,first+2).map(item=>[item.style,item.text.slice(0,5)]),[['EdictQuadroValor','M54.5'],['EdictQuadroValor','M51.3']]);
+  assert.deepEqual((await readPleading(result)).body.find(block=>block.type==='summary').rows,loas.body.find(block=>block.type==='summary').rows);
+});
 test('letterhead, footer and styles of the base reach the pleading untouched',async()=>{
   const result=await renderPleading(base,content(loas));
   for(const path of ['word/styles.xml','word/header1.xml','word/footer1.xml','word/media/image1.png'])

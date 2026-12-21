@@ -56,7 +56,7 @@ const contract=`Você redige peças processuais para um escritório de advocacia
 Formato:
 - Você escreve blocos; o documento base cuida de fonte, tamanho, cor, espaçamento e numeração. Não numere seções, alíneas nem listas, e não use markdown.
 - address: o endereçamento. body: da qualificação ao valor da causa. attachments: tudo o que vem depois das assinaturas, como quesitos e rol de documentos; nunca no body.
-- heading: seção, com numbered verdadeiro salvo quando a orientação disser sem número. subheading: subtítulo. action: nome da ação. paragraph: parágrafo. quotation: transcrição de lei ou documento. letters: pedidos em alíneas. numbers: quesitos e rol. summary: quadro-resumo de rótulo e valor.
+- heading: seção, com numbered verdadeiro salvo quando a orientação disser sem número. subheading: subtítulo. action: nome da ação. paragraph: parágrafo. quotation: transcrição de lei ou documento. letters: pedidos em alíneas. numbers: quesitos e rol. summary: quadro-resumo de rótulo e valores; cada item de values fica na própria linha, então mais de um CID, benefício ou data nunca se juntam no mesmo item.
 - fixed: texto literal do escritório, marcado nos guias e treinamentos como [[texto: nome]]. Indique o nome e os valores dos campos entre chaves; nunca copie nem reescreva esse texto em outro bloco.
 - Dentro de um texto, a única marcação é **negrito**. Cada texto é uma linha só.
 - city: cidade e UF da subseção ou comarca, como Cidade/UF, para a linha de data.
@@ -67,6 +67,7 @@ Provas:
 - Nunca complete por suposição. Dado indispensável que falte ou esteja em conflito vira [A conferir: o que falta] no lugar do dado.
 - notes: avisos curtos ao responsável sobre o que não cabe no texto, como divergência entre documentos, documento vencido ou que falta pedir. Não repita o que já está em [A conferir: ...] nem informação que <levantamento> dá como missing: o sistema já avisa.
 - idade_em_meses dá, para cada data do documento, quantos meses completos se passaram até hoje. Use esse número para validade; não recalcule.
+- cliente é o cadastro do escritório. Na qualificação, use o RG, o endereço e os demais dados dele que faltarem nos documentos, sem [A conferir: ...], e diga em notes quais vieram só do cadastro. Se o documento assinado divergir, vale o documento, com nota. Na carteira de identidade nova (CIN), o registro geral é o próprio CPF: sem RG no cadastro, qualifique só com o CPF e não peça o RG.
 - <levantamento> traz o que já foi localizado no caso, com a fonte. Use como ponto de partida e confira no documento.
 - Em cada documento, leitura é o que já se sabe dele: tipo, titular e relação com o cliente, resumo, pontos com a página, dúvidas e problemas de legibilidade. Comece por ela para entender o caso. Ela localiza e interpreta, mas a prova é o texto em paginas ou a resposta em conferencias: copie dali números, datas e nomes. Dúvida da leitura que não foi resolvida não vira fato na peça.
 - conferencias são perguntas já respondidas olhando a página original. Prevalecem sobre a transcrição daquela página; resposta null quer dizer que nem o original esclareceu.
@@ -80,7 +81,7 @@ Se a minuta estiver correta, devolva changes vazio.`;
 const blockTexts=(block:PleadingBlock):string[]=>{
   switch(block.type){
     case 'letters':case 'numbers':return block.items;
-    case 'summary':return block.rows.flatMap(row=>[row.label,row.value]);
+    case 'summary':return block.rows.flatMap(row=>[row.label,...row.values]);
     case 'fixed':return block.values.map(item=>item.value);
     default:return [block.text];
   }
@@ -96,6 +97,7 @@ const gathering=`Você levanta as informações de um caso antes da redação da
 - conflict: documentos dizem coisas diferentes; value com as versões, sources com todas, note com a divergência.
 - missing: não está em nenhum documento; value null e sources vazio.
 - not_applicable: a condição do item não ocorre neste caso; value null e sources vazio.
+cliente é o cadastro do escritório: complete a qualificação com ele o que faltar nos documentos, dizendo em note que o dado veio do cadastro. RG que só está no cadastro não é missing. Na carteira de identidade nova (CIN), o registro geral é o próprio CPF.
 Nunca complete por suposição. Devolva todos os itens, com a mesma key, uma vez cada. note é null quando não há o que explicar.
 Comece pela leitura de cada documento, que é o que já se sabe dele, e confirme em paginas. contexto só ajuda a saber o que procurar; nunca é value nem fonte.
 checks: dúvidas que se resolvem olhando a página original e que mudam a peça. Use quando a leitura registra dúvida ou problema de legibilidade, quando a transcrição parece errada ou incompleta, quando documentos divergem ou quando a página não veio em paginas. Informe documento, página e uma pergunta objetiva, da mais importante para a menos. Não pergunte o que já está claro nem o que já está em conferencias. Sem dúvida, lista vazia.`;

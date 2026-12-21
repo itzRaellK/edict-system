@@ -15,7 +15,7 @@ export const PleadingBlock=z.union([
   z.object({type:z.literal('quotation'),text}).strict(),
   z.object({type:z.literal('letters'),items:z.array(text).min(1)}).strict(),
   z.object({type:z.literal('numbers'),items:z.array(text).min(1)}).strict(),
-  z.object({type:z.literal('summary'),rows:z.array(z.object({label:text,value:text}).strict()).min(1)}).strict(),
+  z.object({type:z.literal('summary'),rows:z.array(z.object({label:text,values:z.array(text).min(1)}).strict()).min(1)}).strict(),
   z.object({type:z.literal('fixed'),name:text,values:z.array(z.object({name:text,value:text}).strict())}).strict(),
 ]);
 export type PleadingBlock=z.output<typeof PleadingBlock>;

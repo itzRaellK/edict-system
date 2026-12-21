@@ -35,6 +35,28 @@
       return y;
     } catch { return 0; }
   }
+  // The editor covers the header and the footer with a white veil while the body is edited, and the logo looks faded. The
+  // name of that function changes with the version, so it is found by what it paints; not found, the veil stays.
+  async function showHeader(item) {
+    // The drawing code arrives after the window of the editor and before the first page is drawn.
+    for (let attempt = 0; attempt < 1200 && item.box.isConnected; attempt++) {
+      let found = false;
+      try {
+        for (const kind of Object.values(item.box.querySelector('iframe').contentWindow.AscCommon)) {
+          const methods = typeof kind === 'function' && kind.prototype;
+          if (!methods) continue;
+          for (const name of Object.keys(methods)) {
+            // Read without running the getters, some of which fail outside an instance.
+            const method = Object.getOwnPropertyDescriptor(methods, name).value;
+            if (typeof method !== 'function' || method.length || !method.toString().includes('(255,255,255,140)')) continue;
+            methods[name] = () => {}; found = true;
+          }
+        }
+      } catch { /* not there yet */ }
+      if (found) return;
+      await new Promise(done => setTimeout(done, 50));
+    }
+  }
   // The new copy is still being laid out when it says it is ready, and goes back to the top while it adjusts the zoom: it is
   // shown only after staying in the place for half a second.
   async function restore(item, y) {
@@ -68,6 +90,7 @@
       onOutdatedVersion() { if (mine()) tell('outdated', { id }); },
       onRequestRefreshFile() { if (mine()) tell('outdated', { id }); },
     } });
+    void showHeader(item);
   }
   addEventListener('message', event => {
     if (event.source !== parent || !event.data || event.data.target !== 'edict-editor') return;
