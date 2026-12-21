@@ -14,7 +14,6 @@ export interface PleadingDetail {
   pleading:Pleading&{instructions:string|null;concludedAt:string|null};
   pending:PleadingPending[];knowledge:{title:string;training:boolean}[];drafts:PleadingDraft[];
 }
-export interface PleadingOptions {types:{id:string;name:string;hasBase:boolean}[];people:{id:string;name:string}[]}
 export interface PleadingCase {id:string;clientName:string;clientDocument:string;matterType:string;lawsuitNumber:string|null;protocolNumber:string|null}
 /** Filters of the list: the search takes the client (name or CPF/CNPJ) or the number of the process. */
 export interface PleadingFilters extends PeriodFilter {area?:string;search?:string;matterTypeId?:string;typeId?:string;responsibleId?:string;situation?:PleadingSituation}
@@ -22,7 +21,7 @@ export interface PleadingCreate {id:string;caseId:string;typeId:string;responsib
 export type PleadingResult<T>={ok:true;data:T}|{ok:false;code:string};
 export interface PleadingsBridge {
   list(input:PleadingFilters&{after?:string;caseId?:string}):Promise<PleadingResult<{rows:Pleading[];nextCursor:string|null}>>;
-  options():Promise<PleadingResult<PleadingOptions>>;
+  options(input:{search:string;offset:number}):Promise<PleadingResult<{options:{value:string;label:string}[];nextOffset:number|null}>>;
   cases(input:{search:string;offset:number;area?:string}):Promise<PleadingResult<{options:PleadingCase[];nextOffset:number|null}>>;
   get(input:{id:string}):Promise<PleadingResult<PleadingDetail>>;
   create(input:PleadingCreate):Promise<PleadingResult<PleadingDetail>>;
@@ -42,7 +41,6 @@ export const pleadingRefreshMs=6_000;
 export const pleadingUuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export function pleadingRequest(operation:PleadingOperation,input:unknown):{path:string;method:'GET'|'POST';body?:string}|null{
   const base='/v1/pleadings';
-  if(operation==='options')return input===undefined?{path:base+'/options',method:'GET'}:null;
   if(!input||typeof input!=='object'||Array.isArray(input))return null;
   const value=input as Record<string,unknown>,only=(...keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
   if(operation==='list'){
@@ -53,9 +51,9 @@ export function pleadingRequest(operation:PleadingOperation,input:unknown):{path
     const query=new URLSearchParams(Object.entries(value).filter(([,item])=>item!==undefined) as [string,string][]);
     return {path:base+(query.size?'?'+query:''),method:'GET'};
   }
-  if(operation==='cases'){
-    if(!only('search','offset','area')||value.area!==undefined&&(typeof value.area!=='string'||!value.area||value.area.length>80)||typeof value.search!=='string'||value.search.length>120||!Number.isSafeInteger(value.offset)||(value.offset as number)<0)return null;
-    return {path:base+'/cases?'+new URLSearchParams({search:value.search,offset:String(value.offset),...(value.area?{area:value.area as string}:{})}),method:'GET'};
+  if(operation==='cases'||operation==='options'){
+    if(!only('search','offset',...(operation==='cases'?['area']:[]))||value.area!==undefined&&(typeof value.area!=='string'||!value.area||value.area.length>80)||typeof value.search!=='string'||value.search.length>120||!Number.isSafeInteger(value.offset)||(value.offset as number)<0)return null;
+    return {path:`${base}/${operation}?`+new URLSearchParams({search:value.search,offset:String(value.offset),...(value.area?{area:value.area as string}:{})}),method:'GET'};
   }
   if(!pleadingUuid(value.id))return null;
   if(operation==='create'){

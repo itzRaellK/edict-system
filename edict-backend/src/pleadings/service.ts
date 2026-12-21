@@ -25,6 +25,7 @@ const situations=['new','generating','reviewing','failed','concluded'] as const,
 export const PleadingListQuery=z.object({after:z.string().max(200).optional(),caseId:z.uuid().optional(),area,search:term,from:instant,to:instant,
   matterTypeId:z.uuid().optional(),typeId:z.uuid().optional(),responsibleId:z.uuid().optional(),situation:z.enum(situations).optional()}).strict();
 export const PleadingCasesQuery=z.object({area,search:z.string().trim().max(120).optional(),offset:z.coerce.number().int().min(0).max(10000).optional()}).strict();
+export const PleadingOptionsQuery=z.object({search:z.string().trim().max(120).optional(),offset:z.coerce.number().int().min(0).max(10000).optional()}).strict();
 export const PleadingCreateBody=z.object({id:z.uuid(),caseId:z.uuid(),typeId:z.uuid(),responsibleId:z.uuid().nullable(),
   instructions:z.string().trim().max(4000).nullable()}).strict();
 export interface PleadingTask {generationId:string;pleadingId:string;actorId:string;authId:string}
@@ -66,12 +67,12 @@ export class Pleadings {
       return {rows:items,nextCursor:rows.length>pageSize&&last?Buffer.from(JSON.stringify({at:last.updatedAt,id:last.id})).toString('base64url'):null};
     },true);
   }
-  /** What the form and the filters offer: types with a base DOCX and the people who may be responsible. */
-  options(actor:Actor){
+  /** The types of pleading, for the form and the filters, a page at a time. */
+  options(actor:Actor,input:z.infer<typeof PleadingOptionsQuery>){
     return this.session(actor,async db=>{
-      const types=(await db.query('SELECT id,name,has_base AS "hasBase" FROM pleadings.pleading_types_overview WHERE status=\'active\' ORDER BY name')).rows;
-      const people=(await db.query("SELECT id,name FROM users.users WHERE status='active' ORDER BY name LIMIT 500")).rows;
-      return {types,people};
+      const offset=input.offset??0,{rows}=await db.query<{value:string;label:string}>(`SELECT id AS value,name AS label FROM pleadings.pleading_types_overview
+        WHERE status='active' AND ($1='' OR strpos(${plain('name')},$1)>0) ORDER BY name,id LIMIT $2 OFFSET $3`,[searchTerm(input.search).text,optionSize+1,offset]);
+      return {options:rows.slice(0,optionSize),nextOffset:rows.length>optionSize?offset+optionSize:null};
     },true);
   }
   cases(actor:Actor,input:z.infer<typeof PleadingCasesQuery>){

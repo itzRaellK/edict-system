@@ -8,11 +8,12 @@ import {toast} from '../toast';
 
 const FileViewer=lazy(async()=>({default:(await import('../viewer/FileViewer')).FileViewer}));
 const extension=(name:string)=>/\.([^.]+)$/.exec(name)?.[1]?.toUpperCase()??'Arquivo';
-/** The files of the case folder, its own and the ones linked from the client folder; a click opens the viewer. */
-export function CaseDocuments({clientId,caseId}:{clientId:string;caseId:string}){
+/** The files of the case folder, its own and the ones linked from the client folder; a click opens the viewer. The panel folds like Contexto. */
+export function CaseDocuments({id,open:shown,clientId,caseId}:{id:string;open:boolean;clientId?:string;caseId?:string}){
  const [documents,setDocuments]=useState<ClientDocument[]|null>(null),[viewing,setViewing]=useState<number|null>(null),[last,setLast]=useState<number|null>(null);
  useEffect(()=>{
   let active=true;setDocuments(null);
+  if(!clientId||!caseId)return;
   const bridge=window.edict?.clientDocuments;
   void Promise.all([bridge?.list({clientId,filters:{category:'process',caseId}}),bridge?.references({caseId})]).catch(()=>[]).then(results=>{
    if(!active)return;
@@ -23,8 +24,8 @@ export function CaseDocuments({clientId,caseId}:{clientId:string;caseId:string})
   return()=>{active=false;};
  },[clientId,caseId]);
  const open=(index:number)=>{setViewing(index);setLast(index);};
- return <aside className="pleading-documents" aria-labelledby="pleading-documents-title">
-  <h3 id="pleading-documents-title">Documentos do processo</h3>
+ return <aside id={id} className="context-panel" aria-label="Documentos do processo" aria-hidden={!shown} inert={!shown}><div className="context-panel-content pleading-documents">
+  <header className="context-panel-head"><h2>Documentos do processo</h2></header>
   {!documents?<SkeletonGroup label="Carregando documentos" className="pleading-documents-list">{[0,1,2,3].map(item=><Skeleton key={item} className="pleading-document-skeleton"/>)}</SkeletonGroup>
   :!documents.length?<p>Nenhum documento neste processo.</p>
   :<ul className="pleading-documents-list">{documents.map((item,index)=><li key={item.id}>
@@ -36,5 +37,5 @@ export function CaseDocuments({clientId,caseId}:{clientId:string;caseId:string})
    onDownload={item=>{const file=documents.find(row=>row.id===item.id);if(file)void saveClientDownload(file);}}
    load={async item=>{const result=await window.edict!.clientDocuments.preview({id:item.id});
     return result.ok?result:{ok:false,message:result.code==='too_large'?'Arquivo grande demais para visualizar no aplicativo (acima de 50 MB). Baixe para abrir no computador.':'Não consegui abrir este documento.'};}}/></Suspense>}
- </aside>;
+ </div></aside>;
 }

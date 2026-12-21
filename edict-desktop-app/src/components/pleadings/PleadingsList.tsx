@@ -1,5 +1,5 @@
-import {useCallback,useEffect,useRef,useState} from 'react';
-import {pleadingRefreshMs,pleadingSituations,type Pleading,type PleadingFilters,type PleadingOptions} from '../../../shared/pleadings';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {pleadingRefreshMs,pleadingSituations,type Pleading,type PleadingFilters} from '../../../shared/pleadings';
 import type {UserProfile} from '../../../shared/profile';
 import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
@@ -13,10 +13,10 @@ import {toast} from '../toast';
 import {PleadingConfirmModal} from './PleadingConfirmModal';
 import {PleadingCreateModal} from './PleadingCreateModal';
 import {pleadingMessage,processNumber,situationLabels} from './pleading-text';
+import {loadPleadingTypes,loadResponsibles,matterTypesOf} from './pleading-options';
 import {pleadingsTableColumns} from './table-layouts';
 import './pleadings.css';
 
-const optionSize=20;
 const plain=(value:string)=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
 const digits=(value:string)=>value.replace(/\D/g,'');
 /** The same comparison the backend makes: any part of the text, or of the numbers when no letter was typed. */
@@ -39,26 +39,13 @@ export default function PleadingsList({profile,area,onOpen}:{profile:UserProfile
   if(!result?.ok)throw new Error(pleadingMessage(result?.code));
   return result.data;
  },[filterKey]);
- const choices=useRef<Promise<PleadingOptions>|null>(null);
- const choose=useCallback((pick:(options:PleadingOptions)=>{id:string;name:string}[])=>async(search:string,offset:number)=>{
-  const options=await(choices.current??=(async()=>{const result=await window.edict?.pleadings.options();if(!result?.ok)throw new Error(pleadingMessage(result?.code));return result.data;})().catch(error=>{choices.current=null;throw error;}));
-  const items=pick(options).filter(item=>plain(item.name).includes(plain(search).trim()));
-  return {options:items.slice(offset,offset+optionSize).map(item=>({value:item.id,label:item.name})),nextOffset:items.length>offset+optionSize?offset+optionSize:null};
- },[]);
- // The action types of this area, from the same options the Processos page uses.
- const areaId=useRef<string|null>(null);
- const loadMatters=useCallback(async(search:string,offset:number)=>{
-  const read=async(input:Parameters<NonNullable<Window['edict']>['cases']['options']>[0])=>{const result=await window.edict?.cases.options(input);if(!result?.ok)throw new Error(pleadingMessage(undefined));return result.data;};
-  areaId.current??=(await read({field:'practice_area',search:area,offset:0})).options.find(item=>item.label===area)?.value??null;
-  return areaId.current?read({field:'matter_type',parent:areaId.current,search,offset}):{options:[],nextOffset:null};
- },[area]);
- const loadTypes=useCallback(choose(options=>options.types),[choose]),loadPeople=useCallback(choose(options=>options.people),[choose]);
+ const loadMatters=useMemo(()=>matterTypesOf(area),[area]);
  const loadSituations=useCallback(async(search:string)=>({options:pleadingSituations.map(value=>({value,label:situationLabels[value]})).filter(item=>plain(item.label).includes(plain(search).trim())),nextOffset:null}),[]);
  const definitions:FilterDefinition[]=[
   {key:'search',kind:'text',label:'Nome, CPF/CNPJ ou número do processo',selected:selected.search},
   {key:'matterTypeId',label:'Tipo de ação',emptyOption:false,selected:selected.matterTypeId,loadOptions:loadMatters},
-  {key:'typeId',label:'Peça',emptyOption:false,selected:selected.typeId,loadOptions:loadTypes},
-  {key:'responsibleId',label:'Responsável',emptyOption:false,selected:selected.responsibleId,loadOptions:loadPeople},
+  {key:'typeId',label:'Peça',emptyOption:false,selected:selected.typeId,loadOptions:loadPleadingTypes},
+  {key:'responsibleId',label:'Responsável',emptyOption:false,selected:selected.responsibleId,loadOptions:loadResponsibles},
   {key:'situation',label:'Situação',emptyOption:false,selected:selected.situation,loadOptions:loadSituations},
   ...periodDefinitions(selected),
  ];
@@ -70,14 +57,14 @@ export default function PleadingsList({profile,area,onOpen}:{profile:UserProfile
  },[working,upsert,filterKey]);
  async function confirm(){
   if(!deleting||busy)return;
-  const row=deleting;setBusy(true);
+  const row=deleting,finishUpdate=data.beginRowUpdate(row.id);setBusy(true);
   try{
    const result=await window.edict?.pleadings.remove({id:row.id});
    if(!alive.current)return;
    if(!result?.ok){toast.error(pleadingMessage(result?.code));play('error');return;}
    data.remove(row.id);setDeleting(null);play('success');toast.success('Peça excluída.');
   }catch{if(alive.current){toast.error(pleadingMessage(undefined));play('error');}}
-  finally{if(alive.current)setBusy(false);}
+  finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  async function download(row:Pleading){
   const result=await window.edict?.pleadings.save({draftId:row.draftId!}).catch(()=>undefined);

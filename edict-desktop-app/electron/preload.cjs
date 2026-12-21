@@ -108,7 +108,7 @@ contextBridge.exposeInMainWorld('edict', {
     start: input => ipcRenderer.invoke('messaging:start',input),
   },
   pleadings: {
-    options: () => ipcRenderer.invoke('pleadings:options'),
+    options: input => ipcRenderer.invoke('pleadings:options',input),
     list: input => ipcRenderer.invoke('pleadings:list',input),
     cases: input => ipcRenderer.invoke('pleadings:cases',input),
     get: input => ipcRenderer.invoke('pleadings:get',input),

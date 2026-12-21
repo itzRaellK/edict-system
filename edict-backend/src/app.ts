@@ -19,7 +19,7 @@ import type { Voice } from './voice.js';
 import type { RunPodControl } from './integrations/runpod.js';
 import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './record-management.js';
 import {MessagingHistoryQuery,MessagingLinkBody,MessagingListQuery,MessagingPeopleQuery,MessagingSendBody,MessagingSimulationBody,MessagingStartBody,type Messaging} from './messaging.js';
-import {PleadingCasesQuery,PleadingCreateBody,PleadingListQuery,type Pleadings} from './pleadings/service.js';
+import {PleadingCasesQuery,PleadingCreateBody,PleadingListQuery,PleadingOptionsQuery,type Pleadings} from './pleadings/service.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
 export const DesktopFailureSchema=z.object({
@@ -153,7 +153,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     };
     const id=(params:unknown)=>parse(z.object({id:z.uuid()}),params).id,runs={config:{rateLimit:{max:executionSettings.server.runsPerMinute,timeWindow:'1 minute'}}};
     app.get('/v1/pleadings',request=>pleadings.list(request.actor!,parse(PleadingListQuery,request.query)));
-    app.get('/v1/pleadings/options',request=>pleadings.options(request.actor!));
+    app.get('/v1/pleadings/options',request=>pleadings.options(request.actor!,parse(PleadingOptionsQuery,request.query)));
     app.get('/v1/pleadings/cases',request=>pleadings.cases(request.actor!,parse(PleadingCasesQuery,request.query)));
     app.post('/v1/pleadings',runs,async(request,reply)=>reply.code(201).send(await pleadings.create(request.actor!,parse(PleadingCreateBody,request.body))));
     app.get('/v1/pleadings/:id',(request,reply)=>{reply.header('Cache-Control','private, no-store');return pleadings.get(request.actor!,id(request.params));});

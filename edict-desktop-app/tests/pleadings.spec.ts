@@ -11,6 +11,7 @@ const type={id:uid(5),name:'Petição inicial',hasBase:true},matter={id:uid(8),n
  kase={id:uid(6),clientName:'Maria Fictícia da Silva',clientDocument:'90123456001',matterType:matter.name,lawsuitNumber:null,protocolNumber:'1234567890'};
 let server:Server,app:ElectronApplication,page:Page,directory:string,reads:number,uploads:{after:string|null;bytes:number}[],pleading:Record<string,any>|null,created:any,lists:Record<string,string>[],caseSearch:Record<string,string>[];
 let drafts:Record<string,any>[],pending:Record<string,any>[];
+let many=0,removal:Promise<void>|null=null;
 const when='2026-12-18T14:00:00Z',row=()=>({...pleading,pendingCount:pending.filter(item=>!item.resolved).length,draftId:drafts[0]?.id??null,draftNumber:drafts[0]?.number??null});
 const detail=()=>({pleading:row(),pending,drafts,knowledge:drafts.length?[{title:'BPC/LOAS: petição inicial',training:false},{title:'Preferências do escritório',training:true}]:[]});
 /** The agents finish after a few readings of the page. */
@@ -19,6 +20,8 @@ function finish(){
  pleading.situation='reviewing';drafts=[{id:uid(20),number:1,origin:'generated',author:person.name,createdAt:when}];
  pending=[{id:uid(30),origin:'text',description:'cálculo do valor da causa',resolved:false,resolvedBy:null},{id:uid(31),origin:'note',description:'Há divergência quanto à profissão entre a procuração e o processo administrativo.',resolved:false,resolvedBy:null}];
 }
+const manyRow={caseId:kase.id,clientId:uid(7),clientDocument:kase.clientDocument,area:matter.area,matterTypeId:matter.id,matterType:matter.name,lawsuitNumber:null,protocolNumber:kase.protocolNumber,typeId:type.id,type:type.name,
+ responsibleId:person.id,responsible:person.name,situation:'reviewing',errorCode:null,draftId:uid(20),draftNumber:1,pendingCount:0,status:'active',createdAt:new Date().toISOString(),updatedAt:when};
 async function serve(request:IncomingMessage,response:ServerResponse){
  const url=new URL(request.url!,'http://fixture'),json=(value:unknown,status=200)=>{response.writeHead(status,{'content-type':'application/json'}).end(JSON.stringify(value));},done=()=>{response.writeHead(204).end();};
  const chunks:Buffer[]=[];for await(const chunk of request)chunks.push(chunk as Buffer);const body=Buffer.concat(chunks);
@@ -30,9 +33,9 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  const file=(n:number,title:string,name:string)=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:'application/msword',byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false});
  if(url.pathname==='/rest/v1/client_documents')return json([file(40,'Laudo médico','901.234.560-01 - Laudo médico.doc')]);
  if(url.pathname==='/rest/v1/case_references')return json([file(41,'Comprovante de residência','901.234.560-01 - Comprovante de residência.doc')]);
- if(url.pathname==='/rest/v1/case_options')return json(url.searchParams.get('field')==='eq.practice_area'?[{value:uid(10),label:matter.area}]:url.searchParams.get('parent')==='eq.'+uid(10)?[{value:matter.id,label:matter.name}]:[]);
+ if(url.pathname==='/rest/v1/case_options')return json(url.searchParams.get('field')==='eq.responsible'?[{value:person.id,label:person.name}]:url.searchParams.get('field')==='eq.practice_area'?[{value:uid(10),label:matter.area}]:url.searchParams.get('parent')==='eq.'+uid(10)?[{value:matter.id,label:matter.name}]:[]);
  if(url.pathname.startsWith('/v1/sophia/conversations'))return json({items:[],nextCursor:null});
- if(url.pathname==='/v1/pleadings/options')return json({types:[type],people:[{id:person.id,name:person.name}]});
+ if(url.pathname==='/v1/pleadings/options')return json({options:[{value:type.id,label:type.name}],nextOffset:null});
  if(url.pathname==='/v1/pleadings/cases'){caseSearch.push(Object.fromEntries(url.searchParams));return json({options:[kase],nextOffset:null});}
  if(url.pathname==='/v1/pleadings'&&request.method==='POST'){
   created=JSON.parse(body.toString());reads=0;
@@ -41,6 +44,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   return json(detail(),201);
  }
  if(url.pathname==='/v1/pleadings'){const asked=Object.fromEntries(url.searchParams);lists.push(asked);finish();
+  if(many){await new Promise(done=>setTimeout(done,400));const start=Number(asked.after??0),rows=Array.from({length:many},(_,n)=>({...manyRow,id:uid(1000+n),clientName:`Cliente ${String(n+1).padStart(3,'0')}`}));return json({rows:rows.slice(start,start+100),nextCursor:start+100<many?String(start+100):null});}
   return json({rows:pleading&&asked.area===pleading.area&&(!asked.situation||asked.situation===pleading.situation)?[row()]:[],nextCursor:null});}
  if(url.pathname===`/v1/pleadings/drafts/${uid(20)}/content`){response.writeHead(200,{'content-disposition':"attachment; filename*=UTF-8''peca.docx"}).end('PK conteudo');return;}
  const resolved=/^\/v1\/pleadings\/pending\/(.+)$/.exec(url.pathname);
@@ -48,11 +52,11 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  if(pleading&&url.pathname===`/v1/pleadings/${pleading.id}`){finish();return json(detail());}
  if(url.pathname.endsWith('/drafts')){uploads.push({after:url.searchParams.get('after'),bytes:body.length});drafts.unshift({id:uid(21),number:2,origin:'uploaded',author:person.name,createdAt:when});return done();}
  if(url.pathname.endsWith('/conclude')){pleading!.situation='concluded';return done();}
- if(url.pathname.endsWith('/delete')){pleading=null;return done();}
+ if(url.pathname.endsWith('/delete')){if(removal)await removal;pleading=null;return done();}
  json({},404);
 }
 test.beforeEach(async()=>{
- reads=0;uploads=[];pleading=null;drafts=[];pending=[];created=null;lists=[];caseSearch=[];
+ reads=0;uploads=[];pleading=null;drafts=[];pending=[];created=null;lists=[];caseSearch=[];many=0;removal=null;
  directory=await mkdtemp(join(root,'.cache/pleadings-ui-'));server=createServer((request,response)=>{void serve(request,response);});
  await new Promise<void>(ready=>server.listen(0,'127.0.0.1',ready));
  const address='http://127.0.0.1:'+(server.address() as {port:number}).port,environment:Record<string,string>={};
@@ -103,6 +107,11 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
   await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath(name+'.png')});
  }
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1366,768));
+ // The files fold away and come back from the same icon; the document takes their room.
+ const sheet=dialog.getByRole('region',{name:'Documento da peça'}),width=()=>sheet.evaluate(element=>element.getBoundingClientRect().width),before=await width();
+ await dialog.getByRole('button',{name:'Recolher documentos do processo'}).click();await expect(files).toHaveCount(0);await expect.poll(width).toBeGreaterThan(before+200);
+ await page.screenshot({path:info.outputPath('peca-recolhida.png')});
+ await dialog.getByRole('button',{name:'Mostrar documentos do processo'}).click();await expect(files.getByRole('listitem')).toHaveCount(2);await expect.poll(width).toBe(before);
  await files.getByRole('button',{name:'Abrir Laudo médico'}).click();const viewer=page.getByRole('dialog',{name:/Laudo médico/});await expect(viewer).toBeVisible();await viewer.getByRole('button',{name:'Fechar modal'}).click();await expect(viewer).toHaveCount(0);
  const saved=join(directory,'baixada.docx');await app.evaluate(({dialog:native},path)=>{native.showSaveDialog=(async()=>({canceled:false,filePath:path})) as never;},saved);
  await download.click();await expect(page.getByText('Peça baixada.')).toBeVisible();expect(await readFile(saved,'utf8')).toBe('PK conteudo');
@@ -122,4 +131,23 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  await page.getByRole('button',{name:/^Filtros/}).click();await filters.getByRole('button',{name:'Limpar filtros'}).click();await page.keyboard.press('Escape');await expect(table.getByText('Concluída')).toBeVisible();
  await table.getByRole('button',{name:/^Excluir /}).click();await page.getByRole('dialog',{name:'Excluir peça?'}).getByRole('button',{name:'Excluir definitivamente'}).click();
  await expect(page.getByText('Nenhuma peça criada neste mês.')).toBeVisible();
+});
+
+test('the table loads as every other page: 100 at a time, skeletons, remembered filters and row feedback',async()=>{
+ many=130;await page.getByRole('button',{name:'Peças',exact:true}).click();
+ const table=page.getByRole('table',{name:'Peças'}),rows=table.locator('tbody .data-row'),placeholders=table.locator('.data-skeleton-body tr');
+ await expect(placeholders).toHaveCount(20);await expect(rows).toHaveCount(100);await expect(placeholders).toHaveCount(0);
+ // The next page is read only near the end, with one placeholder row, and nothing is asked again after the last one.
+ expect(lists.filter(item=>item.after)).toHaveLength(0);
+ await page.locator('.data-viewport').evaluate(element=>{element.scrollTop=element.scrollHeight;});await expect(placeholders).toHaveCount(1);await expect(rows).toHaveCount(130);
+ expect(lists.filter(item=>item.after).map(item=>item.after)).toEqual(['100']);await expect(page.getByRole('button',{name:'Carregar mais'})).toHaveCount(0);
+ // Changing tabs and coming back keeps the rows and the scroll, without another reading.
+ const area=()=>lists.filter(item=>item.area===matter.area).length,read=area(),position=await page.locator('.data-viewport').evaluate(element=>element.scrollTop);
+ await page.getByRole('link',{name:'Consumidor',exact:true}).click();await expect(page.getByText('Nenhuma peça criada neste mês.')).toBeVisible();
+ await page.getByRole('link',{name:'Previdenciário',exact:true}).click();await expect(rows).toHaveCount(130);expect(area()).toBe(read);
+ await expect.poll(()=>page.locator('.data-viewport').evaluate(element=>element.scrollTop)).toBe(position);
+ // Only the affected row shows the placeholder while it is removed.
+ let release=()=>{};removal=new Promise(done=>{release=done;});
+ await table.getByRole('button',{name:'Excluir Petição inicial de Cliente 130'}).click();await page.getByRole('dialog',{name:'Excluir peça?'}).getByRole('button',{name:'Excluir definitivamente'}).click();
+ await expect(table.locator('.data-row[aria-busy="true"]')).toHaveCount(1);release();await expect(rows).toHaveCount(129);
 });
