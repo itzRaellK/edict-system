@@ -1,90 +1,62 @@
 # Sistema de tarefas
 
-Registro da conversa de 20/12/2026. É um desenho em discussão: nada foi criado no banco, no backend ou nas telas.
+Conversas de 20 e 21/12/2026. É um desenho em discussão: nada foi criado no banco, no backend ou nas telas.
 
-As tarefas serão definidas antes das etapas dos processos. O Edict não copia o sistema usado hoje no escritório: lá, o processo é criado cedo demais só para poder receber tarefas.
+## Decisões do usuário em 21/12/2026
 
-## Demanda, processo e tarefa
+- A referência é o ADVBOX: **toda tarefa fica em um processo**. O cliente vem do processo. Não há tarefa ligada só ao cliente, à demanda, ao lead ou a nada.
+- **O processo pode ser criado a qualquer momento, desde que a pessoa já seja cliente.** Lead não tem processo; depois da conversão em cliente, pode ter. O banco já aplica essa regra em `matters.cases`.
+- A tarefa não tem campo de resultado.
+- As etapas e fases do processo serão definidas no futuro. Até lá, a tarefa não muda nada no processo.
 
-| Item | O que é |
+Estas decisões substituem o desenho de 20/12/2026, em que a tarefa podia ficar na demanda ou no cliente e o processo só nascia depois da análise aprovada.
+
+## A tarefa
+
+| Campo | Regra |
 | --- | --- |
-| **Demanda** | O assunto que o cliente trouxe. É nela que acontece a análise |
-| **Processo** | Nasce quando a análise é aprovada, já ligado à demanda |
-| **Tarefa** | Algo que uma pessoa precisa fazer |
-
-A tarefa pode estar ligada a uma demanda, a um processo, a um cliente ou a nada, no caso de uma tarefa interna.
-
-Se a análise não for aprovada, a demanda fica guardada com o motivo e não vira processo. Ela pode ser reaberta, por exemplo, com um documento novo. O usuário aprovou essa separação como primeira tentativa, a avaliar no uso.
-
-## Pessoas
-
-**Decisões do usuário:**
-
-| Papel | Regra |
-| --- | --- |
-| **Autor** | A conta que criou a tarefa. Automático, sem edição; aparece na linha do tempo |
+| **Processo** | Obrigatório, um só. Busca por nome, CPF ou número do processo/protocolo; cada opção mostra nome, CPF, número e tipo de ação, como em Nova peça |
+| **O que precisa ser feito** | Texto escrito por quem cria |
 | **Responsável** | Uma única pessoa, que faz e conclui |
 | **Acompanhantes** | Nenhum ou vários. Só acompanham |
+| **Início** | Obrigatório, definido pela pessoa, pode mudar |
+| **Prazo** | Obrigatório, definido pela pessoa, pode mudar. Com o início, forma o período para realizar a tarefa |
+| **Autor** | Automático, a conta que criou a tarefa |
+| **Concluída em** | Automático |
 
-A separação existe porque hoje quem cria a tarefa também se coloca como responsável, e não dá para saber quem deve fazer.
+Autor e responsável são separados porque hoje quem cria a tarefa também se coloca como responsável, e não dá para saber quem deve fazer.
 
-Mais de um responsável foi avaliado e retirado desta primeira versão.
+## Tabelas (proposta, a revisar antes do SQL)
 
-**Propostas:**
+Schema próprio `tasks`. As duas tabelas têm também as colunas universais do projeto.
 
-- A mesma pessoa não pode ser responsável e acompanhante da mesma tarefa.
-- O autor encontra o que criou no filtro "Criadas por mim", sem precisar se incluir na tarefa.
-- Partes diferentes para pessoas diferentes são tarefas separadas.
-- O responsável pode ser trocado, e a troca fica no histórico.
+### `tasks.tasks`
 
-## Datas
-
-| Data | Quem define | Para que serve |
+| Coluna | Tipo | Regra |
 | --- | --- | --- |
-| **Início** | A pessoa, pode mudar | Quando a tarefa entra na lista de trabalho. Antes disso, já aparece no calendário |
-| **Prazo** | A pessoa, pode mudar | Até quando precisa ser feita |
-| **Concluída em** | Automática | Quando foi concluída de fato |
-| Criada em e atualizada em | Automáticas | Registro interno |
+| `id` | `uuid` | Chave |
+| `case_id` | `uuid` | Processo, obrigatório |
+| `description` | texto | O que precisa ser feito, obrigatório |
+| `responsible_user_id` | `uuid` | Responsável, obrigatório |
+| `starts_on` | data | Início, obrigatório |
+| `due_on` | data | Prazo, obrigatório, nunca antes do início |
+| `completed_at` | data e hora | Vazia enquanto a tarefa está aberta |
+| `completed_by` | `uuid` | Quem concluiu, preenchido com `completed_at` |
 
-O usuário chamou o prazo de "data de conclusão". A proposta é usar **prazo**, para não confundir com o dia em que a tarefa foi concluída.
+O autor é o `created_by` universal. O cliente é consultado pelo processo, sem cópia.
 
-## Textos
+### `tasks.task_followers`
 
-- **Anotação:** o que precisa ser feito, escrita por quem cria.
-- **Resultado:** o que foi feito, preenchido pelo responsável ao concluir.
-
-## Tarefas que movem o processo
-
-O usuário quer que algumas tarefas atualizem a etapa do processo e que outras não mexam nela.
-
-Proposta: a etapa muda pelo **resultado** da tarefa, não pela criação. Cada tipo define o que a pessoa informa ao concluir e o que acontece depois.
-
-| Tipo | Ao concluir, informa | O que acontece |
+| Coluna | Tipo | Regra |
 | --- | --- | --- |
-| Analisar caso | Viável ou não | Viável: cria o processo na via administrativa e abre "Protocolar no INSS" |
-| Protocolar no INSS | Número e data do protocolo | Abre "Acompanhar resultado" |
-| Acompanhar resultado | Decisão e data | Concedido: segue para o financeiro. Negado: abre "Reanalisar caso" |
-| Reanalisar caso | Segue ou não | Segue: passa para a via judicial e abre "Elaborar petição" |
-| Elaborar petição | Peça aprovada | Abre "Distribuir ação" |
-| Distribuir ação | Responsável, jurisdição, comarca e data | O processo passa a constar como distribuído |
-| Tarefa livre | O que foi feito | Não mexe no processo |
+| `id` | `uuid` | Chave |
+| `task_id` | `uuid` | Tarefa |
+| `user_id` | `uuid` | Acompanhante, uma vez por tarefa |
 
-Estes são os tipos sugeridos para começar pelo previdenciário, ainda sem confirmação do usuário. Audiência, sentença, sustentação oral e acórdão entram depois. Consumidor e trabalhista usam a mesma estrutura, com os próprios tipos.
+## Para depois
 
-- Protocolo, decisão e datas ficam em tabelas próprias, para as contagens. A tarefa é o lugar em que a pessoa preenche.
-- "Acompanhar resultado" já nasce ligada ao protocolo certo, sem precisar procurar o registro.
-- A etapa também pode ser corrigida à mão, com registro de quem mudou.
-
-## Ligação com o restante
-
-- **Linha do tempo:** reúne a demanda, as tarefas e o processo, com autor, responsável e acompanhantes.
-- **Peças:** a página recebe as peças das tarefas "Elaborar petição".
-- **Agentes:** no futuro, o agente prepara o parecer da análise ou da reanálise dentro da tarefa. O parecer é revisado, e a pessoa conclui.
+- Algumas tarefas atualizarão a etapa do processo e outras não, como o usuário pediu em 20/12/2026. Depende da definição das [etapas](etapas-dos-processos.md).
 
 ## Decisões pendentes
 
-1. Tipos de tarefa do previdenciário entre a chegada do cliente e a distribuição.
-2. Se a página Etapas e o schema `steps` continuam necessários. Consulte [etapas dos processos](etapas-dos-processos.md).
-3. Como registrar a demanda quando o tipo de ação ainda não é conhecido. Hoje ele é obrigatório em `context.demands`.
-4. Como a revisão da análise e da reanálise entra nas tarefas, com um responsável por tarefa.
-5. Tabelas e colunas, a escrever e revisar antes do SQL.
+1. O que acontece com as tarefas quando o processo é excluído. Proposta: são excluídas junto, como o histórico dele.

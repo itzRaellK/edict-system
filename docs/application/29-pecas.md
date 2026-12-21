@@ -145,8 +145,10 @@ Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passa
 
 Página **Peças** (`#/pecas`, ícone `document`), entre Processos e Comercial:
 
-- **Tabela:** cliente, peça, tipo de ação, responsável, situação, itens a conferir e Atualizado em, com abrir, baixar e excluir.
-- **Nova peça:** processo, tipo, responsável que assina e orientação opcional. Enviar já põe a peça na fila.
+- **Abas (21/12/2026):** Previdenciário, Consumidor e Trabalhista. Cada uma lista as peças dos processos da área e só oferece processos dela em **Nova peça**.
+- **Tabela (21/12/2026):** cliente, processo (número, com o tipo de ação abaixo), peça, responsável, situação e ações (abrir, baixar e excluir). Os itens a conferir aparecem na janela da peça.
+- **Filtros:** cliente (nome ou CPF/CNPJ), número do processo ou protocolo, tipo de ação, peça, responsável e situação. Os textos ignoram acentos, e os números, a máscara.
+- **Nova peça:** processo, tipo, responsável que assina e orientação opcional. O processo é buscado por nome, CPF/CNPJ ou número, e cada opção mostra nome, CPF/CNPJ, número e tipo de ação. Enviar já põe a peça na fila.
 - **Janela da peça:** versões com download, envio da versão editada, lista A conferir com marcação, guias e treinamentos usados, **Escrever de novo** e **Concluir**.
 
 A tabela e a janela se atualizam a cada 6 segundos enquanto os agentes escrevem. Concluir guarda a versão atual na pasta do processo e fecha a peça. O cadastro de tipos, DOCX base e assinaturas ainda não tem tela.

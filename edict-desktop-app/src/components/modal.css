@@ -9,6 +9,8 @@
 .app-modal[data-size="fields"] { height:min(var(--modal-fields-height),calc(100dvh - 32px)); }
 /* Name and description plus one selector, such as Origem with its linked user. */
 .app-modal[data-size="fields-select"] { height:min(calc(var(--modal-fields-height) + var(--form-input-height) + 2px + var(--component-gap)),calc(100dvh - 32px)); }
+/* A long text plus three selectors, such as Nova peça. */
+.app-modal[data-size="fields-selects"] { height:min(calc(var(--modal-fields-height) + 2 * (var(--form-input-height) + 2px + var(--component-gap))),calc(100dvh - 32px)); }
 .app-modal[data-size="confirm"] { height:min(var(--modal-confirm-height),calc(100dvh - 32px)); }
 .app-modal[data-size="user"] { height:min(calc(var(--modal-form-height) + 2 * (var(--form-input-height) + 2px + var(--component-gap))),calc(100dvh - 32px)); }
 .app-modal[data-size="form"] { height:min(var(--modal-form-height),calc(100dvh - 32px)); }

@@ -20,8 +20,10 @@ import {deletePleadings} from './removal.js';
 
 const DOCX='application/vnd.openxmlformats-officedocument.wordprocessingml.document',pageSize=100,optionSize=20;
 const cursor=z.object({at:z.string().max(40),id:z.uuid()}).strict();
-export const PleadingListQuery=z.object({after:z.string().max(200).optional(),caseId:z.uuid().optional()}).strict();
-export const PleadingCasesQuery=z.object({search:z.string().trim().max(120).optional(),offset:z.coerce.number().int().min(0).max(10000).optional()}).strict();
+const situations=['new','generating','reviewing','failed','concluded'] as const,area=z.string().trim().min(1).max(80).optional(),term=z.string().trim().min(1).max(160).optional();
+export const PleadingListQuery=z.object({after:z.string().max(200).optional(),caseId:z.uuid().optional(),area,client:term,process:term,
+  matterTypeId:z.uuid().optional(),typeId:z.uuid().optional(),responsibleId:z.uuid().optional(),situation:z.enum(situations).optional()}).strict();
+export const PleadingCasesQuery=z.object({area,search:z.string().trim().max(120).optional(),offset:z.coerce.number().int().min(0).max(10000).optional()}).strict();
 export const PleadingCreateBody=z.object({id:z.uuid(),caseId:z.uuid(),typeId:z.uuid(),responsibleId:z.uuid().nullable(),
   instructions:z.string().trim().max(4000).nullable()}).strict();
 export interface PleadingTask {generationId:string;pleadingId:string;actorId:string;authId:string}
@@ -29,9 +31,14 @@ type Storage=Pick<Backblaze,'put'|'get'|'streamById'|'removeClientObject'>;
 interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;archive:Pick<DocumentArchive,'process'|'sources'>;provider:ModelProvider;
   clientDocuments:Pick<ClientDocuments,'upload'>;audit?:Pick<Audit,'event'>;dispatch?:(task:PleadingTask)=>Promise<void>}
 
-const overview=`id,case_id AS "caseId",client_id AS "clientId",client_name AS "clientName",matter_type AS "matterType",lawsuit_number AS "lawsuitNumber",
-  protocol_number AS "protocolNumber",pleading_type AS "type",responsible,situation,error_code AS "errorCode",draft_id AS "draftId",draft_number AS "draftNumber",
-  pending_count AS "pendingCount",status,updated_at::text AS "updatedAt"`;
+const overview=`p.id,p.case_id AS "caseId",p.client_id AS "clientId",p.client_name AS "clientName",c.client->>'document' AS "clientDocument",c.practice_area->>'name' AS "area",
+  p.matter_type_id AS "matterTypeId",p.matter_type AS "matterType",p.lawsuit_number AS "lawsuitNumber",p.protocol_number AS "protocolNumber",
+  p.pleading_type_id AS "typeId",p.pleading_type AS "type",p.responsible_user_id AS "responsibleId",p.responsible,p.situation,p.error_code AS "errorCode",
+  p.draft_id AS "draftId",p.draft_number AS "draftNumber",p.pending_count AS "pendingCount",p.status,p.updated_at::text AS "updatedAt"`;
+const source='pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.id=p.case_id';
+/** Typed searches ignore case and accents; a term without letters is also compared as digits, so masks do not matter. */
+const plain=(column:string)=>`translate(lower(${column}),'áàâãéêíóôõúüç','aaaaeeiooouuc')`;
+const searchTerm=(value:string|undefined)=>{const text=(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();return {text,digits:/\p{L}/u.test(text)?'':text.replace(/\D/g,'')};};
 const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 
 /** The pleadings of the cases: the records, the queue of the agents, the drafts and the conclusion in the case folder. */
@@ -43,14 +50,22 @@ export class Pleadings {
     let after:z.infer<typeof cursor>|null=null;
     if(input.after)try{after=cursor.parse(JSON.parse(Buffer.from(input.after,'base64url').toString()));}catch{throw new ServiceError('invalid_request',400);}
     return this.session(actor,async db=>{
-      const {rows}=await db.query<{id:string;updatedAt:string}>(`SELECT ${overview} FROM pleadings.pleadings_overview
-        WHERE ($1::timestamptz IS NULL OR (updated_at,id)<($1::timestamptz,$2::uuid)) AND ($3::uuid IS NULL OR case_id=$3)
-        ORDER BY updated_at DESC,id DESC LIMIT $4`,[after?.at??null,after?.id??null,input.caseId??null,pageSize+1]);
+      const client=searchTerm(input.client),process=searchTerm(input.process);
+      const {rows}=await db.query<{id:string;updatedAt:string}>(`SELECT ${overview} FROM ${source}
+        WHERE ($1::timestamptz IS NULL OR (p.updated_at,p.id)<($1::timestamptz,$2::uuid)) AND ($3::uuid IS NULL OR p.case_id=$3)
+          AND ($5::text IS NULL OR c.practice_area->>'name'=$5)
+          AND ($6='' OR strpos(${plain('p.client_name')},$6)>0 OR ($7<>'' AND strpos(c.client->>'document',$7)>0))
+          AND ($8='' OR strpos(${plain("coalesce(p.protocol_number,'')")},$8)>0
+            OR ($9<>'' AND (strpos(coalesce(p.lawsuit_number,''),$9)>0 OR strpos(regexp_replace(coalesce(p.protocol_number,''),'[^0-9]','','g'),$9)>0)))
+          AND ($10::uuid IS NULL OR p.matter_type_id=$10) AND ($11::uuid IS NULL OR p.pleading_type_id=$11)
+          AND ($12::uuid IS NULL OR p.responsible_user_id=$12) AND ($13::text IS NULL OR p.situation=$13)
+        ORDER BY p.updated_at DESC,p.id DESC LIMIT $4`,[after?.at??null,after?.id??null,input.caseId??null,pageSize+1,input.area??null,client.text,client.digits,
+          process.text,process.digits,input.matterTypeId??null,input.typeId??null,input.responsibleId??null,input.situation??null]);
       const items=rows.slice(0,pageSize),last=items.at(-1);
       return {rows:items,nextCursor:rows.length>pageSize&&last?Buffer.from(JSON.stringify({at:last.updatedAt,id:last.id})).toString('base64url'):null};
     },true);
   }
-  /** What the form of a new pleading offers: types with a base DOCX and the people who may be responsible. */
+  /** What the form and the filters offer: types with a base DOCX and the people who may be responsible. */
   options(actor:Actor){
     return this.session(actor,async db=>{
       const types=(await db.query('SELECT id,name,has_base AS "hasBase" FROM pleadings.pleading_types_overview WHERE status=\'active\' ORDER BY name')).rows;
@@ -60,14 +75,16 @@ export class Pleadings {
   }
   cases(actor:Actor,input:z.infer<typeof PleadingCasesQuery>){
     return this.session(actor,async db=>{
-      const offset=input.offset??0,{rows}=await db.query<{id:string;label:string}>(`SELECT id,concat_ws(' · ',client->>'name',matter_type->>'name',coalesce(lawsuit_number,protocol_number)) AS label
-        FROM matters.cases_overview WHERE status='active' AND ($1='' OR strpos(lower(search),lower($1))>0) ORDER BY client->>'name',id LIMIT $2 OFFSET $3`,[input.search??'',optionSize+1,offset]);
+      const offset=input.offset??0,search=searchTerm(input.search),{rows}=await db.query(`SELECT id,client->>'name' AS "clientName",client->>'document' AS "clientDocument",
+        matter_type->>'name' AS "matterType",lawsuit_number AS "lawsuitNumber",protocol_number AS "protocolNumber" FROM matters.cases_overview
+        WHERE status='active' AND ($4::text IS NULL OR practice_area->>'name'=$4) AND ($1='' OR strpos(${plain('search')},$1)>0 OR ($5<>'' AND strpos(search,$5)>0))
+        ORDER BY client->>'name',id LIMIT $2 OFFSET $3`,[search.text,optionSize+1,offset,input.area??null,search.digits]);
       return {options:rows.slice(0,optionSize),nextOffset:rows.length>optionSize?offset+optionSize:null};
     },true);
   }
   get(actor:Actor,id:string){
     return this.session(actor,async db=>{
-      const pleading=(await db.query(`SELECT ${overview},instructions,concluded_at::text AS "concludedAt" FROM pleadings.pleadings_overview WHERE id=$1`,[id])).rows[0];
+      const pleading=(await db.query(`SELECT ${overview},p.instructions,p.concluded_at::text AS "concludedAt" FROM ${source} WHERE p.id=$1`,[id])).rows[0];
       if(!pleading)throw new ServiceError('pleading_not_found',404);
       const pending=(await db.query('SELECT id,origin,description,resolved_at IS NOT NULL AS resolved,resolved_by AS "resolvedBy" FROM pleadings.pending_items_overview WHERE pleading_id=$1 ORDER BY resolved_at IS NOT NULL,created_at,id',[id])).rows;
       const knowledge=(await db.query(`SELECT t.title,t.training_id IS NOT NULL AS training FROM pleadings.generation_trainings t

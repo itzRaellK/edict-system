@@ -215,3 +215,7 @@ O perfil pessoal e os resumos de Movimentações e Falhas usam o mesmo cache. O 
 `SummaryCards` reserva uma linha para detalhes em cada indicador. Movimentações e Falhas mantêm a mesma altura de faixa quando exibidas com a mesma densidade e disposição de colunas.
 
 `DataTable` recebe os IDs em atualização e mostra o skeleton de cada coluna na linha correspondente. A linha conserva suas dimensões e as demais linhas continuam visíveis. `beginRowUpdate` inicia esse estado antes da escrita e a função que ele retorna encerra o estado no `finally`. As linhas recebem os novos dados quando a escrita é confirmada. Se a operação falhar, o conteúdo anterior reaparece. A transição de opacidade respeita a preferência de movimento reduzido.
+
+## Opções com duas linhas · 21/12/2026
+
+`SearchableSelect` aceita `detailed` quando nomes iguais precisam de uma segunda linha, como os processos de um cliente. Cada opção traz `detail`. A lista mantém a altura padrão, com quatro opções completas no espaço de seis, e rolagem. O modal `fields-selects` atende três seletores e um texto longo, como Nova peça.

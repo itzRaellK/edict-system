@@ -1,4 +1,7 @@
 @layer components {
+  /* Processo column: the number, with the action type below. */
+  .pleading-process { display:grid; gap:2px; }
+  .pleading-process small { font-size:var(--font-caption); color:var(--color-text-secondary); }
   /* Peças: versions, items to check and the guides used, in one scrolling column. */
   .pleading-detail { display:grid; grid-template-columns:minmax(0,1fr); width:100%; align-content:start; gap:16px; }
   .pleading-skeleton { height:72px; }

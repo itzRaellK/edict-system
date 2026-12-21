@@ -1,8 +1,9 @@
 /** Peças (schema pleadings): the records and the agents live in the backend; the page never sees storage keys. */
-export type PleadingSituation='new'|'generating'|'reviewing'|'failed'|'concluded';
+export const pleadingSituations=['new','generating','reviewing','failed','concluded'] as const;
+export type PleadingSituation=typeof pleadingSituations[number];
 export interface Pleading {
-  id:string;caseId:string;clientId:string;clientName:string;matterType:string;lawsuitNumber:string|null;protocolNumber:string|null;
-  type:string;responsible:string|null;situation:PleadingSituation;errorCode:string|null;draftId:string|null;draftNumber:number|null;
+  id:string;caseId:string;clientId:string;clientName:string;clientDocument:string;area:string;matterTypeId:string;matterType:string;lawsuitNumber:string|null;protocolNumber:string|null;
+  typeId:string;type:string;responsibleId:string|null;responsible:string|null;situation:PleadingSituation;errorCode:string|null;draftId:string|null;draftNumber:number|null;
   pendingCount:number;status:'active'|'inactive';updatedAt:string;
 }
 export interface PleadingPending {id:string;origin:'text'|'note'|'unsupported';description:string;resolved:boolean;resolvedBy:string|null}
@@ -12,12 +13,15 @@ export interface PleadingDetail {
   pending:PleadingPending[];knowledge:{title:string;training:boolean}[];drafts:PleadingDraft[];
 }
 export interface PleadingOptions {types:{id:string;name:string;hasBase:boolean}[];people:{id:string;name:string}[]}
+export interface PleadingCase {id:string;clientName:string;clientDocument:string;matterType:string;lawsuitNumber:string|null;protocolNumber:string|null}
+/** Filters of the list: client and process are typed, the others are chosen. */
+export interface PleadingFilters {area?:string;client?:string;process?:string;matterTypeId?:string;typeId?:string;responsibleId?:string;situation?:PleadingSituation}
 export interface PleadingCreate {id:string;caseId:string;typeId:string;responsibleId:string|null;instructions:string|null}
 export type PleadingResult<T>={ok:true;data:T}|{ok:false;code:string};
 export interface PleadingsBridge {
-  list(input:{after?:string;caseId?:string}):Promise<PleadingResult<{rows:Pleading[];nextCursor:string|null}>>;
+  list(input:PleadingFilters&{after?:string;caseId?:string}):Promise<PleadingResult<{rows:Pleading[];nextCursor:string|null}>>;
   options():Promise<PleadingResult<PleadingOptions>>;
-  cases(input:{search:string;offset:number}):Promise<PleadingResult<{options:{id:string;label:string}[];nextOffset:number|null}>>;
+  cases(input:{search:string;offset:number;area?:string}):Promise<PleadingResult<{options:PleadingCase[];nextOffset:number|null}>>;
   get(input:{id:string}):Promise<PleadingResult<PleadingDetail>>;
   create(input:PleadingCreate):Promise<PleadingResult<PleadingDetail>>;
   generate(input:{id:string}):Promise<PleadingResult<null>>;
@@ -40,13 +44,16 @@ export function pleadingRequest(operation:PleadingOperation,input:unknown):{path
   if(!input||typeof input!=='object'||Array.isArray(input))return null;
   const value=input as Record<string,unknown>,only=(...keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
   if(operation==='list'){
-    if(!only('after','caseId')||value.after!==undefined&&!(typeof value.after==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value.after))||value.caseId!==undefined&&!pleadingUuid(value.caseId))return null;
+    const typed=(key:string,limit:number)=>value[key]===undefined||typeof value[key]==='string'&&!!(value[key] as string).trim()&&(value[key] as string).length<=limit;
+    if(!only('after','caseId','area','client','process','matterTypeId','typeId','responsibleId','situation')||!typed('area',80)||!typed('client',160)||!typed('process',160)
+      ||['matterTypeId','typeId','responsibleId'].some(key=>value[key]!==undefined&&!pleadingUuid(value[key]))||value.situation!==undefined&&!pleadingSituations.includes(value.situation as PleadingSituation)
+      ||value.after!==undefined&&!(typeof value.after==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value.after))||value.caseId!==undefined&&!pleadingUuid(value.caseId))return null;
     const query=new URLSearchParams(Object.entries(value).filter(([,item])=>item!==undefined) as [string,string][]);
     return {path:base+(query.size?'?'+query:''),method:'GET'};
   }
   if(operation==='cases'){
-    if(!only('search','offset')||typeof value.search!=='string'||value.search.length>120||!Number.isSafeInteger(value.offset)||(value.offset as number)<0)return null;
-    return {path:base+'/cases?'+new URLSearchParams({search:value.search,offset:String(value.offset)}),method:'GET'};
+    if(!only('search','offset','area')||value.area!==undefined&&(typeof value.area!=='string'||!value.area||value.area.length>80)||typeof value.search!=='string'||value.search.length>120||!Number.isSafeInteger(value.offset)||(value.offset as number)<0)return null;
+    return {path:base+'/cases?'+new URLSearchParams({search:value.search,offset:String(value.offset),...(value.area?{area:value.area as string}:{})}),method:'GET'};
   }
   if(!pleadingUuid(value.id))return null;
   if(operation==='create'){

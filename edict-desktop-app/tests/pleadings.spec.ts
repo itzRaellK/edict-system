@@ -7,8 +7,9 @@ import {join,resolve,dirname,basename} from 'node:path';
 test.describe.configure({timeout:90000});
 const root=resolve(fileURLToPath(new URL('../',import.meta.url))),uid=(n:number)=>'50000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const person={id:uid(1),name:'Advogada Exemplo',unit:{id:uid(2),name:'Unidade'},sector:{id:uid(3),name:'Jurídico'},role:{id:uid(4),name:'Colaborador',code:'member'}};
-const type={id:uid(5),name:'Petição inicial',hasBase:true},kase={id:uid(6),label:'Maria Fictícia da Silva · BPC/LOAS'};
-let server:Server,app:ElectronApplication,page:Page,directory:string,reads:number,uploads:{after:string|null;bytes:number}[],pleading:Record<string,any>|null,created:any;
+const type={id:uid(5),name:'Petição inicial',hasBase:true},matter={id:uid(8),name:'Benefício de Prestação Continuada (BPC/LOAS)',area:'Previdenciário'},
+ kase={id:uid(6),clientName:'Maria Fictícia da Silva',clientDocument:'90123456001',matterType:matter.name,lawsuitNumber:null,protocolNumber:'1234567890'};
+let server:Server,app:ElectronApplication,page:Page,directory:string,reads:number,uploads:{after:string|null;bytes:number}[],pleading:Record<string,any>|null,created:any,lists:Record<string,string>[],caseSearch:Record<string,string>[];
 let drafts:Record<string,any>[],pending:Record<string,any>[];
 const when='2026-12-18T14:00:00Z',row=()=>({...pleading,pendingCount:pending.filter(item=>!item.resolved).length,draftId:drafts[0]?.id??null,draftNumber:drafts[0]?.number??null});
 const detail=()=>({pleading:row(),pending,drafts,knowledge:drafts.length?[{title:'BPC/LOAS: petição inicial',training:false},{title:'Preferências do escritório',training:true}]:[]});
@@ -26,16 +27,18 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   return json({access_token:'eyJhbGciOiJIUzI1NiJ9.'+payload+'.signature',refresh_token:'fixture',token_type:'bearer',expires_in:3600,user:{id:uid(9),email:'pessoa@example.com',aud:'authenticated',role:'authenticated'}});
  }
  if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(person);
+ if(url.pathname==='/rest/v1/case_options')return json(url.searchParams.get('field')==='eq.practice_area'?[{value:uid(10),label:matter.area}]:url.searchParams.get('parent')==='eq.'+uid(10)?[{value:matter.id,label:matter.name}]:[]);
  if(url.pathname.startsWith('/v1/sophia/conversations'))return json({items:[],nextCursor:null});
  if(url.pathname==='/v1/pleadings/options')return json({types:[type],people:[{id:person.id,name:person.name}]});
- if(url.pathname==='/v1/pleadings/cases')return json({options:[kase],nextOffset:null});
+ if(url.pathname==='/v1/pleadings/cases'){caseSearch.push(Object.fromEntries(url.searchParams));return json({options:[kase],nextOffset:null});}
  if(url.pathname==='/v1/pleadings'&&request.method==='POST'){
   created=JSON.parse(body.toString());reads=0;
-  pleading={id:created.id,caseId:kase.id,clientId:uid(7),clientName:'Maria Fictícia da Silva',matterType:'Benefício de Prestação Continuada (BPC/LOAS)',lawsuitNumber:null,protocolNumber:null,type:type.name,
+  pleading={id:created.id,caseId:kase.id,clientId:uid(7),clientName:'Maria Fictícia da Silva',clientDocument:kase.clientDocument,area:matter.area,matterTypeId:matter.id,matterType:matter.name,lawsuitNumber:null,protocolNumber:kase.protocolNumber,typeId:type.id,type:type.name,responsibleId:person.id,
    responsible:person.name,situation:'generating',errorCode:null,status:'active',updatedAt:when,instructions:created.instructions,concludedAt:null};
   return json(detail(),201);
  }
- if(url.pathname==='/v1/pleadings'){finish();return json({rows:pleading?[row()]:[],nextCursor:null});}
+ if(url.pathname==='/v1/pleadings'){const asked=Object.fromEntries(url.searchParams);lists.push(asked);finish();
+  return json({rows:pleading&&asked.area===pleading.area&&(!asked.situation||asked.situation===pleading.situation)?[row()]:[],nextCursor:null});}
  if(url.pathname===`/v1/pleadings/drafts/${uid(20)}/content`){response.writeHead(200,{'content-disposition':"attachment; filename*=UTF-8''peca.docx"}).end('PK conteudo');return;}
  const resolved=/^\/v1\/pleadings\/pending\/(.+)$/.exec(url.pathname);
  if(resolved){pending.find(item=>item.id===resolved[1])!.resolved=JSON.parse(body.toString()).resolved;return done();}
@@ -46,7 +49,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  json({},404);
 }
 test.beforeEach(async()=>{
- reads=0;uploads=[];pleading=null;drafts=[];pending=[];created=null;
+ reads=0;uploads=[];pleading=null;drafts=[];pending=[];created=null;lists=[];caseSearch=[];
  directory=await mkdtemp(join(root,'.cache/pleadings-ui-'));server=createServer((request,response)=>{void serve(request,response);});
  await new Promise<void>(ready=>server.listen(0,'127.0.0.1',ready));
  const address='http://127.0.0.1:'+(server.address() as {port:number}).port,environment:Record<string,string>={};
@@ -72,8 +75,13 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  const form=page.getByRole('dialog',{name:'Nova peça'}),send=form.getByRole('button',{name:'Escrever peça'});
  await expect(form.getByRole('combobox',{name:'Tipo de peça'})).toHaveValue(type.name);await expect(form.getByRole('combobox',{name:'Responsável que assina'})).toHaveValue(person.name);
  await expect(send).toBeDisabled();
- await form.getByRole('combobox',{name:'Processo'}).click();await page.getByRole('option',{name:kase.label}).click();
+ await form.getByRole('combobox',{name:/^Processo/}).fill('901.234');
+ const option=page.getByRole('option',{name:/Maria Fictícia da Silva/});await expect(option).toContainText('901.234.560-01 · 1234567890 · '+matter.name);
+ await expect.poll(()=>caseSearch.at(-1)).toMatchObject({search:'901.234',area:'Previdenciário'});await page.screenshot({path:info.outputPath('processo.png')});await option.click();
  await form.getByLabel('Orientação (opcional)').fill('Destacar o vínculo encerrado.');await page.screenshot({path:info.outputPath('nova.png')});
+ // Every field is visible without scrolling, and the form fills the modal instead of leaving a gap.
+ const room=await form.locator('.modal-body').evaluate(body=>{const style=getComputedStyle(body),content=body.firstElementChild!.getBoundingClientRect().height+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);return {scroll:body.scrollHeight-body.clientHeight,gap:body.clientHeight-content};});
+ expect(room.scroll).toBeLessThanOrEqual(0);expect(room.gap).toBeLessThan(24);
  await send.click();
  const dialog=page.getByRole('dialog',{name:'Petição inicial · Maria Fictícia da Silva'});
  await expect(dialog.getByText(/^Escrevendo/)).toBeVisible();
@@ -88,6 +96,16 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  await dialog.getByRole('button',{name:'Concluir',exact:true}).click();
  const confirm=page.getByRole('dialog',{name:'Concluir peça?'});await expect(confirm).toContainText('1 item a conferir');await confirm.getByRole('button',{name:'Concluir',exact:true}).click();
  const table=page.getByRole('table',{name:'Peças'});await expect(table.getByText('Concluída')).toBeVisible();await page.screenshot({path:info.outputPath('lista.png')});
+ expect(await table.getByRole('columnheader').allInnerTexts()).toEqual(['Cliente','Processo','Peça','Responsável','Situação','Ações']);
+ await expect(table.getByRole('row').nth(1).getByRole('cell').nth(1)).toHaveText('1234567890'+matter.name);
+ // Each area has its tab and its own list; the filters follow the columns.
+ await page.getByRole('link',{name:'Trabalhista',exact:true}).click();await expect(page.getByText('Nenhuma peça criada.')).toBeVisible();expect(lists.at(-1)!.area).toBe('Trabalhista');
+ await page.getByRole('link',{name:'Previdenciário',exact:true}).click();await expect(table.getByText('Concluída')).toBeVisible();
+ await page.getByRole('button',{name:'Filtros',exact:true}).click();const filters=page.getByRole('group',{name:'Filtros da tabela'});
+ await filters.getByRole('combobox',{name:'Tipo de ação'}).click();await expect(page.getByRole('option',{name:matter.name})).toBeVisible();await page.keyboard.press('Escape');
+ await filters.getByRole('combobox',{name:'Situação'}).click();await page.getByRole('option',{name:'Em conferência'}).click();await page.screenshot({path:info.outputPath('filtros.png')});
+ await filters.getByRole('button',{name:'Aplicar'}).click();await expect(page.getByText('Nenhuma peça encontrada para estes filtros.')).toBeVisible();expect(lists.at(-1)).toMatchObject({area:'Previdenciário',situation:'reviewing'});
+ await page.getByRole('button',{name:/^Filtros/}).click();await filters.getByRole('button',{name:'Limpar filtros'}).click();await page.keyboard.press('Escape');await expect(table.getByText('Concluída')).toBeVisible();
  await table.getByRole('button',{name:/^Excluir /}).click();await page.getByRole('dialog',{name:'Excluir peça?'}).getByRole('button',{name:'Excluir definitivamente'}).click();
  await expect(page.getByText('Nenhuma peça criada.')).toBeVisible();
 });

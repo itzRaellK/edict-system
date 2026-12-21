@@ -53,6 +53,7 @@
   --filter-padding: 16px;
   --filter-width: 300px;
   --filter-option-height: 32px;
+  --filter-option-detailed-height: 48px;
   --filter-option-padding-y: 8px;
   --action-glyph-size: 17px;
   --action-glyph-small-size: 14px;
@@ -114,6 +115,7 @@
     --filter-padding: 12px;
     --filter-width: 280px;
     --filter-option-height: 28px;
+    --filter-option-detailed-height: 42px;
     --filter-option-padding-y: 6px;
     --action-glyph-size: 15px;
     --action-glyph-small-size: 12px;
