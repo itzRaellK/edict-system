@@ -25,7 +25,7 @@ export function CaseDocuments({clientId,caseId}:{clientId?:string;caseId?:string
  const open=(index:number)=>{setViewing(index);setLast(index);};
  return <aside className="context-panel" aria-label="Documentos do processo"><div className="context-panel-content pleading-documents">
   <header className="context-panel-head"><h2>Documentos do processo</h2></header>
-  {!documents?<SkeletonGroup label="Carregando documentos" className="pleading-documents-list">{[0,1,2,3].map(item=><Skeleton key={item} className="pleading-document-skeleton"/>)}</SkeletonGroup>
+  {!documents?<SkeletonGroup label="Carregando documentos" className="pleading-documents-list is-loading">{Array.from({length:24},(_,item)=><Skeleton key={item} className="pleading-document-skeleton"/>)}</SkeletonGroup>
   :!documents.length?<p>Nenhum documento neste processo.</p>
   :<ul className="pleading-documents-list">{documents.map((item,index)=><li key={item.id}>
     <Button variant="bare" className="pleading-document-card" aria-label={`Abrir ${item.title}`} onClick={()=>open(index)}>

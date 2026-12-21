@@ -53,7 +53,6 @@ export function DocumentEditor({label,source,load,onOpened,onPending,onFailed}:{
  return <div className="document-editor" data-state={state}>
   {mounted&&<iframe ref={frame} title={label} src={`${editorAddress}/web-apps/apps/api/documents/edict.html?v=6`}/>}
   {state==='failed'?<div className="document-editor-message"><Button variant="secondary" text="Tentar novamente" onClick={()=>{setState('opening');void open();}}/></div>
-  :state!=='ready'&&<SkeletonGroup label={state==='starting'?'O editor está iniciando':'Abrindo o documento'} className="document-editor-skeleton">
-    <Skeleton height={34}/><div>{[70,100,96,88,100,92,64].map((width,index)=><Skeleton key={index} width={`${width}%`}/>)}</div></SkeletonGroup>}
+  :state!=='ready'&&<SkeletonGroup label={state==='starting'?'O editor está iniciando':'Abrindo o documento'} className="document-editor-skeleton"><Skeleton/></SkeletonGroup>}
  </div>;
 }

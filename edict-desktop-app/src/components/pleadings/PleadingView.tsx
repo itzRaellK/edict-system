@@ -70,6 +70,8 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
   const latest=await window.edict!.pleadings.get({id});if(!latest.ok)return latest;
   return window.edict!.pleadings.save({draftId:latest.data.drafts[0]!.id});
  }
+ // There is a document, still on the way to the editor.
+ const waiting=!!draft&&!working;
  return <section className="client-folder pleading-view" aria-label={pleading?`${pleading.type} de ${pleading.clientName}`:'Peça'}>
   <header className="client-folder-header">
    <div className="pleading-heading">
@@ -90,8 +92,8 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
   </header>
   <div className="context-split is-open pleading-columns">
    {draft&&!working&&pleading&&presence.session?<PleadingEditor key={written+pleading.situation} id={id} label={`Documento de ${pleading.clientName}`} presence={presence} onPending={pending}/>
-   :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working}>
-    {detail&&<><Icon name="document"/><p>{documentState(detail)}</p></>}
+   :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working||waiting}>
+    {!detail||waiting?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{documentState(detail)}</p></>}
    </section>}
    <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
   </div>

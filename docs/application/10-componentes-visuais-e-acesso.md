@@ -237,4 +237,4 @@ Consulte [o editor de documentos](22-editor-de-documentos.md).
 
 `FormInput` com `onClear` mostra o `Button` de limpar enquanto há texto e devolve o foco ao campo. Use-o em toda busca digitada; o "x" nativo do navegador fica oculto.
 
-O brilho do `Skeleton` entra pelo canto superior esquerdo e sai pelo inferior direito, em qualquer tamanho. Blocos grandes usam `--radius-md`, e não a pílula.
+O brilho do `Skeleton` entra pelo canto superior esquerdo e sai pelo inferior direito, em qualquer tamanho. Num bloco com moldura própria, como o editor e o corpo do visualizador, o skeleton ocupa o bloco inteiro; nos demais blocos grandes, usa `--radius-md`, e não a pílula.

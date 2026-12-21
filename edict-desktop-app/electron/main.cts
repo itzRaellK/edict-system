@@ -64,6 +64,8 @@ ipcMain.handle=((channel:string,listener:(event:IpcMainInvokeEvent,...args:any[]
 process.on('unhandledRejection',error=>failures.report(errorReport('main','unhandledRejection',error)));
 process.on('uncaughtExceptionMonitor',error=>failures.report(errorReport('main','uncaughtException',error)));
 
+/** Windows gives the same disk as c: or C:, depending on how the program was opened; nothing else in the address may differ. */
+const sameDrive = (url: string) => url.replace(/^file:\/\/\/[a-z]:/i, drive => drive.toUpperCase());
 function assertTrusted(event: IpcMainInvokeEvent) {
   const frame = event.senderFrame;
   if (!window || !frame || event.sender !== window.webContents || frame !== window.webContents.mainFrame) throw new Error('Acesso não permitido.');
@@ -71,7 +73,7 @@ function assertTrusted(event: IpcMainInvokeEvent) {
   frameUrl.hash = '';
   const trusted = developmentUrl
     ? frameUrl.origin === developmentUrl
-    : frameUrl.href === pathToFileURL(entryFile).href;
+    : sameDrive(frameUrl.href) === sameDrive(pathToFileURL(entryFile).href);
   if (!trusted) throw new Error('Acesso não permitido.');
 }
 
@@ -116,7 +118,7 @@ void app.whenReady().then(() => {
   workspace = new WorkspaceStore(app.getPath('userData'), join(appDirectory, '.generated/sqlite-schema.sql'));
   const wake=new WakeHost(appDirectory);
   // Only the microphone (audio, no camera) for the app's own page, used by the Sophia voice conversation.
-  const trustedPage=(url:string|undefined)=>{if(!url)return false;try{const page=new URL(url);page.hash='';return developmentUrl?page.origin===developmentUrl:page.href===pathToFileURL(entryFile).href;}catch{return false;}};
+  const trustedPage=(url:string|undefined)=>{if(!url)return false;try{const page=new URL(url);page.hash='';return developmentUrl?page.origin===developmentUrl:sameDrive(page.href)===sameDrive(pathToFileURL(entryFile).href);}catch{return false;}};
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     const media=details as {mediaTypes?:string[];requestingUrl?:string};
     const audioOnly=!!media.mediaTypes?.length&&media.mediaTypes.every(type=>type==='audio');
