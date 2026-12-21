@@ -16,8 +16,8 @@ export const PROVIDER_LABELS: Record<ModelProviderName, string> = { openai: 'Ope
 /** Providers the person may choose in the chat; the own model only reads documents. */
 export const CHAT_PROVIDERS = ['openai', 'anthropic'] as const satisfies readonly ModelProviderName[];
 /**
- * Document reading on our own vision model (docs/plans/modelo-local-em-gpu.md): images and pages never leave for the cloud
- * providers. Needs the GPU pod running; off, those flows use MODEL_PROVIDER like the others.
+ * Document reading on our own vision model first (docs/plans/modelo-local-em-gpu.md). While its pod is off, without credit
+ * or not answering, the provider in use reads the images and pages (agents/model-router.ts). Off, those flows never ask the pod.
  */
 export const LOCAL_DOCUMENTS = true;
 const documentModel = (tier: ModelTier): ModelChoice => LOCAL_DOCUMENTS ? { provider: 'local', tier } : tier;
@@ -234,6 +234,8 @@ export const executionSettings = {
       /** Each vLLM endpoint advertises one model for its capability. */
       ports: { vision: 8000, text: 8001 } satisfies Record<LocalCapability,number>,
       secretName: 'RUNPOD_VLLM_KEY',
+      /** After the pod fails to answer, the readings go straight to the provider in use for this long before asking it again. */
+      fallbackMs: 60 * 1000,
       /**
        * Start and stop of the pod (RunPod REST API v2, key in the RUNPOD_API_KEY secret). The pod, its automatic control,
        * working hours, weekdays and idle minutes come from runpod.pods, edited in Integrações → RunPod; here stay only

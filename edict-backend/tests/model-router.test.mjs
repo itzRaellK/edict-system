@@ -153,3 +153,26 @@ test('readings in parallel: at most the limit at once, each end frees a place, r
   await assert.rejects(inParallel([1,2,3,4,5],2,async item=>{started.push(item);if(item===1)throw new Error('falhou');await new Promise(r=>setTimeout(r,20));}),/falhou/);
   assert.ok(!started.includes(5));
 });
+
+test('our own model comes first; while its pod does not answer, the provider in use serves the same tier', async () => {
+  const {executionSettings,withModelProvider}=await import('../dist/settings.js'),{ServiceError}=await import('../dist/errors.js');
+  const call={model:{provider:'local',tier:'balanced'},instructions:'',input:[],signal};
+  const build=error=>{const openai=fake('openai'),anthropic=fake('anthropic'),local={calls:0,error,async respond(){this.calls++;if(this.error)throw this.error;return {text:'local',model:'local',inputTokens:0,outputTokens:0};}};return {openai,local,router:new ModelRouter({openai,anthropic,local})};};
+  for(const code of ['provider_unavailable','gpu_unavailable','integration_unavailable','integration_not_configured']){
+    const {openai,local,router}=build(new ServiceError(code));
+    for(const name of ['openai','anthropic'])assert.equal((await withModelProvider(name,()=>router.respond(call))).text,name);
+    assert.deepEqual(openai.calls,['balanced']);
+    // The next pages do not wait for a pod that is down; after the interval, it is the first again.
+    await router.respond(call);assert.equal(local.calls,1);
+    local.error=null;const kept=executionSettings.integrations.local.fallbackMs;
+    try{executionSettings.integrations.local.fallbackMs=-1;const again=build(new ServiceError(code));await again.router.respond(call);again.local.error=null;assert.equal((await again.router.respond(call)).text,'local');}
+    finally{executionSettings.integrations.local.fallbackMs=kept;}
+  }
+  // What concerns the answer, and not the pod, stays with the flow that asked.
+  const incomplete=build(new ServiceError('model_incomplete',502));await assert.rejects(incomplete.router.respond(call),{code:'model_incomplete'});assert.equal(incomplete.openai.calls.length,0);
+  const stopped=new AbortController();stopped.abort();const cancelled=build(new ServiceError('provider_unavailable'));
+  await assert.rejects(cancelled.router.respond({...call,signal:stopped.signal}));assert.equal(cancelled.openai.calls.length,0);
+  // Without the pod, a whole reading is not refused before starting.
+  const window=build(null);await window.router.reservePod(async()=>{throw new ServiceError('document_model_unavailable',503);},signal);
+  assert.equal((await window.router.respond(call)).text,MODEL_PROVIDER);assert.equal(window.local.calls,0);
+});

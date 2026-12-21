@@ -50,7 +50,7 @@ async function main() {
   const conversations=new Conversations(database),traces=new TraceWriter(database);
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
-    documentWindow:LOCAL_DOCUMENTS?signal=>pod.requireDocumentWindow(signal):undefined,
+    documentWindow:LOCAL_DOCUMENTS?signal=>provider.reservePod(()=>pod.requireDocumentWindow(signal),signal):undefined,
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
     traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),personContext:(actor,authorize)=>personContextTool(database,actor,authorize),auditQuery:(actor,authorize)=>auditQueryTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
