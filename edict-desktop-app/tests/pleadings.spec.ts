@@ -1,6 +1,6 @@
 import {test,expect,_electron,type ElectronApplication,type Page} from '@playwright/test';
 import {createServer,type Server,type IncomingMessage,type ServerResponse} from 'node:http';
-import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join,resolve,dirname,basename} from 'node:path';
 
@@ -27,6 +27,9 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   return json({access_token:'eyJhbGciOiJIUzI1NiJ9.'+payload+'.signature',refresh_token:'fixture',token_type:'bearer',expires_in:3600,user:{id:uid(9),email:'pessoa@example.com',aud:'authenticated',role:'authenticated'}});
  }
  if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(person);
+ const file=(n:number,title:string,name:string)=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:'application/msword',byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false});
+ if(url.pathname==='/rest/v1/client_documents')return json([file(40,'Laudo médico','901.234.560-01 - Laudo médico.doc')]);
+ if(url.pathname==='/rest/v1/case_references')return json([file(41,'Comprovante de residência','901.234.560-01 - Comprovante de residência.doc')]);
  if(url.pathname==='/rest/v1/case_options')return json(url.searchParams.get('field')==='eq.practice_area'?[{value:uid(10),label:matter.area}]:url.searchParams.get('parent')==='eq.'+uid(10)?[{value:matter.id,label:matter.name}]:[]);
  if(url.pathname.startsWith('/v1/sophia/conversations'))return json({items:[],nextCursor:null});
  if(url.pathname==='/v1/pleadings/options')return json({types:[type],people:[{id:person.id,name:person.name}]});
@@ -84,20 +87,27 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  expect(room.scroll).toBeLessThanOrEqual(0);expect(room.gap).toBeLessThan(24);
  await send.click();
  const dialog=page.getByRole('region',{name:'Petição inicial de Maria Fictícia da Silva'});
- await expect(dialog.getByText(/^Escrevendo/)).toBeVisible();
+ // Inside the pleading: the document, and the files of the process beside it.
+ const status=dialog.locator('header').getByRole('status'),generate=dialog.getByRole('button',{name:'Gerar',exact:true}),download=dialog.getByRole('button',{name:'Baixar',exact:true}),conclude=dialog.getByRole('button',{name:'Concluir',exact:true});
+ await expect(status).toHaveText('Petição inicial · Escrevendo…');for(const button of [generate,download,conclude])await expect(button).toBeDisabled();
  expect(created).toMatchObject({caseId:kase.id,typeId:type.id,responsibleId:person.id,instructions:'Destacar o vínculo encerrado.'});
- await expect(dialog.getByText('A conferir (2)')).toBeVisible({timeout:20000});await expect(dialog.getByText('Treinamento das Memórias')).toBeVisible();
- await page.screenshot({path:info.outputPath('conferencia.png')});
- for(const [name,theme,width,height]of [['light','light',1366,768],['estreita','light',820,768]] as const){await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath(name+'.png')});}
+ await expect(status).toHaveText('Petição inicial · Em conferência',{timeout:20000});
+ const files=dialog.getByRole('complementary',{name:'Documentos do processo'});await expect(files.getByRole('listitem')).toHaveCount(2);
+ // Icon buttons only; Concluir is the single one in the theme color.
+ for(const button of [generate,download,conclude]){await expect(button).toBeEnabled();await expect(button).toHaveText('');}
+ const paint=(button:typeof generate)=>button.evaluate(element=>getComputedStyle(element).backgroundColor);
+ expect(await paint(generate)).toBe(await paint(download));expect(await paint(conclude)).not.toBe(await paint(download));
+ await page.screenshot({path:info.outputPath('peca-escura.png')});
+ for(const [name,width,height]of [['peca-clara',1366,768],['peca-estreita',820,768]] as const){
+  await page.evaluate(()=>{document.documentElement.dataset.theme='light';});await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);
+  await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath(name+'.png')});
+ }
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1366,768));
- await dialog.getByRole('checkbox',{name:'cálculo do valor da causa'}).click();await expect(dialog.getByText('A conferir (1)')).toBeVisible();
- const saved=join(directory,'baixada.docx'),edited=join(directory,'editada.docx');await writeFile(edited,'PK editada');
- await app.evaluate(({dialog:native},paths)=>{native.showSaveDialog=(async()=>({canceled:false,filePath:paths[0]})) as never;native.showOpenDialog=(async()=>({canceled:false,filePaths:[paths[1]]})) as never;},[saved,edited]);
- await dialog.getByRole('button',{name:'Baixar versão 1'}).click();await expect(page.getByText('Peça baixada.')).toBeVisible();expect(await readFile(saved,'utf8')).toBe('PK conteudo');
- await dialog.getByRole('button',{name:'Enviar versão editada'}).click();await expect(dialog.getByText('Versão 2 (atual)')).toBeVisible();expect(uploads).toEqual([{after:'1',bytes:10}]);
- await dialog.getByRole('button',{name:'Concluir',exact:true}).click();
- const confirm=page.getByRole('dialog',{name:'Concluir peça?'});await expect(confirm).toContainText('1 item a conferir');await confirm.getByRole('button',{name:'Concluir',exact:true}).click();
- await expect(dialog.getByRole('status')).toHaveText('Concluída');await dialog.getByRole('button',{name:'Voltar às peças'}).click();
+ await files.getByRole('button',{name:'Abrir Laudo médico'}).click();const viewer=page.getByRole('dialog',{name:/Laudo médico/});await expect(viewer).toBeVisible();await viewer.getByRole('button',{name:'Fechar modal'}).click();await expect(viewer).toHaveCount(0);
+ const saved=join(directory,'baixada.docx');await app.evaluate(({dialog:native},path)=>{native.showSaveDialog=(async()=>({canceled:false,filePath:path})) as never;},saved);
+ await download.click();await expect(page.getByText('Peça baixada.')).toBeVisible();expect(await readFile(saved,'utf8')).toBe('PK conteudo');
+ await conclude.click();await page.getByRole('dialog',{name:'Concluir peça?'}).getByRole('button',{name:'Concluir',exact:true}).click();
+ await expect(status).toHaveText('Petição inicial · Concluída');await expect(generate).toBeDisabled();await dialog.getByRole('button',{name:'Voltar às peças'}).click();
  const table=page.getByRole('table',{name:'Peças'});await expect(table.getByText('Concluída')).toBeVisible();await page.screenshot({path:info.outputPath('lista.png')});
  expect(await table.getByRole('columnheader').allInnerTexts()).toEqual(['Cliente','Processo','Peça','Responsável','Situação','Ações']);
  await expect(table.getByRole('row').nth(1).getByRole('cell').nth(1)).toHaveText('1234567890'+matter.name);

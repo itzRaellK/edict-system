@@ -7,9 +7,9 @@ const texts={
 } as const;
 /** Confirmation of what cannot be undone in a pleading. */
 export function PleadingConfirmModal({action,pleading,busy,onConfirm,onClose}:{action:keyof typeof texts|null;pleading:Pleading|null;busy:boolean;onConfirm():void;onClose():void}){
- const text=texts[action??'delete'],pending=action==='conclude'&&pleading?.pendingCount?` Ainda há ${pleading.pendingCount} ${pleading.pendingCount===1?'item':'itens'} a conferir.`:'';
+ const text=texts[action??'delete'];
  return <Modal size="confirm" open={!!action&&!!pleading} title={text.title} busy={busy} onConfirm={onConfirm} onClose={onClose} confirmLabel={text.label} tone={text.tone}>
   <p className="confirm-subject">{pleading&&`${pleading.type} · ${pleading.clientName}`}</p>
-  <p className="confirm-consequence">{text.consequence+pending}</p>
+  <p className="confirm-consequence">{text.consequence}</p>
  </Modal>;
 }

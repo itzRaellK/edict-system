@@ -146,10 +146,11 @@ Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passa
 Página **Peças** (`#/pecas`, ícone `document`), entre Processos e Comercial:
 
 - **Abas (21/12/2026):** Previdenciário, Consumidor e Trabalhista. Cada uma lista as peças dos processos da área e só oferece processos dela em **Nova peça**.
-- **Tabela (21/12/2026):** cliente, processo (número, com o tipo de ação abaixo), peça, responsável, situação e ações (abrir, baixar e excluir). Os itens a conferir aparecem na página da peça.
+- **Tabela (21/12/2026):** cliente, processo (número, com o tipo de ação abaixo), peça, responsável, situação e ações (abrir, baixar e excluir).
 - **Filtros:** nome, CPF/CNPJ ou número do processo no primeiro campo; tipo de ação, peça, responsável, situação, mês e ano. Consulte [o padrão dos filtros](09-tabelas-e-filtros.md#padrão-dos-filtros--21122026).
 - **Nova peça:** processo, tipo, responsável que assina e orientação opcional. O processo é buscado por nome, CPF/CNPJ ou número, e cada opção mostra nome, CPF/CNPJ, número e tipo de ação. Enviar já põe a peça na fila.
-- **Página da peça (21/12/2026):** `#/pecas/<área>/<id>`, no lugar do modal. Mostra a lista A conferir, as versões, as orientações usadas e a orientação do caso, com **Escrever de novo**, **Enviar versão editada**, **Baixar** e **Concluir**. O futuro editor do documento entra nela.
+- **Dentro da peça (decisão do usuário em 21/12/2026):** o olho na linha abre `#/pecas/<área>/<id>`, com o editor Word em destaque e, ao lado, os documentos do processo, que abrem no visualizador. As ações são botões de ícone: **Gerar**, **Baixar** e **Concluir**, só este na cor do tema. A tela está pronta; o editor ainda não está conectado a ela. A lista A conferir, as versões e as orientações usadas não aparecem na tela.
+- **Origem das peças:** ficam ligadas ao processo e, no futuro, entrarão na fila pelas tarefas. Também poderão ser criadas direto na tela, com cliente e processo.
 
 A tabela e a página da peça se atualizam a cada 6 segundos enquanto os agentes escrevem. Concluir guarda a versão atual na pasta do processo e fecha a peça. O cadastro de tipos, DOCX base e assinaturas ainda não tem tela.
 

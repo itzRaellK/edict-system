@@ -43,3 +43,7 @@ CSV salvo como CSV perde fórmulas e formatação. Macros VBA não rodam. A list
 ## Prova de conceito (primeiro passo)
 
 Subir o container, abrir um DOCX da pasta do cliente no visualizador sem salvar, conferir fidelidade, formatos, consumo de memória (estimado em 2 a 4 GB) e o arquivo final no Word.
+
+## Uso em Peças · 21/12/2026
+
+Decisão do usuário: em Peças, o editor abre dentro da peça, com os documentos do processo ao lado, e não no visualizador. A tela já existe (`src/components/pleadings/PleadingView.tsx`); falta conectar o editor. A pasta do cliente continua com o visualizador.

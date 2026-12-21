@@ -2,24 +2,24 @@
   /* Processo column: the number, with the action type below. */
   .pleading-process { display:grid; gap:2px; }
   .pleading-process small { font-size:var(--font-caption); color:var(--color-text-secondary); }
-  /* Page of a pleading: what to check on the left, versions and guidance on the right; one column when narrow. */
+  /* Inside a pleading: the document takes the room, the files of the process stay beside it. */
   .pleading-view { container-type:inline-size; }
-  .pleading-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; width:100%; }
-  .pleading-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-  .pleading-actions .button { width:auto; min-height:var(--button-small-height); padding:7px 12px; font-size:var(--font-small); }
-  .pleading-columns { display:grid; grid-template-columns:minmax(0,1fr) minmax(220px,300px); align-content:start; gap:24px 40px; flex:1; min-height:0; overflow:auto; padding:12px 2px 16px; border-top:1px solid var(--color-border); }
-  .pleading-columns aside { display:grid; align-content:start; gap:24px; }
-  .pleading-columns h3 { margin:0 0 10px; font-size:var(--font-small); font-weight:500; color:var(--color-text-secondary); }
-  .pleading-skeleton { height:160px; }
-  .pleading-list { list-style:none; margin:0; padding:0; display:grid; gap:12px; }
-  .pleading-list li { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-  .pleading-list small { font-size:var(--font-caption); color:var(--color-text-secondary); }
-  .pleading-line { display:grid; gap:2px; font-size:var(--font-body); color:var(--color-text); }
-  .pleading-checks { gap:0; }
-  .pleading-checks li { border-bottom:1px solid var(--color-border); }
-  .pleading-checks label { display:flex; align-items:flex-start; gap:10px; flex:1; padding:12px 0; font-size:var(--font-body); line-height:1.5; color:var(--color-text); cursor:pointer; }
-  .pleading-checks input { flex:0 0 14px; width:14px; height:14px; margin:2px 0 0; accent-color:var(--color-accent); }
-  .pleading-checks [data-resolved=true] { color:var(--color-text-secondary); text-decoration:line-through; }
-  .pleading-note { margin:0 0 10px; white-space:pre-wrap; font-size:var(--font-body); line-height:1.5; color:var(--color-text); }
-  @container (max-width:760px) { .pleading-columns { grid-template-columns:minmax(0,1fr); } }
+  .pleading-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; width:100%; }
+  .pleading-actions { display:flex; flex:none; align-items:center; gap:6px; }
+  .pleading-columns { display:grid; grid-template-columns:minmax(0,1fr) clamp(190px,26cqi,280px); grid-template-rows:minmax(0,1fr); gap:20px; flex:1; min-height:0; padding-bottom:16px; }
+  .pleading-document { display:grid; place-content:center; justify-items:center; gap:10px; min-height:240px; padding:24px; border:1px solid var(--color-border); border-radius:var(--radius-md); background:var(--color-surface-solid); color:var(--color-text-secondary); text-align:center; }
+  .pleading-document svg { width:28px; height:28px; }
+  .pleading-document p, .pleading-documents p { margin:0; max-width:44ch; font-size:var(--font-body); line-height:1.5; }
+  .pleading-documents { display:flex; flex-direction:column; min-height:0; color:var(--color-text-secondary); }
+  .pleading-documents h3 { margin:0 0 8px; font-size:var(--font-body); font-weight:500; color:var(--color-text); }
+  .pleading-documents-list { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; margin:0; padding:0; list-style:none; }
+  .pleading-documents-list li { border-bottom:1px solid var(--color-border); }
+  .pleading-document-open { display:flex; align-items:center; gap:10px; width:100%; padding:10px 6px; border:0; background:none; color:var(--color-text); font:inherit; font-size:var(--font-body); text-align:left; cursor:pointer; transition:background-color var(--duration-fast) var(--ease-out); }
+  .pleading-document-open:hover { background:var(--color-hover); }
+  .pleading-document-open svg { flex:none; width:16px; height:16px; color:var(--color-text-secondary); }
+  .pleading-document-open > span { display:grid; gap:2px; min-width:0; }
+  .pleading-document-open > span > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pleading-document-open small { font-size:var(--font-caption); color:var(--color-text-secondary); }
+  .pleading-document-skeleton { height:34px; margin-block:8px; }
+  @container (max-width:600px) { .pleading-columns { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto; overflow-y:auto; } }
 }
