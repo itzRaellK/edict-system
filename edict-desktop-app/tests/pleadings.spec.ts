@@ -33,6 +33,12 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  const file=(n:number,title:string,name:string)=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:'application/msword',byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false});
  if(url.pathname==='/rest/v1/client_documents')return json([file(40,'Laudo médico','901.234.560-01 - Laudo médico.doc')]);
  if(url.pathname==='/rest/v1/case_references')return json([file(41,'Comprovante de residência em nome da mãe, com declaração de moradia e conta de energia','901.234.560-01 - Comprovante de residência.doc')]);
+ if(url.pathname==='/rest/v1/cases_overview'){
+  const item=(n:number,client:string,protocol:string|null,lawsuit:string|null)=>({id:uid(n),status:'active',created_at:new Date().toISOString(),updated_at:when,protocol_number:protocol,lawsuit_number:lawsuit,client:{id:uid(7),name:client,document:kase.clientDocument},
+   practice_area:{id:uid(10),name:matter.area},matter_type:{id:matter.id,name:matter.name},secondary_matter_types:[],responsible:{id:person.id,name:person.name},stage:{id:uid(60),name:'Preparação judicial',track:'judicial'},
+   activity:{id:uid(61),name:'Reunir documentação complementar'},situation:{id:uid(62),name:'Em andamento',closes_case:false}});
+  return json([item(50,'Maria Fictícia da Silva',null,'90001140020268130025'),item(51,'João Fictício Pereira','9000974037',null),item(52,'Ana Fictícia Souza',null,null)]);
+ }
  if(url.pathname==='/rest/v1/case_options')return json(url.searchParams.get('field')==='eq.responsible'?[{value:person.id,label:person.name}]:url.searchParams.get('field')==='eq.practice_area'?[{value:uid(10),label:matter.area}]:url.searchParams.get('parent')==='eq.'+uid(10)?[{value:matter.id,label:matter.name}]:[]);
  if(url.pathname.startsWith('/v1/sophia/conversations'))return json({items:[],nextCursor:null});
  if(url.pathname==='/v1/pleadings/options')return json({options:[{value:type.id,label:type.name}],nextOffset:null});
@@ -147,4 +153,17 @@ test('the table loads as every other page: 100 at a time, skeletons, remembered 
  let release=()=>{};removal=new Promise(done=>{release=done;});
  await table.getByRole('button',{name:'Excluir Petição inicial de Cliente 130'}).click();await page.getByRole('dialog',{name:'Excluir peça?'}).getByRole('button',{name:'Excluir definitivamente'}).click();
  await expect(table.locator('.data-row[aria-busy="true"]')).toHaveCount(1);release();await expect(rows).toHaveCount(129);
+});
+
+test('Processos shows whose process it is, its number and what is being done, without repeated labels',async({},info)=>{
+ await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1120,720));await page.evaluate(()=>{document.documentElement.dataset.theme='light';});
+ await page.getByRole('button',{name:'Processos',exact:true}).click();
+ const table=page.getByRole('table',{name:'Processos'});await expect(table.locator('tbody .data-row')).toHaveCount(3);
+ expect(await table.getByRole('columnheader').allInnerTexts()).toEqual(['Cliente','Processo','Tipo de ação','Responsável','Estágio','Ações']);
+ const cells=(row:number)=>table.locator('tbody .data-row').nth(row).getByRole('cell').allInnerTexts();
+ expect((await cells(0)).slice(0,5)).toEqual(['Maria Fictícia da Silva','9000114-00.2026.8.13.0025',matter.name,person.name,'Reunir documentação complementar']);
+ expect((await cells(1))[1]).toBe('9000974037');expect((await cells(2))[1]).toBe('Sem número');
+ expect(await page.locator('.data-viewport').evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath('processos.png')});
+ await page.getByRole('button',{name:'Filtros',exact:true}).click();
+ expect(await page.getByRole('group',{name:'Filtros da tabela'}).locator('input').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')))).toEqual(['Nome, CPF/CNPJ ou número do processo','Área','Tipo de ação principal','Responsável','Estágio','Status','Mês','Ano']);
 });

@@ -3,7 +3,7 @@ import {formatDocument,type Client} from '../../../shared/clients';
 import type {UserProfile} from '../../../shared/profile';
 import {Button} from '../../design-system/primitives';
 import {PageSkeleton} from '../data/DataSkeleton';
-import {casesTableColumns} from '../cases/table-layouts';
+import {clientCasesTableColumns} from '../cases/table-layouts';
 import './client-folder.css';
 
 const CasesList=lazy(()=>import('../cases/CasesList'));
@@ -19,7 +19,7 @@ export default function ClientCases({client,profile,onBack}:{client:Client;profi
     <div><h2>{client.name}</h2><p>{formatDocument(client.document,client.person_type)}{client.city?' · '+client.city:''}</p></div>
    </div>
   </header>
-  <Suspense fallback={<PageSkeleton label="Carregando processos" columns={casesTableColumns}/>}>
+  <Suspense fallback={<PageSkeleton label="Carregando processos" columns={clientCasesTableColumns}/>}>
    <CasesList profile={profile} client={{id:client.id,name:client.name}}/>
   </Suspense>
  </section>;

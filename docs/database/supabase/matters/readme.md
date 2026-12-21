@@ -196,7 +196,7 @@ Situações iniciais: Em andamento; Êxito, Sem êxito, Inviável e Arquivado (e
 ### Desktop
 
 - **Sem título (06/12/2026):** o processo não tem nome; é identificado pelo número do processo (CNJ) ou do protocolo e, sem número, pelo tipo de ação principal.
-- **Página Processos** (`#/processos`): tabela única, sem abas. Colunas: Número (processo e protocolo, um por linha), Tipo de ação, Responsável, Estágio, Situação, Atualizado em e Ações (Andamento, Editar, Inativar/Ativar, Excluir). Busca única por número, cliente, CPF/CNPJ ou tipo de ação; filtros por área, tipo principal, responsável, estágio, situação e status.
+- **Página Processos** (`#/processos`): tabela única, sem abas. Colunas (21/12/2026): Cliente, Processo (só o número), Tipo de ação, Responsável, Estágio (só a atividade atual) e Ações (Andamento, Editar, Inativar/Ativar, Excluir). Busca única por número, cliente, CPF/CNPJ ou tipo de ação; filtros por área, tipo principal, responsável, estágio, situação e status.
 - **Cadastro:** via inicial (só na criação) → número conforme a via (administrativa: protocolo; judicial: processo CNJ; na edição, os dois) → cliente → responsável → área → tipo principal → secundários.
 - **Clientes → Processos:** ícone na coluna Ações de Clientes abre os processos daquele cliente, com a mesma tabela e o cadastro sem o campo cliente.
 - **Pasta do cliente:** cada processo é a sua pasta (`clients/{cliente}/lawsuits/{processo}/` no Backblaze). "Novo processo" na pasta abre o mesmo modal, com o cliente já escolhido.

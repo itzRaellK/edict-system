@@ -8,17 +8,16 @@ import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilt
 import {periodDefinitions,readPeriod,withoutPeriod} from '../data/period-filter';
 import {inPeriod} from '../../../shared/period';
 import type {SelectedOption} from '../data/SearchableSelect';
-import {formatUpdatedAt} from '../data/TableStructure';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {useViewState} from '../data/session-cache';
 import {toast} from '../toast';
 import {CaseModal,caseMessages,newCaseEditor,type CaseEditor,editorFromCase} from './CaseModal';
 import {CaseProgressModal} from './CaseProgressModal';
 import {CaseDeleteModal} from './CaseDeleteModal';
-import {casesTableColumns} from './table-layouts';
+import {casesTableColumns,clientCasesTableColumns} from './table-layouts';
 
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
-type OptionFilter='practice_area'|'matter_type'|'responsible'|'stage'|'situation';
+type OptionFilter='practice_area'|'matter_type'|'responsible'|'stage';
 function readFilters(selected:Record<string,SelectedOption|undefined>,client?:ProfileReference):CaseFilters {
  const filters:CaseFilters=Object.fromEntries(Object.entries(withoutPeriod(selected)).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value]));
  // The processes of one client are a short list: every month, until a period is chosen.
@@ -62,7 +61,7 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   return result.data;
  };
  const loadAreas=useCallback(options('practice_area'),[]),loadTypes=useCallback(options('matter_type'),[]),loadResponsible=useCallback(options('responsible'),[]);
- const loadStages=useCallback(options('stage'),[]),loadSituations=useCallback(options('situation'),[]);
+ const loadStages=useCallback(options('stage'),[]);
  const loadStatus=useCallback(async()=>({options:statusOptions,nextOffset:null}),[]);
  const definitions:FilterDefinition[]=[
   {key:'search',kind:'text',label:client?'Número do processo ou protocolo':'Nome, CPF/CNPJ ou número do processo',selected:filters.search},
@@ -70,7 +69,6 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   {key:'matter_type',label:'Tipo de ação principal',selected:filters.matter_type,loadOptions:loadTypes},
   {key:'responsible',label:'Responsável',selected:filters.responsible,loadOptions:loadResponsible},
   {key:'stage',label:'Estágio',selected:filters.stage,loadOptions:loadStages},
-  {key:'situation',label:'Situação',selected:filters.situation,loadOptions:loadSituations},
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus},
   ...periodDefinitions(filters,!!client),
  ];
@@ -105,10 +103,9 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   finally{finishUpdate();if(alive.current)setBusy(false);}
  }
  const renderers:Record<typeof casesTableColumns[number]['key'],TableColumn<Case>['render']>={
-  number:row=><CaseNumbers row={row}/>,
+  client:row=>row.client.name,number:row=><CaseNumbers row={row}/>,
   matter_type:row=>row.matter_type.name+(row.secondary_matter_types.length?` +${row.secondary_matter_types.length}`:''),
-  responsible:row=>row.responsible.name,stage:row=>row.activity.name,situation:row=>row.situation.name,
-  updated_at:row=>formatUpdatedAt(row.updated_at),
+  responsible:row=>row.responsible.name,stage:row=>row.activity.name,
   actions:row=>{const label=caseLabel(row);return <TableRowActions>
    <Button iconOnly size="sm" label={`Andamento de ${label}`} icon="list" variant="blue-hover" disabled={busy} onClick={()=>{setProgress(row);setNotice('');play('tap');}}/>
    <Button iconOnly size="sm" label={`Editar ${label}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({...editorFromCase(row),clientFixed:!!client});setNotice('');play('tap');}}/>
@@ -116,7 +113,7 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
    <Button iconOnly size="sm" label={`Excluir ${label}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setNotice('');}}/>
   </TableRowActions>;},
  };
- const columns=casesTableColumns.map(column=>({...column,render:renderers[column.key]}));
+ const columns=(client?clientCasesTableColumns:casesTableColumns).map(column=>({...column,render:renderers[column.key]}));
  return <>
   <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label={client?`Processos de ${client.name}`:'Processos'} columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
    emptyMessage={Object.values(filters).some(Boolean)?'Nenhum processo encontrado para estes filtros.':client?'Nenhum processo deste cliente.':'Nenhum processo cadastrado neste mês.'}

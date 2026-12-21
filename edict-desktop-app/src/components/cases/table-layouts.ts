@@ -1,12 +1,13 @@
-import {updatedAtColumn,type TableColumnLayout} from '../data/TableStructure';
+import type {TableColumnLayout} from '../data/TableStructure';
 
 // Shared by the lazy page placeholder and the real DataTable.
 export const casesTableColumns=[
- {key:'number',title:'Número',grow:1.5,className:'data-name-column'},
- {key:'matter_type',title:'Tipo de ação',grow:1.6},
- {key:'responsible',title:'Responsável',grow:1.1},
- {key:'stage',title:'Estágio',grow:1.4},
- {key:'situation',title:'Situação',grow:0.9},
- updatedAtColumn,
+ {key:'client',title:'Cliente',grow:1.5,className:'data-name-column'},
+ {key:'number',title:'Processo',grow:1.4},
+ {key:'matter_type',title:'Tipo de ação',grow:1.7},
+ {key:'responsible',title:'Responsável',grow:1.2},
+ {key:'stage',title:'Estágio',grow:1.5},
  {key:'actions',title:'Ações',kind:'actions',actions:4,className:'data-actions-column'},
 ] as const satisfies readonly TableColumnLayout[];
+/** The processes opened inside one client, whose name is already above the table. */
+export const clientCasesTableColumns=casesTableColumns.filter(column=>column.key!=='client');
