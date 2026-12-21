@@ -37,8 +37,8 @@ function matches(row:Case,selected:Record<string,SelectedOption|undefined>,clien
 function CaseNumbers({row}:{row:Case}){
  if(!row.lawsuit_number&&!row.protocol_number)return <span className="case-number-empty">Sem número</span>;
  return <span className="case-numbers">
-  {row.lawsuit_number&&<span>Processo {formatLawsuit(row.lawsuit_number)}</span>}
-  {row.protocol_number&&<span>Protocolo {row.protocol_number}</span>}
+  {row.lawsuit_number&&<span>{formatLawsuit(row.lawsuit_number)}</span>}
+  {row.protocol_number&&<span>{row.protocol_number}</span>}
  </span>;
 }
 
@@ -107,7 +107,7 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
  const renderers:Record<typeof casesTableColumns[number]['key'],TableColumn<Case>['render']>={
   number:row=><CaseNumbers row={row}/>,
   matter_type:row=>row.matter_type.name+(row.secondary_matter_types.length?` +${row.secondary_matter_types.length}`:''),
-  responsible:row=>row.responsible.name,stage:row=>`${row.stage.name} · ${row.activity.name}`,situation:row=>row.situation.name,
+  responsible:row=>row.responsible.name,stage:row=>row.activity.name,situation:row=>row.situation.name,
   updated_at:row=>formatUpdatedAt(row.updated_at),
   actions:row=>{const label=caseLabel(row);return <TableRowActions>
    <Button iconOnly size="sm" label={`Andamento de ${label}`} icon="list" variant="blue-hover" disabled={busy} onClick={()=>{setProgress(row);setNotice('');play('tap');}}/>

@@ -32,7 +32,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(person);
  const file=(n:number,title:string,name:string)=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:'application/msword',byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false});
  if(url.pathname==='/rest/v1/client_documents')return json([file(40,'Laudo médico','901.234.560-01 - Laudo médico.doc')]);
- if(url.pathname==='/rest/v1/case_references')return json([file(41,'Comprovante de residência','901.234.560-01 - Comprovante de residência.doc')]);
+ if(url.pathname==='/rest/v1/case_references')return json([file(41,'Comprovante de residência em nome da mãe, com declaração de moradia e conta de energia','901.234.560-01 - Comprovante de residência.doc')]);
  if(url.pathname==='/rest/v1/case_options')return json(url.searchParams.get('field')==='eq.responsible'?[{value:person.id,label:person.name}]:url.searchParams.get('field')==='eq.practice_area'?[{value:uid(10),label:matter.area}]:url.searchParams.get('parent')==='eq.'+uid(10)?[{value:matter.id,label:matter.name}]:[]);
  if(url.pathname.startsWith('/v1/sophia/conversations'))return json({items:[],nextCursor:null});
  if(url.pathname==='/v1/pleadings/options')return json({options:[{value:type.id,label:type.name}],nextOffset:null});
@@ -107,11 +107,8 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
   await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath(name+'.png')});
  }
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1366,768));
- // The files fold away and come back from the same icon; the document takes their room.
- const sheet=dialog.getByRole('region',{name:'Documento da peça'}),width=()=>sheet.evaluate(element=>element.getBoundingClientRect().width),before=await width();
- await dialog.getByRole('button',{name:'Recolher documentos do processo'}).click();await expect(files).toHaveCount(0);await expect.poll(width).toBeGreaterThan(before+200);
- await page.screenshot({path:info.outputPath('peca-recolhida.png')});
- await dialog.getByRole('button',{name:'Mostrar documentos do processo'}).click();await expect(files.getByRole('listitem')).toHaveCount(2);await expect.poll(width).toBe(before);
+ // Fixed block, with cards of one height whatever the size of the name.
+ const heights=await files.getByRole('button').evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().height));expect(new Set(heights).size).toBe(1);expect(heights[0]).toBeGreaterThanOrEqual(80);
  await files.getByRole('button',{name:'Abrir Laudo médico'}).click();const viewer=page.getByRole('dialog',{name:/Laudo médico/});await expect(viewer).toBeVisible();await viewer.getByRole('button',{name:'Fechar modal'}).click();await expect(viewer).toHaveCount(0);
  const saved=join(directory,'baixada.docx');await app.evaluate(({dialog:native},path)=>{native.showSaveDialog=(async()=>({canceled:false,filePath:path})) as never;},saved);
  await download.click();await expect(page.getByText('Peça baixada.')).toBeVisible();expect(await readFile(saved,'utf8')).toBe('PK conteudo');
