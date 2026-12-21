@@ -15,6 +15,7 @@ import {toast} from '../toast';
 import {ClientDeleteModal} from './ClientDeleteModal';
 import {clientMessages,editorFromClient,ownOrigin,type ClientEditor} from './ClientFields';
 import {ClientModal} from './ClientModal';
+import {TaskCreateModal,type TaskTarget} from '../tasks/TaskCreateModal';
 
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
 function readFilters(selected:Record<string,SelectedOption|undefined>):ClientFilters {
@@ -31,7 +32,7 @@ function matches(row:Client,selected:Record<string,SelectedOption|undefined>){
 export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenContext}:{profile:UserProfile;onOpenFolder(client:Client):void;onOpenCases(client:Client):void;onOpenContext(client:Client):void}){
  const [filters,setFilters]=useViewState<Record<string,SelectedOption|undefined>>('clients:filters',{});
  const [editor,setEditor]=useState<ClientEditor|null>(null),[editorLoading,setEditorLoading]=useState<Client|null>(null),[deleting,setDeleting]=useState<Client|null>(null);
- const [busy,setBusy]=useState(false);
+ const [busy,setBusy]=useState(false),[task,setTask]=useState<TaskTarget|null>(null);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
  const alive=useRef(false),editorRequest=useRef(0),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -109,6 +110,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
   actions:row=><TableRowActions>
    <Button iconOnly size="sm" label={`Documentos de ${row.name}`} icon="folder" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenFolder(row)}/>
    <Button iconOnly size="sm" label={`Processos de ${row.name}`} icon="scale" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenCases(row)}/>
+   <Button iconOnly size="sm" label={`Nova tarefa para ${row.name}`} icon="tasks" variant="blue-hover" disabled={busy||!!editorLoading||row.status!=='active'} onClick={()=>{setTask({client:{id:row.id,name:row.name}});play('tap');}}/>
    <Button iconOnly size="sm" label={`Contexto de ${row.name}`} icon="list" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>onOpenContext(row)}/>
    <Button iconOnly size="sm" label={`Editar ${row.name}`} icon="edit" variant="blue-hover" disabled={busy||!!editorLoading} onClick={()=>void edit(row)}/>
    <Button iconOnly size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${row.name}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy||!!editorLoading} onClick={()=>void setStatus(row)}/>
@@ -124,6 +126,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo cliente" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   <ClientModal beginRowUpdate={data.beginRowUpdate} editor={editor} loading={!!editorLoading} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={close}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Cliente salvo.');}}/>
+  <TaskCreateModal target={task} onClose={()=>setTask(null)}/>
   <ClientDeleteModal row={deleting} documents={documentsGoing} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }

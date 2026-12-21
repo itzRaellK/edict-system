@@ -9,7 +9,7 @@ export const casesTableColumns=[
  {key:'responsible',title:'Responsável',grow:1.2},
  {key:'phase',title:caseTerms.phase,grow:1.1},
  {key:'step',title:caseTerms.step,grow:1.1},
- {key:'actions',title:'Ações',kind:'actions',actions:3,className:'data-actions-column'},
+ {key:'actions',title:'Ações',kind:'actions',actions:4,className:'data-actions-column'},
 ] as const satisfies readonly TableColumnLayout[];
 /** The processes opened inside one client, whose name is already above the table. */
 export const clientCasesTableColumns=casesTableColumns.filter(column=>column.key!=='client');

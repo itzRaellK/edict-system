@@ -25,10 +25,9 @@ const PleadingsPage=lazy(()=>import('./components/pleadings/PleadingsPage'));
 const AuditPage=lazy(()=>import('./components/audit/AuditPage'));
 const IntegrationsPage=lazy(()=>import('./components/integrations/IntegrationsPage'));
 const ProfilePage=lazy(()=>import('./components/profile/ProfilePage'));
-const TasksPage=lazy(()=>import('./components/tasks/TasksPage'));
 const MessagingPage=lazy(()=>import('./components/messaging/MessagingPage'));
 const CommercialPage=lazy(async()=>({default:(await import('./components/commercial/CommercialPage')).CommercialPage}));
-function currentPage():'home'|'clients'|'cases'|'tasks'|'pleadings'|'commercial'|'messaging'|'settings'|'audit'|'integrations'|'profile'{
+function currentPage():'home'|'clients'|'cases'|'pleadings'|'commercial'|'messaging'|'settings'|'audit'|'integrations'|'profile'{
   if(location.hash.startsWith('#/configuracoes'))return 'settings';
   if(location.hash.startsWith('#/auditoria'))return 'audit';
   if(location.hash.startsWith('#/integracoes'))return 'integrations';
@@ -36,7 +35,6 @@ function currentPage():'home'|'clients'|'cases'|'tasks'|'pleadings'|'commercial'
   if(location.hash==='#/conversas'||location.hash.startsWith('#/conversas/'))return 'messaging';
   if(location.hash.startsWith('#/clientes'))return 'clients';
   if(location.hash.startsWith('#/processos'))return 'cases';
-  if(location.hash.startsWith('#/tarefas'))return 'tasks';
   if(location.hash.startsWith('#/pecas'))return 'pleadings';
   if(location.hash==='#/perfil'||location.hash.startsWith('#/perfil/'))return 'profile';
   return 'home';
@@ -77,7 +75,7 @@ export function App() {
 
   function navigate(next: ReturnType<typeof currentPage>) {
     setPage(next);
-    const hash=next==='settings'?'#/configuracoes/usuarios':next==='audit'?'#/auditoria':next==='integrations'?'#/integracoes/runpod':next==='clients'?'#/clientes':next==='cases'?'#/processos':next==='tasks'?'#/tarefas':next==='pleadings'?'#/pecas':next==='commercial'?'#/comercial':next==='messaging'?'#/conversas':next==='profile'?'#/perfil':'#/inicio';
+    const hash=next==='settings'?'#/configuracoes/usuarios':next==='audit'?'#/auditoria':next==='integrations'?'#/integracoes/runpod':next==='clients'?'#/clientes':next==='cases'?'#/processos':next==='pleadings'?'#/pecas':next==='commercial'?'#/comercial':next==='messaging'?'#/conversas':next==='profile'?'#/perfil':'#/inicio';
     if (location.hash!==hash) location.hash=hash;
   }
   useEffect(() => {
@@ -85,7 +83,7 @@ export function App() {
     window.addEventListener('hashchange',update);
     return () => window.removeEventListener('hashchange',update);
   },[]);
-  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='audit'?'Auditoria':page==='integrations'?'Integrações':page==='clients'?'Clientes':page==='cases'?'Processos':page==='tasks'?'Tarefas':page==='pleadings'?'Peças':page==='commercial'?'Comercial':page==='messaging'?'Conversas':page==='profile'?'Meu perfil':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
+  useEffect(() => { document.title=account ? `${page==='settings'?'Configurações':page==='audit'?'Auditoria':page==='integrations'?'Integrações':page==='clients'?'Clientes':page==='cases'?'Processos':page==='pleadings'?'Peças':page==='commercial'?'Comercial':page==='messaging'?'Conversas':page==='profile'?'Meu perfil':'Início'} · Edict` : 'Edict'; },[account?.id,page]);
 
   function reportError(message:string) {
     setError(true);
@@ -176,11 +174,10 @@ export function App() {
 
   return <ApplicationShell authenticated={!!account}>
     {account ? <SessionCacheProvider key={account.id}><div className="workspace-layout">
-      <Sidebar page={page} signingOut={signingOut} onProfile={() => { navigate('profile'); play('tap'); }} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onIntegrations={() => { navigate('integrations'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onTasks={() => { navigate('tasks'); play('tap'); }} onPleadings={() => { navigate('pleadings'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onMessaging={() => { navigate('messaging'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
+      <Sidebar page={page} signingOut={signingOut} onProfile={() => { navigate('profile'); play('tap'); }} onSettings={() => { navigate('settings'); play('tap'); }} onAudit={() => { navigate('audit'); play('tap'); }} onIntegrations={() => { navigate('integrations'); play('tap'); }} onClients={() => { navigate('clients'); play('tap'); }} onCases={() => { navigate('cases'); play('tap'); }} onPleadings={() => { navigate('pleadings'); play('tap'); }} onCommercial={() => { navigate('commercial'); play('tap'); }} onMessaging={() => { navigate('messaging'); play('tap'); }} onHome={() => { navigate('home'); setHomeRequest(current => current + 1); play('tap'); }} onSignOut={() => { void signOut(); }} />
       <HomePage key={`home:${account.id}`} profile={account.profile} visible={page==='home'} homeRequest={homeRequest} />
       {page==='clients' && <Suspense fallback={null}><ClientsPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='cases' && <Suspense fallback={null}><CasesPage key={account.id} profile={account.profile}/></Suspense>}
-      {page==='tasks' && <Suspense fallback={null}><TasksPage key={account.id}/></Suspense>}
       {page==='pleadings' && <Suspense fallback={null}><PleadingsPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='commercial' && <Suspense fallback={null}><CommercialPage key={account.id} profile={account.profile}/></Suspense>}
       {page==='messaging' && <Suspense fallback={<MessagingPageSkeleton/>}><MessagingPage key={account.id} profile={account.profile}/></Suspense>}

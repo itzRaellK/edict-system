@@ -35,4 +35,4 @@ Os 19 tipos iniciais estão em `07_tasks_reference_data.sql` e ainda serão revi
 
 ## Tela
 
-Página **Tarefas** (`#/tarefas`), pelo prazo mais próximo. Por padrão mostra as abertas até o fim do mês vigente, inclusive as atrasadas de meses anteriores. Mês e Ano filtram pelo prazo.
+Não há página Tarefas (decisão do usuário em 21/12/2026). A tarefa é criada pelo ícone na coluna Ações de **Clientes** e de **Processos**: em Processos, já no processo da linha; em Clientes, escolhendo um processo daquele cliente. A futura tela inicial, separada do chat, também vai criar e mostrar as tarefas. Até lá, não há onde ver, editar ou concluir as já criadas; o contrato de `shared/tasks.ts` já prevê essas operações.

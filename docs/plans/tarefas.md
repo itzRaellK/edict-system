@@ -1,6 +1,6 @@
 # Sistema de tarefas
 
-Conversas de 20 e 21/12/2026. **Primeira versão feita em 21/12/2026:** [schema `tasks`](../database/supabase/tasks/readme.md) e página Tarefas.
+Conversas de 20 e 21/12/2026. **Primeira versão feita em 21/12/2026:** [schema `tasks`](../database/supabase/tasks/readme.md) e criação pelas ações de Clientes e Processos. Não há página Tarefas; a lista ficará na futura tela inicial, separada do chat.
 
 ## Decisões do usuário em 21/12/2026
 

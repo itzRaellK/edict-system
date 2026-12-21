@@ -1,9 +1,4 @@
 @layer components {
-  /* Two lines in one cell: the number with its action type, or the deadline with the conclusion. */
-  .task-lines { display:grid; gap:2px; }
-  .task-lines small { font-size:var(--font-caption); color:var(--color-text-secondary); }
-  .task-lines .task-overdue { color:var(--color-danger); }
-  .task-description { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
   .task-dates { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--component-gap); }
   .task-followers { display:flex; flex-wrap:wrap; gap:6px; }
 }

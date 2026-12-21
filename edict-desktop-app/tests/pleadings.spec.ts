@@ -52,7 +52,9 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  }
  if(url.pathname==='/rest/v1/cases'&&request.method==='PATCH'){caseWrites.push(JSON.parse(body.toString()));return json([{id:uid(50)}]);}
  if(url.pathname==='/rest/v1/case_matter_types')return json([]);
+ if(url.pathname==='/rest/v1/clients_overview')return json([{id:uid(7),name:'Maria Fictícia da Silva'},{id:uid(77),name:'Rui Fictício Lima'}].map((item,index)=>({...item,person_type:'individual',document:'9012345600'+index,neighborhood:'Centro',city:'Ipatinga - MG',origin:null,lead_id:null,status:'active',created_at:new Date().toISOString(),updated_at:when})));
  if(url.pathname==='/rest/v1/cases_overview'){
+  if(url.searchParams.get('client->>id')==='eq.'+uid(77))return json([]);
   const item=(n:number,client:string,protocol:string|null,lawsuit:string|null)=>({id:uid(n),status:'active',created_at:new Date().toISOString(),updated_at:when,protocol_number:protocol,lawsuit_number:lawsuit,notes:null,client:{id:uid(7),name:client,document:kase.clientDocument},
    practice_area:{id:uid(10),name:matter.area},matter_type:{id:matter.id,name:matter.name},secondary_matter_types:[],responsible:{id:person.id,name:person.name},phase:{id:uid(60),name:'Judicial',closes_case:false},step:{id:uid(61),name:'Preparação'}});
   if(url.searchParams.get('id')?.startsWith('eq.')){const row=item(50,'Maria Fictícia da Silva',null,'90001140020268130025');return json({...row,phase:{id:uid(63),name:'Encerramento',closes_case:true},step:{id:uid(64),name:'Arquivado'}});}
@@ -196,33 +198,23 @@ test('Processos shows whose process it is, its number and what is being done, wi
  expect(caseWrites).toEqual([expect.objectContaining({step_id:uid(64),notes:'Aguardando a perícia.'})]);await expect(table.locator('tbody .data-row').first()).toContainText('Arquivado');
 });
 
-test('Tarefas: a task of a process is created, late ones stand out, and it is concluded',async({},info)=>{
+test('a task is created from the actions of Processos and Clientes, and one of a pleading goes to its queue',async({},info)=>{
  const iso=(days:number)=>new Date(Date.now()-3*3600000+days*86400000).toISOString().slice(0,10),br=(value:string)=>value.split('-').reverse().join('/');
- tasks=[{id:uid(690),case_id:kase.id,task_type_id:uid(80),description:'Cobrar o RG',starts_on:iso(-9),due_on:iso(-2),completed_at:null,responsible_user_id:other.id}];
- await page.evaluate(()=>{document.documentElement.dataset.theme='light';});await page.getByRole('button',{name:'Tarefas',exact:true}).click();
- const table=page.getByRole('table',{name:'Tarefas'}),rows=table.locator('tbody .data-row');await expect(rows).toHaveCount(1);await expect(rows.first()).toContainText('Atrasada');
- expect(await table.getByRole('columnheader').allInnerTexts()).toEqual(['Cliente','Processo','Tarefa','Responsável','Início','Prazo','Ações']);
- // Open tasks until the end of the month, so the late ones of earlier months are not hidden.
- expect(taskLists[0]).toContain('completed=eq.false');expect(taskLists[0]).toMatch(/due_on=lt\.\d{4}-\d{2}-01/);expect(taskLists[0]).not.toContain('due_on=gte');
- await page.getByRole('button',{name:'Nova tarefa',exact:true}).click();const form=page.getByRole('dialog',{name:'Tarefa',exact:true}),save=form.getByRole('button',{name:'Salvar'});
- await save.click();await expect(page.getByText('Escolha a tarefa.')).toBeVisible();
- await form.getByRole('combobox',{name:'Tarefa'}).click();await page.getByRole('option',{name:'Redigir petição inicial'}).click();
- await form.getByRole('combobox',{name:/^Processo/}).click();await page.getByRole('option',{name:/Maria Fictícia da Silva/}).click();
- await form.getByLabel('Anotação (opcional)').fill('Cobrar o laudo médico');
- await form.getByRole('combobox',{name:'Responsável'}).click();await page.getByRole('option',{name:other.name}).click();
- await form.getByRole('combobox',{name:'Acompanhantes'}).click();await expect(page.getByRole('option',{name:other.name})).toHaveCount(0);await page.getByRole('option',{name:person.name}).click();await page.keyboard.press('Escape');
+ await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1120,720)); await page.evaluate(()=>{document.documentElement.dataset.theme='light';});await expect(page.getByRole('button',{name:'Tarefas',exact:true})).toHaveCount(0);
+ const form=page.getByRole('dialog',{name:'Nova tarefa'}),save=form.getByRole('button',{name:'Salvar'}),pick=async(field:string|RegExp,option:string|RegExp)=>{await form.getByRole('combobox',{name:field}).click();await page.getByRole('option',{name:option}).click();};
+ await page.getByRole('button',{name:'Processos',exact:true}).click();await page.getByRole('button',{name:'Nova tarefa em 9000974037'}).click();
+ // The process is the one of the row.
+ await expect(form.getByRole('combobox',{name:'Processo'})).toBeDisabled();await expect(form.getByRole('combobox',{name:'Processo'})).toHaveValue(`João Fictício Pereira · 9000974037 · ${matter.name}`);
+ await save.click();await expect(page.getByText('Escolha a tarefa.')).toBeVisible();await pick('Tarefa','Redigir petição inicial');await form.getByLabel('Anotação (opcional)').fill('Destacar a renda da família.');
+ await pick('Responsável',other.name);await form.getByRole('combobox',{name:'Acompanhantes'}).click();await expect(page.getByRole('option',{name:other.name})).toHaveCount(0);await page.getByRole('option',{name:person.name}).click();await page.keyboard.press('Escape');
  await expect(form.getByLabel('Início')).toHaveValue(br(iso(0)));await form.getByLabel('Prazo').fill(br(iso(-1)));await save.click();await expect(page.getByText('O prazo não pode ser antes do início.')).toBeVisible();
- await form.getByLabel('Prazo').fill(br(iso(0)));await page.screenshot({path:info.outputPath('tarefa.png')});await save.click();await expect(form).toHaveCount(0);
- expect(tasks.at(-1)).toMatchObject({case_id:kase.id,task_type_id:uid(81),description:'Cobrar o laudo médico',responsible_user_id:other.id,starts_on:iso(0),due_on:iso(0)});expect(followers).toEqual([{task_id:tasks.at(-1)!.id,user_id:person.id}]);
- // A task of a pleading puts it in the queue; when it cannot start, the task stays and the reason is told.
- await expect(page.getByText('Tarefa salva. A peça entrou na fila de Peças.')).toBeVisible();expect(dispatched).toEqual([uid(81)]);
- await expect(rows).toHaveCount(2);expect(await page.locator('.data-viewport').evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath('tarefas.png')});
- await rows.filter({hasText:'Cobrar o laudo'}).getByRole('button',{name:/^Concluir/}).click();await expect(rows).toHaveCount(1);
- await page.getByRole('button',{name:'Filtros',exact:true}).click();const filters=page.getByRole('group',{name:'Filtros da tabela'});
- expect(await filters.locator('input').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')))).toEqual(['Nome, CPF/CNPJ ou número do processo','Tarefa','Responsável','Mostrar','Mês','Ano']);
- await filters.getByRole('combobox',{name:'Mostrar'}).click();await page.getByRole('option',{name:'Concluídas'}).click();await filters.getByRole('button',{name:'Aplicar'}).click();await expect(rows).toHaveCount(1);await expect(rows.first()).toContainText('Concluída em');
- await rows.first().getByRole('button',{name:/^Excluir/}).click();await page.getByRole('dialog',{name:'Excluir tarefa?'}).getByRole('button',{name:'Excluir definitivamente'}).click();await expect(rows).toHaveCount(0);
- await page.getByRole('button',{name:'Nova tarefa',exact:true}).click();await form.getByRole('combobox',{name:'Tarefa'}).click();await page.getByRole('option',{name:'Corrigir petição inicial'}).click();
- await form.getByRole('combobox',{name:/^Processo/}).click();await page.getByRole('option',{name:/Maria Fictícia da Silva/}).click();await form.getByRole('combobox',{name:'Responsável'}).click();await page.getByRole('option',{name:other.name}).click();
- await form.getByLabel('Prazo').fill(br(iso(3)));await save.click();await expect(page.getByText(/A tarefa foi salva, mas a peça não entrou na fila\. Este processo não tem uma peça deste tipo/)).toBeVisible();expect(tasks).toHaveLength(2);
+ await form.getByLabel('Prazo').fill(br(iso(2)));await page.screenshot({path:info.outputPath('nova-tarefa.png')});await save.click();await expect(form).toHaveCount(0);await expect(page.getByText('Tarefa criada. A peça entrou na fila de Peças.')).toBeVisible();
+ expect(tasks).toEqual([expect.objectContaining({case_id:uid(51),task_type_id:uid(81),description:'Destacar a renda da família.',responsible_user_id:other.id,starts_on:iso(0),due_on:iso(2)})]);
+ expect(followers).toEqual([{task_id:tasks[0]!.id,user_id:person.id}]);expect(dispatched).toEqual([uid(81)]);
+ // From a client, the process is chosen among the ones of that client; without a process there is no task.
+ await page.getByRole('button',{name:'Clientes',exact:true}).click();await page.getByRole('button',{name:'Nova tarefa para Rui Fictício Lima'}).click();await expect(page.getByText('Rui Fictício Lima ainda não tem processo. Crie o processo antes da tarefa.')).toBeVisible();await expect(form).toHaveCount(0);
+ expect(await page.locator('.data-viewport').evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath('clientes.png')});
+ await page.getByRole('button',{name:'Nova tarefa para Maria Fictícia da Silva'}).click();await pick('Tarefa','Corrigir petição inicial');await pick('Processo',/9000114-00\.2026/);await pick('Responsável',other.name);await form.getByLabel('Prazo').fill(br(iso(3)));
+ // When the pleading cannot start, the task stays and the reason is told.
+ await save.click();await expect(page.getByText(/A tarefa foi criada, mas a peça não entrou na fila\. Este processo não tem uma peça deste tipo/)).toBeVisible();expect(tasks).toHaveLength(2);expect(tasks[1]).toMatchObject({case_id:uid(50),description:null});
 });

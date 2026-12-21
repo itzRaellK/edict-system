@@ -13,6 +13,7 @@ import {useViewState} from '../data/session-cache';
 import {toast} from '../toast';
 import {CaseModal,caseMessages,newCaseEditor,type CaseEditor,editorFromCase} from './CaseModal';
 import {CaseDeleteModal} from './CaseDeleteModal';
+import {TaskCreateModal,type TaskTarget} from '../tasks/TaskCreateModal';
 import {casesTableColumns,clientCasesTableColumns} from './table-layouts';
 
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
@@ -44,7 +45,7 @@ function CaseNumbers({row}:{row:Case}){
 export default function CasesList({profile,client}:{profile:UserProfile;client?:ProfileReference}){
  const [filters,setFilters]=useViewState<Record<string,SelectedOption|undefined>>(`cases:${client?.id??'all'}:filters`,{});
  const [editor,setEditor]=useState<CaseEditor|null>(null),[deleting,setDeleting]=useState<Case|null>(null);
- const [busy,setBusy]=useState(false);
+ const [busy,setBusy]=useState(false),[task,setTask]=useState<TaskTarget|null>(null);
  const setNotice=(text:string)=>{if(text)toast.success(text);};
  const alive=useRef(false),{play}=useExperience();
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -107,6 +108,7 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
   matter_type:row=>row.matter_type.name+(row.secondary_matter_types.length?` +${row.secondary_matter_types.length}`:''),
   responsible:row=>row.responsible.name,phase:row=>row.phase.name,step:row=>row.step.name,
   actions:row=>{const label=caseLabel(row);return <TableRowActions>
+   <Button iconOnly size="sm" label={`Nova tarefa em ${label}`} icon="tasks" variant="blue-hover" disabled={busy||row.status!=='active'} onClick={()=>{setTask({process:row});play('tap');}}/>
    <Button iconOnly size="sm" label={`Editar ${label}`} icon="edit" variant="blue-hover" disabled={busy} onClick={()=>{setEditor({...editorFromCase(row),clientFixed:!!client});setNotice('');play('tap');}}/>
    <Button iconOnly size="sm" label={`${row.status==='active'?'Inativar':'Ativar'} ${label}`} icon={row.status==='active'?'pause':'play'} variant={row.status==='active'?'danger-hover':'blue-hover'} disabled={busy} onClick={()=>void setStatus(row)}/>
    <Button iconOnly size="sm" label={`Excluir ${label}`} icon="trash" variant="danger-hover" disabled={busy} onClick={()=>{setDeleting(row);setNotice('');}}/>
@@ -120,6 +122,7 @@ export default function CasesList({profile,client}:{profile:UserProfile;client?:
     <Button iconOnly label="Novo processo" icon="plus" variant="primary" disabled={busy} onClick={create}/></>}/>
   <CaseModal beginRowUpdate={data.beginRowUpdate} editor={editor} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={()=>setEditor(null)}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Processo salvo.');}}/>
+  <TaskCreateModal target={task} onClose={()=>setTask(null)}/>
   <CaseDeleteModal row={deleting} busy={busy} onConfirm={()=>void remove()} onClose={()=>setDeleting(null)}/>
  </>;
 }
