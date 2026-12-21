@@ -113,6 +113,7 @@ contextBridge.exposeInMainWorld('edict', {
     cases: input => ipcRenderer.invoke('pleadings:cases',input),
     get: input => ipcRenderer.invoke('pleadings:get',input),
     create: input => ipcRenderer.invoke('pleadings:create',input),
+    fromTask: input => ipcRenderer.invoke('pleadings:fromTask',input),
     generate: input => ipcRenderer.invoke('pleadings:generate',input),
     conclude: input => ipcRenderer.invoke('pleadings:conclude',input),
     remove: input => ipcRenderer.invoke('pleadings:remove',input),
@@ -139,6 +140,7 @@ contextBridge.exposeInMainWorld('edict', {
   },
   tasks: {
     list: input => ipcRenderer.invoke('tasks:list',input),
+    types: input => ipcRenderer.invoke('tasks:types',input),
     save: input => ipcRenderer.invoke('tasks:save',input),
     complete: input => ipcRenderer.invoke('tasks:complete',input),
     remove: input => ipcRenderer.invoke('tasks:remove',input),

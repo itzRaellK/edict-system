@@ -4,26 +4,28 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {taskFields,taskRequest,taskResponse,taskValues,followerDelta,isOverdue,today}=require('../../dist-electron/shared/tasks.js');
 const id=n=>'70000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const fields={case_id:id(1),description:' Cobrar o laudo ',responsible_user_id:id(2),follower_ids:[id(3),id(2)],starts_on:'2026-12-21',due_on:'2026-12-28'};
-const row=n=>({id:id(100+n),case_id:id(1),description:'Cobrar o laudo',starts_on:'2026-12-21',due_on:'2026-12-28',completed_at:null,created_at:'2026-12-21T12:00:00Z',updated_at:'2026-12-21T12:00:00Z',
+const fields={case_id:id(1),task_type_id:id(8),description:' Cobrar o laudo ',responsible_user_id:id(2),follower_ids:[id(3),id(2)],starts_on:'2026-12-21',due_on:'2026-12-28'};
+const row=n=>({id:id(100+n),case_id:id(1),type:{id:id(8),name:'Solicitar documentos',pleading_action:null},description:'Cobrar o laudo',pleading_id:null,starts_on:'2026-12-21',due_on:'2026-12-28',completed_at:null,created_at:'2026-12-21T12:00:00Z',updated_at:'2026-12-21T12:00:00Z',
  client:{id:id(4),name:'Maria',document:'90123456001'},process:{protocol_number:'123',lawsuit_number:null,matter_type:'BPC'},responsible:{id:id(2),name:'Ana'},followers:[{id:id(3),name:'Bia'}],author:null,extra:'x'});
 
-test('a task needs a process, a text, one responsible person and a valid period',()=>{
+test('a task needs a process, a type, one responsible person and a valid period',()=>{
  const saved=taskFields(fields);
  assert.equal(saved.description,'Cobrar o laudo');
+ assert.equal(taskFields({...fields,description:'  '}).description,null);
  // Whoever does the task does not also follow it.
  assert.deepEqual(saved.follower_ids,[id(3)]);
- for(const change of [{case_id:''},{description:'  '},{responsible_user_id:null},{starts_on:''},{due_on:''},{due_on:'2026-12-20'},{due_on:'2026-02-31'},{author:id(9)}])assert.equal(taskFields({...fields,...change}),null,JSON.stringify(change));
- assert.equal('case_id' in taskValues(saved,true),true);assert.equal('case_id' in taskValues(saved,false),false);assert.equal('follower_ids' in taskValues(saved,true),false);
+ for(const change of [{case_id:''},{task_type_id:''},{description:7},{responsible_user_id:null},{starts_on:''},{due_on:''},{due_on:'2026-12-20'},{due_on:'2026-02-31'},{author:id(9)}])assert.equal(taskFields({...fields,...change}),null,JSON.stringify(change));
+ assert.equal('case_id' in taskValues(saved,true),true);assert.equal('case_id' in taskValues(saved,false),false);assert.equal('task_type_id' in taskValues(saved,false),false);assert.equal('follower_ids' in taskValues(saved,true),false);
 });
 test('the list goes by deadline, with the cursor and the filters',()=>{
- const query=taskRequest('list',{after:'2026-12-28|'+id(5),filters:{to:'2027-01-01T00:00:00-03:00',state:'open',search:'901.234',responsible:id(2)}});
+ const query=taskRequest('list',{after:'2026-12-28|'+id(5),filters:{to:'2027-01-01T00:00:00-03:00',state:'open',search:'901.234',type:id(8),responsible:id(2)}});
  assert.deepEqual(query.order,['due_on','id']);
  assert.deepEqual(query.filters.map(item=>[item.column,item.operator,item.value]),[['','or',`due_on.gt.2026-12-28,and(due_on.eq.2026-12-28,id.gt.${id(5)})`],['due_on','lt','2027-01-01'],['completed','eq','false'],
-  ['','or','search.imatch."901234"'],['responsible->>id','eq',id(2)]]);
+  ['','or','search.imatch."901234"'],['type->>id','eq',id(8)],['responsible->>id','eq',id(2)]]);
  for(const bad of [{after:'x'},{filters:{state:'x'}},{filters:{responsible:'x'}},{filters:{other:'x'}},{filters:{from:'x'}}])assert.equal(taskRequest('list',bad),null,JSON.stringify(bad));
  const page=taskResponse('list',Array.from({length:100},(_,n)=>row(n)));assert.equal(page.nextCursor,'2026-12-28|'+id(199));assert.equal('extra' in page.rows[0],false);
  assert.equal(taskResponse('list',[row(1),row(1)]),null);
+ const types=taskRequest('types',{search:'',offset:0});assert.deepEqual(types.order,['sort_order','label','value']);assert.equal(taskResponse('types',[{value:id(8),label:'Analisar caso'}],{offset:0}).options.length,1);
 });
 test('concluding, reopening and removing are direct writes, and the followers change by delta',()=>{
  assert.equal(typeof taskRequest('complete',{id:id(1),completed:true}).values.completed_at,'string');assert.equal(taskRequest('complete',{id:id(1),completed:false}).values.completed_at,null);

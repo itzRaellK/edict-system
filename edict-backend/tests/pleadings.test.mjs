@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import JSZip from 'jszip';
 import {PleadingBlock,fixedTexts,inlineRuns,resolveFixed} from '../dist/pleadings/blocks.js';
-import {checkBase,renderPleading} from '../dist/pleadings/docx.js';
+import {checkBase,readPleading,renderPleading} from '../dist/pleadings/docx.js';
 import {consumer,loas,prompt} from './fixtures/pleadings.mjs';
 
 const base=await readFile(new URL('../../docs/pleadings/peticao-inicial/base.docx',import.meta.url));
@@ -78,4 +78,19 @@ test('a base edited in Word is accepted with the marker split, and refused when 
   assert.deepEqual(await checkBase(marker),{missingStyles:[],missingMarkers:['corpo'],invalidMarkers:['corpoo']});
   await assert.rejects(renderPleading(marker,content(consumer)),{code:'pleading_base_invalid'});
   await assert.rejects(checkBase(Buffer.from('texto')),{code:'pleading_base_invalid'});
+});
+test('a pleading is read back into the same blocks, also after a person edits it in Word',async()=>{
+  for(const source of [loas,consumer]){
+    const written=content(source),bytes=await renderPleading(base,{...written,place:'Governador Valadares/MG, data da assinatura eletrônica.',names:[]}),read=await readPleading(bytes);
+    assert.equal(read.address,written.address);assert.equal(read.city,'Governador Valadares/MG');
+    const flat=blocks=>JSON.parse(JSON.stringify(blocks).replace(/\s+/g,' '));
+    assert.deepEqual(read.body,flat(written.body));assert.deepEqual(read.attachments,flat(written.attachments));
+    // Written again, it is the same document text.
+    const again=await part(await renderPleading(base,{...written,...read,address:read.address,place:read.city+', data da assinatura eletrônica.',names:[]}),'word/document.xml');
+    assert.deepEqual(paragraphs(again).map(item=>item.text),paragraphs(await part(bytes,'word/document.xml')).map(item=>item.text));
+  }
+  const zip=await JSZip.loadAsync(await renderPleading(base,content(loas))),path='word/document.xml',xml=await zip.file(path).async('string');
+  zip.file(path,xml.replace('</w:body>','<w:p w:rsidR="00AA"><w:r><w:t>Trecho novo com </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>destaque</w:t></w:r></w:p></w:body>'));
+  assert.deepEqual((await readPleading(await zip.generateAsync({type:'nodebuffer'}))).attachments.at(-1),{type:'paragraph',text:'Trecho novo com **destaque**'});
+  await assert.rejects(readPleading(Buffer.from('x')),{code:'pleading_base_invalid'});
 });

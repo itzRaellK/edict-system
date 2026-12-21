@@ -25,6 +25,8 @@ export interface PleadingsBridge {
   cases(input:{search:string;offset:number;area?:string}):Promise<PleadingResult<{options:PleadingCase[];nextOffset:number|null}>>;
   get(input:{id:string}):Promise<PleadingResult<PleadingDetail>>;
   create(input:PleadingCreate):Promise<PleadingResult<PleadingDetail>>;
+  /** Puts the pleading a task asks for in the queue; `id` is the task and the answer has the pleading. */
+  fromTask(input:{id:string}):Promise<PleadingResult<{id:string}>>;
   generate(input:{id:string}):Promise<PleadingResult<null>>;
   conclude(input:{id:string}):Promise<PleadingResult<null>>;
   remove(input:{id:string}):Promise<PleadingResult<null>>;
@@ -33,7 +35,7 @@ export interface PleadingsBridge {
   save(input:{draftId:string}):Promise<PleadingResult<{done:boolean}>>;
   upload(input:{id:string;after:number}):Promise<PleadingResult<{done:boolean}>>;
 }
-export const pleadingOperations=['list','options','cases','get','create','generate','conclude','remove','resolve'] as const;
+export const pleadingOperations=['list','options','cases','get','create','fromTask','generate','conclude','remove','resolve'] as const;
 export type PleadingOperation=typeof pleadingOperations[number];
 /** The list and the open pleading are read again while an agent is working. */
 export const pleadingRefreshMs=6_000;
@@ -63,5 +65,6 @@ export function pleadingRequest(operation:PleadingOperation,input:unknown):{path
   }
   if(operation==='resolve')return only('id','resolved')&&typeof value.resolved==='boolean'?{path:base+'/pending/'+value.id,method:'POST',body:JSON.stringify({resolved:value.resolved})}:null;
   if(!only('id'))return null;
+  if(operation==='fromTask')return {path:`${base}/tasks/${value.id}`,method:'POST'};
   return operation==='get'?{path:`${base}/${value.id}`,method:'GET'}:{path:`${base}/${value.id}/${operation==='remove'?'delete':operation}`,method:'POST'};
 }

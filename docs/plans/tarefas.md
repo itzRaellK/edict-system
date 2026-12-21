@@ -16,7 +16,8 @@ Estas decisões substituem o desenho de 20/12/2026, em que a tarefa podia ficar 
 | Campo | Regra |
 | --- | --- |
 | **Processo** | Obrigatório, um só. Busca por nome, CPF ou número do processo/protocolo; cada opção mostra nome, CPF, número e tipo de ação, como em Nova peça |
-| **O que precisa ser feito** | Texto escrito por quem cria |
+| **Tarefa** | Tipo escolhido no catálogo, como Solicitar documentos ou Redigir petição inicial |
+| **Anotação** | Opcional, escrita por quem cria |
 | **Responsável** | Uma única pessoa, que faz e conclui |
 | **Acompanhantes** | Nenhum ou vários. Só acompanham |
 | **Início** | Obrigatório, definido pela pessoa, pode mudar |
@@ -36,7 +37,9 @@ Schema próprio `tasks`. As duas tabelas têm também as colunas universais do p
 | --- | --- | --- |
 | `id` | `uuid` | Chave |
 | `case_id` | `uuid` | Processo, obrigatório |
-| `description` | texto | O que precisa ser feito, obrigatório |
+| `task_type_id` | `uuid` | Tipo, obrigatório |
+| `description` | texto | Anotação, opcional |
+| `pleading_id` | `uuid` | Peça que a tarefa colocou na fila |
 | `responsible_user_id` | `uuid` | Responsável, obrigatório |
 | `starts_on` | data | Início, obrigatório |
 | `due_on` | data | Prazo, obrigatório, nunca antes do início |
@@ -53,10 +56,13 @@ O autor é o `created_by` universal. O cliente é consultado pelo processo, sem 
 | `task_id` | `uuid` | Tarefa |
 | `user_id` | `uuid` | Acompanhante, uma vez por tarefa |
 
+## Tipos de tarefa
+
+Decisão do usuário em 21/12/2026: há uma tarefa para cada tipo de peça (petição, impugnação, embargos, recurso), para redigir e para corrigir, e criá-la coloca a peça na fila. A lista inicial foi montada pelo entendimento do trabalho e será revisada por ele.
+
 ## Para depois
 
 - Algumas tarefas atualizarão a etapa do processo e outras não, como o usuário pediu em 20/12/2026. As fases e etapas já existem; falta definir quais tarefas mudam a etapa.
-- Tarefas que colocam peças na fila de Peças.
 
 ## Exclusão do processo
 

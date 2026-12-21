@@ -4,7 +4,7 @@ import type {Usage} from '../contracts.js';
 import {ServiceError} from '../errors.js';
 import {executionSettings} from '../settings.js';
 import {PleadingBlock,fixedTexts,inlineRuns,resolveFixed} from './blocks.js';
-import type {PleadingContent,Signature} from './docx.js';
+import {CLOSING,type PleadingContent,type ReadContent,type Signature} from './docx.js';
 import {agentIdentity} from '../agents/definition.js';
 import {AGENTS} from '../agents/catalog.js';
 import {guideText,type PleadingGuide} from './guides/contract.js';
@@ -239,7 +239,7 @@ export async function correctPleading(provider:ModelProvider,work:PleadingWork,s
 /** What goes to the DOCX and what the person must check. */
 export function finishPleading(work:PleadingWork,subject:PleadingCase,draft:PleadingDraft){
   const fixed=passages(work),blocks=(entries:PleadingDraft['body'])=>resolveFixed(entries.map(item=>item.block),fixed);
-  const content:PleadingContent={address:draft.address,place:draft.city+', data da assinatura eletrônica.',signatures:subject.signatures,
+  const content:PleadingContent={address:draft.address,place:draft.city+CLOSING,signatures:subject.signatures,
     body:blocks(draft.body),attachments:blocks(draft.attachments),names:[subject.client.name.toLocaleUpperCase('pt-BR')]};
   return {content,pending:[...missingInformation(work).map(item=>({description:'Não encontrei nos documentos: '+item.name,origin:'note' as const})),...pendingItems(draft,subject)]};
 }
@@ -249,5 +249,13 @@ export async function generatePleading(provider:ModelProvider,knowledge:Pleading
   const usage:Usage[]=[],work=await preparePleading(provider,knowledge,subject,signal,usage);
   const written=await writePleading(provider,work,subject,signal,usage);
   const {draft,changes}=await correctPleading(provider,work,subject,written,signal,usage);
+  return {work,draft,changes,usage,...finishPleading(work,subject,draft)};
+}
+
+/** Corrects a pleading that already exists, as it is now in Word. */
+export async function fixPleading(provider:ModelProvider,knowledge:PleadingKnowledge,subject:PleadingCase,current:ReadContent,signal:AbortSignal){
+  const usage:Usage[]=[],work=await preparePleading(provider,knowledge,subject,signal,usage),entries=(blocks:ReadContent['body'])=>blocks.map(block=>({block,sources:[]}));
+  const {draft,changes}=await correctPleading(provider,work,subject,{address:current.address??'[A conferir: endereçamento]',city:current.city??'[A conferir: cidade]',
+    body:entries(current.body),attachments:entries(current.attachments),notes:[]},signal,usage);
   return {work,draft,changes,usage,...finishPleading(work,subject,draft)};
 }

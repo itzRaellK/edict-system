@@ -1,6 +1,6 @@
 # Peças
 
-Data: 18/12/2026. Estado: **etapas 1 a 5 implementadas: visual, guias e agentes, banco, geração em fila e tela Peças. Faltam o editor no Edict, a correção de um DOCX editado e o início pela Sophia.**
+Data: 18/12/2026. Estado: **etapas 1 a 5 implementadas: visual, guias e agentes, banco, geração em fila e tela Peças. Faltam o editor no Edict e o início pela Sophia.**
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
@@ -66,7 +66,7 @@ Mudar fonte, cor ou espaçamento é editar o estilo no DOCX base. Todas as peça
 | **Criação** | Escreve a peça em blocos, com a fonte de cada um | `writePleading` |
 | **Correção** | Compara qualquer minuta com a lista de conferência e as provas e propõe trocas por bloco | `correctPleading` |
 
-As etapas são independentes. O preparo mostra o que falta antes de gastar uma geração, e a correção aceita minuta da IA ou de uma pessoa. Ler de volta um DOCX editado ainda falta.
+As etapas são independentes. O preparo mostra o que falta antes de gastar uma geração, e a correção aceita minuta da IA ou de uma pessoa. A correção relê o DOCX atual pelos estilos do base (`readPleading`), inclusive depois de editado no Word.
 
 ## Guias
 
@@ -150,7 +150,8 @@ Página **Peças** (`#/pecas`, ícone `document`), entre Processos e Comercial:
 - **Filtros:** nome, CPF/CNPJ ou número do processo no primeiro campo; tipo de ação, peça, responsável, situação, mês e ano. Consulte [o padrão dos filtros](09-tabelas-e-filtros.md#padrão-dos-filtros--21122026).
 - **Nova peça:** processo, tipo, responsável que assina e orientação opcional. O processo é buscado por nome, CPF/CNPJ ou número, e cada opção mostra nome, CPF/CNPJ, número e tipo de ação. Enviar já põe a peça na fila.
 - **Dentro da peça (decisão do usuário em 21/12/2026):** o olho na linha abre `#/pecas/<área>/<id>`, com o editor Word em destaque e, ao lado, os documentos do processo, que abrem no visualizador. As ações são botões de ícone: **Gerar**, **Baixar** e **Concluir**, só este na cor do tema. O bloco de documentos é fixo à direita, no estilo do Contexto, com cards de mesma altura (miniatura, nome, tipo e tamanho). A tela está pronta; o editor ainda não está conectado a ela. A lista A conferir, as versões e as orientações usadas não aparecem na tela.
-- **Origem das peças:** ficam ligadas ao processo e, no futuro, entrarão na fila pelas tarefas. Também poderão ser criadas direto na tela, com cliente e processo.
+- **Origem das peças:** ficam ligadas ao processo e entram na fila pelas [tarefas](../database/supabase/tasks/readme.md) de redigir e corrigir, ou pelo **+** da página.
+- **Tipos (21/12/2026):** Petição inicial, Impugnação, Embargos e Recurso. Os três novos usam o mesmo papel timbrado e as mesmas assinaturas; ainda não têm guia próprio.
 
 A tabela e a página da peça se atualizam a cada 6 segundos enquanto os agentes escrevem. Concluir guarda a versão atual na pasta do processo e fecha a peça. O cadastro de tipos, DOCX base e assinaturas ainda não tem tela.
 

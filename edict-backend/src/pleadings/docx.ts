@@ -149,3 +149,52 @@ export async function renderPleading(bytes:Uint8Array,content:PleadingContent):P
   if(numbering)base.zip.file('word/numbering.xml',numbering);
   return base.zip.generateAsync({type:'nodebuffer',compression:'DEFLATE'});
 }
+
+/** Closing written by the system in every pleading: the city comes back from it. */
+export const CLOSING=', data da assinatura eletrônica.';
+export interface ReadContent {address:string|null;city:string|null;body:WrittenBlock[];attachments:WrittenBlock[]}
+/**
+ * Reads a pleading of the Edict back into blocks, after a person may have edited it in Word: the named styles of the base
+ * tell what each paragraph is. Signatures, closing and letterhead belong to the base and are written again.
+ */
+export async function readPleading(bytes:Uint8Array):Promise<ReadContent>{
+  const file=await open(bytes),roles=new Map<string,StyleRole>();
+  for(const [role,name] of Object.entries(BASE_STYLES) as [StyleRole,string][]){const id=file.styles.get(name)?.id;if(id)roles.set(id,role);}
+  const roleOf=(xml:string)=>roles.get(/<w:pStyle w:val="([^"]+)"/.exec(xml)?.[1]??'');
+  const marked=(xml:string)=>{
+    const parts=[...xml.matchAll(/<w:r(?:\s[^>]*)?>([\s\S]*?)<\/w:r>/g)].map(([,inside])=>({
+      bold:roles.get(/<w:rStyle w:val="([^"]+)"/.exec(inside!)?.[1]??'')==='bold'||/<w:b(?:\/>|\s+w:val="(?:1|true|on)"\s*\/>)/.test(inside!),
+      text:textOf(inside!.replace(/<w:(?:br|tab)\b[^>]*\/>/g,'<w:t> </w:t>')),
+    })).filter(part=>part.text);
+    let result='',bold=false;
+    for(const part of parts){if(part.bold!==bold){result+='**';bold=part.bold;}result+=part.text;}
+    return (result+(bold?'**':'')).replace(/\*\*(\s*)\*\*/g,'$1').replace(/\s+/g,' ').trim();
+  };
+  const content:ReadContent={address:null,city:null,body:[],attachments:[]};let signed=false;
+  const body=/<w:body>([\s\S]*)<\/w:body>/.exec(file.document)?.[1]??'',element=new RegExp('<w:tbl>[\\s\\S]*?<\\/w:tbl>|'+PARAGRAPH.source,'g');
+  for(const [xml] of body.matchAll(element)){
+    const into=signed?content.attachments:content.body;
+    if(xml.startsWith('<w:tbl>')){
+      const cells=(xml.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g)??[]).map(row=>(row.match(/<w:tc>[\s\S]*?<\/w:tc>/g)??[]).map(cell=>({role:roleOf(cell),text:(cell.match(PARAGRAPH)??[]).map(marked).filter(Boolean).join(' ')})));
+      if(cells.flat().some(cell=>cell.role==='signature'||cell.role==='signatureOab')){signed=true;continue;}
+      const rows=cells.filter(row=>row.length>1&&row[0]!.text&&row[1]!.text).map(row=>({label:row[0]!.text,value:row.slice(1).map(cell=>cell.text).join(' ')}));
+      if(rows.length)into.push({type:'summary',rows});
+      continue;
+    }
+    const value=marked(xml),role=roleOf(xml);
+    if(!value||value.replace(/\*\*/g,'')==='Nestes termos, pede deferimento.')continue;
+    if(value.endsWith(CLOSING)){content.city=value.slice(0,-CLOSING.length);continue;}
+    if(role==='address'){content.address=content.address?content.address+' '+value:value;continue;}
+    if(role==='letters'||role==='numbers'){
+      const last=into.at(-1);
+      // A numbered list inserted by a person continues the previous one: only the same kind in sequence is one list.
+      if(last?.type===role)last.items.push(value);else into.push({type:role,items:[value]});
+      continue;
+    }
+    if(role==='heading')into.push({type:'heading',text:value,numbered:!/<w:numId w:val="0"\/>/.test(xml)});
+    else if(role==='subheading'||role==='action'||role==='quotation')into.push({type:role,text:value});
+    else into.push({type:'paragraph',text:value});
+  }
+  if(!content.body.length)throw new ServiceError('pleading_unreadable',422);
+  return content;
+}

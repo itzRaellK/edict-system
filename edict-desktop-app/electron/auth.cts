@@ -411,7 +411,7 @@ export class DesktopAuth {
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){const failure=this.failure(error);return {ok:false,code:failure==='denied'||failure==='not_found'||failure==='validation'?failure:error.code==='23503'?'validation':'unavailable'};}
       if(operation==='remove')return {ok:true,data:null};
-      const result=taskResponse(operation,data);
+      const result=taskResponse(operation,data,input);
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
     }catch{return {ok:false,code:'unavailable'};}
   }

@@ -11,8 +11,8 @@ import {guard} from '../failures.js';
 import type {Backblaze} from '../integrations/backblaze.js';
 import {withSession,type RecordDatabase} from '../record-management.js';
 import {executionSettings} from '../settings.js';
-import {checkBase,renderPleading,type Signature} from './docx.js';
-import {generatePleading,type PleadingCase,type PleadingTraining} from './generation.js';
+import {checkBase,readPleading,renderPleading,type Signature} from './docx.js';
+import {fixPleading,generatePleading,type PleadingCase,type PleadingTraining} from './generation.js';
 import {officeMemories} from '../workspace.js';
 import {guideText} from './guides/contract.js';
 import {pleadingGuides} from './guides/index.js';
@@ -28,7 +28,8 @@ export const PleadingCasesQuery=z.object({area,search:z.string().trim().max(120)
 export const PleadingOptionsQuery=z.object({search:z.string().trim().max(120).optional(),offset:z.coerce.number().int().min(0).max(10000).optional()}).strict();
 export const PleadingCreateBody=z.object({id:z.uuid(),caseId:z.uuid(),typeId:z.uuid(),responsibleId:z.uuid().nullable(),
   instructions:z.string().trim().max(4000).nullable()}).strict();
-export interface PleadingTask {generationId:string;pleadingId:string;actorId:string;authId:string}
+/** taskId: the task that asked for a correction, whose text guides it. */
+export interface PleadingTask {generationId:string;pleadingId:string;actorId:string;authId:string;taskId?:string}
 type Storage=Pick<Backblaze,'put'|'get'|'streamById'|'removeClientObject'>;
 interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;archive:Pick<DocumentArchive,'process'|'sources'>;provider:ModelProvider;
   clientDocuments:Pick<ClientDocuments,'upload'>;audit?:Pick<Audit,'event'>;dispatch?:(task:PleadingTask)=>Promise<void>}
@@ -103,8 +104,37 @@ export class Pleadings {
     await this.generate(actor,input.id);
     return this.get(actor,input.id);
   }
+  /**
+   * A task that asks for a pleading puts it in the queue, once: a new one to write, or the last open one of the same type in
+   * the process to correct. The person responsible for the task signs a new pleading, and the text of the task guides the agents.
+   */
+  async fromTask(actor:Actor,taskId:string){
+    const started=await this.session(actor,async db=>{
+      const task=(await db.query<{case_id:string;description:string|null;responsible:string;pleading_id:string|null;type_id:string|null;action:'creation'|'correction'|null}>(`SELECT t.case_id,t.description,
+        t.responsible_user_id AS responsible,t.pleading_id,y.pleading_type_id AS type_id,y.pleading_action AS action
+        FROM tasks.tasks t JOIN tasks.task_types y ON y.id=t.task_type_id WHERE t.id=$1 FOR UPDATE OF t`,[taskId])).rows[0];
+      if(!task)throw new ServiceError('task_not_found',404);
+      if(!task.action)throw new ServiceError('invalid_request',400);
+      if(task.pleading_id)return {id:task.pleading_id,action:null};
+      let id:string;
+      if(task.action==='creation'){
+        id=randomUUID();
+        await db.query('INSERT INTO pleadings.pleadings(id,case_id,pleading_type_id,responsible_user_id,instructions) VALUES($1,$2,$3,$4,$5)',[id,task.case_id,task.type_id,task.responsible,task.description]);
+      }else{
+        const current=(await db.query<{id:string}>(`SELECT id FROM pleadings.pleadings_overview WHERE case_id=$1 AND pleading_type_id=$2 AND status='active' AND situation='reviewing'
+          ORDER BY updated_at DESC,id LIMIT 1`,[task.case_id,task.type_id])).rows[0];
+        if(!current)throw new ServiceError('pleading_nothing_to_correct',409);
+        id=current.id;
+      }
+      await db.query('UPDATE tasks.tasks SET pleading_id=$2 WHERE id=$1',[taskId,id]);
+      return {id,action:task.action};
+    });
+    if(started.action)await this.queue(actor,started.id,started.action,started.action==='correction'?taskId:undefined);
+    return {id:started.id};
+  }
+  async generate(actor:Actor,pleadingId:string){return this.queue(actor,pleadingId,'creation');}
   /** Queues the agents. One run at a time for each pleading; a run whose time is over no longer holds the place. */
-  async generate(actor:Actor,pleadingId:string){
+  private async queue(actor:Actor,pleadingId:string,kind:'creation'|'correction',taskId?:string){
     const generationId=randomUUID();
     await this.session(actor,async db=>{
       const pleading=(await db.query<{type_id:string;concluded:boolean}>('SELECT pleading_type_id AS type_id,concluded_at IS NOT NULL AS concluded FROM pleadings.pleadings WHERE id=$1 AND status=\'active\' FOR UPDATE',[pleadingId])).rows[0];
@@ -115,9 +145,11 @@ export class Pleadings {
       await db.query(`UPDATE pleadings.generations SET state='failed',error_code='run_timeout',finished_at=now()
         WHERE pleading_id=$1 AND state IN ('queued','running') AND coalesce(run_until,created_at+interval '30 minutes')<now()`,[pleadingId]);
       if((await db.query("SELECT 1 FROM pleadings.generations WHERE pleading_id=$1 AND state IN ('queued','running')",[pleadingId])).rowCount)throw new ServiceError('pleading_running',409);
-      await db.query("INSERT INTO pleadings.generations(id,pleading_id,kind,pleading_base_id) VALUES($1,$2,'creation',$3)",[generationId,pleadingId,base.id]);
+      const draft=kind==='correction'?(await db.query<{id:string}>("SELECT id FROM pleadings.drafts WHERE pleading_id=$1 AND status='active' ORDER BY number DESC LIMIT 1",[pleadingId])).rows[0]:null;
+      if(kind==='correction'&&!draft)throw new ServiceError('pleading_without_draft',409);
+      await db.query("INSERT INTO pleadings.generations(id,pleading_id,kind,pleading_base_id,base_draft_id) VALUES($1,$2,$3,$4,$5)",[generationId,pleadingId,kind,base.id,draft?.id??null]);
     });
-    try{await this.services.dispatch?.({generationId,pleadingId,actorId:actor.id,authId:actor.authId});}
+    try{await this.services.dispatch?.({generationId,pleadingId,actorId:actor.id,authId:actor.authId,...(taskId?{taskId}:{})});}
     catch{await this.fail(actor,generationId,'queue_busy');throw new ServiceError('queue_busy',429);}
   }
   async fail(actor:Actor,generationId:string,code:string){
@@ -130,11 +162,14 @@ export class Pleadings {
   async run(task:PleadingTask){
     const actor:Actor={id:task.actorId,authId:task.authId,name:'',role:''},{limitMs}=executionSettings.pleadings,signal=AbortSignal.timeout(limitMs);
     const loaded=await this.session(actor,async db=>{
-      const generation=(await db.query<{base_key:string}>(`UPDATE pleadings.generations g SET state='running',run_until=now()+$2*interval '1 millisecond'
-        FROM pleadings.pleading_bases b WHERE g.id=$1 AND g.state='queued' AND b.id=g.pleading_base_id RETURNING b.storage_key AS base_key`,[task.generationId,limitMs])).rows[0];
+      const generation=(await db.query<{base_key:string;current_file:string|null}>(`UPDATE pleadings.generations g SET state='running',run_until=now()+$2*interval '1 millisecond'
+        FROM pleadings.pleading_bases b WHERE g.id=$1 AND g.state='queued' AND b.id=g.pleading_base_id RETURNING b.storage_key AS base_key,
+        (SELECT d.file_id FROM pleadings.drafts d WHERE d.id=g.base_draft_id) AS current_file`,[task.generationId,limitMs])).rows[0];
       if(!generation)return null;
       const pleading=(await db.query<Record<string,any>>(`SELECT p.case_id,p.client_id,p.pleading_type,p.instructions,c.practice_area->>'name' AS area,c.matter_type->>'name' AS matter,
         c.secondary_matter_types AS secondary,c.protocol_number,c.lawsuit_number,concat_ws(' · ',c.phase->>'name',c.step->>'name') AS step FROM pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.id=p.case_id WHERE p.id=$1`,[task.pleadingId])).rows[0]!;
+      // A correction follows the task that asked for it; without one, the guidance of the pleading.
+      if(task.taskId)pleading.instructions=(await db.query('SELECT description FROM tasks.tasks WHERE id=$1',[task.taskId])).rows[0]?.description??pleading.instructions;
       const client=(await db.query<{fields:Record<string,string|null>;labels:Record<string,string|null>}>('SELECT fields,labels FROM customers.client_edit_details WHERE id=$1',[pleading.client_id])).rows[0]!;
       const signatures=(await db.query<Signature>('SELECT line,position,name,oab FROM pleadings.pleading_signatures WHERE pleading_id=$1 ORDER BY line,position',[task.pleadingId])).rows;
       // The client folder and this case; the folder of another case of the same person is not evidence here.
@@ -153,7 +188,9 @@ export class Pleadings {
       ...(pleading.instructions?{guidance:pleading.instructions}:{}),signatures:loaded.signatures,documents:read.documents.map(({title,pages})=>({title,pages})),
       today:new Date().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})};
     const base=await this.services.storage.get(loaded.generation.base_key,signal);
-    const result=await generatePleading(this.services.provider,{guides:pleadingGuides,trainings:loaded.trainings,officeMemory:loaded.officeMemory},subject,signal);
+    const knowledge={guides:pleadingGuides,trainings:loaded.trainings,officeMemory:loaded.officeMemory},{current_file:current}=loaded.generation;
+    const result=current?await fixPleading(this.services.provider,knowledge,subject,await readPleading(await this.download(current)),signal)
+      :await generatePleading(this.services.provider,knowledge,subject,signal);
     const bytes=await renderPleading(base,result.content),draftId=randomUUID(),key=`clients/${pleading.client_id}/pleadings/${task.pleadingId}/${draftId}.docx`;
     const stored=await this.services.storage.put(key,bytes,DOCX,signal);
     try{
@@ -177,6 +214,11 @@ export class Pleadings {
         db.onCommit?.(async()=>{await this.services.audit?.event(actor,'pleading.generated',task.pleadingId,{text:'',model:result.usage.at(-1)!.model,inputTokens:total('inputTokens'),outputTokens:total('outputTokens'),usage:result.usage});});
       });
     }catch(error){await this.services.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>{});throw error;}
+  }
+  private async download(fileId:string){
+    const chunks:Uint8Array[]=[];
+    for await(const chunk of await this.services.storage.streamById(fileId) as unknown as AsyncIterable<Uint8Array>)chunks.push(chunk);
+    return Buffer.concat(chunks);
   }
   /**
    * The text of each document, reading now the ones never read. What cannot be read, or does not fit in one run, is told

@@ -17,7 +17,7 @@ test('a run is queued once, with the base of the type',async()=>{
   const tasks=[],{pleadings,db}=service(ready,{dispatch:async task=>{tasks.push(task);}});
   await pleadings.generate(actor,id(5));
   const insert=db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql));
-  assert.deepEqual(insert.params.slice(1),[id(5),id(4)]);assert.equal(tasks[0].generationId,insert.params[0]);assert.equal(tasks[0].actorId,actor.id);
+  assert.deepEqual(insert.params.slice(1),[id(5),'creation',id(4),null]);assert.equal(tasks[0].generationId,insert.params[0]);assert.equal(tasks[0].actorId,actor.id);
 });
 test('a running, concluded or baseless pleading is refused, and a queue failure frees the place',async()=>{
   await assert.rejects(service([...ready,[/^SELECT 1 FROM pleadings.generations/,[{}]]]).pleadings.generate(actor,id(5)),{code:'pleading_running'});
@@ -53,4 +53,15 @@ test('the routes check their input and answer only a signed-in person',async()=>
   assert.equal((await call('POST',`/v1/pleadings/${id(1)}/generate`)).statusCode,204);assert.equal((await call('POST','/v1/pleadings/x/generate')).statusCode,400);
   assert.equal((await call('POST',`/v1/pleadings/pending/${id(1)}`,{resolved:true})).statusCode,204);
   assert.deepEqual(calls.map(item=>item[0]),['list','create','generate','resolve']);await app.close();
+});
+test('a task puts its pleading in the queue once, to write or to correct',async()=>{
+  const row=more=>[/FROM tasks.tasks t JOIN/,[{case_id:id(10),description:'Destacar a renda',responsible:id(11),pleading_id:null,type_id:id(3),action:'creation',...more}]];
+  const run=async(answers)=>{const tasks=[],made=service(answers,{dispatch:async task=>{tasks.push(task);}});return {...made,tasks,result:await made.pleadings.fromTask(actor,id(9))};};
+  const written=await run([row(),...ready]),insert=written.db.asked.find(item=>/INSERT INTO pleadings.pleadings/.test(item.sql));
+  assert.deepEqual(insert.params.slice(1),[id(10),id(3),id(11),'Destacar a renda']);assert.deepEqual(written.db.asked.find(item=>/UPDATE tasks.tasks/.test(item.sql)).params,[id(9),insert.params[0]]);
+  assert.equal(written.tasks.length,1);assert.equal('taskId' in written.tasks[0],false);assert.equal(written.result.id,insert.params[0]);
+  const corrected=await run([row({action:'correction'}),[/situation='reviewing'/,[{id:id(5)}]],[/FROM pleadings.drafts WHERE pleading_id/,[{id:id(12)}]],...ready]);
+  assert.deepEqual(corrected.db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql)).params.slice(1),[id(5),'correction',id(4),id(12)]);assert.equal(corrected.tasks[0].taskId,id(9));
+  assert.equal((await run([row({pleading_id:id(5)}),...ready])).tasks.length,0);
+  await assert.rejects(run([row({action:'correction'}),...ready]),{code:'pleading_nothing_to_correct'});await assert.rejects(run([row({action:null}),...ready]),{code:'invalid_request'});await assert.rejects(run([]),{code:'task_not_found'});
 });

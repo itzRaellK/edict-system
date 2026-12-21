@@ -43,7 +43,7 @@ export interface AppServices {
   clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
   messaging?:Messaging;
-  pleadings?:Pick<Pleadings,'list'|'options'|'cases'|'get'|'create'|'generate'|'resolve'|'draft'|'saveDraft'|'conclude'|'remove'>;
+  pleadings?:Pick<Pleadings,'list'|'options'|'cases'|'get'|'create'|'fromTask'|'generate'|'resolve'|'draft'|'saveDraft'|'conclude'|'remove'>;
   records?:Pick<RecordManagement,'decide'>&Partial<Pick<RecordManagement,'clientRemoval'|'deleteClient'>>;
   /** GPU pods of Integrações → RunPod: the RunPod key never leaves the backend; each start and stop goes to audit. */
   pods?:Pick<RunPodControl,'inventory'|'stateOf'|'startByHand'|'stopByHand'|'billing'>&Partial<Pick<RunPodControl,'catalog'|'createDocumentPod'>>;
@@ -156,6 +156,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     app.get('/v1/pleadings/options',request=>pleadings.options(request.actor!,parse(PleadingOptionsQuery,request.query)));
     app.get('/v1/pleadings/cases',request=>pleadings.cases(request.actor!,parse(PleadingCasesQuery,request.query)));
     app.post('/v1/pleadings',runs,async(request,reply)=>reply.code(201).send(await pleadings.create(request.actor!,parse(PleadingCreateBody,request.body))));
+    app.post('/v1/pleadings/tasks/:id',runs,async(request,reply)=>reply.code(201).send(await pleadings.fromTask(request.actor!,id(request.params))));
     app.get('/v1/pleadings/:id',(request,reply)=>{reply.header('Cache-Control','private, no-store');return pleadings.get(request.actor!,id(request.params));});
     for(const [path,work] of [['generate','generate'],['conclude','conclude'],['delete','remove']] as const)
       app.post('/v1/pleadings/:id/'+path,runs,async(request,reply)=>{await pleadings[work](request.actor!,id(request.params));return reply.code(204).send();});
