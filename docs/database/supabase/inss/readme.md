@@ -1,6 +1,6 @@
-# Schema `inss` — agências do INSS (proposta)
+# Schema `inss` — agências do INSS
 
-Data: 21/12/2026. **Ainda não existe no banco.** O schema próprio foi decidido pelo usuário. As colunas abaixo aguardam aprovação.
+Aplicado em 21/12/2026, em schema próprio (decisão do usuário).
 
 ## Para que serve
 
@@ -21,7 +21,8 @@ Todas têm as colunas universais. As cidades são as de `geo.cities`.
 | `neighborhood` | `text`, opcional | Bairro |
 | `postal_code` | `varchar(8)` | CEP, só dígitos |
 | `source_url` | `text`, opcional | Página oficial |
-| `verified_on` | `date`, opcional | Data da conferência |
+| `notes` | `text`, opcional | O que observar |
+| `verified_on` | `date`, opcional | Data da conferência. Vazia, o endereço ainda precisa ser conferido |
 
 ### `inss.agency_cities` · qual agência atende cada cidade
 
@@ -30,15 +31,18 @@ Todas têm as colunas universais. As cidades são as de `geo.cities`.
 | `id` | `uuid` | PK |
 | `agency_id` | `uuid` | Agência |
 | `city_id` | `uuid` | Cidade atendida, com uma agência ativa por cidade |
-| `source_url` | `text`, opcional | Origem do vínculo |
+| `origin` | `text` | Origem do vínculo |
 | `verified_on` | `date`, opcional | Data da conferência |
+
+A view `agencies_overview` traz a agência com a cidade e as cidades que ela atende.
 
 ## Uso nas peças
 
-1. Usa a agência vinculada à cidade da parte.
-2. Sem vínculo, usa a agência da cidade-sede da [subseção](../judiciary/readme.md) e avisa para conferir, como o RMadv faz.
-3. Sem nenhuma, a peça sai com `[A conferir: ...]`.
+1. Usa a agência que atende a cidade da parte.
+2. Sem ela, usa a da cidade-sede da [subseção](../judiciary/readme.md) e avisa.
+3. Entre as duas, o endereço conferido vem primeiro. Só havendo endereço não conferido, ele sai como `[A conferir: endereço]`.
+4. Sem nenhuma, a peça sai com `[A conferir: ...]`.
 
-## De onde vêm os dados
+## Carga de 21/12/2026
 
-O RMadv tem `pecas.agencias_inss` e `pecas.agencias_inss_municipios` no RMdata. Os arquivos do repositório trazem só a estrutura. A fonte oficial é a [rede de atendimento do INSS](https://www.gov.br/inss/pt-br/canais_atendimento/rede-de-atendimento).
+Oito agências e nove cidades vinculadas, do RMdata. Conferidas: Belo Horizonte, Governador Valadares, Ipatinga e Manhuaçu. A conferir: Teófilo Otoni (o link registrado como prova trata de Araçuaí), Vitória da Conquista, Rio de Janeiro e São Paulo. Fonte oficial para completar: [rede de atendimento do INSS](https://www.gov.br/inss/pt-br/canais_atendimento/rede-de-atendimento).

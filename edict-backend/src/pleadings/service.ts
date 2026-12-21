@@ -14,7 +14,8 @@ import {executionSettings} from '../settings.js';
 import {checkBase,readPleading,renderPleading,type Signature} from './docx.js';
 import {readPersonContext} from '../context-read.js';
 import {lookAtOriginal,officeContext} from './evidence.js';
-import {fixPleading,generatePleading,type DocumentReading,type PleadingCase,type PleadingTraining} from './generation.js';
+import {citedThemes,placeOf,precedentKey,precedentsFor} from './references.js';
+import {fixPleading,generatePleading,type DocumentReading,type PleadingCase,type PleadingReferences,type PleadingTraining,type Residence} from './generation.js';
 import {officeMemories} from '../workspace.js';
 import {guideText} from './guides/contract.js';
 import {pleadingGuides} from './guides/index.js';
@@ -202,6 +203,7 @@ export class Pleadings {
       // One doubt that cannot be taken to the original stays a doubt; it never stops the pleading.
       look:(document,page,question)=>lookAtOriginal(this.services.provider,this.services.archive,actor,read.documents[document-1]!.id,page,question,signal,looked)
         .catch(error=>{if(signal.aborted)throw error;guard(Promise.reject(error),'Peças · conferência no original',actor.id);return null;}),
+      references:asked=>this.references(actor,pleading.area,client.labels.city??null,asked),
       today:new Date().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})};
     const base=await this.services.storage.get(loaded.generation.base_key,signal);
     const knowledge={guides:pleadingGuides,trainings:loaded.trainings,officeMemory:loaded.officeMemory},{current_file:current}=loaded.generation;
@@ -222,6 +224,9 @@ export class Pleadings {
         const sources=(['body','attachments'] as const).flatMap(region=>result.draft[region].flatMap((item,index)=>item.sources.map(source=>({region,block:index+1,document:read.documents[source.document-1]!.id,page:source.page}))));
         await db.query(`INSERT INTO pleadings.generation_sources(generation_id,region,block,document_id,page)
           SELECT $1,x.region,x.block,x.document,x.page FROM jsonb_to_recordset($2::jsonb) AS x(region text,block int,document uuid,page int)`,[task.generationId,JSON.stringify(sources)]);
+        const offered=result.work.references?.precedents??[],cited=new Set(citedThemes(JSON.stringify(result.draft)));
+        if(offered.length)await db.query(`INSERT INTO pleadings.generation_precedents(generation_id,precedent_id,cited)
+          SELECT $1,x.id,x.cited FROM jsonb_to_recordset($2::jsonb) AS x(id uuid,cited boolean)`,[task.generationId,JSON.stringify(offered.map(item=>({id:item.id,cited:cited.has(precedentKey(item))})))]);
         // A new draft has its own list: what the person resolved in the previous one stays, the rest no longer applies.
         await db.query("UPDATE pleadings.pending_items SET status='inactive' WHERE pleading_id=$1 AND resolved_at IS NULL AND status='active'",[task.pleadingId]);
         await db.query(`INSERT INTO pleadings.pending_items(pleading_id,generation_id,origin,description)
@@ -231,6 +236,22 @@ export class Pleadings {
         db.onCommit?.(async()=>{await this.services.audit?.event(actor,'pleading.generated',task.pleadingId,{text:'',model:result.usage.at(-1)!.model,inputTokens:total('inputTokens'),outputTokens:total('outputTokens'),usage:result.usage});});
       });
     }catch(error){await this.services.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>{});throw error;}
+  }
+  /** The residence proved by the documents leads; the city of the registration only when they do not tell it. */
+  private async references(actor:Actor,area:string|null,registered:string|null,{residence,subjects}:{residence:Residence|null;subjects:readonly string[]}):Promise<PleadingReferences>{
+    return this.session(actor,async db=>{
+      const [,name,state]=/^(.+) - ([A-Z]{2})$/.exec(registered??'')??[],home=residence??(name&&state?{city:name,state}:null),notes:string[]=[];
+      // Only the federal jurisdiction is registered.
+      const place=area==='Previdenciário'&&home?await placeOf(db,home.city,home.state):null;
+      if(place){
+        const here=`${place.city}/${place.state}`,other=residence&&name&&state?await placeOf(db,name,state):null;
+        if(other&&(other.city!==place.city||other.state!==place.state))notes.push(`O endereço dos documentos é de ${here} e o do cadastro é de ${other.city}/${other.state}. Usei o dos documentos para a subseção e a agência do INSS.`);
+        if(!place.unit)notes.push(`Não há subseção cadastrada para ${here}.`);
+        if(!place.agency)notes.push(`Não há agência do INSS cadastrada para ${here}.`);
+        else if(place.agency.by==='unit')notes.push(`O endereço do INSS é o da agência de ${place.agency.city}, sede da subseção: ${here} não tem agência cadastrada.`);
+      }
+      return {place,precedents:area?await precedentsFor(db,area,subjects):[],notes};
+    },true);
   }
   private async download(fileId:string){
     const chunks:Uint8Array[]=[];

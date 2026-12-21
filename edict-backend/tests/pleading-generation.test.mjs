@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {zodTextFormat} from 'openai/helpers/zod';
 import {ages,chooseKnowledge,correctPleading,generatePleading,missingInformation,pendingItems,preparePleading} from '../dist/pleadings/generation.js';
+import {citedThemes} from '../dist/pleadings/references.js';
 import {fixedTexts} from '../dist/pleadings/blocks.js';
 import {renderPleading} from '../dist/pleadings/docx.js';
 import {PleadingGuide,guideText} from '../dist/pleadings/guides/contract.js';
@@ -12,7 +13,7 @@ import {loasCase} from './fixtures/pleading-case.mjs';
 
 const folder=new URL('../../docs/pleadings/peticao-inicial/',import.meta.url),knowledge={guides:pleadingGuides,trainings:catalog};
 const keys=pleadingGuides.flatMap(guide=>guide.information.map(item=>guide.id+'/'+item.id));
-const gathered=(changes={},checks=[])=>({checks,items:keys.map(key=>({key,status:'found',value:'x',sources:[{document:1,page:1}],note:null,...changes[key]}))});
+const gathered=(changes={},checks=[])=>({residence:{city:'Caratinga',state:'MG'},subjects:['benefício assistencial renda'],checks,items:keys.map(key=>({key,status:'found',value:'x',sources:[{document:1,page:1}],note:null,...changes[key]}))});
 const chosen={choices:[1,2,4]}; // both guides and the preference training
 const e=(block,...sources)=>({block,sources:sources.map(([document,page])=>({document,page}))});
 const p=text=>({type:'paragraph',text});
@@ -45,7 +46,7 @@ test('what is missing is known before writing',async()=>{
   assert.deepEqual(missingInformation(work).map(item=>item.key),['bpc-loas/doenca']); // despesas is optional
 });
 test('the gathered information needs a value, a real source and every item once',async()=>{
-  for(const bad of [gathered({'bpc-loas/doenca':{sources:[]}}),gathered({'bpc-loas/doenca':{sources:[{document:99,page:1}]}}),{checks:[],items:gathered().items.slice(1)}])
+  for(const bad of [gathered({'bpc-loas/doenca':{sources:[]}}),gathered({'bpc-loas/doenca':{sources:[{document:99,page:1}]}}),{...gathered(),items:gathered().items.slice(1)}])
     await assert.rejects(preparePleading(fake(chosen,bad,bad),knowledge,loasCase,signal),error=>/pleading_(information|source)_invalid/.test(error.code));
 });
 test('a more specific text may redefine a fixed passage, but not twice in the same text',()=>{
@@ -73,6 +74,21 @@ test('what is known of each document leads; a doubt goes to the original page be
   for(const index of [2,3,4]){assert.match(text(index),/"conferencias":\[\{"pagina":2,"pergunta":"Qual é a renda por pessoa\?","resposta":"R\$ 468,00"\},\{"pagina":8,"pergunta":"Há decisão\?","resposta":null\}\]/);assert.match(text(index),/"contexto":\{/);}
   // The original page is evidence; what was only told to the office is not.
   assert.deepEqual(result.pending.filter(item=>item.origin==='unsupported').map(item=>item.description),['R$ 77,00 não aparece nos documentos do caso']);
+});
+test('the judge, the agency and the precedents come from the registered references, and a theme outside them is told',async()=>{
+  const asked=[],precedent={id:'1',court:'STJ',number:185,subject:'Renda',question:null,thesis:'Tese oficial.',literal:true,situation:'Julgado',notes:null,cases:['REsp 1112557']};
+  const place={city:'Caratinga',state:'MG',unit:{name:'Manhuaçu',court:'TRF6',seat:'Manhuaçu/MG'},agency:{city:'Manhuaçu/MG',address:'Rua Exemplo, 1',verified:true,by:'unit'},specialties:{'ortopédica':'Clínica Geral'}};
+  const subject={...loasCase,references:async input=>{asked.push(input);return {place,precedents:[precedent],notes:['Agência da sede.']};}};
+  const written=draft();written.body.push(e(p('Aplica-se o Tema 185 do STJ e o Tema 1.070 do STJ.')));
+  const provider=fake(chosen,gathered(),written,keep),result=await generatePleading(provider,knowledge,subject,signal);
+  assert.deepEqual(asked,[{residence:{city:'Caratinga',state:'MG'},subjects:['benefício assistencial renda']}]);
+  for(const call of provider.calls.slice(2)){const text=call.input[0].content;assert.match(text,/<juizo>\n\{"cidade_da_parte":"Caratinga\/MG","subsecao":"Manhuaçu"/);assert.match(text,/"agencia":\{"cidade":"Manhuaçu\/MG"/);assert.match(text,/"tema":"Tema 185 do STJ"/);}
+  assert.deepEqual(result.pending.filter(item=>/Agência|Tema/.test(item.description)).map(item=>item.description),['Agência da sede.','Tema 1070 do STJ não está na jurisprudência conferida para este caso']);
+  assert.match(JSON.stringify((await generatePleading((()=>{const f=fake(chosen,gathered(),draft(),keep);subject.seen=f.calls;return f;})(),knowledge,{...subject,references:async()=>({place:{...place,agency:{...place.agency,verified:false}},precedents:[],notes:[]})},signal),subject.seen[2].input[0].content)),/agencia_a_conferir/);
+});
+test('themes are recognised in the ways they are written',()=>{
+  assert.deepEqual(citedThemes('Tema 27 do STF; Tema repetitivo nº 1.070/STJ; TNU, Tema 122; Tema 640 do Superior Tribunal de Justiça (STJ).'),['STF:27','STJ:1070','STJ:640','TNU:122']);
+  assert.deepEqual(citedThemes('O tema 3 da perícia, em 10/03/2026.'),[]);
 });
 test('the correction replaces, removes and inserts by the original numbers, on any draft',async()=>{
   const work={guides:[...pleadingGuides],trainings:[],information:[]};

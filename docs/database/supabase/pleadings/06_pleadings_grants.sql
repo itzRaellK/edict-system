@@ -22,6 +22,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA pleadings TO edict_backend;
 GRANT INSERT (pleading_type_id,number,storage_key,file_id,sha256) ON pleadings.pleading_bases TO edict_backend;
 GRANT INSERT (id,pleading_id,kind,pleading_base_id,base_draft_id), UPDATE (state,run_until,finished_at,error_code) ON pleadings.generations TO edict_backend;
 GRANT INSERT (generation_id,position,training_id,title,content) ON pleadings.generation_trainings TO edict_backend;
+GRANT INSERT (generation_id,precedent_id,cited) ON pleadings.generation_precedents TO edict_backend;
 GRANT INSERT (id,pleading_id,number,origin,generation_id,storage_key,file_id,sha256) ON pleadings.drafts TO edict_backend;
 GRANT INSERT (generation_id,region,block,document_id,page) ON pleadings.generation_sources TO edict_backend;
 GRANT INSERT (pleading_id,generation_id,origin,description) ON pleadings.pending_items TO edict_backend;

@@ -1,6 +1,6 @@
-# Schema `judiciary` — jurisdição e jurisprudência (proposta)
+# Schema `judiciary` — jurisdição e jurisprudência
 
-Data: 21/12/2026. **Ainda não existe no banco.** A separação foi decidida pelo usuário: jurisdição e jurisprudência no mesmo schema, em tabelas próprias, e o INSS em [outro schema](../inss/readme.md). As colunas abaixo aguardam aprovação.
+Aplicado em 21/12/2026. Jurisdição e jurisprudência ficam no mesmo schema, em tabelas próprias, e o INSS em [outro](../inss/readme.md) (decisão do usuário).
 
 ## Para que serve
 
@@ -25,7 +25,7 @@ Todas têm as colunas universais (`status`, criação, alteração e inativaçã
 | ---------- | ------ | ------------------------------------------------------------- |
 | `id`       | `uuid` | PK                                                            |
 | `court_id` | `uuid` | Tribunal                                                      |
-| `kind`     | `text` | `federal_subsection` (subseção) ou `state_district` (comarca) |
+| `kind`     | `text` | `federal_subsection` (subseção), `state_district` (comarca) ou `labor_court` (vara do trabalho). Só há subseções cadastradas |
 | `name`     | `text` | Nome usado no endereçamento                                   |
 | `city_id`  | `uuid` | Cidade-sede                                                   |
 
@@ -39,35 +39,56 @@ Todas têm as colunas universais (`status`, criação, alteração e inativaçã
 | `source_url`       | `text` | Página oficial de onde veio o vínculo |
 | `verified_on`      | `date` | Data da conferência                   |
 
-Uma cidade tem no máximo uma subseção e uma comarca ativas.
+### `judiciary.expert_specialties` · especialidade da perícia
 
-### `judiciary.precedents` · jurisprudência
+Regra do escritório, por juízo e condição de saúde: `judicial_unit_id`, `condition` (`orthopedic`, `rheumatologic`, `cardiac`, `ophthalmic`, `psychiatric`, `other`) e `specialty`. Preenchida para Governador Valadares, Ipatinga, Teófilo Otoni e Manhuaçu.
 
-| Coluna             | Tipo             | Finalidade                                       |
-| ------------------ | ---------------- | ------------------------------------------------ |
-| `id`               | `uuid`           | PK                                               |
-| `court_id`         | `uuid`           | Tribunal                                         |
-| `practice_area_id` | `uuid`           | Área, de `matters.practice_areas`                |
-| `kind`             | `text`           | `theme` (tema) ou `summary` (súmula)             |
-| `number`           | `integer`        | Número, único por tribunal e tipo                |
-| `subject`          | `text`           | Assunto                                          |
-| `question`         | `text`, opcional | Questão submetida a julgamento                   |
-| `thesis`           | `text`, opcional | Tese ou enunciado oficial, literal               |
-| `situation`        | `text`           | Situação no tribunal, como julgado ou transitado |
-| `citable`          | `boolean`        | Pode ser citado. Exige `thesis`                  |
-| `source_url`       | `text`           | Página oficial                                   |
-| `judged_on`        | `date`, opcional | Data do julgamento                               |
-| `verified_on`      | `date`           | Data da conferência                              |
+### `judiciary.precedents` · temas dos tribunais
+
+| Coluna | Tipo | Finalidade |
+| --- | --- | --- |
+| `id` | `uuid` | PK |
+| `court_id` | `uuid` | Tribunal |
+| `practice_area_id` | `uuid` | Área, de `matters.practice_areas` |
+| `number` | `integer` | Número do tema, único por tribunal |
+| `subject`, `question` | `text` | Assunto e questão submetida a julgamento |
+| `thesis` | `text`, opcional | Tese oficial, literal |
+| `summary` | `text`, opcional | Resumo conferido, quando a tese não foi transcrita |
+| `situation` | `text` | Situação no tribunal |
+| `citable` | `boolean` | Pode fundamentar uma peça. Exige tese ou resumo |
+| `notes` | `text`, opcional | O que observar ao aplicar |
+| `source_url` | `text` | Página oficial |
+| `judged_on`, `published_on`, `final_on` | `date`, opcionais | Julgamento, publicação e trânsito |
+| `collected_on` | `date` | Data da coleta |
+| `search` | `tsvector` | Busca em português, gerada pelo banco |
+
+### `judiciary.precedent_cases` · processos do tema
+
+`precedent_id`, `case_number`, `is_leading` (paradigma) e `source_url`.
+
+### Views
+
+- `federal_units`: toda cidade com a subseção, o tribunal e a sede; vazios quando falta o vínculo.
+- `precedents_overview`: temas ativos com até quatro processos.
 
 ## Uso nas peças
 
-- O código acha a subseção pela cidade do cliente e a entrega pronta. Sem vínculo, a peça sai com `[A conferir: ...]`.
-- O agente recebe os precedentes citáveis da área e escolhe os que servem ao caso. Depois, o código recusa a citação de tema ou súmula fora do cadastro.
+Detalhes em [Peças](../../../application/29-pecas.md). Os precedentes entregues ao agente, e quais entraram, ficam em `pleadings.generation_precedents`.
 
-## De onde vêm os dados
+## Carga de 21/12/2026
 
-- O RMadv tem os mesmos cadastros no RMdata: `pecas.jurisdicoes_municipios`, `jurisprudencia_temas` e `jurisprudencia_processos`. Os arquivos do repositório trazem só a estrutura; os registros estão no banco.
-- Fonte oficial das subseções de Minas: [jurisdições da SJMG](https://sjmg.trf6.jus.br/jurisdicoes/).
+Veio do RMdata, em transação somente leitura, sem dado de cliente.
+
+| Conteúdo | Registros |
+| --- | ---: |
+| Subseções do TRF6 | 26 |
+| Cidades de Minas vinculadas | 852 |
+| Temas (STF, STJ e TNU) | 323, dos quais 244 citáveis |
+| Processos dos temas | 424 |
+
+- Divisa Nova/MG não veio na fonte: a peça sai para conferência.
+- Os 8 temas correlatos ao previdenciário e o de assistência social entraram em Previdenciário (decisão do usuário). Ficaram de fora 23: tributário, administrativo e penal.
+- Fonte das subseções: [jurisdições da SJMG](https://sjmg.trf6.jus.br/jurisdicoes/).
 
 ## O que o RMadv faz e o plano dele previa
 
@@ -75,9 +96,9 @@ Uma cidade tem no máximo uma subseção e uma comarca ativas.
 - **Previa:** carga da tabela da SJMG conferida pelo código do IBGE, com grafias diferentes e duplicidades revisadas; município vindo do comprovante de residência; e especialidade da perícia conforme a jurisdição, a partir de uma planilha do setor.
 - **Vai para uma pessoa conferir:** endereço divergente, cidade ambígua ou competência excepcional.
 
-## A decidir
+## Falta
 
-1. Aprovar as colunas.
-2. Importar do RMdata ou carregar das fontes oficiais.
-3. Prazo e regras do comprovante de residência por subseção: hoje são um texto no guia da petição inicial e podem virar tabela depois.
-4. Especialidade da perícia por jurisdição: depende da planilha do setor.
+1. Fonte das cidades da Bahia e do Espírito Santo, comarcas e varas do trabalho.
+2. Prazo e regras do comprovante de residência por subseção: hoje são um texto no guia da petição inicial e podem virar tabela.
+3. Súmulas e decisões do TRF6 e de turmas recursais.
+4. Tela para manter os cadastros. Por enquanto só o backend lê, na sessão da pessoa.

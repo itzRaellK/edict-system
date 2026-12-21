@@ -1,0 +1,2 @@
+-- Edict | schema judiciary | functions
+-- Nenhuma: os cadastros usam as funcoes comuns de users e audit.

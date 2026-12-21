@@ -89,6 +89,17 @@ Entram os documentos gerais do cliente, os da pasta do processo e os que o proce
 - **Carteira de identidade nova (CIN):** o registro geral é o próprio CPF. A qualificação traz só o CPF, sem RG, mesmo que o cadastro tenha um RG antigo (decisão do usuário em 21/12/2026).
 - **Quadro-resumo:** cada valor fica na própria linha, então cada CID aparece abaixo do outro.
 
+### Juízo, INSS e jurisprudência · 21/12/2026
+
+O modelo diz onde a parte mora, pelo comprovante de residência, e quais questões jurídicas o caso tem. O código busca nos cadastros (`src/pleadings/references.ts`) e entrega pronto a quem escreve e a quem corrige:
+
+- **Juízo:** a [subseção](../database/supabase/judiciary/readme.md) da cidade, para o endereçamento e a linha de data. Se o cadastro do cliente for de outra cidade, valem os documentos, com aviso.
+- **INSS:** a [agência](../database/supabase/inss/readme.md) da cidade ou, na falta, a da sede da subseção, com aviso. Endereço não conferido sai em `[A conferir: ...]`.
+- **Perícia:** a especialidade daquela subseção para a condição de saúde comprovada.
+- **Jurisprudência:** até 12 temas citáveis da área. O agente cita no máximo três, só os diretamente aplicáveis, com a tese literal ou, se houver só resumo, com as próprias palavras. Tema citado fora dessa lista vira aviso.
+
+Por enquanto, juízo e INSS valem para o Previdenciário em Minas Gerais.
+
 ## Guias
 
 Um guia é a ficha de um assunto, em dados, separada do motor (`edict-backend/src/pleadings/guides`). Campos:
@@ -218,4 +229,4 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 
 1. **Início da peça.** Por uma pessoa, até existirem tarefas.
 2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar os treinamentos.
-3. **Agências do INSS e jurisdições.** Jurisdição e jurisprudência ficam no schema [`judiciary`](../database/supabase/judiciary/readme.md) e as agências no [`inss`](../database/supabase/inss/readme.md) (decisão do usuário em 21/12/2026). As colunas e a origem dos dados aguardam aprovação. Até lá, o endereçamento sai para conferência.
+3. **Jurisdição fora de Minas, Justiça Estadual e do Trabalho.** Faltam as fontes.

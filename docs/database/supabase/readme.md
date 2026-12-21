@@ -14,6 +14,8 @@ O [schema `tasks`](tasks/readme.md) guarda as tarefas dos processos e os acompan
 
 ## Peças
 
+O [schema `judiciary`](judiciary/readme.md) guarda tribunais, subseções, cidades atendidas, especialidade da perícia e jurisprudência, e o [schema `inss`](inss/readme.md), as agências. Foram aplicados em 21/12/2026.
+
 O [schema `pleadings`](pleadings/readme.md) descreve tipos de peça com DOCX base único, assinaturas, treinamentos usados, gerações, rascunhos e pendências. Foi aplicado em 18/12/2026.
 
 ## Privacidade

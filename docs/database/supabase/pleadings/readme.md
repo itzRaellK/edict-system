@@ -46,12 +46,12 @@ Calculada em `pleadings_overview`, sem coluna gravada: `new`, `generating`, `rev
 - Os grants permitem ao app gravar direto tipos, assinaturas, peças e a resolução de pendências, com grants por coluna e RLS por usuário ativo.
 - O backend grava DOCX base, execuções, rascunhos, fontes, pendências e a conclusão, e exclui a peça com os arquivos.
 - Excluir um processo com peças é recusado.
+- `generation_precedents` guarda os [precedentes](../judiciary/readme.md) entregues ao agente em cada execução e quais foram citados.
 
 ## Pendências
 
 - `traces.runs` exige conversa; peças iniciadas pela tela precisam de vínculo com a execução.
-- Cadastros de subseções e jurisprudência ([`judiciary`](../judiciary/readme.md)) e de agências do INSS ([`inss`](../inss/readme.md)), em desenho.
 
 ## Instalação
 
-Depois de `users`, `audit`, `geo`, `customers`, `matters`, `documents` e `sophia`, na ordem 01, 03, 02, 04, 05, 06 e 07.
+Depois de `users`, `audit`, `geo`, `customers`, `matters`, `judiciary`, `documents` e `sophia`, na ordem 01, 03, 02, 04, 05, 06 e 07.

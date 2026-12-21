@@ -147,6 +147,26 @@ CREATE TABLE pleadings.generation_trainings (
   UNIQUE (generation_id, position)
 );
 
+-- Precedentes entregues ao agente e quais entraram na peca.
+CREATE TABLE pleadings.generation_precedents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  generation_id uuid NOT NULL REFERENCES pleadings.generations (id) ON DELETE CASCADE,
+  precedent_id uuid NOT NULL REFERENCES judiciary.precedents (id) ON DELETE RESTRICT,
+  cited boolean NOT NULL,
+  UNIQUE (generation_id, precedent_id),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);
+
 -- Versao do DOCX da peca. Nenhuma e sobrescrita; vale a de maior numero.
 CREATE TABLE pleadings.drafts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

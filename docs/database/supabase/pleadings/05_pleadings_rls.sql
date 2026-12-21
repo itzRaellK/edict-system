@@ -12,6 +12,8 @@ ALTER TABLE pleadings.generations ENABLE ROW LEVEL SECURITY;
 CREATE POLICY session_access ON pleadings.generations FOR ALL TO authenticated, edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 ALTER TABLE pleadings.generation_trainings ENABLE ROW LEVEL SECURITY;
 CREATE POLICY session_access ON pleadings.generation_trainings FOR ALL TO authenticated, edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
+ALTER TABLE pleadings.generation_precedents ENABLE ROW LEVEL SECURITY;
+CREATE POLICY session_access ON pleadings.generation_precedents FOR ALL TO authenticated, edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 ALTER TABLE pleadings.drafts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY session_access ON pleadings.drafts FOR ALL TO authenticated, edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 ALTER TABLE pleadings.generation_sources ENABLE ROW LEVEL SECURITY;

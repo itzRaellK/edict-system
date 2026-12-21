@@ -14,10 +14,10 @@ export const initialPetition:PleadingGuide={
   ],
   types:[],points:[],
   sections:[
-    {name:'Endereçamento',instructions:'em maiúsculas, no padrão da jurisdição. Na Justiça Federal: "EXCELENTÍSSIMO(A) SENHOR(A) JUIZ(A) FEDERAL DO JUIZADO ESPECIAL FEDERAL DA SUBSEÇÃO JUDICIÁRIA DE CIDADE/UF". A subseção depende do município da parte autora e nem sempre tem o mesmo nome; se não constar, [A conferir: subseção judiciária de MUNICÍPIO/UF].'},
+    {name:'Endereçamento',instructions:'em maiúsculas, no padrão da jurisdição. Na Justiça Federal: "EXCELENTÍSSIMO(A) SENHOR(A) JUIZ(A) FEDERAL DO JUIZADO ESPECIAL FEDERAL DA SUBSEÇÃO JUDICIÁRIA DE CIDADE/UF". Use a subseção de <juizo>, que nem sempre tem o nome do município da parte autora; sem ela, [A conferir: subseção judiciária de MUNICÍPIO/UF].'},
     {name:'Qualificação da parte autora',instructions:'nome completo em maiúsculas, nacionalidade, estado civil, profissão, RG, CPF e endereço completo (com a identidade nova, a CIN, só o CPF, sem RG), sem data de nascimento nem nome dos pais. Com representante, informe o vínculo, o nome completo em maiúsculas e negrito, estado civil, profissão, RG e CPF. Depois, "por seu procurador infra-assinado (procuração anexa)" e termine em "vem, respeitosamente, à presença de Vossa Excelência propor a presente".'},
     {name:'Nome da ação',instructions:'em maiúsculas, com ", COM PEDIDO DE TUTELA DE URGÊNCIA" quando houver.'},
-    {name:'Qualificação do réu',instructions:'nome em negrito, terminando em "pelos fatos e fundamentos a seguir expostos.". Se for o INSS, use o texto fixo inss: cidade e endereço da agência vêm dos documentos e, se não constarem, [A conferir: ...].'},
+    {name:'Qualificação do réu',instructions:'nome em negrito, terminando em "pelos fatos e fundamentos a seguir expostos.". Se for o INSS, use o texto fixo inss: cidade e endereço da agência vêm de <juizo> e, sem eles, [A conferir: ...].'},
     {name:'DA GRATUIDADE DA JUSTIÇA',instructions:'só o texto fixo gratuidade.'},
     {name:'Seções do assunto',instructions:'conforme o guia do assunto.'},
     {name:'DOS PEDIDOS',instructions:'abra com "Diante do exposto, requer:" e liste em alíneas, na ordem em que os assuntos aparecem na peça.'},
@@ -29,7 +29,7 @@ export const initialPetition:PleadingGuide={
     'Cite o documento e a data em cada fato relevante.',
     'Subtítulos só com a inicial maiúscula. Negrito só no nome do réu, do representante e no que o guia do assunto mandar.',
     'Profissão e endereço: prevalecem os documentos assinados e o comprovante de residência.',
-    'Cite apenas leis e súmulas que estejam nos guias, nos treinamentos ou nos documentos. Não cite julgados por conta própria.',
+    'Cite apenas leis e súmulas que estejam nos guias, nos treinamentos ou nos documentos, e temas de tribunais que estejam em <precedentes>. Não cite julgados por conta própria.',
   ],
   checks:[
     'Nome, RG, CPF, profissão e endereço iguais aos dos documentos assinados; divergência entre documentos registrada em notes.',
