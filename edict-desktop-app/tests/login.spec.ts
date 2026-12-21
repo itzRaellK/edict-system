@@ -2328,8 +2328,8 @@ test('memórias navegam por página com 100 registros, pesquisa e editor extenso
  const viewport=region.getByRole('region',{name:'Memórias cadastradas',exact:true});await viewport.evaluate(el=>el.scrollTop=el.scrollHeight);
  await expect(table.locator('tbody .data-row')).toHaveCount(125);
  expect(memoryListCalls.filter(call=>call.scope==='personal').length).toBe(2);
- await region.getByLabel('Pesquisar memórias').fill('Preferência 124');await expect(table.locator('tbody .data-row')).toHaveCount(1);
- await region.getByLabel('Pesquisar memórias').fill('');
+ await region.getByRole('button',{name:/^Filtros/}).click();await region.getByRole('searchbox',{name:'Conteúdo da memória'}).fill('Preferência 124');await page.keyboard.press('Enter');await expect(table.locator('tbody .data-row')).toHaveCount(1);
+ await region.getByRole('button',{name:/^Filtros/}).click();await region.getByRole('button',{name:'Limpar filtros'}).click();await page.keyboard.press('Escape');
  await region.getByRole('link',{name:'Escritório',exact:true}).click();await expect(table.locator('tbody .data-row')).toHaveCount(1);
  await table.locator('.memory-preview').click();
  const field=page.getByRole('dialog',{name:'Memória',exact:true}).getByLabel('O que você quer que a Sophia lembre?',{exact:true});await expect(field).toHaveValue(long);
@@ -2709,9 +2709,9 @@ test('treinamentos são editados pela tela e a exclusão deixa as abas disponív
  await expect(page.locator('.toaster').getByRole('alert')).toHaveText('Não foi possível excluir.');
  await trainings.getByRole('button',{name:'Tentar novamente',exact:true}).click();
  await expect(trainings.getByText('Conferência específica',{exact:true})).toHaveCount(0);
- const search=page.getByRole('searchbox',{name:'Pesquisar treinamentos',exact:true});
- await search.fill('sem correspondência');
- await expect(search).toHaveValue('sem correspondência');
+ await page.getByRole('button',{name:/^Filtros/}).click();
+ const search=page.getByRole('searchbox',{name:'Nome do treinamento',exact:true});
+ await search.fill('sem correspondência');await search.press('Enter');
  await expect(page.getByText('Nenhum treinamento encontrado.',{exact:true})).toBeVisible();
 });
 

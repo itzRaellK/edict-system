@@ -1,8 +1,9 @@
 import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
+import {isInstant,isPeriodKey,wherePeriod} from './period.js';
 import type {ProfileReference} from './profile.js';
 import {rowQuery,saveWrite,type TableWrite} from './table-write.js';
-const clientSelect='id,person_type,name,document,neighborhood,city,origin,lead_id,status,updated_at',originSelect='id,name,description,user,status,updated_at';
+const clientSelect='id,person_type,name,document,neighborhood,city,origin,lead_id,status,created_at,updated_at',originSelect='id,name,description,user,status,updated_at';
 
 export type PersonType='individual'|'company';
 export const clientTextFields=['name','document','identity_number','phone','postal_code','address','neighborhood','city_name','notes'] as const;
@@ -12,12 +13,12 @@ export type ClientFields={person_type:PersonType;name:string}&Record<Exclude<typ
 export type RecordStatus='active'|'inactive';
 export interface Client {
  id:string;person_type:PersonType;name:string;document:string;neighborhood:string|null;city:string|null;
- origin:ProfileReference|null;lead_id:string|null;status:RecordStatus;updated_at:string;
+ origin:ProfileReference|null;lead_id:string|null;status:RecordStatus;created_at:string;updated_at:string;
 }
 export interface ClientLabels {city:string|null;state:string|null;unit:string;origin:string|null}
 export interface ClientDetail {row:Client;fields:ClientFields;labels:ClientLabels}
 export type ClientFilterKey='search'|'neighborhood'|'city'|'origin'|'status';
-export type ClientFilters=Partial<Record<ClientFilterKey,string|null>>;
+export type ClientFilters=Partial<Record<'from'|'to'|ClientFilterKey,string|null>>;
 export type ClientFormOption='unit'|'origin'|'state'|'city';
 export type ClientFilterOption='neighborhood'|'city'|'origin';
 export type ClientOptionsInput={field:ClientFormOption;purpose?:'form';search?:string;offset?:number;parent?:string}|{field:ClientFilterOption;purpose:'filter';search?:string;offset?:number};
@@ -101,6 +102,7 @@ export function clientRequest(operation:ClientOperation,input:unknown={}) {
   const query=viewQuery('customers','clients_overview',clientSelect);
   if(input.after)where(query,'id',input.after as string,'gt');
   for(const [key,value] of Object.entries(selected)){
+   if(isPeriodKey(key)){if(!wherePeriod(query,'created_at',key,value))return null;continue;}
    if(value===null||key==='status'&&!statuses.includes(value as string)||key==='origin'&&!uuid(value)||(key==='neighborhood'||key==='city')&&!text(value,200)||key==='search'&&(!text(value,160)||!value.trim())||!['search','neighborhood','city','origin','status'].includes(key))return null;
    if(key==='search'){searchable(query,...clientSearch(value as string));continue;}
    where(query,key==='origin'?'origin->>id':key,value as string);
@@ -138,10 +140,10 @@ function reference(value:unknown):ProfileReference|undefined {
 export function client(value:unknown):Client|null {
  if(!object(value)||!uuid(value.id)||!['individual','company'].includes(value.person_type as string)||!text(value.name,160)||!value.name.trim()
   ||!text(value.document,14)||!/^\d{11}(\d{3})?$/.test(value.document)||value.neighborhood!==null&&!text(value.neighborhood,120)||value.city!==null&&!text(value.city,200)
-  ||value.lead_id!==null&&!uuid(value.lead_id)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at)))return null;
+  ||value.lead_id!==null&&!uuid(value.lead_id)||!statuses.includes(value.status as string)||!isInstant(value.created_at)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at)))return null;
  const origin=value.origin===null?null:reference(value.origin);if(origin===undefined)return null;
  return {id:value.id,person_type:value.person_type as PersonType,name:value.name,document:value.document,neighborhood:value.neighborhood as string|null,city:value.city as string|null,
-  origin,lead_id:value.lead_id as string|null,status:value.status as RecordStatus,updated_at:value.updated_at};
+  origin,lead_id:value.lead_id as string|null,status:value.status as RecordStatus,created_at:value.created_at,updated_at:value.updated_at};
 }
 export function clientDetail(value:unknown):ClientDetail|null {
  if(!object(value)||!object(value.labels))return null;

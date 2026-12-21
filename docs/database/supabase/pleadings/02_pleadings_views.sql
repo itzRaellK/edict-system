@@ -17,7 +17,7 @@ SELECT p.id,p.case_id,c.client_id,cl.name AS client_name,c.matter_type_id,m.name
             WHEN d.id IS NOT NULL THEN 'reviewing' WHEN g.state='failed' THEN 'failed' ELSE 'new' END AS situation,
        g.error_code,d.id AS draft_id,d.number AS draft_number,p.concluded_at,p.document_id,
        (SELECT count(*)::int FROM pleadings.pending_items i WHERE i.pleading_id=p.id AND i.status='active' AND i.resolved_at IS NULL) AS pending_count,
-       p.status,p.updated_at
+       p.status,p.updated_at,p.created_at
 FROM pleadings.pleadings p JOIN matters.cases c ON c.id=p.case_id JOIN customers.clients cl ON cl.id=c.client_id
 JOIN matters.matter_types m ON m.id=c.matter_type_id JOIN pleadings.pleading_types t ON t.id=p.pleading_type_id
 LEFT JOIN users.users u ON u.id=p.responsible_user_id

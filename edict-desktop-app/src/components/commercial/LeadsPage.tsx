@@ -10,6 +10,8 @@ import {useExperience} from '../../feedback/ExperienceProvider';
 import {ContextSplit,type ContextPerson} from '../context/ContextPanel';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
+import {periodDefinitions,readPeriod,withoutPeriod} from '../data/period-filter';
+import {inPeriod} from '../../../shared/period';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {useViewState} from '../data/session-cache';
@@ -27,14 +29,14 @@ function RepeatedCpf({row,onFilter}:{row:Lead;onFilter():void}){
  return <Button variant="bare" className="record-repeat-badge" label={text} text="!" tooltip={text} onClick={onFilter}/>;
 }
 function readFilters(selected:Record<string,SelectedOption|undefined>):LeadFilters {
- return Object.fromEntries(Object.entries(selected).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value]));
+ return {...Object.fromEntries(Object.entries(withoutPeriod(selected)).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value])),...readPeriod(selected)};
 }
 function searchMatches(row:Lead,text:string){
  const [term,[column]]=leadSearch(text);
  return column==='cpf'?row.cpf.includes(term):includesText(row.name,term);
 }
 function matches(row:Lead,selected:Record<string,SelectedOption|undefined>) {
- return Object.entries(selected).every(([key,option])=>option===undefined||(key==='search'?searchMatches(row,option.value??''):(['status','city'].includes(key)?row[key as 'status'|'city']:(row[key as 'situation'|'matter_type'|'unit'|'guide']?.id??null))===option.value));
+ return inPeriod(row.created_at,readPeriod(selected))&&Object.entries(withoutPeriod(selected)).every(([key,option])=>option===undefined||(key==='search'?searchMatches(row,option.value??''):(['status','city'].includes(key)?row[key as 'status'|'city']:(row[key as 'situation'|'matter_type'|'unit'|'guide']?.id??null))===option.value));
 }
 function useOptions(field:LeadOptionField){
  return useCallback(async(search:string,offset:number)=>{
@@ -59,7 +61,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   if(!result?.ok)throw new Error(messages[result?.code??'unavailable']);
   return result.data;
  },[channel,filters]);
- const data=useInfiniteData(loader,{key:['leads',channel,filters],matches:row=>row.channel===channel&&matches(row,filters)});
+ const data=useInfiniteData(loader,{key:['leads',channel,readFilters(filters)],matches:row=>row.channel===channel&&matches(row,filters)});
  const loadSituations=useOptions('situation'),loadUnits=useOptions('unit'),loadGuides=useOptions('guide');
  const loadTypes=useOptions('matter_type');
  const loadRecordStatus=useCallback(async()=>({options:statusOptions,nextOffset:null}),[]);
@@ -77,6 +79,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
   {key:'guide',label:'Guia',selected:filters.guide,loadOptions:loadGuides},
   {key:'situation',label:'Situação',selected:filters.situation,loadOptions:loadSituations},
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadRecordStatus},
+  ...periodDefinitions(filters),
  ];
  function fail(code:LeadFailure){toast.error(messages[code]);play('error');}
  function closeEditor(){editorRequest.current++;setEditor(null);setEditorLoading(null);}
@@ -158,7 +161,7 @@ export default function LeadsPage({profile,channel}:{profile:UserProfile;channel
  const columns=leadsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
   <ContextSplit person={context} onClose={()=>setContext(null)}>
-  <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Leads" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum lead encontrado para estes filtros.':'Nenhum lead cadastrado.'}
+  <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Leads" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()} emptyMessage={Object.values(filters).some(Boolean)?'Nenhum lead encontrado para estes filtros.':'Nenhum lead cadastrado neste mês.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo lead" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   </ContextSplit>
   <ClientModal beginRowUpdate={data.beginRowUpdate} editor={converting} loading={convertLoading} onChange={setConverting} onClose={()=>{setConverting(null);setConvertLoading(false);}}

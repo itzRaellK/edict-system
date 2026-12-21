@@ -1,4 +1,5 @@
 import {viewQuery,optionsQuery,where,searchable} from './view-query.js';
+import {FIRST_YEAR,periodRange} from './period.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
 
 /**
@@ -55,22 +56,7 @@ const sourceLabels:Record<string,string>={
  'context.demands':'Demandas','context.interactions':'Movimentações do cliente','runpod.pods':'Pods de GPU','backend.requests':'Falhas do backend','backend.jobs':'Falhas do worker','backend.desktop':'Falhas do desktop','runpod.balances':'Saldo do RunPod','runpod.charges':'Gastos do RunPod',
 };
 export function sourceLabel(source:string){return sourceLabels[source]??source.replace('.',' · ');}
-export const monthNames=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-/** First year with events (the audit started in 2026). */
-export const FIRST_AUDIT_YEAR=2026;
-
-/** Current month and year in Brasília time. */
-export function currentPeriod(now=new Date()):Pick<AuditFilters,'year'|'month'>{
- const local=new Date(now.getTime()-3*3600000);
- return {year:local.getUTCFullYear(),month:local.getUTCMonth()+1};
-}
-/** Start and end (exclusive) of the period, in Brasília time (UTC-3, no daylight saving since 2019). */
-export function periodRange(filters:Pick<AuditFilters,'period'|'year'|'month'>):{from:string;to:string}{
- const iso=(year:number,month:number)=>`${year}-${String(month).padStart(2,'0')}-01T00:00:00-03:00`;
- if(filters.period==='year')return {from:iso(filters.year,1),to:iso(filters.year+1,1)};
- const next=filters.month===12?{year:filters.year+1,month:1}:{year:filters.year,month:filters.month+1};
- return {from:iso(filters.year,filters.month),to:iso(next.year,next.month)};
-}
+export {currentPeriod,monthNames,periodRange} from './period.js';
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -89,7 +75,7 @@ const sourcePattern=/^[a-z_]{1,40}\.[a-z_]{1,60}$/;
 export function auditFilters(value:unknown):AuditFilters|null {
  if(!object(value)||!['month','year'].includes(value.period as string))return null;
  const year=value.year,month=value.month;
- if(!Number.isInteger(year)||(year as number)<FIRST_AUDIT_YEAR||(year as number)>2100||!Number.isInteger(month)||(month as number)<1||(month as number)>12)return null;
+ if(!Number.isInteger(year)||(year as number)<FIRST_YEAR||(year as number)>2100||!Number.isInteger(month)||(month as number)<1||(month as number)>12)return null;
  if(value.action!==undefined&&!actions.includes(value.action as AuditAction))return null;
  if(value.source!==undefined&&!(text(value.source,101)&&sourcePattern.test(value.source)))return null;
  if(value.actor!==undefined&&!uuid(value.actor))return null;

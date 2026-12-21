@@ -6,6 +6,8 @@ import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {TableFilters,includesText,type FilterDefinition} from '../data/TableFilters';
+import {periodDefinitions,readPeriod,withoutPeriod} from '../data/period-filter';
+import {inPeriod} from '../../../shared/period';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {useInfiniteData} from '../data/useInfiniteData';
 import {useViewState} from '../data/session-cache';
@@ -16,14 +18,14 @@ import {ClientModal} from './ClientModal';
 
 const statusOptions=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
 function readFilters(selected:Record<string,SelectedOption|undefined>):ClientFilters {
- return Object.fromEntries(Object.entries(selected).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value]));
+ return {...Object.fromEntries(Object.entries(withoutPeriod(selected)).filter(([,option])=>option!==undefined).map(([key,option])=>[key,option!.value])),...readPeriod(selected)};
 }
 function searchMatches(row:Client,text:string){
  const [term,[column]]=clientSearch(text);
  return column==='document'?row.document.includes(term):includesText(row.name,term);
 }
 function matches(row:Client,selected:Record<string,SelectedOption|undefined>){
- return Object.entries(selected).every(([key,option])=>option===undefined||(key==='search'?searchMatches(row,option.value??''):(key==='origin'?row.origin?.id??null:key==='status'?row.status:row[key as 'neighborhood'|'city'])===option.value));
+ return inPeriod(row.created_at,readPeriod(selected))&&Object.entries(withoutPeriod(selected)).every(([key,option])=>option===undefined||(key==='search'?searchMatches(row,option.value??''):(key==='origin'?row.origin?.id??null:key==='status'?row.status:row[key as 'neighborhood'|'city'])===option.value));
 }
 
 export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenContext}:{profile:UserProfile;onOpenFolder(client:Client):void;onOpenCases(client:Client):void;onOpenContext(client:Client):void}){
@@ -38,7 +40,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
   if(!result?.ok)throw new Error(clientMessages[result?.code??'unavailable']);
   return result.data;
  },[filters]);
- const data=useInfiniteData(loader,{key:['clients',filters],matches:row=>matches(row,filters)});
+ const data=useInfiniteData(loader,{key:['clients',readFilters(filters)],matches:row=>matches(row,filters)});
  const filterOptions=(field:ClientFilterOption)=>async(search:string,offset:number)=>{
   const result=await window.edict?.clients.options({field,purpose:'filter',search,offset});
   if(!result?.ok)throw new Error(clientMessages[result?.code??'unavailable']);
@@ -53,6 +55,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
   {key:'city',label:'Cidade',selected:filters.city,loadOptions:loadCities},
   {key:'origin',label:'Origem',selected:filters.origin,loadOptions:loadOrigins},
   {key:'status',label:'Status',selected:filters.status,loadOptions:loadStatus},
+  ...periodDefinitions(filters),
  ];
  function fail(code:ClientFailure){toast.error(clientMessages[code]);play('error');}
  async function create(){
@@ -117,7 +120,7 @@ export default function ClientsList({profile,onOpenFolder,onOpenCases,onOpenCont
  const columns=clientsTableColumns.map(column=>({...column,render:renderers[column.key]}));
  return <>
   <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Clientes" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
-   emptyMessage={Object.values(filters).some(Boolean)?'Nenhum cliente encontrado para estes filtros.':'Nenhum cliente cadastrado.'}
+   emptyMessage={Object.values(filters).some(Boolean)?'Nenhum cliente encontrado para estes filtros.':'Nenhum cliente cadastrado neste mês.'}
    actions={<><TableFilters filters={definitions} disabled={busy} onApply={setFilters} onClear={()=>setFilters({})}/><Button iconOnly label="Novo cliente" icon="plus" variant="primary" disabled={busy||!!editorLoading} onClick={()=>void create()}/></>}/>
   <ClientModal beginRowUpdate={data.beginRowUpdate} editor={editor} loading={!!editorLoading} onChange={next=>setEditor(current=>current&&current.id===next.id?next:current)} onClose={close}
    onSaved={saved=>{data.upsert([saved]);setEditor(null);setNotice('Cliente salvo.');}}/>

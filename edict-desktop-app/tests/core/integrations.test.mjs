@@ -18,7 +18,7 @@ test('normalização de respostas descarta valores e credenciais inesperados', (
 });
 test('consulta diferencia sem filtro e NULL e valida cursor e opções antes do IPC',()=>{
  assert.equal(integrationRequest('list').view,'secrets_overview');assert.equal(integrationRequest('list').limit,100);
- assert.deepEqual(integrationRequest('list',{after:id,filters:{name:null,status:'inactive'}}).filters,[{column:'id',operator:'gt',value:id},{column:'name',operator:'is',value:null},{column:'status',operator:'eq',value:'inactive'}]);
+ assert.deepEqual(integrationRequest('list',{after:id,filters:{name:'chave',status:'inactive'}}).filters,[{column:'id',operator:'gt',value:id},{column:'',operator:'or',value:'name.imatch."chave"'},{column:'status',operator:'eq',value:'inactive'}]);
  for(const value of [null,{after:'broken'},{filters:{integration:'broken'}},{filters:{status:'other'}},{filters:{name:'a'.repeat(121)}}]) assert.equal(integrationRequest('list',value),null);
  assert.deepEqual(integrationRequest('list',{filters:{integration:null}}).filters[0],{column:'integration_id',operator:'is',value:null});
  assert.equal(integrationRequest('list',{filters:{integration:id}}).filters[0].value,id);

@@ -57,6 +57,6 @@ O autor é o `created_by` universal. O cliente é consultado pelo processo, sem 
 
 - Algumas tarefas atualizarão a etapa do processo e outras não, como o usuário pediu em 20/12/2026. Depende da definição das [etapas](etapas-dos-processos.md).
 
-## Decisões pendentes
+## Exclusão do processo
 
-1. O que acontece com as tarefas quando o processo é excluído. Proposta: são excluídas junto, como o histórico dele.
+Decisão do usuário em 21/12/2026: as tarefas são excluídas junto com o processo, como o histórico dele. Em `case_id`, `ON DELETE CASCADE`, com evento em audit.

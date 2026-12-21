@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {SophiaBridge} from '../../../shared/sophia';
-import {FormInput,Button} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
@@ -27,7 +27,7 @@ function errorText(code:string,fallback:string){
 }
 
 export function SophiaTrainings({sophia,deletion}:{sophia:SophiaBridge;deletion:ReturnType<typeof useKnowledgeDeletion>}) {
- const [search,setSearch]=useViewState('trainings:search',''),[query,setQuery]=useState(()=>search.trim());
+ const [search,setSearch]=useViewState('trainings:search',''),query=search.trim();
  const [filter,setFilter]=useViewState<SelectedOption|undefined>('trainings:filter',undefined);
  const state:'confirmed'|'pending'|undefined=filter?.value==='confirmed'?'confirmed':filter?.value==='pending'?'pending':undefined;
  const [selected,setSelected]=useState<CatalogRow|null>(null),[original,setOriginal]=useState<CatalogEditor|null>(null);
@@ -36,10 +36,6 @@ export function SophiaTrainings({sophia,deletion}:{sophia:SophiaBridge;deletion:
  const [name,setName]=useState(''),[content,setContent]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
  const generation=useRef(0),{play}=useExperience();
  useEffect(()=>()=>{generation.current++;},[]);
- useEffect(()=>{
-  const timer=setTimeout(()=>setQuery(search.trim()),250);
-  return()=>clearTimeout(timer);
- },[search]);
  const load=useCallback(async(cursor:string|null)=>{
   const result=await sophia.trainings({offset:cursor===null?0:Number(cursor),search:query,state});
   if(!result.ok)throw new Error(errorText(result.code,'Não foi possível carregar os treinamentos.'));
@@ -116,9 +112,8 @@ export function SophiaTrainings({sophia,deletion}:{sophia:SophiaBridge;deletion:
   <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Treinamentos" columns={columns} rows={data.rows.filter(row=>deletion.states.get(row.id)!=='complete')} rowKey={row=>row.id}
    loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore}
    emptyMessage="Nenhum treinamento encontrado."
-   actions={<><FormInput type="search" label="Pesquisar treinamentos" containerClassName="memory-search"
-    value={search} maxLength={200} onChange={event=>setSearch(event.target.value)}/>
-    <TableFilters filters={[{key:'state',label:'Situação',selected:filter,loadOptions:loadStates}]} onApply={values=>setFilter(values.state)} onClear={()=>setFilter(undefined)}/><Button iconOnly variant="primary" icon="plus" label="Adicionar treinamento" onClick={create}/></>}/>
+   actions={<><TableFilters filters={[{key:'search',kind:'text',label:'Nome do treinamento',selected:search?{value:search,label:search}:undefined},
+    {key:'state',label:'Situação',selected:filter,loadOptions:loadStates}]} onApply={values=>{setSearch(values.search?.value??'');setFilter(values.state);}} onClear={()=>{setSearch('');setFilter(undefined);}}/><Button iconOnly variant="primary" icon="plus" label="Adicionar treinamento" onClick={create}/></>}/>
   <TrainingEditModal open={!!selected} loading={loading} editable={!!original}
    busy={busy} canSubmit={canSubmit} name={name} content={content} onNameChange={setName} onContentChange={setContent}
    onSubmit={()=>void save()} onClose={close}/>

@@ -1,5 +1,6 @@
-import {actionLabels,currentPeriod,FIRST_AUDIT_YEAR,monthNames,sourceLabel,type AuditFilters,type AuditOptionField} from '../../../shared/audit';
+import {actionLabels,currentPeriod,monthNames,sourceLabel,type AuditFilters,type AuditOptionField} from '../../../shared/audit';
 import type {FilterDefinition,FilterValues} from '../data/TableFilters';
+import {currentMonthOption,currentYearOption,loadMonths,loadYears} from '../data/period-filter';
 
 export const auditMessages={denied:'Sua sessão não permite ver a auditoria.',validation:'Confira os filtros da auditoria.',unavailable:'Não consegui carregar a auditoria agora.',failed:'Não consegui ler a auditoria.'} as const;
 
@@ -17,12 +18,6 @@ export function readFilters(values:FilterValues,now=new Date()):AuditFilters {
  };
 }
 
-const fixed=(options:{value:string;label:string}[])=>async()=>({options,nextOffset:null});
-const loadMonth=fixed([{value:'0',label:'Todos os meses'},...monthNames.map((label,index)=>({value:String(index+1),label}))]);
-function loadYear(){
- const last=currentPeriod().year;
- return fixed(Array.from({length:last-FIRST_AUDIT_YEAR+1},(_,index)=>String(last-index)).map(year=>({value:year,label:year})))();
-}
 async function loadOptions(field:AuditOptionField,search:string,offset:number){
  const result=await window.edict?.audit.options({field,search,offset});
  if(!result?.ok)throw new Error(auditMessages[result?.code??'unavailable']);
@@ -34,13 +29,12 @@ const loadSources=(search:string,offset:number)=>loadOptions('source',search,off
 
 /** Same filters for the chart and for the table; each keeps its own values. Month and year show the current ones. */
 export function auditFilterDefinitions(values:FilterValues):FilterDefinition[] {
- const current=currentPeriod();
  return [
   {key:'search',kind:'text',label:'Pessoas, tipos, notas',selected:values.search},
   {key:'action',label:'Movimentação',selected:values.action,loadOptions:loadActions,emptyOption:false},
   {key:'source',label:'Origem',selected:values.source,loadOptions:loadSources,emptyOption:false},
-  {key:'month',label:'Mês',selected:values.month,loadOptions:loadMonth,emptyOption:false,fallback:{value:String(current.month),label:monthNames[current.month-1]!}},
-  {key:'year',label:'Ano',selected:values.year,loadOptions:loadYear,emptyOption:false,fallback:{value:String(current.year),label:String(current.year)}},
+  {key:'month',label:'Mês',selected:values.month,loadOptions:loadMonths,emptyOption:false,fallback:currentMonthOption()},
+  {key:'year',label:'Ano',selected:values.year,loadOptions:loadYears,emptyOption:false,fallback:currentYearOption()},
  ];
 }
 

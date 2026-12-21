@@ -1,5 +1,6 @@
 import {viewQuery,where} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
+import {isInstant,wherePeriod,type PeriodFilter} from './period.js';
 import type {TableWrite} from './table-write.js';
 
 /**
@@ -20,7 +21,8 @@ export interface FailureOccurrence {
  place:string;code:string;origin:IssueOrigin;issue_id:string;
 }
 export interface FailureSummary {open_issues:number;occurrences:number;issues_in_period:number;people:number}
-export interface IssueFilters {state?:IssueState;origin?:IssueOrigin;search?:string}
+/** The period is the last time the failure happened. */
+export interface IssueFilters extends PeriodFilter {state?:IssueState;origin?:IssueOrigin;search?:string}
 export type FailureOperation='list'|'occurrences'|'related'|'summary'|'setState';
 export type FailureFailure='denied'|'validation'|'not_found'|'unavailable'|'failed';
 export type FailureResult<T>={ok:true;data:T}|{ok:false;code:FailureFailure};
@@ -53,7 +55,8 @@ export function issueFilters(value:unknown):IssueFilters|null {
  if(value.state!==undefined&&!states.includes(value.state as IssueState))return null;
  if(value.origin!==undefined&&!origins.includes(value.origin as IssueOrigin))return null;
  if(value.search!==undefined&&!(text(value.search,160)&&value.search.trim()))return null;
- return {...(value.state?{state:value.state as IssueState}:{}),...(value.origin?{origin:value.origin as IssueOrigin}:{}),...(value.search?{search:(value.search as string).trim()}:{})};
+ if(value.from!==undefined&&!isInstant(value.from)||value.to!==undefined&&!isInstant(value.to))return null;
+ return {...(value.from?{from:value.from as string}:{}),...(value.to?{to:value.to as string}:{}),...(value.state?{state:value.state as IssueState}:{}),...(value.origin?{origin:value.origin as IssueOrigin}:{}),...(value.search?{search:(value.search as string).trim()}:{})};
 }
 const cursor=(row:{last_seen_at:string;id:string})=>row.last_seen_at+'|'+row.id;
 function readCursor(value:unknown){if(!text(value,80))return null;const [at,id]=value.split('|');return at&&!Number.isNaN(Date.parse(at))&&uuid(id)?{at,id}:null;}
@@ -84,6 +87,8 @@ export function failureRequest(operation:FailureOperation,input:unknown={}){
  if(input.after!==undefined&&input.after!==null&&!after)return null;
  const query=viewQuery('failures','issues_overview',issueSelect,TABLE_BATCH_SIZE);query.order=['-last_seen_at','-id'];
  if(after)query.filters.push({column:'',operator:'or',value:`last_seen_at.lt.${JSON.stringify(after.at)},and(last_seen_at.eq.${JSON.stringify(after.at)},id.lt.${after.id})`});
+ if(filters.from)wherePeriod(query,'last_seen_at','from',filters.from);
+ if(filters.to)wherePeriod(query,'last_seen_at','to',filters.to);
  if(filters.state)where(query,'state',filters.state);
  if(filters.origin)where(query,'origin',filters.origin);
  if(filters.search){const pattern=JSON.stringify(filters.search.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));query.filters.push({column:'',operator:'or',value:`place.imatch.${pattern},code.imatch.${pattern}`});}

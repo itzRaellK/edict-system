@@ -5,7 +5,7 @@ import {WorkspacePage} from '../WorkspacePage';
 import {MemoryEditModal} from './MemoryEditModal';
 import {KnowledgeDeletionFeedback,useKnowledgeDeletion} from './useKnowledgeDeletion';
 import {StatusChip} from '../StatusChip';
-import {FormInput,Button} from '../../design-system/primitives';
+import {Button} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {formatUpdatedAt,updatedAtColumn} from '../data/TableStructure';
@@ -35,8 +35,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  const scope:MemoryScope=tab==='organization'?'organization':'personal';
  const catalog=tab==='trainings';
  const [search,setSearch]=useViewState(`memories:${scope}:search`,'');
- const [debounced,setDebounced]=useState(()=>({scope,value:search.trim()}));
- const query=debounced.scope===scope?debounced.value:search.trim();
+ const query=search.trim();
  const [selected,setSelected]=useViewState<SelectedOption|undefined>(`memories:${scope}:filter`,undefined);
  const state=selected?(selected.value==='confirmed'?'confirmed':'pending'):undefined;
  const [editor,setEditor]=useState<{record:MemoryRecord;fresh:boolean}|null>(null),[content,setContent]=useState('');
@@ -48,7 +47,6 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
   window.addEventListener('hashchange',change);
   return()=>window.removeEventListener('hashchange',change);
  },[]);
- useEffect(()=>{const timer=setTimeout(()=>setDebounced({scope,value:search.trim()}),250);return()=>clearTimeout(timer);},[scope,search]);
  useEffect(()=>{generation.current++;setEditor(null);setRemoving(null);setDetailLoading(false);return()=>{generation.current++;};},[open,tab]);
  const loader=useCallback(async(after:string|null)=>{
   const result=await sophia.memories({scope,search:query,...(state?{state}:{}),...(after?{after}:{} )});
@@ -129,7 +127,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
     }}))}}>
   {catalog?<SophiaTrainings sophia={sophia} deletion={deletion}/>:
    <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Memórias cadastradas" columns={columns} rows={data.rows.filter(item=>deletion.states.get(item.id)!=='complete')} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
-    actions={<><FormInput type="search" label="Pesquisar memórias" containerClassName="memory-search" value={search} onChange={event=>setSearch(event.target.value)}/><TableFilters filters={[{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>setSelected(values.state)} onClear={()=>setSelected(undefined)}/>{<Button iconOnly variant="primary" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
+    actions={<><TableFilters filters={[{key:'search',kind:'text',label:'Conteúdo da memória',selected:search?{value:search,label:search}:undefined},{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>{setSearch(values.search?.value??'');setSelected(values.state);}} onClear={()=>{setSearch('');setSelected(undefined);}}/>{<Button iconOnly variant="primary" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
   }
  </WorkspacePage>
  <MemoryEditModal open={!!editor} loading={detailLoading} busy={busy} canSubmit={canSubmit} content={content}

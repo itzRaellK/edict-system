@@ -68,14 +68,14 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   const {p_data:data}=JSON.parse(body);
   const row={id:uid(500+clients.length),person_type:data.person_type,name:data.name,document:data.document,neighborhood:data.neighborhood,
    city:data.city_id?city.name:data.city_name,origin:data.origin_id?{id:data.origin_id,name:options.origin.find(item=>item.value===data.origin_id)!.label}:null,
-   lead_id:data.lead_id,status:'active',updated_at:'2026-12-05T12:00:00Z'};
+   lead_id:data.lead_id,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z'};
   clients.push(row);return json(response,row);
  }
  if(url.pathname==='/rest/v1/origins_overview')return json(response,[]);
  if(url.pathname==='/rest/v1/client_documents')return json(response,folderDocuments.filter(row=>row.client_id===eq('client_id')&&(!eq('category')||row.category===eq('category'))&&(!eq('case_id')||row.case_id===eq('case_id'))));
  if(url.pathname==='/rest/v1/case_references')return json(response,folderDocuments.filter(row=>references.includes(row.id)));
  if(url.pathname==='/rest/v1/client_cases')return json(response,cases);
- if(url.pathname==='/rest/v1/rpc/save_case'){const data=JSON.parse(body).p_data;const row={id:uid(700+cases.length),client_id:data.client_id,name:data.name,status:'active',updated_at:'2026-12-05T12:00:00Z',matter_type:null,document_count:0};cases.push(row);return json(response,row);}
+ if(url.pathname==='/rest/v1/rpc/save_case'){const data=JSON.parse(body).p_data;const row={id:uid(700+cases.length),client_id:data.client_id,name:data.name,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z',matter_type:null,document_count:0};cases.push(row);return json(response,row);}
  if(url.pathname==='/rest/v1/rpc/set_case_reference'){const args=JSON.parse(body);if(args.p_active)references.push(args.p_document);return json(response,null);}
  response.writeHead(404).end('{}');
 }
@@ -190,7 +190,7 @@ test('admin registers an individual client with postal code lookup and the sugge
 
 test('without permissions every person sees the Status filter and the delete action',async()=>{
  profile={...admin,role:{id:uid(904),name:'Colaborador',code:'member'}};
- clients=[{id:uid(700),person_type:'company',name:'Comércio Vale Ltda',document:'12345678000190',neighborhood:'Centro',city:'Teófilo Otoni - MG',origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
+ clients=[{id:uid(700),person_type:'company',name:'Comércio Vale Ltda',document:'12345678000190',neighborhood:'Centro',city:'Teófilo Otoni - MG',origin:null,lead_id:null,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z'}];
  await login();
  await page.getByRole('button',{name:'Clientes',exact:true}).click();
  await expect(page.getByRole('navigation',{name:'Abas de clientes'})).toHaveCount(0);
@@ -205,7 +205,7 @@ test('without permissions every person sees the Status filter and the delete act
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
  const group=page.getByRole('group',{name:'Filtros da tabela'});
  const labels=await group.getByRole('combobox').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')));
- expect(labels).toEqual(['Bairro','Cidade','Origem','Status']);
+ expect(labels).toEqual(['Bairro','Cidade','Origem','Status','Mês','Ano']);
  // Name or document is typed freely and searched on Enter or Aplicar, without choosing an option.
  const lastList=()=>decodeURIComponent(calls.filter(call=>call.path.startsWith('/rest/v1/clients_overview')).at(-1)!.path);
  const search=group.getByRole('searchbox',{name:'Nome ou CPF/CNPJ'});
@@ -219,7 +219,7 @@ test('without permissions every person sees the Status filter and the delete act
 
 test('a lead is sent to Clientes with its data, origin and notes',async()=>{
  profile=admin;
- leads=[{id:uid(800),channel:'external',name:'José Pereira',cpf:'98765432100',phone:'33988887777',status:'active',updated_at:'2026-12-05T12:00:00Z',city:city.name,
+ leads=[{id:uid(800),channel:'external',name:'José Pereira',cpf:'98765432100',phone:'33988887777',status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z',city:city.name,
   unit,matter_type:{id:uid(20),name:'Pensão por morte',area:{id:uid(10),name:'Previdenciário'}},guide:null,situation:{id:uid(1),name:'Pendente',sort_order:3},client_id:null,same_cpf_count:0}];
  await login();
  await page.getByRole('button',{name:'Comercial',exact:true}).click();
@@ -236,7 +236,7 @@ test('a lead is sent to Clientes with its data, origin and notes',async()=>{
 });
 
 test('shared view switches select the current view, folder and file type',async()=>{
- clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
+ clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z'}];
  await page.emulateMedia({reducedMotion:'reduce'});
  await login();
  await expect(page.getByRole('dialog',{name:'Chamar a Sophia pela voz?'})).toHaveCount(0);
@@ -272,7 +272,7 @@ test('shared view switches select the current view, folder and file type',async(
 });
 
 test('the folder icon opens the client folder, sends a file from disk and references it in a case folder',async()=>{
- clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',updated_at:'2026-12-05T12:00:00Z'}];
+ clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z'}];
  const file=join(directory,'RG.pdf');await writeFile(file,'%PDF-1.4 conteúdo do RG');
  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[path]})) as typeof dialog.showOpenDialog;},file);
  await login();

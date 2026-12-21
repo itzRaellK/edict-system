@@ -8,7 +8,9 @@ const id=n=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const row=n=>({id:id(n),name:'Catalogo',code:'code-'+n,description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'});
 test('catalog view/write contract whitelists tables and fields',()=>{
  assert.equal(catalogRequest('list',{catalog:'users'}),null);
- assert.deepEqual(catalogRequest('list',{catalog:'units',filters:{name:null}}).filters,[{column:'name',operator:'is',value:null}]);
+ // The name is a typed search: empty is refused, not read as NULL.
+ assert.equal(catalogRequest('list',{catalog:'units',filters:{name:null}}),null);
+ assert.deepEqual(catalogRequest('list',{catalog:'units',filters:{name:' Vale '}}).filters,[{column:'',operator:'or',value:'name.imatch."Vale"'}]);
  assert.equal(catalogRequest('list',{catalog:'units',filters:{salary:'all'}}),null);
  assert.equal(catalogRequest('options',{catalog:'units',field:'description'}),null);
  assert.equal(catalogRequest('options',{catalog:'units',field:'name',offset:-1}),null);
@@ -16,7 +18,7 @@ test('catalog view/write contract whitelists tables and fields',()=>{
  assert.equal(catalogRequest('save',payload).values.name,'Papel');
  assert.equal('code' in catalogRequest('save',payload).values,false);
  assert.equal(catalogRequest('save',{...payload,fields:{...payload.fields,code:'forged'}}),null);
- assert.equal('p_permissions' in catalogRequest('save',payload).args,false);
+ assert.equal('permissions' in catalogRequest('save',payload).values,false);
  assert.equal(catalogRequest('save',{...payload,catalog:'units'}).values.name,'Papel');
  assert.equal(catalogRequest('save',{...payload,fields:{...payload.fields,status:'inactive'}}),null);
  assert.equal(catalogRequest('permissions',{roleId:null,mode:'available'}),null);

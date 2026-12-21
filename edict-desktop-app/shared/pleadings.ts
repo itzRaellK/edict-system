@@ -1,10 +1,12 @@
+import {isInstant,type PeriodFilter} from './period.js';
+
 /** Peças (schema pleadings): the records and the agents live in the backend; the page never sees storage keys. */
 export const pleadingSituations=['new','generating','reviewing','failed','concluded'] as const;
 export type PleadingSituation=typeof pleadingSituations[number];
 export interface Pleading {
   id:string;caseId:string;clientId:string;clientName:string;clientDocument:string;area:string;matterTypeId:string;matterType:string;lawsuitNumber:string|null;protocolNumber:string|null;
   typeId:string;type:string;responsibleId:string|null;responsible:string|null;situation:PleadingSituation;errorCode:string|null;draftId:string|null;draftNumber:number|null;
-  pendingCount:number;status:'active'|'inactive';updatedAt:string;
+  pendingCount:number;status:'active'|'inactive';createdAt:string;updatedAt:string;
 }
 export interface PleadingPending {id:string;origin:'text'|'note'|'unsupported';description:string;resolved:boolean;resolvedBy:string|null}
 export interface PleadingDraft {id:string;number:number;origin:'generated'|'edited'|'uploaded';author:string|null;createdAt:string}
@@ -14,8 +16,8 @@ export interface PleadingDetail {
 }
 export interface PleadingOptions {types:{id:string;name:string;hasBase:boolean}[];people:{id:string;name:string}[]}
 export interface PleadingCase {id:string;clientName:string;clientDocument:string;matterType:string;lawsuitNumber:string|null;protocolNumber:string|null}
-/** Filters of the list: client and process are typed, the others are chosen. */
-export interface PleadingFilters {area?:string;client?:string;process?:string;matterTypeId?:string;typeId?:string;responsibleId?:string;situation?:PleadingSituation}
+/** Filters of the list: the search takes the client (name or CPF/CNPJ) or the number of the process. */
+export interface PleadingFilters extends PeriodFilter {area?:string;search?:string;matterTypeId?:string;typeId?:string;responsibleId?:string;situation?:PleadingSituation}
 export interface PleadingCreate {id:string;caseId:string;typeId:string;responsibleId:string|null;instructions:string|null}
 export type PleadingResult<T>={ok:true;data:T}|{ok:false;code:string};
 export interface PleadingsBridge {
@@ -45,7 +47,7 @@ export function pleadingRequest(operation:PleadingOperation,input:unknown):{path
   const value=input as Record<string,unknown>,only=(...keys:string[])=>Object.keys(value).every(key=>keys.includes(key));
   if(operation==='list'){
     const typed=(key:string,limit:number)=>value[key]===undefined||typeof value[key]==='string'&&!!(value[key] as string).trim()&&(value[key] as string).length<=limit;
-    if(!only('after','caseId','area','client','process','matterTypeId','typeId','responsibleId','situation')||!typed('area',80)||!typed('client',160)||!typed('process',160)
+    if(!only('after','caseId','area','search','from','to','matterTypeId','typeId','responsibleId','situation')||!typed('area',80)||!typed('search',160)||['from','to'].some(key=>value[key]!==undefined&&!isInstant(value[key]))
       ||['matterTypeId','typeId','responsibleId'].some(key=>value[key]!==undefined&&!pleadingUuid(value[key]))||value.situation!==undefined&&!pleadingSituations.includes(value.situation as PleadingSituation)
       ||value.after!==undefined&&!(typeof value.after==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value.after))||value.caseId!==undefined&&!pleadingUuid(value.caseId))return null;
     const query=new URLSearchParams(Object.entries(value).filter(([,item])=>item!==undefined) as [string,string][]);

@@ -10,7 +10,8 @@ SELECT l.id,l.channel,l.name,l.cpf,l.phone,l.status,l.updated_at,
   jsonb_build_object('id',ls.id,'name',ls.name,'sort_order',ls.sort_order) AS situation,
   cl.id AS client_id,
   -- Outros leads com o mesmo CPF, em qualquer canal e status (lead pode repetir; a tela sinaliza).
-  (SELECT count(*)::int FROM customers.leads d WHERE d.cpf=l.cpf AND d.id<>l.id) AS same_cpf_count
+  (SELECT count(*)::int FROM customers.leads d WHERE d.cpf=l.cpf AND d.id<>l.id) AS same_cpf_count,
+  l.created_at
 FROM customers.leads l
 JOIN users.units un ON un.id=l.unit_id
 JOIN matters.matter_types mt ON mt.id=l.matter_type_id
@@ -83,7 +84,7 @@ CREATE VIEW customers.clients_overview WITH (security_invoker=false,security_bar
 SELECT cl.id,cl.person_type,cl.name,cl.document,cl.neighborhood,cl.status,cl.updated_at,
   coalesce(c.name||' - '||cs.abbreviation,cl.city_name||coalesce(' - '||fs.abbreviation,'')) AS city,
   CASE WHEN og.id IS NOT NULL THEN jsonb_build_object('id',og.id,'name',og.name) END AS origin,
-  cl.lead_id,cl.phone
+  cl.lead_id,cl.phone,cl.created_at
 FROM customers.clients cl
 LEFT JOIN geo.cities c ON c.id=cl.city_id
 LEFT JOIN geo.states cs ON cs.id=c.state_id

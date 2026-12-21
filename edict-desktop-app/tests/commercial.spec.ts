@@ -58,7 +58,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   if(data.cpf==='00000000000'){response.writeHead(409).end(JSON.stringify({code:'23505',message:'lead_client_exists',details:null,hint:null}));return;}
   const label=(field:string,value:string|null)=>options[field].find(option=>option.value===value)?.label;
   const type=options.matter_type.find(option=>option.value===data.matter_type_id)!;
-  const row={id:uid(500+leads.length),channel,name:data.name,cpf:data.cpf,phone:data.phone,status:'active',updated_at:'2026-12-05T12:00:00Z',
+  const row={id:uid(500+leads.length),channel,name:data.name,cpf:data.cpf,phone:data.phone,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z',
    city:data.city_id?label('city',data.city_id):data.city_name,unit:{id:data.unit_id,name:label('unit',data.unit_id)},
    matter_type:{id:type.value,name:type.label,area:{id:type.parent,name:label('practice_area',type.parent!)}},
    guide:data.guide_id?{id:data.guide_id,name:label('guide',data.guide_id)}:null,
@@ -111,7 +111,7 @@ test('admin opens both Commercial pages and registers a lead with digits-only CP
  const tabs=page.getByRole('navigation',{name:'Abas do Comercial'});
  await expect(tabs.getByRole('link')).toHaveText(['Comercial externo','Comercial online']);
  await expect(page.getByRole('table',{name:'Leads'})).toBeVisible();
- await expect(page.getByText('Nenhum lead cadastrado.')).toBeVisible();
+ await expect(page.getByText('Nenhum lead cadastrado neste mês.')).toBeVisible();
  await page.getByRole('button',{name:'Novo lead',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Lead'});
  await dialog.getByLabel('Nome',{exact:true}).fill('Maria da Silva');
@@ -151,18 +151,22 @@ test('admin opens both Commercial pages and registers a lead with digits-only CP
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
  const filterGroup=page.getByRole('group',{name:'Filtros da tabela'});
  const filterLabels=await filterGroup.locator('input').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')));
- expect(filterLabels).toEqual(['Nome ou CPF','Tipo de processo','Cidade','Unidade','Guia','Situação','Status']);
+ expect(filterLabels).toEqual(['Nome ou CPF','Tipo de processo','Cidade','Unidade','Guia','Situação','Status','Mês','Ano']);
+ // Untouched, the period is the current month; a typed search looks at every month.
+ const today=new Date(Date.now()-3*3600000),month=today.toLocaleDateString('pt-BR',{month:'long',timeZone:'UTC'});
+ await expect(filterGroup.getByRole('combobox',{name:'Mês'})).toHaveValue(new RegExp(`^${month}$`,'i'));await expect(filterGroup.getByRole('combobox',{name:'Ano'})).toHaveValue(String(today.getUTCFullYear()));
+ expect(decodeURIComponent(calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')&&call.path.includes('channel=eq.')).at(-1)!.path)).toContain(`created_at=gte.${today.toISOString().slice(0,7)}-01T00:00:00-03:00`);
  // One typed field, as in Clientes: digits search the CPF (mask allowed), text searches the name.
  const lastList=()=>decodeURIComponent(calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')).at(-1)!.path);
  const search=filterGroup.getByRole('searchbox',{name:'Nome ou CPF'});
- await search.fill('123.456');await search.press('Enter');
- await expect.poll(lastList).toContain('cpf.imatch."123456"');
+ await search.fill('123.456');await expect(filterGroup.getByRole('combobox',{name:'Mês'})).toHaveValue('Todos os meses');await search.press('Enter');
+ await expect.poll(lastList).toContain('cpf.imatch."123456"');expect(lastList()).not.toContain('created_at=');
  await page.getByRole('button',{name:/^Filtros/}).click();await search.fill('maria');await search.press('Enter');
  await expect.poll(lastList).toContain('name.imatch."maria"');
  await page.getByRole('button',{name:/^Filtros/}).click();await filterGroup.getByRole('button',{name:'Limpar filtros',exact:true}).click();
  await page.keyboard.press('Escape');
  await tabs.getByRole('link',{name:'Comercial online'}).click();
- await expect(page.getByText('Nenhum lead cadastrado.')).toBeVisible();
+ await expect(page.getByText('Nenhum lead cadastrado neste mês.')).toBeVisible();
  // Each tab lists only its channel; reading back a written row goes by id, without a channel.
  const channels=calls.filter(call=>call.path.startsWith('/rest/v1/leads_overview')).map(call=>new URL(call.path,'http://x').searchParams.get('channel')).filter(Boolean);
  expect([...new Set(channels)]).toEqual(['eq.external','eq.online']);
@@ -170,7 +174,7 @@ test('admin opens both Commercial pages and registers a lead with digits-only CP
 
 test('free-text place replaces the IBGE city and every person uses both Commercial pages',async()=>{
  profile={...admin,role:{id:uid(904),name:'Comercial online',code:'online'}};
- leads=[{id:uid(700),channel:'online',name:'João Souza',cpf:'98765432100',phone:null,status:'active',updated_at:'2026-12-05T12:00:00Z',city:'Distrito de Baguari',
+ leads=[{id:uid(700),channel:'online',name:'João Souza',cpf:'98765432100',phone:null,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z',city:'Distrito de Baguari',
   unit:{id:unit.id,name:unit.name},matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(1),name:'Documentação completa',sort_order:1},client_id:null,same_cpf_count:0}];
  await login();
  await page.getByRole('button',{name:'Comercial',exact:true}).click();
@@ -185,7 +189,7 @@ test('free-text place replaces the IBGE city and every person uses both Commerci
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
  // Nome ou CPF is one search box; the other six filters are option lists.
  await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('searchbox',{name:'Nome ou CPF'})).toBeVisible();
- await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox')).toHaveCount(6);
+ await expect(page.getByRole('group',{name:'Filtros da tabela'}).getByRole('combobox')).toHaveCount(8);
  await expect(page.getByRole('combobox',{name:'Status',exact:true})).toBeVisible();
  await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'Novo lead',exact:true}).click();
@@ -209,7 +213,7 @@ test('free-text place replaces the IBGE city and every person uses both Commerci
 });
 
 test('CPF repetido em outros leads mostra o "!" que filtra pelo CPF, e CPF de cliente é recusado',async()=>{
- const base={channel:'external',phone:null,status:'active',updated_at:'2026-12-05T12:00:00Z',city:null,unit:{id:unit.id,name:unit.name},
+ const base={channel:'external',phone:null,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z',city:null,unit:{id:unit.id,name:unit.name},
   matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(4),name:'Pendente',sort_order:3},client_id:null};
  leads=[{...base,id:uid(701),name:'Rita Alves',cpf:'55566677788',same_cpf_count:2},{...base,id:uid(702),name:'Paulo Reis',cpf:'12312312312',same_cpf_count:0}];
  await login();
@@ -232,7 +236,7 @@ test('CPF repetido em outros leads mostra o "!" que filtra pelo CPF, e CPF de cl
 });
 
 test('o contexto da pessoa mostra demandas e padroniza as referências dos apontamentos',async()=>{
- const base={channel:'external',phone:null,status:'active',updated_at:'2026-12-05T12:00:00Z',city:null,unit:{id:unit.id,name:unit.name},
+ const base={channel:'external',phone:null,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z',city:null,unit:{id:unit.id,name:unit.name},
   matter_type:{id:uid(21),name:'Reclamação trabalhista',area:{id:uid(11),name:'Trabalhista'}},guide:null,situation:{id:uid(4),name:'Pendente',sort_order:3},client_id:null,same_cpf_count:0};
  leads=[{...base,id:uid(701),name:'Rita Alves',cpf:'55566677788'},{...base,id:uid(702),name:'Paulo Reis',cpf:'12312312312'}];
  await login();

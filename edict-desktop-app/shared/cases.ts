@@ -1,5 +1,6 @@
 import {viewQuery,optionsQuery,where,searchable,personSearch} from './view-query.js';
 import {TABLE_BATCH_SIZE,FILTER_BATCH_SIZE} from './pagination.js';
+import {isInstant,isPeriodKey,wherePeriod} from './period.js';
 import type {ProfileReference} from './profile.js';
 import type {TableWrite} from './table-write.js';
 
@@ -13,7 +14,7 @@ export interface CaseStage {id:string;name:string;track:CaseTrack}
 export interface CaseSituation {id:string;name:string;closes_case:boolean}
 export interface CaseClient {id:string;name:string;document:string}
 export interface Case {
- id:string;status:RecordStatus;updated_at:string;protocol_number:string|null;lawsuit_number:string|null;
+ id:string;status:RecordStatus;created_at:string;updated_at:string;protocol_number:string|null;lawsuit_number:string|null;
  client:CaseClient;practice_area:ProfileReference;matter_type:ProfileReference;secondary_matter_types:ProfileReference[];
  responsible:ProfileReference;stage:CaseStage;activity:ProfileReference;situation:CaseSituation;
 }
@@ -26,7 +27,7 @@ export interface CaseProgress {
  stage:CaseStage;activity:ProfileReference|null;situation:ProfileReference|null;author:ProfileReference|null;
 }
 export type CaseFilterKey='search'|'client'|'practice_area'|'matter_type'|'responsible'|'stage'|'situation'|'status';
-export type CaseFilters=Partial<Record<CaseFilterKey,string|null>>;
+export type CaseFilters=Partial<Record<CaseFilterKey|'from'|'to',string|null>>;
 export type CaseOptionField='client'|'practice_area'|'matter_type'|'responsible'|'stage'|'situation';
 export type CaseOperation='list'|'options'|'progress'|'save'|'advance'|'setSituation'|'setStatus'|'remove';
 export type CaseFailure='denied'|'validation'|'not_found'|'conflict'|'stale'|'closed'|'finished'|'has_documents'|'in_use'|'unavailable'|'failed';
@@ -53,7 +54,7 @@ const text=(value:unknown,max=4096):value is string=>typeof value==='string'&&va
 const statuses=['active','inactive'],tracks=['administrative','judicial'];
 const optionFields:CaseOptionField[]=['client','practice_area','matter_type','responsible','stage','situation'];
 const offsetValid=(value:unknown)=>value===undefined||Number.isSafeInteger(value)&&(value as number)>=0&&(value as number)<=2147483627;
-const select='id,status,updated_at,protocol_number,lawsuit_number,client,practice_area,matter_type,secondary_matter_types,responsible,stage,activity,situation';
+const select='id,status,created_at,updated_at,protocol_number,lawsuit_number,client,practice_area,matter_type,secondary_matter_types,responsible,stage,activity,situation';
 
 export const trackLabels:Record<CaseTrack,string>={administrative:'Administrativa',judicial:'Judicial'};
 /** CNJ number: 20 digits stored, NNNNNNN-DD.AAAA.J.TR.OOOO on screen. */
@@ -118,6 +119,7 @@ export function caseRequest(operation:CaseOperation,input:unknown={}){
   const query=viewQuery('matters','cases_overview',select);
   if(input.after)where(query,'id',input.after as string,'gt');
   for(const [key,value] of Object.entries(selected)){
+   if(isPeriodKey(key)){if(!wherePeriod(query,'created_at',key,value))return null;continue;}
    if(key==='search'){if(!text(value,160)||!value.trim())return null;searchable(query,...caseSearch(value));continue;}
    if(key==='status'){if(!statuses.includes(value as string))return null;where(query,'status',value as string);continue;}
    if(!['client','practice_area','matter_type','responsible','stage','situation'].includes(key)||!uuid(value))return null;
@@ -156,14 +158,14 @@ function stage(value:unknown):CaseStage|null {
  const ref=reference(value);return ref&&object(value)&&tracks.includes(value.track as string)?{...ref,track:value.track as CaseTrack}:null;
 }
 export function caseRow(value:unknown):Case|null {
- if(!object(value)||!uuid(value.id)||!statuses.includes(value.status as string)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at))
+ if(!object(value)||!uuid(value.id)||!statuses.includes(value.status as string)||!isInstant(value.created_at)||!text(value.updated_at,64)||Number.isNaN(Date.parse(value.updated_at))
   ||value.protocol_number!==null&&!text(value.protocol_number,40)||value.lawsuit_number!==null&&!(text(value.lawsuit_number,20)&&/^\d{20}$/.test(value.lawsuit_number))
   ||!object(value.client)||!Array.isArray(value.secondary_matter_types)||!object(value.situation)||typeof value.situation.closes_case!=='boolean')return null;
  const client=reference(value.client),area=reference(value.practice_area),type=reference(value.matter_type),responsible=reference(value.responsible);
  const current=stage(value.stage),activity=reference(value.activity),situation=reference(value.situation);
  const secondary=value.secondary_matter_types.map(reference);
  if(!client||!text(value.client.document,14)||!/^\d{11}(\d{3})?$/.test(value.client.document)||!area||!type||!responsible||!current||!activity||!situation||!secondary.every(Boolean))return null;
- return {id:value.id,status:value.status as RecordStatus,updated_at:value.updated_at,protocol_number:value.protocol_number as string|null,lawsuit_number:value.lawsuit_number as string|null,
+ return {id:value.id,status:value.status as RecordStatus,created_at:value.created_at,updated_at:value.updated_at,protocol_number:value.protocol_number as string|null,lawsuit_number:value.lawsuit_number as string|null,
   client:{...client,document:value.client.document},practice_area:area,matter_type:type,secondary_matter_types:secondary as ProfileReference[],
   responsible,stage:current,activity,situation:{...situation,closes_case:value.situation.closes_case}};
 }

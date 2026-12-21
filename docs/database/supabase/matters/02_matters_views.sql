@@ -38,7 +38,8 @@ SELECT k.id,k.status,k.updated_at,k.protocol_number,k.lawsuit_number,
   jsonb_build_object('id',g.id,'name',g.name,'track',g.track) AS stage,
   jsonb_build_object('id',v.id,'name',v.name) AS activity,
   jsonb_build_object('id',x.id,'name',x.name,'closes_case',x.closes_case) AS situation,
-  concat_ws(' ',c.name,c.document,t.name,k.protocol_number,regexp_replace(coalesce(k.protocol_number,''),'[^0-9]','','g'),k.lawsuit_number) AS search
+  concat_ws(' ',c.name,c.document,t.name,k.protocol_number,regexp_replace(coalesce(k.protocol_number,''),'[^0-9]','','g'),k.lawsuit_number) AS search,
+  k.created_at
 FROM matters.cases k
 JOIN customers.clients c ON c.id=k.client_id
 JOIN matters.practice_areas a ON a.id=k.practice_area_id

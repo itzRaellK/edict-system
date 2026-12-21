@@ -20,8 +20,9 @@ import {deletePleadings} from './removal.js';
 
 const DOCX='application/vnd.openxmlformats-officedocument.wordprocessingml.document',pageSize=100,optionSize=20;
 const cursor=z.object({at:z.string().max(40),id:z.uuid()}).strict();
-const situations=['new','generating','reviewing','failed','concluded'] as const,area=z.string().trim().min(1).max(80).optional(),term=z.string().trim().min(1).max(160).optional();
-export const PleadingListQuery=z.object({after:z.string().max(200).optional(),caseId:z.uuid().optional(),area,client:term,process:term,
+const situations=['new','generating','reviewing','failed','concluded'] as const,area=z.string().trim().min(1).max(80).optional(),term=z.string().trim().min(1).max(160).optional(),
+  instant=z.iso.datetime({offset:true}).optional();
+export const PleadingListQuery=z.object({after:z.string().max(200).optional(),caseId:z.uuid().optional(),area,search:term,from:instant,to:instant,
   matterTypeId:z.uuid().optional(),typeId:z.uuid().optional(),responsibleId:z.uuid().optional(),situation:z.enum(situations).optional()}).strict();
 export const PleadingCasesQuery=z.object({area,search:z.string().trim().max(120).optional(),offset:z.coerce.number().int().min(0).max(10000).optional()}).strict();
 export const PleadingCreateBody=z.object({id:z.uuid(),caseId:z.uuid(),typeId:z.uuid(),responsibleId:z.uuid().nullable(),
@@ -34,7 +35,7 @@ interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;archive:Pic
 const overview=`p.id,p.case_id AS "caseId",p.client_id AS "clientId",p.client_name AS "clientName",c.client->>'document' AS "clientDocument",c.practice_area->>'name' AS "area",
   p.matter_type_id AS "matterTypeId",p.matter_type AS "matterType",p.lawsuit_number AS "lawsuitNumber",p.protocol_number AS "protocolNumber",
   p.pleading_type_id AS "typeId",p.pleading_type AS "type",p.responsible_user_id AS "responsibleId",p.responsible,p.situation,p.error_code AS "errorCode",
-  p.draft_id AS "draftId",p.draft_number AS "draftNumber",p.pending_count AS "pendingCount",p.status,p.updated_at::text AS "updatedAt"`;
+  p.draft_id AS "draftId",p.draft_number AS "draftNumber",p.pending_count AS "pendingCount",p.status,p.created_at::text AS "createdAt",p.updated_at::text AS "updatedAt"`;
 const source='pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.id=p.case_id';
 /** Typed searches ignore case and accents; a term without letters is also compared as digits, so masks do not matter. */
 const plain=(column:string)=>`translate(lower(${column}),'áàâãéêíóôõúüç','aaaaeeiooouuc')`;
@@ -50,17 +51,17 @@ export class Pleadings {
     let after:z.infer<typeof cursor>|null=null;
     if(input.after)try{after=cursor.parse(JSON.parse(Buffer.from(input.after,'base64url').toString()));}catch{throw new ServiceError('invalid_request',400);}
     return this.session(actor,async db=>{
-      const client=searchTerm(input.client),process=searchTerm(input.process);
+      const search=searchTerm(input.search);
       const {rows}=await db.query<{id:string;updatedAt:string}>(`SELECT ${overview} FROM ${source}
         WHERE ($1::timestamptz IS NULL OR (p.updated_at,p.id)<($1::timestamptz,$2::uuid)) AND ($3::uuid IS NULL OR p.case_id=$3)
           AND ($5::text IS NULL OR c.practice_area->>'name'=$5)
-          AND ($6='' OR strpos(${plain('p.client_name')},$6)>0 OR ($7<>'' AND strpos(c.client->>'document',$7)>0))
-          AND ($8='' OR strpos(${plain("coalesce(p.protocol_number,'')")},$8)>0
-            OR ($9<>'' AND (strpos(coalesce(p.lawsuit_number,''),$9)>0 OR strpos(regexp_replace(coalesce(p.protocol_number,''),'[^0-9]','','g'),$9)>0)))
+          AND ($6='' OR strpos(${plain('p.client_name')},$6)>0 OR strpos(${plain("coalesce(p.protocol_number,'')")},$6)>0
+            OR ($7<>'' AND (strpos(c.client->>'document',$7)>0 OR strpos(coalesce(p.lawsuit_number,''),$7)>0 OR strpos(regexp_replace(coalesce(p.protocol_number,''),'[^0-9]','','g'),$7)>0)))
+          AND ($8::timestamptz IS NULL OR p.created_at>=$8) AND ($9::timestamptz IS NULL OR p.created_at<$9)
           AND ($10::uuid IS NULL OR p.matter_type_id=$10) AND ($11::uuid IS NULL OR p.pleading_type_id=$11)
           AND ($12::uuid IS NULL OR p.responsible_user_id=$12) AND ($13::text IS NULL OR p.situation=$13)
-        ORDER BY p.updated_at DESC,p.id DESC LIMIT $4`,[after?.at??null,after?.id??null,input.caseId??null,pageSize+1,input.area??null,client.text,client.digits,
-          process.text,process.digits,input.matterTypeId??null,input.typeId??null,input.responsibleId??null,input.situation??null]);
+        ORDER BY p.updated_at DESC,p.id DESC LIMIT $4`,[after?.at??null,after?.id??null,input.caseId??null,pageSize+1,input.area??null,search.text,search.digits,
+          input.from??null,input.to??null,input.matterTypeId??null,input.typeId??null,input.responsibleId??null,input.situation??null]);
       const items=rows.slice(0,pageSize),last=items.at(-1);
       return {rows:items,nextCursor:rows.length>pageSize&&last?Buffer.from(JSON.stringify({at:last.updatedAt,id:last.id})).toString('base64url'):null};
     },true);

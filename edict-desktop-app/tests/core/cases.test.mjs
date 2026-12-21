@@ -5,7 +5,7 @@ const require=createRequire(import.meta.url);
 const {caseRequest,caseResponse,caseFields,caseLabel,caseValues,firstStage,secondaryDelta,formatLawsuit,lawsuitDigits}=require('../../dist-electron/shared/cases.js');
 const id=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const fields={client_id:id(1),practice_area_id:id(2),matter_type_id:id(3),secondary_matter_type_ids:[id(4)],responsible_user_id:id(5),protocol_number:' 123 ',lawsuit_number:'0001234-56.2026.8.13.0024'};
-const row={id:id(9),status:'active',updated_at:'2026-12-06T12:00:00Z',protocol_number:'123',lawsuit_number:'00012345620268130024',
+const row={id:id(9),status:'active',created_at:'2026-12-06T12:00:00Z',updated_at:'2026-12-06T12:00:00Z',protocol_number:'123',lawsuit_number:'00012345620268130024',
  client:{id:id(1),name:'Maria',document:'52998224725'},practice_area:{id:id(2),name:'Previdenciário'},matter_type:{id:id(3),name:'Auxílio por incapacidade temporária'},
  secondary_matter_types:[{id:id(4),name:'Auxílio-acidente'}],responsible:{id:id(5),name:'Ana'},stage:{id:id(6),name:'Preparação',track:'administrative'},
  activity:{id:id(7),name:'Reunir documentação'},situation:{id:id(8),name:'Em andamento',closes_case:false}};

@@ -34,7 +34,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  if(url.pathname==='/v1/pleadings'&&request.method==='POST'){
   created=JSON.parse(body.toString());reads=0;
   pleading={id:created.id,caseId:kase.id,clientId:uid(7),clientName:'Maria Fictícia da Silva',clientDocument:kase.clientDocument,area:matter.area,matterTypeId:matter.id,matterType:matter.name,lawsuitNumber:null,protocolNumber:kase.protocolNumber,typeId:type.id,type:type.name,responsibleId:person.id,
-   responsible:person.name,situation:'generating',errorCode:null,status:'active',updatedAt:when,instructions:created.instructions,concludedAt:null};
+   responsible:person.name,situation:'generating',errorCode:null,status:'active',createdAt:new Date().toISOString(),updatedAt:when,instructions:created.instructions,concludedAt:null};
   return json(detail(),201);
  }
  if(url.pathname==='/v1/pleadings'){const asked=Object.fromEntries(url.searchParams);lists.push(asked);finish();
@@ -70,7 +70,7 @@ test.afterEach(async()=>{
 
 test('a pleading goes from the request to the conclusion',async({},info)=>{
  await page.getByRole('button',{name:'Peças',exact:true}).click();
- await expect(page.getByText('Nenhuma peça criada.')).toBeVisible();
+ await expect(page.getByText('Nenhuma peça criada neste mês.')).toBeVisible();
  await page.getByRole('button',{name:'Nova peça',exact:true}).click();
  const form=page.getByRole('dialog',{name:'Nova peça'}),send=form.getByRole('button',{name:'Escrever peça'});
  await expect(form.getByRole('combobox',{name:'Tipo de peça'})).toHaveValue(type.name);await expect(form.getByRole('combobox',{name:'Responsável que assina'})).toHaveValue(person.name);
@@ -83,11 +83,13 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  const room=await form.locator('.modal-body').evaluate(body=>{const style=getComputedStyle(body),content=body.firstElementChild!.getBoundingClientRect().height+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);return {scroll:body.scrollHeight-body.clientHeight,gap:body.clientHeight-content};});
  expect(room.scroll).toBeLessThanOrEqual(0);expect(room.gap).toBeLessThan(24);
  await send.click();
- const dialog=page.getByRole('dialog',{name:'Petição inicial · Maria Fictícia da Silva'});
+ const dialog=page.getByRole('region',{name:'Petição inicial de Maria Fictícia da Silva'});
  await expect(dialog.getByText(/^Escrevendo/)).toBeVisible();
  expect(created).toMatchObject({caseId:kase.id,typeId:type.id,responsibleId:person.id,instructions:'Destacar o vínculo encerrado.'});
  await expect(dialog.getByText('A conferir (2)')).toBeVisible({timeout:20000});await expect(dialog.getByText('Treinamento das Memórias')).toBeVisible();
  await page.screenshot({path:info.outputPath('conferencia.png')});
+ for(const [name,theme,width,height]of [['light','light',1366,768],['estreita','light',820,768]] as const){await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setSize(size[0],size[1]),[width,height]);await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath(name+'.png')});}
+ await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1366,768));
  await dialog.getByRole('checkbox',{name:'cálculo do valor da causa'}).click();await expect(dialog.getByText('A conferir (1)')).toBeVisible();
  const saved=join(directory,'baixada.docx'),edited=join(directory,'editada.docx');await writeFile(edited,'PK editada');
  await app.evaluate(({dialog:native},paths)=>{native.showSaveDialog=(async()=>({canceled:false,filePath:paths[0]})) as never;native.showOpenDialog=(async()=>({canceled:false,filePaths:[paths[1]]})) as never;},[saved,edited]);
@@ -95,17 +97,19 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  await dialog.getByRole('button',{name:'Enviar versão editada'}).click();await expect(dialog.getByText('Versão 2 (atual)')).toBeVisible();expect(uploads).toEqual([{after:'1',bytes:10}]);
  await dialog.getByRole('button',{name:'Concluir',exact:true}).click();
  const confirm=page.getByRole('dialog',{name:'Concluir peça?'});await expect(confirm).toContainText('1 item a conferir');await confirm.getByRole('button',{name:'Concluir',exact:true}).click();
+ await expect(dialog.getByRole('status')).toHaveText('Concluída');await dialog.getByRole('button',{name:'Voltar às peças'}).click();
  const table=page.getByRole('table',{name:'Peças'});await expect(table.getByText('Concluída')).toBeVisible();await page.screenshot({path:info.outputPath('lista.png')});
  expect(await table.getByRole('columnheader').allInnerTexts()).toEqual(['Cliente','Processo','Peça','Responsável','Situação','Ações']);
  await expect(table.getByRole('row').nth(1).getByRole('cell').nth(1)).toHaveText('1234567890'+matter.name);
  // Each area has its tab and its own list; the filters follow the columns.
- await page.getByRole('link',{name:'Trabalhista',exact:true}).click();await expect(page.getByText('Nenhuma peça criada.')).toBeVisible();expect(lists.at(-1)!.area).toBe('Trabalhista');
+ await page.getByRole('link',{name:'Trabalhista',exact:true}).click();await expect(page.getByText('Nenhuma peça criada neste mês.')).toBeVisible();expect(lists.at(-1)!.area).toBe('Trabalhista');
  await page.getByRole('link',{name:'Previdenciário',exact:true}).click();await expect(table.getByText('Concluída')).toBeVisible();
  await page.getByRole('button',{name:'Filtros',exact:true}).click();const filters=page.getByRole('group',{name:'Filtros da tabela'});
+ expect(await filters.locator('input').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')))).toEqual(['Nome, CPF/CNPJ ou número do processo','Tipo de ação','Peça','Responsável','Situação','Mês','Ano']);
  await filters.getByRole('combobox',{name:'Tipo de ação'}).click();await expect(page.getByRole('option',{name:matter.name})).toBeVisible();await page.keyboard.press('Escape');
  await filters.getByRole('combobox',{name:'Situação'}).click();await page.getByRole('option',{name:'Em conferência'}).click();await page.screenshot({path:info.outputPath('filtros.png')});
  await filters.getByRole('button',{name:'Aplicar'}).click();await expect(page.getByText('Nenhuma peça encontrada para estes filtros.')).toBeVisible();expect(lists.at(-1)).toMatchObject({area:'Previdenciário',situation:'reviewing'});
  await page.getByRole('button',{name:/^Filtros/}).click();await filters.getByRole('button',{name:'Limpar filtros'}).click();await page.keyboard.press('Escape');await expect(table.getByText('Concluída')).toBeVisible();
  await table.getByRole('button',{name:/^Excluir /}).click();await page.getByRole('dialog',{name:'Excluir peça?'}).getByRole('button',{name:'Excluir definitivamente'}).click();
- await expect(page.getByText('Nenhuma peça criada.')).toBeVisible();
+ await expect(page.getByText('Nenhuma peça criada neste mês.')).toBeVisible();
 });

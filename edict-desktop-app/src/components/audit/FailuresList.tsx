@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {failureMessages,originLabels,stateLabels,type FailureIssue,type FailureSummary,type IssueFilters,type IssueOrigin,type IssueState} from '../../../shared/failure-issues';
-import {currentPeriod,periodRange} from '../../../shared/audit';
+import {currentPeriod,inPeriod,periodRange} from '../../../shared/period';
+import {periodDefinitions,readPeriod} from '../data/period-filter';
 import {Button} from '../../design-system/primitives';
 import {DataTable,TableRowActions,type TableColumn} from '../data/DataTable';
 import {SummaryCards} from '../data/SummaryCards';
@@ -17,7 +18,7 @@ const numbers=new Intl.NumberFormat('pt-BR');
 const fixed=(options:{value:string;label:string}[])=>async()=>({options,nextOffset:null});
 const loadStates=fixed((Object.keys(stateLabels) as IssueState[]).map(value=>({value,label:stateLabels[value]})));
 const loadOrigins=fixed((Object.keys(originLabels) as IssueOrigin[]).map(value=>({value,label:originLabels[value]})));
-const readFilters=(values:FilterValues):IssueFilters=>({...(values.state?.value?{state:values.state.value as IssueState}:{}),
+const readFilters=(values:FilterValues):IssueFilters=>({...readPeriod(values),...(values.state?.value?{state:values.state.value as IssueState}:{}),
  ...(values.origin?.value?{origin:values.origin.value as IssueOrigin}:{}),...(values.search?.value?{search:values.search.value}:{})});
 
 /**
@@ -48,13 +49,13 @@ export default function FailuresList(){
   return()=>{active=false;};
  },[cache,from,to,summaryKey,revision]);
  useEffect(()=>{if(summary===null)toast.error('Não consegui carregar o resumo das falhas.');},[summary]);
+ const filters=readFilters(values),filterKey=JSON.stringify(filters);
  const loader=useCallback(async(after:string|null)=>{
-  const result=await window.edict?.failureIssues.list({after,filters:readFilters(values)});
+  const result=await window.edict?.failureIssues.list({after,filters:JSON.parse(filterKey) as IssueFilters});
   if(!result?.ok)throw new Error(failureMessages[result?.code??'unavailable']);
   return result.data;
- },[values]);
- const filters=readFilters(values);
- const data=useInfiniteData(loader,{key:['failures',filters],matches:row=>(!filters.state||row.state===filters.state)&&(!filters.origin||row.origin===filters.origin)});
+ },[filterKey]);
+ const data=useInfiniteData(loader,{key:['failures',filters],matches:row=>inPeriod(row.last_seen_at,filters)&&(!filters.state||row.state===filters.state)&&(!filters.origin||row.origin===filters.origin)});
  const setState=async(issue:FailureIssue,state:IssueState)=>{
   const finishUpdate=data.beginRowUpdate(issue.id);
   setBusy(true);
@@ -89,11 +90,12 @@ export default function FailuresList(){
    {label:'Pessoas afetadas no mês',value:summary?numbers.format(summary.people):'—'},
   ]}/>
   <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Falhas" columns={columns} rows={data.rows} rowKey={row=>row.id} loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
-   emptyMessage={filters.state==='open'&&!filters.origin&&!filters.search?'Nenhuma falha aberta.':'Nenhuma falha encontrada para estes filtros.'}
+   emptyMessage={filters.state==='open'&&!filters.origin&&!filters.search?'Nenhuma falha aberta no período.':'Nenhuma falha encontrada para estes filtros.'}
    actions={<TableFilters filters={[
     {key:'search',kind:'text',label:'Onde ou código',selected:values.search},
     {key:'state',label:'Estado',selected:values.state,loadOptions:loadStates,emptyOption:false},
     {key:'origin',label:'Origem',selected:values.origin,loadOptions:loadOrigins,emptyOption:false},
+    ...periodDefinitions(values),
    ]} onApply={setValues} onClear={()=>setValues({})}/>}/>
   <FailureIssueModal issue={open} busy={busy} onClose={()=>setOpen(null)} onState={(issue,state)=>void setState(issue,state)}/>
  </>;

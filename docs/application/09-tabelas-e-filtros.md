@@ -71,3 +71,23 @@ Nos cinco catálogos, list_catalog, catalog_options e catalog_row compartilham a
 Correção do transporte: Configurações usa GETs de views do Supabase para tabelas, filtros, opções, permissões e detalhe do usuário. Não usa RPC intermediária de leitura nem busca o perfil a cada aba/paginação/registro. O perfil carregado no login controla a navegação; a própria consulta aplica a autorização do banco através de settings_access, sem chamada extra. Integrações também deixou de executar refreshAccount antes de toda operação.
 
 view-query/read-view centralizam filtros, busca literal com escape, ordem, cursor e limites 100/20; IPC e schemas/colunas de cada operação continuam validados. Views de opções fazem DISTINCT no banco para evitar duplicatas e lacunas na paginação. As oito antigas RPCs de leitura foram removidas no Supabase e dos SQLs canônicos. Funções de escrita continuam cuidando de transações, auditoria, FKs e Vault; atualizam somente as linhas afetadas na interface. Consulte os contratos atuais nos readmes dos schemas users/integrations.
+
+## Padrão dos filtros · 21/12/2026
+
+Decisão do usuário, válida para todos os filtros:
+
+1. **O primeiro campo é a busca digitada:** nome, CPF/CNPJ e número do processo ou protocolo, conforme o que a tela tiver.
+2. **Depois vêm as opções**, na ordem das colunas.
+3. **Mês e Ano são os dois últimos**, já no mês e ano vigentes.
+
+| Telas | Mês e Ano | Data usada |
+| --- | --- | --- |
+| Leads, Clientes, Processos e Peças | Sim | Cadastro (`created_at`) |
+| Auditoria: gráfico e movimentações | Sim | Data do evento |
+| Auditoria: falhas | Sim | Última ocorrência |
+| Configurações e Memórias | Não | – |
+
+- Uma busca digitada olha todos os meses, até a pessoa escolher um período. No gráfico e nas movimentações da Auditoria, o período sempre vale.
+- Os processos abertos dentro de um cliente aparecem todos, até a pessoa escolher um período.
+- `periodDefinitions` e `readPeriod` (`src/components/data/period-filter.ts`) montam os dois campos e o período; `shared/period.ts` calcula início e fim no horário de Brasília. Não criar mês e ano próprios por tela.
+- `leads_overview`, `clients_overview`, `cases_overview` e `pleadings_overview` expõem `created_at`.

@@ -146,12 +146,12 @@ Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passa
 Página **Peças** (`#/pecas`, ícone `document`), entre Processos e Comercial:
 
 - **Abas (21/12/2026):** Previdenciário, Consumidor e Trabalhista. Cada uma lista as peças dos processos da área e só oferece processos dela em **Nova peça**.
-- **Tabela (21/12/2026):** cliente, processo (número, com o tipo de ação abaixo), peça, responsável, situação e ações (abrir, baixar e excluir). Os itens a conferir aparecem na janela da peça.
-- **Filtros:** cliente (nome ou CPF/CNPJ), número do processo ou protocolo, tipo de ação, peça, responsável e situação. Os textos ignoram acentos, e os números, a máscara.
+- **Tabela (21/12/2026):** cliente, processo (número, com o tipo de ação abaixo), peça, responsável, situação e ações (abrir, baixar e excluir). Os itens a conferir aparecem na página da peça.
+- **Filtros:** nome, CPF/CNPJ ou número do processo no primeiro campo; tipo de ação, peça, responsável, situação, mês e ano. Consulte [o padrão dos filtros](09-tabelas-e-filtros.md#padrão-dos-filtros--21122026).
 - **Nova peça:** processo, tipo, responsável que assina e orientação opcional. O processo é buscado por nome, CPF/CNPJ ou número, e cada opção mostra nome, CPF/CNPJ, número e tipo de ação. Enviar já põe a peça na fila.
-- **Janela da peça:** versões com download, envio da versão editada, lista A conferir com marcação, guias e treinamentos usados, **Escrever de novo** e **Concluir**.
+- **Página da peça (21/12/2026):** `#/pecas/<área>/<id>`, no lugar do modal. Mostra a lista A conferir, as versões, as orientações usadas e a orientação do caso, com **Escrever de novo**, **Enviar versão editada**, **Baixar** e **Concluir**. O futuro editor do documento entra nela.
 
-A tabela e a janela se atualizam a cada 6 segundos enquanto os agentes escrevem. Concluir guarda a versão atual na pasta do processo e fecha a peça. O cadastro de tipos, DOCX base e assinaturas ainda não tem tela.
+A tabela e a página da peça se atualizam a cada 6 segundos enquanto os agentes escrevem. Concluir guarda a versão atual na pasta do processo e fecha a peça. O cadastro de tipos, DOCX base e assinaturas ainda não tem tela.
 
 ## Execução
 

@@ -28,8 +28,8 @@ test('users requests distinguish absent and NULL filters, bound pages and whitel
  assert.deepEqual(userRequest('remove',{id:id(1)}),{write:'delete',schema:'users',table:'users',id:id(1)});
 });
 test('users responses strip unexpected personal/auth fields and reject incoherent details or pagination',()=>{
- const source=row(1),parsed=managedUser({...source,auth_user_id:id(99),cpf:'private',password:'must-not-cross'});
- assert.deepEqual(parsed,source);
+ const source=row(1),parsed=managedUser({...source,auth_user_id:id(99),cpf:'12345678901',password:'must-not-cross'});
+ assert.deepEqual(parsed,{...source,cpf:'12345678901'});assert.equal(managedUser({...source,cpf:'private'}),null);
  const fields={...emptyUserFields(),name:source.name,unit_id:source.unit.id,sector_id:source.sector.id,role_id:source.role.id};
  assert.ok(userDetail({row:source,fields}));
  assert.equal(userDetail({row:source,fields:{...fields,phone:'private'}}),null);
