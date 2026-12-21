@@ -95,6 +95,7 @@ CREATE TABLE matters.cases (
   lawsuit_number varchar(20) CHECK (lawsuit_number IS NULL OR lawsuit_number ~ '^[0-9]{20}$'),
   -- A fase e a da etapa.
   step_id uuid NOT NULL REFERENCES matters.case_steps (id) ON DELETE RESTRICT,
+  notes varchar(3000) CHECK (btrim(notes) <> ''),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,

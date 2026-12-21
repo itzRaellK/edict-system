@@ -38,7 +38,7 @@ SELECT k.id,k.status,k.updated_at,k.protocol_number,k.lawsuit_number,
   jsonb_build_object('id',f.id,'name',f.name,'closes_case',f.closes_case) AS phase,
   jsonb_build_object('id',e.id,'name',e.name) AS step,
   concat_ws(' ',c.name,c.document,t.name,k.protocol_number,regexp_replace(coalesce(k.protocol_number,''),'[^0-9]','','g'),k.lawsuit_number) AS search,
-  k.created_at
+  k.created_at,k.notes
 FROM matters.cases k
 JOIN customers.clients c ON c.id=k.client_id
 JOIN matters.practice_areas a ON a.id=k.practice_area_id
@@ -88,7 +88,7 @@ SELECT id,status,updated_at,protocol_number,lawsuit_number,
   coalesce(nullif(concat_ws(' / ',
     regexp_replace(lawsuit_number,'^([0-9]{7})([0-9]{2})([0-9]{4})([0-9])([0-9]{2})([0-9]{4})$','\1-\2.\3.\4.\5.\6'),
     protocol_number),''),'Sem número') AS number_label,
-  jsonb_build_object('protocol_number',protocol_number,'lawsuit_number',lawsuit_number) AS fields,
+  jsonb_build_object('protocol_number',protocol_number,'lawsuit_number',lawsuit_number,'notes',notes) AS fields,
   jsonb_build_object('practice_area',practice_area->>'name','matter_type',matter_type->>'name',
     'responsible',responsible->>'name','step',concat_ws(' · ',phase->>'name',step->>'name'),
     'secondary_types',(SELECT string_agg(item->>'name','; ' ORDER BY item->>'name') FROM jsonb_array_elements(secondary_matter_types) item)) AS labels

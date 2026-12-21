@@ -4,8 +4,8 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {caseRequest,caseResponse,caseFields,caseLabel,caseValues,secondaryDelta,formatLawsuit,lawsuitDigits}=require('../../dist-electron/shared/cases.js');
 const id=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const fields={client_id:id(1),practice_area_id:id(2),matter_type_id:id(3),secondary_matter_type_ids:[id(4)],responsible_user_id:id(5),step_id:id(7),protocol_number:' 123 ',lawsuit_number:'0001234-56.2026.8.13.0024'};
-const row={id:id(9),status:'active',created_at:'2026-12-06T12:00:00Z',updated_at:'2026-12-06T12:00:00Z',protocol_number:'123',lawsuit_number:'00012345620268130024',
+const fields={client_id:id(1),practice_area_id:id(2),matter_type_id:id(3),secondary_matter_type_ids:[id(4)],responsible_user_id:id(5),step_id:id(7),protocol_number:' 123 ',lawsuit_number:'0001234-56.2026.8.13.0024',notes:'  '};
+const row={id:id(9),status:'active',created_at:'2026-12-06T12:00:00Z',updated_at:'2026-12-06T12:00:00Z',protocol_number:'123',lawsuit_number:'00012345620268130024',notes:null,
  client:{id:id(1),name:'Maria',document:'52998224725'},practice_area:{id:id(2),name:'Previdenciário'},matter_type:{id:id(3),name:'Auxílio por incapacidade temporária'},
  secondary_matter_types:[{id:id(4),name:'Auxílio-acidente'}],responsible:{id:id(5),name:'Ana'},phase:{id:id(6),name:'Administrativo',closes_case:false},step:{id:id(7),name:'Preparação'}};
 
@@ -14,8 +14,8 @@ test('a process is saved with trimmed fields, CNJ digits, its step and the clien
  assert.deepEqual(created,{save:true,id:null,fields:caseFields(fields)});
  assert.equal(created.fields.protocol_number,'123');assert.equal(created.fields.lawsuit_number,'00012345620268130024');
  // Direct write: the client only on creation; secondary types go to their own table.
- assert.deepEqual(caseValues(created.fields,true),{practice_area_id:id(2),matter_type_id:id(3),responsible_user_id:id(5),step_id:id(7),protocol_number:'123',lawsuit_number:'00012345620268130024',client_id:id(1)});
- assert.deepEqual(caseValues(created.fields),{practice_area_id:id(2),matter_type_id:id(3),responsible_user_id:id(5),step_id:id(7),protocol_number:'123',lawsuit_number:'00012345620268130024'});
+ assert.deepEqual(caseValues(created.fields,true),{practice_area_id:id(2),matter_type_id:id(3),responsible_user_id:id(5),step_id:id(7),protocol_number:'123',lawsuit_number:'00012345620268130024',notes:null,client_id:id(1)});
+ assert.deepEqual(caseValues(created.fields),{practice_area_id:id(2),matter_type_id:id(3),responsible_user_id:id(5),step_id:id(7),protocol_number:'123',lawsuit_number:'00012345620268130024',notes:null});
  assert.equal(caseRequest('save',{id:null,fields:{...fields,step_id:''}}),null);
  assert.equal(caseRequest('save',{id:null,fields:{...fields,secondary_matter_type_ids:[id(3)]}}),null);
  assert.equal(caseRequest('save',{id:null,fields:{...fields,lawsuit_number:'123'}}),null);

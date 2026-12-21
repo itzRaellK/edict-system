@@ -8,6 +8,10 @@ O [schema `agents`](agents/readme.md) guarda a ficha de cada agente, suas ferram
 
 O [schema `messaging`](messaging/readme.md) reúne canais, contatos, conversas, mensagens e chamados. Filas e etapas alimentam as abas Atendimento, Financeiro, RH e Comercial. A primeira versão usa um provedor simulado, com 100 conversas e 20 mensagens por página, e contagens agrupadas no banco.
 
+## Tarefas
+
+O [schema `tasks`](tasks/readme.md) guarda as tarefas dos processos e os acompanhantes. Foi aplicado em 21/12/2026.
+
 ## Peças
 
 O [schema `pleadings`](pleadings/readme.md) descreve tipos de peça com DOCX base único, assinaturas, treinamentos usados, gerações, rascunhos e pendências. Foi aplicado em 18/12/2026.

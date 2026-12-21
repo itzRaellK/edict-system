@@ -9,6 +9,7 @@ import {newTraceId,traceparentOf,type DesktopFailureReport} from '../shared/fail
 import {callTrace} from './correlation.cjs';
 import {failureRequest,failureResponse,type FailureOperation,type FailureResult} from '../shared/failure-issues.js';
 import {findRunPod,registerRunPod,remoteId,runPodCreation,runPodCatalog,runPodRequest,runPodPod,runPodPods,runPodState,runPodBilling,runPodInventory,runPodBackendFailure,uuid as isRunPodId,type RunPodOperation,type RunPodResult} from '../shared/runpod.js';
+import {followerDelta,taskRequest,taskResponse,taskRowQuery,taskValues,type TaskFields,type TaskOperation,type TaskResult} from '../shared/tasks.js';
 import {caseRequest,caseResponse,caseRowQuery,caseValues,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields} from '../shared/cases.js';
 import {applyWrite,writeTable} from './write-table.cjs';
 import {timelineRequest,timelinePage,type ContextResult,type TimelineEvent} from '../shared/context.js';
@@ -398,6 +399,35 @@ export class DesktopAuth {
       const result=failureResponse(operation,data);
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
     }catch{return {ok:false,code:'unavailable'};}
+  }
+  /** Tarefas (tasks.tasks): any active profile; reads use the view, writes go straight to the tables (RLS, triggers). */
+  async manageTasks(operation:TaskOperation,input?:unknown):Promise<TaskResult<unknown>> {
+    const request=taskRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    try{
+      const {data,error}='save' in request?await this.saveTask(client,request.id,request.fields):'view' in request?await readView(client,request):await applyWrite(client,request);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error){const failure=this.failure(error);return {ok:false,code:failure==='denied'||failure==='not_found'||failure==='validation'?failure:error.code==='23503'?'validation':'unavailable'};}
+      if(operation==='remove')return {ok:true,data:null};
+      const result=taskResponse(operation,data);
+      return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+  /** Writes the task and then its followers; the row is read back at the end. */
+  private async saveTask(client:SupabaseClient,id:string|null,fields:TaskFields):Promise<{data:unknown;error:{code?:string;message?:string}|null}> {
+    const written=await writeTable(client,id===null?{write:'insert',schema:'tasks',table:'tasks',values:taskValues(fields,true)}:{write:'update',schema:'tasks',table:'tasks',id,values:taskValues(fields,false)});
+    if(written.error)return {data:null,error:written.error};
+    if(!written.data)return {data:null,error:{code:'P0002'}};
+    const saved=written.data.id as string,links=client.schema('tasks').from('task_followers');
+    const existing=await links.select('id,user_id,status').eq('task_id',saved).limit(200);
+    if(existing.error)return {data:null,error:existing.error};
+    const delta=followerDelta(existing.data,fields.follower_ids);
+    if(delta.inactivate.length){const {error}=await links.update({status:'inactive'}).in('id',delta.inactivate);if(error)return {data:null,error};}
+    if(delta.reactivate.length){const {error}=await links.update({status:'active'}).in('id',delta.reactivate);if(error)return {data:null,error};}
+    if(delta.insert.length){const {error}=await links.insert(delta.insert.map(user=>({task_id:saved,user_id:user})));if(error)return {data:null,error};}
+    return await readView(client,taskRowQuery(saved));
   }
   async manageCases(operation:CaseOperation,input?:unknown):Promise<CaseResult<unknown>> {
     const request=caseRequest(operation,input);

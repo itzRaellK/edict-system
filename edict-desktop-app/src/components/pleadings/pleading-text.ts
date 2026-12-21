@@ -1,9 +1,6 @@
-import {formatLawsuit} from '../../../shared/cases';
-import type {Pleading,PleadingSituation} from '../../../shared/pleadings';
+import type {PleadingSituation} from '../../../shared/pleadings';
 
 export const situationLabels:Record<PleadingSituation,string>={new:'Nova',generating:'Escrevendo…',reviewing:'Em conferência',failed:'Não concluída',concluded:'Concluída'};
-/** The number a process is known by: CNJ, else the protocol. */
-export const processNumber=(row:Pick<Pleading,'lawsuitNumber'|'protocolNumber'>)=>row.lawsuitNumber?formatLawsuit(row.lawsuitNumber):row.protocolNumber??'Sem número';
 const messages:Record<string,string>={
  unauthorized:'Sua sessão não está disponível. Entre novamente.',access_denied:'Sua sessão não permite esta ação.',validation:'Confira os dados da peça.',
  pleading_not_found:'Esta peça não existe mais.',pleading_running:'Esta peça já está sendo escrita.',pleading_concluded:'Esta peça já foi concluída.',

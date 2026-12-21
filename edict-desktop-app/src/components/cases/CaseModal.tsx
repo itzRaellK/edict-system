@@ -3,7 +3,7 @@ import {toast} from '../toast';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {caseFields,caseTerms,emptyCaseFields,formatLawsuit,lawsuitDigits,type Case,type CaseFailure,type CaseFields,type CaseOptionField} from '../../../shared/cases';
 import type {ProfileReference} from '../../../shared/profile';
-import {FormInput} from '../../design-system/primitives';
+import {FormInput,FormTextarea} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
 import {Modal} from '../Modal';
 import {SelectionChip} from '../SelectionChip';
@@ -30,7 +30,7 @@ export function newCaseEditor(responsible:ProfileReference):CaseEditor{
 }
 export function editorFromCase(row:Case):CaseEditor{
  return {id:row.id,fields:{client_id:row.client.id,practice_area_id:row.practice_area.id,matter_type_id:row.matter_type.id,
-  secondary_matter_type_ids:row.secondary_matter_types.map(item=>item.id),responsible_user_id:row.responsible.id,step_id:row.step.id,protocol_number:row.protocol_number,lawsuit_number:row.lawsuit_number},
+  secondary_matter_type_ids:row.secondary_matter_types.map(item=>item.id),responsible_user_id:row.responsible.id,step_id:row.step.id,protocol_number:row.protocol_number,lawsuit_number:row.lawsuit_number,notes:row.notes},
   refs:{client:row.client,practice_area:row.practice_area,matter_type:row.matter_type,responsible:row.responsible,phase:row.phase,step:row.step,secondary:row.secondary_matter_types}};
 }
 const option=(value?:ProfileReference):SelectedOption|undefined=>value?{value:value.id,label:value.name}:undefined;
@@ -57,21 +57,17 @@ function CaseFieldsForm({editor,busy,onChange}:{editor:CaseEditor;busy:boolean;o
  };
  const removeSecondary=(id:string)=>set({secondary_matter_type_ids:fields.secondary_matter_type_ids.filter(item=>item!==id)},{secondary:refs.secondary.filter(item=>item.id!==id)});
  return <>
-  <fieldset className="user-field-group"><legend>Processo</legend>
+  <fieldset className="user-field-group"><legend>Cliente e processo</legend>
+   {!editor.clientFixed&&<CaseOption field="client" label="Cliente" selected={option(refs.client)} disabled={busy||!!editor.id}
+    onChange={value=>set({client_id:value?.value??''},{client:reference(value)})}/>}
    <FormInput label="Número do protocolo (administrativo)" maxLength={40} disabled={busy} autoComplete="off" value={fields.protocol_number??''}
     onChange={event=>set({protocol_number:event.target.value||null})}/>
    <FormInput label="Número do processo (CNJ)" inputMode="numeric" maxLength={25} disabled={busy} autoComplete="off" value={formatLawsuit(fields.lawsuit_number)}
     onChange={event=>set({lawsuit_number:lawsuitDigits(event.target.value)||null})}/>
-   {!editor.clientFixed&&<CaseOption field="client" label="Cliente" selected={option(refs.client)} disabled={busy||!!editor.id}
-    onChange={value=>set({client_id:value?.value??''},{client:reference(value)})}/>}
    <CaseOption field="responsible" label="Responsável" selected={option(refs.responsible)} disabled={busy}
     onChange={value=>set({responsible_user_id:value?.value??''},{responsible:reference(value)})}/>
-   <CaseOption field="phase" label={caseTerms.phase} selected={option(refs.phase)} disabled={busy}
-    onChange={value=>{if(value?.value!==refs.phase?.id)set({step_id:''},{phase:reference(value),step:undefined});}}/>
-   <CaseOption field="step" label={caseTerms.step} parent={refs.phase?.id} selected={option(refs.step)} disabled={busy||!refs.phase}
-    onChange={value=>set({step_id:value?.value??''},{step:reference(value)})}/>
   </fieldset>
-  <fieldset className="user-field-group"><legend>Área e tipos de ação</legend>
+  <fieldset className="user-field-group"><legend>Área e tipo de ação</legend>
    <CaseOption field="practice_area" label="Área" selected={option(refs.practice_area)} disabled={busy}
     onChange={value=>{if(value?.value!==fields.practice_area_id)set({practice_area_id:value?.value??'',matter_type_id:'',secondary_matter_type_ids:[]},{practice_area:reference(value),matter_type:undefined,secondary:[]});}}/>
    <CaseOption field="matter_type" label="Tipo de ação principal" parent={fields.practice_area_id||undefined} selected={option(refs.matter_type)} disabled={busy||!fields.practice_area_id}
@@ -81,6 +77,13 @@ function CaseFieldsForm({editor,busy,onChange}:{editor:CaseEditor;busy:boolean;o
    {refs.secondary.length>0&&<div className="case-secondary-types" aria-label="Tipos de ação secundários">
     {refs.secondary.map(item=><SelectionChip key={item.id} compact label={item.name} disabled={busy} removeLabel={`Remover ${item.name}`} onRemove={()=>removeSecondary(item.id)}/>)}
    </div>}
+  </fieldset>
+  <fieldset className="user-field-group"><legend>Andamento</legend>
+   <CaseOption field="phase" label={caseTerms.phase} selected={option(refs.phase)} disabled={busy}
+    onChange={value=>{if(value?.value!==refs.phase?.id)set({step_id:''},{phase:reference(value),step:undefined});}}/>
+   <CaseOption field="step" label={caseTerms.step} parent={refs.phase?.id} selected={option(refs.step)} disabled={busy||!refs.phase}
+    onChange={value=>set({step_id:value?.value??''},{step:reference(value)})}/>
+   <FormTextarea label="Anotações" maxLength={3000} disabled={busy} value={fields.notes??''} onChange={event=>set({notes:event.target.value||null})}/>
   </fieldset>
  </>;
 }

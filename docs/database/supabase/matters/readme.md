@@ -111,6 +111,7 @@ Ainda não há tela para editar fases e etapas.
 | `protocol_number` | `varchar(40)` | Opcional |
 | `lawsuit_number` | `varchar(20)` | Opcional, CNJ com 20 dígitos |
 | `step_id` | `uuid` | Etapa atual, obrigatória |
+| `notes` | `varchar(3000)` | Anotações, opcional |
 
 ### `matters.case_matter_types` (tipos de ação secundários)
 
@@ -146,6 +147,6 @@ O backend lê `cases_overview`, `case_record_details` e `case_record_options`. A
 ### Desktop
 
 - **Página Processos** (`#/processos`): tabela única, sem abas. Colunas (21/12/2026): Cliente, Processo (só o número), Tipo de ação, Responsável, Fase, Etapa e Ações (Editar, Inativar/Ativar, Excluir). Busca única por número, cliente, CPF/CNPJ ou tipo de ação; filtros por área, tipo principal, responsável, fase, etapa, status, mês e ano.
-- **Cadastro:** protocolo, número CNJ, cliente, responsável, fase, etapa, área, tipo principal e secundários. A fase e a etapa mudam no próprio Editar; o modal Andamento foi removido em 21/12/2026.
+- **Cadastro:** três blocos: **Cliente e processo** (cliente, protocolo, número CNJ e responsável), **Área e tipo de ação** e **Andamento** (fase, etapa e anotações). A fase e a etapa mudam no próprio Editar; o modal Andamento foi removido em 21/12/2026.
 - **Clientes → Processos:** ícone na coluna Ações de Clientes abre os processos daquele cliente, com a mesma tabela e o cadastro sem o campo cliente.
 - **Pasta do cliente:** cada processo é a sua pasta (`clients/{cliente}/lawsuits/{processo}/` no Backblaze). "Novo processo" na pasta abre o mesmo modal, com o cliente já escolhido.

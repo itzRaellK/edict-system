@@ -1,6 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import type {PleadingCase,PleadingDetail} from '../../../shared/pleadings';
-import {formatDocument} from '../../../shared/clients';
+import type {PleadingDetail} from '../../../shared/pleadings';
 import type {UserProfile} from '../../../shared/profile';
 import {FormTextarea} from '../../design-system/primitives';
 import {useExperience} from '../../feedback/ExperienceProvider';
@@ -8,10 +7,9 @@ import {Modal} from '../Modal';
 import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 import {toast} from '../toast';
 import {loadPleadingTypes,loadResponsibles} from './pleading-options';
-import {pleadingMessage,processNumber} from './pleading-text';
+import {loadProcesses} from '../cases/case-option';
+import {pleadingMessage} from './pleading-text';
 
-const caseOption=(item:PleadingCase)=>({value:item.id,label:item.clientName,
- detail:[formatDocument(item.clientDocument,item.clientDocument.length===14?'company':'individual'),processNumber(item),item.matterType].join(' · ')});
 /** New pleading: case (of the open area), type, who signs as responsible and a note for this case. The agents choose the rest. */
 export function PleadingCreateModal({open,area,profile,onClose,onCreated}:{open:boolean;area:string;profile:UserProfile;onClose():void;onCreated(detail:PleadingDetail):void}){
  const [kase,setCase]=useState<SelectedOption>(),[type,setType]=useState<SelectedOption>(),[responsible,setResponsible]=useState<SelectedOption>(),[instructions,setInstructions]=useState('');
@@ -22,11 +20,7 @@ export function PleadingCreateModal({open,area,profile,onClose,onCreated}:{open:
   // A single type is already the choice.
   void loadPleadingTypes('',0).then(({options})=>{if(options.length===1)setType(options[0]);}).catch(error=>toast.error((error as Error).message));
  },[open,profile.id,profile.name]);
- const loadCases=useCallback(async(search:string,offset:number)=>{
-  const result=await window.edict?.pleadings.cases({search,offset,area});
-  if(!result?.ok)throw new Error(pleadingMessage(result?.code));
-  return {options:result.data.options.map(caseOption),nextOffset:result.data.nextOffset};
- },[area]);
+ const loadCases=useCallback((search:string,offset:number)=>loadProcesses(search,offset,area),[area]);
  async function create(){
   if(busy)return;
   if(!kase?.value||!type?.value){toast.error('Escolha o processo e o tipo de peça.');play('error');return;}

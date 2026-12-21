@@ -137,6 +137,12 @@ contextBridge.exposeInMainWorld('edict', {
     counts: input => ipcRenderer.invoke('audit:counts',input),
     snapshot: input => ipcRenderer.invoke('audit:snapshot',input),
   },
+  tasks: {
+    list: input => ipcRenderer.invoke('tasks:list',input),
+    save: input => ipcRenderer.invoke('tasks:save',input),
+    complete: input => ipcRenderer.invoke('tasks:complete',input),
+    remove: input => ipcRenderer.invoke('tasks:remove',input),
+  },
   cases: {
     list: input => ipcRenderer.invoke('cases:list',input),
     options: input => ipcRenderer.invoke('cases:options',input),

@@ -1,0 +1,2 @@
+-- Edict | schema tasks | reference_data
+-- Sem cadastros iniciais.

@@ -1,6 +1,6 @@
 # Sistema de tarefas
 
-Conversas de 20 e 21/12/2026. É um desenho em discussão: nada foi criado no banco, no backend ou nas telas.
+Conversas de 20 e 21/12/2026. **Primeira versão feita em 21/12/2026:** [schema `tasks`](../database/supabase/tasks/readme.md) e página Tarefas.
 
 ## Decisões do usuário em 21/12/2026
 
@@ -26,7 +26,7 @@ Estas decisões substituem o desenho de 20/12/2026, em que a tarefa podia ficar 
 
 Autor e responsável são separados porque hoje quem cria a tarefa também se coloca como responsável, e não dá para saber quem deve fazer.
 
-## Tabelas (proposta, a revisar antes do SQL)
+## Tabelas
 
 Schema próprio `tasks`. As duas tabelas têm também as colunas universais do projeto.
 
@@ -55,7 +55,8 @@ O autor é o `created_by` universal. O cliente é consultado pelo processo, sem 
 
 ## Para depois
 
-- Algumas tarefas atualizarão a etapa do processo e outras não, como o usuário pediu em 20/12/2026. Depende da definição das [etapas](etapas-dos-processos.md).
+- Algumas tarefas atualizarão a etapa do processo e outras não, como o usuário pediu em 20/12/2026. As fases e etapas já existem; falta definir quais tarefas mudam a etapa.
+- Tarefas que colocam peças na fila de Peças.
 
 ## Exclusão do processo
 

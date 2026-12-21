@@ -83,6 +83,7 @@ Decisão do usuário, válida para todos os filtros:
 | Telas | Mês e Ano | Data usada |
 | --- | --- | --- |
 | Leads, Clientes, Processos e Peças | Sim | Cadastro (`created_at`) |
+| Tarefas | Sim | Prazo; sem período escolhido, as atrasadas continuam na lista |
 | Auditoria: gráfico e movimentações | Sim | Data do evento |
 | Auditoria: falhas | Sim | Última ocorrência |
 | Configurações e Memórias | Não | – |

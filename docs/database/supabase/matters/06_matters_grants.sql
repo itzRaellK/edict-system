@@ -22,15 +22,15 @@ GRANT SELECT ON matters.cases_overview, matters.case_options, matters.case_progr
 GRANT SELECT (id), INSERT (name,sort_order), UPDATE (name,sort_order,status), DELETE ON matters.practice_areas TO authenticated;
 GRANT SELECT (id), INSERT (practice_area_id,name,sort_order), UPDATE (practice_area_id,name,sort_order,status), DELETE ON matters.matter_types TO authenticated;
 GRANT SELECT (id),
-  INSERT (client_id,practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,step_id),
-  UPDATE (practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,step_id,status),
+  INSERT (client_id,practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,step_id,notes),
+  UPDATE (practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,step_id,notes,status),
   DELETE ON matters.cases TO authenticated;
 GRANT SELECT (id,case_id,matter_type_id,status), INSERT (case_id,matter_type_id), UPDATE (status) ON matters.case_matter_types TO authenticated;
 
 GRANT USAGE ON SCHEMA matters TO edict_backend;
 GRANT SELECT ON matters.cases_overview, matters.case_record_details, matters.case_record_options TO edict_backend;
 GRANT SELECT (id,status,updated_at),
-  INSERT (client_id,practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,step_id),
-  UPDATE (practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,step_id,status),
+  INSERT (client_id,practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,step_id,notes),
+  UPDATE (practice_area_id,matter_type_id,responsible_user_id,protocol_number,lawsuit_number,step_id,notes,status),
   DELETE ON matters.cases TO edict_backend;
 GRANT SELECT (case_id,matter_type_id,status), INSERT (case_id,matter_type_id), UPDATE (status) ON matters.case_matter_types TO edict_backend;

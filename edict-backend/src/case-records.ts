@@ -42,6 +42,7 @@ export function caseRecordAdapter(){
       {key:'protocol_number',label:'Protocolo',column:'protocol_number',kind:{type:'text',limit:40}},
       {key:'lawsuit_number',label:'Número CNJ',column:'lawsuit_number',kind:{type:'digits',pattern:/^\d{20}$/,invalid:'O número CNJ precisa de vinte dígitos',format:formatCNJ}},
       {key:'secondary_types',label:'Tipos de ação secundários',column:'@secondary_types',kind:{type:'virtual'}},
+      {key:'notes',label:'Anotações',column:'notes',kind:{type:'text',limit:3000}},
       {key:'step',label:'Etapa',column:'step_id',kind:{type:'reference',option:'step',labelKey:'step',partial:true},updateOnly:true},
     ],
     itemTitle(details){
@@ -68,7 +69,7 @@ export function caseRecordAdapter(){
       invalid_start_step:'A etapa inicial da fase mudou. Peça uma nova proposta.',invalid_step:'A etapa escolhida não está mais disponível. Peça uma nova proposta.',
       case_inactive:'Reative o processo antes de mudar a etapa.',
     } as Record<string,string>)[error.message??'']??null,
-    description:'Criar, atualizar, inativar, reativar ou excluir processos. Na criação, cliente pelo nome completo ou CPF/CNPJ, fase inicial Administrativo ou Judicial, responsável pelo nome completo, área e tipo de ação principal. Protocolo e CNJ são opcionais. O processo começa na primeira etapa da fase inicial. Na edição, step muda a etapa, com o nome da fase quando houver etapas iguais (por exemplo, “Judicial · Preparação”); arquivar ou registrar pagamento é escolher a etapa da fase Encerramento. Separe tipos de ação secundários por ponto e vírgula; enviar null na edição remove todos. Para cadastro existente, consulte case_search por número ou pelo nome ou CPF/CNPJ do cliente; use a referência id recebida, ou target by number com CNJ ou protocolo exato. Sem número registrado, use a referência da consulta.',
+    description:'Criar, atualizar, inativar, reativar ou excluir processos. Na criação, cliente pelo nome completo ou CPF/CNPJ, fase inicial Administrativo ou Judicial, responsável pelo nome completo, área e tipo de ação principal. Protocolo, CNJ e anotações são opcionais. O processo começa na primeira etapa da fase inicial. Na edição, step muda a etapa, com o nome da fase quando houver etapas iguais (por exemplo, “Judicial · Preparação”); arquivar ou registrar pagamento é escolher a etapa da fase Encerramento. Separe tipos de ação secundários por ponto e vírgula; enviar null na edição remove todos. Para cadastro existente, consulte case_search por número ou pelo nome ou CPF/CNPJ do cliente; use a referência id recebida, ou target by number com CNJ ou protocolo exato. Sem número registrado, use a referência da consulta.',
   };
   return contractAdapter(definition);
 }
