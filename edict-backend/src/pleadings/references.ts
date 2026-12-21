@@ -21,9 +21,9 @@ export async function placeOf(db:RecordDatabase,city:string,state:string):Promis
   const row=(await db.query(`SELECT city_id,city,state,unit_id,unit,court,seat_id,seat,seat_state FROM judiciary.federal_units WHERE state=$1 AND ${plain('city')}=$2`,[state.trim().toUpperCase(),words(city)])).rows[0];
   if(!row)return null;
   const agencies=(await db.query('SELECT city_id,city,state,address,neighborhood,postal_code,verified_on::text,serves FROM inss.agencies_overview WHERE $1=ANY(serves) OR city_id=$2 ORDER BY id',[row.city_id,row.seat_id])).rows as Agency[];
-  // The agency of the city, then the one at the seat of the subsection; a checked address always comes before an unchecked one.
+  // The agency of the city, then the one at the seat of the subsection.
   const options=[...agencies.filter(item=>item.serves.includes(row.city_id)).map(item=>({item,by:'city' as const})),...agencies.filter(item=>item.city_id===row.seat_id).map(item=>({item,by:'unit' as const}))];
-  const chosen=options.find(option=>option.item.verified_on)??options[0];
+  const chosen=options[0];
   const specialties=row.unit_id?(await db.query("SELECT condition,specialty FROM judiciary.expert_specialties WHERE judicial_unit_id=$1 AND status='active'",[row.unit_id])).rows as {condition:string;specialty:string}[]:[];
   return {city:row.city,state:row.state,unit:row.unit_id?{name:row.unit,court:row.court,seat:`${row.seat}/${row.seat_state}`}:null,
     agency:chosen?{city:`${chosen.item.city}/${chosen.item.state}`,verified:!!chosen.item.verified_on,by:chosen.by,
