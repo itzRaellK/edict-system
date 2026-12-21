@@ -27,6 +27,7 @@ import { LOCAL_DOCUMENTS, executionSettings } from './settings.js';
 import { TraceWriter } from './traces.js';
 import {ClientDocuments} from './client-documents.js';
 import {Pleadings,type PleadingTask} from './pleadings/service.js';
+import {PleadingFiles} from './pleadings/files.js';
 import {RecordManagement} from './record-management.js';
 import {recordSearchTool} from './record-search.js';
 import {recordStatisticsTool} from './record-statistics.js';
@@ -85,13 +86,15 @@ async function main() {
     throw new Error('unknown_messaging_job');
   },{connection,concurrency:4,maxStalledCount:0});
   // Pleadings have their own queue: a long writing never holds a place of the chat.
-  const pleadings=new Pleadings({database,storage,archive,provider,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),audit:new Audit(database)});
+  const pleadingFiles=new PleadingFiles(config.settings.pleadingsDirectory,storage);
+  const pleadings=new Pleadings({database,storage,files:pleadingFiles,archive,provider,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),audit:new Audit(database)});
   const pleadingWorker=new Worker<PleadingTask,void,typeof pleadingJob>(queueNames.pleadings,async job=>{
     try{await pleadings.run(job.data);}catch(error){throw new Error(publicError(error).code);}
   },{connection,concurrency:executionSettings.pleadings.concurrency,maxStalledCount:0});
   const messagingQueue=new Queue(queueNames.messaging,{connection});
   const operations=new Queue(queueNames.operations,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
+    if(job.name==='pleadings.cleanup')return {removed:await pleadingFiles.purgeExpired(database),orphans:await pleadingFiles.cleanup(database)};
     // Start of the working hours: the GPU pod of our own model is up before the first document arrives.
     if(job.name==='gpu.opening'){
       const result=await pod.openingHours();
@@ -153,6 +156,9 @@ async function main() {
   await operations.upsertJobScheduler('documents.cleanup',{pattern:config.settings.documents.cleanupCron,tz:config.settings.documents.cleanupTimezone},{
     name:'documents.cleanup',data:{},
     opts:{attempts:3,backoff:{type:'exponential',delay:5000},removeOnComplete:24,removeOnFail:24},
+  });
+  await operations.upsertJobScheduler('pleadings.cleanup',{every:60*1000},{
+    name:'pleadings.cleanup',data:{},opts:{attempts:3,backoff:{type:'exponential',delay:5000},removeOnComplete:12,removeOnFail:12},
   });
   await operations.upsertJobScheduler('documents.knowledge-cleanup',{every:5*60*1000},{
     name:'documents.knowledge-cleanup',data:{},opts:{attempts:3,backoff:{type:'exponential',delay:5000},removeOnComplete:12,removeOnFail:12},

@@ -1,6 +1,6 @@
 # Schema `pleadings`: peças
 
-Data: 18/12/2026. Estado: **aplicado e conferido no Supabase em 18/12/2026**, com autorização do usuário, junto com `users.users.oab`. São 9 tabelas com RLS, 5 views e o tipo Petição inicial com as três assinaturas. O DOCX base da petição inicial foi enviado no mesmo dia. No mesmo dia saiu a ligação fixa entre textos e tipos de peça (decisão do usuário): o agente escolhe os treinamentos.
+Data: 18/12/2026. Estado: **aplicado e conferido no Supabase em 18/12/2026**, com autorização do usuário, junto com `users.users.oab`. O DOCX base da petição inicial foi enviado no mesmo dia. No mesmo dia saiu a ligação fixa entre textos e tipos de peça (decisão do usuário): o agente escolhe os treinamentos. A retenção de 48 horas, o rascunho único e a limpeza automática foram aplicados e conferidos em 21/12/2026.
 
 Fluxo, agentes e interface em [peças](../../../application/29-pecas.md).
 
@@ -16,7 +16,7 @@ O bloco universal (`status`, criação, atualização e inativação) e o audit 
 | `pleadings` | A peça de um processo: tipo, responsável, orientação e conclusão |
 | `generations` | Cada execução de um agente: criação ou correção de um rascunho |
 | `generation_trainings` | Treinamentos usados, com a cópia do texto como estava na execução |
-| `drafts` | Versões do DOCX; nenhuma é sobrescrita. `origin`: escrita pelos agentes, editada no editor Word ou enviada |
+| `drafts` | Um DOCX temporário por peça. `origin`: escrita pelos agentes, editada no editor Word ou enviada. A revisão numérica serve para recusar alterações de um arquivo já substituído |
 | `generation_sources` | Documento e página que sustentam cada bloco |
 | `pending_items` | O que conferir: marcado no texto, aviso do agente ou dado sem prova |
 
@@ -44,7 +44,9 @@ Calculada em `pleadings_overview`, sem coluna gravada: `new`, `generating`, `rev
 
 - A tela usa as rotas do backend, que escreve direto nas tabelas na sessão da pessoa. Por isso o schema não está em `pgrst.db_schemas`.
 - Os grants permitem ao app gravar direto tipos, assinaturas, peças e a resolução de pendências, com grants por coluna e RLS por usuário ativo.
-- O backend grava DOCX base, execuções, rascunhos, fontes, pendências e a conclusão, e exclui a peça com os arquivos.
+- O backend grava DOCX base, execuções, rascunho atual, fontes, pendências e a conclusão, e exclui a peça com o arquivo.
+- Rascunhos ficam no volume local compartilhado da API e do worker, em uma pasta única `data/documents/pleadings/`, com nome `{id da peça}_{id do arquivo}.docx`. A tabela guarda a referência, a revisão e o hash do único arquivo atual. A edição substitui o arquivo e preserva a data de criação. O rascunho expira 48 horas após a criação. A view oculta o rascunho vencido e o worker remove o arquivo e o registro a cada minuto, com auditoria. A view `local_draft_files` permite limpar arquivos órfãos após falhas de gravação.
+- Gerar descarta o rascunho anterior antes de iniciar a nova geração. Corrigir ou editar substitui o rascunho quando o resultado estiver gravado. As execuções continuam registradas para auditoria. Ao concluir, o documento aprovado é arquivado na pasta do processo.
 - Excluir um processo com peças é recusado.
 - `generation_precedents` guarda os [precedentes](../judiciary/readme.md) entregues ao agente em cada execução e quais foram citados.
 

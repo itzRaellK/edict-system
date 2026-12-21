@@ -1,16 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createApp} from '../dist/app.js';
-import {clientKey} from '../dist/integrations/backblaze.js';
 import {Pleadings,assertBase} from '../dist/pleadings/service.js';
-import {readFile} from 'node:fs/promises';
+import {PleadingFiles} from '../dist/pleadings/files.js';
+import {mkdtemp,readFile,readdir,rm,utimes} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 const id=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0'),actor={id:id(1),authId:id(2),name:'Pessoa',role:'member'};
 /** A database that answers by the text of the query and keeps what was asked. */
 const database=answers=>{const asked=[];return {asked,connect:async()=>({release(){},query:async(sql,params)=>{asked.push({sql,params});
   if(/current_actor_id/.test(sql))return {rows:[{allowed:true}],rowCount:1};
   const found=answers.find(([pattern])=>pattern.test(sql)),rows=found?(typeof found[1]==='function'?found[1](params):found[1]):[];return {rows,rowCount:rows.length};}})};};
-const service=(answers,more={})=>{const db=database(answers);return {db,pleadings:new Pleadings({database:db,storage:{},archive:{},provider:{},clientDocuments:{},...more})};};
+const service=(answers,more={})=>{const db=database(answers);return {db,pleadings:new Pleadings({database:db,storage:{},files:{remove:async()=>{}},archive:{},provider:{},clientDocuments:{},...more})};};
 const ready=[[/FROM pleadings.pleadings WHERE id/,[{type_id:id(3),concluded:false}]],[/FROM pleadings.pleading_bases/,[{id:id(4)}]]];
 
 test('a run is queued once, with the base of the type',async()=>{
@@ -18,6 +20,26 @@ test('a run is queued once, with the base of the type',async()=>{
   await pleadings.generate(actor,id(5));
   const insert=db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql));
   assert.deepEqual(insert.params.slice(1),[id(5),'creation',id(4),null]);assert.equal(tasks[0].generationId,insert.params[0]);assert.equal(tasks[0].actorId,actor.id);
+});
+test('regeneration removes the current draft before dispatching the new run',async()=>{
+  const calls=[],old='pleadings/old.docx';
+  const {pleadings,db}=service([...ready,[/^DELETE FROM pleadings.drafts/,[{storage_key:old}]]],{files:{remove:async key=>{calls.push(key);}},dispatch:async()=>{calls.push('dispatch');}});
+  await pleadings.generate(actor,id(5));
+  assert.deepEqual(calls,[old,'dispatch']);assert.ok(db.asked.some(item=>item.sql.startsWith('DELETE FROM pleadings.drafts')));
+});
+test('drafts use one flat local directory and maintenance removes expired and abandoned files',async()=>{
+  const directory=await mkdtemp(join(tmpdir(),'edict-pleadings-'));
+  try{
+    const files=new PleadingFiles(directory,{}),current=await files.put(id(5),Buffer.from('current')),orphan=await files.put(id(5),Buffer.from('old'));
+    assert.match(current,new RegExp('^pleadings/'+id(5)+'_[0-9a-f-]{36}\\.docx$'));
+    const stream=await files.stream(current),chunks=[];for await(const chunk of stream)chunks.push(chunk);assert.equal(Buffer.concat(chunks).toString(),'current');
+    const aged=new Date(Date.now()-6*60*1000);await utimes(join(directory,orphan.slice('pleadings/'.length)),aged,aged);
+    assert.equal(await files.cleanup({query:async()=>({rows:[{storage_key:current}]})}),1);
+    assert.deepEqual(await readdir(directory),[current.slice('pleadings/'.length)]);
+    const db=database([[/SELECT id,storage_key FROM pleadings.drafts/,[{id:id(8),storage_key:current}]]]);
+    assert.equal(await files.purgeExpired(db),1);assert.deepEqual(await readdir(directory),[]);
+    assert.ok(db.asked.some(item=>item.sql.startsWith('DELETE FROM pleadings.drafts')&&item.params[0]===id(8)));
+  }finally{await rm(directory,{recursive:true,force:true});}
 });
 test('a running, concluded or baseless pleading is refused, and a queue failure frees the place',async()=>{
   await assert.rejects(service([...ready,[/^SELECT 1 FROM pleadings.generations/,[{}]]]).pleadings.generate(actor,id(5)),{code:'pleading_running'});
@@ -31,13 +53,14 @@ test('a job already taken does nothing',async()=>{
   const {pleadings,db}=service([]);await pleadings.run({generationId:id(6),pleadingId:id(5),actorId:actor.id,authId:actor.authId});
   assert.equal(db.asked.filter(item=>/INSERT/.test(item.sql)).length,0);
 });
-test('an edited file becomes a new version only over the version it came from',async()=>{
-  const put=[],storage={put:async(key,bytes)=>{put.push(key);return {id:'f',bytes:bytes.length};},removeClientObject:async()=>{}};
-  const current=[[/FROM pleadings.pleadings_overview/,[{client_id:id(7),number:2,concluded:false}]]],file=async function*(){yield Buffer.from('PK\u0003\u0004');};
-  const {pleadings,db}=service(current,{storage});await pleadings.saveDraft(actor,id(5),2,file());
-  assert.ok(clientKey(put[0]));assert.equal(db.asked.find(item=>/INSERT INTO pleadings.drafts/.test(item.sql)).params[2],3);
-  await assert.rejects(service(current,{storage}).pleadings.saveDraft(actor,id(5),1,file()),{code:'pleading_draft_changed'});
-  await assert.rejects(service(current,{storage}).pleadings.saveDraft(actor,id(5),2,async function*(){yield Buffer.from('texto');}()),{code:'pleading_file_invalid'});
+test('an uploaded file replaces the current draft only if its revision is current',async()=>{
+  const put=[],removed=[],files={put:async(pleading,bytes)=>{put.push({pleading,bytes});return 'pleadings/new.docx';},remove:async key=>{removed.push(key);}};
+  const current=[[/FROM pleadings.pleadings_overview/,[{number:2,situation:'reviewing'}]],[/^DELETE FROM pleadings.drafts/,[{storage_key:'pleadings/old.docx'}]]],file=async function*(){yield Buffer.from('PK\u0003\u0004');};
+  const {pleadings,db}=service(current,{files});await pleadings.saveDraft(actor,id(5),2,file());
+  assert.equal(put[0].pleading,id(5));assert.equal(db.asked.find(item=>/INSERT INTO pleadings.drafts/.test(item.sql)).params[2],'pleadings/new.docx');
+  assert.deepEqual(removed,['pleadings/old.docx']);
+  await assert.rejects(service(current,{files}).pleadings.saveDraft(actor,id(5),1,file()),{code:'pleading_draft_changed'});
+  await assert.rejects(service(current,{files}).pleadings.saveDraft(actor,id(5),2,async function*(){yield Buffer.from('texto');}()),{code:'pleading_file_invalid'});
 });
 test('a base without markers is refused',async()=>{
   await assertBase(await readFile(new URL('../../docs/pleadings/peticao-inicial/base.docx',import.meta.url)));
@@ -60,7 +83,7 @@ test('a task puts its pleading in the queue once, to write or to correct',async(
   const written=await run([row(),...ready]),insert=written.db.asked.find(item=>/INSERT INTO pleadings.pleadings/.test(item.sql));
   assert.deepEqual(insert.params.slice(1),[id(10),id(3),id(11),'Destacar a renda']);assert.deepEqual(written.db.asked.find(item=>/UPDATE tasks.tasks/.test(item.sql)).params,[id(9),insert.params[0]]);
   assert.equal(written.tasks.length,1);assert.equal('taskId' in written.tasks[0],false);assert.equal(written.result.id,insert.params[0]);
-  const corrected=await run([row({action:'correction'}),[/situation='reviewing'/,[{id:id(5)}]],[/FROM pleadings.drafts WHERE pleading_id/,[{id:id(12)}]],...ready]);
+  const corrected=await run([row({action:'correction'}),[/situation='reviewing'/,[{id:id(5)}]],[/FROM pleadings.drafts d JOIN/,[{id:id(12)}]],...ready]);
   assert.deepEqual(corrected.db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql)).params.slice(1),[id(5),'correction',id(4),id(12)]);assert.equal(corrected.tasks[0].taskId,id(9));
   assert.equal((await run([row({pleading_id:id(5)}),...ready])).tasks.length,0);
   await assert.rejects(run([row({action:'correction'}),...ready]),{code:'pleading_nothing_to_correct'});await assert.rejects(run([row({action:null}),...ready]),{code:'invalid_request'});await assert.rejects(run([]),{code:'task_not_found'});

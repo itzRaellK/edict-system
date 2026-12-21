@@ -7,6 +7,7 @@ const messages:Record<string,string>={
  pleading_base_missing:'Este tipo de peça ainda não tem o documento base.',pleading_without_documents:'O cliente não tem documentos que possam ser lidos. Envie os documentos na pasta dele e tente de novo.',
  pleading_nothing_to_correct:'Este processo não tem uma peça deste tipo em conferência para corrigir.',pleading_unreadable:'Não consegui ler o texto da peça.',
  pleading_without_draft:'A peça ainda não tem um rascunho.',pleading_draft_changed:'Outra pessoa salvou uma versão mais nova. Baixe a versão atual antes de enviar a sua.',
+ document_expired:'O rascunho expirou. Gere uma nova peça para continuar.',
  pleading_file_invalid:'Escolha um documento do Word (.docx).',document_too_large:'O arquivo passa de 10 MB.',queue_busy:'A fila de peças está indisponível. Tente novamente em instantes.',
  run_timeout:'A escrita passou do tempo limite.',provider_limit:'O provedor de IA está com muitas solicitações. Tente novamente em instantes.',
  provider_billing_openai:'A OpenAI recusou o pedido por falta de crédito.',provider_billing_anthropic:'A Anthropic recusou o pedido por falta de crédito.',

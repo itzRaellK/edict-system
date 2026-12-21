@@ -17,7 +17,7 @@ function setup({situation='reviewing',holder={session:id(10),userId:ana.id},comm
     if(path==='/healthcheck')return new Response('true');
     if(path==='/command'){state.command=JSON.parse(init.body);return Response.json({error:command});}
     return new Response(Buffer.from('PK editado'));});
-  const pleadings={current:async()=>({draftId:state.draft,situation:state.situation,name:'Petição.docx'}),draft:async(actor,draft)=>({actor,draft}),keep:async(actor,pleading,bytes)=>{kept.push({actor,pleading,text:bytes.toString()});state.draft=id(21);}};
+  const pleadings={current:async()=>({draftId:state.draft,situation:state.situation,name:'Petição.docx'}),draft:async(actor,draft)=>({actor,draft}),keep:async(actor,pleading,bytes,draft)=>{kept.push({actor,pleading,text:bytes.toString(),draft});}};
   const redis={get:async key=>store.get(key)??null,set:async(key,value)=>{store.set(key,value);return 'OK';}};
   return {asked,kept,store,state,editor,editing:new PleadingEditing({pleadings,editor,redis,presence:{editor:async()=>state.holder}})};
 }
@@ -36,12 +36,12 @@ test('only the screen that holds the place receives a configuration to edit',asy
   state.situation='concluded';assert.equal((await editing.open(ana,id(5),input)).editing,false);
   state.situation='generating';await assert.rejects(editing.open(ana,id(5),input),{code:'pleading_running'});
 });
-test('the open document stays the same until who edited leaves; then the next one starts from the new draft',async()=>{
+test('the editor key stays the same until who edited leaves; the next session uses the same draft with a fresh key',async()=>{
   const {editing,kept}=setup(),input={session:id(10),theme:'light'},first=await editing.open(ana,id(5),input),address=token(first.config.editorConfig.callbackUrl);
   assert.deepEqual(await editing.callback(address,await notice({key:first.key,status:6,url:'http://127.0.0.1:3101/cache/files/a.docx?md5=x'})),{error:0});
   assert.equal((await editing.open(ana,id(5),input)).key,first.key);
   await editing.callback(address,await notice({key:first.key,status:2,url:'http://127.0.0.1:3101/cache/files/a.docx?md5=x'}));
-  assert.equal((await editing.open(ana,id(5),input)).key,id(21));
+  assert.notEqual((await editing.open(ana,id(5),input)).key,first.key);
   assert.deepEqual(kept.map(item=>[item.actor.id,item.actor.authId,item.pleading,item.text]),[[ana.id,ana.authId,id(5),'PK editado'],[ana.id,ana.authId,id(5),'PK editado']]);
 });
 test('what the document server sends is accepted only signed, and its files come only from the container',async()=>{
@@ -51,7 +51,7 @@ test('what the document server sends is accepted only signed, and its files come
   await assert.rejects(editing.callback(address,'Bearer '+await signed({payload:body},'outra-chave-com-mais-de-32-caracteres!!')),{code:'unauthorized'});
   // One address does not serve for the other purpose.
   await assert.rejects(editing.callback(file,await notice(body)),{code:'unauthorized'});await assert.rejects(editing.file(address),{code:'unauthorized'});await assert.rejects(editing.file('x'),{code:'unauthorized'});
-  assert.equal(kept.length,0);assert.deepEqual(await editing.file(file),{actor:{id:ana.id,authId:ana.authId,name:'',role:''},draft:opened.key});
+  assert.equal(kept.length,0);assert.deepEqual(await editing.file(file),{actor:{id:ana.id,authId:ana.authId,name:'',role:''},draft:id(20)});
   await editing.callback(address,await notice(body));assert.equal(asked.at(-1).url,'http://editor/roubo.docx?x=1');
 });
 test('a failure to keep what was edited is told to the document server and leaves the document open',async()=>{
@@ -68,18 +68,19 @@ test('before the agents or the conclusion, what is open is kept; nobody passes o
   while(!state.command)await new Promise(done=>setImmediate(done));
   assert.equal(state.command.key,opened.key);
   await editing.callback(address,await notice({key:opened.key,status:6,url:'http://e/a.docx',userdata:state.command.userdata}));await settled;assert.equal(kept.length,1);
-  await editing.close(id(5));assert.equal((await editing.open(ana,id(5),{session:id(10),theme:'dark'})).key,id(21));
+  await editing.close(id(5));assert.notEqual((await editing.open(ana,id(5),{session:id(10),theme:'dark'})).key,opened.key);
+  await editing.callback(address,await notice({key:opened.key,status:2,url:'http://e/old.docx'}));assert.equal(kept.length,1);
   const idle=setup({command:4});await idle.editing.open(ana,id(5),{session:id(10),theme:'dark'});await idle.editing.settle(ana,id(5));assert.equal(idle.kept.length,0);
 });
-test('an edited document becomes the next draft, once',async()=>{
-  const put=[],removed=[],asked=[];let last={number:2,sha256:'x'};
+test('an edited document replaces its bytes once and a stale editor cannot recreate a discarded draft',async()=>{
+  const put=[],removed=[],asked=[];let last={id:id(20),situation:'reviewing',sha256:'x',storage_key:'pleadings/old.docx'};
   const database={connect:async()=>({release(){},query:async(sql,params)=>{asked.push({sql,params});
     if(/current_actor_id/.test(sql))return {rows:[{allowed:true}],rowCount:1};
-    if(/pleadings_overview/.test(sql))return {rows:[{client_id:id(7),concluded:false}],rowCount:1};
-    if(/SELECT number,sha256/.test(sql))return {rows:[last],rowCount:1};return {rows:[],rowCount:0};}})};
-  const pleadings=new Pleadings({database,storage:{put:async key=>{put.push(key);return {id:'f'};},removeClientObject:async key=>{removed.push(key);}}}),insert=()=>asked.filter(item=>/INSERT INTO pleadings.drafts/.test(item.sql));
-  await pleadings.keep(ana,id(5),Buffer.from('PK novo'));assert.equal(insert()[0].params[2],3);assert.equal(removed.length,0);
-  last={number:3,sha256:insert()[0].params[5]};await pleadings.keep(ana,id(5),Buffer.from('PK novo'));assert.equal(insert().length,1);assert.deepEqual(removed,[put[1]]);
+    if(/pleadings_overview/.test(sql))return {rows:[last],rowCount:1};return {rows:[],rowCount:0};}})};
+  const pleadings=new Pleadings({database,files:{put:async key=>{put.push(key);return 'pleadings/new.docx';},remove:async key=>{removed.push(key);}}}),updates=()=>asked.filter(item=>/UPDATE pleadings.drafts/.test(item.sql));
+  await pleadings.keep(ana,id(5),Buffer.from('PK novo'),last.id);assert.equal(updates()[0].params[1],'pleadings/new.docx');assert.deepEqual(removed,['pleadings/old.docx']);
+  last={...last,sha256:updates()[0].params[2],storage_key:'pleadings/new.docx'};await pleadings.keep(ana,id(5),Buffer.from('PK novo'),last.id);assert.equal(updates().length,1);
+  await pleadings.keep(ana,id(5),Buffer.from('PK antigo'),id(19));assert.equal(put.length,1);
 });
 test('the routes: people need a session, the document server only its signed address',async()=>{
   const calls=[],presence=new Presence({eval:async(...args)=>{calls.push(args.slice(2));return JSON.stringify({editor:id(10),people:{[id(11)]:{userId:bruno.id,name:'Bruno',since:2},[id(10)]:{userId:ana.id,name:'Ana',since:1,version:'v'}}});}});

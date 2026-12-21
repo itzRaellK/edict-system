@@ -91,6 +91,7 @@ export const executionSettings = {
   },
   /** Writing a whole pleading is one long answer. */
   pleadings: {
+    retentionMs: 48 * 60 * 60 * 1000,
     requestTimeoutMs: 5 * 60 * 1000,
     /** A whole run: reading what was never read, preparing, writing and correcting. */
     limitMs: 20 * 60 * 1000,
@@ -346,6 +347,9 @@ export function getSettings(mode: ExecutionMode) {
     documentsDirectory: mode === 'production'
       ? fileURLToPath(new URL('../data/documents/', import.meta.url))
       : fileURLToPath(new URL('../.cache/documents/', import.meta.url)),
+    pleadingsDirectory: mode === 'production'
+      ? fileURLToPath(new URL('../data/documents/pleadings/', import.meta.url))
+      : fileURLToPath(new URL('../.cache/documents/pleadings/', import.meta.url)),
   };
 }
 export type BackendSettings = ReturnType<typeof getSettings>;

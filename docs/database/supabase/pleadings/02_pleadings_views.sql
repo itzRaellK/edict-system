@@ -22,13 +22,17 @@ FROM pleadings.pleadings p JOIN matters.cases c ON c.id=p.case_id JOIN customers
 JOIN matters.matter_types m ON m.id=c.matter_type_id JOIN pleadings.pleading_types t ON t.id=p.pleading_type_id
 LEFT JOIN users.users u ON u.id=p.responsible_user_id
 LEFT JOIN LATERAL (SELECT state,error_code FROM pleadings.generations WHERE pleading_id=p.id ORDER BY created_at DESC,id DESC LIMIT 1) g ON true
-LEFT JOIN LATERAL (SELECT id,number FROM pleadings.drafts WHERE pleading_id=p.id AND status='active' ORDER BY number DESC LIMIT 1) d ON true
+LEFT JOIN LATERAL (SELECT id,number FROM pleadings.drafts WHERE pleading_id=p.id AND status='active' AND created_at>now()-interval '48 hours') d ON true
 WHERE (SELECT allowed FROM users.session_access);
 
 CREATE VIEW pleadings.pending_items_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT i.id,i.pleading_id,i.origin,i.description,i.resolved_at,u.name AS resolved_by,i.created_at
 FROM pleadings.pending_items i LEFT JOIN users.users u ON u.id=i.resolved_by
 WHERE i.status='active' AND (SELECT allowed FROM users.session_access);
+
+-- Somente as chaves locais referenciadas; o worker compara com o volume para remover arquivos orfaos.
+CREATE VIEW pleadings.local_draft_files WITH (security_invoker=false,security_barrier=true) AS
+SELECT storage_key FROM pleadings.drafts WHERE storage_key LIKE 'pleadings/%';
 
 -- Nomes que assinam cada peca, na ordem. O responsavel nao se repete quando ja assina em outro lugar.
 CREATE VIEW pleadings.pleading_signatures WITH (security_invoker=false,security_barrier=true) AS

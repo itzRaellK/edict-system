@@ -118,7 +118,7 @@ CREATE TABLE pleadings.generations (
     (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
     OR (status = 'inactive' AND inactivated_at IS NOT NULL)
   ),
-  CHECK ((kind = 'correction') = (base_draft_id IS NOT NULL)),
+  CHECK (kind = 'correction' OR base_draft_id IS NULL),
   CHECK ((state IN ('completed', 'failed')) = (finished_at IS NOT NULL)),
   CHECK ((state = 'failed') = (error_code IS NOT NULL))
 );
@@ -167,11 +167,13 @@ CREATE TABLE pleadings.generation_precedents (
   )
 );
 
--- Versao do DOCX da peca. Nenhuma e sobrescrita; vale a de maior numero.
+-- Rascunho temporario da peca: um por peca, em volume local, por 48 horas da criacao.
+-- Revisao global crescente, para recusar um envio originado de um rascunho ja descartado.
+CREATE SEQUENCE pleadings.draft_revision AS integer;
 CREATE TABLE pleadings.drafts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   pleading_id uuid NOT NULL REFERENCES pleadings.pleadings (id) ON DELETE CASCADE,
-  number integer NOT NULL CHECK (number > 0),
+  number integer NOT NULL DEFAULT nextval('pleadings.draft_revision') CHECK (number > 0),
   origin text NOT NULL CHECK (origin IN ('generated', 'edited', 'uploaded')),
   generation_id uuid REFERENCES pleadings.generations (id) ON DELETE CASCADE,
   storage_key text NOT NULL UNIQUE,
@@ -188,12 +190,12 @@ CREATE TABLE pleadings.drafts (
     (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
     OR (status = 'inactive' AND inactivated_at IS NOT NULL)
   ),
-  UNIQUE (pleading_id, number),
+  UNIQUE (pleading_id),
   UNIQUE (id, pleading_id),
   CHECK ((origin = 'generated') = (generation_id IS NOT NULL))
 );
 
-ALTER TABLE pleadings.generations ADD FOREIGN KEY (base_draft_id, pleading_id) REFERENCES pleadings.drafts (id, pleading_id) ON DELETE CASCADE;
+ALTER TABLE pleadings.generations ADD FOREIGN KEY (base_draft_id, pleading_id) REFERENCES pleadings.drafts (id, pleading_id) ON DELETE SET NULL (base_draft_id);
 
 -- Documento e pagina que sustentam cada bloco escrito pela IA.
 CREATE TABLE pleadings.generation_sources (

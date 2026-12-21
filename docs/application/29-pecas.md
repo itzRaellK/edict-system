@@ -168,7 +168,7 @@ A correção lê o rascunho atual de volta em blocos, pelos estilos nomeados, e 
 | Variação | Novo arquivo | Treinamento |
 | Entrada | Tarefa do ADVBOX | Pessoa inicia pelo processo |
 | Provas | Pasta do Drive lida em cada geração | Leitura já guardada por documento |
-| Rascunhos | SQLite por 48 horas | Backblaze, com cada versão preservada |
+| Rascunhos | SQLite por 48 horas | Uma pasta temporária do backend, com 48 horas de retenção e somente o rascunho atual |
 | Destino | Google Drive | Pasta do processo no Edict |
 
 Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passagens da IA, fontes, pendências e conferência humana.
@@ -193,8 +193,9 @@ A tabela e a página da peça se atualizam a cada 6 segundos enquanto os agentes
 - O worker lê os documentos da pasta do cliente e do processo atual. Documento nunca lido é lido na hora e fica pronto para as próximas peças. A pasta de outro processo da mesma pessoa fica de fora.
 - Documento sem leitura, lido em parte ou extenso demais entra na lista A conferir. Sem nenhum documento legível, a peça não é escrita.
 - A idade das datas dos documentos é calculada pelo código. Em teste real, o modelo havia errado a conta da validade do comprovante.
-- Escrever de novo cria outra versão. O que a pessoa já resolveu fica; o restante da lista é substituído.
-- Excluir a peça apaga os rascunhos do armazenamento. Excluir o cliente exclui as peças dele.
+- Rascunhos (decisão de 21/12/2026): um DOCX por peça, na pasta única `/app/data/documents/pleadings` do volume compartilhado pelos containers API e worker. Nome `{id da peça}_{id do arquivo}.docx`; nenhum diretório por cliente ou peça. O registro aponta para o arquivo atual. O rascunho fica disponível por 48 horas a partir da geração ou envio e a edição preserva esse vencimento. A consulta oculta o rascunho vencido e o worker apaga o arquivo e a referência a cada minuto. Uma peça sem rascunho pode ser gerada novamente.
+- Gerar novamente exclui o arquivo anterior imediatamente, antes de enfileirar a geração. A edição, o envio e a correção substituem o rascunho assim que o resultado está gravado. O que a pessoa já resolveu fica; o restante da lista é substituído. Os arquivos temporários órfãos são limpos pelo worker. O DOCX base e a peça concluída usam o armazenamento permanente.
+- Excluir a peça apaga o rascunho do armazenamento. Excluir o cliente exclui as peças dele.
 
 ## Encaixe no código
 
@@ -202,6 +203,7 @@ A tabela e a página da peça se atualizam a cada 6 segundos enquanto os agentes
 | --- | --- |
 | Contrato dos blocos | `edict-backend/src/pleadings/blocks.ts` |
 | Montagem e leitura do DOCX, sem IA | `edict-backend/src/pleadings/docx.ts` |
+| Arquivos temporários, retenção e remoção de órfãos | `edict-backend/src/pleadings/files.ts` |
 | Reunião das provas | `edict-backend/src/pleadings/evidence.ts` |
 | Preparo, criação e correção | `edict-backend/src/pleadings/generation.ts` |
 | Guias por assunto | `edict-backend/src/pleadings/guides` |
@@ -228,5 +230,4 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 ## Decisões pendentes
 
 1. **Início da peça.** Por uma pessoa, até existirem tarefas.
-2. **Rascunhos após a conclusão.** Recomendação: guardar todos, para comparar o texto da IA com o final e melhorar os treinamentos.
-3. **Justiça Estadual e do Trabalho.** Faltam as fontes.
+2. **Justiça Estadual e do Trabalho.** Faltam as fontes.

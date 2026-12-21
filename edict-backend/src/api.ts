@@ -23,6 +23,7 @@ import {RecordManagement} from './record-management.js';
 import {recordAdapters} from './record-adapters.js';
 import {Messaging} from './messaging.js';
 import {Pleadings} from './pleadings/service.js';
+import {PleadingFiles} from './pleadings/files.js';
 import {PleadingEditing} from './pleadings/editing.js';
 import {DocumentEditor} from './editor.js';
 import {Presence,stateRedis} from './presence.js';
@@ -46,12 +47,16 @@ async function main(){
   const pleadingQueue=new Queue(queueNames.pleadings,{connection:redisConnection(config.settings.redisUrl)});
   pleadingQueue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   const clientDocuments=new ClientDocuments(database,storage,config.settings.documentsDirectory);
-  const pleadings=new Pleadings({database,storage,archive,provider,clientDocuments,audit,
+  const pleadingFiles=new PleadingFiles(config.settings.pleadingsDirectory,storage);
+  const pleadings=new Pleadings({database,storage,files:pleadingFiles,archive,provider,clientDocuments,audit,
     dispatch:async task=>{await pleadingQueue.add(pleadingJob,task,{jobId:task.generationId,attempts:1,removeOnComplete:{age:86400,count:1000},removeOnFail:{age:7*86400,count:1000}});}});
   const redis=stateRedis(config.settings.redisUrl),presence=new Presence(redis),editor=new DocumentEditor(()=>vault.editor());
   const editing=new PleadingEditing({pleadings,editor,presence,redis});pleadings.editing=editing;
   // Files of the documents of a deleted client leave storage after the deletion commits (screen and Sophia alike).
-  const removeObjects=(keys:string[])=>clientDocuments.removeObjects(keys);
+  const removeObjects=async(keys:string[])=>{
+    await pleadings.removeFiles(keys.filter(key=>key.startsWith('pleadings/')));
+    await clientDocuments.removeObjects(keys.filter(key=>!key.startsWith('pleadings/')));
+  };
   try {
     await runs.ready();
     const app=await createApp({

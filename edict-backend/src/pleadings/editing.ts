@@ -10,15 +10,14 @@ import {executionSettings} from '../settings.js';
 import type {Pleadings} from './service.js';
 
 export const PleadingEditorBody=z.object({session:z.uuid(),theme:z.enum(['dark','light'])}).strict();
-const person={user:z.uuid(),auth:z.uuid()},FileClaims=z.object({draft:z.uuid(),...person}),CallbackClaims=z.object({pleading:z.uuid(),...person});
+const person={user:z.uuid(),auth:z.uuid()},FileClaims=z.object({draft:z.uuid(),...person}),CallbackClaims=z.object({pleading:z.uuid(),draft:z.uuid(),...person});
 const actorOf=({user,auth}:{user:string;auth:string}):Actor=>({id:user,authId:auth,name:'',role:''});
 const openKey=(pleading:string)=>'edict:editor:open:'+pleading,closedKey=(document:string)=>'edict:editor:closed:'+document,KEPT_SECONDS=30*86400;
 interface Services {pleadings:Pick<Pleadings,'current'|'draft'|'keep'>;editor:Pick<DocumentEditor,'healthy'|'config'|'claims'|'notice'|'save'|'download'>;
   presence:Pick<Presence,'editor'>;redis:Pick<Redis,'get'|'set'>}
 
 /**
- * The Word editor of a pleading: one person edits, the others look. The open document is named after the draft it started
- * from and stays the same until everyone who edited leaves; then what changed becomes a new draft.
+ * The editor has a fresh document key for each session. Saves replace the temporary draft without retaining versions.
  */
 export class PleadingEditing {
   // One API process: the notice of a save arrives at the process that asked for it.
@@ -31,10 +30,10 @@ export class PleadingEditing {
     if(pleading.situation==='generating')throw new ServiceError('pleading_running',409);
     if(!healthy)throw new ServiceError('editor_unavailable');
     const editing=pleading.situation!=='concluded'&&holder?.session===input.session&&holder.userId===actor.id;
-    const document=await this.document(id)??pleading.draftId,signed={user:actor.id,auth:actor.authId};
+    const document=await this.document(id)??randomUUID(),signed={user:actor.id,auth:actor.authId};
     if(editing)await redis.set(openKey(id),document,'EX',KEPT_SECONDS);
     return {key:document,editing,config:await editor.config({key:document,title:pleading.name,editing,theme:input.theme,user:{id:actor.id,name:actor.name},
-      file:{draft:document,...signed},callback:{pleading:id,...signed}})};
+      file:{draft:pleading.draftId,...signed},callback:{pleading:id,draft:pleading.draftId,...signed}})};
   }
   /** The document still open, when what was edited in it has not become the newest draft yet. */
   private async document(id:string){
@@ -53,10 +52,11 @@ export class PleadingEditing {
     const notice=await editor.notice(header),{status}=notice,id=claims.data.pleading,actor=actorOf(claims.data);
     const waiting=notice.userdata?this.waiting.get(notice.userdata):undefined;
     try{
+      if(await this.document(id)!==notice.key){waiting?.done();return {error:0};}
       // 2 and 6 bring the file (everyone left, or a save was asked for); 3 and 7 are the same after an error on their side.
       if(status===3||status===7)reportFailure({origin:'request',where:'Peças · editor Word',code:'editor_save_failed',actorId:actor.id,detail:`Situação ${status} do editor`});
-      if([2,3,6,7].includes(status)&&notice.url&&!notice.notmodified)await pleadings.keep(actor,id,await editor.download(notice.url));
-      if([2,3,4].includes(status)&&(await pleadings.current(actor,id)).draftId!==notice.key)await redis.set(closedKey(notice.key),'1','EX',KEPT_SECONDS);
+      if([2,3,6,7].includes(status)&&notice.url&&!notice.notmodified)await pleadings.keep(actor,id,await editor.download(notice.url),claims.data.draft);
+      if([2,3,4].includes(status))await redis.set(closedKey(notice.key),'1','EX',KEPT_SECONDS);
       waiting?.done();
     }catch(error){
       waiting?.failed(error);
@@ -65,12 +65,16 @@ export class PleadingEditing {
     }
     return {error:0};
   }
-  /** Before the agents, the conclusion, the deletion or a download: keeps what is open; `alone` refuses while someone else edits. */
-  async settle(actor:Actor,id:string,{alone=true}:{alone?:boolean}={}){
-    const holder=alone?await this.services.presence.editor('pleading',id):null;
+  async ensureAvailable(actor:Actor,id:string){
+    const holder=await this.services.presence.editor('pleading',id);
     if(holder&&holder.userId!==actor.id)throw new ServiceError('pleading_in_use',409);
+  }
+  /** Before correction, conclusion or download, keep what is open. */
+  async settle(actor:Actor,id:string,{alone=true}:{alone?:boolean}={}){
+    if(alone)await this.ensureAvailable(actor,id);
     const document=await this.document(id);
     if(!document)return;
+    if(!(await this.services.pleadings.current(actor,id)).draftId){await this.close(id);return;}
     const save=randomUUID(),kept=new Promise<void>((resolve,reject)=>{
       const finish=(end:()=>void)=>{clearTimeout(timer);this.waiting.delete(save);end();};
       const timer=setTimeout(()=>finish(()=>reject(new ServiceError('editor_unavailable',503,'O editor não entregou o arquivo a tempo.'))),executionSettings.editor.saveTimeoutMs);

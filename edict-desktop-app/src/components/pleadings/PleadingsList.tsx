@@ -50,12 +50,12 @@ export default function PleadingsList({profile,area,onOpen}:{profile:UserProfile
   {key:'situation',label:'Situação',emptyOption:false,selected:selected.situation,loadOptions:loadSituations},
   ...periodDefinitions(selected),
  ];
- const data=useInfiniteData(loader,{key:['pleadings',filterKey],matches:row=>matches(row,filters)}),{upsert}=data,working=data.rows.some(row=>row.situation==='generating');
+ const data=useInfiniteData(loader,{key:['pleadings',filterKey],matches:row=>matches(row,filters)}),{upsert}=data,working=data.rows.some(row=>row.situation==='generating'),hasDraft=data.rows.some(row=>row.draftId);
  useEffect(()=>{
-  if(!working)return;
-  const timer=setInterval(()=>{if(!document.hidden)void window.edict?.pleadings.list(JSON.parse(filterKey) as PleadingFilters).then(result=>{if(alive.current&&result.ok)upsert(result.data.rows,false);}).catch(()=>{});},pleadingRefreshMs);
+  if(!working&&!hasDraft)return;
+  const timer=setInterval(()=>{if(!document.hidden)void window.edict?.pleadings.list(JSON.parse(filterKey) as PleadingFilters).then(result=>{if(alive.current&&result.ok)upsert(result.data.rows,false);}).catch(()=>{});},working?pleadingRefreshMs:60_000);
   return()=>clearInterval(timer);
- },[working,upsert,filterKey]);
+ },[working,hasDraft,upsert,filterKey]);
  async function confirm(){
   if(!deleting||busy)return;
   const row=deleting,finishUpdate=data.beginRowUpdate(row.id);setBusy(true);

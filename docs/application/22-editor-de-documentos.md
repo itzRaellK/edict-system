@@ -62,14 +62,14 @@ Gerar, Concluir e Excluir são recusados enquanto outra pessoa edita. Baixar sem
 | --- | --- |
 | Contêiner `editor` (ONLYOFFICE 10.0.0, `127.0.0.1:3101`) | `edict-backend/compose.yaml`, `edict-backend/editor` |
 | Assinatura, configuração, comandos e arquivos | `edict-backend/src/editor.ts` |
-| Regras da peça: documento aberto, versões, conclusão | `edict-backend/src/pleadings/editing.ts` |
+| Regras da peça: documento aberto, rascunho atual, conclusão | `edict-backend/src/pleadings/editing.ts` |
 | Presença, comum a qualquer tela | `edict-backend/src/presence.ts` (Redis), `edict-desktop-app/electron/presence.cts`, `src/components/presence` |
 | Moldura do editor, comum a qualquer tela | `edict-desktop-app/src/components/editor/DocumentEditor.tsx` |
 
 - **Isolamento.** O editor abre numa moldura de outro endereço, sem acesso às funções do Edict. A CSP libera só `http://127.0.0.1:3101`. A tela recebe uma configuração assinada para uma pessoa, um documento e um modo.
 - **Chave.** `ONLYOFFICE_JWT_SECRET`, no Vault, conjunto ONLYOFFICE. Ao iniciar, a API a grava num volume privado que só ela e o contêiner do editor montam. Depois de trocar a chave, reinicie a API e o editor.
-- **Versões.** O que foi editado vira uma nova versão (`drafts.origin = 'edited'`) quando a última pessoa que editou sai, cerca de 10 segundos depois, ou na hora ao baixar, gerar ou concluir. Conteúdo igual não cria versão.
-- **Sem perda.** O que está em edição fica nos volumes do editor e sobrevive a reinício do contêiner. Se a gravação falhar, o documento continua aberto com as alterações. Não apague os volumes `editor-*`.
+- **Rascunho temporário.** O que foi editado substitui o arquivo atual (`drafts.origin = 'edited'`) quando a última pessoa que editou sai, cerca de 10 segundos depois, ou na hora ao baixar ou concluir. Conteúdo igual não grava outro arquivo. Cada rascunho expira 48 horas após sua criação. Gerar descarta o rascunho atual antes de enfileirar a nova execução, inclusive alterações abertas no editor. Cada sessão de edição tem sua chave própria e callbacks de uma sessão fechada são descartados.
+- **Edição em andamento.** O cache operacional do editor permite recuperar uma edição em caso de falha. A referência do rascunho no backend aponta somente para o DOCX atual e a expiração ou substituição impede novas consultas e gravações daquela sessão.
 - **Arquivos.** Baixar e imprimir ficam desligados dentro do editor; o arquivo sai por Baixar.
 - **Memória.** Cerca de 1 GB em uso, com limite de 3 GB.
 

@@ -21,7 +21,7 @@ import './pleadings.css';
 /** What the document area says while there is no document to open. */
 function documentState({pleading,drafts}:PleadingDetail){
  if(pleading.situation==='generating')return 'Escrevendo a peça…';
- return pleading.situation==='failed'?pleadingMessage(pleading.errorCode):drafts.length?'Abrindo o documento…':'Nenhum documento gerado.';
+ return pleading.situation==='failed'?pleadingMessage(pleading.errorCode):drafts.length?'Abrindo o documento…':pleading.situation==='concluded'?'Peça guardada na pasta do processo.':'Nenhum rascunho disponível. Os rascunhos ficam disponíveis por 48 horas.';
 }
 /** Inside a pleading: the document in the Word editor, with the files of its process beside it. */
 export default function PleadingView({id,onBack}:{id:string;onBack():void}){
@@ -41,15 +41,20 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
  useEffect(()=>{void load();},[load]);
  const pleading=detail?.pleading,working=pleading?.situation==='generating',draft=detail?.drafts[0];
  const editable=!!draft&&!working&&pleading?.situation!=='concluded',presence=useRecordPresence('pleading',pleading?id:null,editable);
- // What the agents wrote last: a new text from them opens another document; what people edit continues in the same one.
- const written=detail?.drafts.find(item=>item.origin==='generated')?.id??'';
+ // Editing keeps the draft identity; generating or uploading opens a new document.
+ const written=draft?.id??'';
  const taken=!!presence.editor&&!presence.editing,typing=useRef(false),pending=useCallback((value:boolean)=>{typing.current=value;},[]);
  /** What was just typed takes a moment to reach the server of the editor. */
  async function typed(){for(let wait=0;typing.current&&wait<50;wait++)await new Promise(done=>setTimeout(done,100));}
  useEffect(()=>{
-  if(!working)return;
-  const timer=setInterval(()=>{if(!document.hidden)void load(true);},pleadingRefreshMs);return()=>clearInterval(timer);
- },[working,load]);
+  if(!working&&!draft)return;
+  const timer=setInterval(()=>{if(!document.hidden)void load(true);},working?pleadingRefreshMs:60_000);return()=>clearInterval(timer);
+ },[working,draft?.id,load]);
+ useEffect(()=>{
+  if(!draft)return;
+  const remaining=Math.max(0,Date.parse(draft.createdAt)+48*60*60*1000-Date.now());
+  const timer=setTimeout(()=>void load(true),remaining+1000);return()=>clearTimeout(timer);
+ },[draft?.id,draft?.createdAt,load]);
  async function act<T>(work:()=>Promise<PleadingResult<T>>,done:(data:T)=>string|null){
   if(busy)return;
   setBusy(true);
@@ -68,7 +73,8 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
  async function download():Promise<PleadingResult<{done:boolean}>>{
   const kept=await window.edict!.pleadings.keep({id});if(!kept.ok)return kept;
   const latest=await window.edict!.pleadings.get({id});if(!latest.ok)return latest;
-  return window.edict!.pleadings.save({draftId:latest.data.drafts[0]!.id});
+  const current=latest.data.drafts[0];if(!current)return {ok:false,code:'pleading_without_draft'};
+  return window.edict!.pleadings.save({draftId:current.id});
  }
  // There is a document, still on the way to the editor.
  const waiting=!!draft&&!working;
@@ -83,8 +89,8 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
     <div className="pleading-actions">
      <PresencePeople presence={presence} editable={editable}/>
      {editable&&presence.session&&!presence.editor&&<Button iconOnly label="Editar" icon="edit" onClick={presence.takeEdit}/>}
-     <Button iconOnly label="Gerar" icon="refresh" disabled={busy||!pleading||working||taken||pleading.situation==='concluded'}
-      onClick={()=>void act(()=>window.edict!.pleadings.generate({id}),()=>'A peça foi para a fila de escrita.')}/>
+     <Button iconOnly label="Gerar" tooltip={draft?'Gerar novamente e descartar o rascunho atual':'Gerar'} icon="refresh" disabled={busy||!pleading||working||taken||pleading.situation==='concluded'}
+      onClick={()=>void act(()=>window.edict!.pleadings.generate({id}),()=>draft?'Rascunho anterior descartado. Nova peça na fila.':'A peça foi para a fila de escrita.')}/>
      <Button iconOnly label="Baixar" icon="download" disabled={busy||!draft} onClick={()=>void act(download,data=>data.done?'Peça baixada.':null)}/>
      <Button iconOnly label="Concluir" icon="check" variant="primary" disabled={busy||taken||pleading?.situation!=='reviewing'} onClick={()=>setConcluding(true)}/>
     </div>

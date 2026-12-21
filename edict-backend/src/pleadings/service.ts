@@ -7,7 +7,7 @@ import type {ClientDocuments} from '../client-documents.js';
 import type {Actor,Usage} from '../contracts.js';
 import type {DocumentArchive} from '../document-processing/archive.js';
 import {ServiceError,publicError} from '../errors.js';
-import {guard,reportFailure} from '../failures.js';
+import {guard} from '../failures.js';
 import type {Backblaze} from '../integrations/backblaze.js';
 import {withSession,type RecordDatabase} from '../record-management.js';
 import {executionSettings} from '../settings.js';
@@ -21,6 +21,7 @@ import {guideText} from './guides/contract.js';
 import {pleadingGuides} from './guides/index.js';
 import type {PleadingEditing} from './editing.js';
 import {deletePleadings} from './removal.js';
+import type {PleadingFiles} from './files.js';
 
 const DOCX='application/vnd.openxmlformats-officedocument.wordprocessingml.document',pageSize=100,optionSize=20;
 const cursor=z.object({at:z.string().max(40),id:z.uuid()}).strict();
@@ -34,8 +35,8 @@ export const PleadingCreateBody=z.object({id:z.uuid(),caseId:z.uuid(),typeId:z.u
   instructions:z.string().trim().max(4000).nullable()}).strict();
 /** taskId: the task that asked for a correction, whose text guides it. */
 export interface PleadingTask {generationId:string;pleadingId:string;actorId:string;authId:string;taskId?:string}
-type Storage=Pick<Backblaze,'put'|'get'|'streamById'|'removeClientObject'>;
-interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;archive:Pick<DocumentArchive,'process'|'sources'|'original'>;provider:ModelProvider;
+type Storage=Pick<Backblaze,'get'>;
+interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;files:Pick<PleadingFiles,'put'|'stream'|'remove'>;archive:Pick<DocumentArchive,'process'|'sources'|'original'>;provider:ModelProvider;
   clientDocuments:Pick<ClientDocuments,'upload'>;audit?:Pick<Audit,'event'>;dispatch?:(task:PleadingTask)=>Promise<void>}
 
 const overview=`p.id,p.case_id AS "caseId",p.client_id AS "clientId",p.client_name AS "clientName",c.client->>'document' AS "clientDocument",c.practice_area->>'name' AS "area",
@@ -53,7 +54,7 @@ const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 /** The pleadings of the cases: the records, the queue of the agents, the drafts and the conclusion in the case folder. */
 export class Pleadings {
   /** The Word editor, attached by the API; the worker has none. */
-  editing?:Pick<PleadingEditing,'settle'|'close'>;
+  editing?:Pick<PleadingEditing,'settle'|'close'|'ensureAvailable'>;
   constructor(private readonly services:Services){}
   private session<T>(actor:Actor,work:(db:RecordDatabase)=>Promise<T>,readOnly=false){return withSession(this.services.database,actor,work,{readOnly});}
 
@@ -100,7 +101,7 @@ export class Pleadings {
       const pending=(await db.query('SELECT id,origin,description,resolved_at IS NOT NULL AS resolved,resolved_by AS "resolvedBy" FROM pleadings.pending_items_overview WHERE pleading_id=$1 ORDER BY resolved_at IS NOT NULL,created_at,id',[id])).rows;
       const knowledge=(await db.query(`SELECT t.title,t.training_id IS NOT NULL AS training FROM pleadings.generation_trainings t
         WHERE t.generation_id=(SELECT g.id FROM pleadings.generations g WHERE g.pleading_id=$1 AND g.state='completed' ORDER BY g.created_at DESC LIMIT 1) ORDER BY t.position`,[id])).rows;
-      const drafts=(await db.query('SELECT d.id,d.number,d.origin,u.name AS author,d.created_at::text AS "createdAt" FROM pleadings.drafts d LEFT JOIN users.users u ON u.id=d.created_by WHERE d.pleading_id=$1 AND d.status=\'active\' ORDER BY d.number DESC',[id])).rows;
+      const drafts=(await db.query('SELECT d.id,d.number,d.origin,u.name AS author,d.created_at::text AS "createdAt" FROM pleadings.drafts d LEFT JOIN users.users u ON u.id=d.created_by WHERE d.id=$1',[pleading.draftId])).rows;
       return {pleading,pending,knowledge,drafts};
     },true);
   }
@@ -146,8 +147,9 @@ export class Pleadings {
   /** Queues the agents. One run at a time for each pleading; a run whose time is over no longer holds the place. */
   private async queue(actor:Actor,pleadingId:string,kind:'creation'|'correction',taskId?:string){
     const generationId=randomUUID();
-    await this.editing?.settle(actor,pleadingId);
-    await this.session(actor,async db=>{
+    if(kind==='correction')await this.editing?.settle(actor,pleadingId);
+    else await this.editing?.ensureAvailable(actor,pleadingId);
+    const discarded=await this.session(actor,async db=>{
       const pleading=(await db.query<{type_id:string;concluded:boolean}>('SELECT pleading_type_id AS type_id,concluded_at IS NOT NULL AS concluded FROM pleadings.pleadings WHERE id=$1 AND status=\'active\' FOR UPDATE',[pleadingId])).rows[0];
       if(!pleading)throw new ServiceError('pleading_not_found',404);
       if(pleading.concluded)throw new ServiceError('pleading_concluded',409);
@@ -156,11 +158,13 @@ export class Pleadings {
       await db.query(`UPDATE pleadings.generations SET state='failed',error_code='run_timeout',finished_at=now()
         WHERE pleading_id=$1 AND state IN ('queued','running') AND coalesce(run_until,created_at+interval '30 minutes')<now()`,[pleadingId]);
       if((await db.query("SELECT 1 FROM pleadings.generations WHERE pleading_id=$1 AND state IN ('queued','running')",[pleadingId])).rowCount)throw new ServiceError('pleading_running',409);
-      const draft=kind==='correction'?(await db.query<{id:string}>("SELECT id FROM pleadings.drafts WHERE pleading_id=$1 AND status='active' ORDER BY number DESC LIMIT 1",[pleadingId])).rows[0]:null;
+      const draft=kind==='correction'?(await db.query<{id:string}>("SELECT d.id FROM pleadings.drafts d JOIN pleadings.pleadings_overview p ON p.draft_id=d.id WHERE d.pleading_id=$1",[pleadingId])).rows[0]:null;
       if(kind==='correction'&&!draft)throw new ServiceError('pleading_without_draft',409);
       await db.query("INSERT INTO pleadings.generations(id,pleading_id,kind,pleading_base_id,base_draft_id) VALUES($1,$2,$3,$4,$5)",[generationId,pleadingId,kind,base.id,draft?.id??null]);
+      return kind==='creation'?await this.discardDrafts(db,pleadingId):[];
     });
-    await this.editing?.close(pleadingId);
+    try{await this.removeFiles(discarded);await this.editing?.close(pleadingId);}
+    catch(error){await this.fail(actor,generationId,publicError(error).code);throw error;}
     try{await this.services.dispatch?.({generationId,pleadingId,actorId:actor.id,authId:actor.authId,...(taskId?{taskId}:{})});}
     catch{await this.fail(actor,generationId,'queue_busy');throw new ServiceError('queue_busy',429);}
   }
@@ -174,8 +178,8 @@ export class Pleadings {
   async run(task:PleadingTask){
     const actor:Actor={id:task.actorId,authId:task.authId,name:'',role:''},{limitMs}=executionSettings.pleadings,signal=AbortSignal.timeout(limitMs);
     const loaded=await this.session(actor,async db=>{
-      const generation=(await db.query<{base_key:string;current_file:string|null}>(`UPDATE pleadings.generations g SET state='running',run_until=now()+$2*interval '1 millisecond'
-        FROM pleadings.pleading_bases b WHERE g.id=$1 AND g.state='queued' AND b.id=g.pleading_base_id RETURNING b.storage_key AS base_key,
+      const generation=(await db.query<{base_key:string;current_file:string|null;kind:string}>(`UPDATE pleadings.generations g SET state='running',run_until=now()+$2*interval '1 millisecond'
+        FROM pleadings.pleading_bases b WHERE g.id=$1 AND g.state='queued' AND b.id=g.pleading_base_id RETURNING b.storage_key AS base_key,g.kind,
         (SELECT d.file_id FROM pleadings.drafts d WHERE d.id=g.base_draft_id) AS current_file`,[task.generationId,limitMs])).rows[0];
       if(!generation)return null;
       const pleading=(await db.query<Record<string,any>>(`SELECT p.case_id,p.client_id,p.pleading_type,p.instructions,c.practice_area->>'name' AS area,c.matter_type->>'name' AS matter,
@@ -192,7 +196,10 @@ export class Pleadings {
       return {generation,pleading,client,signatures,documents,trainings,officeMemory,context};
     });
     if(!loaded)return;
-    const {pleading,client,documents}=loaded,read=await this.read(actor,documents,signal);
+    const {pleading,client,documents}=loaded,current=loaded.generation.current_file;
+    if(loaded.generation.kind==='correction'&&!current)throw new ServiceError('pleading_without_draft',409);
+    const previous=current?await readPleading(await this.download(current)):null;
+    const read=await this.read(actor,documents,signal);
     const looked:Usage[]=[];
     const subject:PleadingCase={type:pleading.pleading_type,client:{name:client.fields.name!,registration:Object.fromEntries(Object.entries({
       cpf_cnpj:client.fields.document,rg:identityNumber(client.fields.identity_number),telefone:client.fields.phone,cep:client.fields.postal_code,endereco:client.fields.address,
@@ -206,17 +213,19 @@ export class Pleadings {
       references:asked=>this.references(actor,pleading.area,client.labels.city??null,asked),
       today:new Date().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})};
     const base=await this.services.storage.get(loaded.generation.base_key,signal);
-    const knowledge={guides:pleadingGuides,trainings:loaded.trainings,officeMemory:loaded.officeMemory},{current_file:current}=loaded.generation;
-    const result=current?await fixPleading(this.services.provider,knowledge,subject,await readPleading(await this.download(current)),signal)
+    const knowledge={guides:pleadingGuides,trainings:loaded.trainings,officeMemory:loaded.officeMemory};
+    const result=previous?await fixPleading(this.services.provider,knowledge,subject,previous,signal)
       :await generatePleading(this.services.provider,knowledge,subject,signal);
     result.usage.unshift(...looked);
-    const bytes=await renderPleading(base,result.content),draftId=randomUUID(),key=`clients/${pleading.client_id}/pleadings/${task.pleadingId}/${draftId}.docx`;
-    const stored=await this.services.storage.put(key,bytes,DOCX,signal);
+    const bytes=await renderPleading(base,result.content),draftId=randomUUID(),key=await this.services.files.put(task.pleadingId,bytes);
+    let discarded:string[];
     try{
-      await this.session(actor,async db=>{
+      discarded=await this.session(actor,async db=>{
+        await db.query('SELECT 1 FROM pleadings.pleadings WHERE id=$1 FOR UPDATE',[task.pleadingId]);
         if(!(await db.query("SELECT 1 FROM pleadings.generations WHERE id=$1 AND state='running' FOR UPDATE",[task.generationId])).rowCount)throw new ServiceError('pleading_superseded',409);
-        await db.query(`INSERT INTO pleadings.drafts(id,pleading_id,number,origin,generation_id,storage_key,file_id,sha256)
-          SELECT $1,$2,coalesce(max(number),0)+1,'generated',$3,$4,$5,$6 FROM pleadings.drafts WHERE pleading_id=$2`,[draftId,task.pleadingId,task.generationId,key,stored.id,sha(bytes)]);
+        const old=await this.discardDrafts(db,task.pleadingId);
+        await db.query(`INSERT INTO pleadings.drafts(id,pleading_id,origin,generation_id,storage_key,file_id,sha256)
+          VALUES($1,$2,'generated',$3,$4,$4,$5)`,[draftId,task.pleadingId,task.generationId,key,sha(bytes)]);
         const used=[...result.work.guides.map(guide=>({id:null as string|null,title:guide.title,content:guideText(guide,'reviewer')})),...result.work.trainings,
           ...(loaded.officeMemory.length?[{id:null,title:'Memória do escritório',content:loaded.officeMemory.map(item=>'- '+item).join('\n')}]:[])];
         await db.query(`INSERT INTO pleadings.generation_trainings(generation_id,position,training_id,title,content)
@@ -234,8 +243,10 @@ export class Pleadings {
         await db.query("UPDATE pleadings.generations SET state='completed',finished_at=now() WHERE id=$1",[task.generationId]);
         const total=(field:'inputTokens'|'outputTokens')=>result.usage.reduce((sum,item)=>sum+item[field],0);
         db.onCommit?.(async()=>{await this.services.audit?.event(actor,'pleading.generated',task.pleadingId,{text:'',model:result.usage.at(-1)!.model,inputTokens:total('inputTokens'),outputTokens:total('outputTokens'),usage:result.usage});});
+        return old;
       });
-    }catch(error){await this.services.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>{});throw error;}
+    }catch(error){await this.services.files.remove(key);throw error;}
+    await this.removeFiles(discarded);
   }
   /** The residence proved by the documents leads; the city of the registration only when they do not tell it. */
   private async references(actor:Actor,area:string|null,registered:string|null,{residence,subjects}:{residence:Residence|null;subjects:readonly string[]}):Promise<PleadingReferences>{
@@ -255,7 +266,7 @@ export class Pleadings {
   }
   private async download(fileId:string){
     const chunks:Uint8Array[]=[];
-    for await(const chunk of await this.services.storage.streamById(fileId) as unknown as AsyncIterable<Uint8Array>)chunks.push(chunk);
+    for await(const chunk of await this.services.files.stream(fileId) as unknown as AsyncIterable<Uint8Array>)chunks.push(chunk);
     return Buffer.concat(chunks);
   }
   /**
@@ -292,12 +303,19 @@ export class Pleadings {
       if(!(await db.query('UPDATE pleadings.pending_items SET resolved_at=CASE WHEN $2 THEN now() END WHERE id=$1',[itemId,resolved])).rowCount)throw new ServiceError('pleading_not_found',404);
     });
   }
+  private async discardDrafts(db:RecordDatabase,pleadingId:string){
+    const {rows}=await db.query<{storage_key:string}>('DELETE FROM pleadings.drafts WHERE pleading_id=$1 RETURNING storage_key',[pleadingId]);
+    return rows.map(row=>row.storage_key);
+  }
+  async removeFiles(keys:readonly string[]){
+    for(const key of keys)await this.services.files.remove(key);
+  }
   /** The exact stored version of a draft, with the name the person sees. */
   async draft(actor:Actor,draftId:string){
     const file=await this.session(actor,async db=>(await db.query<{file_id:string;number:number;type:string;client:string}>(`SELECT d.file_id,d.number,p.pleading_type AS type,p.client_name AS client
-      FROM pleadings.drafts d JOIN pleadings.pleadings_overview p ON p.id=d.pleading_id WHERE d.id=$1 AND d.status='active'`,[draftId])).rows[0],true);
+      FROM pleadings.drafts d JOIN pleadings.pleadings_overview p ON p.draft_id=d.id WHERE d.id=$1`,[draftId])).rows[0],true);
     if(!file)throw new ServiceError('pleading_not_found',404);
-    return {name:`${file.type} - ${file.client} - v${file.number}.docx`,mime:DOCX,body:await this.services.storage.streamById(file.file_id)};
+    return {name:`${file.type} - ${file.client}.docx`,mime:DOCX,body:await this.services.files.stream(file.file_id)};
   }
   /** What the Word editor needs to know: the newest draft and whether the pleading can still change. */
   async current(actor:Actor,pleadingId:string){
@@ -306,21 +324,21 @@ export class Pleadings {
     if(!row)throw new ServiceError('pleading_not_found',404);
     return {draftId:row.draftId,situation:row.situation,name:`${row.type} - ${row.client}.docx`};
   }
-  /** What was edited in the Word editor becomes a new draft; the same content again is not a version. */
-  async keep(actor:Actor,pleadingId:string,bytes:Buffer){
-    const pleading=await this.session(actor,async db=>(await db.query<{client_id:string;concluded:boolean}>('SELECT client_id,concluded_at IS NOT NULL AS concluded FROM pleadings.pleadings_overview WHERE id=$1',[pleadingId])).rows[0],true);
-    if(!pleading)throw new ServiceError('pleading_not_found',404);
-    if(pleading.concluded){reportFailure({origin:'request',where:'Peças · editor Word',code:'pleading_concluded',actorId:actor.id,detail:'Alteração recebida depois da conclusão; o documento concluído foi mantido.'});return;}
-    const id=randomUUID(),key=`clients/${pleading.client_id}/pleadings/${pleadingId}/${id}.docx`,hash=sha(bytes),stored=await this.services.storage.put(key,bytes,DOCX);
-    const discard=()=>this.services.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>{});
-    const saved=await this.session(actor,async db=>{
+  /** Editor saves replace the current bytes and keep the original expiration and document identity. */
+  async keep(actor:Actor,pleadingId:string,bytes:Buffer,expectedDraftId:string){
+    const hash=sha(bytes);
+    let key:string|undefined;
+    const old=await this.session(actor,async db=>{
       await db.query('SELECT 1 FROM pleadings.pleadings WHERE id=$1 FOR UPDATE',[pleadingId]);
-      const last=(await db.query<{number:number;sha256:string}>('SELECT number,sha256 FROM pleadings.drafts WHERE pleading_id=$1 ORDER BY number DESC LIMIT 1',[pleadingId])).rows[0];
-      if(last?.sha256===hash)return false;
-      await db.query("INSERT INTO pleadings.drafts(id,pleading_id,number,origin,storage_key,file_id,sha256) VALUES($1,$2,$3,'edited',$4,$5,$6)",[id,pleadingId,(last?.number??0)+1,key,stored.id,hash]);
-      return true;
-    }).catch(async error=>{await discard();throw error;});
-    if(!saved)await discard();
+      const last=(await db.query<{id:string;sha256:string;storage_key:string;situation:string}>(`SELECT d.id,d.sha256,d.storage_key,p.situation
+        FROM pleadings.pleadings_overview p JOIN pleadings.drafts d ON d.id=p.draft_id WHERE p.id=$1`,[pleadingId])).rows[0];
+      if(!last||last.id!==expectedDraftId||last.situation!=='reviewing')return null;
+      if(last.sha256===hash)return null;
+      key=await this.services.files.put(pleadingId,bytes);
+      await db.query("UPDATE pleadings.drafts SET number=DEFAULT,origin='edited',generation_id=NULL,storage_key=$2,file_id=$2,sha256=$3 WHERE id=$1",[last.id,key,hash]);
+      return last.storage_key;
+    }).catch(async error=>{if(key)await this.services.files.remove(key);throw error;});
+    if(old)await this.services.files.remove(old);
   }
   /** A DOCX edited outside: a new version, refused when someone saved another one after the version it came from. */
   async saveDraft(actor:Actor,pleadingId:string,after:number,source:AsyncIterable<Uint8Array>){
@@ -328,33 +346,43 @@ export class Pleadings {
     for await(const chunk of source){size+=chunk.length;if(size>executionSettings.documents.maxFileBytes)throw new ServiceError('document_too_large',413);chunks.push(chunk);}
     const bytes=Buffer.concat(chunks);
     if(bytes.subarray(0,2).toString('latin1')!=='PK')throw new ServiceError('pleading_file_invalid',415);
-    const client=await this.session(actor,async db=>(await db.query<{client_id:string;number:number|null;concluded:boolean}>('SELECT client_id,draft_number AS number,concluded_at IS NOT NULL AS concluded FROM pleadings.pleadings_overview WHERE id=$1',[pleadingId])).rows[0],true);
-    if(!client)throw new ServiceError('pleading_not_found',404);
-    if(client.concluded)throw new ServiceError('pleading_concluded',409);
-    if((client.number??0)!==after)throw new ServiceError('pleading_draft_changed',409);
-    const id=randomUUID(),key=`clients/${client.client_id}/pleadings/${pleadingId}/${id}.docx`,stored=await this.services.storage.put(key,bytes,DOCX);
-    try{await this.session(actor,db=>db.query("INSERT INTO pleadings.drafts(id,pleading_id,number,origin,storage_key,file_id,sha256) VALUES($1,$2,$3,'uploaded',$4,$5,$6)",[id,pleadingId,after+1,key,stored.id,sha(bytes)]));}
-    catch(error){
-      await this.services.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>{});
-      throw (error as {code?:string}).code==='23505'?new ServiceError('pleading_draft_changed',409):error;
-    }
+    await this.editing?.ensureAvailable(actor,pleadingId);
+    let key:string|undefined;
+    const discarded=await this.session(actor,async db=>{
+      await db.query('SELECT 1 FROM pleadings.pleadings WHERE id=$1 FOR UPDATE',[pleadingId]);
+      const client=(await db.query<{number:number|null;situation:string}>('SELECT draft_number AS number,situation FROM pleadings.pleadings_overview WHERE id=$1',[pleadingId])).rows[0];
+      if(!client)throw new ServiceError('pleading_not_found',404);
+      if(client.situation==='concluded')throw new ServiceError('pleading_concluded',409);
+      if(client.situation==='generating')throw new ServiceError('pleading_running',409);
+      if((client.number??0)!==after)throw new ServiceError('pleading_draft_changed',409);
+      key=await this.services.files.put(pleadingId,bytes);
+      const old=await this.discardDrafts(db,pleadingId);
+      await db.query("INSERT INTO pleadings.drafts(id,pleading_id,origin,storage_key,file_id,sha256) VALUES($1,$2,'uploaded',$3,$3,$4)",[randomUUID(),pleadingId,key,sha(bytes)]);
+      return old;
+    }).catch(async error=>{if(key)await this.services.files.remove(key);throw error;});
+    await this.editing?.close(pleadingId);
+    await this.removeFiles(discarded);
   }
   /** The person approves the current draft: it goes to the case folder and the pleading closes. */
   async conclude(actor:Actor,pleadingId:string){
     await this.editing?.settle(actor,pleadingId);
-    const current=await this.session(actor,async db=>(await db.query<{client_id:string;case_id:string;type:string;situation:string;file_id:string}>(`SELECT p.client_id,p.case_id,p.pleading_type AS type,p.situation,d.file_id
-      FROM pleadings.pleadings_overview p JOIN pleadings.drafts d ON d.id=p.draft_id WHERE p.id=$1`,[pleadingId])).rows[0],true);
-    if(!current)throw new ServiceError('pleading_without_draft',409);
-    if(current.situation!=='reviewing')throw new ServiceError(current.situation==='concluded'?'pleading_concluded':'pleading_running',409);
-    const saved=await this.services.clientDocuments.upload(actor,current.client_id,{category:'process',caseId:current.case_id,title:current.type,fileName:'peca.docx'},
-      await this.services.storage.streamById(current.file_id) as unknown as AsyncIterable<Uint8Array>) as {id:string};
-    await this.session(actor,db=>db.query('UPDATE pleadings.pleadings SET concluded_at=now(),concluded_by=$2,document_id=$3 WHERE id=$1 AND concluded_at IS NULL',[pleadingId,actor.id,saved.id]));
+    await this.session(actor,async db=>{
+      await db.query('SELECT 1 FROM pleadings.pleadings WHERE id=$1 FOR UPDATE',[pleadingId]);
+      const current=(await db.query<{client_id:string;case_id:string;type:string;situation:string;file_id:string}>(`SELECT p.client_id,p.case_id,p.pleading_type AS type,p.situation,d.file_id
+        FROM pleadings.pleadings_overview p JOIN pleadings.drafts d ON d.id=p.draft_id WHERE p.id=$1`,[pleadingId])).rows[0];
+      if(!current)throw new ServiceError('pleading_without_draft',409);
+      if(current.situation!=='reviewing')throw new ServiceError(current.situation==='concluded'?'pleading_concluded':'pleading_running',409);
+      const saved=await this.services.clientDocuments.upload(actor,current.client_id,{category:'process',caseId:current.case_id,title:current.type,fileName:'peca.docx'},
+        await this.services.files.stream(current.file_id) as unknown as AsyncIterable<Uint8Array>) as {id:string};
+      await db.query('UPDATE pleadings.pleadings SET concluded_at=now(),concluded_by=$2,document_id=$3 WHERE id=$1 AND concluded_at IS NULL',[pleadingId,actor.id,saved.id]);
+    });
     await this.editing?.close(pleadingId);
   }
   async remove(actor:Actor,pleadingId:string){
     await this.editing?.settle(actor,pleadingId);
     const keys=await this.session(actor,db=>deletePleadings(db,'id',pleadingId));
-    for(const key of keys)await this.services.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>console.warn(JSON.stringify({event:'pleadings.object_removal_failed'})));
+    await this.editing?.close(pleadingId);
+    await this.removeFiles(keys);
   }
 }
 /** A base DOCX is refused when it lacks a marker or a style. */
