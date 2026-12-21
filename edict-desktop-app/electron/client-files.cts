@@ -24,6 +24,9 @@ async function backendError(response:Response):Promise<DocumentResult<never>> {
  return {ok:false,code:failure(body.error)};
 }
 
+/** A folder is optional and only exists inside Financeiro. */
+const validFolder=(value:Record<string,unknown>)=>value.folderId===undefined||value.folderId===null||uuid(value.folderId)&&value.category==='financial';
+
 /**
  * Files the person picked in the native dialog. The page receives only opaque tokens,
  * so it can never ask the main process to read an arbitrary local path.
@@ -82,10 +85,11 @@ export class ClientFiles {
   const value=(input&&typeof input==='object'?input:{}) as Record<string,unknown>;
   const file=typeof value.token==='string'?this.chosen.get(value.token):undefined;
   if(!file||!uuid(value.clientId)||!['personal','office','financial','process'].includes(value.category as string)
-   ||(value.category==='process')!==uuid(value.caseId)||value.caseId!==null&&!uuid(value.caseId)
+   ||(value.category==='process')!==uuid(value.caseId)||value.caseId!==null&&!uuid(value.caseId)||!validFolder(value)
    ||typeof value.title!=='string'||!value.title.trim()||value.title.length>120)return {ok:false,code:'validation'};
   const query=new URLSearchParams({category:value.category as string,title:value.title.trim(),fileName:file.name});
   if(value.caseId)query.set('caseId',value.caseId as string);
+  if(value.folderId)query.set('folderId',value.folderId as string);
   try{
    // The body streams from disk (large files never sit in memory) and reports the bytes actually sent.
    const token=value.token as string;let sent=0,reported=0;
@@ -148,10 +152,10 @@ export class ClientFiles {
  async change(input:unknown):Promise<DocumentResult<unknown>> {
   const value=(input&&typeof input==='object'?input:{}) as Record<string,unknown>;
   if(!uuid(value.id)||!['personal','office','financial','process'].includes(value.category as string)||(value.category==='process')!==uuid(value.caseId)
-   ||value.caseId!==null&&!uuid(value.caseId)||typeof value.title!=='string'||!value.title.trim()||value.title.length>120)return {ok:false,code:'validation'};
+   ||value.caseId!==null&&!uuid(value.caseId)||!validFolder(value)||typeof value.title!=='string'||!value.title.trim()||value.title.length>120)return {ok:false,code:'validation'};
   try{
    const response=await this.auth.backendFetch(`/v1/clients/documents/${value.id}/change`,{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({category:value.category,caseId:value.caseId,title:value.title.trim()}),signal:AbortSignal.timeout(15*60*1000)});
+    body:JSON.stringify({category:value.category,caseId:value.caseId,folderId:value.folderId??null,title:value.title.trim()}),signal:AbortSignal.timeout(15*60*1000)});
    if(!response)return {ok:false,code:'denied'};
    if(!response.ok)return backendError(response);
    const row=clientDocument(await response.json());

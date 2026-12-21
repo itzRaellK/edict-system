@@ -221,9 +221,9 @@ BEGIN
 END;
 $$;
 
--- Nome e caminho no Backblaze: clients/{client}/{personal|office|financial|lawsuits/{lawsuit}}/{CPF/CNPJ com mascara} - {titulo}[ (n)].{ext}
+-- Nome e caminho no Backblaze: clients/{client}/{personal|office|financial[/{folder}]|lawsuits/{lawsuit}}/{CPF/CNPJ com mascara} - {titulo}[ (n)].{ext}
 -- p_exclude ignora o proprio documento ao renomear/mover.
-CREATE FUNCTION documents.client_document_key(p_client uuid,p_category text,p_case uuid,p_title text,p_ext text,p_exclude uuid DEFAULT NULL)
+CREATE FUNCTION documents.client_document_key(p_client uuid,p_category text,p_case uuid,p_title text,p_ext text,p_exclude uuid DEFAULT NULL,p_folder uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE client customers.clients; folder text; base text; candidate text; masked text; number integer:=1; clean_title text;
 BEGIN
@@ -231,12 +231,13 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'client_not_found' USING ERRCODE='P0002'; END IF;
   IF p_category IS NULL OR p_category NOT IN ('personal','office','process','financial') OR (p_category='process')<>(p_case IS NOT NULL) THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   IF p_case IS NOT NULL AND NOT EXISTS(SELECT 1 FROM matters.cases k WHERE k.id=p_case AND k.client_id=p_client AND k.status='active') THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  IF p_folder IS NOT NULL AND (p_category<>'financial' OR NOT EXISTS(SELECT 1 FROM documents.folders f WHERE f.id=p_folder AND f.client_id=p_client AND f.status='active')) THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   clean_title:=btrim(regexp_replace(regexp_replace(coalesce(p_title,''),'[/\\[:cntrl:]]+',' ','g'),'\s+',' ','g'));
   IF clean_title='' OR char_length(clean_title)>120 OR p_ext IS NULL OR p_ext !~ '^[a-z0-9]{1,8}$' THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   masked:=CASE client.person_type WHEN 'company'
     THEN substr(client.document,1,2)||'.'||substr(client.document,3,3)||'.'||substr(client.document,6,3)||'-'||substr(client.document,9,4)||'-'||substr(client.document,13,2)
     ELSE substr(client.document,1,3)||'.'||substr(client.document,4,3)||'.'||substr(client.document,7,3)||'-'||substr(client.document,10,2) END;
-  folder:='clients/'||p_client||'/'||CASE p_category WHEN 'personal' THEN 'personal' WHEN 'office' THEN 'office' WHEN 'financial' THEN 'financial' ELSE 'lawsuits/'||p_case END;
+  folder:='clients/'||p_client||'/'||CASE p_category WHEN 'personal' THEN 'personal' WHEN 'office' THEN 'office' WHEN 'financial' THEN 'financial'||coalesce('/'||p_folder,'') ELSE 'lawsuits/'||p_case END;
   base:=masked||' - '||clean_title;
   candidate:=base||'.'||p_ext;
   WHILE EXISTS(SELECT 1 FROM documents.documents d WHERE d.original_key=folder||'/'||candidate AND d.id IS DISTINCT FROM p_exclude) LOOP
@@ -246,16 +247,16 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION documents.plan_client_document(p_auth uuid,p_actor uuid,p_client uuid,p_category text,p_case uuid,p_title text,p_ext text)
+CREATE FUNCTION documents.plan_client_document(p_auth uuid,p_actor uuid,p_client uuid,p_category text,p_case uuid,p_title text,p_ext text,p_folder uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
   PERFORM documents.client_actor(p_auth,p_actor);
-  RETURN documents.client_document_key(p_client,p_category,p_case,p_title,p_ext)||jsonb_build_object('id',gen_random_uuid());
+  RETURN documents.client_document_key(p_client,p_category,p_case,p_title,p_ext,NULL,p_folder)||jsonb_build_object('id',gen_random_uuid());
 END;
 $$;
 
 -- Renomear ou trocar de pasta: o backend copia no Backblaze para o novo caminho, aplica e so entao apaga o antigo.
-CREATE FUNCTION documents.plan_client_document_change(p_auth uuid,p_actor uuid,p_id uuid,p_category text,p_case uuid,p_title text)
+CREATE FUNCTION documents.plan_client_document_change(p_auth uuid,p_actor uuid,p_id uuid,p_category text,p_case uuid,p_title text,p_folder uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents; ext text;
 BEGIN
@@ -263,12 +264,12 @@ BEGIN
   SELECT d.* INTO item FROM documents.documents d JOIN documents.client_documents v ON v.id=d.id WHERE d.id=p_id AND d.status='active';
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0002'; END IF;
   ext:=lower(substring(item.name from '\.([A-Za-z0-9]{1,8})$'));
-  RETURN documents.client_document_key(item.client_id,p_category,p_case,p_title,ext,p_id)
+  RETURN documents.client_document_key(item.client_id,p_category,p_case,p_title,ext,p_id,p_folder)
     ||jsonb_build_object('old_key',item.original_key,'file_id',item.original_file_id,'mime_type',item.mime_type);
 END;
 $$;
 
-CREATE FUNCTION documents.apply_client_document_change(p_auth uuid,p_actor uuid,p_id uuid,p_old_key text,p_key text,p_name text,p_category text,p_case uuid,p_title text,p_file text)
+CREATE FUNCTION documents.apply_client_document_change(p_auth uuid,p_actor uuid,p_id uuid,p_old_key text,p_key text,p_name text,p_category text,p_case uuid,p_title text,p_file text,p_folder uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE item documents.documents; planned jsonb;
 BEGIN
@@ -277,18 +278,18 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0002'; END IF;
   -- Outra alteracao mudou o documento depois do planejamento.
   IF item.original_key<>p_old_key THEN RAISE EXCEPTION 'document_conflict' USING ERRCODE='P0001'; END IF;
-  planned:=documents.client_document_key(item.client_id,p_category,p_case,p_title,lower(substring(item.name from '\.([A-Za-z0-9]{1,8})$')),p_id);
+  planned:=documents.client_document_key(item.client_id,p_category,p_case,p_title,lower(substring(item.name from '\.([A-Za-z0-9]{1,8})$')),p_id,p_folder);
   IF planned->>'key'<>p_key OR planned->>'name'<>p_name THEN RAISE EXCEPTION 'document_conflict' USING ERRCODE='P0001'; END IF;
   IF length(coalesce(p_file,''))>300 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   UPDATE documents.documents SET name=p_name,original_key=p_key,original_file_id=coalesce(p_file,original_file_id),
-    category=p_category,case_id=p_case,title=planned->>'title' WHERE id=p_id;
+    category=p_category,case_id=p_case,folder_id=p_folder,title=planned->>'title' WHERE id=p_id;
   -- Um documento que passa a pertencer a um processo deixa de ser referencia em outros processos.
   IF p_category='process' THEN UPDATE documents.case_documents SET status='inactive' WHERE document_id=p_id AND status='active'; END IF;
   RETURN documents.client_document_row(p_id);
 END;
 $$;
 
-CREATE FUNCTION documents.save_client_document(p_auth uuid,p_actor uuid,p_id uuid,p_client uuid,p_category text,p_case uuid,p_title text,p_name text,p_key text,p_mime text,p_size bigint,p_hash text,p_file text)
+CREATE FUNCTION documents.save_client_document(p_auth uuid,p_actor uuid,p_id uuid,p_client uuid,p_category text,p_case uuid,p_title text,p_name text,p_key text,p_mime text,p_size bigint,p_hash text,p_file text,p_folder uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
   PERFORM documents.client_actor(p_auth,p_actor);
@@ -296,8 +297,8 @@ BEGIN
   IF p_key IS NULL OR p_key NOT LIKE 'clients/'||p_client||'/%' OR right(p_key,char_length(p_name)+1)<>'/'||p_name OR p_hash !~ '^[0-9a-f]{64}$' OR length(coalesce(p_file,''))>300 THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
   END IF;
-  INSERT INTO documents.documents(id,owner_id,area,scope,retention,name,original_key,original_file_id,mime_type,byte_size,sha256,client_id,category,case_id,title)
-  VALUES(p_id,p_actor,'client','organization','archive',p_name,p_key,p_file,p_mime,p_size,p_hash,p_client,p_category,p_case,p_title);
+  INSERT INTO documents.documents(id,owner_id,area,scope,retention,name,original_key,original_file_id,mime_type,byte_size,sha256,client_id,category,case_id,title,folder_id)
+  VALUES(p_id,p_actor,'client','organization','archive',p_name,p_key,p_file,p_mime,p_size,p_hash,p_client,p_category,p_case,p_title,p_folder);
   RETURN documents.client_document_row(p_id);
 END;
 $$;
@@ -379,6 +380,20 @@ BEGIN
     WHERE c.id=NEW.case_id AND c.status='active' AND d.id=NEW.document_id AND d.status='active' AND d.category<>'process') THEN
     RAISE EXCEPTION 'invalid_document' USING ERRCODE='22023';
   END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Pasta do Financeiro: escrita direta, validada aqui. O cliente e o processo da pasta nao mudam; o nome sim.
+CREATE FUNCTION documents.check_folder()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  IF TG_OP='UPDATE' AND (NEW.client_id<>OLD.client_id OR NEW.case_id IS DISTINCT FROM OLD.case_id) THEN RAISE EXCEPTION 'invalid_folder' USING ERRCODE='22023'; END IF;
+  IF TG_OP='INSERT' AND NOT EXISTS(SELECT 1 FROM customers.clients c WHERE c.id=NEW.client_id AND c.status='active'
+    AND (NEW.case_id IS NULL OR EXISTS(SELECT 1 FROM matters.cases k WHERE k.id=NEW.case_id AND k.client_id=c.id AND k.status='active'))) THEN
+    RAISE EXCEPTION 'invalid_folder' USING ERRCODE='22023';
+  END IF;
+  NEW.name:=btrim(regexp_replace(NEW.name,'\s+',' ','g'));
   RETURN NEW;
 END;
 $$;

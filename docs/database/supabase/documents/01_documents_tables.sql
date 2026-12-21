@@ -1,6 +1,28 @@
 -- Edict | documents | estrutura de criação, sem dados privados.
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
 CREATE SCHEMA documents;
+-- Pastas do Financeiro do cliente: com nome livre ou de um processo dele (o pagamento costuma vir de um processo).
+CREATE TABLE documents.folders (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id uuid NOT NULL REFERENCES customers.clients (id) ON DELETE CASCADE,
+  case_id uuid REFERENCES matters.cases (id) ON DELETE CASCADE,
+  name varchar(80) CHECK (btrim(name) <> ''),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  ),
+  CHECK ((case_id IS NULL) <> (name IS NULL))
+);
+CREATE UNIQUE INDEX folders_case_key ON documents.folders (client_id, case_id) WHERE case_id IS NOT NULL;
+CREATE UNIQUE INDEX folders_name_key ON documents.folders (client_id, lower(btrim(name))) WHERE name IS NOT NULL;
+CREATE INDEX folders_case_idx ON documents.folders (case_id);
 CREATE TABLE documents.documents (
   id uuid PRIMARY KEY,
   owner_id uuid NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT,
@@ -28,10 +50,12 @@ CREATE TABLE documents.documents (
   processing_until timestamptz,
   error_code varchar(64),
   storage_purged_at timestamptz,
-  -- Documento de cliente: pasta clients/{cliente}/{personal|office|financial|lawsuits/{processo}}/{CPF/CNPJ com mascara} - {titulo}.{ext}
+  -- Documento de cliente: pasta clients/{cliente}/{personal|office|financial[/{pasta}]|lawsuits/{processo}}/{CPF/CNPJ com mascara} - {titulo}.{ext}
   client_id uuid REFERENCES customers.clients(id) ON DELETE RESTRICT,
   category text CHECK(category IN ('personal','office','process','financial')),
   case_id uuid REFERENCES matters.cases(id) ON DELETE RESTRICT,
+  -- Pasta dentro do Financeiro. Uma pasta com documentos nao e excluida.
+  folder_id uuid REFERENCES documents.folders(id) ON DELETE RESTRICT,
   title varchar(160) CHECK(btrim(title)<>''),
   -- Miniatura JPEG (ate 320 px): clients/{cliente}/thumbnails/{documento}.jpg; nao muda ao renomear/mover.
   thumbnail_key text CHECK(thumbnail_key IS NULL OR area='client'),
@@ -47,6 +71,7 @@ CREATE TABLE documents.documents (
     AND (area<>'client' OR (category IS NOT NULL AND title IS NOT NULL AND conversation_id IS NULL AND retention='archive'))
     AND (area='client' OR (category IS NULL AND case_id IS NULL AND title IS NULL))
     AND ((category='process')=(case_id IS NOT NULL) OR category IS NULL)),
+  CONSTRAINT documents_folder CHECK(folder_id IS NULL OR category IS NOT DISTINCT FROM 'financial'),
   CONSTRAINT documents_unit_coverage CHECK(unit_count IS NULL OR processed_units<=unit_count),
   CONSTRAINT documents_ready_content CHECK(processing_state<>'ready' OR (original_file_id IS NOT NULL AND (extracted_key IS NOT NULL OR extraction IS NOT NULL) AND analysis IS NOT NULL AND coverage<>'pending'))
 );
@@ -93,6 +118,7 @@ CREATE INDEX message_documents_message ON documents.message_documents(message_id
 CREATE INDEX message_documents_document ON documents.message_documents(document_id) WHERE status='active';
 
 CREATE INDEX documents_conversation ON documents.documents(conversation_id) WHERE retention='chat';
+CREATE INDEX documents_folder_idx ON documents.documents(folder_id) WHERE folder_id IS NOT NULL;
 CREATE INDEX documents_client_folder_idx ON documents.documents(client_id,category,created_at DESC,id) WHERE area='client';
 
 -- Referencia de um documento do cliente dentro de um processo, sem copiar o arquivo.

@@ -8,9 +8,9 @@ export interface StoredObject {id:string;key:string;bytes:number;sha1:string;cre
 export interface ObjectStore {put(key:string,bytes:Buffer,type:string,signal?:AbortSignal):Promise<StoredObject>;get(key:string,signal?:AbortSignal):Promise<Buffer>;remove?(object:StoredObject,signal?:AbortSignal):Promise<void>}
 type Authorization={token:string;apiUrl:string;downloadUrl:string;accountId:string;bucketId:string;fingerprint:string;until:number};
 const endpoint=(value:string)=>{const url=new URL(value);if(url.protocol!=='https:'||url.username||url.password||!['backblazeb2.com','backblaze.com'].some(domain=>url.hostname===domain||url.hostname.endsWith('.'+domain)))throw new ServiceError('storage_unavailable');return value.replace(/\/$/,'');};
-/** Client folder: clients/{client}/{personal|office|financial|lawsuits/{lawsuit}}/{file name with masked document}, plus thumbnails/{document}.jpg, contexts/{document}.json (document context) and pleadings/{pleading}/{draft}.docx. */
+/** Client folder: clients/{client}/{personal|office|financial[/{folder}]|lawsuits/{lawsuit}}/{file name with masked document}, plus thumbnails/{document}.jpg, contexts/{document}.json (document context) and pleadings/{pleading}/{draft}.docx. */
 export function clientKey(key:string){
- return /^clients\/[0-9a-f-]{36}\/(?:(?:personal|office|financial|lawsuits\/[0-9a-f-]{36})\/[^/\x00-\x1f]{1,200}|thumbnails\/[0-9a-f-]{36}\.jpg|contexts\/[0-9a-f-]{36}\.json|pleadings\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.docx)$/i.test(key);
+ return /^clients\/[0-9a-f-]{36}\/(?:(?:personal|office|financial(?:\/[0-9a-f-]{36})?|lawsuits\/[0-9a-f-]{36})\/[^/\x00-\x1f]{1,200}|thumbnails\/[0-9a-f-]{36}\.jpg|contexts\/[0-9a-f-]{36}\.json|pleadings\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.docx)$/i.test(key);
 }
 /** Storage limit for stored files; uploads above one part use the B2 large file API. */
 export const STORED_FILE_LIMIT=executionSettings.documents.maxStoredFileBytes;

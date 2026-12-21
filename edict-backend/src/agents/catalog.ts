@@ -97,7 +97,7 @@ export const TOOLS:Record<string,ToolDefinition>={
   person_context:{purpose:'Reunir cadastro, demandas, processos, movimentações, documentos e pendências de uma pessoa.',effect:'read',reads:['context.timeline','customers.clients_overview','customers.leads_overview','customers.client_edit_details','customers.lead_edit_details']},
   client_folder_find:{purpose:'Procurar documentos na pasta de um cliente.',effect:'read',reads:['documents.documents'],executes:['documents.find_client_by_document','documents.find_clients_by_name']},
   client_folder_open:{purpose:'Abrir um documento da pasta e ler o que ele contém; aciona a leitura se ainda não foi lido.',effect:'read',reads:['documents.document_overview']},
-  client_folder_save:{purpose:'Guardar anexos como estão na pasta do cliente.',effect:'write',executes:['documents.find_client_by_document','documents.plan_client_document','documents.save_client_document']},
+  client_folder_save:{purpose:'Guardar anexos como estão na pasta do cliente.',effect:'write',reads:['matters.cases_overview','documents.folders'],writes:['documents.folders'],executes:['documents.find_client_by_document','documents.plan_client_document','documents.save_client_document']},
   document_search:{purpose:'Pesquisar trechos nos documentos disponíveis.',effect:'read',reads:['documents.sections','documents.document_overview']},
   document_read:{purpose:'Ler o texto inteiro de um documento, em partes.',effect:'read',reads:['documents.document_overview']},
   personal_memory:{purpose:'Pesquisar as memórias da pessoa e as do escritório.',effect:'read',reads:['sophia.memories_overview']},

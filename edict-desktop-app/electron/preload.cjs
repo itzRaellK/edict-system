@@ -69,6 +69,9 @@ contextBridge.exposeInMainWorld('edict', {
     references: input => ipcRenderer.invoke('client-documents:references',input),
     cases: input => ipcRenderer.invoke('client-documents:cases',input),
     setReference: input => ipcRenderer.invoke('client-documents:setReference',input),
+    folders: input => ipcRenderer.invoke('client-documents:folders',input),
+    saveFolder: input => ipcRenderer.invoke('client-documents:saveFolder',input),
+    removeFolder: input => ipcRenderer.invoke('client-documents:removeFolder',input),
     choose: () => ipcRenderer.invoke('client-documents:choose'),
     // Only real dropped files resolve to a path; the page never sees or sends paths itself.
     dropped: files => ipcRenderer.invoke('client-documents:dropped', Array.from(files ?? [], file => webUtils.getPathForFile(file)).filter(Boolean)),

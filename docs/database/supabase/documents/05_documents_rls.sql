@@ -11,3 +11,7 @@ ALTER TABLE documents.case_documents ENABLE ROW LEVEL SECURITY;
 CREATE POLICY session_select ON documents.case_documents FOR SELECT TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_insert ON documents.case_documents FOR INSERT TO authenticated WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_update ON documents.case_documents FOR UPDATE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
+
+-- Pastas do Financeiro: escrita direta pela tela e pelo backend na sessao da pessoa.
+ALTER TABLE documents.folders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY session_access ON documents.folders FOR ALL TO authenticated, edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);

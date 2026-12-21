@@ -11,7 +11,7 @@ import './upload-panel.css';
 const BATCH=5;
 const COMPLETED_MS=5000;
 const EXIT_MS=260;
-const messages={denied:'Sem permissão',validation:'Arquivo inválido',not_found:'Cliente não encontrado',conflict:'Nome em conflito',too_large:'Maior que 2 GB',unsupported:'Tipo não aceito',unavailable:'Falha de conexão',failed:'Falhou'} as const;
+const messages={denied:'Sem permissão',validation:'Arquivo inválido',not_found:'Cliente não encontrado',conflict:'Nome em conflito',in_use:'Em uso',too_large:'Maior que 2 GB',unsupported:'Tipo não aceito',unavailable:'Falha de conexão',failed:'Falhou'} as const;
 
 const stages:Record<SophiaProgress['stage'],string>={preparing:'Preparando',opening_document:'Abrindo documentos',reading_document:'Lendo páginas',
  checking_document:'Conferindo a qualidade',consolidating:'Organizando o resultado',saving_documents:'Salvando documentos',consulting:'Consultando informações',

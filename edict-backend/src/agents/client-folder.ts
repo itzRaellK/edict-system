@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {ServiceError,publicError} from '../errors.js';
 import {findPersonDocuments} from '../cpf.js';
 import type {ClientDocuments,DeliveredDocuments} from '../client-documents.js';
+import {FolderTarget} from '../client-folders.js';
 import type {DocumentArchive} from '../document-processing/archive.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {Specialist} from './sophia-contract.js';
@@ -76,6 +77,7 @@ export async function saveOriginals(
   cpf:string,
   saved:(id:string)=>void,
   link:(delivered:DeliveredDocuments)=>Promise<void>,
+  target?:FolderTarget|null,
 ){
   const unavailable:string[]=[],deliveries:{id:string;ref:string;fileName:string;title:string;category:'personal'|'office'|'financial';open:()=>Promise<AsyncIterable<Uint8Array>>}[]=[];
   for(const file of files){
@@ -91,7 +93,7 @@ export async function saveOriginals(
   let result:DeliveredDocuments={client:null,saved:[],failed:[]};
   if(deliveries.length){
     await scope.authorize();
-    result=await folders.deliver(scope.actor,cpf,deliveries);
+    result=await folders.deliver(scope.actor,cpf,deliveries,target);
     await link(result);
   }
   for(const delivery of deliveries){
@@ -107,7 +109,7 @@ export async function saveOriginals(
  */
 export function clientFolderSave(
   archive:Pick<DocumentArchive,'openOriginal'|'discardOriginal'>,
-  folders:Pick<ClientDocuments,'deliver'|'clientsByName'|'find'>,
+  folders:Pick<ClientDocuments,'deliver'|'clientsByName'|'find'|'place'>,
   scope:AgentExecutionScope&{conversationId:string},
   attachments:readonly {id:string;name:string}[],
   userMessages:readonly string[],
@@ -123,12 +125,13 @@ export function clientFolderSave(
     files:z.array(z.object({
       documentId:z.enum(ids as [string,...string[]]),
       title:z.string().trim().min(1).max(120).describe('Título do documento, sem CPF e sem extensão: o que ele é, como "CNH frente e verso", "Planilha de cálculos" ou "Provas do trabalho".'),
-      category:z.enum(['personal','office','financial']).describe('personal para documentos pessoais, office para documentos do escritório (contratos, procurações, petições), financial para comprovantes e cobranças.'),
+      category:z.enum(['personal','office','financial']).describe('personal para documentos pessoais, office para documentos do escritório (contratos, procurações, petições), financial para comprovantes e cobranças. Vale quando folder é null.'),
     }).strict()).min(1).max(20),
+    folder:FolderTarget.nullable().optional().describe('Pasta que a pessoa pediu para estes arquivos: a do processo, Financeiro (com pasta própria ou a do processo), Pessoais ou Escritório. Null quando ela não disse; aí vale category de cada arquivo.'),
   }).strict();
   return {
     id:'client_folder_save',kind:'tool',requestSchema:schema,
-    description:'Guardar na pasta do cliente, do jeito que vieram e sem tratamento, arquivos anexados nesta conversa: imagens, Word, Excel, texto, áudio, vídeo e outros. Só use para PDFs e imagens quando a pessoa pedir para salvar sem tratar. Informe o CPF ou CNPJ que a pessoa digitou ou, sem ele, o nome do cliente e, para cada arquivo, um título que identifique o documento e a pasta. Quando a pessoa pedir para tratar documentos (separar, girar, juntar frente e verso ou converter imagens em PDF), use o preparo de documentos com destino na pasta do cliente.',
+    description:'Guardar na pasta do cliente, do jeito que vieram e sem tratamento, arquivos anexados nesta conversa: imagens, Word, Excel, texto, áudio, vídeo e outros. Só use para PDFs e imagens quando a pessoa pedir para salvar sem tratar. Informe o CPF ou CNPJ que a pessoa digitou ou, sem ele, o nome do cliente e, para cada arquivo, um título que identifique o documento e a pasta. Se ela pediu a pasta do processo ou uma pasta do Financeiro, informe em folder. Quando a pessoa pedir para tratar documentos (separar, girar, juntar frente e verso ou converter imagens em PDF), use o preparo de documentos com destino na pasta do cliente.',
     async run(request){
       let value:unknown;
       try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
@@ -143,8 +146,9 @@ export function clientFolderSave(
         if('note' in found)return {specialistId:'client_folder_save',sources:[],text:JSON.stringify({...found.note,saved:[]})};
         cpf=found.document;
       }
-      const {result,unavailable,deliveries}=await saveOriginals(archive,folders,scope,attachments,input.data.files,cpf,saved,link);
-      const folder={personal:'Pessoais',office:'Escritório',financial:'Financeiro'} as const;
+      const target=input.data.folder??null,asked=target?await folders.place(scope.actor,cpf,target):null;
+      if(asked&&'note' in asked)return {specialistId:'client_folder_save',sources:[],text:JSON.stringify(asked.note)};
+      const {result,unavailable,deliveries}=await saveOriginals(archive,folders,scope,attachments,input.data.files,cpf,saved,link,target);
       // An attachment without its original was usually already treated or saved (the original is removed then):
       // the folder contents show what is there, so nothing already saved is asked again.
       let inFolder:{client:string|null;documents:string[]}|undefined;
@@ -158,7 +162,7 @@ export function clientFolderSave(
       return {
         specialistId:'client_folder_save',
         text:JSON.stringify(result.client||!deliveries.length
-          ?{client:result.client?.name??null,saved:result.saved.map(item=>({name:item.name,folder:folder[item.category as keyof typeof folder]??item.category})),
+          ?{client:result.client?.name??null,saved:result.saved.map(item=>({name:item.name,folder:item.folder??item.category})),
             failed:result.failed,unavailable,...(unavailable.length?{note:unavailableNote,...(inFolder?{folderDocuments:inFolder.documents}:{})}:{})}
           :inFolder?{client:inFolder.client,saved:[],unavailable,note:unavailableNote,folderDocuments:inFolder.documents}
           :{client:null,note:'Nenhum cliente cadastrado com este CPF/CNPJ; nada foi guardado. Cadastre o cliente para guardar os arquivos na pasta dele.',unavailable}),

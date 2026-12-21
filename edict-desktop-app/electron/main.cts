@@ -160,7 +160,7 @@ void app.whenReady().then(() => {
   for(const operation of ['list','options','save','setStatus','remove'] as const) {
     ipcMain.handle('catalogs:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCatalogs(operation,input);});
   }
-  for(const operation of ['list','references','cases','setReference'] as const) {
+  for(const operation of ['list','references','cases','setReference','folders','saveFolder','removeFolder'] as const) {
     ipcMain.handle('client-documents:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageClientDocuments(operation,input);});
   }
   const clientFiles=new ClientFiles(auth,()=>window);

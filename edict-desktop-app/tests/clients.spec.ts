@@ -16,7 +16,7 @@ const options:Record<string,{value:string;label:string;parent?:string}[]>={
  situation:[{value:uid(1),label:'Pendente'}],practice_area:[],matter_type:[],guide:[],
 };
 let profile=admin,clients:Record<string,any>[]=[],leads:Record<string,any>[]=[],calls:{path:string;profile?:string;body?:any}[]=[];
-let folderDocuments:Record<string,any>[]=[],cases:Record<string,any>[]=[],references:string[]=[],uploaded:{query:URLSearchParams;body:string}[]=[];
+let folderDocuments:Record<string,any>[]=[],folders:Record<string,any>[]=[],cases:Record<string,any>[]=[],references:string[]=[],uploaded:{query:URLSearchParams;body:string}[]=[];
 function json(response:ServerResponse,value:unknown){response.end(JSON.stringify(value));}
 async function serve(request:IncomingMessage,response:ServerResponse){
  response.setHeader('content-type','application/json');
@@ -29,7 +29,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  if(url.pathname.startsWith('/v1/sophia/conversations'))return json(response,{items:[],nextCursor:null});
  if(request.method==='POST'&&/^\/v1\/clients\/[0-9a-f-]{36}\/documents$/.test(url.pathname)){
   let raw='';for await(const chunk of request)raw+=chunk;uploaded.push({query:q,body:raw});
-  const row={id:uid(600+folderDocuments.length),client_id:url.pathname.split('/')[3],category:q.get('category'),case_id:q.get('caseId'),title:q.get('title'),
+  const row={id:uid(600+folderDocuments.length),client_id:url.pathname.split('/')[3],category:q.get('category'),case_id:q.get('caseId'),folder_id:q.get('folderId'),title:q.get('title'),
    name:'123.456.789-00 - '+q.get('title')+'.'+q.get('fileName')!.split('.').at(-1),mime_type:'application/pdf',byte_size:raw.length,status:'active',
    created_at:'2026-12-05T12:00:00Z',updated_at:'2026-12-05T12:00:00Z',uploaded_by:{id:admin.id,name:admin.name},has_thumbnail:true};
   folderDocuments.push(row);response.statusCode=201;return json(response,row);
@@ -49,7 +49,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  calls.push({path:url.pathname+url.search,profile:(request.headers['accept-profile']??request.headers['content-profile']) as string|undefined,body:body?JSON.parse(body):undefined});
  if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(response,profile);
  const change=/^\/v1\/clients\/documents\/([0-9a-f-]{36})\/change$/.exec(url.pathname);
- if(change){const data=JSON.parse(body),row=folderDocuments.find(item=>item.id===change[1])!;Object.assign(row,{title:data.title,category:data.category,case_id:data.caseId,name:'123.456.789-00 - '+data.title+'.pdf'});return json(response,row);}
+ if(change){const data=JSON.parse(body),row=folderDocuments.find(item=>item.id===change[1])!;Object.assign(row,{title:data.title,category:data.category,case_id:data.caseId,folder_id:data.folderId,name:'123.456.789-00 - '+data.title+'.pdf'});return json(response,row);}
  if(url.pathname==='/rest/v1/clients_overview')return json(response,clients);
  if(url.pathname==='/rest/v1/client_options'||url.pathname==='/rest/v1/lead_options'){
   const field=eq('field')!,parent=eq('parent');
@@ -72,7 +72,17 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   clients.push(row);return json(response,row);
  }
  if(url.pathname==='/rest/v1/origins_overview')return json(response,[]);
- if(url.pathname==='/rest/v1/client_documents')return json(response,folderDocuments.filter(row=>row.client_id===eq('client_id')&&(!eq('category')||row.category===eq('category'))&&(!eq('case_id')||row.case_id===eq('case_id'))));
+ if(url.pathname==='/rest/v1/client_documents')return json(response,folderDocuments.filter(row=>row.client_id===eq('client_id')&&(!eq('category')||row.category===eq('category'))&&(!eq('case_id')||row.case_id===eq('case_id'))&&(!eq('folder_id')||row.folder_id===eq('folder_id'))&&(q.get('folder_id')!=='is.null'||!row.folder_id)));
+ if(url.pathname==='/rest/v1/client_folders'){const rows=folders.filter(row=>!eq('id')||row.id===eq('id')).map(row=>({...row,document_count:folderDocuments.filter(item=>item.folder_id===row.id).length}));return json(response,eq('id')?rows[0]:rows);}
+ if(url.pathname==='/rest/v1/folders'){
+  const data=body?JSON.parse(body):{},row=folders.find(item=>item.id===eq('id'));
+  if(request.method==='POST'){
+   if(folders.some(item=>item.case_id?item.case_id===data.case_id:item.label.toLowerCase()===data.name?.toLowerCase())){response.statusCode=409;return json(response,{code:'23505',message:'duplicate'});}
+   const added={id:uid(800+folders.length),client_id:data.client_id,case_id:data.case_id??null,label:data.name??cases.find(item=>item.id===data.case_id)!.label,status:'active',updated_at:'2026-12-21T12:00:00Z'};folders.push(added);response.statusCode=201;return json(response,{id:added.id});
+  }
+  if(request.method==='DELETE'){if(folderDocuments.some(item=>item.folder_id===row!.id)){response.statusCode=409;return json(response,{code:'23503',message:'in use'});}folders=folders.filter(item=>item!==row);return json(response,{id:row!.id});}
+  row!.label=data.name;return json(response,{id:row!.id});
+ }
  if(url.pathname==='/rest/v1/case_references')return json(response,folderDocuments.filter(row=>references.includes(row.id)));
  if(url.pathname==='/rest/v1/client_cases')return json(response,cases);
  if(url.pathname==='/rest/v1/rpc/save_case'){const data=JSON.parse(body).p_data;const row={id:uid(700+cases.length),client_id:data.client_id,name:data.name,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z',matter_type:null,document_count:0};cases.push(row);return json(response,row);}
@@ -107,7 +117,7 @@ ${xref}
 }
 let app:ElectronApplication,page:Page,server:Server,directory:string;
 test.beforeEach(async()=>{
- profile=admin;clients=[];leads=[];calls=[];folderDocuments=[];cases=[];references=[];uploaded=[];
+ profile=admin;clients=[];leads=[];calls=[];folderDocuments=[];folders=[];cases=[];references=[];uploaded=[];
  directory=await mkdtemp(join(root,'.cache/clients-ui-'));
  server=createServer((request,response)=>{void serve(request,response);});
  await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));
@@ -269,6 +279,37 @@ test('shared view switches select the current view, folder and file type',async(
  await page.getByRole('button',{name:'Documentos de Maria Aparecida Souza'}).click();
  await expect(folders.getByRole('button',{name:/^Escritório/})).toHaveAttribute('aria-pressed','true');
  await expect(layouts.getByRole('button',{name:'Ver em lista'})).toHaveAttribute('aria-pressed','true');
+});
+
+test('Financeiro has folders of its own, by name or by process, and a process keeps its documents',async()=>{
+ clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z'}];
+ cases=[{id:uid(701),client_id:uid(710),label:'9000114-00.2026.8.13.0025',status:'active',updated_at:'2026-12-05T12:00:00Z',matter_type:{id:uid(9),name:'BPC/LOAS'},document_count:0}];
+ const file=join(directory,'Recibo.txt');await writeFile(file,'pago');await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[path]})) as typeof dialog.showOpenDialog;},file);
+ await page.emulateMedia({reducedMotion:'reduce'});await login();
+ await page.getByRole('button',{name:'Clientes',exact:true}).click();await page.getByRole('button',{name:'Documentos de Maria Aparecida Souza'}).click();
+ const folder=page.getByRole('region',{name:'Documentos de Maria Aparecida Souza'}),tab=folder.getByRole('group',{name:'Pastas do cliente'}).getByRole('button',{name:/^Financeiro/});
+ await tab.click();const create=folder.getByRole('button',{name:'Nova pasta',exact:true}),form=page.getByRole('dialog',{name:'Nova pasta no Financeiro'}),send=form.getByRole('button',{name:'Criar',exact:true});
+ await create.click();await expect(send).toBeDisabled();await page.screenshot({path:join(root,'.cache/screenshots/nova-pasta.png')});
+ await form.getByLabel('Nome da pasta').fill('Custas 2026');await send.click();await expect(folder.getByRole('listitem').filter({hasText:'Custas 2026'})).toBeVisible();
+ // The same name again is refused, and the folder of a process takes its name from it.
+ await create.click();await form.getByLabel('Nome da pasta').fill('custas 2026');await send.click();await expect(page.locator('.toaster').getByText('Já existe uma pasta com esse nome no Financeiro.')).toBeVisible();
+ await form.getByRole('combobox',{name:'Ou a pasta de um processo'}).click();await page.getByRole('option',{name:/9000114/}).click();await expect(form.getByLabel('Nome da pasta')).toBeDisabled();await send.click();
+ await expect(folder.getByRole('listitem').filter({hasText:'9000114-00.2026.8.13.0025'})).toBeVisible();await page.screenshot({path:join(root,'.cache/screenshots/financeiro-pastas.png')});
+ expect(calls.filter(call=>call.path.startsWith('/rest/v1/folders')&&call.body).map(call=>call.body)).toEqual([{client_id:uid(710),name:'Custas 2026'},{client_id:uid(710),name:'custas 2026'},{client_id:uid(710),case_id:uid(701)}]);
+ // Files go to the open folder; the folder with documents is not deleted.
+ await folder.getByRole('listitem').filter({hasText:'Custas 2026'}).click();await expect(folder.getByRole('navigation',{name:'Local na pasta'})).toHaveText('Documentos/Financeiro/Custas 2026');
+ await folder.getByRole('button',{name:'Enviar documentos',exact:true}).click();await expect(folder.getByRole('button',{name:'123.456.789-00 - Recibo.txt',exact:true})).toBeVisible();
+ expect(Object.fromEntries(uploaded[0].query)).toEqual({category:'financial',folderId:uid(800),title:'Recibo',fileName:'Recibo.txt'});await page.screenshot({path:join(root,'.cache/screenshots/financeiro-dentro.png')});
+ const remove=async()=>{await folder.getByRole('button',{name:'Excluir pasta'}).click();await page.getByRole('dialog',{name:'Excluir pasta?'}).getByRole('button',{name:/^Excluir/}).click();};
+ await remove();await expect(page.getByText('A pasta ainda tem documentos.',{exact:false})).toBeVisible();
+ await folder.getByRole('button',{name:'Renomear pasta'}).click();const rename=page.getByRole('dialog',{name:'Renomear pasta'});await rename.getByLabel('Nome da pasta').fill('Custas pagas');await rename.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(folder.getByRole('navigation',{name:'Local na pasta'})).toContainText('Custas pagas');
+ // Moved to the process, the document leaves the folder, which can then be deleted.
+ await folder.getByRole('button',{name:'Editar 123.456.789-00 - Recibo.txt'}).click();const edit=page.getByRole('dialog',{name:'Editar documento'});await expect(edit.getByRole('combobox',{name:'Pasta do documento'})).toHaveValue('Financeiro · Custas pagas');
+ await edit.getByRole('combobox',{name:'Pasta do documento'}).click();await page.getByRole('option',{name:'Processo · 9000114-00.2026.8.13.0025',exact:true}).click();await edit.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(folder.getByText('Documentos da pasta')).toBeVisible();await expect(folder.getByRole('button',{name:'123.456.789-00 - Recibo.pdf',exact:true})).toHaveCount(0);
+ expect(calls.find(call=>call.path.endsWith('/change'))!.body).toEqual({category:'process',caseId:uid(701),folderId:null,title:'Recibo'});
+ await remove();await expect(tab).toBeVisible();await expect(folder.getByRole('listitem').filter({hasText:'Custas pagas'})).toHaveCount(0);
 });
 
 test('the folder icon opens the client folder, sends a file from disk and references it in a case folder',async()=>{

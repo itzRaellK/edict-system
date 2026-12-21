@@ -20,6 +20,7 @@ import type {PreparedDocuments} from '../document-processing/prepared.js';
 import {ServiceError,publicError} from '../errors.js';
 import {executionSettings} from '../settings.js';
 import type {DeliveredDocuments} from '../client-documents.js';
+import {FolderTarget,type FolderAnswer} from '../client-folders.js';
 import type {ContextItem} from './context-contribution.js';
 
 function summary(report:QualityReport) {
@@ -176,14 +177,16 @@ export function documentPreparationAgent(
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},
   /** Sends the prepared PDFs to the client's folder; each file carries the attachments, pages and type it came from to link the context. */
-  deliver?:(actor:AgentExecutionScope['actor'],cpf:string,files:PreparedDelivery[])=>Promise<DeliveredDocuments>,
+  deliver?:(actor:AgentExecutionScope['actor'],cpf:string,files:PreparedDelivery[],target?:FolderTarget|null)=>Promise<DeliveredDocuments>,
   /** Active clients by name, so the person can name the client instead of typing the CPF. */
   findClient?:ClientLookup,
   /** Stores, as they are, the files that need no treatment (Word, Excel, audio, video...), in the same request. */
-  keepOriginals?:(actor:AgentExecutionScope['actor'],cpf:string,files:OriginalFile[])=>Promise<{client:{name:string}|null;saved:{name:string;category:string}[];failed:string[];unavailable:string[]}>,
+  keepOriginals?:(actor:AgentExecutionScope['actor'],cpf:string,files:OriginalFile[],target?:FolderTarget|null)=>Promise<{client:{name:string}|null;saved:{name:string;category:string}[];failed:string[];unavailable:string[]}>,
   /** The client with this CPF, to check whose each treated document is before saving it in the client's folder. */
   clientOf?:(actor:AgentExecutionScope['actor'],cpf:string)=>Promise<{name:string}|null>,
   summarize?:(extraction:Extraction,kind:string|null,qualityPoints?:readonly string[])=>Promise<TreatmentReading>,
+  /** The place asked in the client's folder, checked before any page is read. */
+  folderFor?:(actor:AgentExecutionScope['actor'],cpf:string,target:FolderTarget)=>Promise<FolderAnswer|null>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
@@ -201,13 +204,14 @@ export function documentPreparationAgent(
     acceptHeld:z.boolean().nullable().optional().describe('true só quando a pessoa confirmou, depois de um preparo anterior, salvar assim mesmo os documentos retidos para conferência; envie então apenas os anexos desses documentos.'),
     holderApproval:holderApprovalSchema,
     destination:PreparedDestinationSchema,
+    folder:FolderTarget.nullable().optional().describe('Pasta que a pessoa pediu para o lote inteiro, com destination=client_documents: a do processo, Financeiro (com pasta própria ou a do processo), Pessoais ou Escritório. Null quando ela não disse; aí o sistema escolhe Pessoais, Escritório ou Financeiro pelo tipo de cada documento.'),
   }).strict();
   const quality=new DocumentQuality(provider);
   const pending=new Map<string,Promise<SpecialistResult>>();
 
   return createFlowAgent(AGENTS.document_prepare,{
     requestSchema,
-    description:'Tratamento universal de documentos: recebe o lote inteiro, de qualquer tipo. Junta PDFs e imagens, identifica cada documento, agrupa frente e verso e páginas relacionadas, corrige a rotação e gera um PDF nomeado por documento. Word, Excel, áudio, vídeo e os demais tipos são guardados como estão, com o título e a pasta de keepFiles. PDFs assinados digitalmente ficam intactos. Informe todos os anexos do lote e o CPF declarado pela pessoa ou o nome do cliente. Use client_documents para salvar na pasta e unspecified enquanto o destino estiver aberto. Se a titularidade divergir do cliente da pasta, a ferramenta pergunta se deve guardar o lote no destino indicado. Com a autorização na mensagem atual, retome os mesmos anexos e o mesmo destino com holderApproval. acceptHeld é reservado aos problemas de qualidade. Se não houver cliente cadastrado, os PDFs ficam disponíveis para download.',
+    description:'Tratamento universal de documentos: recebe o lote inteiro, de qualquer tipo. Junta PDFs e imagens, identifica cada documento, agrupa frente e verso e páginas relacionadas, corrige a rotação e gera um PDF nomeado por documento. Word, Excel, áudio, vídeo e os demais tipos são guardados como estão, com o título e a pasta de keepFiles. PDFs assinados digitalmente ficam intactos. Informe todos os anexos do lote e o CPF declarado pela pessoa ou o nome do cliente. Use client_documents para salvar na pasta e unspecified enquanto o destino estiver aberto. Se a pessoa pediu a pasta do processo ou uma pasta do Financeiro, informe em folder; o sistema encontra o processo, pergunta quando houver mais de um e cria a pasta do Financeiro se faltar. Se a titularidade divergir do cliente da pasta, a ferramenta pergunta se deve guardar o lote no destino indicado. Com a autorização na mensagem atual, retome os mesmos anexos e o mesmo destino com holderApproval. acceptHeld é reservado aos problemas de qualidade. Se não houver cliente cadastrado, os PDFs ficam disponíveis para download.',
     async run(request){
       const parsed=requestSchema.parse(JSON.parse(request));
       const {documentIds,cpf:typed,client,destination}=parsed,acceptHeld=parsed.acceptHeld===true;
@@ -273,7 +277,13 @@ export function documentPreparationAgent(
         batch.forEach(id=>originals?.retain(id));
         return clarify('Qual CPF ou nome do cliente devo usar para os PDFs?'+(typed?' O CPF enviado não foi digitado pela pessoa. Se ela disse o nome do cliente, repita o pedido com esse nome em client e cpf null; se não disse, pergunte a ela.':''));
       }
-      const key=JSON.stringify([batch,cpf,destination,acceptHeld,keepTogether,parsed.keepFiles,parsed.holderApproval]);
+      const folder=destination==='client_documents'?parsed.folder??null:null;
+      const asked=folder&&folderFor?await folderFor(scope.actor,cpf,folder):null;
+      if(asked&&'note' in asked){
+        batch.forEach(id=>originals?.retain(id));
+        return clarify(JSON.stringify(asked.note));
+      }
+      const key=JSON.stringify([batch,cpf,destination,acceptHeld,keepTogether,parsed.keepFiles,parsed.holderApproval,folder]);
       const previous=pending.get(key);
       if(previous)return previous;
 
@@ -357,7 +367,7 @@ export function documentPreparationAgent(
           if(keep.length&&destination==='client_documents'&&keepOriginals){
             await scope.authorize();
             keptAsIs=await keepOriginals(scope.actor,cpf!,keep.map(item=>parsed.keepFiles?.find(file=>file.documentId===item.id)
-              ??{documentId:item.id,title:titleFromName(item.name),category:defaultCategory(item.type)}));
+              ??{documentId:item.id,title:titleFromName(item.name),category:defaultCategory(item.type)}),folder);
           }
           const prepared=result.documents.length?await stage(scope.actor,result.documents,scope.signal):[];
           const used=new Set(result.documents.flatMap(document=>document.sourcePages.map(page=>pages[page-1]!.sourceId)));
@@ -376,10 +386,10 @@ export function documentPreparationAgent(
               const parts=new Map<string,number[]>();
               for(const number of document.sourcePages){const page=pages[number-1]!;parts.set(page.sourceId,[...parts.get(page.sourceId)??[],page.page]);}
               return {name:document.name,bytes:document.bytes,type:document.type,parts:[...parts].map(([sourceId,pages])=>({sourceId,pages})),reading:readings.get(index)};
-            }));
+            }),folder);
           }
           const clientFolder=delivery&&(delivery.client
-            ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.category})),failed:delivery.failed,
+            ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.folder??item.category})),failed:delivery.failed,
               ...(delivery.contextPending?.length?{contextPending:delivery.contextPending,contextNote:'Os PDFs desta lista foram salvos. Informe que o contexto ainda está pendente.'}:{}),
               ...(delivery.indexPending?.length?{indexPending:delivery.indexPending,indexNote:'Os PDFs e resumos desta lista estão disponíveis. A busca por conteúdo ainda está pendente.'}:{})}
             :{client:null,note:'Nenhum cliente cadastrado com este CPF; os PDFs ficaram disponíveis para download. Cadastre o cliente para guardá-los na pasta dele.'});

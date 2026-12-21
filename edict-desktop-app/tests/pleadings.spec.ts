@@ -33,7 +33,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   return json({access_token:'eyJhbGciOiJIUzI1NiJ9.'+payload+'.signature',refresh_token:'fixture',token_type:'bearer',expires_in:3600,user:{id:uid(9),email:'pessoa@example.com',aud:'authenticated',role:'authenticated'}});
  }
  if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(person);
- const file=(n:number,title:string,name:string)=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:'application/msword',byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false});
+ const file=(n:number,title:string,name:string)=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:'application/msword',byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false,folder_id:null});
  if(url.pathname==='/rest/v1/client_documents')return json([file(40,'Laudo médico','901.234.560-01 - Laudo médico.doc')]);
  if(url.pathname==='/rest/v1/case_references')return json([file(41,'Comprovante de residência em nome da mãe, com declaração de moradia e conta de energia','901.234.560-01 - Comprovante de residência.doc')]);
  const kinds=[{id:uid(80),name:'Solicitar documentos',pleading_action:null},{id:uid(81),name:'Redigir petição inicial',pleading_action:'creation'},{id:uid(82),name:'Corrigir petição inicial',pleading_action:'correction'}];

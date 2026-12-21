@@ -42,3 +42,9 @@ Regra de produto em [documentos e acervo](../../../application/19-documentos-e-a
 ## Vínculo de documento com processo (escrita direta, 06/12/2026)
 
 `documents.case_documents` liga um documento de outra pasta do cliente a um processo, sem duplicar o arquivo. O app grava direto: reativa o vínculo existente (`UPDATE status`) ou cria (`INSERT case_id, document_id`); remover inativa. O trigger `documents.check_case_document` exige processo ativo e documento ativo do mesmo cliente, fora da pasta de processo. RLS: usuário logado e ativo; sem DELETE direto (o vínculo sai em cascata quando o processo é excluído). A antiga `set_case_reference` foi removida.
+
+## Pastas do Financeiro · 21/12/2026
+
+`documents.folders` guarda as pastas dentro do Financeiro de cada cliente. Cada uma tem um nome (`name`, único por cliente) ou um processo (`case_id`, um por processo), nunca os dois. `documents.documents.folder_id` só é aceito com `category = 'financial'`, e uma pasta com documentos não é excluída. O caminho no Backblaze usa o ID da pasta, então renomear não move arquivos.
+
+A escrita é direta, com validação em `check_folder` e audit por trigger. A view `documents.client_folders` traz o nome (ou o do processo) e a contagem, e deve ser criada depois de `matters.client_cases`. As funções de envio e mudança de pasta recebem `p_folder`.

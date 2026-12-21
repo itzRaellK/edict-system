@@ -10,12 +10,12 @@ export type UploadState='queued'|'sending'|'finishing'|'done'|'failed';
 export type MovementKind='upload'|'attachment'|'delete'|'task'|'download'|'processing';
 export interface UploadItem {
  token:string;kind:MovementKind;name:string;size:number;sent:number;state:UploadState;error?:DocumentFailure;
- clientId:string;clientName:string;folderLabel:string;category:DocumentCategory;caseId:string|null;title:string;document?:ClientDocument;
+ clientId:string;clientName:string;folderLabel:string;category:DocumentCategory;caseId:string|null;folderId?:string|null;title:string;document?:ClientDocument;
  /** When it started running and when it ended (ISO), for the time it took. */
  startedAt?:string;finishedAt?:string;
  progress?:SophiaProgress;
 }
-export interface UploadTarget {clientId:string;clientName:string;category:DocumentCategory;caseId:string|null;folderLabel:string}
+export interface UploadTarget {clientId:string;clientName:string;category:DocumentCategory;caseId:string|null;folderId?:string|null;folderLabel:string}
 
 /** At most three files travel at the same time; the rest wait in line. */
 export const PARALLEL_UPLOADS=3;
@@ -47,7 +47,7 @@ async function pump(){
   update(next.token,{state:'sending',sent:0,startedAt:new Date().toISOString(),finishedAt:undefined});
   const run=next.kind==='delete'
    ?bridge.remove({id:next.document!.id}).then(result=>result.ok?{ok:true as const,data:next.document!}:result)
-   :bridge.upload({token:next.token,clientId:next.clientId,category:next.category,caseId:next.caseId,title:next.title});
+   :bridge.upload({token:next.token,clientId:next.clientId,category:next.category,caseId:next.caseId,folderId:next.folderId??null,title:next.title});
   void run.then(result=>{
    if(ownerSession!==session)return;
    if(result.ok){update(next.token,{state:'done',sent:next.size,document:result.data,finishedAt:new Date().toISOString()});const done=items.find(item=>item.token===next.token)!;for(const callback of completed)callback(done);}

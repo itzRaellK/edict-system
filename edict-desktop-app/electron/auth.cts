@@ -1,8 +1,9 @@
+import type {TableWrite} from '../shared/table-write.js';
 import {readView} from './read-view.cjs';
 import {catalogRequest,catalogRow,catalogPage,type CatalogOperation,type CatalogFailure,type CatalogResult,type CatalogRow,type CatalogPage,type CatalogOptions} from '../shared/catalogs.js';
 import {lookupPostalAddress} from './postal-code.cjs';
 import {postalDigits,type PostalResult} from '../shared/postal-code.js';
-import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult} from '../shared/client-documents.js';
+import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult,clientFolder,folderWrite,foldersRequest} from '../shared/client-documents.js';
 import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
 import {auditRequest,auditResponse,type AuditOperation,type AuditResult} from '../shared/audit.js';
 import {newTraceId,traceparentOf,type DesktopFailureReport} from '../shared/failures.js';
@@ -561,13 +562,30 @@ export class DesktopAuth {
     return inserted.error?.code==='23505'?null:inserted.error;
   }
 
+  /** A folder of Financeiro: created, renamed or, when empty, deleted. */
+  private async writeClientFolder(write:TableWrite|null):Promise<DocumentResult<unknown>> {
+    const client=this.client,version=this.sessionVersion;
+    if(!write)return {ok:false,code:'validation'};
+    if(!client||!this.account)return {ok:false,code:'denied'};
+    try{
+      const {data,error}=await applyWrite(client,write);
+      if(version!==this.sessionVersion)return {ok:false,code:'denied'};
+      if(error)return {ok:false,code:error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':['22023','23514'].includes(error.code)?'validation':'unavailable'};
+      if(write.write==='delete')return {ok:true,data:null};
+      const row=clientFolder(data);
+      return row?{ok:true,data:row}:{ok:false,code:'failed'};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+
   /** Client folder reads (views); the process reference is a direct write; files themselves go through the backend. */
-  async manageClientDocuments(operation:'list'|'references'|'cases'|'setReference',input:unknown):Promise<DocumentResult<unknown>> {
+  async manageClientDocuments(operation:'list'|'references'|'cases'|'setReference'|'folders'|'saveFolder'|'removeFolder',input:unknown):Promise<DocumentResult<unknown>> {
     const value=(input&&typeof input==='object'&&!Array.isArray(input)?input:{}) as Record<string,unknown>;
     let request:ReturnType<typeof documentListRequest>=null;
     if(operation==='list')request=documentListRequest(input);
     else if(operation==='references')request=referencesRequest(input);
     else if(operation==='cases'){request=casesRequest(input);if(request)request.limit=200;}
+    else if(operation==='folders'){request=foldersRequest(input);if(request)request.limit=200;}
+    else if(operation==='saveFolder'||operation==='removeFolder')return this.writeClientFolder(operation==='saveFolder'?folderWrite(input):isUuid(value.id)?{write:'delete',schema:'documents',table:'folders',id:value.id}:null);
     else if(operation==='setReference'&&isUuid(value.caseId)&&isUuid(value.documentId)&&typeof value.active==='boolean'){
       const client=this.client;if(!client||!this.account)return {ok:false,code:'denied'};
       try{
@@ -585,6 +603,7 @@ export class DesktopAuth {
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
       if(error){const code:DocumentFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';return {ok:false,code};}
       if(operation==='list'||operation==='references'){const page=documentPage(data);return page?{ok:true,data:page}:{ok:false,code:'failed'};}
+      if(operation==='folders'){if(!Array.isArray(data))return {ok:false,code:'failed'};const rows=data.map(clientFolder);return rows.every(Boolean)?{ok:true,data:rows}:{ok:false,code:'failed'};}
       if(operation==='cases'){if(!Array.isArray(data))return {ok:false,code:'failed'};const rows=data.map(clientCase);return rows.every(Boolean)?{ok:true,data:rows}:{ok:false,code:'failed'};}
       if(data===null)return {ok:true,data:null};
       const row=clientCase(data);

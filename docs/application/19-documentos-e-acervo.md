@@ -242,3 +242,21 @@ O catálogo de tipos aceitos é único (`edict-backend/src/file-types.ts`) e val
   3. O painel de movimentações mostra cada arquivo e a tarefa de tratamento. O resultado chega num aviso do toaster, e a pasta é recarregada.
 - O tratamento escolhe a pasta pelo tipo de cada documento, e a leitura do contexto acontece logo depois de guardado. Os arquivos que não são PDF nem imagem vão como estão.
 - As conversas temporárias da voz e da pasta ficam num só lugar (`src/components/sophia/temporary-conversations.ts`): fora da lista do chat e excluídas ao terminar. As que ficarem pendentes são excluídas na próxima abertura.
+
+## Pasta do processo e pastas do Financeiro · 21/12/2026
+
+Decisão do usuário: guardar no processo e no Financeiro funciona por código, e os agentes só informam o que a pessoa pediu.
+
+| Pedido | O que o código faz (`edict-backend/src/client-folders.ts`) |
+| --- | --- |
+| Pasta do processo | Encontra o processo ativo do cliente pelo número CNJ, protocolo, referência ou tipo de ação. Com um só, usa esse. Com mais de um, devolve a lista para a pessoa escolher |
+| Cliente sem processo | Devolve a orientação de oferecer o cadastro. Depois do cartão confirmado, os mesmos anexos são guardados |
+| Financeiro com nome | Usa a pasta com esse nome ou cria na hora de guardar |
+| Financeiro de um processo | Usa ou cria a pasta ligada ao processo. Há uma por processo, com o nome dele |
+| Sem pedido de pasta | Pessoais, Escritório ou Financeiro, pelo tipo de cada documento |
+
+O destino é conferido antes de ler qualquer página e vale para o lote inteiro. O preparo (`document_prepare`) e o envio sem tratamento (`client_folder_save`) recebem o mesmo campo `folder`. A resposta informa a pasta em que cada arquivo ficou.
+
+Na tela, o Financeiro mostra as pastas e o botão **Nova pasta**, com nome livre ou um processo do cliente. Pasta com nome pode ser renomeada, e só pasta vazia é excluída. Tratar dentro de um processo ou de uma pasta guarda ali. Um processo com documentos em sua pasta do Financeiro não é excluído.
+
+As peças leem as pastas livres do Financeiro e a do próprio processo; a de outro processo fica fora.

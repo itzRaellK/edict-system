@@ -14,9 +14,9 @@ const formatDocument=(value:string)=>value.length===14?value.replace(/^(\d{2})(\
  * "Tratar e salvar" in a client folder: the same treatment as the chat and the voice. The files go as attachments of a
  * temporary Sophia conversation (out of the chat list), with a request to treat and save them in this client's folder;
  * the movements panel follows each file and the treatment, the result comes in a toast, and the conversation is deleted
- * at the end. It runs on its own, so the person may leave the page meanwhile.
+ * at the end. `place` is the open folder (a process or one of Financeiro), told as the person would. It runs on its own, so the person may leave the page meanwhile.
  */
-export async function treatInFolder(client:{id:string;name:string;document:string},files:readonly ChosenFile[],onSaved:()=>void){
+export async function treatInFolder(client:{id:string;name:string;document:string},files:readonly ChosenFile[],onSaved:()=>void,place?:string){
  const sophia=window.edict?.sophia,folder=window.edict?.clientDocuments;
  if(!sophia||!folder?.attach){toast.error('Reabra o Edict para tratar documentos pela pasta.');return;}
  const session=uploads.currentSession(),isCurrent=()=>uploads.currentSession()===session;
@@ -35,7 +35,7 @@ export async function treatInFolder(client:{id:string;name:string;document:strin
    if(!result?.ok){movement.fail();throw new Error('upload');}
    movement.done();documentIds.push(result.data.id);
   }
-  const message=`Trate e guarde ${files.length===1?'este arquivo':`estes ${files.length} arquivos`} na pasta do cliente ${client.name}, CPF/CNPJ ${formatDocument(client.document)}. `+
+  const message=`Trate e guarde ${files.length===1?'este arquivo':`estes ${files.length} arquivos`} na pasta do cliente ${client.name}, CPF/CNPJ ${formatDocument(client.document)}${place?', '+place:''}. `+
    'Foram enviados pela pasta do cliente com a opção tratar e salvar: não pergunte nada; se algum documento precisar de conferência, guarde mesmo assim e diga qual.';
   let run:SophiaResult<SophiaRun>|null=await sophia.submit({conversationId,requestId,message,documentIds,documentAction:'treat'}).catch(()=>null);
   if(isCurrent()&&run?.ok&&run.data.background)uploads.refreshTasks();

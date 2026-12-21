@@ -182,7 +182,7 @@ export class Pleadings {
       const client=(await db.query<{fields:Record<string,string|null>;labels:Record<string,string|null>}>('SELECT fields,labels FROM customers.client_edit_details WHERE id=$1',[pleading.client_id])).rows[0]!;
       const signatures=(await db.query<Signature>('SELECT line,position,name,oab FROM pleadings.pleading_signatures WHERE pleading_id=$1 ORDER BY line,position',[task.pleadingId])).rows;
       // The client folder and this case; of another case of the same person, only what this one references.
-      const documents=(await db.query<{id:string;title:string}>(`SELECT id,title FROM documents.documents WHERE area='client' AND client_id=$1 AND status='active' AND (case_id IS NULL OR case_id=$2 OR id IN (SELECT id FROM documents.case_references WHERE case_id=$2)) ORDER BY created_at,id`,[pleading.client_id,pleading.case_id])).rows;
+      const documents=(await db.query<{id:string;title:string}>(`SELECT id,title FROM documents.documents WHERE area='client' AND client_id=$1 AND status='active' AND (folder_id IS NULL OR folder_id IN (SELECT id FROM documents.folders WHERE case_id IS NULL OR case_id=$2)) AND (case_id IS NULL OR case_id=$2 OR id IN (SELECT id FROM documents.case_references WHERE case_id=$2)) ORDER BY created_at,id`,[pleading.client_id,pleading.case_id])).rows;
       const trainings=(await db.query<PleadingTraining>("SELECT id,title,understanding AS content FROM sophia.trainings WHERE status='active' AND published_at IS NOT NULL ORDER BY updated_at DESC,id LIMIT 200")).rows;
       const officeMemory=await officeMemories(db);
       const context=officeContext(await readPersonContext(db,client.fields.document!),pleading.matter,{process:pleading.notes,client:client.fields.notes??null});
