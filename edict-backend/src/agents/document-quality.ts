@@ -201,6 +201,8 @@ export function documentPreparationAgent(
   summarize?:(extraction:Extraction,kind:string|null,qualityPoints?:readonly string[])=>Promise<TreatmentReading>,
   /** The place asked in the client's folder, checked before any page is read. */
   folderFor?:(actor:AgentExecutionScope['actor'],cpf:string,target:FolderTarget)=>Promise<FolderAnswer|null>,
+  /** The records of a process, read for what was decided and why; ready to start; null when the file is something else. */
+  readCase?:(bytes:Buffer,extraction:Extraction,progress?:ReportRunProgress)=>Promise<(()=>Promise<TreatmentReading>)|null>,
 ):Specialist|null {
   const ids=[...new Set(references.filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
   if(!ids.length)return null;
@@ -312,7 +314,7 @@ export function documentPreparationAgent(
           const single=loaded.inputs.length===1;
           const native=new Map<string,Extraction>();
           const saveClientContext=Boolean(summarize&&destination==='client_documents'&&deliver);
-          if(summarize)await inParallel(saveClientContext?loaded.inputs:loaded.inputs.filter(input=>loaded.signed.has(input.id)),2,async input=>{
+          if(summarize)await inParallel(saveClientContext||readCase?loaded.inputs:loaded.inputs.filter(input=>loaded.signed.has(input.id)),2,async input=>{
             if(input.extraction?.coverage==='full')native.set(input.id,input.extraction);
             else if(input.mimeType==='application/pdf'){
               const reading=await extract(input.bytes,'pdf',scope.signal).catch(()=>null);
@@ -321,22 +323,32 @@ export function documentPreparationAgent(
               else if(input.extraction)native.set(input.id,input.extraction);
             }else if(input.extraction)native.set(input.id,input.extraction);
           });
-          // Treatable files go through the preparation; signed PDFs are only named and kept byte for byte, after them.
-          const rest=loaded.inputs.filter(input=>!loaded.signed.has(input.id)),kept=loaded.inputs.filter(input=>loaded.signed.has(input.id));
+          // The files to treat, each signed one and each case file are independent: they go at the same time, with one progress.
+          const partial=sharedProgress(progress);
+          // Treatable files go through the preparation. Signed PDFs and the records of a process are closed documents: only
+          // named and kept byte for byte, and a process is read for what is inside it.
+          const cases=new Map<string,()=>Promise<TreatmentReading>>(),caseReadings=new Map<string,TreatmentReading>();
+          if(readCase)await Promise.all(loaded.inputs.map(async input=>{
+            const extraction=native.get(input.id);
+            const start=input.mimeType==='application/pdf'&&extraction?await readCase(input.bytes,extraction,partial()):null;
+            if(start)cases.set(input.id,start);
+          }));
+          const closed=(input:QualityInput)=>loaded.signed.has(input.id)||cases.has(input.id);
+          const rest=loaded.inputs.filter(input=>!closed(input)),kept=loaded.inputs.filter(closed);
           let pages:SourcePage[]=[];
           const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'holderDifferences'|'reviewPages'|'usage'>&
             {report:Pick<QualityReport,'pages'|'limitations'>}={
               documents:[],held:[],holderDifferences:[],reviewPages:[],usage:[],report:{pages:[],limitations:[]},
             };
-          // The files to treat and each signed one are independent: they go at the same time, with one progress for all.
-          const partial=sharedProgress(progress);
           const [,signedFiles]=await Promise.all([rest.length?(async()=>{
             const merged=await mergeSources(rest);pages=merged.pages;
             Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress:partial()},{acceptHeld,clientName,keepTogether}));
           })():null,Promise.all(kept.map(async input=>{
-            const embedded=native.get(input.id);
+            const caseReading=await cases.get(input.id)?.();
+            if(caseReading)caseReadings.set(input.id,caseReading);
+            const embedded=caseReading?.extraction??native.get(input.id);
             const canUseText=embedded?.coverage==='full'&&embedded.units.length>0&&embedded.units.every(unit=>unit.text.trim().length>=80);
-            const reading=summarize&&canUseText?await summarize(embedded,null):undefined;
+            const reading=caseReading??(summarize&&canUseText?await summarize(embedded,null):undefined);
             const type=reading?.analysis.kind!=='Documento'&&reading&&documentType(reading.analysis.kind);
             const signed=type&&embedded?{document:{name:formatCpf(cpf!)+' - '+documentTitle(type,documentSubject(reading?.subject))+'.pdf',type,bytes:Buffer.from(input.bytes)},pageCount:embedded.units.length,usage:[],report:null}:
               await quality.keepSigned(input,cpf!,{...scope,progress:partial()});
@@ -421,7 +433,8 @@ export function documentPreparationAgent(
               ...(keptAsIs?{keptAsIs:{saved:keptAsIs.saved.map(item=>item.name),failed:keptAsIs.failed,unavailable:keptAsIs.unavailable},keptNote:'Arquivos que não são PDF nem imagem foram guardados como estão, sem tratamento.'}
                 :keep.length?{notTreated:keep.map(item=>item.name),notTreatedNote:'Estes arquivos não são tratados; para guardá-los na pasta do cliente, use destination=client_documents.'}:{}),
               ...(unconverted.length?{unconverted,unconvertedNote:'Estas imagens não puderam ser convertidas para tratamento e foram guardadas como estão.'}:{}),
-              ...(kept.length?{keptSigned:kept.map(input=>input.name),signedNote:'PDFs assinados digitalmente foram guardados sem alteração, para a assinatura continuar válida; só receberam o nome padrão.'}:{}),
+              ...(cases.size?{caseFiles:kept.flatMap(input=>{const reading=caseReadings.get(input.id);return reading?[{file:input.name,kind:reading.analysis.kind,summary:reading.analysis.summary,points:reading.analysis.points.slice(0,8)}]:[];}),caseNote:'Processos ficam inteiros, exatamente como vieram, sem separar, girar ou converter. Conte em poucas frases o resultado e o motivo, com as páginas.'}:{}),
+              ...(kept.some(input=>loaded.signed.has(input.id))?{keptSigned:kept.filter(input=>loaded.signed.has(input.id)).map(input=>input.name),signedNote:'PDFs assinados digitalmente foram guardados sem alteração, para a assinatura continuar válida; só receberam o nome padrão.'}:{}),
               ...(heldDocuments.length?{heldDocuments,note:'Informe objetivamente quais páginas ficaram pendentes por qualidade. Se a pessoa pedir para guardar assim mesmo, use acceptHeld=true para o material correspondente.'}:{})})};
         } catch(error) {
           if(error instanceof ServiceError&&error.code==='document_requires_review')

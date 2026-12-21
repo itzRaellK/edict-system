@@ -31,7 +31,7 @@ import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
  documentWindow?:(signal:AbortSignal)=>Promise<void>;
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'|'names'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'|'names'|'readCase'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'|'place'> & Partial<Pick<ClientDocuments,'clientByDocument'>>;
@@ -239,7 +239,8 @@ export class AgentRuntime {
       }:undefined,
       this.services.clientDocuments?.clientByDocument?(owner,cpf)=>this.services.clientDocuments!.clientByDocument!(owner,cpf):undefined,
       archive.summarizeTreatment?(extraction,kind,qualityPoints)=>archive.summarizeTreatment!(extraction,kind,signal,authorize,checkpoints,qualityPoints):undefined,
-      this.services.clientDocuments?(owner,cpf,target)=>this.services.clientDocuments!.place(owner,cpf,target):undefined):null;
+      this.services.clientDocuments?(owner,cpf,target)=>this.services.clientDocuments!.place(owner,cpf,target):undefined,
+      archive.readCase?(bytes,extraction,report)=>archive.readCase!(bytes,extraction,signal,authorize,checkpoints,report):undefined):null;
    // Other requests of this conversation still being worked on, in parallel with this one.
    const pending=(prepared.pendingRequests??[]).filter(item=>typeof item.requestId==='string'&&item.requestId!==task.input.requestId).slice(0,5);
    const conversations=this.services.conversations;

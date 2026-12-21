@@ -1,3 +1,4 @@
+import {isCaseFile,readCaseFile,type CaseAsk} from './case-file.js';
 import type {TemporaryDocuments} from './temporary.js';
 import {inParallel} from '../parallel.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -366,6 +367,13 @@ export class DocumentArchive {
     notes.push(await ask([{role:'user',content:JSON.stringify(extraction)}],analysisSchema));
     }
    }else if(extension==='pdf'){
+    // The records of a process have their own reading: the decision, its reasons and what the experts said, by page.
+    const readCase=redaction===undefined?await this.readCase(original,extraction,signal,authorize,this.analysisFiles?this.treatmentCheckpoints(actor):undefined,progress):null;
+    if(readCase){
+     const caseReading=await readCase();
+     usage.push(...caseReading.usage);
+     return await this.storeReading(actor,item,claim,caseReading.extraction,analysisSchema.parse(caseReading.analysis),[],usage,signal,authorize);
+    }
     const pdf=await PDFDocument.load(original,{updateMetadata:false});
     const total=pdf.getPageCount();
     await progress?.({stage:'reading_document',pages:{completed:0,total}});
@@ -417,7 +425,13 @@ export class DocumentArchive {
    }
    await progress?.({stage:'consolidating'});
    const analysis=await consolidate(notes,extraction,ask);
-   if(isClient)return this.storeContext(actor,item,claim,extraction,analysis,notes,usage,signal,authorize);
+   return await this.storeReading(actor,item,claim,extraction,analysis,notes,usage,signal,authorize);
+  }catch(error){try{await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({error:publicError(error).code}),'[]']);}catch{}throw error;}
+ }
+ /** Keeps what was read of a document: the context of a client's file, the text of a chat attachment or a searchable material. */
+ private async storeReading(actor:Actor,item:any,claim:string,extraction:Extraction,analysis:z.output<typeof analysisSchema>,notes:any[],usage:Usage[],signal:AbortSignal,authorize?:()=>Promise<void>):Promise<Usage[]>{
+   const id=item.id,isChat=item.retention==='chat';
+   if(item.area==='client')return this.storeContext(actor,item,claim,extraction,analysis,notes,usage,signal,authorize);
    const chunks=isChat?[]:sections(extraction.units),indexed:any[]=[];
    for(let start=0;start<chunks.length;start+=32){signal.throwIfAborted();const batch=chunks.slice(start,start+32);await authorize?.();const embedded=await this.provider.embed(batch.map(item=>item.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,index)=>({...chunk,embedding:embedded.vectors[index]})));}
    const key=item.original_key.replace(/original\.[^/]+$/,'extracted.json'),manifest={version:1,documentId:id,...extraction,analysis,readingNotes:notes};
@@ -425,7 +439,6 @@ export class DocumentArchive {
    if(!isChat)await this.store.put(key,bytes,'application/json',signal);
    await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({key:isChat?null:key,...(isChat?{extraction:manifest}:{}),units:extraction.units.length,processed:extraction.units.filter(unit=>!!unit.text).length,coverage:extraction.coverage,analysis:{...analysis,issues:extraction.issues,usage}}),JSON.stringify(indexed)]);
    return usage;
-  }catch(error){try{await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({error:publicError(error).code}),'[]']);}catch{}throw error;}
  }
  /**
   * Client document context: manifest with the full transcription next to the file (clients/{client}/contexts/{id}.json),
@@ -506,6 +519,14 @@ export class DocumentArchive {
   return this.storeContext(actor,claimed,claim,{units:source.units,coverage:source.coverage,issues:source.issues},source.analysis,[],[],signal,authorize,true);
  }
 
+ /** The reading of a case file, for what was decided and why, ready to start; null when the document is something else. */
+ async readCase(bytes:Buffer,extraction:Extraction,signal:AbortSignal,authorize?:()=>Promise<void>,checkpoints?:TreatmentCheckpoints,progress?:ReportRunProgress):Promise<(()=>Promise<TreatmentReading>)|null>{
+  const usage:Usage[]=[],ask=this.asker(rules,usage,signal,authorize);
+  const read=(page:Parameters<typeof transcribe>[1])=>transcribe(ask,page,'',rules);
+  if(!await isCaseFile(ask as CaseAsk,extraction,bytes,read))return null;
+  return async()=>({...await readCaseFile(ask as CaseAsk,bytes,extraction,read,{checkpoints,signal,
+   progress:async(completed,total)=>{await progress?.({stage:'reading_document',pages:{completed,total}});}}),usage});
+ }
  /** Extracts referenced facts per block and writes one summary from the completed evidence. */
  async summarizeTreatment(extraction:Extraction,kind:string|null,signal:AbortSignal,authorize:()=>Promise<void>,checkpoints?:TreatmentCheckpoints,qualityPoints:readonly string[]=[]):Promise<TreatmentReading>{
   const usage:Usage[]=[],ask=this.asker(treatmentSummaryRules,usage,signal,authorize);

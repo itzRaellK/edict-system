@@ -274,3 +274,18 @@ Decisão do usuário: quem interpreta o pedido é o modelo, nunca uma lista de p
 | **Confirmação** | A pergunta sobre outro titular vale para aquelas páginas, uma vez. A confirmação sem anexos tem o mesmo prazo do tratamento, de 30 minutos |
 
 Medição de 21/12/2026 com GPT e 24 páginas fictícias: 19,7 s com 4 por vez, 11,3 s com 8 e 8,0 s com 12, sem recusa por limite de uso. Quando o provedor recusa por excesso, a chamada espera e tenta de novo.
+
+## Processos administrativos e judiciais · 21/12/2026
+
+Decisão do usuário: o PA é um documento fechado. Ele vai para a pasta exatamente como veio, sem separar, girar ou converter, com ou sem assinatura eletrônica no arquivo. O que importa é o conteúdo, principalmente o que levou ao indeferimento e o que os peritos disseram, porque a reanálise e a petição respondem a isso.
+
+`edict-backend/src/document-processing/case-file.ts` cuida dessa leitura, no tratamento, no chat e na pasta do cliente:
+
+1. Antes de separar qualquer coisa, o PDF com cinco páginas ou mais passa por uma pergunta curta ao modelo: é a cópia dos autos de um processo? No escaneado, sem texto digital, as duas primeiras páginas são lidas para responder.
+2. As páginas com pouco texto, que costumam ser laudos escaneados dentro do PA, são lidas como imagem.
+3. Os fatos saem por assunto, com página e, nos decisivos, o trecho literal. Fato sem página é descartado.
+4. O resumo e os pontos seguem esta ordem: decisão, motivo, perícia médica do órgão, avaliação social, laudo juntado, renda e grupo familiar, requisitos, pedido, provas, exigências, prazos, identificação e contradições.
+
+O laudo do médico particular nunca se mistura com a perícia do órgão. Perícia cancelada, em branco ou sem conclusão também é registrada. Páginas e fatos lidos ficam guardados por 24 horas, então uma nova tentativa continua de onde parou.
+
+Os pontos vão para a ficha do documento, para o Contexto do cliente e para os agentes de peças.
