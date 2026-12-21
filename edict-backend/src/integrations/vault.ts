@@ -27,6 +27,8 @@ export class VaultSecrets {
   }
   async runpod():Promise<string>{const name=executionSettings.integrations.local.pod.apiSecretName;return (await this.values([name])).get(name)!;}
   async elevenLabs():Promise<string>{return (await this.values([executionSettings.voice.secretName])).get(executionSettings.voice.secretName)!;}
+  /** Chave que assina os pedidos entre a API e o editor Word. */
+  async editor():Promise<string>{const name=executionSettings.editor.secretName;return (await this.values([name])).get(name)!.trim();}
   /** Key restrita das chamadas da API da Twilio, com o Account SID dos endereços. */
   async twilio(){
     const names=executionSettings.integrations.twilio;

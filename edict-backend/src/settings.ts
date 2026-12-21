@@ -77,6 +77,17 @@ export type ExecutionMode = 'development' | 'production';
 // Configuração sem sigilo. Ajustar aqui e reconstruir/reiniciar o serviço.
 // Não ler parâmetros operacionais ou modelos de variáveis de ambiente.
 export const executionSettings = {
+  /** Who has a record open (src/presence.ts): each screen answers every few seconds; without an answer, its place is freed. */
+  presence: { limitMs: 20_000 },
+  /** Word editor (docs/application/22-editor-de-documentos.md). The desktop opens it at 127.0.0.1:3101 (compose.yaml). */
+  editor: {
+    secretName: 'ONLYOFFICE_JWT_SECRET',
+    keyFile: '/run/edict/jwt',
+    internalUrl: 'http://editor',
+    apiUrl: 'http://api:3100',
+    requestTimeoutMs: 20_000,
+    saveTimeoutMs: 40_000,
+  },
   /** Writing a whole pleading is one long answer. */
   pleadings: {
     requestTimeoutMs: 5 * 60 * 1000,

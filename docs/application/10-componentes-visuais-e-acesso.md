@@ -220,6 +220,15 @@ O perfil pessoal e os resumos de Movimentações e Falhas usam o mesmo cache. O 
 
 `SearchableSelect` aceita `detailed` quando nomes iguais precisam de uma segunda linha, como os processos de um cliente. Cada opção traz `detail`. A lista mantém a altura padrão, com quatro opções completas no espaço de seis, e rolagem. O modal `fields-selects` atende três seletores e um texto longo, como Nova peça.
 
+## Presença e editor Word · 21/12/2026
+
+Padrão da aplicação (decisão do usuário): onde mais de uma pessoa pode abrir o mesmo registro, todas veem quem está ali e quem edita, e só uma edita por vez.
+
+- `useRecordPresence(kind, id, canEdit)` e `PresencePeople` (`src/components/presence`) atendem qualquer tela. Uma tela nova acrescenta o seu tipo em `presenceKinds`, no backend (`src/presence.ts`) e em `shared/presence.ts`.
+- `DocumentEditor` (`src/components/editor`) é a moldura do editor Word. Cada tela informa como abrir o documento. Não criar outra moldura nem carregar scripts do editor na página do Edict.
+
+Consulte [o editor de documentos](22-editor-de-documentos.md).
+
 ## Campo de data · 21/12/2026
 
 `DateInput` (`src/components/data/DateInput.tsx`) é o campo de data global: digitação em DD/MM/AAAA (`5/3/1996` vira `05/03/1996`), colagem nos formatos usuais (`1996-03-05`, `5-3-96`, `5 de março de 1996`) e calendário próprio, com o visual dos seletores. O valor é o dia em ISO, vazio enquanto a data não está completa. Um texto que não é data invalida o campo e impede o envio, com aviso no toaster. É usado nas tarefas e no nascimento em Meu perfil. O calendário abre acima dos modais, aceita `min` e `max`, tem visões de dias, meses e anos, atalhos Hoje e Limpar, teclado (setas, Home, End, PageUp, PageDown, Enter e Escape) e respeita tema, densidade e movimento reduzido. Não usar o seletor de data do navegador nem criar outro campo de data.

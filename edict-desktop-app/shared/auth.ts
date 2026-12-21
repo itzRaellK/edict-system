@@ -19,6 +19,7 @@ import type { IntegrationsBridge } from './integrations.js';
 import type { VoiceBridge } from './voice.js';
 import type { MessagingBridge } from './messaging.js';
 import type { PleadingsBridge } from './pleadings.js';
+import type { PresenceBridge } from './presence.js';
 import type {TasksBridge} from './tasks.js';
 
 export interface Account {
@@ -49,6 +50,7 @@ export interface DesktopBridge {
   sophia: SophiaBridge;
   messaging: MessagingBridge;
   pleadings: PleadingsBridge;
+  presence: PresenceBridge;
   tasks: TasksBridge;
   integrations: IntegrationsBridge;
   workspace: WorkspaceBridge;

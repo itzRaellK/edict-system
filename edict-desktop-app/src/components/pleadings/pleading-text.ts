@@ -10,6 +10,7 @@ const messages:Record<string,string>={
  pleading_file_invalid:'Escolha um documento do Word (.docx).',document_too_large:'O arquivo passa de 10 MB.',queue_busy:'A fila de peças está indisponível. Tente novamente em instantes.',
  run_timeout:'A escrita passou do tempo limite.',provider_limit:'O provedor de IA está com muitas solicitações. Tente novamente em instantes.',
  provider_billing_openai:'A OpenAI recusou o pedido por falta de crédito.',provider_billing_anthropic:'A Anthropic recusou o pedido por falta de crédito.',
+ pleading_in_use:'Outra pessoa está editando esta peça. Aguarde ela terminar.',editor_unavailable:'O editor ainda não respondeu. Tente novamente em instantes.',editor_failed:'O editor não conseguiu abrir a peça.',
  record_in_use:'Esta peça está em uso e não pode ser alterada.',
 };
 export const pleadingMessage=(code:string|null|undefined)=>messages[code??'']??'Não foi possível concluir a operação com a peça. Tente novamente.';

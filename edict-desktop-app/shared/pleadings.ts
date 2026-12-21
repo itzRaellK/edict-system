@@ -31,11 +31,15 @@ export interface PleadingsBridge {
   conclude(input:{id:string}):Promise<PleadingResult<null>>;
   remove(input:{id:string}):Promise<PleadingResult<null>>;
   resolve(input:{id:string;resolved:boolean}):Promise<PleadingResult<null>>;
+  /** The Word editor: `session` is the one of the presence in the pleading, which says whether this screen edits or only looks. */
+  open(input:{id:string;session:string;theme:'dark'|'light'}):Promise<PleadingResult<{key:string;editing:boolean;config:Record<string,unknown>}>>;
+  /** Turns what is open in the editor into a draft now, before a download. */
+  keep(input:{id:string}):Promise<PleadingResult<null>>;
   /** Native dialogs: the page receives only whether something was saved or sent. */
   save(input:{draftId:string}):Promise<PleadingResult<{done:boolean}>>;
   upload(input:{id:string;after:number}):Promise<PleadingResult<{done:boolean}>>;
 }
-export const pleadingOperations=['list','options','cases','get','create','fromTask','generate','conclude','remove','resolve'] as const;
+export const pleadingOperations=['list','options','cases','get','create','fromTask','generate','conclude','remove','resolve','open','keep'] as const;
 export type PleadingOperation=typeof pleadingOperations[number];
 /** The list and the open pleading are read again while an agent is working. */
 export const pleadingRefreshMs=6_000;
@@ -64,7 +68,10 @@ export function pleadingRequest(operation:PleadingOperation,input:unknown):{path
     return {path:base,method:'POST',body:JSON.stringify(value)};
   }
   if(operation==='resolve')return only('id','resolved')&&typeof value.resolved==='boolean'?{path:base+'/pending/'+value.id,method:'POST',body:JSON.stringify({resolved:value.resolved})}:null;
+  if(operation==='open')return only('id','session','theme')&&pleadingUuid(value.session)&&(value.theme==='dark'||value.theme==='light')
+    ?{path:`${base}/${value.id}/editor`,method:'POST',body:JSON.stringify({session:value.session,theme:value.theme})}:null;
   if(!only('id'))return null;
+  if(operation==='keep')return {path:`${base}/${value.id}/editor/save`,method:'POST'};
   if(operation==='fromTask')return {path:`${base}/tasks/${value.id}`,method:'POST'};
   return operation==='get'?{path:`${base}/${value.id}`,method:'GET'}:{path:`${base}/${value.id}/${operation==='remove'?'delete':operation}`,method:'POST'};
 }

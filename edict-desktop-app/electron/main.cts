@@ -15,6 +15,7 @@ import { WAKE_PHRASES } from '../shared/voice.js';
 import { messagingOperations } from '../shared/messaging.js';
 import { pleadingOperations } from '../shared/pleadings.js';
 import { PleadingFiles } from './pleading-files.cjs';
+import { RecordPresence } from './presence.cjs';
 import { errorReport, failedBridgeResult, failureReport, FailureReporter, newTraceId } from '../shared/failures.js';
 import { callTrace } from './correlation.cjs';
 
@@ -31,6 +32,7 @@ if (process.platform === 'win32') app.setAppUserModelId(applicationId);
 let window: BrowserWindow | null = null;
 let auth: DesktopAuth;
 let workspace: WorkspaceStore;
+let presence: RecordPresence;
 const backendSession=process.argv.find(value=>value.startsWith('--edict-backend-session='))?.slice('--edict-backend-session='.length);
 if(backendSession&&!/^[0-9a-f-]{36}$/.test(backendSession))throw new Error('Invalid backend session.');
 const backendConnection=new BackendConnection(backendSession?join(appDirectory,'.cache/backend-connections',backendSession+'.json'):undefined);
@@ -100,7 +102,11 @@ function createWindow() {
   window.on('unmaximize', publishState);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event) => event.preventDefault());
-  window.on('closed', () => { window = null; });
+  // The Word editor asks to confirm leaving; what was typed is already with its server, so closing never waits for it.
+  window.webContents.on('will-prevent-unload', event => event.preventDefault());
+  // A page loaded again starts without open records.
+  window.webContents.on('did-navigate', () => presence.clear());
+  window.on('closed', () => { window = null; presence.clear(); });
   if (developmentUrl) void window.loadURL(developmentUrl);
   else void window.loadFile(entryFile);
 }
@@ -121,9 +127,11 @@ void app.whenReady().then(() => {
     permission==='media'&&(details as {mediaType?:string}).mediaType==='audio'&&(contents===window?.webContents&&(developmentUrl?origin===developmentUrl:origin==='file://'||trustedPage(origin))||wake.owns(contents)));
   const loginMemory=new LoginMemory(app.getPath('userData'));
   auth = new DesktopAuth(appDirectory, (account) => {
-    if (!account) void workspace.close();
+    if (!account) { void workspace.close(); presence.clear(); }
     if (window && !window.isDestroyed()) window.webContents.send('auth:account-changed', account);
   },loginMemory,()=>backendConnection.wait());
+  presence=new RecordPresence(auth,state=>{if(window&&!window.isDestroyed())window.webContents.send('presence:changed',state);});
+  for(const operation of ['enter','update','leave'] as const)ipcMain.handle('presence:'+operation,(event,input:unknown)=>{assertTrusted(event);return presence[operation](input);});
   // Chat attachments report their progress on the same channel as the folder uploads (token = document id).
   auth.documentProgress=(token,sent,total)=>{if(window&&!window.isDestroyed())window.webContents.send('client-documents:progress',{token,sent,total});};
   // Failures of the screen (page errors and React), sent by the page through the bridge.

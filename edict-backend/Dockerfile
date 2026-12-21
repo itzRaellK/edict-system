@@ -19,7 +19,7 @@ COPY --chown=node:node certs ./certs
 # ffmpeg (images and video frames) and poppler (first PDF page) draw small document thumbnails;
 # ffmpeg and heif-convert (iPhone HEIC photos) turn other image formats into PNG for the document treatment.
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg poppler-utils libheif-examples && rm -rf /var/lib/apt/lists/*
-RUN mkdir -p /app/data/documents && chown -R node:node /app/data
+RUN mkdir -p /app/data/documents /run/edict && chown -R node:node /app/data /run/edict
 USER node
 EXPOSE 3100
 CMD ["node","dist/api.js"]

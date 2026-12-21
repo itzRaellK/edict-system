@@ -118,8 +118,20 @@ contextBridge.exposeInMainWorld('edict', {
     conclude: input => ipcRenderer.invoke('pleadings:conclude',input),
     remove: input => ipcRenderer.invoke('pleadings:remove',input),
     resolve: input => ipcRenderer.invoke('pleadings:resolve',input),
+    open: input => ipcRenderer.invoke('pleadings:open',input),
+    keep: input => ipcRenderer.invoke('pleadings:keep',input),
     save: input => ipcRenderer.invoke('pleadings:save',input),
     upload: input => ipcRenderer.invoke('pleadings:upload',input),
+  },
+  presence: {
+    enter: input => ipcRenderer.invoke('presence:enter',input),
+    update: input => ipcRenderer.invoke('presence:update',input),
+    leave: input => ipcRenderer.invoke('presence:leave',input),
+    onChanged: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on('presence:changed', listener);
+      return () => ipcRenderer.removeListener('presence:changed', listener);
+    },
   },
   runpod: {
     list: () => ipcRenderer.invoke('runpod:list'),

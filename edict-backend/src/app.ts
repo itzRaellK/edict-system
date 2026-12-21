@@ -19,6 +19,8 @@ import type { Voice } from './voice.js';
 import type { RunPodControl } from './integrations/runpod.js';
 import {RecordDecisionSchema,RecordSkipSchema,type RecordManagement} from './record-management.js';
 import {MessagingHistoryQuery,MessagingLinkBody,MessagingListQuery,MessagingPeopleQuery,MessagingSendBody,MessagingSimulationBody,MessagingStartBody,type Messaging} from './messaging.js';
+import {PleadingEditorBody,type PleadingEditing} from './pleadings/editing.js';
+import {PresenceBody,presenceKinds,type Presence} from './presence.js';
 import {PleadingCasesQuery,PleadingCreateBody,PleadingListQuery,PleadingOptionsQuery,type Pleadings} from './pleadings/service.js';
 
 declare module 'fastify' {interface FastifyRequest {actor:Actor|null}}
@@ -43,6 +45,8 @@ export interface AppServices {
   clientDocuments?:Pick<ClientDocuments,'upload'|'download'|'remove'|'change'|'thumbnailOf'>;
   voice?:Pick<Voice,'transcriptionToken'|'speech'>;
   messaging?:Messaging;
+  presence?:Pick<Presence,'touch'>;
+  editing?:Pick<PleadingEditing,'open'|'file'|'callback'|'settle'>;
   pleadings?:Pick<Pleadings,'list'|'options'|'cases'|'get'|'create'|'fromTask'|'generate'|'resolve'|'draft'|'saveDraft'|'conclude'|'remove'>;
   records?:Pick<RecordManagement,'decide'>&Partial<Pick<RecordManagement,'clientRemoval'|'deleteClient'>>;
   /** GPU pods of Integrações → RunPod: the RunPod key never leaves the backend; each start and stop goes to audit. */
@@ -108,6 +112,8 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     // A failure of the desktop is recorded even without a session (login screen, expired session): its author is then the Edict.
     // A Twilio não tem sessão: a autenticidade vem da assinatura, conferida na própria rota.
     if(request.routeOptions.url===executionSettings.integrations.twilio.webhookPath)return;
+    // O editor Word também não tem sessão: cada endereço dele é assinado e conferido na própria rota.
+    if(request.routeOptions.url==='/v1/editor/file'||request.routeOptions.url==='/v1/editor/callback')return;
     if(request.routeOptions.url==='/v1/failures'){request.actor=request.headers.authorization?await services.authenticate(request.headers.authorization).catch(()=>null):null;return;}
     request.actor=await services.authenticate(request.headers.authorization);
   });
@@ -143,6 +149,21 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     app.get('/v1/messaging/people',request=>messaging.people(request.actor!,parse(MessagingPeopleQuery,request.query)));
     app.post('/v1/messaging/conversations',request=>messaging.start(request.actor!,parse(MessagingStartBody,request.body)));
     app.post('/v1/messaging/simulations',async request=>({conversation:await messaging.simulate(request.actor!,parse(MessagingSimulationBody,request.body))}));
+  }
+  const checked=<T>(schema:z.ZodType<T>,value:unknown)=>{const result=schema.safeParse(value);if(!result.success)throw new ServiceError('invalid_request',400);return result.data;};
+  if(services.presence){
+    const presence=services.presence,target=z.object({kind:z.enum(presenceKinds),id:z.uuid()});
+    app.post('/v1/presence/:kind/:id',async request=>{
+      const {kind,id}=checked(target,request.params);
+      return {people:await presence.touch(kind,id,request.actor!,checked(PresenceBody,request.body))};
+    });
+  }
+  if(services.editing){
+    const editing=services.editing,id=(params:unknown)=>checked(z.object({id:z.uuid()}),params).id,token=(query:unknown)=>(query as {token?:unknown}).token;
+    app.post('/v1/pleadings/:id/editor',(request,reply)=>{reply.header('Cache-Control','private, no-store');return editing.open(request.actor!,id(request.params),checked(PleadingEditorBody,request.body));});
+    app.post('/v1/pleadings/:id/editor/save',async(request,reply)=>{await editing.settle(request.actor!,id(request.params),{alone:false});return reply.code(204).send();});
+    app.get('/v1/editor/file',async(request,reply)=>{const file=await editing.file(token(request.query));return reply.header('Cache-Control','private, no-store').type(file.mime).send(file.body);});
+    app.post('/v1/editor/callback',request=>editing.callback(token(request.query),request.headers.authorization));
   }
   if(services.pleadings){
     const pleadings=services.pleadings;

@@ -12,6 +12,8 @@ const type={id:uid(5),name:'Petição inicial',hasBase:true},matter={id:uid(8),n
 const other={id:uid(70),name:'Bruno Exemplo'};
 let server:Server,app:ElectronApplication,page:Page,directory:string,reads:number,uploads:{after:string|null;bytes:number}[],pleading:Record<string,any>|null,created:any,lists:Record<string,string>[],caseSearch:Record<string,string>[],caseWrites:Record<string,unknown>[],tasks:Record<string,any>[],followers:Record<string,any>[],taskLists:string[],dispatched:string[];
 let drafts:Record<string,any>[],pending:Record<string,any>[];
+/** The other person in the pleading, and what this screen asked of the editor. */
+let companion:{editing:boolean;version?:string}|null=null,opens:Record<string,unknown>[]=[],holder:string|null=null,editorDown=false;
 let many=0,removal:Promise<void>|null=null;
 const when='2026-12-18T14:00:00Z',row=()=>({...pleading,pendingCount:pending.filter(item=>!item.resolved).length,draftId:drafts[0]?.id??null,draftNumber:drafts[0]?.number??null});
 const detail=()=>({pleading:row(),pending,drafts,knowledge:drafts.length?[{title:'BPC/LOAS: petição inicial',training:false},{title:'Preferências do escritório',training:true}]:[]});
@@ -76,6 +78,16 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  if(url.pathname===`/v1/pleadings/drafts/${uid(20)}/content`){response.writeHead(200,{'content-disposition':"attachment; filename*=UTF-8''peca.docx"}).end('PK conteudo');return;}
  const resolved=/^\/v1\/pleadings\/pending\/(.+)$/.exec(url.pathname);
  if(resolved){pending.find(item=>item.id===resolved[1])!.resolved=JSON.parse(body.toString()).resolved;return done();}
+ if(url.pathname.startsWith('/v1/presence/pleading/')){
+  const {session,edit,leave}=JSON.parse(body.toString()),mine={session,userId:person.id,name:person.name,editing:edit&&!companion?.editing,since:2,version:null};holder=mine.editing&&!leave?session:holder===session?null:holder;
+  return json({people:[...(companion?[{session:uid(95),userId:other.id,name:other.name,since:1,version:null,...companion}]:[]),...(leave?[]:[mine])]});
+ }
+ if(url.pathname.endsWith('/editor/save'))return done();
+ if(url.pathname.endsWith('/editor')){
+  if(editorDown)return json({error:'editor_unavailable'},503);
+  const asked=JSON.parse(body.toString()),editing=holder===asked.session&&pleading!.situation==='reviewing';opens.push({...asked,editing});
+  return json({key:uid(20),editing,config:{editorConfig:{mode:editing?'edit':'view'}}});
+ }
  if(pleading&&url.pathname===`/v1/pleadings/${pleading.id}`){finish();return json(detail());}
  if(url.pathname.endsWith('/drafts')){uploads.push({after:url.searchParams.get('after'),bytes:body.length});drafts.unshift({id:uid(21),number:2,origin:'uploaded',author:person.name,createdAt:when});return done();}
  if(url.pathname.endsWith('/conclude')){pleading!.situation='concluded';return done();}
@@ -83,7 +95,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  json({},404);
 }
 test.beforeEach(async()=>{
- reads=0;uploads=[];pleading=null;drafts=[];pending=[];created=null;lists=[];caseSearch=[];caseWrites=[];tasks=[];followers=[];taskLists=[];dispatched=[];many=0;removal=null;
+ reads=0;uploads=[];pleading=null;drafts=[];pending=[];created=null;lists=[];caseSearch=[];caseWrites=[];tasks=[];followers=[];taskLists=[];dispatched=[];many=0;removal=null;companion=null;opens=[];holder=null;editorDown=false;
  directory=await mkdtemp(join(root,'.cache/pleadings-ui-'));server=createServer((request,response)=>{void serve(request,response);});
  await new Promise<void>(ready=>server.listen(0,'127.0.0.1',ready));
  const address='http://127.0.0.1:'+(server.address() as {port:number}).port,environment:Record<string,string>={};
@@ -91,7 +103,11 @@ test.beforeEach(async()=>{
  app=await _electron.launch({args:[root],env:{...environment,EDICT_START_HIDDEN:'1',EDICT_USER_DATA_DIR:directory,SUPABASE_URL:address,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_local_fixture'}});
  await app.evaluate(({},endpoint)=>{const native=globalThis.fetch;globalThis.fetch=(input,init)=>{const url=typeof input==='string'?input:input instanceof URL?input.toString():input.url;
   return native(url.startsWith('http://127.0.0.1:3100/')?url.replace('http://127.0.0.1:3100',endpoint):input,init);};},address);
- page=await app.firstWindow();await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));await page.emulateMedia({reducedMotion:'reduce'});
+ page=await app.firstWindow();
+ // The document server is a stand-in that says how it was opened (the real one is edict-backend/editor/edict.html).
+ await page.route('http://127.0.0.1:3101/**',route=>route.fulfill({contentType:'text/html',body:`<p></p><script>const tell=(type,more)=>parent.postMessage({source:'edict-editor',type,...more},'*');
+  addEventListener('message',({data})=>{document.querySelector('p').textContent=data.config.editorConfig.mode;tell('ready',{id:data.id});});tell('loaded');</script>`}));
+await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.setAudioMuted(true));await page.emulateMedia({reducedMotion:'reduce'});
  await page.getByLabel('E-mail corporativo').fill('pessoa@example.com');await page.getByLabel('Senha',{exact:true}).fill('fixture-password');
  await page.getByRole('button',{name:'Entrar',exact:true}).click();
  await page.getByRole('dialog',{name:'Chamar a Sophia pela voz?'}).getByRole('button',{name:'Agora não'}).click();
@@ -119,7 +135,7 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  await send.click();
  const dialog=page.getByRole('region',{name:'Petição inicial de Maria Fictícia da Silva'});
  // Inside the pleading: the document, and the files of the process beside it.
- const status=dialog.locator('header').getByRole('status'),generate=dialog.getByRole('button',{name:'Gerar',exact:true}),download=dialog.getByRole('button',{name:'Baixar',exact:true}),conclude=dialog.getByRole('button',{name:'Concluir',exact:true});
+ const status=dialog.locator('.client-folder-identity').getByRole('status'),generate=dialog.getByRole('button',{name:'Gerar',exact:true}),download=dialog.getByRole('button',{name:'Baixar',exact:true}),conclude=dialog.getByRole('button',{name:'Concluir',exact:true});
  await expect(status).toHaveText('Petição inicial · Escrevendo…');for(const button of [generate,download,conclude])await expect(button).toBeDisabled();
  expect(created).toMatchObject({caseId:kase.id,typeId:type.id,responsibleId:person.id,instructions:'Destacar o vínculo encerrado.'});
  await expect(status).toHaveText('Petição inicial · Em conferência',{timeout:20000});
@@ -155,6 +171,23 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  await page.getByRole('button',{name:/^Filtros/}).click();await filters.getByRole('button',{name:'Limpar filtros'}).click();await page.keyboard.press('Escape');await expect(table.getByText('Concluída')).toBeVisible();
  await table.getByRole('button',{name:/^Excluir /}).click();await page.getByRole('dialog',{name:'Excluir peça?'}).getByRole('button',{name:'Excluir definitivamente'}).click();
  await expect(page.getByText('Nenhuma peça criada neste mês.')).toBeVisible();
+});
+
+test('one person edits, the others look, and everyone sees who is there',async({},info)=>{
+ pleading={id:uid(90),...manyRow,clientName:'Maria Fictícia da Silva',instructions:null,concludedAt:null};drafts=[{id:uid(20),number:1,origin:'generated',author:null,createdAt:when}];companion={editing:true};
+ await page.getByRole('button',{name:'Peças',exact:true}).click();await page.getByRole('table',{name:'Peças'}).getByRole('button',{name:/^Abrir /}).click();
+ const view=page.getByRole('region',{name:'Petição inicial de Maria Fictícia da Silva'}),people=view.getByRole('list',{name:'Pessoas neste registro'}),mode=page.frameLocator('.document-editor iframe').locator('p');
+ await expect(view.getByText('Bruno está editando',{exact:true})).toBeVisible();await expect(people.getByRole('img')).toHaveCount(2);
+ await expect(people.getByRole('img',{name:'Bruno Exemplo está editando'})).toBeVisible();await expect(people.getByRole('img',{name:'Você está visualizando'})).toBeVisible();
+ await expect(mode).toHaveText('view');for(const name of ['Gerar','Concluir'])await expect(view.getByRole('button',{name,exact:true})).toBeDisabled();
+ await expect(view.getByRole('button',{name:'Editar',exact:true})).toHaveCount(0);await page.screenshot({path:info.outputPath('visualizando.png')});
+ // The place is free: it is taken by choice, never by surprise.
+ companion={editing:false};const edit=view.getByRole('button',{name:'Editar',exact:true});await expect(edit).toBeVisible({timeout:10000});await expect(view.getByText('Ninguém está editando')).toBeVisible();await expect(mode).toHaveText('view');
+ await edit.click();await expect(view.getByText('Você está editando',{exact:true})).toBeVisible();await expect(mode).toHaveText('edit');await expect(view.getByRole('button',{name:'Concluir',exact:true})).toBeEnabled();
+ expect(opens.at(-1)).toMatchObject({editing:true,theme:'dark'});await page.screenshot({path:info.outputPath('editando.png')});
+ // The container is still starting: the page waits and opens by itself.
+ await view.getByRole('button',{name:'Voltar às peças'}).click();editorDown=true;await page.getByRole('table',{name:'Peças'}).getByRole('button',{name:/^Abrir /}).click();
+ await expect(view.getByRole('status',{name:'O editor está iniciando'})).toBeVisible();editorDown=false;await expect(mode).toHaveText('edit',{timeout:10000});
 });
 
 test('the table loads as every other page: 100 at a time, skeletons, remembered filters and row feedback',async()=>{

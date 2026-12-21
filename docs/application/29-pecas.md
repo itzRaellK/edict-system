@@ -1,6 +1,6 @@
 # Peças
 
-Data: 18/12/2026. Estado: **etapas 1 a 5 implementadas: visual, guias e agentes, banco, geração em fila e tela Peças. Faltam o editor no Edict e o início pela Sophia.**
+Data: 18/12/2026. Estado: **etapas 1 a 5 implementadas: visual, guias e agentes, banco, geração em fila e tela Peças. O editor Word abre na peça desde 21/12/2026. Falta o início pela Sophia.**
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 

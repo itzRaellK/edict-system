@@ -16,7 +16,7 @@ O bloco universal (`status`, criação, atualização e inativação) e o audit 
 | `pleadings` | A peça de um processo: tipo, responsável, orientação e conclusão |
 | `generations` | Cada execução de um agente: criação ou correção de um rascunho |
 | `generation_trainings` | Treinamentos usados, com a cópia do texto como estava na execução |
-| `drafts` | Versões do DOCX; nenhuma é sobrescrita |
+| `drafts` | Versões do DOCX; nenhuma é sobrescrita. `origin`: escrita pelos agentes, editada no editor Word ou enviada |
 | `generation_sources` | Documento e página que sustentam cada bloco |
 | `pending_items` | O que conferir: marcado no texto, aviso do agente ou dado sem prova |
 

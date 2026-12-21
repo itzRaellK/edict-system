@@ -7,7 +7,7 @@ import type {ClientDocuments} from '../client-documents.js';
 import type {Actor} from '../contracts.js';
 import type {DocumentArchive} from '../document-processing/archive.js';
 import {ServiceError,publicError} from '../errors.js';
-import {guard} from '../failures.js';
+import {guard,reportFailure} from '../failures.js';
 import type {Backblaze} from '../integrations/backblaze.js';
 import {withSession,type RecordDatabase} from '../record-management.js';
 import {executionSettings} from '../settings.js';
@@ -16,6 +16,7 @@ import {fixPleading,generatePleading,type PleadingCase,type PleadingTraining} fr
 import {officeMemories} from '../workspace.js';
 import {guideText} from './guides/contract.js';
 import {pleadingGuides} from './guides/index.js';
+import type {PleadingEditing} from './editing.js';
 import {deletePleadings} from './removal.js';
 
 const DOCX='application/vnd.openxmlformats-officedocument.wordprocessingml.document',pageSize=100,optionSize=20;
@@ -46,6 +47,8 @@ const sha=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 
 /** The pleadings of the cases: the records, the queue of the agents, the drafts and the conclusion in the case folder. */
 export class Pleadings {
+  /** The Word editor, attached by the API; the worker has none. */
+  editing?:Pick<PleadingEditing,'settle'|'close'>;
   constructor(private readonly services:Services){}
   private session<T>(actor:Actor,work:(db:RecordDatabase)=>Promise<T>,readOnly=false){return withSession(this.services.database,actor,work,{readOnly});}
 
@@ -125,6 +128,8 @@ export class Pleadings {
           ORDER BY updated_at DESC,id LIMIT 1`,[task.case_id,task.type_id])).rows[0];
         if(!current)throw new ServiceError('pleading_nothing_to_correct',409);
         id=current.id;
+        // Refused here, before the task is linked, while someone else edits it.
+        await this.editing?.settle(actor,id);
       }
       await db.query('UPDATE tasks.tasks SET pleading_id=$2 WHERE id=$1',[taskId,id]);
       return {id,action:task.action};
@@ -136,6 +141,7 @@ export class Pleadings {
   /** Queues the agents. One run at a time for each pleading; a run whose time is over no longer holds the place. */
   private async queue(actor:Actor,pleadingId:string,kind:'creation'|'correction',taskId?:string){
     const generationId=randomUUID();
+    await this.editing?.settle(actor,pleadingId);
     await this.session(actor,async db=>{
       const pleading=(await db.query<{type_id:string;concluded:boolean}>('SELECT pleading_type_id AS type_id,concluded_at IS NOT NULL AS concluded FROM pleadings.pleadings WHERE id=$1 AND status=\'active\' FOR UPDATE',[pleadingId])).rows[0];
       if(!pleading)throw new ServiceError('pleading_not_found',404);
@@ -149,6 +155,7 @@ export class Pleadings {
       if(kind==='correction'&&!draft)throw new ServiceError('pleading_without_draft',409);
       await db.query("INSERT INTO pleadings.generations(id,pleading_id,kind,pleading_base_id,base_draft_id) VALUES($1,$2,$3,$4,$5)",[generationId,pleadingId,kind,base.id,draft?.id??null]);
     });
+    await this.editing?.close(pleadingId);
     try{await this.services.dispatch?.({generationId,pleadingId,actorId:actor.id,authId:actor.authId,...(taskId?{taskId}:{})});}
     catch{await this.fail(actor,generationId,'queue_busy');throw new ServiceError('queue_busy',429);}
   }
@@ -260,6 +267,29 @@ export class Pleadings {
     if(!file)throw new ServiceError('pleading_not_found',404);
     return {name:`${file.type} - ${file.client} - v${file.number}.docx`,mime:DOCX,body:await this.services.storage.streamById(file.file_id)};
   }
+  /** What the Word editor needs to know: the newest draft and whether the pleading can still change. */
+  async current(actor:Actor,pleadingId:string){
+    const row=await this.session(actor,async db=>(await db.query<{draftId:string|null;situation:string;type:string;client:string}>(`SELECT draft_id AS "draftId",situation,pleading_type AS type,client_name AS client
+      FROM pleadings.pleadings_overview WHERE id=$1`,[pleadingId])).rows[0],true);
+    if(!row)throw new ServiceError('pleading_not_found',404);
+    return {draftId:row.draftId,situation:row.situation,name:`${row.type} - ${row.client}.docx`};
+  }
+  /** What was edited in the Word editor becomes a new draft; the same content again is not a version. */
+  async keep(actor:Actor,pleadingId:string,bytes:Buffer){
+    const pleading=await this.session(actor,async db=>(await db.query<{client_id:string;concluded:boolean}>('SELECT client_id,concluded_at IS NOT NULL AS concluded FROM pleadings.pleadings_overview WHERE id=$1',[pleadingId])).rows[0],true);
+    if(!pleading)throw new ServiceError('pleading_not_found',404);
+    if(pleading.concluded){reportFailure({origin:'request',where:'Peças · editor Word',code:'pleading_concluded',actorId:actor.id,detail:'Alteração recebida depois da conclusão; o documento concluído foi mantido.'});return;}
+    const id=randomUUID(),key=`clients/${pleading.client_id}/pleadings/${pleadingId}/${id}.docx`,hash=sha(bytes),stored=await this.services.storage.put(key,bytes,DOCX);
+    const discard=()=>this.services.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>{});
+    const saved=await this.session(actor,async db=>{
+      await db.query('SELECT 1 FROM pleadings.pleadings WHERE id=$1 FOR UPDATE',[pleadingId]);
+      const last=(await db.query<{number:number;sha256:string}>('SELECT number,sha256 FROM pleadings.drafts WHERE pleading_id=$1 ORDER BY number DESC LIMIT 1',[pleadingId])).rows[0];
+      if(last?.sha256===hash)return false;
+      await db.query("INSERT INTO pleadings.drafts(id,pleading_id,number,origin,storage_key,file_id,sha256) VALUES($1,$2,$3,'edited',$4,$5,$6)",[id,pleadingId,(last?.number??0)+1,key,stored.id,hash]);
+      return true;
+    }).catch(async error=>{await discard();throw error;});
+    if(!saved)await discard();
+  }
   /** A DOCX edited outside: a new version, refused when someone saved another one after the version it came from. */
   async saveDraft(actor:Actor,pleadingId:string,after:number,source:AsyncIterable<Uint8Array>){
     const chunks:Uint8Array[]=[];let size=0;
@@ -279,6 +309,7 @@ export class Pleadings {
   }
   /** The person approves the current draft: it goes to the case folder and the pleading closes. */
   async conclude(actor:Actor,pleadingId:string){
+    await this.editing?.settle(actor,pleadingId);
     const current=await this.session(actor,async db=>(await db.query<{client_id:string;case_id:string;type:string;situation:string;file_id:string}>(`SELECT p.client_id,p.case_id,p.pleading_type AS type,p.situation,d.file_id
       FROM pleadings.pleadings_overview p JOIN pleadings.drafts d ON d.id=p.draft_id WHERE p.id=$1`,[pleadingId])).rows[0],true);
     if(!current)throw new ServiceError('pleading_without_draft',409);
@@ -286,8 +317,10 @@ export class Pleadings {
     const saved=await this.services.clientDocuments.upload(actor,current.client_id,{category:'process',caseId:current.case_id,title:current.type,fileName:'peca.docx'},
       await this.services.storage.streamById(current.file_id) as unknown as AsyncIterable<Uint8Array>) as {id:string};
     await this.session(actor,db=>db.query('UPDATE pleadings.pleadings SET concluded_at=now(),concluded_by=$2,document_id=$3 WHERE id=$1 AND concluded_at IS NULL',[pleadingId,actor.id,saved.id]));
+    await this.editing?.close(pleadingId);
   }
   async remove(actor:Actor,pleadingId:string){
+    await this.editing?.settle(actor,pleadingId);
     const keys=await this.session(actor,db=>deletePleadings(db,'id',pleadingId));
     for(const key of keys)await this.services.storage.removeClientObject(key,AbortSignal.timeout(60000)).catch(()=>console.warn(JSON.stringify({event:'pleadings.object_removal_failed'})));
   }

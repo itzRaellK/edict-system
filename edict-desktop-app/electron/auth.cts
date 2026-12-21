@@ -541,7 +541,7 @@ export class DesktopAuth {
     const version=this.sessionVersion;
     try{
       const response=await this.backendFetch(request.path,{method:request.method,body:request.body,
-        headers:request.body?{'content-type':'application/json'}:undefined,signal:AbortSignal.timeout(operation==='conclude'||operation==='remove'?60_000:20_000)});
+        headers:request.body?{'content-type':'application/json'}:undefined,signal:AbortSignal.timeout(['conclude','remove','generate','fromTask','keep'].includes(operation)?60_000:20_000)});
       if(!response||version!==this.sessionVersion)return {ok:false,code:'unauthorized'};
       const result=response.status===204?null:await response.json();
       if(version!==this.sessionVersion)return {ok:false,code:'unauthorized'};

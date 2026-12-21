@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Editor</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:transparent; }
+  .document { position:absolute; inset:0; opacity:0; pointer-events:none; }
+  .document.shown { opacity:1; pointer-events:auto; }
+  body.motion .document { transition:opacity .2s ease-out; }
+</style>
+</head>
+<body>
+<script src="/web-apps/apps/api/documents/api.js"></script>
+<script>
+// Bridge between the Edict (parent window, another origin) and the editor. It receives only a signed configuration and
+// answers what happened; nothing of the Edict is reachable from here.
+(() => {
+  let current = null, next = null, count = 0;
+  const tell = (type, more) => parent.postMessage({ source:'edict-editor', type, ...more }, '*');
+  const api = item => { const view = item.box.querySelector('iframe').contentWindow; return view.editor || view.Asc.editor; };
+  // The editor does not name its reading position: it is the number that follows ViewScrollToY. The two moves and the way
+  // back happen before anything is drawn.
+  function readingPosition(item) {
+    try {
+      const editor = api(item), before = [];
+      for (const part of Object.values(editor)) {
+        if (!part || typeof part !== 'object') continue;
+        // Some parts refuse to be read.
+        try { for (const name of Object.keys(part)) if (typeof part[name] === 'number') before.push([part, name, part[name]]); } catch { /* not this one */ }
+      }
+      const follows = mark => { editor.ViewScrollToY(mark); return ([part, name]) => part[name] === mark; };
+      const found = before.filter(follows(37)).filter(follows(53))[0], y = found ? found[2] : 0;
+      editor.ViewScrollToY(y);
+      return y;
+    } catch { return 0; }
+  }
+  // The new copy is still being laid out when it says it is ready, and goes back to the top while it adjusts the zoom: it is
+  // shown only after staying in the place for half a second.
+  async function restore(item, y) {
+    for (let attempt = 0, still = 0; y > 0 && attempt < 40 && still < 5; attempt++) {
+      if (readingPosition(item) === y) still++;
+      else { still = 0; try { api(item).ViewScrollToY(y); } catch { return; } }
+      await new Promise(done => setTimeout(done, 100));
+    }
+  }
+  function remove(item) { try { item.editor.destroyEditor(); } catch { /* already gone */ } item.box.remove(); }
+  function open({ config, id }) {
+    if (!window.DocsAPI) { tell('error', { id }); return; }
+    if (next) remove(next);
+    const box = document.createElement('div'), place = document.createElement('div'), viewing = config.editorConfig.mode === 'view';
+    box.className = 'document'; place.id = 'document-' + ++count; box.append(place); document.body.append(box);
+    const item = next = { box }, mine = () => item === next || item === current;
+    item.editor = new DocsAPI.DocEditor(place.id, { ...config, events: {
+      async onDocumentReady() {
+        if (item !== next) return;
+        if (current) await restore(item, readingPosition(current));
+        // Another one was opened meanwhile.
+        if (item !== next) return;
+        const previous = current;
+        current = item; next = null; box.classList.add('shown');
+        // The previous copy stays under the new one until it has appeared.
+        if (previous) setTimeout(() => remove(previous), 250);
+        tell('ready', { id });
+      },
+      onDocumentStateChange(event) { if (!viewing && item === current) tell('changed', { id, pending:event.data === true }); },
+      onError(event) { if (mine()) tell('error', { id, code:event.data && event.data.errorCode }); },
+      onOutdatedVersion() { if (mine()) tell('outdated', { id }); },
+      onRequestRefreshFile() { if (mine()) tell('outdated', { id }); },
+    } });
+  }
+  addEventListener('message', event => {
+    if (event.source !== parent || !event.data || event.data.target !== 'edict-editor') return;
+    document.body.classList.toggle('motion', event.data.motion !== false);
+    if (event.data.type === 'open') open(event.data);
+  });
+  tell('loaded');
+})();
+</script>
+</body>
+</html>
