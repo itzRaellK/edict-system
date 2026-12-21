@@ -1,6 +1,6 @@
 -- Edict | schema matters | functions
 -- Sem RPC de CRUD (06/12/2026): criar, editar, inativar e excluir sao escritas diretas nas tabelas (ver readme).
--- Aqui ficam o audit, as validacoes em triggers e o avanco do fluxo (advance_case).
+-- Aqui ficam as validacoes em triggers e o historico das etapas.
 
 -- matters.log_change foi substituida pelo trigger unico audit.log_change() em 11/12/2026.
 
@@ -18,21 +18,16 @@ $$;
 
 CREATE FUNCTION matters.check_case()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE first_stage uuid;
 BEGIN
   IF TG_OP='INSERT' THEN
     IF NOT EXISTS(SELECT 1 FROM customers.clients c WHERE c.id=NEW.client_id AND c.status='active') THEN
       RAISE EXCEPTION 'invalid_client' USING ERRCODE='22023';
     END IF;
-    -- O processo começa no primeiro estágio ativo (com atividade) da via escolhida.
-    SELECT g.id INTO first_stage FROM matters.case_stages g
-      WHERE g.status='active' AND g.track=(SELECT s.track FROM matters.case_stages s WHERE s.id=NEW.stage_id)
-        AND EXISTS(SELECT 1 FROM matters.case_activities a WHERE a.stage_id=g.id AND a.status='active')
-      ORDER BY g.sort_order LIMIT 1;
-    IF first_stage IS NULL OR first_stage<>NEW.stage_id THEN RAISE EXCEPTION 'invalid_start_stage' USING ERRCODE='22023'; END IF;
-    NEW.activity_id:=(SELECT a.id FROM matters.case_activities a WHERE a.stage_id=NEW.stage_id AND a.status='active' ORDER BY a.sort_order LIMIT 1);
-    NEW.situation_id:=(SELECT x.id FROM matters.case_situations x WHERE x.status='active' AND NOT x.closes_case ORDER BY x.sort_order LIMIT 1);
-    IF NEW.situation_id IS NULL THEN RAISE EXCEPTION 'flow_unavailable' USING ERRCODE='P0001'; END IF;
+    -- O processo começa em uma etapa ativa de uma fase que não encerra.
+    IF NOT EXISTS(SELECT 1 FROM matters.case_steps e JOIN matters.case_phases f ON f.id=e.phase_id
+      WHERE e.id=NEW.step_id AND e.status='active' AND f.status='active' AND NOT f.closes_case) THEN
+      RAISE EXCEPTION 'invalid_start_step' USING ERRCODE='22023';
+    END IF;
   ELSIF NEW.client_id<>OLD.client_id THEN
     RAISE EXCEPTION 'invalid_client' USING ERRCODE='22023';
   END IF;
@@ -48,10 +43,12 @@ BEGIN
      AND NOT EXISTS(SELECT 1 FROM users.users u WHERE u.id=NEW.responsible_user_id AND u.status='active') THEN
     RAISE EXCEPTION 'invalid_responsible' USING ERRCODE='22023';
   END IF;
-  IF TG_OP='UPDATE' AND NEW.situation_id<>OLD.situation_id THEN
+  -- O processo pode ir para qualquer etapa ativa, inclusive voltar ou encerrar.
+  IF TG_OP='UPDATE' AND NEW.step_id<>OLD.step_id THEN
     IF OLD.status<>'active' OR NEW.status<>'active' THEN RAISE EXCEPTION 'case_inactive' USING ERRCODE='P0001'; END IF;
-    IF NOT EXISTS(SELECT 1 FROM matters.case_situations x WHERE x.id=NEW.situation_id AND x.status='active') THEN
-      RAISE EXCEPTION 'invalid_situation' USING ERRCODE='22023';
+    IF NOT EXISTS(SELECT 1 FROM matters.case_steps e JOIN matters.case_phases f ON f.id=e.phase_id
+      WHERE e.id=NEW.step_id AND e.status='active' AND f.status='active') THEN
+      RAISE EXCEPTION 'invalid_step' USING ERRCODE='22023';
     END IF;
   END IF;
   RETURN NEW;
@@ -62,11 +59,11 @@ CREATE FUNCTION matters.track_case()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
   IF TG_OP='INSERT' THEN
-    INSERT INTO matters.case_progress(case_id,kind,stage_id,activity_id) VALUES(NEW.id,'started',NEW.stage_id,NEW.activity_id);
+    INSERT INTO matters.case_progress(case_id,step_id) VALUES(NEW.id,NEW.step_id);
     RETURN NEW;
   END IF;
-  IF NEW.situation_id<>OLD.situation_id THEN
-    INSERT INTO matters.case_progress(case_id,kind,stage_id,situation_id) VALUES(NEW.id,'situation_changed',NEW.stage_id,NEW.situation_id);
+  IF NEW.step_id<>OLD.step_id THEN
+    INSERT INTO matters.case_progress(case_id,step_id) VALUES(NEW.id,NEW.step_id);
   END IF;
   -- Secundários seguem a área e nunca repetem o principal.
   UPDATE matters.case_matter_types l SET status='inactive'
@@ -93,42 +90,5 @@ BEGIN
     END IF;
   END IF;
   RETURN NEW;
-END;
-$$;
-
--- Linha da view para o retorno de advance_case.
-CREATE FUNCTION matters.case_row(p_id uuid)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-  SELECT to_jsonb(v) FROM matters.cases_overview v WHERE v.id=p_id;
-$$;
-
--- Fluxo: conclui a atividade atual e atribui a proxima (trava contra conclusao dupla).
-CREATE FUNCTION matters.advance_case(p_id uuid,p_activity_id uuid)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE current matters.cases; next_stage uuid; next_activity uuid;
-BEGIN
-  PERFORM users.require_session();
-  SELECT * INTO current FROM matters.cases WHERE id=p_id FOR UPDATE;
-  IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
-  IF current.status<>'active' OR EXISTS(SELECT 1 FROM matters.case_situations x WHERE x.id=current.situation_id AND x.closes_case) THEN
-    RAISE EXCEPTION 'case_closed' USING ERRCODE='P0001';
-  END IF;
-  -- A atividade informada precisa ser a atual: evita concluir duas vezes a mesma atividade.
-  IF p_activity_id IS DISTINCT FROM current.activity_id THEN RAISE EXCEPTION 'stale_activity' USING ERRCODE='40001'; END IF;
-  SELECT a.id INTO next_activity FROM matters.case_activities a
-    WHERE a.stage_id=current.stage_id AND a.status='active'
-      AND a.sort_order>(SELECT sort_order FROM matters.case_activities WHERE id=current.activity_id)
-    ORDER BY a.sort_order LIMIT 1;
-  next_stage:=current.stage_id;
-  IF next_activity IS NULL THEN
-    SELECT g.id,v.id INTO next_stage,next_activity FROM matters.case_stages g
-      JOIN LATERAL (SELECT a.id FROM matters.case_activities a WHERE a.stage_id=g.id AND a.status='active' ORDER BY a.sort_order LIMIT 1) v ON true
-      WHERE g.status='active' AND g.sort_order>(SELECT sort_order FROM matters.case_stages WHERE id=current.stage_id)
-      ORDER BY g.sort_order LIMIT 1;
-    IF next_activity IS NULL THEN RAISE EXCEPTION 'flow_finished' USING ERRCODE='P0001'; END IF;
-  END IF;
-  INSERT INTO matters.case_progress(case_id,kind,stage_id,activity_id) VALUES(p_id,'activity_completed',current.stage_id,current.activity_id);
-  UPDATE matters.cases SET stage_id=next_stage,activity_id=next_activity WHERE id=p_id;
-  RETURN matters.case_row(p_id);
 END;
 $$;

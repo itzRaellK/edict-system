@@ -61,7 +61,7 @@ Views de leitura com `users.session_access`, como as demais:
 - **Linha do tempo da demanda:** movimentações ligadas, documentos ligados (à demanda e ao processo) com a anotação do contexto documental, e o andamento do processo (`matters.case_progress`), em ordem cronológica.
 - **Contexto em camadas:** para uma demanda ou processo, os itens da demanda, os gerais da pessoa e os das outras demandas da mesma pessoa, cada um marcado com a camada.
 
-A Sophia e Tarefas treinadas consultam essa leitura pelo Administrador de Contexto. Ela inclui estágio e atividade atuais dos processos ligados às demandas e os processos do cliente que ainda estão sem demanda. Demandas e movimentações usam o contrato universal de registros para as alterações pela Sophia.
+A Sophia e Tarefas treinadas consultam essa leitura pelo Administrador de Contexto. Ela inclui a fase e a etapa atuais dos processos ligados às demandas e os processos do cliente que ainda estão sem demanda. Demandas e movimentações usam o contrato universal de registros para as alterações pela Sophia.
 
 ## Integração com a Sophia (08/12/2026)
 
@@ -73,7 +73,7 @@ A Sophia e Tarefas treinadas consultam essa leitura pelo Administrador de Contex
 
 ## Linha do tempo e tela (08/12/2026)
 
-- **`context.timeline`:** view aplicada em 08/12/2026, uma linha por evento da pessoa (pelo documento): movimentações (relato, pendências, autor, unidade), demandas abertas (área, processo e situação) e documentos da pasta com a leitura. Cada evento traz as demandas a que se refere (`[]` = geral). É lida pela tela e pela Sophia (`client_context`).
+- **`context.timeline`:** view aplicada em 08/12/2026, uma linha por evento da pessoa (pelo documento): movimentações (relato, pendências, autor, unidade), demandas abertas (área, processo, fase e etapa) e documentos da pasta com a leitura. Cada evento traz as demandas a que se refere (`[]` = geral). É lida pela tela e pela Sophia (`client_context`).
 - **API:** o schema `context` entrou em `pgrst.db_schemas` do papel `authenticator` (com `NOTIFY pgrst`), para a ponte do desktop ler a view.
 - **Tela:** em Clientes e em Comercial, a ação "Contexto" de cada linha abre o painel à direita (`src/components/context/ContextPanel.tsx`). A tabela encolhe e a página se alarga para a área livre, com a mesma transição. O painel tem filtros por demanda (Todos, cada assunto, Geral) e cards por dia: movimentação, demanda aberta e documento, com textos longos e listas de pontos que abrem e fecham suavemente. Fecha pelo X ou por Escape. Mostra os 200 eventos mais recentes.
 

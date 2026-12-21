@@ -23,7 +23,7 @@ export async function prepareMessagingBriefing(provider:ModelProvider,audit:Pick
     ...(registration?[{category:'registration',title:registration.kind==='client'?'Cadastro de cliente':'Cadastro de lead',
       date:registration.updatedAt,details:{status:registration.status,situacao:registration.situation,tipoDeAcao:registration.matterType}} as const]:[]),
     ...context.processes.slice(0,6).map(item=>({category:'processes',title:item.action,date:item.updatedAt,
-      details:{etapa:item.stage,atividade:item.activity,situacao:item.situation}} as const)),
+      details:{fase:item.phase,etapa:item.step}} as const)),
     ...recentEvents.map(item=>({category:item.event==='document'?'documents':'records',title:item.title,date:item.occurred_at,
       details:{tipo:item.event,relato:item.body?.slice(0,750),pendencia:item.pending?.slice(0,250),
         leitura:item.details.reading,pontos:item.details.points?.slice(0,4).map(point=>point.slice(0,180))}} as const)),

@@ -222,7 +222,7 @@ void app.whenReady().then(() => {
   for(const operation of ['list','options','counts','snapshot'] as const) {
     ipcMain.handle('audit:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.readAudit(operation,input);});
   }
-  for(const operation of ['list','options','progress','save','advance','setSituation','setStatus','remove'] as const) {
+  for(const operation of ['list','options','save','setStatus','remove'] as const) {
     ipcMain.handle('cases:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCases(operation,input);});
   }
   ipcMain.handle('integrations:list', (event,input: unknown) => { assertTrusted(event); return auth.integration('list',input); });

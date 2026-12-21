@@ -134,7 +134,7 @@ export class Pleadings {
         FROM pleadings.pleading_bases b WHERE g.id=$1 AND g.state='queued' AND b.id=g.pleading_base_id RETURNING b.storage_key AS base_key`,[task.generationId,limitMs])).rows[0];
       if(!generation)return null;
       const pleading=(await db.query<Record<string,any>>(`SELECT p.case_id,p.client_id,p.pleading_type,p.instructions,c.practice_area->>'name' AS area,c.matter_type->>'name' AS matter,
-        c.secondary_matter_types AS secondary,c.protocol_number,c.lawsuit_number,c.stage->>'name' AS stage FROM pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.id=p.case_id WHERE p.id=$1`,[task.pleadingId])).rows[0]!;
+        c.secondary_matter_types AS secondary,c.protocol_number,c.lawsuit_number,concat_ws(' · ',c.phase->>'name',c.step->>'name') AS step FROM pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.id=p.case_id WHERE p.id=$1`,[task.pleadingId])).rows[0]!;
       const client=(await db.query<{fields:Record<string,string|null>;labels:Record<string,string|null>}>('SELECT fields,labels FROM customers.client_edit_details WHERE id=$1',[pleading.client_id])).rows[0]!;
       const signatures=(await db.query<Signature>('SELECT line,position,name,oab FROM pleadings.pleading_signatures WHERE pleading_id=$1 ORDER BY line,position',[task.pleadingId])).rows;
       // The client folder and this case; the folder of another case of the same person is not evidence here.
@@ -149,7 +149,7 @@ export class Pleadings {
       cpf_cnpj:client.fields.document,rg:client.fields.identity_number,telefone:client.fields.phone,cep:client.fields.postal_code,endereco:client.fields.address,
       bairro:client.fields.neighborhood,cidade:client.labels.city??client.fields.city_name}).filter((entry):entry is [string,string]=>!!entry[1]))},
       process:Object.fromEntries(Object.entries({area:pleading.area,tipo_de_acao:pleading.matter,tipos_secundarios:(pleading.secondary as {name:string}[]).map(item=>item.name).join(', '),
-        protocolo:pleading.protocol_number,numero_cnj:pleading.lawsuit_number,etapa:pleading.stage}).filter((entry):entry is [string,string]=>!!entry[1])),
+        protocolo:pleading.protocol_number,numero_cnj:pleading.lawsuit_number,etapa:pleading.step}).filter((entry):entry is [string,string]=>!!entry[1])),
       ...(pleading.instructions?{guidance:pleading.instructions}:{}),signatures:loaded.signatures,documents:read.documents.map(({title,pages})=>({title,pages})),
       today:new Date().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})};
     const base=await this.services.storage.get(loaded.generation.base_key,signal);

@@ -79,7 +79,7 @@ export function ContextEventItem({item}:{item:TimelineEvent}){
    <p className="context-event-when"><time dateTime={item.occurred_at}>{dayOf(item.occurred_at)} às {timeOf(item.occurred_at)}</time></p>
    <p className="context-event-title"><span>{kinds[item.event]}</span> {item.title}</p>
    {kind&&<p className="context-meta">{kind}</p>}
-   {item.event==='demand'&&<p className="context-body">{[item.details.area,item.details.case?`Processo ${item.details.case.lawsuit_number??item.details.case.protocol_number??'sem número'}${item.details.case.situation?` · ${item.details.case.situation}`:''}`:'Ainda sem processo'].filter(Boolean).join(' · ')}</p>}
+   {item.event==='demand'&&<p className="context-body">{[item.details.area,item.details.case?`Processo ${item.details.case.lawsuit_number??item.details.case.protocol_number??'sem número'}${item.details.case.step?` · ${item.details.case.phase} · ${item.details.case.step}`:''}`:'Ainda sem processo'].filter(Boolean).join(' · ')}</p>}
    {item.event==='document'&&item.details.reading!=='ready'&&<p className="context-meta">{readingState[item.details.reading??'stored']??readingState.stored}</p>}
    {item.body&&<LongText text={item.body}/>}
    {item.pending&&<p className="context-pending"><strong>Pendências:</strong> {item.pending}</p>}

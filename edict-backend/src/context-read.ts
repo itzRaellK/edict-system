@@ -22,8 +22,8 @@ const cut=(text:string|null,limit:number)=>text&&text.length>limit?text.slice(0,
 const day=(value:string)=>new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'});
 
 type Interaction={id:string;occurred_at:string;kind:string;unit:string;report:string;pending:string|null;registered_by:string|null;demands:{id:string;matter_type:string}[]};
-type Demand={id:string;matter_type:{name:string;area:string};case:{id:string;protocol_number:string|null;lawsuit_number:string|null;situation:string|null}|null;status:string;created_at:string;author:string|null};
-type Case={id:string;protocol_number:string|null;lawsuit_number:string|null;situation:string;stage:string;track:string;activity:string;matter_type:string;status:string;updated_at:string};
+type Demand={id:string;matter_type:{name:string;area:string};case:{id:string;protocol_number:string|null;lawsuit_number:string|null;phase:string|null;step:string|null}|null;status:string;created_at:string;author:string|null};
+type Case={id:string;protocol_number:string|null;lawsuit_number:string|null;phase:string;step:string;matter_type:string;status:string;updated_at:string};
 type Document={occurred_at:string;title:string;body:string|null;author:string|null;demands:{id:string;matter_type:string}[];details:{
   ref:string;category:string|null;kind:string|null;points:string[]|null;uncertainties:string[]|null;reading:string;
 }};
@@ -65,7 +65,7 @@ export async function readPersonContext(db:RecordDatabase,document:string){
       coalesce((SELECT json_agg(t ORDER BY t.occurred_at,t.details->>'ref') FROM (SELECT occurred_at,title,body,author,demands,details FROM context.timeline
         WHERE person_document=$1 AND event='document' AND status='active') t),'[]') AS documents,
       coalesce((SELECT json_agg(c ORDER BY c.updated_at DESC,c.id) FROM (SELECT id,protocol_number,lawsuit_number,updated_at,status,
-        situation->>'name' AS situation,stage->>'name' AS stage,stage->>'track' AS track,activity->>'name' AS activity,matter_type->>'name' AS matter_type
+        phase->>'name' AS phase,step->>'name' AS step,matter_type->>'name' AS matter_type
         FROM matters.cases_overview WHERE client->>'document'=$1) c),'[]') AS cases`,[document]);
     return {demands:layersRow?.demands??[],interactions:layersRow?.interactions??[],
       documents:layersRow?.documents??[],cases:layersRow?.cases??[]};
@@ -79,8 +79,7 @@ export function describePersonContext({demands,interactions,documents,cases}:Awa
     const casesById=new Map(cases.map(item=>[item.id,item]));
     const linkedCases=new Set(demands.flatMap(demand=>demand.case?.id?[demand.case.id]:[]));
     const describeCase=(item:NonNullable<Demand['case']>,current:Case|undefined)=>({ref:item.id,protocolo:item.protocol_number,numero:item.lawsuit_number,
-      situacao:current?.situation??item.situation,estagio:current?.stage,atividade:current?.activity,
-      via:current?.track==='administrative'?'administrativa':current?.track==='judicial'?'judicial':undefined,
+      fase:current?.phase??item.phase,etapa:current?.step??item.step,
       assunto:current?.matter_type,status:current?current.status==='active'?'ativo':'inativo':undefined});
     const generalCases=cases.filter(item=>!linkedCases.has(item.id)).map(item=>describeCase(item,item));
     const describeDocument=(item:typeof documents[number],includeDetails=true)=>({ref:item.details.ref,titulo:item.title,pasta:item.details.category,quando:day(item.occurred_at),

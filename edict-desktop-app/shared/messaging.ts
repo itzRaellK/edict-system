@@ -61,7 +61,7 @@ export interface MessagingContext {
   registration:MessagingRegistration|null;
   summary:{demand:number;interaction:number;document:number;process:number}|null;
   events:TimelineEvent[];
-  processes:{id:string;action:string;stage:string|null;activity:string|null;situation:string|null;number:string|null;updatedAt:string}[];
+  processes:{id:string;action:string;phase:string|null;step:string|null;number:string|null;updatedAt:string}[];
 }
 export interface MessagingBriefing {
   points:{category:'registration'|'processes'|'documents'|'records';text:string;sources:{title:string;date:string}[]}[];
@@ -100,7 +100,7 @@ export function messagingContext(value:unknown):MessagingContext|null{
   if(summary!==null&&(!summary||typeof summary!=='object'||![summary.demand,summary.interaction,summary.document,summary.process]
     .every(count=>Number.isSafeInteger(count)&&count>=0)))return null;
   if(!Array.isArray(processes)||processes.length>60||!processes.every(item=>item&&uuid(item.id)&&text(item.action,300)&&date(item.updatedAt)
-    &&[item.stage,item.activity,item.situation,item.number].every(value=>value===null||typeof value==='string')))return null;
+    &&[item.phase,item.step,item.number].every(value=>value===null||typeof value==='string')))return null;
   const timeline=timelinePage(events);
   return timeline?{link,registration,summary,events:timeline,processes}:null;
 }

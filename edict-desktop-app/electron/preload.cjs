@@ -140,10 +140,7 @@ contextBridge.exposeInMainWorld('edict', {
   cases: {
     list: input => ipcRenderer.invoke('cases:list',input),
     options: input => ipcRenderer.invoke('cases:options',input),
-    progress: input => ipcRenderer.invoke('cases:progress',input),
     save: input => ipcRenderer.invoke('cases:save',input),
-    advance: input => ipcRenderer.invoke('cases:advance',input),
-    setSituation: input => ipcRenderer.invoke('cases:setSituation',input),
     setStatus: input => ipcRenderer.invoke('cases:setStatus',input),
     remove: input => ipcRenderer.invoke('cases:remove',input),
   },

@@ -4,7 +4,7 @@ Registro da conversa de 20/12/2026. O usuário pediu para documentar as ideias a
 
 > **Em espera desde 20/12/2026.** O usuário vai repensar a página Etapas e o schema `steps`. Antes deles, será definida a estrutura dos processos e do sistema de tarefas. Duas direções já informadas: a análise acontece antes do processo, que só é criado quando o caso segue; e uma tarefa pode existir sem processo, com algumas delas atualizando a etapa dele. Consulte [o sistema de tarefas](tarefas.md).
 >
-> **Atualização de 21/12/2026.** As etapas continuam para o futuro. O usuário definiu que o processo pode ser criado a qualquer momento para quem já é cliente, que toda tarefa fica em um processo e que Arquivado é uma etapa final, possível a qualquer momento. Isso substitui, neste documento, a criação do processo só depois da análise e a tarefa sem processo.
+> **Atualização de 21/12/2026.** As etapas continuam para o futuro. O usuário definiu que o processo pode ser criado a qualquer momento para quem já é cliente, que toda tarefa fica em um processo e que Arquivado é uma etapa final, possível a qualquer momento. Isso substitui, neste documento, a criação do processo só depois da análise e a tarefa sem processo. No mesmo dia, as fases e etapas do processo foram criadas em `matters` ([documento](../database/supabase/matters/readme.md)); a página Etapas e o schema `steps` continuam em espera.
 
 ## Página Etapas
 

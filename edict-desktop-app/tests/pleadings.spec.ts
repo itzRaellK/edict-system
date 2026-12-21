@@ -9,7 +9,7 @@ const root=resolve(fileURLToPath(new URL('../',import.meta.url))),uid=(n:number)
 const person={id:uid(1),name:'Advogada Exemplo',unit:{id:uid(2),name:'Unidade'},sector:{id:uid(3),name:'Jurídico'},role:{id:uid(4),name:'Colaborador',code:'member'}};
 const type={id:uid(5),name:'Petição inicial',hasBase:true},matter={id:uid(8),name:'Benefício de Prestação Continuada (BPC/LOAS)',area:'Previdenciário'},
  kase={id:uid(6),clientName:'Maria Fictícia da Silva',clientDocument:'90123456001',matterType:matter.name,lawsuitNumber:null,protocolNumber:'1234567890'};
-let server:Server,app:ElectronApplication,page:Page,directory:string,reads:number,uploads:{after:string|null;bytes:number}[],pleading:Record<string,any>|null,created:any,lists:Record<string,string>[],caseSearch:Record<string,string>[];
+let server:Server,app:ElectronApplication,page:Page,directory:string,reads:number,uploads:{after:string|null;bytes:number}[],pleading:Record<string,any>|null,created:any,lists:Record<string,string>[],caseSearch:Record<string,string>[],caseWrites:Record<string,unknown>[];
 let drafts:Record<string,any>[],pending:Record<string,any>[];
 let many=0,removal:Promise<void>|null=null;
 const when='2026-12-18T14:00:00Z',row=()=>({...pleading,pendingCount:pending.filter(item=>!item.resolved).length,draftId:drafts[0]?.id??null,draftNumber:drafts[0]?.number??null});
@@ -33,13 +33,15 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  const file=(n:number,title:string,name:string)=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:'application/msword',byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false});
  if(url.pathname==='/rest/v1/client_documents')return json([file(40,'Laudo médico','901.234.560-01 - Laudo médico.doc')]);
  if(url.pathname==='/rest/v1/case_references')return json([file(41,'Comprovante de residência em nome da mãe, com declaração de moradia e conta de energia','901.234.560-01 - Comprovante de residência.doc')]);
+ if(url.pathname==='/rest/v1/cases'&&request.method==='PATCH'){caseWrites.push(JSON.parse(body.toString()));return json([{id:uid(50)}]);}
+ if(url.pathname==='/rest/v1/case_matter_types')return json([]);
  if(url.pathname==='/rest/v1/cases_overview'){
   const item=(n:number,client:string,protocol:string|null,lawsuit:string|null)=>({id:uid(n),status:'active',created_at:new Date().toISOString(),updated_at:when,protocol_number:protocol,lawsuit_number:lawsuit,client:{id:uid(7),name:client,document:kase.clientDocument},
-   practice_area:{id:uid(10),name:matter.area},matter_type:{id:matter.id,name:matter.name},secondary_matter_types:[],responsible:{id:person.id,name:person.name},stage:{id:uid(60),name:'Preparação judicial',track:'judicial'},
-   activity:{id:uid(61),name:'Reunir documentação complementar'},situation:{id:uid(62),name:'Em andamento',closes_case:false}});
+   practice_area:{id:uid(10),name:matter.area},matter_type:{id:matter.id,name:matter.name},secondary_matter_types:[],responsible:{id:person.id,name:person.name},phase:{id:uid(60),name:'Judicial',closes_case:false},step:{id:uid(61),name:'Preparação'}});
+  if(url.searchParams.get('id')?.startsWith('eq.')){const row=item(50,'Maria Fictícia da Silva',null,'90001140020268130025');return json({...row,phase:{id:uid(63),name:'Encerramento',closes_case:true},step:{id:uid(64),name:'Arquivado'}});}
   return json([item(50,'Maria Fictícia da Silva',null,'90001140020268130025'),item(51,'João Fictício Pereira','9000974037',null),item(52,'Ana Fictícia Souza',null,null)]);
  }
- if(url.pathname==='/rest/v1/case_options')return json(url.searchParams.get('field')==='eq.responsible'?[{value:person.id,label:person.name}]:url.searchParams.get('field')==='eq.practice_area'?[{value:uid(10),label:matter.area}]:url.searchParams.get('parent')==='eq.'+uid(10)?[{value:matter.id,label:matter.name}]:[]);
+ if(url.pathname==='/rest/v1/case_options')return json(url.searchParams.get('field')==='eq.phase'?[{value:uid(60),label:'Judicial'},{value:uid(63),label:'Encerramento'}]:url.searchParams.get('field')==='eq.step'&&url.searchParams.get('parent')==='eq.'+uid(63)?[{value:uid(64),label:'Arquivado'}]:url.searchParams.get('field')==='eq.responsible'?[{value:person.id,label:person.name}]:url.searchParams.get('field')==='eq.practice_area'?[{value:uid(10),label:matter.area}]:url.searchParams.get('parent')==='eq.'+uid(10)?[{value:matter.id,label:matter.name}]:[]);
  if(url.pathname.startsWith('/v1/sophia/conversations'))return json({items:[],nextCursor:null});
  if(url.pathname==='/v1/pleadings/options')return json({options:[{value:type.id,label:type.name}],nextOffset:null});
  if(url.pathname==='/v1/pleadings/cases'){caseSearch.push(Object.fromEntries(url.searchParams));return json({options:[kase],nextOffset:null});}
@@ -62,7 +64,7 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  json({},404);
 }
 test.beforeEach(async()=>{
- reads=0;uploads=[];pleading=null;drafts=[];pending=[];created=null;lists=[];caseSearch=[];many=0;removal=null;
+ reads=0;uploads=[];pleading=null;drafts=[];pending=[];created=null;lists=[];caseSearch=[];caseWrites=[];many=0;removal=null;
  directory=await mkdtemp(join(root,'.cache/pleadings-ui-'));server=createServer((request,response)=>{void serve(request,response);});
  await new Promise<void>(ready=>server.listen(0,'127.0.0.1',ready));
  const address='http://127.0.0.1:'+(server.address() as {port:number}).port,environment:Record<string,string>={};
@@ -159,11 +161,19 @@ test('Processos shows whose process it is, its number and what is being done, wi
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1120,720));await page.evaluate(()=>{document.documentElement.dataset.theme='light';});
  await page.getByRole('button',{name:'Processos',exact:true}).click();
  const table=page.getByRole('table',{name:'Processos'});await expect(table.locator('tbody .data-row')).toHaveCount(3);
- expect(await table.getByRole('columnheader').allInnerTexts()).toEqual(['Cliente','Processo','Tipo de ação','Responsável','Estágio','Ações']);
+ expect(await table.getByRole('columnheader').allInnerTexts()).toEqual(['Cliente','Processo','Tipo de ação','Responsável','Fase','Etapa','Ações']);
  const cells=(row:number)=>table.locator('tbody .data-row').nth(row).getByRole('cell').allInnerTexts();
- expect((await cells(0)).slice(0,5)).toEqual(['Maria Fictícia da Silva','9000114-00.2026.8.13.0025',matter.name,person.name,'Reunir documentação complementar']);
+ expect((await cells(0)).slice(0,6)).toEqual(['Maria Fictícia da Silva','9000114-00.2026.8.13.0025',matter.name,person.name,'Judicial','Preparação']);
  expect((await cells(1))[1]).toBe('9000974037');expect((await cells(2))[1]).toBe('Sem número');
  expect(await page.locator('.data-viewport').evaluate(element=>element.scrollWidth-element.clientWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath('processos.png')});
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
- expect(await page.getByRole('group',{name:'Filtros da tabela'}).locator('input').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')))).toEqual(['Nome, CPF/CNPJ ou número do processo','Área','Tipo de ação principal','Responsável','Estágio','Status','Mês','Ano']);
+ expect(await page.getByRole('group',{name:'Filtros da tabela'}).locator('input').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')))).toEqual(['Nome, CPF/CNPJ ou número do processo','Área','Tipo de ação principal','Responsável','Fase','Etapa','Status','Mês','Ano']);
+ await page.keyboard.press('Escape');
+ // The phase and the step are fields of the process; there is no separate Andamento.
+ await expect(table.getByRole('button',{name:/^Andamento/})).toHaveCount(0);
+ await table.getByRole('button',{name:/^Editar /}).first().click();const form=page.getByRole('dialog',{name:'Processo'});
+ await expect(form.getByRole('combobox',{name:'Fase'})).toHaveValue('Judicial');await expect(form.getByRole('combobox',{name:'Etapa'})).toHaveValue('Preparação');await page.screenshot({path:info.outputPath('processo-editar.png')});
+ await form.getByRole('combobox',{name:'Fase'}).click();await page.getByRole('option',{name:'Encerramento'}).click();await expect(form.getByRole('combobox',{name:'Etapa'})).toHaveValue('');
+ await form.getByRole('combobox',{name:'Etapa'}).click();await page.getByRole('option',{name:'Arquivado'}).click();await form.getByRole('button',{name:'Salvar'}).click();await expect(form).toHaveCount(0);
+ expect(caseWrites).toEqual([expect.objectContaining({step_id:uid(64)})]);await expect(table.locator('tbody .data-row').first()).toContainText('Arquivado');
 });

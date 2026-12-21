@@ -11,7 +11,7 @@ SELECT d.id,d.client_id,d.lead_id,coalesce(d.client_id,cv.id) AS person_client_i
   coalesce(c.name,cv.name,l.name) AS person_name,coalesce(c.document,cv.document,l.cpf) AS person_document,
   jsonb_build_object('id',mt.id,'name',mt.name,'area',pa.name) AS matter_type,
   CASE WHEN k.id IS NOT NULL THEN jsonb_build_object('id',k.id,'protocol_number',k.protocol_number,'lawsuit_number',k.lawsuit_number,
-    'situation',cs.name) END AS "case",
+    'phase',cf.name,'step',ce.name) END AS "case",
   d.status,d.created_at,d.updated_at
 FROM context.demands d
 JOIN matters.matter_types mt ON mt.id=d.matter_type_id
@@ -20,7 +20,8 @@ LEFT JOIN customers.clients c ON c.id=d.client_id
 LEFT JOIN customers.leads l ON l.id=d.lead_id
 LEFT JOIN customers.clients cv ON d.client_id IS NULL AND cv.lead_id=d.lead_id
 LEFT JOIN matters.cases k ON k.id=d.case_id
-LEFT JOIN matters.case_situations cs ON cs.id=k.situation_id
+LEFT JOIN matters.case_steps ce ON ce.id=k.step_id
+LEFT JOIN matters.case_phases cf ON cf.id=ce.phase_id
 WHERE (SELECT allowed FROM users.session_access);
 
 CREATE VIEW context.demand_edit_details WITH (security_invoker=false,security_barrier=true) AS

@@ -7,7 +7,7 @@ interface ContextEvent {
   id:string;event:ContextKind;occurred_at:string;title:string;body:string|null;pending:string|null;author:string|null;
   demands:{id:string;matter_type:string}[];
   details:{reading?:string;kind?:string|null;points?:string[]|null;uncertainties?:string[]|null;category?:string|null;
-    unit?:string;area?:string;case?:{protocol_number:string|null;lawsuit_number:string|null;situation:string|null}|null};
+    unit?:string;area?:string;case?:{protocol_number:string|null;lawsuit_number:string|null;phase:string|null;step:string|null}|null};
 }
 const eventLimit=60;
 const processLimit=60;
@@ -58,7 +58,7 @@ export async function messagingContextIn(db:RecordDatabase,conversationId:string
     demand:demands.length,interaction:records.interactions.length,document:records.documents.length,process:cases.length,
   };
   return {link,registration:profile,summary,events,processes:cases.slice(0,processLimit).map(item=>({
-    id:item.id,action:item.matter_type,stage:item.stage,activity:item.activity,situation:item.situation,
+    id:item.id,action:item.matter_type,phase:item.phase,step:item.step,
     number:item.lawsuit_number??item.protocol_number,updatedAt:item.updated_at,
   }))};
 }

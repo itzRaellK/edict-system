@@ -43,11 +43,11 @@ CREATE TABLE matters.matter_types (
 CREATE UNIQUE INDEX matter_types_name_key ON matters.matter_types (practice_area_id, lower(btrim(name)));
 ALTER TABLE matters.matter_types ADD CONSTRAINT matter_types_id_area_key UNIQUE (id, practice_area_id);
 
--- Fluxo dos processos (implementacao de teste, 06/12/2026): situacoes, estagios e atividades.
-CREATE TABLE matters.case_situations (
+-- Fluxo dos processos (21/12/2026): fases (Administrativo, Judicial, Encerramento) e as etapas de cada uma.
+CREATE TABLE matters.case_phases (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name varchar(80) NOT NULL CHECK (btrim(name) <> ''),
-  sort_order integer NOT NULL DEFAULT 0,
+  sort_order integer NOT NULL,
   closes_case boolean NOT NULL DEFAULT false,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -61,12 +61,13 @@ CREATE TABLE matters.case_situations (
     OR (status = 'inactive' AND inactivated_at IS NOT NULL)
   )
 );
-CREATE UNIQUE INDEX case_situations_name_key ON matters.case_situations (lower(btrim(name)));
+CREATE UNIQUE INDEX case_phases_name_key ON matters.case_phases (lower(btrim(name)));
+CREATE UNIQUE INDEX case_phases_order_key ON matters.case_phases (sort_order);
 
-CREATE TABLE matters.case_stages (
+CREATE TABLE matters.case_steps (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  name varchar(80) NOT NULL CHECK (btrim(name) <> ''),
-  track text NOT NULL CHECK (track IN ('administrative', 'judicial')),
+  phase_id uuid NOT NULL REFERENCES matters.case_phases (id) ON DELETE RESTRICT,
+  name varchar(120) NOT NULL CHECK (btrim(name) <> ''),
   sort_order integer NOT NULL,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -80,29 +81,8 @@ CREATE TABLE matters.case_stages (
     OR (status = 'inactive' AND inactivated_at IS NOT NULL)
   )
 );
-CREATE UNIQUE INDEX case_stages_name_key ON matters.case_stages (lower(btrim(name)));
-CREATE UNIQUE INDEX case_stages_order_key ON matters.case_stages (sort_order);
-
-CREATE TABLE matters.case_activities (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  stage_id uuid NOT NULL REFERENCES matters.case_stages (id) ON DELETE RESTRICT,
-  name varchar(120) NOT NULL CHECK (btrim(name) <> ''),
-  sort_order integer NOT NULL,
-  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
-  created_at timestamptz NOT NULL DEFAULT now(),
-  created_by uuid,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by uuid,
-  inactivated_at timestamptz,
-  inactivated_by uuid,
-  CHECK (
-    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
-    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
-  ),
-  UNIQUE (id, stage_id)
-);
-CREATE UNIQUE INDEX case_activities_name_key ON matters.case_activities (stage_id, lower(btrim(name)));
-CREATE UNIQUE INDEX case_activities_order_key ON matters.case_activities (stage_id, sort_order);
+CREATE UNIQUE INDEX case_steps_name_key ON matters.case_steps (phase_id, lower(btrim(name)));
+CREATE UNIQUE INDEX case_steps_order_key ON matters.case_steps (phase_id, sort_order);
 
 -- Processo (implementacao de teste, 06/12/2026). Requer customers.clients e users.users.
 CREATE TABLE matters.cases (
@@ -113,9 +93,8 @@ CREATE TABLE matters.cases (
   responsible_user_id uuid NOT NULL REFERENCES users.users (id) ON DELETE RESTRICT,
   protocol_number varchar(40) CHECK (protocol_number IS NULL OR btrim(protocol_number) <> ''),
   lawsuit_number varchar(20) CHECK (lawsuit_number IS NULL OR lawsuit_number ~ '^[0-9]{20}$'),
-  stage_id uuid NOT NULL REFERENCES matters.case_stages (id) ON DELETE RESTRICT,
-  activity_id uuid NOT NULL,
-  situation_id uuid NOT NULL REFERENCES matters.case_situations (id) ON DELETE RESTRICT,
+  -- A fase e a da etapa.
+  step_id uuid NOT NULL REFERENCES matters.case_steps (id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
@@ -127,9 +106,8 @@ CREATE TABLE matters.cases (
     (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
     OR (status = 'inactive' AND inactivated_at IS NOT NULL)
   ),
-  -- O tipo principal pertence a area; a atividade atual pertence ao estagio atual.
-  FOREIGN KEY (matter_type_id, practice_area_id) REFERENCES matters.matter_types (id, practice_area_id) ON DELETE RESTRICT,
-  FOREIGN KEY (activity_id, stage_id) REFERENCES matters.case_activities (id, stage_id) ON DELETE RESTRICT
+  -- O tipo principal pertence a area.
+  FOREIGN KEY (matter_type_id, practice_area_id) REFERENCES matters.matter_types (id, practice_area_id) ON DELETE RESTRICT
 );
 CREATE INDEX cases_client_idx ON matters.cases (client_id);
 CREATE INDEX cases_responsible_idx ON matters.cases (responsible_user_id);
@@ -153,13 +131,11 @@ CREATE TABLE matters.case_matter_types (
   UNIQUE (case_id, matter_type_id)
 );
 
+-- Cada linha e a entrada do processo em uma etapa; a primeira e a criacao.
 CREATE TABLE matters.case_progress (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   case_id uuid NOT NULL REFERENCES matters.cases (id) ON DELETE CASCADE,
-  kind text NOT NULL CHECK (kind IN ('started', 'activity_completed', 'situation_changed')),
-  stage_id uuid NOT NULL REFERENCES matters.case_stages (id) ON DELETE RESTRICT,
-  activity_id uuid REFERENCES matters.case_activities (id) ON DELETE RESTRICT,
-  situation_id uuid REFERENCES matters.case_situations (id) ON DELETE RESTRICT,
+  step_id uuid NOT NULL REFERENCES matters.case_steps (id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
@@ -170,10 +146,6 @@ CREATE TABLE matters.case_progress (
   CHECK (
     (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
     OR (status = 'inactive' AND inactivated_at IS NOT NULL)
-  ),
-  CHECK (
-    (kind = 'situation_changed' AND situation_id IS NOT NULL)
-    OR (kind <> 'situation_changed' AND activity_id IS NOT NULL AND situation_id IS NULL)
   )
 );
 CREATE INDEX case_progress_case_idx ON matters.case_progress (case_id, created_at);

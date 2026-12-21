@@ -7,7 +7,7 @@ Conversas de 20 e 21/12/2026. É um desenho em discussão: nada foi criado no ba
 - A referência é o ADVBOX: **toda tarefa fica em um processo**. O cliente vem do processo. Não há tarefa ligada só ao cliente, à demanda, ao lead ou a nada.
 - **O processo pode ser criado a qualquer momento, desde que a pessoa já seja cliente.** Lead não tem processo; depois da conversão em cliente, pode ter. O banco já aplica essa regra em `matters.cases`.
 - A tarefa não tem campo de resultado.
-- As etapas e fases do processo serão definidas no futuro. Até lá, a tarefa não muda nada no processo.
+- A tarefa não muda nada no processo nesta primeira versão. As fases e etapas já existem (`matters.case_phases` e `case_steps`).
 
 Estas decisões substituem o desenho de 20/12/2026, em que a tarefa podia ficar na demanda ou no cliente e o processo só nascia depois da análise aprovada.
 

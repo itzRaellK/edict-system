@@ -6,8 +6,8 @@ import {Messaging} from '../dist/messaging.js';
 
 const actor={id:'ce48d949-3b06-43b4-908e-0ee9d109ef12',authId:'bcbf9e31-b970-420f-aab9-7c431a022e24'};
 const date='2026-12-15T12:00:00Z';
-const context={link:'client',processes:[{id:'case',action:'Benefício por incapacidade',stage:'Perícia',activity:'Aguardando perícia',
-  situation:'Em andamento',number:'1234567-89.2026.0.12.3456',updatedAt:date}],events:[
+const context={link:'client',processes:[{id:'case',action:'Benefício por incapacidade',phase:'Judicial',step:'Instrução',
+  number:'1234567-89.2026.0.12.3456',updatedAt:date}],events:[
   {id:'doc',event:'document',title:'Laudo médico',occurred_at:date,body:'Aguardando leitura.',pending:null,details:{reading:'stored'}},
 ]};
 const usage=(points)=>({text:JSON.stringify({points}),model:'fixture',inputTokens:120,outputTokens:36});

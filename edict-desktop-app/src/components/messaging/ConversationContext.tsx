@@ -110,7 +110,7 @@ export function ConversationContext({bridge,conversation,id,open,onClose}:{
                 <ul className="messaging-context-processes">{context.processes.map(process=><li key={process.id}>
                   <strong>{process.action}</strong>
                   {process.number&&<p>{process.number}</p>}
-                  <p>{[process.stage,process.activity,process.situation].filter(Boolean).join(' · ')}</p>
+                  <p>{[process.phase,process.step].filter(Boolean).join(' · ')}</p>
                 </li>)}</ul>
               </details>}
               {documents.length>0&&<details open><summary>Documentos <span>{visibleCount(documents.length,summary?.document)}</span></summary>

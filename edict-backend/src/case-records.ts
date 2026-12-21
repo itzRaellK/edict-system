@@ -35,14 +35,14 @@ export function caseRecordAdapter(){
     document:{column:'number_label',label:'Número',format:value=>value},
     fields:[
       {key:'client',label:'Cliente',column:'client_id',kind:{type:'person',clientsOnly:true},required:true,createOnly:true},
-      {key:'initial_track',label:'Via inicial',column:'stage_id',kind:{type:'reference',option:'initial_track',labelKey:'initial_track'},required:true,createOnly:true,mustBeStated:true},
+      {key:'phase',label:'Fase inicial',column:'step_id',kind:{type:'reference',option:'initial_phase',labelKey:'phase'},required:true,createOnly:true,mustBeStated:true},
       {key:'responsible',label:'Responsável',column:'responsible_user_id',kind:{type:'reference',option:'responsible',labelKey:'responsible'},required:true},
       {key:'practice_area',label:'Área',column:'practice_area_id',kind:{type:'reference',option:'practice_area',labelKey:'practice_area'},required:true},
       matterType,
       {key:'protocol_number',label:'Protocolo',column:'protocol_number',kind:{type:'text',limit:40}},
       {key:'lawsuit_number',label:'Número CNJ',column:'lawsuit_number',kind:{type:'digits',pattern:/^\d{20}$/,invalid:'O número CNJ precisa de vinte dígitos',format:formatCNJ}},
       {key:'secondary_types',label:'Tipos de ação secundários',column:'@secondary_types',kind:{type:'virtual'}},
-      {key:'situation',label:'Situação',column:'situation_id',kind:{type:'reference',option:'situation',labelKey:'situation'},updateOnly:true},
+      {key:'step',label:'Etapa',column:'step_id',kind:{type:'reference',option:'step',labelKey:'step',partial:true},updateOnly:true},
     ],
     itemTitle(details){
       const client=details.find(item=>item.label==='Cliente')?.value.replace(/ · cliente$/,'');
@@ -65,10 +65,10 @@ export function caseRecordAdapter(){
     afterCreate:saveSecondaryTypes,afterUpdate:saveSecondaryTypes,
     errors:error=>({invalid_matter_type:'O tipo de ação principal precisa estar ativo e pertencer à área escolhida.',
       invalid_secondary_matter_types:'Os tipos secundários devem estar ativos, pertencer à mesma área e ser diferentes do tipo principal.',
-      invalid_start_stage:'A etapa inicial da via mudou. Peça uma nova proposta.',
-      case_inactive:'Reative o processo antes de mudar a situação.',flow_unavailable:'O fluxo do processo está sem situação inicial disponível.',
+      invalid_start_step:'A etapa inicial da fase mudou. Peça uma nova proposta.',invalid_step:'A etapa escolhida não está mais disponível. Peça uma nova proposta.',
+      case_inactive:'Reative o processo antes de mudar a etapa.',
     } as Record<string,string>)[error.message??'']??null,
-    description:'Criar, atualizar, inativar, reativar ou excluir processos. Na criação, cliente pelo nome completo ou CPF/CNPJ, via inicial Administrativa ou Judicial, responsável pelo nome completo, área e tipo de ação principal. Protocolo e CNJ são opcionais. A situação inicial é definida pelo banco e só pode ser escolhida na edição. Separe tipos de ação secundários por ponto e vírgula; enviar null na edição remove todos. Para cadastro existente, consulte case_search por número ou pelo nome ou CPF/CNPJ do cliente; use a referência id recebida, ou target by number com CNJ ou protocolo exato. Sem número registrado, use a referência da consulta. Estágio e atividade são lidos no contexto e alterados pelo fluxo próprio da página Processos, não por esta proposta.',
+    description:'Criar, atualizar, inativar, reativar ou excluir processos. Na criação, cliente pelo nome completo ou CPF/CNPJ, fase inicial Administrativo ou Judicial, responsável pelo nome completo, área e tipo de ação principal. Protocolo e CNJ são opcionais. O processo começa na primeira etapa da fase inicial. Na edição, step muda a etapa, com o nome da fase quando houver etapas iguais (por exemplo, “Judicial · Preparação”); arquivar ou registrar pagamento é escolher a etapa da fase Encerramento. Separe tipos de ação secundários por ponto e vírgula; enviar null na edição remove todos. Para cadastro existente, consulte case_search por número ou pelo nome ou CPF/CNPJ do cliente; use a referência id recebida, ou target by number com CNJ ou protocolo exato. Sem número registrado, use a referência da consulta.',
   };
   return contractAdapter(definition);
 }
@@ -83,8 +83,7 @@ const caseSearchRequest=z.union([
   clientCaseRequest,
 ]);
 
-const caseFields=`c.id AS ref,c.matter_type->>'name' AS "tipoDeAcao",c.stage->>'name' AS estagio,c.stage->>'track' AS via,
-  c.activity->>'name' AS atividade,c.situation->>'name' AS situacao,c.status`;
+const caseFields=`c.id AS ref,c.matter_type->>'name' AS "tipoDeAcao",c.phase->>'name' AS fase,c.step->>'name' AS etapa,c.status`;
 
 async function searchClientCases(db:RecordDatabase,{client,includeNumbers,page}:z.infer<typeof clientCaseRequest>){
   const match=recordSearchMatch(client,'v.name','v.document',1,true);

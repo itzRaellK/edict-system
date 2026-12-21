@@ -9,7 +9,7 @@ import {newTraceId,traceparentOf,type DesktopFailureReport} from '../shared/fail
 import {callTrace} from './correlation.cjs';
 import {failureRequest,failureResponse,type FailureOperation,type FailureResult} from '../shared/failure-issues.js';
 import {findRunPod,registerRunPod,remoteId,runPodCreation,runPodCatalog,runPodRequest,runPodPod,runPodPods,runPodState,runPodBilling,runPodInventory,runPodBackendFailure,uuid as isRunPodId,type RunPodOperation,type RunPodResult} from '../shared/runpod.js';
-import {caseRequest,caseResponse,caseRowQuery,caseValues,firstStage,firstStageQuery,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields,type CaseTrack} from '../shared/cases.js';
+import {caseRequest,caseResponse,caseRowQuery,caseValues,secondaryDelta,type CaseOperation,type CaseFailure,type CaseResult,type CaseFields} from '../shared/cases.js';
 import {applyWrite,writeTable} from './write-table.cjs';
 import {timelineRequest,timelinePage,type ContextResult,type TimelineEvent} from '../shared/context.js';
 import {leadRequest,leadPage,leadDetail,lead,type LeadOperation,type LeadFailure,type LeadResult,type Lead,type LeadDetail,type LeadPage,type LeadOptionPage} from '../shared/leads.js';
@@ -406,7 +406,7 @@ export class DesktopAuth {
     if(!account||!client)return {ok:false,code:'denied'};
     const current=()=>version===this.sessionVersion&&client===this.client&&this.account?.id===account.id;
     const failure=(error:{code?:string;message?:string}):CaseFailure=>{
-      const known:Record<string,CaseFailure>={stale_activity:'stale',case_closed:'closed',case_inactive:'closed',flow_finished:'finished'};
+      const known:Record<string,CaseFailure>={case_inactive:'closed',invalid_start_step:'start_closed'};
       if(known[error.message??''])return known[error.message!];
       if(error.code==='23503')return operation==='remove'?'has_documents':'validation';
       return this.failure(error) as CaseFailure;
@@ -421,24 +421,17 @@ export class DesktopAuth {
         return result?{ok:true,data:result}:{ok:false,code:'failed'};
       }
       if('save' in request){
-        const saved=await this.saveCase(client,request.id,request.fields,request.startTrack);
+        const saved=await this.saveCase(client,request.id,request.fields);
         if(!current())return {ok:false,code:'denied'};
         if('error' in saved)return {ok:false,code:saved.error?failure(saved.error):'not_found'};
         id=saved.id;
-      } else if('write' in request){
+      } else {
         const {data,error}=await writeTable(client,request);
         if(!current())return {ok:false,code:'denied'};
         if(error)return {ok:false,code:failure(error)};
         if(!data)return {ok:false,code:'not_found'};
         if(operation==='remove')return {ok:true,data:null};
         id=data.id as string;
-      } else {
-        // Flow: completing an activity stays a database function (it locks the current activity).
-        const {data,error}=await client.schema('matters').rpc(request.rpc,request.args);
-        if(!current())return {ok:false,code:'denied'};
-        if(error)return {ok:false,code:failure(error)};
-        const row=caseResponse(operation,data,input);
-        return row?{ok:true,data:row}:{ok:false,code:'failed'};
       }
       const {data,error}=await readView(client,caseRowQuery(id));
       if(!current())return {ok:false,code:'denied'};
@@ -450,13 +443,10 @@ export class DesktopAuth {
   }
 
   /** Writes the process and then its secondary action types; each step is checked by the database. */
-  private async saveCase(client:SupabaseClient,id:string|null,fields:CaseFields,track?:CaseTrack):Promise<{id:string}|{error:{code?:string;message?:string}|null}> {
+  private async saveCase(client:SupabaseClient,id:string|null,fields:CaseFields):Promise<{id:string}|{error:{code?:string;message?:string}|null}> {
     let saved=id;
     if(saved===null){
-      const flow=await readView(client,firstStageQuery(track!));
-      if(flow.error)return {error:flow.error};
-      const stage=firstStage(flow.data);if(!stage)return {error:{code:'22023'}};
-      const {data,error}=await writeTable(client,{write:'insert',schema:'matters',table:'cases',values:caseValues(fields,stage)});
+      const {data,error}=await writeTable(client,{write:'insert',schema:'matters',table:'cases',values:caseValues(fields,true)});
       if(error||!data)return {error};
       saved=data.id as string;
     } else {

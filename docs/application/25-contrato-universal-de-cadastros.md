@@ -79,6 +79,6 @@ Clientes: nome e CPF/CNPJ obrigatórios, unidade padrão do solicitante, um clie
 
 ## Processos
 
-A criação pede cliente ativo, responsável, área, tipo principal e via inicial. CNJ, protocolo e tipos secundários são opcionais. O banco define a primeira atividade e a situação inicial. Na edição, a situação e os tipos secundários acompanham os campos do cadastro. O avanço de estágio e atividade segue pela ação **Andamento** na página Processos.
+A criação pede cliente ativo, responsável, área, tipo principal e fase inicial. CNJ, protocolo e tipos secundários são opcionais. O processo começa na primeira etapa da fase. Na edição, a etapa e os tipos secundários acompanham os campos do cadastro.
 
 A Sophia consulta processos por CNJ ou protocolo, ou lista os do cliente pelo nome ou CPF/CNPJ (`case_search`). A lista apresenta o tipo de ação de cada processo e informa o CNJ ou o protocolo quando solicitado. Com homônimos, a Sophia pede o CPF/CNPJ antes de listar. Se a pessoa quer saber de um processo específico e há vários, ela apresenta as opções e pergunta qual é.

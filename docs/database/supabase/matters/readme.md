@@ -74,66 +74,43 @@ Os nomes oficiais abaixo são uma sugestão. Só entram como dados de referênci
 3. Na área Trabalhista, definir se o tipo é a ação ou o pedido principal.
 4. Definir quem cria e edita áreas e tipos. Sugestão: a permissão existente `settings.manage`, como os demais catálogos, numa aba de Configurações.
 
-## Processos, estágios e atividades (implementação de teste, 06/12/2026)
+## Processos, fases e etapas (21/12/2026)
 
-> **Implementação de teste, não oficial. Aplicada no Supabase em 06/12/2026** (com autorização do usuário; `matters.cases` estava vazia, sem migração de registros) e conferida em transação desfeita: criação nas vias administrativa e judicial, avanço até o judicial, recusa de atividade antiga, tipo de outra área e avanço com processo encerrado. Decidida com o usuário em 06/12/2026 para começar a gestão de processos. Deve mudar quando atendimento, contexto e financeiro existirem. Pendente de decisão do usuário: se o fluxo de estágios e atividades fica **único para todos** (como agora), **por área** ou **por tipo de ação**.
+> Aplicado no Supabase em 21/12/2026, no lugar do desenho de teste de 06/12 (estágios, atividades e situações). Os 129 processos fictícios foram mantidos, cada um na etapa correspondente. Decisão do usuário; os nomes Fase e Etapa podem mudar no futuro.
 
 ### Ideias centrais
 
-- **Um processo só, do administrativo ao judicial.** A via (administrativa ou judicial) é do **estágio**, não do processo. Um processo previdenciário passa pelos estágios administrativos e, se o pedido for negado, segue para os judiciais sem criar outro processo. Quem começa direto na Justiça (comum no consumidor) inicia no primeiro estágio judicial.
-- **Dois números no mesmo processo:** `protocol_number` (requerimento administrativo) e `lawsuit_number` (número CNJ da ação), ambos opcionais e preenchidos à medida que o processo avança.
-- **Estágio e atividade:** o estágio é o bloco maior (Requerimento, Ajuizamento, Sentença…); a atividade é o que se faz dentro dele (Reunir documentação, Protocolar requerimento…). Ao concluir a atividade atual, o processo recebe a próxima; ao concluir a última do estágio, passa ao primeiro do estágio seguinte, sem pular. A conclusão é manual nesta versão; a conclusão automática por eventos (documentos recebidos, atendimento, aviso ao cliente) fica para depois.
-- **Situação ≠ estágio ≠ status.** O estágio diz **onde** o processo está no fluxo; a situação diz **como** ele está (Em andamento, Êxito, Sem êxito, Inviável, Arquivado); `status` continua sendo só ativo/inativo. Uma situação que encerra (`closes_case`) congela o avanço até o processo ser reaberto com uma situação que não encerra.
-- **Decisão administrativa:** deferido, o usuário encerra com Êxito; indeferido, conclui a atividade e o processo segue para o primeiro estágio judicial.
-- **Fluxo único nesta versão:** todos os processos seguem a mesma lista de estágios e atividades.
+- **Fase** é a parte maior (Administrativo, Judicial, Encerramento) e **Etapa** é onde o processo está dentro dela. Não existem mais estágio, atividade, via nem situação do processo.
+- O processo aponta só para a etapa (`step_id`); a fase vem dela.
+- Ele pode ir para **qualquer etapa** ativa, inclusive voltar. Uma fase com `closes_case` encerra o processo. Um processo novo não pode começar nela.
+- `status` continua sendo só ativo/inativo. Processo inativo não muda de etapa.
+- **Sem título:** o processo é identificado pelo número (CNJ ou protocolo) e, sem número, pelo tipo de ação principal.
 
-O bloco universal de estado, autoria e inativação fica implícito em todas as tabelas abaixo.
+| Fase | Etapas |
+| --- | --- |
+| Administrativo | Preparação, Requerimento, Decisão |
+| Judicial | Preparação, Ajuizamento, Instrução, Sentença, Recurso |
+| Encerramento | Pagamento, Sem êxito, Inviável, Arquivado |
 
-### `matters.case_situations`
+### `matters.case_phases` e `matters.case_steps`
 
-| Coluna | Tipo | Regra |
+| Tabela | Colunas próprias | Regra |
 | --- | --- | --- |
-| `id` | `uuid` | PK |
-| `name` | `varchar(80)` | Obrigatório; único sem diferenciar maiúsculas |
-| `sort_order` | `integer` | Posição; a primeira situação ativa que não encerra é a inicial |
-| `closes_case` | `boolean` | Encerra o processo (Êxito, Sem êxito, Inviável, Arquivado) |
+| `case_phases` | `name`, `sort_order`, `closes_case` | Nome e ordem únicos |
+| `case_steps` | `phase_id`, `name`, `sort_order` | Nome e ordem únicos dentro da fase |
 
-### `matters.case_stages`
-
-| Coluna | Tipo | Regra |
-| --- | --- | --- |
-| `id` | `uuid` | PK |
-| `name` | `varchar(80)` | Obrigatório; único sem diferenciar maiúsculas |
-| `track` | `text` | `administrative` ou `judicial` |
-| `sort_order` | `integer` | Ordem do fluxo; únicos entre os estágios |
-
-### `matters.case_activities`
-
-| Coluna | Tipo | Regra |
-| --- | --- | --- |
-| `id` | `uuid` | PK |
-| `stage_id` | `uuid` | FK obrigatória para `matters.case_stages` |
-| `name` | `varchar(120)` | Obrigatório; único por estágio |
-| `sort_order` | `integer` | Ordem dentro do estágio; única por estágio |
-
-Todo estágio usado no fluxo tem ao menos uma atividade.
+Ainda não há tela para editar fases e etapas.
 
 ### `matters.cases` (processo)
 
 | Coluna | Tipo | Regra |
 | --- | --- | --- |
-| `id` | `uuid` | PK |
-| `client_id` | `uuid` | FK obrigatória para `customers.clients` |
-| `practice_area_id` | `uuid` | FK obrigatória para `matters.practice_areas` (Previdenciário, Consumidor, Trabalhista…) |
-| `matter_type_id` | `uuid` | FK obrigatória: tipo de ação **principal**, da mesma área |
-| `responsible_user_id` | `uuid` | FK obrigatória para `users.users`: responsável pelo processo |
-| `protocol_number` | `varchar(40)` | Opcional: protocolo do requerimento administrativo |
-| `lawsuit_number` | `varchar(20)` | Opcional: número CNJ só com dígitos (20), com máscara na tela |
-| `stage_id` | `uuid` | FK obrigatória: estágio atual |
-| `activity_id` | `uuid` | FK obrigatória: atividade atual, do estágio atual |
-| `situation_id` | `uuid` | FK obrigatória para `matters.case_situations` |
-
-Na criação, a pessoa escolhe se o processo começa na via administrativa ou na judicial: o app envia o primeiro estágio daquela via (`stage_id`, lido em `case_flow`). O trigger recusa outro estágio e preenche a primeira atividade e a situação inicial; `client_id`, `stage_id` e `activity_id` não são alterados por UPDATE direto (o avanço é de `advance_case`).
+| `client_id` | `uuid` | Cliente ativo na criação; não muda depois |
+| `practice_area_id`, `matter_type_id` | `uuid` | O tipo principal pertence à área |
+| `responsible_user_id` | `uuid` | Usuário ativo |
+| `protocol_number` | `varchar(40)` | Opcional |
+| `lawsuit_number` | `varchar(20)` | Opcional, CNJ com 20 dígitos |
+| `step_id` | `uuid` | Etapa atual, obrigatória |
 
 ### `matters.case_matter_types` (tipos de ação secundários)
 
@@ -145,58 +122,30 @@ Na criação, a pessoa escolhe se o processo começa na via administrativa ou na
 
 Único por par processo e tipo. Remover um secundário inativa o vínculo; incluí-lo de novo reativa. Os secundários são da mesma área do processo e diferentes do principal, até 20 ativos (trigger). Trocar a área do processo inativa os secundários da área antiga; trocar o principal inativa o secundário igual a ele.
 
-### `matters.case_progress` (histórico do fluxo)
+### `matters.case_progress` (histórico das etapas)
 
-| Coluna | Tipo | Regra |
-| --- | --- | --- |
-| `id` | `uuid` | PK |
-| `case_id` | `uuid` | FK obrigatória para `matters.cases` |
-| `kind` | `text` | `started`, `activity_completed` ou `situation_changed` |
-| `stage_id` | `uuid` | FK obrigatória: estágio em que o registro aconteceu |
-| `activity_id` | `uuid` | FK: atividade iniciada ou concluída |
-| `situation_id` | `uuid` | FK: nova situação, em `situation_changed` |
-
-Quem e quando ficam em `created_by`/`created_at`. O histórico é do negócio (linha do tempo do processo); `audit.events` continua registrando as movimentações das tabelas.
+Uma linha por entrada do processo em uma etapa (`case_id`, `step_id`), com data e autor universais; a primeira é a criação. O trigger `track_case` grava. Nenhuma tela mostra o histórico hoje.
 
 ### Escrita direta (sem RPC de CRUD)
 
 Criar, editar, inativar/reativar e excluir são `INSERT`/`UPDATE`/`DELETE` direto nas tabelas, sem função intermediária. Valem para qualquer usuário ativo logado.
 
 - **Acesso:** RLS em `cases` e `case_matter_types` com `users.current_actor_id() IS NOT NULL` (usuário logado e ativo) para SELECT, INSERT, UPDATE e DELETE. O SELECT direto vale só para as colunas necessárias às escritas (`id` e chaves do vínculo); a leitura das telas continua nas views.
-- **Colunas graváveis (grants por coluna):** `cases` INSERT `client_id`, `practice_area_id`, `matter_type_id`, `responsible_user_id`, `protocol_number`, `lawsuit_number`, `stage_id`; UPDATE `practice_area_id`, `matter_type_id`, `responsible_user_id`, `protocol_number`, `lawsuit_number`, `situation_id`, `status`. `case_matter_types` INSERT `case_id`, `matter_type_id`; UPDATE `status`. Os campos universais são do trigger `set_record_metadata`.
-- **Validação no banco:** CHECKs e FKs das tabelas (CNJ com 20 dígitos, tipo principal da área por FK composta) e triggers `matters.check_case` / `matters.check_case_matter_type`: cliente, área, tipos e responsável ativos ao escolher; estágio inicial; situação ativa e processo ativo para mudar a situação.
-- **Histórico:** trigger registra `started` na criação e `situation_changed` ao mudar a situação. `advance_case` continua função (fluxo com trava de atividade).
+- **Colunas graváveis (grants por coluna):** `cases` INSERT `client_id`, `practice_area_id`, `matter_type_id`, `responsible_user_id`, `protocol_number`, `lawsuit_number`, `step_id`; UPDATE `practice_area_id`, `matter_type_id`, `responsible_user_id`, `protocol_number`, `lawsuit_number`, `step_id`, `status`. `case_matter_types` INSERT `case_id`, `matter_type_id`; UPDATE `status`. Os campos universais são do trigger `set_record_metadata`.
+- **Validação no banco:** CHECKs e FKs das tabelas (CNJ com 20 dígitos, tipo principal da área por FK composta) e triggers `matters.check_case` / `matters.check_case_matter_type`: cliente, área, tipos e responsável ativos ao escolher; etapa inicial fora de fase que encerra; etapa ativa e processo ativo para mudar de etapa.
 - **Hard delete:** `DELETE` direto em `cases`; histórico, secundários e referências a documentos saem em cascata, cada linha com evento em audit pelos triggers. Arquivos na pasta do processo impedem a exclusão (FK `documents.documents.case_id` RESTRICT, erro `23503`).
 - **Áreas e tipos de ação** (`practice_areas`, `matter_types`): mesma regra de escrita direta; não há tela de gestão ainda.
-- **Views** com `users.session_access`: `cases_overview` (lista, com `search` por números, cliente, CPF/CNPJ e tipo principal), `client_cases` (pastas de processo do cliente, com `label`), `case_options` (seletores e filtros), `case_flow` (estágios com atividades), `case_situations_overview` e `case_progress_overview`.
+- **Views** com `users.session_access`: `cases_overview` (lista, com `search` por números, cliente, CPF/CNPJ e tipo principal), `client_cases` (pastas de processo do cliente, com `label`), `case_options` (seletores e filtros), com `phase`, `step` e `phase_step`, e `case_progress_overview`.
 
 ### Registros do sistema pela Sophia
 
-O processo usa o contrato de proposta, confirmação e resultado por item. A criação recebe cliente ativo, responsável, área, tipo principal e via inicial. Protocolo, CNJ e tipos secundários são opcionais. O primeiro estágio ativo é consultado para a via escolhida e o banco define atividade e situação iniciais. A edição usa os mesmos campos graváveis do formulário, incluindo situação e tipos secundários. Para identificar um processo existente, use número CNJ, protocolo administrativo ou a referência da consulta. Um número ambíguo exige esclarecimento. Exclusão, inativação e reativação seguem as regras da tabela. O avanço de etapa continua sendo o fluxo próprio `advance_case`.
+O processo usa o contrato de proposta, confirmação e resultado por item. A criação recebe cliente ativo, responsável, área, tipo principal e fase inicial, e o processo começa na primeira etapa dela. Protocolo, CNJ e tipos secundários são opcionais. Na edição, a etapa muda como os outros campos; se houver etapas com o mesmo nome, a Sophia pede a fase. Para identificar um processo, use CNJ, protocolo ou a referência da consulta.
 
-O backend lê `cases_overview` para o estado atual e duas projeções protegidas pela sessão, `case_record_details` e `case_record_options`, para preparar a proposta. `case_record_details` reúne os números, rótulos e valores editáveis do processo. `case_record_options` reúne os catálogos ativos e o primeiro estágio ativo por via. A confirmação usa RLS e grants por coluna para `edict_backend`; a alteração do processo e dos vínculos secundários é feita na mesma transação.
-
-As views, políticas e grants foram aplicados em 15/12/2026. Uma transação revertida com `edict_backend` confirmou a criação nas duas vias, a consulta de estágio e atividade, a edição de tipos secundários, a inativação, a reativação e a exclusão. Sem sessão, as views devolveram zero registros.
-
-### Fluxo único inicial (teste)
-
-| Via | Estágio | Atividades |
-| --- | --- | --- |
-| Administrativa | Preparação | Reunir documentação; Conferir documentação |
-| Administrativa | Requerimento administrativo | Protocolar requerimento; Acompanhar exigências |
-| Administrativa | Decisão administrativa | Aguardar decisão; Avisar cliente da decisão |
-| Judicial | Preparação judicial | Reunir documentação complementar; Elaborar petição inicial |
-| Judicial | Ajuizamento | Distribuir ação |
-| Judicial | Instrução | Acompanhar perícias e audiências |
-| Judicial | Sentença | Aguardar sentença; Avisar cliente da sentença |
-| Judicial | Recurso | Avaliar recurso; Acompanhar recurso |
-
-Situações iniciais: Em andamento; Êxito, Sem êxito, Inviável e Arquivado (encerram).
+O backend lê `cases_overview`, `case_record_details` e `case_record_options`. A confirmação usa RLS e grants por coluna para `edict_backend`, e o processo e os vínculos secundários são gravados na mesma transação.
 
 ### Desktop
 
-- **Sem título (06/12/2026):** o processo não tem nome; é identificado pelo número do processo (CNJ) ou do protocolo e, sem número, pelo tipo de ação principal.
-- **Página Processos** (`#/processos`): tabela única, sem abas. Colunas (21/12/2026): Cliente, Processo (só o número), Tipo de ação, Responsável, Estágio (só a atividade atual) e Ações (Andamento, Editar, Inativar/Ativar, Excluir). Busca única por número, cliente, CPF/CNPJ ou tipo de ação; filtros por área, tipo principal, responsável, estágio, situação e status.
-- **Cadastro:** via inicial (só na criação) → número conforme a via (administrativa: protocolo; judicial: processo CNJ; na edição, os dois) → cliente → responsável → área → tipo principal → secundários.
+- **Página Processos** (`#/processos`): tabela única, sem abas. Colunas (21/12/2026): Cliente, Processo (só o número), Tipo de ação, Responsável, Fase, Etapa e Ações (Editar, Inativar/Ativar, Excluir). Busca única por número, cliente, CPF/CNPJ ou tipo de ação; filtros por área, tipo principal, responsável, fase, etapa, status, mês e ano.
+- **Cadastro:** protocolo, número CNJ, cliente, responsável, fase, etapa, área, tipo principal e secundários. A fase e a etapa mudam no próprio Editar; o modal Andamento foi removido em 21/12/2026.
 - **Clientes → Processos:** ícone na coluna Ações de Clientes abre os processos daquele cliente, com a mesma tabela e o cadastro sem o campo cliente.
 - **Pasta do cliente:** cada processo é a sua pasta (`clients/{cliente}/lawsuits/{processo}/` no Backblaze). "Novo processo" na pasta abre o mesmo modal, com o cliente já escolhido.

@@ -8,7 +8,7 @@ export interface TimelineEvent {
  id:string;event:TimelineKind;occurred_at:string;title:string;body:string|null;pending:string|null;author:string|null;
  /** Demands the event belongs to; empty = general to the person. */
  demands:TimelineDemand[];
- details:{unit?:string;area?:string;case?:{protocol_number:string|null;lawsuit_number:string|null;situation:string|null}|null;
+ details:{unit?:string;area?:string;case?:{protocol_number:string|null;lawsuit_number:string|null;phase:string|null;step:string|null}|null;
   category?:string|null;kind?:string|null;points?:string[]|null;uncertainties?:string[]|null;reading?:string};
 }
 export type ContextFailure='denied'|'validation'|'unavailable'|'failed';
@@ -38,7 +38,7 @@ export function timelineEvent(value:unknown):TimelineEvent|null {
  const details=value.details,points=strings(details.points),uncertainties=strings(details.uncertainties);
  if(points===undefined||uncertainties===undefined)return null;
  const caseInfo=object(details.case)?{protocol_number:text(details.case.protocol_number,100)?details.case.protocol_number:null,
-  lawsuit_number:text(details.case.lawsuit_number,100)?details.case.lawsuit_number:null,situation:text(details.case.situation,200)?details.case.situation:null}:null;
+  lawsuit_number:text(details.case.lawsuit_number,100)?details.case.lawsuit_number:null,phase:text(details.case.phase,200)?details.case.phase:null,step:text(details.case.step,200)?details.case.step:null}:null;
  return {id:value.id,event:value.event as TimelineKind,occurred_at:value.occurred_at,title:value.title,body:value.body as string|null,pending:value.pending as string|null,
   author:value.author as string|null,demands,details:{
    unit:text(details.unit,200)?details.unit:undefined,area:text(details.area,200)?details.area:undefined,case:caseInfo,
