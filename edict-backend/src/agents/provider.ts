@@ -14,7 +14,11 @@ export interface ModelCall {
   timeoutMs?:number;
   model: ModelChoice; instructions: string; input: ResponseInputItem[]; signal: AbortSignal;
 }
-export interface ModelProvider { respond(call: ModelCall): Promise<RunResult> }
+export interface ModelProvider {
+  respond(call: ModelCall): Promise<RunResult>;
+  /** How many pages to inspect at once with who serves the images now; `ofPod` is the limit of our own model. */
+  inspectionsAtOnce?(ofPod: number): number;
+}
 
 /** Told to the model whenever markers were used, so it writes them exactly and does not guess the numbers. */
 export const MARKERS_NOTE='\nNúmeros pessoais (CPF, CNPJ, RG, PIS, telefone, e-mail, CEP) aparecem como marcadores, como [CPF_1]. Use os marcadores exatamente como estão, inclusive nos argumentos das ferramentas e na resposta: o sistema troca pelos números reais. Marcadores iguais são o mesmo número.';

@@ -82,3 +82,16 @@ Clientes: nome e CPF/CNPJ obrigatórios, unidade padrão do solicitante, um clie
 A criação pede cliente ativo, responsável, área, tipo principal e fase inicial. CNJ, protocolo e tipos secundários são opcionais. O processo começa na primeira etapa da fase. Na edição, a etapa e os tipos secundários acompanham os campos do cadastro.
 
 A Sophia consulta processos por CNJ ou protocolo, ou lista os do cliente pelo nome ou CPF/CNPJ (`case_search`). A lista apresenta o tipo de ação de cada processo e informa o CNJ ou o protocolo quando solicitado. Com homônimos, a Sophia pede o CPF/CNPJ antes de listar. Se a pessoa quer saber de um processo específico e há vários, ela apresenta as opções e pergunta qual é.
+
+## Contagens e listas · 21/12/2026
+
+`record_statistics` (`edict-backend/src/record-statistics.ts`) conta, agrupa, cruza até dois campos e lista clientes, leads, processos e peças, com filtros e período. O banco conta todos os registros; o modelo só escolhe os campos e nunca soma.
+
+| Cadastro | Campos |
+| --- | --- |
+| Clientes | bairro, cidade, estado, origem, unidade, pessoa física ou jurídica, veio de lead, tem processo, mês |
+| Leads | tipo de ação, área, bairro, cidade, estado, unidade, situação, origem, guia, canal, já é cliente, mês |
+| Processos | tipo de ação, área, fase, etapa, responsável, cliente, cidade, estado e unidade do cliente, mês |
+| Peças | tipo de peça, tipo de ação, responsável, situação, cliente, mês |
+
+O estado vem da cidade do catálogo. Cidade digitada à mão, sem UF, aparece como não informada. Toda resposta diz quantos estão sem cada informação. Clientes e leads não têm responsável; ele é do processo. Campo novo é uma linha na entidade.

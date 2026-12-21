@@ -260,3 +260,17 @@ O destino é conferido antes de ler qualquer página e vale para o lote inteiro.
 Na tela, o Financeiro mostra as pastas e o botão **Nova pasta**, com nome livre ou um processo do cliente. Pasta com nome pode ser renomeada, e só pasta vazia é excluída. Tratar dentro de um processo ou de uma pasta guarda ali. Um processo com documentos em sua pasta do Financeiro não é excluído.
 
 As peças leem as pastas livres do Financeiro e a do próprio processo; a de outro processo fica fora.
+
+## Ritmo do tratamento · 21/12/2026
+
+Decisão do usuário: quem interpreta o pedido é o modelo, nunca uma lista de palavras, e nada é lido ou conferido duas vezes.
+
+| Etapa | Como funciona |
+| --- | --- |
+| **Intenção** (`agents/attachment-intent.ts`) | Um modelo rápido vê só a mensagem, a conversa recente e os nomes dos arquivos, e decide: tratar, guardar como estão ou ler, e quais arquivos ler. Se a decisão falhar, tudo é lido |
+| **Conferência** | Cada página é guardada assim que fica pronta, pela origem dela (arquivo e número). Outra ordem, uma falha ou a confirmação continuam de onde parou |
+| **Paralelismo** | Até 12 páginas por vez com provedor em nuvem (`cloudInspections`); o pod mantém o próprio perfil. PDFs assinados são conferidos junto com os demais, e até 8 análises de texto e resumos andam ao mesmo tempo (`parallelAnalysis`) |
+| **Titular** | Nome incompleto é a mesma pessoa quando começa igual e as palavras aparecem na mesma ordem. Filho, Neto e Júnior distinguem pessoas |
+| **Confirmação** | A pergunta sobre outro titular vale para aquelas páginas, uma vez. A confirmação sem anexos tem o mesmo prazo do tratamento, de 30 minutos |
+
+Medição de 21/12/2026 com GPT e 24 páginas fictícias: 19,7 s com 4 por vez, 11,3 s com 8 e 8,0 s com 12, sem recusa por limite de uso. Quando o provedor recusa por excesso, a chamada espera e tenta de novo.

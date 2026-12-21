@@ -82,6 +82,19 @@ function namedIn(name:string,messages:readonly string[]):string|null{
   for(let count=words.length;count;count--){const part=words.slice(0,count).join(' ');if(said.some(text=>text.includes(fold(part))))return count===words.length?name:part;}
   return null;
 }
+/** Several inspections at once report as one: the pages of all of them added up. */
+function sharedProgress(report?:ReportRunProgress){
+  const parts:{completed:number;total:number}[]=[];
+  return ():ReportRunProgress|undefined=>{
+    if(!report)return undefined;
+    const mine={completed:0,total:0};parts.push(mine);
+    return async update=>{
+      if(!update.pages)return report(update);
+      Object.assign(mine,update.pages);
+      return report({...update,pages:parts.reduce((sum,part)=>({completed:sum.completed+part.completed,total:sum.total+part.total}),{completed:0,total:0})});
+    };
+  };
+}
 const holderApprovalSchema=z.object({
   quote:z.string().trim().min(1).describe('Trecho literal da mensagem mais recente em que a pessoa autorizou salvar este lote, após o aviso de titularidade.'),
 }).strict().nullable().optional();
@@ -143,6 +156,7 @@ async function mergeSources(inputs:(QualityInput&{bytes:Buffer})[]){
   if(bytes.length>executionSettings.documents.maxExpandedBytes)throw new ServiceError('document_too_large',413);
   return {pages,input:{id:inputs[0]!.id,name:inputs.map(input=>input.name).join(', ').slice(0,240),mimeType:'application/pdf',
     inspectionKey:createHash('sha256').update(JSON.stringify(inputs.map(input=>[input.sha256,input.mimeType]))).digest('hex'),
+    pageKeys:pages.map(page=>`${inputs.find(input=>input.id===page.sourceId)!.sha256}:${page.page}`),
     sha256:createHash('sha256').update(bytes).digest('hex'),bytes}};
 }
 
@@ -217,7 +231,9 @@ export function documentPreparationAgent(
       const {documentIds,cpf:typed,client,destination}=parsed,acceptHeld=parsed.acceptHeld===true;
       const choice=(userMessages[0]??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
       const keepTogether=parsed.keepTogether===true&&/\b(?:um pdf|unico pdf|pdf unico|mesmo pdf|um arquivo so|um so arquivo|manter junt[oa]s?|nao separ[ea]r?)\b/u.test(choice);
-      const batch=[...new Set(documentIds)];
+      // Always the same order, whatever the one the request came in: what was already checked and asked is found again.
+      const nameOf=(id:string)=>references.find(item=>item.id==='document:'+id)!.label;
+      const batch=[...new Set(documentIds)].sort((a,b)=>nameOf(a).localeCompare(nameOf(b),'pt-BR',{numeric:true,sensitivity:'base'})||a.localeCompare(b));
       const sources=batch.map(id=>references.find(item=>item.id==='document:'+id)!);
       const base={contractVersion:1 as const,specialistId:'document_prepare',sources};
       const clarify=(text:string)=>({...base,status:'clarification' as const,text});
@@ -312,19 +328,23 @@ export function documentPreparationAgent(
             {report:Pick<QualityReport,'pages'|'limitations'>}={
               documents:[],held:[],holderDifferences:[],reviewPages:[],usage:[],report:{pages:[],limitations:[]},
             };
-          if(rest.length){
+          // The files to treat and each signed one are independent: they go at the same time, with one progress for all.
+          const partial=sharedProgress(progress);
+          const [,signedFiles]=await Promise.all([rest.length?(async()=>{
             const merged=await mergeSources(rest);pages=merged.pages;
-            Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress},{acceptHeld,clientName,keepTogether}));
-          }
-          const readings=new Map<number,TreatmentReading>();
-          const reviews=new Map(result.report.pages.map(page=>[page.page,page]));
-          for(const input of kept){
+            Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress:partial()},{acceptHeld,clientName,keepTogether}));
+          })():null,Promise.all(kept.map(async input=>{
             const embedded=native.get(input.id);
             const canUseText=embedded?.coverage==='full'&&embedded.units.length>0&&embedded.units.every(unit=>unit.text.trim().length>=80);
             const reading=summarize&&canUseText?await summarize(embedded,null):undefined;
             const type=reading?.analysis.kind!=='Documento'&&reading&&documentType(reading.analysis.kind);
             const signed=type&&embedded?{document:{name:formatCpf(cpf!)+' - '+documentTitle(type,documentSubject(reading?.subject))+'.pdf',type,bytes:Buffer.from(input.bytes)},pageCount:embedded.units.length,usage:[],report:null}:
-              await quality.keepSigned(input,cpf!,{...scope,progress});
+              await quality.keepSigned(input,cpf!,{...scope,progress:partial()});
+            return {input,reading,type,signed};
+          }))]);
+          const readings=new Map<number,TreatmentReading>();
+          const reviews=new Map(result.report.pages.map(page=>[page.page,page]));
+          for(const {input,reading,type,signed} of signedFiles){
             const offset=pages.length,numbers=Array.from({length:signed.pageCount},(_,index)=>offset+index+1);
             pages=[...pages,...numbers.map((_,index)=>({sourceId:input.id,name:input.name,page:index+1}))];
             if(clientName){
@@ -339,11 +359,9 @@ export function documentPreparationAgent(
           }
           const differences=clientName?result.holderDifferences:[];
           if(differences.length){
-            const reviewKey=JSON.stringify(['holder-review-v1',scope.conversationId,cpf,[...batch].sort(),
-              differences.map(item=>[item.type,item.holder,item.pages.map(number=>{
-                const page=pages[number-1]!;
-                return `${page.sourceId}:${page.page}`;
-              }).sort()]).map(item=>JSON.stringify(item)).sort()]);
+            // The question is about these pages: naming the document or the holder another way does not make it a new one.
+            const reviewKey=JSON.stringify(['holder-review-v2',scope.conversationId,cpf,[...batch].sort(),
+              differences.flatMap(item=>item.pages.map(number=>`${pages[number-1]!.sourceId}:${pages[number-1]!.page}`)).sort()]);
             const approval=parsed.holderApproval, latest=userMessages[0]??'';
             const prior=await scope.checkpoints?.read(reviewKey);
             const shown=typeof prior==='string'&&scope.holderReviewShown?.(prior)!==false;
@@ -356,7 +374,7 @@ export function documentPreparationAgent(
               return {...clarify(text),final:true as const,usage:[...result.usage,...[...readings.values()].flatMap(reading=>reading.usage)]};
             }
           }
-          if(summarize&&saveClientContext)await inParallel(result.documents,2,async(document,index)=>{
+          if(summarize&&saveClientContext)await inParallel(result.documents,executionSettings.documents.parallelAnalysis,async(document,index)=>{
             if(readings.has(index))return;
             const {extraction,qualityPoints}=preparedEvidence(document.sourcePages,pages,native,reviews);
             readings.set(index,await summarize(extraction,document.type,qualityPoints));

@@ -8,7 +8,7 @@
 export type VoiceScope=
  |'called'|'understanding'|'organization'|'searching_documents'|'opening_document'|'reading_files'
  |'received_treat'|'received_store'|'treating'|'organizing'|'saving'|'memory'|'knowledge'|'history'
- |'waiting_other'|'cancelling'|'thanks'|'goodbye';
+ |'waiting_other'|'cancelling'|'thanks'|'goodbye'|'counting';
 
 interface ScopeDefinition {
  phrases:readonly [string,string,string,string,string];
@@ -33,6 +33,7 @@ export const VOICE_SCOPES:Record<VoiceScope,ScopeDefinition>={
  memory:{phrases:['Deixa eu ver nas memórias.','Vou conferir o que você me pediu para lembrar.','Um segundo, olhando nas memórias.','Consultando as memórias.','Vou ver se tenho isso anotado.']},
  knowledge:{phrases:['Vou ver o procedimento do escritório.','Deixa eu consultar o treinamento.','Um segundo, olhando o passo a passo.','Consultando o que o escritório ensinou.','Vou checar a orientação do escritório.']},
  history:{phrases:['Deixa eu lembrar o que conversamos.','Vou rever nossa conversa.','Um segundo, olhando o que falamos.','Conferindo nossa conversa.','Vou ver o que você me disse antes.']},
+ counting:{phrases:['Vou contar aqui.','Deixa eu fazer essa conta.','Um segundo, conferindo os números.','Vou olhar os cadastros.','Só um instante, somando aqui.']},
  waiting_other:{phrases:['Vou esperar o outro pedido terminar.','Assim que o outro terminar, eu sigo.','Esperando o pedido anterior, só um instante.','Vou aguardar o que está em andamento.','Primeiro termino o outro, já continuo.']},
  cancelling:{phrases:['Cancelando.','Tá, vou cancelar.','Certo, cancelando o pedido.','Ok, parando isso.','Certo, já cancelo.']},
  thanks:{phrases:['Por nada! Até mais.','Imagina! Até logo.','De nada! Até mais.','Por nada, até a próxima.','Imagina, qualquer coisa me chama.']},
@@ -46,7 +47,7 @@ const ACTIVITY:Record<string,VoiceScope>={
  organizational_knowledge:'organization',query_organization:'organization',get_my_organization:'organization',
  personal_memory:'memory',memory_read:'memory',memory_suggestion:'memory',
  find_training:'knowledge',read_training:'knowledge',trained_task:'knowledge',
- conversation_history:'history',request_wait:'waiting_other',request_cancel:'cancelling',
+ record_statistics:'counting',conversation_history:'history',request_wait:'waiting_other',request_cancel:'cancelling',
 };
 /** Stages reported inside long tasks (no capability id): reading, treating, organizing, saving. */
 const STAGE:Partial<Record<string,VoiceScope>>={

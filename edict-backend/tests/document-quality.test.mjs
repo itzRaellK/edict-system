@@ -373,7 +373,7 @@ test('a requested treatment joins photos of the front and back in one rotated PD
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==','base64');
   const front={id:randomUUID(),name:'frente.png',mimeType:'image/png',sha256:'b'.repeat(64),bytes:png};
   const back={id:randomUUID(),name:'verso.png',mimeType:'image/png',sha256:'c'.repeat(64),bytes:png};
-  const contract=await pdfInput();
+  const contract=await pdfInput();contract.name='x-contrato.pdf';
   contract.extraction={coverage:'full',issues:[],units:Array.from({length:4},(_,index)=>({label:`Página ${index+1}`,text:`Texto do contrato ${index+1}.`}))};
   const inputs=new Map([[front.id,front],[back.id,back],[contract.id,contract]]);
   const refs=[...inputs.values()].map(item=>({id:'document:'+item.id,label:item.name}));
@@ -426,9 +426,9 @@ test('a requested treatment joins photos of the front and back in one rotated PD
    keepFiles:[{documentId:video.id,title:'Provas do trabalho',category:'office'}]}));
   assert.equal(result2.status,'completed');
   assert.equal(read.includes(video.id),false);
-  assert.deepEqual(kept,[{documentId:video.id,title:'Provas do trabalho',category:'office'},{documentId:broken.id,title:'foto',category:'personal'}]);
+  assert.deepEqual(kept,[{documentId:broken.id,title:'foto',category:'personal'},{documentId:video.id,title:'Provas do trabalho',category:'office'}]);
   const text=JSON.parse(result2.text);
-  assert.deepEqual(text.unconverted,['foto.webp']);assert.deepEqual(text.keptAsIs.saved,['Provas do trabalho','foto']);
+  assert.deepEqual(text.unconverted,['foto.webp']);assert.deepEqual(text.keptAsIs.saved,['foto','Provas do trabalho']);
 });
 
 test('a filled PDF form in the batch is flattened and treated with the others instead of blocking the treatment',async()=>{

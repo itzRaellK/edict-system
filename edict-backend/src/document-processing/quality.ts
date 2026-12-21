@@ -13,7 +13,7 @@ import {agentIdentity} from '../agents/definition.js';
 import {AGENTS} from '../agents/catalog.js';
 import {incompleteDocumentResponse,readingUnavailable,readWithRetry} from './reading.js';
 import {validCnpj,validCpf} from '../privacy/personal-data.js';
-import {inParallel} from '../parallel.js';
+import {inParallel,sharedLimit} from '../parallel.js';
 import {startTriage,type PageRoute} from './triage.js';
 
 export interface QualityInput {
@@ -22,6 +22,8 @@ export interface QualityInput {
   mimeType:string;
   sha256:string;
   inspectionKey?:string;
+  /** Where each page came from: the review of a page is kept by it, whatever the order or the batch it comes in. */
+  pageKeys?:readonly string[];
   bytes?:Buffer;
   extraction?:Extraction;
 }
@@ -132,13 +134,21 @@ function fiscalIdentifier(raw:string|null){
  * The holder read on a page is the client: same CPF/CNPJ when it is legible, otherwise same first and last name.
  * Nothing legible about the holder is not a mismatch (many pages, like the back of a card, do not show it).
  */
+/** A name with words missing is the same person, as long as it starts the same way; Filho, Neto or Júnior tell people apart. */
+function shortened(read:readonly string[],client:readonly string[]){
+  const generation=new Set(['FILHO','FILHA','NETO','NETA','JUNIOR','JR','SOBRINHO','SOBRINHA','SEGUNDO','TERCEIRO']);
+  if(read.length<2||read[0]!==client[0]||client.some(word=>generation.has(word)&&!read.includes(word)))return false;
+  let next=0;
+  for(const word of client)if(word===read[next])next++;
+  return next===read.length;
+}
 export function holderMatches(holder:{name:string|null;document:string|null},cpf:string,clientName:string|null){
   const document=fiscalIdentifier(holder.document);
   if(document)return document===cpf.replace(/\D/g,'');
   if(!holder.name||!clientName)return true;
   const read=plain(holder.name),client=plain(clientName);
   if(!read.length||!client.length)return true;
-  return (read[0]===client[0]&&read.at(-1)===client.at(-1))||
+  return (read[0]===client[0]&&read.at(-1)===client.at(-1))||shortened(read,client)||
     [...read].sort().join(' ')===([...client].sort().join(' '));
 }
 
@@ -202,6 +212,8 @@ export class DocumentQuality {
     catch{throw new ServiceError('invalid_model_response',502);}
   }
 
+  private readonly lanes=sharedLimit();
+
   private async readPassportHolder(pdf:PDFDocument,number:number,scope:QualityScope,usage:Usage[]){
     const block=await PDFDocument.create();
     for(const page of await block.copyPages(pdf,[number-1]))block.addPage(page);
@@ -231,15 +243,19 @@ export class DocumentQuality {
 
     const total=pdf?.getPageCount()??1;
     const checkpoints=this.inspectionStrategy==='visual'?scope.checkpoints:undefined;
-    const key=JSON.stringify(['visual-v5',source.inspectionKey??source.sha256,source.mimeType,flattened,this.inspectionProfile]);
-    const cached=z.array(pageReview).safeParse(await checkpoints?.read(key));
-    if(cached.success&&cached.data.length===total&&cached.data.every((page,index)=>page.page===index+1)){
+    const keyOf=(index:number)=>JSON.stringify(['visual-page-v6',source.pageKeys?.[index]??`${source.sha256}:${index+1}`,flattened]);
+    const kept=checkpoints?await Promise.all(Array.from({length:total},async(_,index)=>{
+      const saved=pageReview.safeParse(await checkpoints.read(keyOf(index)));
+      return saved.success?{...saved.data,page:index+1}:undefined;
+    })):[];
+    const reused=kept.filter(Boolean).length;
+    if(reused===total){
       await scope.authorize();
       await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:total,total}}:{})});
-      report.pages=cached.data;
+      report.pages=kept as QualityReport['pages'];
       return {report,usage};
     }
-    await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:0,total}}:{})});
+    await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:reused,total}}:{})});
     let triage:Awaited<ReturnType<typeof startTriage>>|undefined;
     const triageAbort=new AbortController();
     if(this.inspectionStrategy==='triage'&&pdf&&!flattened&&!pdf.getForm().getFields().length){
@@ -249,11 +265,15 @@ export class DocumentQuality {
     }
     const routes=triage?.completed.catch(()=>undefined);
     const byPage=new Array<QualityReport['pages'][number]>(total);
+    for(const [index,page] of kept.entries())if(page)byPage[index]=page;
     for(const [index,route] of (triage?.initial??[]).entries()){
       if(route&&route.kind!=='vision')byPage[index]=route.review;
     }
+    // Knowing first whether the pod answers decides how many pages go at once.
+    await scope.beforeVision?.();
     let completed=byPage.filter(Boolean).length;
-    const {concurrentCalls,pagesPerCall}=DOCUMENT_INSPECTION_PROFILES[this.inspectionProfile];
+    const {concurrentCalls:ofPod,pagesPerCall}=DOCUMENT_INSPECTION_PROFILES[this.inspectionProfile];
+    const concurrentCalls=this.provider.inspectionsAtOnce?.(ofPod)??ofPod;
     const indices=Array.from({length:total},(_,index)=>index).filter(index=>!byPage[index]);
     const known=indices.filter(index=>!triage||triage.initial[index]!==undefined);
     const pending=triage?indices.filter(index=>triage.initial[index]===undefined):[];
@@ -273,12 +293,12 @@ export class DocumentQuality {
         visual={type:'input_image' as const,image_url:'data:'+source.mimeType+';base64,'+source.bytes!.toString('base64'),detail:'high' as const};
       }
       const originalPages=indices.map(index=>index+1);
-      return this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+' '+reviewEvidence+(brief?
+      return this.lanes(concurrentCalls,()=>this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+' '+reviewEvidence+(brief?
         ' Em identification, registre de forma breve somente os dados legíveis úteis. Preserve a orientação, os campos do titular e a legibilidade das assinaturas identificadas. Descreva os achados de forma objetiva.':''),[{role:'user',content:[
         visual,{type:'input_text',text:JSON.stringify({originalPages,displayedPdfRotations:pdf?indices.map(index=>pdf.getPage(index).getRotation().angle):[],
           task:indices.length===1?'Inspecione esta página e use o número original informado.'
             :'As imagens correspondem, na ordem, a originalPages. Inspecione cada imagem separadamente. Retorne exatamente um item por página, com seu número original no campo page. Não misture os titulares, os tipos nem os achados das páginas.'})},
-      ]}],scope,usage);
+      ]}],scope,usage));
     };
     const inspectPage=async(index:number)=>{
       const answer=await inspectPages([index]).catch(error=>{
@@ -315,6 +335,8 @@ export class DocumentQuality {
         for(const index of visual){
           const matches=candidates.filter(page=>page.page===index+1);
           byPage[index]=matches.length===1?matches[0]!:await inspectPage(index);
+          // Each page is kept as soon as it is ready: a failure or a new request goes on from here.
+          await checkpoints?.write(keyOf(index),byPage[index]);
         }
         completed+=batch.length;
         if(pdf)await scope.progress?.({stage:'checking_document',pages:{completed,total}});
@@ -336,7 +358,6 @@ export class DocumentQuality {
     }
     report.pages=byPage;
     scope.signal.throwIfAborted();
-    await checkpoints?.write(key,report.pages);
     return {report,usage};
   }
 

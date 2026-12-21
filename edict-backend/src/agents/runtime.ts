@@ -5,8 +5,8 @@ import type {Trainings} from '../trainings.js';
 import type {DocumentArchive,TreatmentReading} from '../document-processing/archive.js';
 import {KnowledgeTurn} from './knowledge.js';
 import type {Workspace} from '../workspace.js';
-import type {Actor,RunResult,RunTask,ReportRunProgress} from '../contracts.js';
-import {documentTreatmentRequested} from '../contracts.js';
+import type {Actor,RunResult,RunTask,ReportRunProgress,Usage} from '../contracts.js';
+import {attachmentIntent} from './attachment-intent.js';
 import type {Specialist} from './sophia-contract.js';
 import {ServiceError,billingNotice,documentRunNotice,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
@@ -31,13 +31,15 @@ import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
  documentWindow?:(signal:AbortSignal)=>Promise<void>;
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'|'names'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'|'place'> & Partial<Pick<ClientDocuments,'clientByDocument'>>;
  records?:Pick<RecordManagement,'prepare'> & Partial<Pick<RecordManagement,'attachmentContinuation'>>;
  /** Read-only lookup of clients and leads, with the person's session (chat and voice). */
  recordSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
+ /** Counts, groups and lists of clients, leads, processes and pleadings, made by the database. */
+ recordStatistics?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  caseSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** Read-only context of a person in layers (schema context), chat and voice. */
  clientContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
@@ -51,7 +53,7 @@ export interface RuntimeServices {
  organization?:OrganizationReader;
  /** Execution traces (schema traces); absent in tests and tools that do not record them. */
  traces?:Pick<TraceWriter,'record'>;
- conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'|'sourceMessages'>&Partial<Pick<Conversations,'cancel'|'running'|'waitFor'>>;
+ conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'|'sourceMessages'>&Partial<Pick<Conversations,'cancel'|'running'|'waitFor'|'extend'>>;
 }
 export class AgentRuntime {
  constructor(private readonly flow:AgentFlow,private readonly services:RuntimeServices,
@@ -70,7 +72,15 @@ export class AgentRuntime {
   const started=performance.now(),phases:Record<string,number>={};
   const mark=(name:string)=>{phases[name]=Math.round(performance.now()-started);};
   await progress?.({stage:'preparing'});
-  const signal=AbortSignal.timeout(task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:this.timeout);
+  // Time limit of the run. A treatment confirmed in a message without attachments takes as long as the one that has them.
+  const limit=new AbortController(),{signal}=limit,expire=(ms:number)=>setTimeout(()=>limit.abort(new DOMException('run_timeout','TimeoutError')),ms).unref();
+  let long=Boolean(task.input.documentIds?.length||task.input.purpose==='training'),timer=expire(long?executionSettings.documents.processingTimeoutMs:this.timeout);
+  const extend=async()=>{
+   if(long)return;
+   long=true;clearTimeout(timer);timer=expire(executionSettings.documents.processingTimeoutMs);
+   await this.services.conversations.extend?.(actor,task.input.conversationId,task.input.requestId,executionSettings.documents.processingTimeoutMs);
+  };
+  const longRun=(tool:Specialist):Specialist=>({...tool,run:async request=>{await extend();return tool.run(request);}});
   // Identity, authorization, lease, history and organization are resolved atomically in one round-trip.
   const prepared=await this.services.conversations.prepare(task),{actor,context,organization}=prepared;
   mark('prepare');
@@ -93,17 +103,23 @@ export class AgentRuntime {
   const retainedOriginals=new Set<string>();
   const preparedOriginals=new Set<string>(),savedOriginals=new Set<string>();
   try{
-   const treatment=documentTreatmentRequested(task.input);
+   const intentUsage:Usage[]=[],attached=task.input.documentIds??[],archiveNames=this.services.documents?.names;
+   // By voice, and in the client's folder, the person already chose; in the chat, the Sophia understands it from the message.
+   const intent=task.input.documentAction?{action:task.input.documentAction,readIds:[]}:attached.length&&task.background&&this.provider&&archiveNames
+    ?await attachmentIntent(this.provider,task.input.message,context.messages.filter(message=>message.requestId!==task.input.requestId),await archiveNames.call(this.services.documents,actor,attached),signal,intentUsage)
+    :{action:'read' as const,readIds:attached};
+   mark('intent');
+   const treatment=intent.action==='treat';
    const storeOriginals=task.input.documentAction==='store'&&Boolean(task.input.documentIds?.length);
    let visionWindow:Promise<void>|undefined;
-   const beforeVision=task.background&&task.visualAttachments&&!storeOriginals&&this.services.documentWindow
+   const beforeVision=(!task.background||task.visualAttachments)&&!storeOriginals&&this.services.documentWindow
     ?()=>visionWindow??=this.services.documentWindow!(signal):undefined;
-   if(!treatment)await beforeVision?.();
+   if(task.background&&intent.action==='read')await beforeVision?.();
    const allowPdfFallback=!!this.provider&&task.input.purpose!=='training';
    // Independent reads, in parallel: the database is far and each one is at least one round trip.
    const [documents,teaching]=await Promise.all([
     this.services.documents?this.services.documents.context(actor,task.input.conversationId,task.input.documentIds??[],signal,authorize,progress,allowPdfFallback,
-     storeOriginals?'none':treatment?'skipVisual':'all',task.background):{facts:[],usage:[]},
+     storeOriginals||intent.action==='store'?'none':treatment?'skipVisual':intent.readIds.length<attached.length?intent.readIds:'all',task.background):{facts:[],usage:[]},
     this.services.trainings?this.services.trainings.current(actor,task.input.conversationId):null,
    ]);
    mark('documents');
@@ -243,13 +259,14 @@ export class AgentRuntime {
      ...(records&&this.provider?[records.agent(this.provider,recordAdapters({defaultUnit:organization.unit}),
        [this.services.recordSearch?.(actor,authorize),this.services.clientContext?.(actor,authorize),caseSearch],{common:office,memory:officeMemory})]:[]),
      ...(this.services.recordSearch?[this.services.recordSearch(actor,authorize)]:[]),
+     ...(this.services.recordStatistics?[this.services.recordStatistics(actor,authorize)]:[]),
      ...(caseSearch?[caseSearch]:[]),
      ...(contextManager?[contextManager]:this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
      ...(auditInspector?[auditInspector]:[]),
      ...(quality?[quality]:[]),
-     ...(preparation?[preparation]:[]),
+     ...(preparation?[longRun(preparation)]:[]),
      ...consult,
-     ...(folderSave?[folderSave]:[]),
+     ...(folderSave?[longRun(folderSave)]:[]),
      ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,
       {documents:documents.facts},agentShared,documentReviewMessage,[personContext,caseSearch].filter(tool=>tool!==undefined),officeMemory)]:[]),
      ...shared.forSophia(),
@@ -264,8 +281,9 @@ export class AgentRuntime {
    mark('flow');
    const knowledgeResult=knowledge.complete(answer);
    const result=knowledge.event?knowledgeResult:records?.complete(knowledgeResult,task.input.purpose==='voice')??knowledgeResult;
-   result.usage=[...documents.usage,...result.usage??[]];
-   result.inputTokens+=documents.usage.reduce((total,item)=>total+item.inputTokens,0);result.outputTokens+=documents.usage.reduce((total,item)=>total+item.outputTokens,0);
+   const before=[...intentUsage,...documents.usage];
+   result.usage=[...before,...result.usage??[]];
+   result.inputTokens+=before.reduce((total,item)=>total+item.inputTokens,0);result.outputTokens+=before.reduce((total,item)=>total+item.outputTokens,0);
    signal.throwIfAborted();
    // finish revalidates access and writes the reply and execution audit in the same transaction.
    try{
@@ -285,6 +303,7 @@ export class AgentRuntime {
    try{const code=publicError(error).code;await this.services.conversations.fail(actor,task.input,task.background?documentRunNotice(code):billingNotice(code),code);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
    throw signal.aborted?new ServiceError('run_timeout',504):publicError(error);
   }finally{
+   clearTimeout(timer);
    mark('total');
    console.info(JSON.stringify({event:'run.timing',requestId:task.input.requestId,...phases}));
    try{

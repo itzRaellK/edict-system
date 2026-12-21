@@ -1,3 +1,13 @@
+/** One limit shared by several pieces of work that run at the same time: each call waits for a free place. */
+export function sharedLimit(){
+  let running=0;
+  const waiting:(()=>void)[]=[];
+  return async<T>(limit:number,work:()=>Promise<T>):Promise<T>=>{
+    while(running>=limit)await new Promise<void>(resolve=>waiting.push(resolve));
+    running++;
+    try{return await work();}finally{running--;waiting.shift()?.();}
+  };
+}
 /**
  * Runs `work` on every item with at most `limit` running at once; each finished item frees its place for the next one.
  * Results keep the order of the items. The first failure rejects the whole run and no new item starts after it (the ones

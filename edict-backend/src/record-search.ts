@@ -102,7 +102,7 @@ export function searchRecords(database:Pick<pg.Pool,'connect'>,actor:Actor,reque
 /** Read-only lookup of clients and leads for the Sophia, with the person's session and the same views as the screens. */
 export function recordSearchTool(database:Pick<pg.Pool,'connect'>,actor:Actor,authorize:()=>Promise<void>):Specialist{
   return {id:'record_search',kind:'tool',requestSchema:RecordSearchRequest,
-    description:'Pesquisar e ler cadastros de clientes e de leads do Comercial pelo nome (completo ou parte, sem precisar de acento) ou pelo CPF/CNPJ. Use para responder sobre dados de um cliente ou lead, conferir se existe, se é lead ou cliente, ou antes de propor alterações. Sem nome (query null) conta e lista todos, com o filtro de canal para leads. Retorna até 20 por tipo, com o total real; com até 3 resultados traz todos os dados. ref é a referência do cadastro, para indicar exatamente qual alterar. Homônimos: apresente as opções e peça para escolher. Somente leitura.',
+    description:'Pesquisar e ler cadastros de clientes e de leads do Comercial pelo nome (completo ou parte, sem precisar de acento) ou pelo CPF/CNPJ. Use para responder sobre dados de um cliente ou lead, conferir se existe, se é lead ou cliente, ou antes de propor alterações. Sem nome (query null) lista os mais recentes, com o filtro de canal para leads; para contar, agrupar ou listar por cidade, unidade, origem ou outro campo, use record_statistics. Retorna até 20 por tipo, com o total real; com até 3 resultados traz todos os dados. ref é a referência do cadastro, para indicar exatamente qual alterar. Homônimos: apresente as opções e peça para escolher. Somente leitura.',
     async run(raw){
       let value:unknown;try{value=JSON.parse(raw);}catch{throw new ServiceError('invalid_request',400);}
       const request=RecordSearchRequest.safeParse(value);
@@ -111,7 +111,7 @@ export function recordSearchTool(database:Pick<pg.Pool,'connect'>,actor:Actor,au
       const found=await searchRecords(database,actor,request.data);
       const counts=Object.values(found).map(group=>group.total);
       const note=counts.every(total=>total===0)?'Nenhum cadastro corresponde. Diga isso com clareza; não peça de novo um nome que a pessoa já deu completo, sugira o CPF/CNPJ ou outra grafia.':
-        Object.values(found).some(group=>group.total>group.items.length)?`Lista limitada a ${RECORD_SEARCH_LIMIT} por tipo; informe o total e peça um dado para refinar.`:null;
+        Object.values(found).some(group=>group.total>group.items.length)?`Lista limitada a ${RECORD_SEARCH_LIMIT} por tipo; informe o total e peça um dado para refinar. Contagens e listas por campo vêm de record_statistics.`:null;
       const sources=[...(found.clientes?.total?[{id:'records:client',label:'Cadastro de clientes'}]:[]),...(found.leads?.total?[{id:'records:lead',label:'Cadastro de leads'}]:[])];
       return {specialistId:'record_search',text:JSON.stringify({...found,...(note?{observacao:note}:{})}),
         sources:sources.length?sources:[{id:'records:search',label:'Consulta de cadastros'}]};

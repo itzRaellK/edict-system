@@ -45,6 +45,7 @@ export const FLOW_MODELS = {
   organizationalKnowledge: 'balanced', // people, teams and leadership agent
   records: 'balanced', // records agent (universal contract)
   memory: 'fast', // conversation summary
+  attachmentIntent: 'fast', // what to do with the attachments of a message, before any page is read
   messagingBriefing: 'fast', // evidence from the linked client record for the person handling a conversation
   documentReading: documentModel('balanced'), // document reading with page images (PDF blocks)
   documentAnalysis: 'balanced', // understanding of a transcription, text only: whose, relation to the client, points
@@ -171,6 +172,10 @@ export const executionSettings = {
      * its place for the next. The GPU of the own model serves several together with little loss (measured 10/12/2026).
      */
     parallelReadings:4,
+    /** Text already extracted, understood by a cloud model: parts of a document and summaries, at once. */
+    parallelAnalysis:8,
+    /** Pages inspected at once while a cloud provider serves the vision flows (the pod keeps its own profile). */
+    cloudInspections:12,
     // A reply with attachments reads up to 20 files, a few at a time (parallelReadings).
     processingTimeoutMs:30*60*1000,
     maxExpandedBytes:64*1024*1024,

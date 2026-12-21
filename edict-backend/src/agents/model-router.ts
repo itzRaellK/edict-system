@@ -56,6 +56,8 @@ export class ModelRouter implements ModelProvider {
     try{await reserve();}
     catch(error){if(signal.aborted||!podUnavailable(error))throw error;this.podDown(error);}
   }
+  /** Pages to inspect at once: the pod serves the ones of its profile; a cloud provider, more. */
+  inspectionsAtOnce(ofPod:number):number{return Date.now()<this.podDownUntil?executionSettings.documents.cloudInspections:ofPod;}
   /** For a while the pod is not asked again, so each page does not wait for it. */
   private podDown(error:unknown){
     this.podDownUntil=Date.now()+executionSettings.integrations.local.fallbackMs;

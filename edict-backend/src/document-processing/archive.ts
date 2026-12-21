@@ -159,11 +159,9 @@ async function textNotes(extraction:Extraction,ask:Ask){
   notes.push(await ask([{role:'user',content:JSON.stringify({units:units.map(unit=>({unit:unit.label,text:unit.text})),issues:extraction.issues})}],analysisSchema));
   return notes;
  }
- for(const unit of extraction.units){if(!unit.text)continue;for(let offset=0;offset<unit.text.length;offset+=executionSettings.documents.analysisBatchCharacters){
-  const text=unit.text.slice(offset,offset+executionSettings.documents.analysisBatchCharacters);
-  notes.push({unit:unit.label,offset,...await ask([{role:'user',content:JSON.stringify({unit:unit.label,offset,text})}],analysisSchema)});
- }}
- return notes;
+ const size=executionSettings.documents.analysisBatchCharacters;
+ const parts=units.flatMap(unit=>Array.from({length:Math.ceil(unit.text.length/size)},(_,index)=>({unit:unit.label,offset:index*size,text:unit.text.slice(index*size,(index+1)*size)})));
+ return inParallel(parts,executionSettings.documents.parallelAnalysis,async part=>({unit:part.unit,offset:part.offset,...await ask([{role:'user',content:JSON.stringify(part)}],analysisSchema)}));
 }
 /** One analysis from the notes of every part: bounded, hierarchical consolidation (the full extraction stays stored). */
 async function consolidate(notes:any[],extraction:Extraction,ask:(input:any[],schema:typeof analysisSchema)=>Promise<z.output<typeof analysisSchema>>){
@@ -266,6 +264,11 @@ export class DocumentArchive {
   const bytes=await this.store.get(item.original_key,signal);
   if(bytes.length!==Number(item.byte_size)||createHash('sha256').update(bytes).digest('hex')!==item.sha256)throw new ServiceError('storage_integrity_failed');
   return bytes;
+ }
+ /** The names of the attachments of a message, before anything is read. */
+ async names(actor:Actor,ids:readonly string[]){
+  const {rows}=await this.database.query<{id:string;name:string}>('SELECT id,name FROM documents.document_overview WHERE id=ANY($1::uuid[]) AND owner_id=$2',[ids,actor.id]);
+  return ids.flatMap(id=>rows.find(row=>row.id===id)??[]);
  }
  async original(actor:Actor,id:string,signal?:AbortSignal){
   const item=await this.get(actor,id);
@@ -520,7 +523,7 @@ export class DocumentArchive {
   if(block.length)blocks.push(block);
   if(!blocks.length)return {extraction,usage,analysis:{kind:kind??'Documento',summary:'A leitura não forneceu informações suficientes para resumir o documento.',points:findings,uncertainties:[]}};
   const unfinished:TreatmentReading={extraction,usage,summaryPending:true,analysis:{kind:kind??'Documento',summary:'O resumo ainda não foi concluído. A leitura está disponível para conferência.',points:findings,uncertainties:[]}};
-  const parts=await inParallel(blocks,2,async units=>{
+  const parts=await inParallel(blocks,4,async units=>{
    signal.throwIfAborted();
    const content=JSON.stringify({kind,units});
    const key='facts-v5:'+currentModelProvider()+':'+content;
@@ -624,9 +627,10 @@ export class DocumentArchive {
   }
   await this.temporary.remove(item.original_key).catch(()=>{});return {document:dto(await this.get(actor,id)),usage};
  }
- async context(actor:Actor,conversationId:string,ids:string[],signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress,allowPdfFallback=false,reading:'all'|'skipVisual'|'none'='all',batchOnly=false){
+ async context(actor:Actor,conversationId:string,ids:string[],signal:AbortSignal,authorize?:()=>Promise<void>,progress?:ReportRunProgress,allowPdfFallback=false,reading:'all'|'skipVisual'|'none'|readonly string[]='all',batchOnly=false){
   const usage:Usage[]=[];
-  let pendingIds=reading==='none'?[]:ids;
+  // A list: only the files whose content the request needs.
+  let pendingIds=reading==='none'?[]:typeof reading==='string'?ids:ids.filter(id=>reading.includes(id));
   if(reading==='skipVisual'&&ids.length){
    // Preparation only needs to know whether each original will be read by the treatment.
    const {rows}=await this.database.query<{id:string;visual:boolean}>(`SELECT id,
@@ -706,7 +710,10 @@ export class DocumentArchive {
    const parsed=documentReadRequest.safeParse(value);
    if(!parsed.success)throw new ServiceError('invalid_request',400);
    const input=parsed.data;
-   const item=await this.get(actor,input.id);if(item.retention==='chat'&&item.conversation_id!==conversationId)throw new ServiceError('document_not_found',404);if(item.processing_state!=='ready'&&!(item.area==='client'&&item.extracted_key&&item.analysis))throw new ServiceError('document_not_ready',409);
+   let item=await this.get(actor,input.id);if(item.retention==='chat'&&item.conversation_id!==conversationId)throw new ServiceError('document_not_found',404);
+   // An attachment nobody needed to read until now.
+   if(item.retention==='chat'&&item.processing_state==='stored'&&item.original_file_id){await this.process(actor,input.id,signal);item=await this.get(actor,input.id);}
+   if(item.processing_state!=='ready'&&!(item.area==='client'&&item.extracted_key&&item.analysis))throw new ServiceError('document_not_ready',409);
    let manifest=cache.get(input.id);if(!manifest){manifest=(item.retention==='chat'?item.extraction:JSON.parse((await this.store.get(item.extracted_key,signal)).toString())) as Extraction;cache.set(input.id,manifest);}
    const text=manifest.units.map(unit=>'['+unit.label+']\n'+unit.text).join('\n\n');
    if(input.offset>text.length)throw new ServiceError('invalid_request',400);

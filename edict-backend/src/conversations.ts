@@ -164,6 +164,11 @@ export class Conversations {
     return this.rpc<boolean>('cancel_run',[actor.authId,actor.id,conversationId,requestId]);
   }
   /** Whether the request still has no reply (not finished, failed or cancelled). */
+  /** A run that became long (a treatment confirmed without attachments) keeps its place for as long as it may take. */
+  async extend(actor:Actor,conversationId:string,requestId:string,ms:number){
+    await this.database.query(`UPDATE sophia.messages m SET run_until=clock_timestamp()+($4+30000)*interval '1 millisecond' FROM sophia.conversations c
+      WHERE m.conversation_id=$1 AND c.id=m.conversation_id AND c.owner_id=$2 AND m.request_id=$3 AND m.role='user' AND m.status='active'`,[conversationId,actor.id,requestId,ms]);
+  }
   async running(actor:Actor,conversationId:string,requestId:string){
     const {rows}=await this.database.query(`SELECT NOT EXISTS(SELECT 1 FROM sophia.messages a JOIN sophia.conversations c ON c.id=a.conversation_id
       WHERE c.id=$1 AND c.owner_id=$2 AND a.request_id=$3 AND a.role='assistant') AS running`,[conversationId,actor.id,requestId]);

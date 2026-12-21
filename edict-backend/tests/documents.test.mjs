@@ -1,18 +1,9 @@
 import JSZip from 'jszip';
 import {test} from 'node:test';import assert from 'node:assert/strict';import {randomUUID,createHash} from 'node:crypto';import {Readable} from 'node:stream';
 import {PDFDocument,StandardFonts} from 'pdf-lib';import ExcelJS from 'exceljs';
-import {inspectFile,extract,sections} from '../dist/document-processing/extract.js';import {DocumentArchive} from '../dist/document-processing/archive.js';import {Backblaze} from '../dist/integrations/backblaze.js';import {RunInputSchema,documentTreatmentRequested} from '../dist/contracts.js';
+import {inspectFile,extract,sections} from '../dist/document-processing/extract.js';import {DocumentArchive} from '../dist/document-processing/archive.js';import {Backblaze} from '../dist/integrations/backblaze.js';import {RunInputSchema} from '../dist/contracts.js';
 import {ServiceError} from '../dist/errors.js';
 const signal=()=>AbortSignal.timeout(30000),analysis={kind:'Relatório',summary:'Entendimento do documento.',points:['Ponto verificável'],uncertainties:[]};
-
-test('clear treatment commands can skip transcription while reading and training still get the original text',()=>{
- const input={documentIds:[randomUUID()]};
- assert.equal(documentTreatmentRequested({...input,message:'Também quero tratar e salvar os documentos.'}),true);
- assert.equal(documentTreatmentRequested({...input,message:'Pode tratar os arquivos?',documentAction:'store'}),false);
- assert.equal(documentTreatmentRequested({...input,message:'Trate e transcreva todo o documento.'}),false);
- assert.equal(documentTreatmentRequested({...input,message:'Não trate, só leia.'}),false);
- assert.equal(documentTreatmentRequested({...input,message:'Trate este exemplo de treinamento.',purpose:'training'}),false);
-});
 
 test('treatment checks the five originals in one database call before opening them',async()=>{
  const actor={id:randomUUID(),authId:randomUUID()},conversationId=randomUUID();

@@ -29,6 +29,7 @@ import {ClientDocuments} from './client-documents.js';
 import {Pleadings,type PleadingTask} from './pleadings/service.js';
 import {RecordManagement} from './record-management.js';
 import {recordSearchTool} from './record-search.js';
+import {recordStatisticsTool} from './record-statistics.js';
 import {clientContextTool} from './context-read.js';
 import {personContextTool} from './context-manager.js';
 import {caseSearchTool} from './case-records.js';
@@ -52,7 +53,7 @@ async function main() {
   const runtime=new AgentRuntime(flow,{
     documentWindow:LOCAL_DOCUMENTS?signal=>provider.reservePod(()=>pod.requireDocumentWindow(signal),signal):undefined,
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
-    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),personContext:(actor,authorize)=>personContextTool(database,actor,authorize),auditQuery:(actor,authorize)=>auditQueryTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),
+    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),recordStatistics:(actor,authorize)=>recordStatisticsTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),personContext:(actor,authorize)=>personContextTool(database,actor,authorize),auditQuery:(actor,authorize)=>auditQueryTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),
   },config.settings.workers.runTimeoutMs,provider);
   const twilio=new Twilio(vault,database,publicAddress(vault));
   const connection=redisConnection(config.settings.redisUrl,true);

@@ -12,7 +12,7 @@ export const AGENTS={
     limits:'Não grava cadastros sem a confirmação da pessoa no cartão e não afirma o que nenhum agente ou ferramenta confirmou.',
     delivers:'A resposta à pessoa, com as fontes usadas.',
     calledBy:['person'],models:['sophia','memory'],knowledge:{personalMemory:true,officeMemory:true,trainings:true},
-    tools:['record_search','case_search','client_folder_find','client_folder_open','client_folder_save',...DOCUMENT_TOOLS,'personal_memory','memory_read','find_training','read_training',
+    tools:['record_search','record_statistics','case_search','client_folder_find','client_folder_open','client_folder_save',...DOCUMENT_TOOLS,'personal_memory','memory_read','find_training','read_training',
       'memory_suggestion','teaching_create','teaching_read','teaching_update','teaching_refine','knowledge_confirm','knowledge_discard','conversation_history','request_cancel','request_wait'],
     steps:['conversation_run']},
   organizational_knowledge:{id:'organizational_knowledge',name:'Agente de Conhecimento Organizacional',area:'office',
@@ -91,7 +91,8 @@ const CLIENT_OPTIONS=['customers.client_options','customers.client_edit_details'
 const CONTEXT_OPTIONS=['context.options','context.demands_overview','context.interactions_overview','customers.clients_overview','customers.leads_overview'];
 export const TOOLS:Record<string,ToolDefinition>={
   conversation_run:{purpose:'Abrir o pedido, montar o contexto da conversa e gravar a resposta.',effect:'write',executes:['sophia.prepare_run','sophia.finish_run','sophia.finish_knowledge_run','sophia.save_run_summary','sophia.fail_run']},
-  record_search:{purpose:'Buscar, listar e contar clientes e leads.',effect:'read',reads:['customers.clients_overview','customers.leads_overview','customers.client_edit_details','customers.lead_edit_details']},
+  record_statistics:{purpose:'Contar, agrupar e listar clientes, leads, processos e peças por qualquer campo.',effect:'read',reads:['customers.clients_overview','customers.client_edit_details','customers.leads_overview','customers.lead_edit_details','matters.cases_overview','pleadings.pleadings_overview']},
+  record_search:{purpose:'Buscar e ler cadastros de clientes e leads.',effect:'read',reads:['customers.clients_overview','customers.leads_overview','customers.client_edit_details','customers.lead_edit_details']},
   case_search:{purpose:'Localizar processos por número, protocolo ou cliente.',effect:'read',reads:['matters.cases_overview','customers.clients_overview']},
   client_context:{purpose:'Ler o contexto de uma pessoa em camadas, para identificar demandas e movimentações.',effect:'read',reads:['context.timeline','context.demands_overview','context.interactions_overview','customers.clients_overview','customers.leads_overview','matters.cases_overview']},
   person_context:{purpose:'Reunir cadastro, demandas, processos, movimentações, documentos e pendências de uma pessoa.',effect:'read',reads:['context.timeline','customers.clients_overview','customers.leads_overview','customers.client_edit_details','customers.lead_edit_details']},
