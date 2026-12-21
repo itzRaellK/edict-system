@@ -50,12 +50,15 @@ export const TextField = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLIn
 );
 
 
-interface FormInputProps extends InputHTMLAttributes<HTMLInputElement> { label:string; containerClassName?:string }
+interface FormInputProps extends InputHTMLAttributes<HTMLInputElement> { label:string; containerClassName?:string; /** Shows the clear button while there is text. */ onClear?():void }
 /** The hint is a native placeholder, never an input value; the label stays accessible. */
-export const FormInput=forwardRef<HTMLInputElement,FormInputProps>(function FormInput({label,containerClassName='',className='',id,placeholder,...props},ref) {
+export const FormInput=forwardRef<HTMLInputElement,FormInputProps>(function FormInput({label,containerClassName='',className='',id,placeholder,onClear,...props},ref) {
   const generated=useId();
   const fieldId=id ?? generated;
-  return <label className={`form-input block min-w-0 ${containerClassName}`} htmlFor={fieldId}><span className="sr-only">{label}</span><input className={`w-full min-w-0 bg-field text-ink text-body ${className}`} ref={ref} id={fieldId} placeholder={placeholder ?? label} {...props} /></label>;
+  const input=<input className={`w-full min-w-0 bg-field text-ink text-body ${className}`} ref={ref} id={fieldId} placeholder={placeholder ?? label} {...props} />;
+  if(onClear)return <div className={`form-input form-input-clearable block min-w-0 ${containerClassName}`}><label className="sr-only" htmlFor={fieldId}>{label}</label>{input}
+    {Boolean(props.value)&&!props.disabled&&<Button iconOnly size="xs" className="form-input-clear" label={`Limpar ${label}`} icon="close" onClick={()=>{onClear();document.getElementById(fieldId)?.focus();}}/>}</div>;
+  return <label className={`form-input block min-w-0 ${containerClassName}`} htmlFor={fieldId}><span className="sr-only">{label}</span>{input}</label>;
 });
 
 

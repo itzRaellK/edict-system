@@ -72,3 +72,7 @@ Gerar, Concluir e Excluir são recusados enquanto outra pessoa edita. Baixar sem
 - **Sem perda.** O que está em edição fica nos volumes do editor e sobrevive a reinício do contêiner. Se a gravação falhar, o documento continua aberto com as alterações. Não apague os volumes `editor-*`.
 - **Arquivos.** Baixar e imprimir ficam desligados dentro do editor; o arquivo sai por Baixar.
 - **Memória.** Cerca de 1 GB em uso, com limite de 3 GB.
+
+### Tamanho e tema
+
+O editor acompanha a densidade da página: `DocumentEditor` desenha a moldura em 90% e, na densidade compacta, em 80% (`--editor-scale`, por `transform`; a propriedade `zoom` não alcança o conteúdo da moldura). As réguas ficam ocultas e o painel direito começa recolhido. Ao trocar entre claro e escuro, o documento é reaberto atrás do atual, já no tema novo.

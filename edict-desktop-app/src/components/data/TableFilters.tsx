@@ -56,6 +56,7 @@ export function TableFilters({filters,onApply,onClear,disabled=false}:{filters:F
       {filters.map(filter=>filter.kind==='text'
         ?<FormInput key={filter.key} type="search" label={filter.label} containerClassName="filter-text" disabled={!open} maxLength={filter.maxLength??160} autoComplete="off" value={draft[filter.key]?.label??''}
           onChange={event=>{const text=event.target.value;setDraft(current=>({...current,[filter.key]:text.trim()?{value:text.trim(),label:text}:undefined}));}}
+          onClear={()=>setDraft(current=>({...current,[filter.key]:undefined}))}
           onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();apply();}}}/>
         :<SearchableSelect disabled={!open} key={filter.key} label={filter.label} selected={draft[filter.key]??(typeof filter.fallback==='function'?filter.fallback(draft):filter.fallback)} loadOptions={filter.loadOptions} emptyOption={filter.emptyOption} onChange={value=>setDraft(current=>({...current,[filter.key]:value}))} />)}
       <div className="filters-footer flex justify-between gap-3"><Button variant="text" disabled={!canClear} onClick={()=>{setDraft({});if(active)onClear();}}>Limpar filtros</Button><Button disabled={!changed} onClick={apply}>Aplicar</Button></div>

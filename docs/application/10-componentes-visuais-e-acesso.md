@@ -232,3 +232,9 @@ Consulte [o editor de documentos](22-editor-de-documentos.md).
 ## Campo de data · 21/12/2026
 
 `DateInput` (`src/components/data/DateInput.tsx`) é o campo de data global: digitação em DD/MM/AAAA (`5/3/1996` vira `05/03/1996`), colagem nos formatos usuais (`1996-03-05`, `5-3-96`, `5 de março de 1996`) e calendário próprio, com o visual dos seletores. O valor é o dia em ISO, vazio enquanto a data não está completa. Um texto que não é data invalida o campo e impede o envio, com aviso no toaster. É usado nas tarefas e no nascimento em Meu perfil. O calendário abre acima dos modais, aceita `min` e `max`, tem visões de dias, meses e anos, atalhos Hoje e Limpar, teclado (setas, Home, End, PageUp, PageDown, Enter e Escape) e respeita tema, densidade e movimento reduzido. Não usar o seletor de data do navegador nem criar outro campo de data.
+
+## Busca digitada e skeleton · 21/12/2026
+
+`FormInput` com `onClear` mostra o `Button` de limpar enquanto há texto e devolve o foco ao campo. Use-o em toda busca digitada; o "x" nativo do navegador fica oculto.
+
+O brilho do `Skeleton` entra pelo canto superior esquerdo e sai pelo inferior direito, em qualquer tamanho. Blocos grandes usam `--radius-md`, e não a pílula.

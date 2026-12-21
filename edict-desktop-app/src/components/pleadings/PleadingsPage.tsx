@@ -22,8 +22,8 @@ export default function PleadingsPage({profile}:{profile:UserProfile}){
   return()=>window.removeEventListener('hashchange',change);
  },[]);
  const selected=tabs.find(tab=>path===tab.path||path.startsWith(tab.path+'/'))??tabs[0],last=path.slice(selected.path.length+1),opened=pleadingUuid(last)?last:null,activeId=`pleadings-${selected.id}-tab`;
- return <WorkspacePage title="Peças" body={{key:selected.id,'aria-labelledby':activeId}}
-  tabs={{label:'Abas de Peças',activeId,items:tabs.map(tab=>({id:`pleadings-${tab.id}-tab`,href:tab.path,label:tab.area}))}}>
+ return <WorkspacePage title="Peças" className={opened?'pleading-page':''} body={{key:selected.id,...(opened?{}:{'aria-labelledby':activeId})}}
+  tabs={opened?undefined:{label:'Abas de Peças',activeId,items:tabs.map(tab=>({id:`pleadings-${tab.id}-tab`,href:tab.path,label:tab.area}))}}>
   <Suspense fallback={<PageSkeleton label="Carregando peças" columns={pleadingsTableColumns}/>}>{opened
    ?<PleadingView key={opened} id={opened} onBack={()=>{location.hash=selected.path;}}/>
    :<PleadingsList profile={profile} area={selected.area} onOpen={id=>{location.hash=`${selected.path}/${id}`;}}/>}</Suspense>

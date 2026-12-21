@@ -72,13 +72,12 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
  }
  return <section className="client-folder pleading-view" aria-label={pleading?`${pleading.type} de ${pleading.clientName}`:'Peça'}>
   <header className="client-folder-header">
-   <Button variant="text" className="client-folder-back" icon="chevron-left" text="Voltar às peças" onClick={onBack}/>
    <div className="pleading-heading">
-    {pleading?<div className="client-folder-identity"><div>
+    <div className="pleading-title"><Button iconOnly size="sm" label="Voltar às peças" icon="chevron-left" onClick={onBack}/>
+    {pleading?<div>
      <h2>{pleading.clientName}</h2>
-     <p>{[formatDocument(pleading.clientDocument,pleading.clientDocument.length===14?'company':'individual'),processNumber(pleading),pleading.matterType].join(' · ')}</p>
-     <p role="status">{pleading.type} · {situationLabels[pleading.situation]}</p>
-    </div></div>:<SkeletonGroup label="Carregando peça"><Skeleton width={260}/></SkeletonGroup>}
+     <p><span role="status">{pleading.type} · {situationLabels[pleading.situation]}</span>{['',formatDocument(pleading.clientDocument,pleading.clientDocument.length===14?'company':'individual'),processNumber(pleading),pleading.matterType].join(' · ')}</p>
+    </div>:<SkeletonGroup label="Carregando peça"><Skeleton width={260}/></SkeletonGroup>}</div>
     <div className="pleading-actions">
      <PresencePeople presence={presence} editable={editable}/>
      {editable&&presence.session&&!presence.editor&&<Button iconOnly label="Editar" icon="edit" onClick={presence.takeEdit}/>}

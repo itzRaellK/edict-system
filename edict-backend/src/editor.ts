@@ -49,7 +49,7 @@ export class DocumentEditor {
       editorConfig:{mode:editing?'edit':'view',lang:'pt',region:'pt-BR',user,
         ...(editing?{callbackUrl:`${settings.apiUrl}/v1/editor/callback?token=${await this.sign(callback,'30d','callback')}`}:{}),
         coEditing:{mode:'fast',change:false},
-        customization:{forcesave:false,compactHeader:true,toolbarHideFileName:true,uiTheme:theme==='light'?'theme-light':'theme-dark',zoom:-2,help:false,feedback:false,plugins:false,macros:false}}};
+        customization:{forcesave:false,compactHeader:true,hideRulers:true,hideRightMenu:true,toolbarHideFileName:true,uiTheme:theme==='light'?'theme-light':'theme-dark',zoom:-2,help:false,feedback:false,plugins:false,macros:false}}};
     return {...config,token:await this.sign(config,'10m')};
   }
   async claims(token:unknown,scope:'file'|'callback'){

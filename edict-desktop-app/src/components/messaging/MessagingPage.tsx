@@ -87,7 +87,7 @@ function Inbox({bridge,view,profile,composing,onCloseComposing,onCountsChange}:{
       <div className="messaging-search">
         <Icon name="search"/>
         <FormInput type="search" label="Buscar pelo nome" placeholder="Buscar pelo nome" value={search} maxLength={120}
-          onChange={event=>setSearch(event.target.value)}/>
+          onChange={event=>setSearch(event.target.value)} onClear={()=>setSearch('')}/>
       </div>
       <div className="messaging-list" ref={list} onScroll={onScroll} aria-label="Lista de conversas" role="region" tabIndex={0}>
         {initial?<ConversationSkeleton/>:ordered.map((row,index)=>{

@@ -33,8 +33,8 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   return json({access_token:'eyJhbGciOiJIUzI1NiJ9.'+payload+'.signature',refresh_token:'fixture',token_type:'bearer',expires_in:3600,user:{id:uid(9),email:'pessoa@example.com',aud:'authenticated',role:'authenticated'}});
  }
  if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(person);
- const file=(n:number,title:string,name:string)=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:'application/msword',byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false,folder_id:null});
- if(url.pathname==='/rest/v1/client_documents')return json([file(40,'Laudo médico','901.234.560-01 - Laudo médico.doc')]);
+ const file=(n:number,title:string,name:string,mime='application/msword')=>({id:uid(n),client_id:uid(7),category:'process',case_id:kase.id,title,name,mime_type:mime,byte_size:245760,status:'active',created_at:when,updated_at:when,uploaded_by:null,has_thumbnail:false,folder_id:null});
+ if(url.pathname==='/rest/v1/client_documents')return json([file(40,'Laudo médico','901.234.560-01 - Laudo médico.pdf','application/pdf')]);
  if(url.pathname==='/rest/v1/case_references')return json([file(41,'Comprovante de residência em nome da mãe, com declaração de moradia e conta de energia','901.234.560-01 - Comprovante de residência.doc')]);
  const kinds=[{id:uid(80),name:'Solicitar documentos',pleading_action:null},{id:uid(81),name:'Redigir petição inicial',pleading_action:'creation'},{id:uid(82),name:'Corrigir petição inicial',pleading_action:'correction'}];
  if(url.pathname==='/rest/v1/task_type_options')return json(kinds.map(item=>({value:item.id,label:item.name})));
@@ -135,7 +135,7 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  await send.click();
  const dialog=page.getByRole('region',{name:'Petição inicial de Maria Fictícia da Silva'});
  // Inside the pleading: the document, and the files of the process beside it.
- const status=dialog.locator('.client-folder-identity').getByRole('status'),generate=dialog.getByRole('button',{name:'Gerar',exact:true}),download=dialog.getByRole('button',{name:'Baixar',exact:true}),conclude=dialog.getByRole('button',{name:'Concluir',exact:true});
+ const status=dialog.locator('.pleading-title').getByRole('status'),generate=dialog.getByRole('button',{name:'Gerar',exact:true}),download=dialog.getByRole('button',{name:'Baixar',exact:true}),conclude=dialog.getByRole('button',{name:'Concluir',exact:true});
  await expect(status).toHaveText('Petição inicial · Escrevendo…');for(const button of [generate,download,conclude])await expect(button).toBeDisabled();
  expect(created).toMatchObject({caseId:kase.id,typeId:type.id,responsibleId:person.id,instructions:'Destacar o vínculo encerrado.'});
  await expect(status).toHaveText('Petição inicial · Em conferência',{timeout:20000});
@@ -150,8 +150,8 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
   await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(width);expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(0);await page.screenshot({path:info.outputPath(name+'.png')});
  }
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1366,768));
- // Fixed block, with cards of one height whatever the size of the name.
- const heights=await files.getByRole('button').evaluateAll(cards=>cards.map(card=>card.getBoundingClientRect().height));expect(new Set(heights).size).toBe(1);expect(heights[0]).toBeGreaterThanOrEqual(80);
+ // Low rows with the whole name, and all of them open.
+ expect((await files.getByRole('button',{name:'Abrir Laudo médico'}).boundingBox())!.height).toBeLessThanOrEqual(34);await expect(files.getByRole('button',{name:/^Abrir Comprovante de residência/})).toContainText('conta de energia');await expect(page.getByRole('link',{name:'Trabalhista',exact:true})).toHaveCount(0);
  await files.getByRole('button',{name:'Abrir Laudo médico'}).click();const viewer=page.getByRole('dialog',{name:/Laudo médico/});await expect(viewer).toBeVisible();await viewer.getByRole('button',{name:'Fechar modal'}).click();await expect(viewer).toHaveCount(0);
  const saved=join(directory,'baixada.docx');await app.evaluate(({dialog:native},path)=>{native.showSaveDialog=(async()=>({canceled:false,filePath:path})) as never;},saved);
  await download.click();await expect(page.getByText('Peça baixada.')).toBeVisible();expect(await readFile(saved,'utf8')).toBe('PK conteudo');
@@ -165,6 +165,7 @@ test('a pleading goes from the request to the conclusion',async({},info)=>{
  await page.getByRole('link',{name:'Previdenciário',exact:true}).click();await expect(table.getByText('Concluída')).toBeVisible();
  await page.getByRole('button',{name:'Filtros',exact:true}).click();const filters=page.getByRole('group',{name:'Filtros da tabela'});
  expect(await filters.locator('input').evaluateAll(items=>items.map(item=>item.getAttribute('placeholder')))).toEqual(['Nome, CPF/CNPJ ou número do processo','Tipo de ação','Peça','Responsável','Situação','Mês','Ano']);
+ const typed=filters.getByRole('searchbox'),clear=filters.getByRole('button',{name:/^Limpar Nome/});await expect(clear).toHaveCount(0);await typed.fill('maria');await page.screenshot({path:info.outputPath('limpar.png')});await clear.click();await expect(typed).toHaveValue('');await expect(typed).toBeFocused();await expect(clear).toHaveCount(0);
  await filters.getByRole('combobox',{name:'Tipo de ação'}).click();await expect(page.getByRole('option',{name:matter.name})).toBeVisible();await page.keyboard.press('Escape');
  await filters.getByRole('combobox',{name:'Situação'}).click();await page.getByRole('option',{name:'Em conferência'}).click();await page.screenshot({path:info.outputPath('filtros.png')});
  await filters.getByRole('button',{name:'Aplicar'}).click();await expect(page.getByText('Nenhuma peça encontrada para estes filtros.')).toBeVisible();expect(lists.at(-1)).toMatchObject({area:'Previdenciário',situation:'reviewing'});
