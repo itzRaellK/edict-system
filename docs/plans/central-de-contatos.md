@@ -31,7 +31,7 @@ Por decisão do usuário, a **Twilio** passa a ser a integração prevista para 
 - O Intercom monta visões com filtros de equipe, responsável, canal e estado. O encaminhamento é uma ação própria. [Visões da caixa de entrada](https://www.intercom.com/help/en/articles/6588834-organize-your-inbox-with-custom-views-and-folders)
 - O Zendesk admite situações próprias por fluxo, agrupadas em categorias comuns. [Status configuráveis](https://support.zendesk.com/hc/en-us/articles/4412575861018-Creating-custom-ticket-statuses)
 - O HubSpot associa um atendimento a contatos e negociações do CRM. [Associação de registros](https://knowledge.hubspot.com/records/associate-records)
-- O Jasper’s Market é o exemplo da Meta para receber webhooks e responder pela Graph API. O tratamento de status no exemplo usa entrega e leitura. [Código importado](../whatsapp-business-jaspers-market/app.js)
+- O Jasper’s Market é o exemplo da Meta para receber webhooks e responder pela Graph API. O tratamento de status no exemplo usa entrega e leitura. [Código da Meta](https://github.com/fbsamples/whatsapp-business-jaspers-market)
 
 ## 3. Conceitos
 
