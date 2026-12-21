@@ -86,7 +86,7 @@ Entram os documentos gerais do cliente, os da pasta do processo e os que o proce
 ### Cadastro e quadro-resumo · 21/12/2026
 
 - **Cadastro do cliente:** completa a qualificação com o que faltar nos documentos, como o RG, e a peça avisa que o dado veio do cadastro. Se o documento assinado divergir, vale o documento.
-- **Carteira de identidade nova (CIN):** o registro geral é o próprio CPF. Sem RG no cadastro, a peça usa só o CPF e não pede o RG.
+- **Carteira de identidade nova (CIN):** o registro geral é o próprio CPF. A qualificação traz só o CPF, sem RG, mesmo que o cadastro tenha um RG antigo (decisão do usuário em 21/12/2026).
 - **Quadro-resumo:** cada valor fica na própria linha, então cada CID aparece abaixo do outro.
 
 ## Guias
