@@ -1,0 +1,82 @@
+# Peças pela Sophia
+
+Estado: **plano, sem implementação** (22/12/2026). Decisões do usuário em 22/12/2026:
+
+- A Sophia envia peças para criação e para correção, acompanha o andamento e avisa quando ficam prontas.
+- Por enquanto, ela aciona a peça **direto**. O caminho fica preparado para, no futuro, a peça também nascer de uma tarefa, sem depender do sistema de tarefas agora.
+- O aviso de pronta vai para a **conversa de origem** e para o **sino** de Notificações. O sino é da própria aplicação, sem IA.
+- A peça abre no chat no **editor independente** (Word), o mesmo componente da página de Peças.
+
+## O que já existe
+
+| Parte | Onde |
+| --- | --- |
+| Criar a peça e pôr na fila de criação | `Pleadings.create` e `generate` (`edict-backend/src/pleadings/service.ts`) |
+| Correção, que relê o DOCX atual pelos estilos do base | `queue(...,'correction')`; hoje só é chamada pela tarefa (`fromTask`), que fornece a orientação |
+| Peça feita fora do Edict como rascunho | `saveDraft` aceita um DOCX (origem `uploaded`) |
+| Editor Word com uma pessoa editando por vez | `PleadingEditor` + `useRecordPresence` (desktop) |
+| Contagens de peças pela Sophia | `record_statistics` |
+
+## O que construir
+
+### 1. Backend das peças
+
+- **Correção direta:** `Pleadings.correct(actor, pleadingId, instructions)`, que chama `queue(...,'correction')`. A tarefa passa a ser só mais uma origem.
+- **Orientação da geração:** coluna `pleadings.generations.instructions` (texto, nulo). A correção lê dela; a de tarefa grava o texto da tarefa ali. Assim criação e correção não dependem da tarefa.
+- **Origem na conversa:** colunas `pleadings.generations.conversation_id` (FK para `sophia.conversations`, `ON DELETE SET NULL`) e `requested_by`. Ficam nulas quando o pedido vem da página de Peças ou de uma tarefa.
+- **Peça anexada no chat para corrigir:** se o anexo é DOCX, ele vira o rascunho (`saveDraft`, origem `uploaded`) de uma peça nova do processo e entra na correção. PDF não serve, e a Sophia diz isso.
+
+### 2. Ferramentas da Sophia
+
+Seguem o contrato das escritas: proposta em cartão, confirmação e só então execução.
+
+- **`pleading_request`:** criação ou correção.
+  - Acha o processo pelo cliente, pelo CNJ ou pelo protocolo; com mais de um, pergunta qual.
+  - Acha o tipo de peça e, na correção, a peça do processo.
+  - O responsável padrão é quem pediu, e a orientação vem da conversa.
+  - O cartão mostra cliente, processo, tipo, ação e responsável. Depois de confirmado, coloca na fila e grava a conversa de origem.
+- **`pleading_status`:** leitura. "Como está a peça da Neuzonira?" devolve a situação (na fila, escrevendo, pronta para revisar, concluída, com falha) e as pendências.
+- **Ficha dos agentes:** `pleading_creation` e `pleading_correction` passam a aceitar `sophia` em `calledBy`.
+
+### 3. Aviso de pronta
+
+- **Na conversa:** ao terminar (pronta ou com falha), o worker grava uma mensagem da Sophia na conversa de origem. O texto é montado por código, sem chamar o modelo: "A petição inicial de Maria (processo …) está pronta para revisar." A mensagem traz o cartão da peça.
+- **Mensagem isolada:** o banco já aceita uma mensagem da Sophia sem mensagem da pessoa, com `request_id` próprio e o turno seguinte. Uma função `sophia.post_notice`, restrita ao backend, grava essa mensagem. O histórico e a tela precisam aceitar esse tipo de mensagem.
+- **No sino:** schema próprio `notifications`, sem IA.
+
+| Coluna | Regra |
+| --- | --- |
+| `id` | uuid |
+| `user_id` | Para quem é (FK `users.users`) |
+| `kind` | `pleading_ready`, `pleading_failed` (catálogo no código) |
+| `title`, `body` | Texto montado por código |
+| `link` | Rota do app, por exemplo `#/pecas/<id>` |
+| `read_at` | Nulo enquanto não lido |
+| Universais | `status`, `created_*`, `updated_*`, `inactivated_*` |
+
+  - Leitura pela view do dono e contagem de não lidas por RPC; "marcar como lido" é escrita direta em `read_at`.
+  - O desktop consulta a contagem a cada 30 s e ao voltar a janela.
+  - Quem recebe: quem pediu e o responsável pela peça.
+  - Quando o sino mostra um aviso novo de uma conversa aberta, a tela relê a conversa, e a mensagem aparece sem recarregar o app.
+
+### 4. Abrir a peça no chat
+
+- A resposta da Sophia e o aviso trazem um cartão da peça: tipo, cliente, situação e botão "Abrir".
+- "Abrir" mostra o `PleadingEditor` num modal grande (tamanho `viewer`), independente da página de Peças.
+- Continua valendo a regra de uma pessoa editando por vez, com presença; quem não edita vê a leitura.
+- A conclusão (guardar na pasta do processo) segue pela página de Peças.
+
+## Ordem de entrega
+
+1. Banco e backend das peças: orientação, origem, correção direta e testes.
+2. Ferramentas da Sophia (`pleading_request` e `pleading_status`), com cartão e confirmação.
+3. Aviso na conversa (`sophia.post_notice`, histórico e tela).
+4. Schema `notifications`, aviso no sino e leitura no desktop.
+5. Cartão da peça e editor no modal do chat.
+
+Cada etapa tem SQL documentado antes, conferência no banco, testes e commit.
+
+## Para depois
+
+- A tarefa como origem: criar a peça a partir de uma tarefa pela Sophia, quando existirem as bases de tarefas.
+- PDF anexado como referência de correção, sem virar rascunho.
