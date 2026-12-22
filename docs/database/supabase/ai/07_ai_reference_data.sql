@@ -1,0 +1,3 @@
+-- Edict | schema ai | reference data
+-- Sem cadastros fixos: as funcionalidades vem do codigo (ai.sync_features, ao iniciar o worker) e os precos sao
+-- cadastrados na aba IA de Integracoes, conforme a tabela oficial de cada provedor.

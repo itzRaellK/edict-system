@@ -1,6 +1,6 @@
 # Schema `ai`
 
-**Estado: em desenho (22/12/2026), sem SQL aplicado.** Decisão do usuário: um schema próprio para centralizar o uso e o gasto de IA, no molde do [`runpod`](../runpod/readme.md), e uma aba IA em Integrações. `ai.usage` é imutável, como `audit`, `traces` e `failures`. Por autorização do usuário em 22/12/2026, é a quarta exceção às colunas universais.
+**Estado: aplicado e conferido no Supabase em 22/12/2026**, com autorização do usuário, nas sete categorias desta pasta. A conferência rodou como `edict_backend`, em transação revertida: a cópia do catálogo, a gravação com custo (1M de entrada, sendo 500 mil em cache, e 100 mil de saída deram US$ 2,05 no preço de teste), a recusa de funcionalidade desconhecida, o bloqueio de leitura e alteração diretas e o bloqueio de exclusão até para o admin. O preço de teste foi removido e deixou dois eventos em `audit`. Decisão do usuário: um schema próprio para centralizar o uso e o gasto de IA, no molde do [`runpod`](../runpod/readme.md), e uma aba IA em Integrações. `ai.usage` é imutável, como `audit`, `traces` e `failures`. Por autorização do usuário em 22/12/2026, é a quarta exceção às colunas universais.
 
 ## Objetivo
 
@@ -14,7 +14,7 @@ Saber quanto a IA custa, em quais modelos, em quais agentes e funcionalidades, e
 
 O schema `ai` passa a ser o único registro de gasto. Um schema serve a todos os provedores, porque `MODEL_PROVIDER` troca entre OpenAI, Anthropic e o modelo local sem mudar os fluxos.
 
-## Tabelas propostas
+## Tabelas
 
 ### `ai.prices`
 
@@ -71,13 +71,20 @@ Sem `jsonb`. O modelo local (`local`) grava tokens com `cost` nulo, porque o gas
 
 Retenção: permanente (decisão do usuário em 22/12/2026). São poucas colunas por chamada e servem a relatórios de mês e ano.
 
-## Views e funções propostas
+## Ordem de instalação
+
+Depende de `users` (`set_record_metadata`, `current_actor_id`, `session_access`), `audit` (`log_change`) e `agents` (FK de `ai.usage.agent_id`). Instalar 01 a 07 em sequência.
+
+## Views e funções
 
 - `ai.usage_overview`: tabela paginada no servidor (100 por página), do mais recente, com filtros por período, provedor, modelo, agente, funcionalidade e pessoa (opções de 20 em 20 em `ai.usage_filter_options`).
 - `ai.prices_overview`: catálogo de preços.
-- `ai.usage_totals(p_from, p_to)`: RPC de totais da faixa de números (gasto hoje, no mês, tokens, chamadas) e da distribuição por modelo, agente e funcionalidade.
+- `ai.usage_totals(p_from, p_to)`: faixa de números, com custo por moeda, chamadas, tokens e chamadas sem preço.
+- `ai.usage_counts(p_from, p_to, p_bucket)`: gráfico por dia ou mês, em horário de Brasília.
+- `ai.usage_breakdown(p_from, p_to)`: distribuição por modelo, funcionalidade e agente.
 - `ai.sync_features`: cópia da lista de funcionalidades do código, chamada pelo worker ao iniciar, restrita a `edict_backend`.
-- `ai.record_usage`: gravação em lote pelo backend, restrita a `edict_backend`, que calcula `cost` pelo preço vigente.
+- `ai.record_usage`: gravação em lote (até 500) pelo backend, restrita a `edict_backend`, que calcula `cost` pelo preço vigente no momento da chamada. Funcionalidade desconhecida recusa o lote; agente desconhecido fica nulo.
+- `ai.reject_mutation`: trigger que barra UPDATE, DELETE e TRUNCATE em `ai.usage`.
 
 ## Backend
 
