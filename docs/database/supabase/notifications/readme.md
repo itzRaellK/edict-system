@@ -9,7 +9,10 @@
 | `id` | uuid |
 | `user_id` | Para quem é (FK `users.users`, `ON DELETE CASCADE`) |
 | `kind` | `pleading_ready`, `pleading_failed` (catálogo em `edict-backend/src/notifications.ts`) |
-| `title`, `body` | Texto montado por código |
+| `title` | O que aconteceu ("Peça pronta para revisar") |
+| `subject` | De quem é (o nome do cliente) |
+| `detail` | Partes separadas por ` · ` ("Petição inicial · Processo 5001234-56.2026.8.13.0025"); a tela nunca parte uma parte ao meio |
+| `note` | Observação opcional ("11 pontos para conferir") |
 | `link` | Rota do app aberta pelo aviso, por exemplo `#/pecas/previdenciario/<id>` |
 | `read_at` | Nulo enquanto não lido |
 | Universais | `status`, `created_*`, `updated_*`, `inactivated_*`; audit por `audit.log_change()` |
@@ -25,3 +28,5 @@
 ## Ordem de instalação
 
 Depois de `users` e `audit`, nas categorias 01 a 07.
+
+Em 22/12/2026, a pedido do usuário, `body` (uma frase) virou `subject`, `detail` e `note`, para a tela organizar o texto sem quebrar o nome ou o número do processo. O único aviso existente foi convertido.

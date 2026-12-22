@@ -13,4 +13,4 @@ GRANT SELECT (id,user_id), UPDATE (read_at) ON notifications.notifications TO au
 
 -- Backend: grava os avisos.
 GRANT USAGE ON SCHEMA notifications TO edict_backend;
-GRANT INSERT (user_id,kind,title,body,link) ON notifications.notifications TO edict_backend;
+GRANT INSERT (user_id,kind,title,subject,detail,note,link) ON notifications.notifications TO edict_backend;

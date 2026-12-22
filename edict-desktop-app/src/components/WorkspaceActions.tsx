@@ -39,7 +39,7 @@ export function NotificationAction({size='md'}:{size?:ButtonSize}) {
     {close=><><h2>Notificações</h2>
       {!items?.length?<p>{items?'Seus avisos aparecerão aqui.':'Carregando…'}</p>
         :<ul className="notification-list">{items.map(item=><li key={item.id}>
-          <NotificationItem title={item.title} body={item.body} createdAt={item.created_at} read={!!item.read_at} tone={item.kind==='pleading_failed'?'danger':undefined}
+          <NotificationItem title={item.title} subject={item.subject} detail={item.detail} note={item.note} createdAt={item.created_at} read={!!item.read_at} tone={item.kind==='pleading_failed'?'danger':undefined}
             onOpen={()=>{void open(item);close();}}/></li>)}</ul>}</>}
   </PopoverAction>;
 }

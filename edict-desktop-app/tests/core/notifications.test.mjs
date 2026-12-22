@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {notificationRequest,notificationResponse,NOTIFICATION_LIMIT} from '../../dist-electron/shared/notifications.js';
 
 const id='b3eb824c-18c5-46c2-ab25-c00070a86691';
-const row={id,kind:'pleading_ready',title:'Peça pronta para revisar',body:'Petição inicial de Maria (processo 1).',link:`#/pecas/previdenciario/${id}`,read_at:null,created_at:'2026-12-22T10:00:00Z'};
+const row={id,kind:'pleading_ready',title:'Peça pronta para revisar',subject:'Maria Lima',detail:'Petição inicial · Processo 1',note:'2 pontos para conferir',link:`#/pecas/previdenciario/${id}`,read_at:null,created_at:'2026-12-22T10:00:00Z'};
 
 test('sino: os avisos mais recentes pela view da pessoa, a contagem por RPC e "lido" direto em read_at', () => {
   const list=notificationRequest('list');

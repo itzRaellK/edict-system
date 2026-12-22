@@ -9,12 +9,19 @@
   .notification-mark { display: grid; place-items: center; width: 14px; height: 18px; }
   .notification-item:not([data-read]) .notification-mark::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
   .notification-mark svg { width: 12px; height: 12px; color: var(--color-text-muted); }
-  .notification-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .notification-text strong { font-size: var(--font-small); font-weight: 600; line-height: 1.45; color: var(--color-text); }
-  .notification-text > span { font-size: var(--font-small); line-height: 1.5; color: var(--color-text-secondary); overflow-wrap: anywhere; }
-  .notification-text small { font-size: var(--font-caption); color: var(--color-text-muted); }
-  .notification-item[data-read] strong { font-weight: 500; color: var(--color-text-secondary); }
-  .notification-item[data-tone='danger'] strong { color: var(--color-danger); }
+  .notification-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .notification-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .notification-head strong { font-size: var(--font-small); font-weight: 600; line-height: 1.45; color: var(--color-text); }
+  .notification-head small { flex: none; font-size: var(--font-caption); color: var(--color-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* Names break between words only; each part of the detail stays whole and goes down entire when it does not fit. */
+  .notification-subject { font-size: var(--font-small); line-height: 1.45; color: var(--color-text); overflow-wrap: normal; word-break: normal; }
+  .notification-detail { display: flex; flex-wrap: wrap; column-gap: 6px; row-gap: 1px; font-size: var(--font-caption); line-height: 1.5; color: var(--color-text-secondary); }
+  .notification-detail > span { white-space: nowrap; }
+  .notification-detail > span + span::before { content: '·'; margin-right: 6px; color: var(--color-text-muted); }
+  .notification-note { font-size: var(--font-caption); line-height: 1.5; color: var(--color-text-secondary); }
+  .notification-item[data-read] .notification-head strong { font-weight: 500; color: var(--color-text-secondary); }
+  .notification-item[data-read] .notification-subject { color: var(--color-text-secondary); }
+  .notification-item[data-tone='danger'] .notification-head strong { color: var(--color-danger); }
   .notification-item[data-tone='danger']:not([data-read]) .notification-mark::before { background: var(--color-danger); }
   /* The count of the bell sits at its bottom. */
   .notification-count { position: absolute; right: -3px; bottom: -3px; min-width: 14px; height: 14px; padding: 0 3px; display: grid; place-content: center; font-size: var(--font-counter); line-height: 1; border-radius: var(--radius-full); color: var(--color-primary-text); background: var(--color-primary-start); pointer-events: none; }

@@ -9,8 +9,12 @@ CREATE TABLE notifications.notifications (
   user_id uuid NOT NULL REFERENCES users.users (id) ON DELETE CASCADE,
   -- Catalogo no codigo (edict-backend/src/notifications.ts).
   kind text NOT NULL CHECK (kind IN ('pleading_ready', 'pleading_failed')),
+  -- Estrutura universal de um aviso: titulo, assunto (de quem), detalhe (partes separadas por ' · ', que nunca se partem)
+  -- e observacao opcional. Texto puro, montado por codigo.
   title varchar(160) NOT NULL CHECK (btrim(title) <> ''),
-  body varchar(1000) NOT NULL CHECK (btrim(body) <> ''),
+  subject varchar(200) NOT NULL CHECK (btrim(subject) <> ''),
+  detail varchar(300) NOT NULL,
+  note varchar(300) CHECK (note IS NULL OR btrim(note) <> ''),
   -- Rota do app aberta pelo aviso (ex.: #/pecas/previdenciario/<id>).
   link varchar(200) CHECK (link IS NULL OR link ~ '^#/[a-z0-9/_-]+$'),
   read_at timestamptz,
