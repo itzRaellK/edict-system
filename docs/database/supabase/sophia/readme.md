@@ -83,11 +83,11 @@ Na exclusão lógica, `sophia.log_movement()` grava `inactivated` quando a linha
 
 ## Instruções e arquivos de referência — em desenho (22/12/2026)
 
-Proposta aprovada na conversa com o usuário. **Aplicado em 22/12/2026** para memórias e treinamentos: `documents.knowledge_documents`, as colunas `context` e `context_hash` em `sophia.memories` e `sophia.trainings`, o limite de 32.000 em `trainings.understanding` e as funções do executor (abaixo). Ainda em desenho: `sophia.instructions` e a saída de `source_content`/`questions`, que depende de passar a fonte dos treinamentos criados pelo chat para o vínculo.
+Proposta aprovada na conversa com o usuário. **Aplicado em 22/12/2026** para treinamentos (memórias não têm anexos nem ficha, decisão do usuário no mesmo dia): `documents.knowledge_documents`, as colunas `context` e `context_hash` em `sophia.trainings`, o limite de 32.000 em `trainings.understanding` e as funções do executor (abaixo). Ainda em desenho: `sophia.instructions` e a saída de `source_content`/`questions`, que depende de passar a fonte dos treinamentos criados pelo chat para o vínculo.
 
-- **Escrita dos arquivos** só pelo backend: `documents.save_knowledge_upload` (grava o arquivo já enviado ao Backblaze e liga ao registro; com `p_replaces`, troca um arquivo pelo novo na mesma transação; recusa o 11º com `knowledge_files_limit`) e `documents.remove_knowledge_document`. Memória pessoal só do dono; do escritório e treinamento, qualquer usuário ativo. Arquivos aceitos: PDF e DOCX, até 10 MB.
-- **Ficha**: `documents.knowledge_hash` calcula o hash do conjunto (texto + `sha256` dos arquivos ativos). `sophia.save_knowledge_context` grava a ficha pelo worker, só se o hash ainda for o mesmo. Gravar a ficha não altera `updated_at`/`updated_by` (o `set_metadata` desses registros olha só as colunas de conteúdo), para não invalidar a revisão de quem está editando.
-- **Limpeza**: um arquivo sem vínculo ativo com registro ativo entra na limpeza existente (`claim_knowledge_cleanup`), que apaga o original e o texto extraído do Backblaze. Ver [memórias e treinamentos](../../../application/20-memorias-e-treinamentos.md#revisão-de-22122026-quatro-tipos-com-arquivos-de-referência).
+- **Escrita dos arquivos** só pelo backend: `documents.save_knowledge_upload` (grava o arquivo já enviado ao Backblaze e liga ao treinamento; com `p_replaces`, troca um arquivo pelo novo na mesma transação; recusa o 11º com `knowledge_files_limit`) e `documents.remove_knowledge_document`. Qualquer usuário ativo pode alterar. Arquivos aceitos: PDF e DOCX, até 10 MB.
+- **Ficha**: `documents.knowledge_hash` calcula o hash do conjunto (texto + `sha256` dos arquivos ativos). `sophia.save_knowledge_context` grava a ficha pelo worker, só se o hash ainda for o mesmo. Gravar a ficha não altera `updated_at`/`updated_by` (o `set_metadata` do treinamento olha só as colunas de conteúdo), para não invalidar a revisão de quem está editando.
+- **Limpeza**: um arquivo sem vínculo ativo com treinamento ativo entra na limpeza existente (`claim_knowledge_cleanup`), que apaga o original e o texto extraído do Backblaze. Ver [memórias e treinamentos](../../../application/20-memorias-e-treinamentos.md#revisão-de-22122026-quatro-tipos-com-arquivos-de-referência).
 
 **`sophia.instructions`**: instruções para os agentes, sem ligação a um agente.
 
@@ -101,9 +101,9 @@ Proposta aprovada na conversa com o usuário. **Aplicado em 22/12/2026** para me
 
 **Arquivos**: reaproveitam `documents.documents` com `area='ai'` e o `scope` do registro (`personal` na memória pessoal, `organization` nos demais). O original fica no Backblaze (`original_key`), com até 10 MB por arquivo, e o texto extraído também (`extracted_key`). Não há tabela nova de arquivos.
 
-**Limites:** até 10 arquivos ativos por registro. O texto vai até 32.000 caracteres em todos os tipos: `memories.content`, `trainings.understanding` (hoje sem limite) e `instructions.notes`.
+**Limites:** até 10 arquivos ativos por treinamento ou instrução. O texto vai até 32.000 caracteres em todos os tipos: `memories.content`, `trainings.understanding` (hoje sem limite) e `instructions.notes`.
 
-**`documents.knowledge_documents`**: vínculo do arquivo com a memória, o treinamento ou a instrução. Tem exatamente um dos três preenchido, além das colunas universais. A ficha não fica no vínculo: é uma por registro. `sophia.memories` e `sophia.trainings` ganham as mesmas colunas `context` e `context_hash` de `sophia.instructions`. Remover o vínculo deixa o arquivo sem uso, e a limpeza existente apaga o original do Backblaze.
+**`documents.knowledge_documents`**: vínculo do arquivo com o treinamento (e com a instrução, quando vier), além das colunas universais. Memórias não têm anexos. A ficha não fica no vínculo: é uma por registro. `sophia.trainings` ganha as mesmas colunas `context` e `context_hash` de `sophia.instructions`. Remover o vínculo deixa o arquivo sem uso, e a limpeza existente apaga o original do Backblaze.
 
 **Sem JSON (decisão do usuário em 22/12/2026):** o original e o texto extraído ficam no Backblaze, e no banco fica só a ficha, em texto puro. `sophia.trainings.source_content` e `sophia.trainings.questions` (jsonb) saem; uma dúvida pode ficar no próprio texto. Com a saída de `source_content`, e a fonte de um treinamento criado pelo chat entra pelo mesmo vínculo, como qualquer arquivo. Os três treinamentos existentes estão inativos.
 

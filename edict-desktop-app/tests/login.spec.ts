@@ -2368,6 +2368,30 @@ test('exclusão sinaliza progresso no chat e na pasta, toca feedback e restaura 
 });
 
 
+test('treinamento abre o modal de duas colunas com os anexos à esquerda e a memória fica só com o texto',async()=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID(),updatedAt=new Date().toISOString();
+ trainingFixtures.set(id,{id,title:'Atendimento sintético',understanding:'Procedimento sintético de atendimento.',questions:[],published:true,updatedAt,revision:updatedAt});
+ await enterSophia();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ await page.getByRole('button',{name:'Adicionar memória',exact:true}).click();
+ const memory=page.getByRole('dialog',{name:'Memória',exact:true});
+ await expect(memory.getByLabel('O que você quer que a Sophia lembre?',{exact:true})).toBeVisible();
+ await expect(memory.getByRole('region',{name:'Anexos',exact:true})).toHaveCount(0);
+ await memory.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(memory).toHaveCount(0);
+ await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
+ await page.getByRole('button',{name:'Editar treinamento: Atendimento sintético',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Treinamento',exact:true});
+ const files=modal.getByRole('region',{name:'Anexos',exact:true});
+ await expect(files.getByText('Procedimento sintético de atendimento.pdf',{exact:true})).toBeVisible();
+ await expect(files.getByText('2/10',{exact:true})).toBeVisible();
+ await expect(files.getByRole('button',{name:'Remover Modelo sintético.docx',exact:true})).toBeVisible();
+ await expect(modal.getByLabel('Procedimento',{exact:true})).toHaveValue('Procedimento sintético de atendimento.');
+ const box=await modal.boundingBox();expect(box!.width).toBe(860);expect(box!.height).toBe(480);
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-training-split-modal.png')});
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);
+});
+
 test('modal de memória mantém dimensões no skeleton e no texto sem desmontar a tabela',async()=>{
  test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
  const id=crypto.randomUUID(),long='Conteúdo integral da memória. '.repeat(700);
@@ -2380,9 +2404,10 @@ test('modal de memória mantém dimensões no skeleton e no texto sem desmontar 
  await table.locator('.memory-preview').click();
  const modal=page.getByRole('dialog',{name:'Memória',exact:true});
  await expect(modal.getByRole('status',{name:'Carregando conteúdo da memória',exact:true})).toBeVisible();
- const before=await modal.boundingBox();expect(before!.width).toBe(860);expect(before!.height).toBe(480);
+ // The text modal opens short and grows with the text up to 440 px (compact); the width stays.
+ const before=await modal.boundingBox();expect(before!.width).toBe(640);expect(before!.height).toBeLessThan(440);
  release();await expect(modal.getByLabel('O que você quer que a Sophia lembre?',{exact:true})).toHaveValue(long);
- const after=await modal.boundingBox();expect(after!.width).toBe(before!.width);expect(after!.height).toBe(before!.height);
+ const after=await modal.boundingBox();expect(after!.width).toBe(before!.width);expect(after!.height).toBe(440);
  await expect(modal.getByText('Memória pessoal',{exact:true})).toHaveCount(0);
  expect(await modal.locator('.modal-body').evaluate(el=>el.scrollHeight<=el.clientHeight+1)).toBe(true);
  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-memory-text-modal.png')});
@@ -2390,7 +2415,7 @@ test('modal de memória mantém dimensões no skeleton e no texto sem desmontar 
  await expect(table).toHaveAttribute('data-retained','yes');
  await page.getByRole('button',{name:'Adicionar memória',exact:true}).click();
  await expect(modal.getByLabel('O que você quer que a Sophia lembre?',{exact:true})).toHaveValue('');
- const created=await modal.boundingBox();expect(created!.width).toBe(before!.width);expect(created!.height).toBe(before!.height);
+ const created=await modal.boundingBox();expect(created!.width).toBe(before!.width);expect(created!.height).toBeLessThan(440);
  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(360,640));
  await expect.poll(async()=>Math.round((await modal.boundingBox())!.width)).toBeLessThanOrEqual(328);

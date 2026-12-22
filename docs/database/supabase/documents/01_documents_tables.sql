@@ -141,14 +141,14 @@ CREATE TABLE documents.case_documents (
 );
 CREATE INDEX case_documents_document_idx ON documents.case_documents (document_id);
 
--- Arquivos de referencia de uma memoria (pessoal ou do escritorio) ou de um treinamento: ate 10 ativos por registro.
--- O arquivo e um documento area='ai' (original e texto extraido no Backblaze, ai/materials/); aqui fica so o vinculo.
--- Um arquivo pertence a um unico registro. Remover o vinculo inativa a linha; a limpeza apaga o original sem uso.
+-- Arquivos de referencia de um treinamento (e das instrucoes, quando vierem): ate 10 ativos por registro. Memorias nao
+-- tem anexos (decisao de 22/12/2026). O arquivo e um documento area='ai' (original e texto extraido no Backblaze,
+-- ai/materials/); aqui fica so o vinculo. Um arquivo pertence a um unico registro. Remover o vinculo inativa a linha;
+-- a limpeza apaga o original sem uso.
 CREATE TABLE documents.knowledge_documents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   document_id uuid NOT NULL UNIQUE REFERENCES documents.documents(id) ON DELETE RESTRICT,
-  memory_id uuid REFERENCES sophia.memories(id) ON DELETE RESTRICT,
-  training_id uuid REFERENCES sophia.trainings(id) ON DELETE RESTRICT,
+  training_id uuid NOT NULL REFERENCES sophia.trainings(id) ON DELETE RESTRICT,
   status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
@@ -156,8 +156,6 @@ CREATE TABLE documents.knowledge_documents (
   updated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
   inactivated_at timestamptz,
   inactivated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
-  CHECK((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL)),
-  CHECK(num_nonnulls(memory_id,training_id)=1)
+  CHECK((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL))
 );
-CREATE INDEX knowledge_documents_memory_idx ON documents.knowledge_documents(memory_id,created_at,id) WHERE memory_id IS NOT NULL AND status='active';
-CREATE INDEX knowledge_documents_training_idx ON documents.knowledge_documents(training_id,created_at,id) WHERE training_id IS NOT NULL AND status='active';
+CREATE INDEX knowledge_documents_training_idx ON documents.knowledge_documents(training_id,created_at,id) WHERE status='active';

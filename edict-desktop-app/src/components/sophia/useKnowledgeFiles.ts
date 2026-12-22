@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {KNOWLEDGE_EXTENSIONS,KNOWLEDGE_MAX_BYTES,KNOWLEDGE_MAX_FILES,type KnowledgeFile,type KnowledgeTarget} from '../../../shared/knowledge-files';
+import {KNOWLEDGE_EXTENSIONS,KNOWLEDGE_MAX_BYTES,KNOWLEDGE_MAX_FILES,type KnowledgeFile} from '../../../shared/knowledge-files';
 import type {AttachmentItem} from '../attachments/AttachmentPanel';
 import {toast} from '../toast';
 
@@ -23,21 +23,21 @@ function accepted(file:File){
 }
 
 /**
- * Attachments of the memory or training open in the modal. A record that exists sends, replaces and removes each file
+ * Attachments of the training open in the modal. A training that exists sends, replaces and removes each file
  * right away; a new one keeps the files in the window until it is saved (flush). Read state is refreshed while reading.
  */
-export function useKnowledgeFiles(target:KnowledgeTarget|null,fresh:boolean){
+export function useKnowledgeFiles(trainingId:string|null,fresh:boolean){
  const bridge=window.edict?.knowledgeFiles;
  const [items,setItems]=useState<Item[]>([]);
- const generation=useRef(0),key=target?('memoryId' in target?target.memoryId:target.trainingId):null;
+ const generation=useRef(0);
  const list=useCallback(async(current:number)=>{
-  if(!bridge||!target||fresh)return;
-  const result=await bridge.list({target}).catch(()=>null);
+  if(!bridge||!trainingId||fresh)return;
+  const result=await bridge.list({trainingId}).catch(()=>null);
   if(current!==generation.current)return;
   if(result?.ok)setItems(previous=>[...result.data.map(fromServer),...previous.filter(item=>item.state==='sending')]);
   else toast.error(result?.code==='update_required'?refusal('update_required',''):'Não consegui carregar os anexos.');
- },[bridge,key,fresh]);
- useEffect(()=>{const current=++generation.current;setItems([]);void list(current);return()=>{generation.current++;};},[key,fresh]);
+ },[bridge,trainingId,fresh]);
+ useEffect(()=>{const current=++generation.current;setItems([]);void list(current);return()=>{generation.current++;};},[trainingId,fresh]);
  const reading=items.some(item=>item.state==='reading');
  useEffect(()=>{
   if(!reading)return;
@@ -45,8 +45,8 @@ export function useKnowledgeFiles(target:KnowledgeTarget|null,fresh:boolean){
   return()=>window.clearInterval(timer);
  },[reading,list]);
  async function send(file:File,replaces?:string){
-  if(!bridge||!target)return null;
-  const result=await bridge.upload({target,documentId:crypto.randomUUID(),file,...(replaces?{replaces}:{})}).catch(()=>null);
+  if(!bridge||!trainingId)return null;
+  const result=await bridge.upload({trainingId,documentId:crypto.randomUUID(),file,...(replaces?{replaces}:{})}).catch(()=>null);
   if(!result?.ok){toast.error(refusal(result?.code??'unavailable',file.name));return null;}
   return fromServer(result.data);
  }
@@ -55,7 +55,7 @@ export function useKnowledgeFiles(target:KnowledgeTarget|null,fresh:boolean){
   if(valid.length>room)toast.error(refusal('knowledge_files_limit',''));
   const chosen=valid.slice(0,Math.max(room,0));
   if(!chosen.length)return;
-  if(fresh||!target){setItems(previous=>[...previous,...chosen.map(file=>({id:crypto.randomUUID(),name:file.name,state:'pending' as const,file}))]);return;}
+  if(fresh||!trainingId){setItems(previous=>[...previous,...chosen.map(file=>({id:crypto.randomUUID(),name:file.name,state:'pending' as const,file}))]);return;}
   const current=generation.current;
   for(const file of chosen){
    const temporary=crypto.randomUUID();
@@ -73,21 +73,21 @@ export function useKnowledgeFiles(target:KnowledgeTarget|null,fresh:boolean){
  }
  function remove(id:string){
   const before=items.find(item=>item.id===id);if(!before)return;
-  if(before.state==='pending'||!bridge||!target){setItems(previous=>previous.filter(item=>item.id!==id));return;}
+  if(before.state==='pending'||!bridge||!trainingId){setItems(previous=>previous.filter(item=>item.id!==id));return;}
   const current=generation.current;
   setItems(previous=>previous.map(item=>item.id===id?{...item,state:'sending'}:item));
-  void bridge.remove({target,documentId:id}).catch(()=>null).then(result=>{
+  void bridge.remove({trainingId,documentId:id}).catch(()=>null).then(result=>{
    if(current!==generation.current)return;
    if(result?.ok)setItems(previous=>previous.filter(item=>item.id!==id));
    else{toast.error(`Não consegui remover o arquivo "${before.name}".`);setItems(previous=>previous.map(item=>item.id===id?before:item));}
   });
  }
- /** After a new record is saved: sends the files kept in the window, one at a time. */
- async function flush(saved:KnowledgeTarget){
+ /** After a new training is saved: sends the files kept in the window, one at a time. */
+ async function flush(saved:string){
   const pending=items.filter(item=>item.state==='pending'&&item.file);
   if(!bridge||!pending.length)return;
   for(const item of pending){
-   const result=await bridge.upload({target:saved,documentId:crypto.randomUUID(),file:item.file!}).catch(()=>null);
+   const result=await bridge.upload({trainingId:saved,documentId:crypto.randomUUID(),file:item.file!}).catch(()=>null);
    if(!result?.ok)toast.error(refusal(result?.code??'unavailable',item.name));
   }
  }

@@ -49,9 +49,9 @@ async function main(){
   const pleadingQueue=new Queue(queueNames.pleadings,{connection:redisConnection(config.settings.redisUrl)});
   const knowledgeQueue=new Queue(queueNames.processing,{connection:redisConnection(config.settings.redisUrl)});
   knowledgeQueue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
-  // One card at a time per record: a change while one is queued joins it; the job makes it again if the set changed.
+  // One card at a time per training: a change while one is queued joins it; the job makes it again if the set changed.
   const knowledgeFiles=new KnowledgeFiles(database,storage,async task=>{
-    await knowledgeQueue.add(knowledgeContextJob,task,{jobId:'knowledge-'+(task.memoryId??task.trainingId),attempts:2,backoff:{type:'exponential',delay:10000},removeOnComplete:true,removeOnFail:{age:7*86400,count:1000}});
+    await knowledgeQueue.add(knowledgeContextJob,task,{jobId:'knowledge-'+task.trainingId,attempts:2,backoff:{type:'exponential',delay:10000},removeOnComplete:true,removeOnFail:{age:7*86400,count:1000}});
   });
   pleadingQueue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   const clientDocuments=new ClientDocuments(database,storage,config.settings.documentsDirectory);

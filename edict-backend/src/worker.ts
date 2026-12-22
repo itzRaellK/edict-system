@@ -82,7 +82,7 @@ async function main() {
   },{connection,concurrency:config.settings.workers.concurrency,maxStalledCount:0});
   const knowledgeContext=new KnowledgeContext(database,archive,provider);
   const processing=new Worker<DocumentProcessingTask|KnowledgeContextTask,void,string>(queueNames.processing,async job=>{
-    // Reference files of a memory or training: read them and make the context card again (no person waiting).
+    // Reference files of a training: read them and make the context card again (no person waiting).
     if(job.name===knowledgeContextJob){
       try{return await knowledgeContext.run(job.data as KnowledgeContextTask,AbortSignal.timeout(15*60*1000));}
       catch(error){throw new Error(publicError(error).code);}
@@ -157,7 +157,7 @@ async function main() {
     const code=publicError(error).code;
     if(job.name===knowledgeContextJob){
       const task=job.data as KnowledgeContextTask;
-      void reportFailure({origin:'job',where:'Worker · ficha de memória ou treinamento',code:/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:code,actorId:task.actorId,correlationId:task.memoryId??task.trainingId});
+      void reportFailure({origin:'job',where:'Worker · ficha de treinamento',code:/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:code,actorId:task.actorId,correlationId:task.trainingId});
       return;
     }
     const {actorId,authId,conversationId,requestId}=job.data as DocumentProcessingTask;

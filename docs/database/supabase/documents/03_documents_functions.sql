@@ -174,12 +174,11 @@ BEGIN
 END;
 $$;
 
--- Arquivo de referencia ainda em uso: vinculo ativo com memoria ou treinamento ativo.
+-- Arquivo de referencia ainda em uso: vinculo ativo com treinamento ativo.
 CREATE FUNCTION documents.knowledge_in_use(p_document uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
-  SELECT EXISTS(SELECT 1 FROM documents.knowledge_documents kd
-    LEFT JOIN sophia.memories m ON m.id=kd.memory_id LEFT JOIN sophia.trainings t ON t.id=kd.training_id
-    WHERE kd.document_id=p_document AND kd.status='active' AND coalesce(m.status,t.status)='active');
+  SELECT EXISTS(SELECT 1 FROM documents.knowledge_documents kd JOIN sophia.trainings t ON t.id=kd.training_id
+    WHERE kd.document_id=p_document AND kd.status='active' AND t.status='active');
 $$;
 
 -- Claim only archives used by knowledge before, with no live knowledge or message references.
@@ -409,45 +408,32 @@ BEGIN
 END;
 $$;
 
--- ===== Arquivos de referencia de memorias e treinamentos =====
--- Hash do conjunto que a ficha descreve: o texto do registro e o sha256 dos arquivos ativos, em ordem.
-CREATE FUNCTION documents.knowledge_hash(p_memory uuid,p_training uuid)
+-- ===== Arquivos de referencia dos treinamentos =====
+-- Hash do conjunto que a ficha descreve: nome e procedimento do treinamento e o sha256 dos arquivos ativos, em ordem.
+CREATE FUNCTION documents.knowledge_hash(p_training uuid)
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
   SELECT encode(sha256(convert_to(
-    coalesce((SELECT m.content FROM sophia.memories m WHERE m.id=p_memory),
-             (SELECT t.title||E'\n'||t.understanding FROM sophia.trainings t WHERE t.id=p_training),'')
+    coalesce((SELECT t.title||E'\n'||t.understanding FROM sophia.trainings t WHERE t.id=p_training),'')
     ||coalesce((SELECT string_agg(E'\n'||d.sha256,'' ORDER BY d.sha256) FROM documents.knowledge_documents kd
-      JOIN documents.documents d ON d.id=kd.document_id
-      WHERE kd.status='active' AND kd.memory_id IS NOT DISTINCT FROM p_memory AND kd.training_id IS NOT DISTINCT FROM p_training),''),
+      JOIN documents.documents d ON d.id=kd.document_id WHERE kd.status='active' AND kd.training_id=p_training),''),
     'UTF8')),'hex');
 $$;
 
--- Registro que a pessoa pode alterar: memoria pessoal so do dono; do escritorio e treinamento, qualquer usuario ativo.
--- Trava a linha do registro, para a contagem de arquivos nao correr em paralelo. Devolve o escopo do arquivo.
-CREATE FUNCTION documents.lock_knowledge_record(p_actor uuid,p_memory uuid,p_training uuid)
-RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE result text;
+-- Treinamento ativo, travado para a contagem de arquivos nao correr em paralelo. Qualquer usuario ativo pode alterar.
+CREATE FUNCTION documents.lock_knowledge_record(p_training uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  IF num_nonnulls(p_memory,p_training)<>1 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
-  IF p_memory IS NOT NULL THEN
-    SELECT m.scope INTO result FROM sophia.memories m WHERE m.id=p_memory AND m.status='active'
-      AND (m.scope='organization' OR m.owner_id=p_actor) FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'memory_not_found' USING ERRCODE='P0001'; END IF;
-  ELSE
-    PERFORM 1 FROM sophia.trainings t WHERE t.id=p_training AND t.status='active' FOR UPDATE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
-    result:='organization';
-  END IF;
-  RETURN result;
+  PERFORM 1 FROM sophia.trainings t WHERE t.id=p_training AND t.status='active' FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
 END;
 $$;
 
--- Grava um arquivo de referencia ja enviado ao Backblaze e o liga ao registro. p_replaces (documento) troca um
+-- Grava um arquivo de referencia ja enviado ao Backblaze e o liga ao treinamento. p_replaces (documento) troca um
 -- arquivo pelo novo na mesma transacao. Repetir com o mesmo id e hash devolve o mesmo vinculo.
-CREATE FUNCTION documents.save_knowledge_upload(p_auth uuid,p_actor uuid,p_document uuid,p_memory uuid,p_training uuid,
+CREATE FUNCTION documents.save_knowledge_upload(p_auth uuid,p_actor uuid,p_document uuid,p_training uuid,
   p_name text,p_mime text,p_size bigint,p_hash text,p_key text,p_file text,p_replaces uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE file_scope text; item documents.documents; active_count integer;
+DECLARE item documents.documents; active_count integer;
 BEGIN
   PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
@@ -456,38 +442,35 @@ BEGIN
     OR p_size>10485760
     OR p_mime NOT IN ('application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document')
     THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
-  file_scope:=documents.lock_knowledge_record(p_actor,p_memory,p_training);
+  PERFORM documents.lock_knowledge_record(p_training);
   SELECT * INTO item FROM documents.documents WHERE id=p_document;
   IF FOUND THEN
     IF item.sha256<>p_hash OR item.original_key<>p_key OR NOT EXISTS(SELECT 1 FROM documents.knowledge_documents kd
-      WHERE kd.document_id=p_document AND kd.memory_id IS NOT DISTINCT FROM p_memory AND kd.training_id IS NOT DISTINCT FROM p_training)
+      WHERE kd.document_id=p_document AND kd.training_id=p_training)
       THEN RAISE EXCEPTION 'document_conflict' USING ERRCODE='P0001'; END IF;
     RETURN to_jsonb(item);
   END IF;
   IF p_replaces IS NOT NULL THEN
-    UPDATE documents.knowledge_documents SET status='inactive' WHERE document_id=p_replaces AND status='active'
-      AND memory_id IS NOT DISTINCT FROM p_memory AND training_id IS NOT DISTINCT FROM p_training;
+    UPDATE documents.knowledge_documents SET status='inactive' WHERE document_id=p_replaces AND status='active' AND training_id=p_training;
     IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
   END IF;
-  SELECT count(*) INTO active_count FROM documents.knowledge_documents
-    WHERE status='active' AND memory_id IS NOT DISTINCT FROM p_memory AND training_id IS NOT DISTINCT FROM p_training;
+  SELECT count(*) INTO active_count FROM documents.knowledge_documents WHERE status='active' AND training_id=p_training;
   IF active_count>=10 THEN RAISE EXCEPTION 'knowledge_files_limit' USING ERRCODE='P0001'; END IF;
   INSERT INTO documents.documents(id,owner_id,area,scope,name,original_key,original_file_id,mime_type,byte_size,sha256)
-    VALUES(p_document,p_actor,'ai',file_scope,btrim(p_name),p_key,p_file,p_mime,p_size,p_hash) RETURNING * INTO item;
-  INSERT INTO documents.knowledge_documents(document_id,memory_id,training_id) VALUES(p_document,p_memory,p_training);
+    VALUES(p_document,p_actor,'ai','organization',btrim(p_name),p_key,p_file,p_mime,p_size,p_hash) RETURNING * INTO item;
+  INSERT INTO documents.knowledge_documents(document_id,training_id) VALUES(p_document,p_training);
   RETURN to_jsonb(item);
 END;
 $$;
 
--- Tira um arquivo de referencia do registro. O original fica sem uso e a limpeza o apaga do Backblaze.
-CREATE FUNCTION documents.remove_knowledge_document(p_auth uuid,p_actor uuid,p_document uuid,p_memory uuid,p_training uuid)
+-- Tira um arquivo de referencia do treinamento. O original fica sem uso e a limpeza o apaga do Backblaze.
+CREATE FUNCTION documents.remove_knowledge_document(p_auth uuid,p_actor uuid,p_document uuid,p_training uuid)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
   PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
-  PERFORM documents.lock_knowledge_record(p_actor,p_memory,p_training);
-  UPDATE documents.knowledge_documents SET status='inactive' WHERE document_id=p_document AND status='active'
-    AND memory_id IS NOT DISTINCT FROM p_memory AND training_id IS NOT DISTINCT FROM p_training;
+  PERFORM documents.lock_knowledge_record(p_training);
+  UPDATE documents.knowledge_documents SET status='inactive' WHERE document_id=p_document AND status='active' AND training_id=p_training;
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
 END;
 $$;

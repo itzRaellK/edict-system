@@ -16,7 +16,7 @@ export const AI_FEATURES={
   voice:'Voz da Sophia',
   documents:'Leitura e tratamento de documentos',
   trainings:'Treinamentos',
-  knowledge:'Fichas de memórias e treinamentos',
+  knowledge:'Fichas de treinamentos',
   pleadings:'Peças',
   messaging:'Conversas',
   other:'Outros',
