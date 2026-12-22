@@ -1,3 +1,4 @@
+import {KnowledgeFiles} from './knowledge-files.js';
 import {TemporaryDocuments} from './document-processing/temporary.js';
 import {VaultSecrets} from './integrations/vault.js';
 import {Backblaze} from './integrations/backblaze.js';
@@ -11,7 +12,7 @@ import { Identity } from './auth.js';
 import { Audit } from './audit.js';
 import { Documents } from './documents.js';
 import { Queue } from 'bullmq';
-import { RunQueue,messagingSendJob,pleadingJob,queueNames,redisConnection } from './jobs.js';
+import { RunQueue,knowledgeContextJob,messagingSendJob,pleadingJob,queueNames,redisConnection } from './jobs.js';
 import { createApp } from './app.js';
 import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
@@ -46,6 +47,12 @@ async function main(){
   outbound.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   const dispatch=async(messageId:string)=>{await outbound.add(messagingSendJob,{messageId},{jobId:messageId,attempts:1,removeOnComplete:{age:86400,count:1000},removeOnFail:{age:7*86400,count:1000}});};
   const pleadingQueue=new Queue(queueNames.pleadings,{connection:redisConnection(config.settings.redisUrl)});
+  const knowledgeQueue=new Queue(queueNames.processing,{connection:redisConnection(config.settings.redisUrl)});
+  knowledgeQueue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
+  // One card at a time per record: a change while one is queued joins it; the job makes it again if the set changed.
+  const knowledgeFiles=new KnowledgeFiles(database,storage,async task=>{
+    await knowledgeQueue.add(knowledgeContextJob,task,{jobId:'knowledge-'+(task.memoryId??task.trainingId),attempts:2,backoff:{type:'exponential',delay:10000},removeOnComplete:true,removeOnFail:{age:7*86400,count:1000}});
+  });
   pleadingQueue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   const clientDocuments=new ClientDocuments(database,storage,config.settings.documentsDirectory);
   const pleadingFiles=new PleadingFiles(config.settings.pleadingsDirectory,storage);
@@ -62,7 +69,7 @@ async function main(){
     await runs.ready();
     const app=await createApp({
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
-      trainings:new Trainings(database,provider),clientDocuments,voice:new Voice(vault),
+      trainings:new Trainings(database,provider),knowledgeFiles,clientDocuments,voice:new Voice(vault),
       records:new RecordManagement(database,recordAdapters({removeObjects,pleadings,archive}),removeObjects),
       messaging:new Messaging(database,provider,audit,dispatch),
       pleadings,presence,editing,
@@ -80,7 +87,7 @@ async function main(){
         where:`${({screen:'tela',main:'processo principal',bridge:'ponte'} as const)[failure.where]} · ${failure.place}`,code:failure.code,actorId,
         correlationId:failure.correlationId??null,exceptionMessage:failure.message??null,exceptionStacktrace:failure.stack??null,appVersion:failure.appVersion??null}),
     },config.settings.server.webOrigins);
-    app.addHook('onClose',async()=>{await runs.close();await outbound.close();await pleadingQueue.close();redis.disconnect();await flushUsage();await database.end();});
+    app.addHook('onClose',async()=>{await runs.close();await outbound.close();await pleadingQueue.close();await knowledgeQueue.close();redis.disconnect();await flushUsage();await database.end();});
     for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void app.close();});
     // Túnel público só do webhook da Twilio, com as secrets do conjunto ngrok; sem elas, a API segue sem túnel.
     // O fechamento é registrado antes do listen (o Fastify não aceita hooks depois) e o túnel abre com a API ouvindo.

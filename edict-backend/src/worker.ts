@@ -18,7 +18,8 @@ import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
 import {OrganizationDirectory} from './organization-directory.js';
 import { AgentRuntime } from './agents/runtime.js';
-import { documentProcessingJob,messagingSendJob,pleadingJob,queueNames,redisConnection,twilioInboundJob,twilioSyncJob } from './jobs.js';
+import {KnowledgeContext,type KnowledgeContextTask} from './knowledge-files.js';
+import { documentProcessingJob,knowledgeContextJob,messagingSendJob,pleadingJob,queueNames,redisConnection,twilioInboundJob,twilioSyncJob } from './jobs.js';
 import { Twilio } from './integrations/twilio.js';
 import { publicAddress } from './integrations/tunnel.js';
 import type { DocumentProcessingTask,RunTask,RunResult,ReportRunProgress } from './contracts.js';
@@ -79,9 +80,15 @@ async function main() {
     try{return await runtime.run(job.data,progressOf(job));}
     catch(error){throw new Error(publicError(error).code);}
   },{connection,concurrency:config.settings.workers.concurrency,maxStalledCount:0});
-  const processing=new Worker<DocumentProcessingTask,void,typeof documentProcessingJob>(queueNames.processing,async job=>{
+  const knowledgeContext=new KnowledgeContext(database,archive,provider);
+  const processing=new Worker<DocumentProcessingTask|KnowledgeContextTask,void,string>(queueNames.processing,async job=>{
+    // Reference files of a memory or training: read them and make the context card again (no person waiting).
+    if(job.name===knowledgeContextJob){
+      try{return await knowledgeContext.run(job.data as KnowledgeContextTask,AbortSignal.timeout(15*60*1000));}
+      catch(error){throw new Error(publicError(error).code);}
+    }
     if(job.name!==documentProcessingJob)throw new Error('unknown_processing_job');
-    const task=await conversations.backgroundTask(job.data);
+    const task=await conversations.backgroundTask(job.data as DocumentProcessingTask);
     if(task)await runtime.run(task,progressOf(job));
   },{connection,concurrency:config.settings.workers.processingConcurrency,maxStalledCount:0});
   // Conversas por canal real: envio de cada mensagem e sincronização da Twilio (saldo, uso, estado e preço das mensagens).
@@ -148,7 +155,12 @@ async function main() {
   processing.on('failed',(job,error)=>{
     if(!job)return;
     const code=publicError(error).code;
-    const {actorId,authId,conversationId,requestId}=job.data;
+    if(job.name===knowledgeContextJob){
+      const task=job.data as KnowledgeContextTask;
+      void reportFailure({origin:'job',where:'Worker · ficha de memória ou treinamento',code:/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:code,actorId:task.actorId,correlationId:task.memoryId??task.trainingId});
+      return;
+    }
+    const {actorId,authId,conversationId,requestId}=job.data as DocumentProcessingTask;
     void conversations.fail({id:actorId,authId},{requestId,conversationId,message:''},documentRunNotice(code),code).catch(()=>{});
     void reportFailure({origin:'job',where:'Worker · tratamento documental',code,actorId,correlationId:requestId});
   });

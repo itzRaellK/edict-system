@@ -1,3 +1,4 @@
+import type {KnowledgeFiles} from './knowledge-files.js';
 import type {PreparedDocuments} from './document-processing/prepared.js';
 import type {DocumentArchive} from './document-processing/archive.js';
 import Fastify, { LogController } from 'fastify';
@@ -36,6 +37,7 @@ export interface AppServices {
   preparedDocuments?:Pick<PreparedDocuments,'locate'|'read'|'forDeletion'|'remove'>;
   workspace?:Workspace;
   trainings?:Pick<Trainings,'list'|'get'|'edit'|'create'|'remove'>;
+  knowledgeFiles?:Pick<KnowledgeFiles,'list'|'upload'|'remove'|'refresh'>;
   authenticate(header:unknown):Promise<Actor>;
   runs:Runs;
   conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'|'inactivateMany'>&Partial<Pick<Conversations,'documentTasks'>>;
@@ -416,7 +418,10 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     return workspace().memories(request.actor!,input.after,input.search,false,input.scope,input.state);
   });
   app.get('/v1/sophia/memories/:id',async request=>workspace().getMemory(request.actor!,recordId(request.params)));
-  app.post('/v1/sophia/memories',async request=>workspace().saveMemory(request.actor!,parse(memoryInput,request.body),true));
+  app.post('/v1/sophia/memories',async request=>{
+    const actor=request.actor!,input=parse(memoryInput,request.body),saved=await workspace().saveMemory(actor,input,true);
+    await services.knowledgeFiles?.refresh(actor,{memoryId:input.id});return saved;
+  });
   app.post('/v1/sophia/memories/:id/state',async request=>{const input=parse(z.object({action:z.enum(['confirm','forget'])}).strict(),request.body);return workspace().setMemory(request.actor!,recordId(request.params),input.action);});
   const trainings=()=>{if(!services.trainings)throw new ServiceError('unavailable');return services.trainings;};
   const catalogQuery=z.object({offset:z.coerce.number().int().nonnegative().max(2147483647).optional(),
@@ -430,8 +435,10 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   app.post('/v1/sophia/trainings',async(request,reply)=>{
     const actor=request.actor!;
-    const input=parse(z.object({id:z.uuid(),name:z.string().trim().min(1).max(120),content:z.string().trim().min(1)}).strict(),request.body);
-    return reply.code(201).send(await trainings().create(actor,input));
+    const input=parse(z.object({id:z.uuid(),name:z.string().trim().min(1).max(120),content:z.string().trim().min(1).max(32000)}).strict(),request.body);
+    const created=await trainings().create(actor,input);
+    await services.knowledgeFiles?.refresh(actor,{trainingId:input.id});
+    return reply.code(201).send(created);
   });
   app.post('/v1/sophia/trainings/:id/delete',async(request,reply)=>{
     const actor=request.actor!;
@@ -445,7 +452,29 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   app.post('/v1/sophia/trainings/:id',async request=>{
     const actor=request.actor!,id=recordId(request.params),changes=parse(editKnowledge,request.body);
-    return trainings().edit(actor,id,changes);
+    const edited=await trainings().edit(actor,id,changes);
+    await services.knowledgeFiles?.refresh(actor,{trainingId:id});
+    return edited;
+  });
+  // Reference files of a memory or training: up to 10 PDF or DOCX, up to 10 MB each (knowledge-files.ts).
+  const knowledgeFiles=()=>{if(!services.knowledgeFiles)throw new ServiceError('unavailable');return services.knowledgeFiles;};
+  const knowledgeTarget=z.union([z.object({memoryId:z.uuid()}).strict(),z.object({trainingId:z.uuid()}).strict()]);
+  app.get('/v1/sophia/knowledge-files',async(request,reply)=>{
+    reply.header('Cache-Control','private, no-store');
+    return knowledgeFiles().list(request.actor!,parse(knowledgeTarget,request.query));
+  });
+  app.post('/v1/sophia/knowledge-files',{config:{rateLimit:{max:executionSettings.server.uploadsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
+    const part=await request.file();
+    if(!part)throw new ServiceError('invalid_request',400);
+    const query=z.object({memoryId:z.uuid().optional(),trainingId:z.uuid().optional(),documentId:z.uuid(),replaces:z.uuid().optional()}).strict()
+      .refine(value=>!!value.memoryId!==!!value.trainingId).safeParse(request.query);
+    if(!query.success){part.file.resume();throw new ServiceError('invalid_request',400);}
+    const {documentId,replaces,memoryId,trainingId}=query.data;
+    return reply.code(201).send(await knowledgeFiles().upload(request.actor!,memoryId?{memoryId}:{trainingId:trainingId!},part,documentId,replaces));
+  });
+  app.post('/v1/sophia/knowledge-files/:id/delete',async(request,reply)=>{
+    await knowledgeFiles().remove(request.actor!,parse(knowledgeTarget,request.body),recordId(request.params));
+    return reply.code(204).send();
   });
   const twilio=executionSettings.integrations.twilio;
   app.post(twilio.webhookPath,{bodyLimit:twilio.webhookBodyLimitBytes,config:{rateLimit:{max:twilio.webhookRequestsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
