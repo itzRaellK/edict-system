@@ -1,0 +1,98 @@
+# Avaliação da arquitetura de IA
+
+Registrada em 22/12/2026, a pedido do usuário, a partir de uma análise do código do `edict-backend` e de uma avaliação externa. **Nada aqui está decidido nem implementado**: é a lista de pontos para checar um a um. Cada ponto que virar trabalho ganha decisão do usuário e, se preciso, plano próprio.
+
+## Resumo
+
+O Edict tem um framework próprio de agentes sobre o LangGraph. O LangGraph só fornece a máquina de estados: três nós na Sophia (`prepareMemory → coordinate → consultSpecialists`) e dois em cada agente (`reason → tools`). Ele não guarda o estado em banco, não pausa para aprovação e não roda nós em paralelo. O resto é código do Edict:
+
+| Peça | Onde |
+|---|---|
+| Ciclo do agente: raciocina, chama ferramentas, recebe evidência | `createAgent` em `edict-backend/src/agents/agent.ts` |
+| Coordenadora | `sophiaFlow` em `edict-backend/src/agents/flows.ts` |
+| Contrato de agentes e ferramentas | `AgentTool`, `Specialist`, `SpecialistResult` (`sophia-contract.ts`, `execution-contract.ts`) |
+| Chamada de ferramenta | pela saída estruturada (`toolCalls` validados por Zod), sem o function calling nativo dos provedores |
+| Troca de provedor e reserva | `ModelRouter` (`model-router.ts`) |
+| Confirmação humana | cartões (`RecordManagementTurn`) e propostas de conhecimento (`KnowledgeTurn`) |
+| Contexto e memória | `compactContext` (`memory.ts`) e `sophia.prepare_run` |
+| Rastros, custo e falhas | `traces.ts`, `ai-usage.ts`, `failures.ts` |
+| Proteção de dados pessoais | `privacy/personal-data.ts` |
+| Fichas | `AGENTS` e `TOOLS` em `agents/catalog.ts`, copiadas para o schema `agents` |
+
+## Avaliação externa (opinião, não medição)
+
+| Componente | Maturidade estimada |
+|---|---|
+| Arquitetura multiagente | Avançada |
+| Abstração de agentes | Avançada |
+| Orquestração | Intermediária |
+| Context engineering | Intermediária |
+| RAG | Básica |
+| Memória | Intermediária |
+| Governança e permissões | Bem estruturadas |
+| Observabilidade | Avançada |
+| Autonomia | Intermediária |
+| Recuperação de execuções | Básica |
+| Avaliação de qualidade | Ausente |
+
+Padrões já presentes: ferramentas liberadas conforme o turno (*dynamic tool binding*), saídas estruturadas validadas a cada chamada, supervisor (a Sophia), abstração de modelo, aprovação humana e runtime próprio.
+
+Recomendação da avaliação: **não priorizar MCP agora**. Primeiro, a confiabilidade da Sophia, a recuperação de conhecimento e a qualidade das decisões.
+
+## Pontos para checar
+
+Ordem sugerida pela avaliação: o 1 é a maior preocupação. Estado inicial de todos: **a checar**.
+
+### 1. RAG sem isolamento por cliente
+
+- **Hoje:** `document_search` (`document-processing/archive.ts`) busca `ORDER BY embedding <=> vetor LIMIT 6` em `documents.sections`, filtrando só por ativo, `retention='archive'`, `ready` e `owner_id = ator OR scope = 'organization'`. Documentos de cliente são gravados com `scope='organization'` (`documents.save_client_document`). A busca alcança os documentos **de todos os clientes**.
+- **Risco:** trechos de outro cliente ou processo entrarem na resposta, mesmo com autorização para ver ambos.
+- **Também falta:** limiar de similaridade, nota de similaridade devolvida ao modelo, reranking e fusão real com a busca por texto (hoje os dois resultados são só concatenados).
+- **Anexos do chat** não ganham vetor (`isChat ? []`); são buscados só por texto (`ts_headline`, até 4).
+- **Chunking:** janela fixa de 1800 caracteres com 180 de sobreposição, por página (`extract.ts`, `settings.ts`).
+- **A checar:** filtro por cliente e processo (e por demanda?), limiar, quando faz sentido o vetor diante da busca estruturada (`client_folder_find`, `context_manager`).
+
+### 2. Avaliação de qualidade (AI evals)
+
+- **Hoje:** há custo, tokens e rastros (`ai.usage`, `traces`), mas nada mede se a resposta está certa: sem conjunto de casos, sem juiz por modelo, sem nota da pessoa.
+- **A checar:** conjunto de casos reais anonimizados por agente (roteamento, cadastros, leitura de documentos, peças), métrica de sucesso e onde rodar (teste ou job).
+
+### 3. Memórias pela data, não pela relevância
+
+- **Hoje:** `prepare_run` entrega as 10 memórias pessoais e as 10 do escritório mais recentes (`ORDER BY updated_at DESC`), 280 caracteres cada, até 6000 no total. As demais só por `personal_memory` / `office_memory`, com busca por texto.
+- **A checar:** seleção por relevância ao pedido (vetor ou texto), mantendo a confirmação e a separação por dono.
+
+### 4. Persona fixa de cerca de 25 KB
+
+- **Hoje:** `SOPHIA_PERSONA` (`agents/sophia-persona.ts`) vai inteira em todo turno, junto com o catálogo de cerca de 25 capacidades e o schema com a união de todos os `requestSchema`.
+- **A checar:** instruções em módulos carregados conforme o turno (voz, documentos, cadastros) e o efeito no custo e na latência. Mudança de texto da persona só com pedido do usuário.
+
+### 5. Agentes com contexto limitado
+
+- **Hoje:** um agente recebe só `objective` (até 8000 caracteres) e `toolContext`; não vê a conversa, salvo exceções (a pesquisa organizacional recebe `history`; cadastros, `originalMessage`). O que a Sophia não repassar se perde. Não há colaboração direta entre agentes.
+- **A checar:** um estado compartilhado controlado por turno (referências confirmadas, cliente e processo em foco), sem dar aos agentes a memória pessoal.
+
+### 6. Delegações em sequência
+
+- **Hoje:** até 3 delegações por rodada, executadas uma após a outra (`for … await` em `consultSpecialists`). Uma delegação custa no mínimo três chamadas de modelo em sequência (Sophia → agente → Sophia). O atalho `final` evita a última só quando o resultado é um cartão.
+- **A checar:** rodar em paralelo as delegações independentes, respeitando `authorize()` e o limite de sessões do banco.
+
+### 7. Execução perdida após falha
+
+- **Hoje:** o estado do grafo fica só na memória. A fila usa `attempts:1`; se o processo cai, o pedido expira pelo `run_until`. Existem `TreatmentCheckpoints` só na leitura de autos e a continuação de lotes de cadastros entre turnos.
+- **A checar:** checkpoints persistentes por etapa (por exemplo, o checkpointer do LangGraph ou um próprio), quais fluxos justificam (documentos e peças antes do chat).
+
+### 8. Outros achados da análise
+
+- **Agentes rasos:** `maxToolRounds` padrão é 1.
+- **Uma única nova tentativa** quando a saída do modelo é inválida.
+- **Ferramentas que se sobrepõem:** `record_search`, `client_context`, `person_context` e `context_manager`. As memórias do escritório chegam pré-carregadas **e** por ferramenta.
+- **Montagem manual:** `agents/runtime.ts` monta todos os agentes à mão a cada pedido. Agente novo = ficha + nível do modelo + arquivo do agente + ligação no runtime (cerca de 40 a 80 linhas para um agente só de leitura).
+- **Orçamento por caracteres**, não por tokens, no contexto e no resumo.
+- **Contradições** entre fontes não são detectadas por código, só orientadas no prompt.
+- **Escala:** 15 sessões no pooler, worker com concorrência 4 e `authorize()` consultando o banco em cada etapa. O estado "pod fora" (`podDownUntil`) é por processo.
+
+## Fora de prioridade
+
+- **MCP:** inexistente; o contrato próprio (`Specialist`, versão 1) cumpre o papel internamente. Reavaliar quando houver cliente ou ferramenta externa que precise dele.
+- **Planejamento explícito e reflexão:** não existem; a escolha é rodada a rodada. Só considerar depois dos evals (ponto 2), para medir se ajudam.
