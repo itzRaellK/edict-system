@@ -3,7 +3,9 @@
   .pleading-process { display:grid; gap:2px; }
   .pleading-process small { font-size:var(--font-caption); color:var(--color-text-secondary); }
   /* Inside a pleading: the document takes the room, the files of the process stay beside it. */
-  .pleading-view { container-type:inline-size; --pleading-card-height:34px; }
+  .pleading-view { container-type:inline-size; }
+  /* The block of the documents of the process carries its own measures: it is the same on the page and in the editor modal. */
+  .pleading-documents { --pleading-card-height:34px; }
   /* The open document takes the window: no title of the page, no tabs and smaller margins. */
   .workspace-page.pleading-page { --workspace-padding-end:var(--space-4); padding-block:var(--space-3); padding-inline-start:calc(var(--sidebar-width) + 24px); }
   .pleading-page .workspace-page-heading { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
@@ -34,4 +36,4 @@
   .pleading-documents-list.is-loading { overflow:hidden; }
   .skeleton.pleading-document-skeleton { flex:none; height:var(--pleading-card-height); border-radius:var(--radius-sm); }
 }
-@media(max-width:1366px),(max-height:768px) { .pleading-view { --pleading-card-height:28px; } }
+@media(max-width:1366px),(max-height:768px) { .pleading-documents { --pleading-card-height:28px; } }
