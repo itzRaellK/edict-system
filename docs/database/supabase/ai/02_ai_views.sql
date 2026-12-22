@@ -14,12 +14,6 @@ LEFT JOIN agents.agents a ON a.id=u.agent_id
 LEFT JOIN users.users p ON p.id=u.actor_id
 WHERE (SELECT allowed FROM users.session_access);
 
--- Catalogo de precos, ativos e inativos (filtro Status na tela).
-CREATE VIEW ai.prices_overview WITH (security_invoker=false,security_barrier=true) AS
-SELECT id,provider,model,input_price,cached_input_price,output_price,currency,valid_from,status,updated_at
-FROM ai.prices
-WHERE (SELECT allowed FROM users.session_access);
-
 -- Opcoes dos filtros (20 por pagina): provedores fixos, modelos distintos pelo indice, funcionalidades, agentes e pessoas.
 CREATE VIEW ai.usage_filter_options WITH (security_invoker=false,security_barrier=true) AS
 WITH RECURSIVE models AS (

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {ModelRouter} from '../dist/agents/model-router.js';
 import {createFlowAgent,runAgent} from '../dist/agents/agent.js';
 import {AGENTS} from '../dist/agents/catalog.js';
-import {AI_FEATURES,flushUsage,installUsageRecorder,syncAiFeatures,withAgent,withUsage} from '../dist/ai-usage.js';
+import {AI_FEATURES,flushUsage,installUsageRecorder,syncAiCatalog,withAgent,withUsage} from '../dist/ai-usage.js';
+import {MODEL_PRICES,PROVIDER_MODELS} from '../dist/settings.js';
 import {z} from 'zod';
 
 const signal=new AbortController().signal;
@@ -57,14 +58,19 @@ test('agents count their calls for themselves, inside the feature in course', as
   assert.deepEqual(batches[0].rows.map(row=>[row.feature,row.agent]),[['chat','document_quality'],['chat','document_reading']]);
 });
 
-test('a failed write never breaks the work, and the feature list goes to ai.sync_features', async () => {
+test('a failed write never breaks the work; features and prices of the code go to ai.sync_features and ai.sync_prices', async () => {
   installUsageRecorder({async query(){throw new Error('offline');}});
   const router=new ModelRouter({openai:provider('openai')});
   assert.equal((await router.respond({model:'fast',instructions:'',input:[],signal})).text,'openai');
   await flushUsage();
   const calls=[];
-  await syncAiFeatures({async query(sql,params){calls.push([sql,JSON.parse(params[0])]);return {rows:[{changed:1}]};}});
-  assert.match(calls[0][0],/ai\.sync_features/);
+  await syncAiCatalog({async query(sql,params){calls.push([sql,JSON.parse(params[0]),JSON.parse(params[1])]);return {rows:[{features:1,prices:0}]};}});
+  assert.match(calls[0][0],/ai\.sync_features.*ai\.sync_prices/);
   assert.deepEqual(calls[0][1].map(item=>item.code),Object.keys(AI_FEATURES));
   assert.ok(calls[0][1].every(item=>item.name.trim()));
+  assert.equal(calls[0][2].length,MODEL_PRICES.length);
+  assert.ok(calls[0][2].every(item=>item.currency==='USD'&&item.input_price>=0&&item.output_price>=0&&!Number.isNaN(Date.parse(item.valid_from))));
+  // Every model a flow can ask for has a price, so no call goes without cost.
+  for(const models of Object.values(PROVIDER_MODELS))for(const model of Object.values(models))
+    assert.ok(MODEL_PRICES.some(price=>price.model===model),`sem preço: ${model}`);
 });

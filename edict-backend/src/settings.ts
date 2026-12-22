@@ -12,6 +12,22 @@ export const PROVIDER_MODELS = {
   openai: { fast: 'gpt-5.6-luna', balanced: 'gpt-5.6-sol', strong: 'gpt-5.6-terra' },
   anthropic: { fast: 'claude-haiku-5-5', balanced: 'claude-sonnet-5-5', strong: 'claude-opus-5-5' },
 } as const satisfies Record<Exclude<ModelProviderName,'local'>, Record<ModelTier, string>>;
+/**
+ * Official price of each model, in USD per million tokens, from each provider's pricing page (checked on 22/12/2026:
+ * developers.openai.com/api/docs/pricing, short context up to 272K; platform.claude.com pricing). The worker copies the
+ * list to ai.prices when it starts and every call is costed by the price in force when it ran. A new price is a new entry
+ * with its own validFrom; keep the old one, so past calls keep theirs. Claude Haiku 5.5 is priced for prompts up to 100K
+ * input tokens (5x above that). The own model (local) has no price per token: its cost is the GPU time, in runpod.
+ */
+export const MODEL_PRICES: readonly {provider: Exclude<ModelProviderName,'local'>; model: string; input: number; cachedInput: number | null; output: number; validFrom: string}[] = [
+  { provider: 'openai', model: 'gpt-5.6-luna', input: 0.20, cachedInput: 0.02, output: 1.20, validFrom: '2026-12-01T00:00:00-03:00' },
+  { provider: 'openai', model: 'gpt-5.6-sol', input: 5.00, cachedInput: 0.50, output: 30.00, validFrom: '2026-12-01T00:00:00-03:00' },
+  { provider: 'openai', model: 'gpt-5.6-terra', input: 2.00, cachedInput: 0.20, output: 12.00, validFrom: '2026-12-01T00:00:00-03:00' },
+  { provider: 'openai', model: 'text-embedding-3-small', input: 0.02, cachedInput: null, output: 0, validFrom: '2026-12-01T00:00:00-03:00' },
+  { provider: 'anthropic', model: 'claude-haiku-5-5', input: 0.10, cachedInput: 0.01, output: 0.50, validFrom: '2026-12-01T00:00:00-03:00' },
+  { provider: 'anthropic', model: 'claude-sonnet-5-5', input: 2.00, cachedInput: 0.10, output: 10.00, validFrom: '2026-12-01T00:00:00-03:00' },
+  { provider: 'anthropic', model: 'claude-opus-5-5', input: 4.00, cachedInput: 0.20, output: 20.00, validFrom: '2026-12-01T00:00:00-03:00' },
+];
 export const PROVIDER_LABELS: Record<ModelProviderName, string> = { openai: 'OpenAI', anthropic: 'Anthropic', local: 'Modelo próprio' };
 /** Providers the person may choose in the chat; the own model only reads documents. */
 export const CHAT_PROVIDERS = ['openai', 'anthropic'] as const satisfies readonly ModelProviderName[];

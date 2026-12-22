@@ -1,7 +1,7 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
 import type pg from 'pg';
 import {reportFailure,describeError} from './failures.js';
-import type {ModelProviderName,ModelTier} from './settings.js';
+import {MODEL_PRICES,type ModelProviderName,type ModelTier} from './settings.js';
 
 /**
  * Use and cost of AI (schema ai, docs/database/supabase/ai/readme.md): one immutable row per model or embeddings call.
@@ -80,11 +80,14 @@ export function flushUsage():Promise<void>{
   return writing;
 }
 
-/** Copies the feature list to ai.features when the worker starts: only what changed is written. */
-export async function syncAiFeatures(pool:Pick<pg.Pool,'query'>){
+/** Copies the features and the prices of the code to ai.features and ai.prices when the worker starts: only what changed is written. */
+export async function syncAiCatalog(pool:Pick<pg.Pool,'query'>){
   const features=Object.entries(AI_FEATURES).map(([code,name])=>({code,name}));
-  const {rows}=await pool.query<{changed:number}>('SELECT ai.sync_features($1::jsonb) AS changed',[JSON.stringify(features)]);
-  const changed=rows[0]?.changed??0;
-  if(changed)console.info(JSON.stringify({event:'ai.features.synced',changed}));
+  const prices=MODEL_PRICES.map(price=>({provider:price.provider,model:price.model,input_price:price.input,cached_input_price:price.cachedInput,
+    output_price:price.output,currency:'USD',valid_from:price.validFrom}));
+  const synced=await pool.query<{features:number;prices:number}>('SELECT ai.sync_features($1::jsonb) AS features,ai.sync_prices($2::jsonb) AS prices',
+    [JSON.stringify(features),JSON.stringify(prices)]);
+  const changed=(synced.rows[0]?.features??0)+(synced.rows[0]?.prices??0);
+  if(changed)console.info(JSON.stringify({event:'ai.catalog.synced',changed}));
   return changed;
 }

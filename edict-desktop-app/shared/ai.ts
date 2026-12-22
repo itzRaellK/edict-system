@@ -1,11 +1,10 @@
 import {viewQuery,optionsQuery,where,searchable} from './view-query.js';
-import {rowQuery,saveWrite,type TableWrite} from './table-write.js';
 import {FIRST_YEAR,periodRange} from './period.js';
 
 /**
  * Integrações → IA (schema ai, docs/database/supabase/ai/readme.md): every model call with its cost, read through
  * ai.usage_overview (100 per page, newest first), filter options through ai.usage_filter_options (20 per page), the
- * figures through ai.usage_totals and the price list through ai.prices_overview, written straight to ai.prices.
+ * figures through ai.usage_totals. Models and prices come from the backend code (ai.prices is filled by the worker).
  */
 export type AiProvider='openai'|'anthropic'|'local';
 export const providerLabels:Record<AiProvider,string>={openai:'OpenAI',anthropic:'Anthropic',local:'Modelo próprio'};
@@ -14,17 +13,12 @@ export interface AiUsage {
  input_tokens:number;cached_input_tokens:number;output_tokens:number;cost:number|null;currency:string|null;
  feature_name:string;agent_name:string|null;actor_name:string|null;
 }
-export interface AiPrice {
- id:string;provider:AiProvider;model:string;input_price:number;cached_input_price:number|null;output_price:number;currency:string;
- valid_from:string;status:'active'|'inactive';updated_at:string;
-}
-export interface AiPriceValues {provider:AiProvider;model:string;input_price:number;cached_input_price:number|null;output_price:number;valid_from:string}
 /** Figures of a period: cost per currency, calls, tokens and calls still without a price. */
 export interface AiTotals {costs:{currency:string;cost:number}[];calls:number;input_tokens:number;output_tokens:number;unpriced:number}
 export interface AiFilters {period:'month'|'year';year:number;month:number;provider?:AiProvider;model?:string;feature?:string;agent?:string;actor?:string}
 export type AiOptionField='provider'|'model'|'feature'|'agent'|'actor';
-export type AiOperation='list'|'options'|'totals'|'prices'|'savePrice'|'removePrice';
-export type AiFailure='denied'|'validation'|'not_found'|'unavailable'|'failed';
+export type AiOperation='list'|'options'|'totals';
+export type AiFailure='denied'|'validation'|'unavailable'|'failed';
 export type AiResult<T>={ok:true;data:T}|{ok:false;code:AiFailure};
 export interface AiPage<T> {rows:T[];nextCursor:string|null}
 export interface AiOptionPage {options:{value:string;label:string}[];nextOffset:number|null}
@@ -32,12 +26,8 @@ export interface AiBridge {
  list(input:{after?:string|null;filters:AiFilters}):Promise<AiResult<AiPage<AiUsage>>>;
  options(input:{field:AiOptionField;search?:string;offset?:number}):Promise<AiResult<AiOptionPage>>;
  totals(input:{from:string;to:string}):Promise<AiResult<AiTotals>>;
- prices(input:{after?:string|null}):Promise<AiResult<AiPage<AiPrice>>>;
- savePrice(input:{id:string|null;values:AiPriceValues}):Promise<AiResult<AiPrice>>;
- removePrice(input:{id:string}):Promise<AiResult<null>>;
 }
-export const aiMessages:Record<AiFailure,string>={denied:'Sua sessão não permite ver o uso de IA.',validation:'Confira os dados informados.',
- not_found:'Esse preço não existe mais.',unavailable:'Não consegui carregar o uso de IA agora.',failed:'Não consegui ler o uso de IA.'};
+export const aiMessages:Record<AiFailure,string>={denied:'Sua sessão não permite ver o uso de IA.',validation:'Confira os filtros do uso de IA.',unavailable:'Não consegui carregar o uso de IA agora.',failed:'Não consegui ler o uso de IA.'};
 
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -49,8 +39,6 @@ const offsetValid=(value:unknown)=>value===undefined||Number.isSafeInteger(value
 /** numeric arrives as text from PostgREST. */
 const amount=(value:unknown)=>{const parsed=typeof value==='number'?value:typeof value==='string'&&value.trim()?Number(value):NaN;return Number.isFinite(parsed)?parsed:null;};
 const usageSelect='id,occurred_at,provider,model,tier,kind,input_tokens,cached_input_tokens,output_tokens,cost,currency,feature_name,agent_name,actor_name';
-const priceSelect='id,provider,model,input_price,cached_input_price,output_price,currency,valid_from,status,updated_at';
-const MAX_PRICE=1000000;
 
 export function aiFilters(value:unknown):AiFilters|null {
  if(!object(value)||!['month','year'].includes(value.period as string))return null;
@@ -63,21 +51,12 @@ export function aiFilters(value:unknown):AiFilters|null {
   ...(value.provider?{provider:value.provider as AiProvider}:{}),...(value.model?{model:value.model as string}:{}),
   ...(value.feature?{feature:value.feature as string}:{}),...(value.agent?{agent:value.agent as string}:{}),...(value.actor?{actor:value.actor as string}:{})};
 }
-/** Checks a price before it is written; the database checks it again. */
-export function aiPriceValues(value:unknown):AiPriceValues|null {
- if(!object(value)||!providers.includes(value.provider as AiProvider)||!(text(value.model,120)&&value.model.trim())||!instant(value.valid_from))return null;
- const price=(item:unknown)=>typeof item==='number'&&Number.isFinite(item)&&item>=0&&item<=MAX_PRICE;
- if(!price(value.input_price)||!price(value.output_price)||value.cached_input_price!==null&&!price(value.cached_input_price))return null;
- return {provider:value.provider as AiProvider,model:(value.model as string).trim(),input_price:value.input_price as number,
-  cached_input_price:value.cached_input_price as number|null,output_price:value.output_price as number,valid_from:value.valid_from as string};
-}
 const cursorOf=(row:{occurred_at:string;id:string})=>row.occurred_at+'|'+row.id;
 function readCursor(value:unknown):{at:string;id:string}|null {
  if(!text(value,80))return null;
  const [at,id]=value.split('|');
  return at&&!Number.isNaN(Date.parse(at))&&uuid(id)?{at,id}:null;
 }
-const offsetCursor=(value:unknown)=>value===undefined||value===null?0:typeof value==='string'&&/^\d{1,9}$/.test(value)?Number(value):null;
 
 export function aiRequest(operation:AiOperation,input:unknown={}){
  if(!object(input))return null;
@@ -89,19 +68,6 @@ export function aiRequest(operation:AiOperation,input:unknown={}){
  if(operation==='totals'){
   if(!instant(input.from)||!instant(input.to)||Date.parse(input.to)<=Date.parse(input.from))return null;
   return {rpc:'usage_totals' as const,args:{p_from:input.from,p_to:input.to}};
- }
- if(operation==='prices'){
-  const offset=offsetCursor(input.after);if(offset===null)return null;
-  const query=viewQuery('ai','prices_overview',priceSelect);query.order=['provider','model','-valid_from','id'];query.offset=offset;return query;
- }
- if(operation==='savePrice'){
-  if(input.id!==null&&!uuid(input.id))return null;
-  const values=aiPriceValues(input.values);if(!values)return null;
-  return saveWrite('ai','prices',input.id as string|null,{...values},rowQuery('ai','prices_overview',priceSelect));
- }
- if(operation==='removePrice'){
-  if(!uuid(input.id))return null;
-  const write:TableWrite={write:'delete',schema:'ai',table:'prices',id:input.id};return write;
  }
  if(operation!=='list')return null;
  const filters=aiFilters(input.filters);if(!filters)return null;
@@ -132,17 +98,7 @@ function usageRow(value:unknown):AiUsage|null {
   input_tokens:value.input_tokens as number,cached_input_tokens:value.cached_input_tokens as number,output_tokens:value.output_tokens as number,
   cost,currency:value.currency as string|null,feature_name:value.feature_name,agent_name:value.agent_name as string|null,actor_name:value.actor_name as string|null};
 }
-export function aiPrice(value:unknown):AiPrice|null {
- const row=Array.isArray(value)?value[0]:value;
- if(!object(row)||!uuid(row.id)||!providers.includes(row.provider as AiProvider)||!text(row.model,120)||!text(row.currency,3)||!instant(row.valid_from)
-  ||(row.status!=='active'&&row.status!=='inactive')||!instant(row.updated_at))return null;
- const input=amount(row.input_price),output=amount(row.output_price),cached=row.cached_input_price===null?null:amount(row.cached_input_price);
- if(input===null||output===null||row.cached_input_price!==null&&cached===null)return null;
- return {id:row.id,provider:row.provider as AiProvider,model:row.model,input_price:input,cached_input_price:cached,output_price:output,currency:row.currency,
-  valid_from:row.valid_from,status:row.status,updated_at:row.updated_at};
-}
-
-export function aiResponse(operation:AiOperation,value:unknown,input:unknown):AiPage<AiUsage>|AiPage<AiPrice>|AiOptionPage|AiTotals|AiPrice|null {
+export function aiResponse(operation:AiOperation,value:unknown,input:unknown):AiPage<AiUsage>|AiOptionPage|AiTotals|null {
  if(operation==='options'){
   if(!Array.isArray(value))return null;
   const options=value.filter(object).filter(row=>text(row.value)&&text(row.label)).map(row=>({value:row.value as string,label:row.label as string}));
@@ -162,13 +118,7 @@ export function aiResponse(operation:AiOperation,value:unknown,input:unknown):Ai
   }
   return totals;
  }
- if(operation==='savePrice')return aiPrice(value);
  if(!Array.isArray(value))return null;
- if(operation==='prices'){
-  const rows=value.map(aiPrice);if(!rows.every(Boolean))return null;
-  const offset=offsetCursor((input as {after?:unknown}).after)??0;
-  return {rows:rows as AiPrice[],nextCursor:rows.length===100?String(offset+100):null};
- }
  const rows=value.map(usageRow);if(!rows.every(Boolean))return null;
  const last=rows.at(-1);
  return {rows:rows as AiUsage[],nextCursor:rows.length===100&&last?cursorOf(last):null};

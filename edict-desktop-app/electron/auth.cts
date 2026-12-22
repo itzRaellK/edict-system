@@ -306,7 +306,7 @@ export class DesktopAuth {
   /** Processos (matters.cases): any active profile; reads use the views, writes go straight to the tables (RLS, triggers). */
   /**
    * Integrações → IA: use and cost of every model call (view and options paginated in the database, figures by RPC; the use
-   * is immutable) and the price list, written straight to ai.prices (column grants, audit by trigger).
+   * is immutable). Read only: models and prices come from the backend code.
    */
   async manageAi(operation:AiOperation,input?:unknown):Promise<AiResult<unknown>> {
     const request=aiRequest(operation,input);
@@ -314,10 +314,9 @@ export class DesktopAuth {
     const version=this.sessionVersion,client=this.client,account=this.account;
     if(!account||!client)return {ok:false,code:'denied'};
     try{
-      const {data,error}='view' in request?await readView(client,request):'rpc' in request?await client.schema('ai').rpc(request.rpc,request.args):await applyWrite(client,request);
+      const {data,error}='view' in request?await readView(client,request):await client.schema('ai').rpc(request.rpc,request.args);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
-      if(error){const failure=this.failure(error);return {ok:false,code:failure==='denied'||failure==='not_found'?failure:failure==='validation'||failure==='conflict'?'validation':'unavailable'};}
-      if(operation==='removePrice')return {ok:true,data:null};
+      if(error)return {ok:false,code:error.code==='42501'?'denied':error.code==='22023'?'validation':'unavailable'};
       const result=aiResponse(operation,data,input);
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
     }catch{return {ok:false,code:'unavailable'};}

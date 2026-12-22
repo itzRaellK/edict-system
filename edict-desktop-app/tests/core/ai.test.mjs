@@ -1,10 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aiRequest,aiResponse,aiPriceValues,aiFilters} from '../../dist-electron/shared/ai.js';
+import {aiRequest,aiResponse,aiFilters} from '../../dist-electron/shared/ai.js';
 
 const id='b3eb824c-18c5-46c2-ab25-c00070a86691';
 const filters={period:'month',year:2026,month:12};
-const price={provider:'openai',model:'gpt-5.6-sol',input_price:1.25,cached_input_price:null,output_price:10,valid_from:'2026-12-01T00:00:00-03:00'};
 
 test('ia: lista as chamadas do período pela view, da mais recente, com cursor por data e id e filtros por UUID', () => {
   const list=aiRequest('list',{filters:{...filters,feature:id,provider:'anthropic'}});
@@ -31,21 +30,6 @@ test('ia: totais por RPC num intervalo válido e opções de 20 em 20', () => {
   assert.deepEqual(totals,{costs:[{currency:'USD',cost:1.5}],calls:5,input_tokens:110,output_tokens:20,unpriced:2});
 });
 
-test('ia: preço gravado direto em ai.prices, com valores conferidos antes', () => {
-  assert.deepEqual(aiPriceValues({...price,model:' gpt-5.6-sol '}),price);
-  assert.equal(aiPriceValues({...price,input_price:-1}),null);
-  assert.equal(aiPriceValues({...price,output_price:Number.NaN}),null);
-  assert.equal(aiPriceValues({...price,model:''}),null);
-  assert.equal(aiPriceValues({...price,valid_from:'ontem'}),null);
-  const insert=aiRequest('savePrice',{id:null,values:price});
-  assert.equal(insert.write,'insert');assert.equal(`${insert.schema}.${insert.table}`,'ai.prices');assert.equal(insert.row.view,'prices_overview');
-  assert.equal(aiRequest('savePrice',{id,values:price}).write,'update');
-  assert.deepEqual(aiRequest('removePrice',{id}),{write:'delete',schema:'ai',table:'prices',id});
-  assert.equal(aiRequest('removePrice',{id:'x'}),null);
-  const row=aiResponse('savePrice',{id,...price,input_price:'1.250000',output_price:'10.000000',currency:'USD',status:'active',updated_at:'2026-12-22T10:00:00Z'});
-  assert.equal(row.input_price,1.25);assert.equal(row.cached_input_price,null);
-});
-
 test('ia: linhas de uso conferidas, com custo nulo quando o modelo não tem preço', () => {
   const usage={id,occurred_at:'2026-12-22T10:00:00Z',provider:'openai',model:'gpt-5.6-sol',tier:'balanced',kind:'response',input_tokens:10,cached_input_tokens:0,output_tokens:5,
     cost:null,currency:null,feature_name:'Chat da Sophia',agent_name:'Sophia',actor_name:null};
@@ -53,4 +37,8 @@ test('ia: linhas de uso conferidas, com custo nulo quando o modelo não tem pre�
   assert.equal(page.rows[0].cost,null);assert.equal(page.nextCursor,null);
   assert.equal(aiResponse('list',[{...usage,provider:'x'}],{}),null);
   assert.equal(aiResponse('list',[{...usage,input_tokens:-1}],{}),null);
+});
+
+test('ia: somente leitura, sem cadastro de preços pela tela', () => {
+  for(const operation of ['prices','savePrice','removePrice'])assert.equal(aiRequest(operation,{}),null);
 });

@@ -35,14 +35,14 @@ import {clientContextTool} from './context-read.js';
 import {personContextTool} from './context-manager.js';
 import {caseSearchTool} from './case-records.js';
 import {syncAgentCatalog} from './agents/catalog-sync.js';
-import {flushUsage,installUsageRecorder,syncAiFeatures} from './ai-usage.js';
+import {flushUsage,installUsageRecorder,syncAiCatalog} from './ai-usage.js';
 import {auditQueryTool} from './audit-inspector.js';
 
 async function main() {
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   useFailureDatabase(database);captureProcessFailures('worker');
   guard(syncAgentCatalog(database),'Worker · fichas dos agentes');
-  guard(syncAiFeatures(database),'Worker · funcionalidades de IA');
+  guard(syncAiCatalog(database),'Worker · funcionalidades e preços de IA');
   installUsageRecorder(database);
   const documents=new Documents(config.settings.documentsDirectory);
   const identity=new Identity(config,database);

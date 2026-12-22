@@ -1,5 +1,5 @@
 -- Edict | schema ai | functions
--- Sem RPC de CRUD: precos por escrita direta; RPC so para a copia do catalogo, a gravacao do uso e os totais.
+-- Sem RPC de CRUD: funcionalidades e precos vem do codigo (copia pelo worker); RPC para a gravacao do uso e os totais.
 
 -- ai.usage nao e alterado nem apagado, por ninguem.
 CREATE FUNCTION ai.reject_mutation()
@@ -25,6 +25,30 @@ BEGIN
     SELECT e->>'code',e->>'name' FROM jsonb_array_elements(p_features) e
   ON CONFLICT (code) DO UPDATE SET name=excluded.name,status='active'
     WHERE (f.name,f.status) IS DISTINCT FROM (excluded.name,'active');
+  GET DIAGNOSTICS changed=ROW_COUNT; total:=total+changed;
+  RETURN total;
+END;
+$$;
+
+-- Copia os precos do codigo: grava so o que mudou e inativa o que saiu. Devolve quantas linhas mudaram.
+CREATE FUNCTION ai.sync_prices(p_prices jsonb)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE total integer:=0; changed integer;
+BEGIN
+  IF jsonb_typeof(p_prices) IS DISTINCT FROM 'array' OR jsonb_array_length(p_prices)=0 THEN
+    RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
+  END IF;
+  PERFORM pg_advisory_xact_lock(hashtextextended('ai.sync_prices',0));
+  UPDATE ai.prices p SET status='inactive' WHERE p.status='active'
+    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_prices) e
+      WHERE e->>'provider'=p.provider AND e->>'model'=p.model AND (e->>'valid_from')::timestamptz=p.valid_from);
+  GET DIAGNOSTICS changed=ROW_COUNT; total:=total+changed;
+  INSERT INTO ai.prices AS p (provider,model,input_price,cached_input_price,output_price,currency,valid_from)
+    SELECT r.provider,r.model,r.input_price,r.cached_input_price,r.output_price,r.currency,r.valid_from
+    FROM jsonb_to_recordset(p_prices) AS r(provider text,model text,input_price numeric,cached_input_price numeric,output_price numeric,currency char(3),valid_from timestamptz)
+  ON CONFLICT (provider,model,valid_from) WHERE status='active' DO UPDATE SET input_price=excluded.input_price,cached_input_price=excluded.cached_input_price,
+      output_price=excluded.output_price,currency=excluded.currency
+    WHERE (p.input_price,p.cached_input_price,p.output_price,p.currency) IS DISTINCT FROM (excluded.input_price,excluded.cached_input_price,excluded.output_price,excluded.currency);
   GET DIAGNOSTICS changed=ROW_COUNT; total:=total+changed;
   RETURN total;
 END;

@@ -4,10 +4,9 @@ import {currentPeriod,periodRange} from '../../../../shared/period';
 import {PageSkeleton} from '../../data/DataSkeleton';
 import {SummaryCards} from '../../data/SummaryCards';
 import {toast} from '../../toast';
-import {aiPriceColumns,aiUsageColumns} from './table-layouts';
+import {aiUsageColumns} from './table-layouts';
 
 const AiUsageList=lazy(()=>import('./AiUsageList'));
-const AiPriceList=lazy(()=>import('./AiPriceList'));
 const numbers=new Intl.NumberFormat('pt-BR');
 const compact=new Intl.NumberFormat('pt-BR',{notation:'compact',maximumFractionDigits:1});
 const money=(totals:AiTotals|null)=>{
@@ -24,7 +23,7 @@ function todayRange(now=new Date()){
 
 /**
  * Integrações → IA (schema ai): what the models cost, by month and today, every call with its feature, agent, model and
- * person, and the price list that costs them.
+ * person. Models and prices come from the code (settings.ts), never typed on screen.
  */
 export default function AiIntegration(){
  const [month,setMonth]=useState<AiTotals|null|undefined>(undefined),[today,setToday]=useState<AiTotals|null|undefined>(undefined);
@@ -52,6 +51,5 @@ export default function AiIntegration(){
    {label:'Tokens no mês',value:month?compact.format(month.input_tokens+month.output_tokens):'—',detail:month?`entrada ${compact.format(month.input_tokens)} · saída ${compact.format(month.output_tokens)}`:undefined},
   ]}/>
   <Suspense fallback={<PageSkeleton label="Carregando chamadas" columns={aiUsageColumns}/>}><AiUsageList/></Suspense>
-  <Suspense fallback={<PageSkeleton label="Carregando preços" columns={aiPriceColumns}/>}><AiPriceList/></Suspense>
  </>;
 }

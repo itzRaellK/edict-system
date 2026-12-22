@@ -18,7 +18,7 @@ O schema `ai` passa a ser o único registro de gasto. Um schema serve a todos os
 
 ### `ai.prices`
 
-Preço de cada modelo, com vigência. É um catálogo comum, com as colunas universais, editado na aba IA.
+Preço de cada modelo, com vigência. É um catálogo comum, com as colunas universais, preenchido pelo código (decisão do usuário em 22/12/2026): `MODEL_PRICES` em `edict-backend/src/settings.ts`, ao lado dos modelos, conforme a documentação oficial de cada provedor. O worker copia a lista ao iniciar (`ai.sync_prices`). Ninguém cadastra preço pela tela.
 
 | Coluna               | Tipo          | Regra                                                                             |
 | -------------------- | ------------- | --------------------------------------------------------------------------------- |
@@ -32,7 +32,7 @@ Preço de cada modelo, com vigência. É um catálogo comum, com as colunas univ
 | `valid_from`         | timestamptz   | Início da vigência                                                                |
 | campos universais    |               | `status`, `created_*`, `updated_*`, `inactivated_*`                               |
 
-Único por (`provider`, `model`, `valid_from`). Uma troca de preço é uma nova linha com nova vigência: os custos já calculados não mudam. Os valores vêm da tabela oficial de cada provedor e não são inventados.
+Único por (`provider`, `model`, `valid_from`) entre os ativos. Uma troca de preço é uma nova entrada no código, com nova vigência; a antiga continua, e os custos já calculados não mudam.
 
 ### `ai.features`
 
@@ -78,11 +78,10 @@ Depende de `users` (`set_record_metadata`, `current_actor_id`, `session_access`)
 ## Views e funções
 
 - `ai.usage_overview`: tabela paginada no servidor (100 por página), do mais recente, com filtros por período, provedor, modelo, agente, funcionalidade e pessoa (opções de 20 em 20 em `ai.usage_filter_options`).
-- `ai.prices_overview`: catálogo de preços.
 - `ai.usage_totals(p_from, p_to)`: faixa de números, com custo por moeda, chamadas, tokens e chamadas sem preço.
 - `ai.usage_counts(p_from, p_to, p_bucket)`: gráfico por dia ou mês, em horário de Brasília.
 - `ai.usage_breakdown(p_from, p_to)`: distribuição por modelo, funcionalidade e agente.
-- `ai.sync_features`: cópia da lista de funcionalidades do código, chamada pelo worker ao iniciar, restrita a `edict_backend`.
+- `ai.sync_features` e `ai.sync_prices`: cópia das funcionalidades e dos preços do código, chamadas pelo worker ao iniciar, restritas a `edict_backend`. Gravam só o que mudou e inativam o que saiu.
 - `ai.record_usage`: gravação em lote (até 500) pelo backend, restrita a `edict_backend`, que calcula `cost` pelo preço vigente no momento da chamada. Funcionalidade desconhecida recusa o lote; agente desconhecido fica nulo.
 - `ai.reject_mutation`: trigger que barra UPDATE, DELETE e TRUNCATE em `ai.usage`.
 
@@ -92,11 +91,11 @@ Um único ponto de gravação: `ModelRouter` (`edict-backend/src/agents/model-ro
 
 ## Tela
 
-Aba **IA** em Integrações (`#/integracoes/ia`), no molde da aba RunPod: `SummaryCards` (gasto no mês como principal, gasto hoje, tokens e chamadas), gráfico por dia ou mês, `DataTable` das chamadas com filtros, e o catálogo de preços com modal de edição.
+Aba **IA** em Integrações (`#/integracoes/ia`), no molde da aba RunPod: `SummaryCards` (gasto no mês como principal, gasto hoje, tokens e chamadas) e `DataTable` das chamadas com filtros. Somente leitura.
 
 ## Acesso
 
-Como as demais leituras: qualquer usuário ativo logado (`users.require_session()`). `ai.usage` não tem UPDATE nem DELETE para nenhum papel. `ai.prices` é escrito diretamente pela sessão, com audit por trigger.
+Como as demais leituras: qualquer usuário ativo logado (`users.require_session()`). Nenhuma tabela tem acesso direto: a sessão lê pelas views e pelos totais. `ai.usage` não tem UPDATE nem DELETE para nenhum papel. O schema está em `pgrst.db_schemas` do papel `authenticator` (com `NOTIFY pgrst`), para a ponte do desktop ler as views.
 
 ## Em aberto
 
@@ -105,7 +104,7 @@ Como as demais leituras: qualquer usuário ativo logado (`users.require_session(
 ## Implementação (22/12/2026)
 
 - **Backend:** `edict-backend/src/ai-usage.ts` tem a lista `AI_FEATURES`, o contexto de execução (`withUsage` na entrada: pedido da Sophia, conforme o propósito; peças; resumo de conversas) e `withAgent` nas bases dos agentes (`createAgent`, `createFlowAgent`, `runAgent`) e na escrita e correção de peças. O `ModelRouter` registra cada chamada e cada embedding com o provedor que atendeu de fato, inclusive na reserva do pod. A gravação vai em lotes de até 500, a cada 3 s, e o processo grava o que falta ao fechar. Uma falha vira registro em `failures` e não derruba o trabalho. O worker copia a lista ao iniciar (`syncAiFeatures`). Tokens em cache: OpenAI por `input_tokens_details.cached_tokens`; na Anthropic, leitura e escrita de cache entram na entrada e a leitura conta como cache.
-- **Desktop:** ponte `window.edict.ai` (`shared/ai.ts`, `auth.manageAi`, canais `ai:*`). Aba **IA** em `#/integracoes/ia`, com cartões (gasto no mês, gasto hoje, chamadas e tokens no mês, e o aviso de chamadas sem preço), tabela das chamadas com filtros (funcionalidade, agente, modelo, provedor, pessoa, mês e ano) e tabela de preços com criar, editar e excluir.
+- **Desktop:** ponte `window.edict.ai` (`shared/ai.ts`, `auth.manageAi`, canais `ai:*`). Aba **IA** em `#/integracoes/ia`, com cartões (gasto no mês, gasto hoje, chamadas e tokens no mês, e o aviso de chamadas sem preço), tabela das chamadas com filtros (funcionalidade, agente, modelo, provedor, pessoa, mês e ano) e sem cadastro de preços.
 - **Tokens fora dos lugares antigos (22/12/2026):** o `audit` (`sophia.completed`, `pleading.generated`, `messaging.briefing_generated`) deixa de receber modelo e tokens, inclusive em `sophia.finish_run`. A leitura dos documentos (`documents.documents.analysis`) e a resposta gravada da Sophia (`sophia.messages.response`) também, e os registros existentes foram limpos (10 leituras e 1 resposta). Os eventos antigos do `audit` continuam como estão, porque são imutáveis.
-- **Preços:** cadastrados em 22/12/2026, pelas tabelas oficiais da OpenAI e da Anthropic (`07_ai_reference_data.sql`). O Claude Haiku 5.5 acima de 100 mil tokens de entrada custa 5 vezes mais, faixa que `ai.prices` ainda não distingue.
+- **Preços:** no código (`MODEL_PRICES`), pelas tabelas oficiais da OpenAI e da Anthropic, conferidas em 22/12/2026; o teste do backend exige preço para todo modelo de `PROVIDER_MODELS`. O Claude Haiku 5.5 acima de 100 mil tokens de entrada custa 5 vezes mais, faixa que `ai.prices` ainda não distingue.
 - **Sem gráfico:** decisão do usuário em 22/12/2026; a aba não reaproveita o gráfico da Auditoria.
