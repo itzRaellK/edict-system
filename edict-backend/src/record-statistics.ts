@@ -35,7 +35,9 @@ export const STATISTICS={
     unit:{about:'unidade',sql:"v.unit->>'name'"},situation:{about:'situação',sql:"v.situation->>'name'"},origin:{about:'origem',sql:"d.labels->>'origin'"},guide:{about:'guia',sql:"v.guide->>'name'"},
     channel:{about:'Comercial externo ou online',sql:"CASE v.channel WHEN 'online' THEN 'Comercial online' ELSE 'Comercial externo' END",code:'v.channel'},
     converted:{about:'se já virou cliente',sql:"CASE WHEN v.client_id IS NULL THEN 'Ainda não é cliente' ELSE 'Já é cliente' END"},month:{about:'mês do cadastro (AAAA-MM)',sql:MONTH}}},
-  case:{noun:'processos',from:'matters.cases_overview v',name:"v.client->>'name'",shown:['matter_type','phase','step','responsible'],fields:{
+  case:{noun:'processos',from:'matters.cases_overview v',name:"v.client->>'name'",shown:['identification','phase','step','responsible'],fields:{
+    // Action type and number (masked CNJ or protocol), or without number: how a process is told (case-identity.ts).
+    identification:{about:'tipo de ação e número do processo',sql:"(v.matter_type->>'name')||coalesce(', processo nº '||regexp_replace(v.lawsuit_number,'^(\\d{7})(\\d{2})(\\d{4})(\\d)(\\d{2})(\\d{4})$','\\1-\\2.\\3.\\4.\\5.\\6'),', protocolo '||v.protocol_number,', sem número cadastrado')"},
     matter_type:{about:'tipo de ação principal',sql:"v.matter_type->>'name'"},area:{about:'área do direito',sql:"v.practice_area->>'name'"},
     phase:{about:'fase',sql:"v.phase->>'name'"},step:{about:'etapa',sql:"v.step->>'name'"},responsible:{about:'responsável pelo processo',sql:"v.responsible->>'name'"},
     city:{about:'cidade do cliente, com a UF',sql:caseCity},state:{about:'estado do cliente (UF)',sql:stateOf(caseCity)},unit:{about:'unidade do cliente',sql:caseUnit},

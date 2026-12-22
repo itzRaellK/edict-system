@@ -63,25 +63,25 @@ test('consulta sem nome lista e conta todos, com o filtro de canal como único p
   for(const item of allQueries.filter(query=>query.sql.includes('_overview')))assert.deepEqual(item.params,[]);
 });
 
-test('processos por nome ou CPF usam a sessão, mostram o tipo de ação e consultam os números quando pedidos',async()=>{
+test('processos por nome ou CPF usam a sessão e vêm sempre identificados por tipo de ação e número (decisão de 22/12/2026)',async()=>{
   const queries=[],cliente={nome:'Ana Fictícia',finalDoDocumento:'6005'};
   const processo={ref:randomUUID(),tipoDeAcao:'Auxílio-acidente'};
   const db={query:async(sql,params)=>{
     if(sql.includes('current_actor_id'))return {rows:[{allowed:true}]};
     if(sql==='COMMIT')return {rows:[]};
     queries.push({sql,params});
-    const numeros=sql.includes('AS numero')?{numero:'12345678901234567890',protocolo:'TESTE-1'}:{};
-    return {rows:[{clients:[cliente],total:21,processos:[{...processo,...numeros}]}]};
+    return {rows:[{clients:[cliente],total:21,processos:[{...processo,numero:'12345678901234567890',protocolo:'TESTE-1'}]}]};
   },release(){}};
   const tool=caseSearchTool({connect:async()=>db},actor,async()=>{});
   const run=async request=>JSON.parse((await tool.run(JSON.stringify(request))).text);
-  const byName=await run({client:'Ana Ficticia',includeNumbers:false,page:1});
+  const byName=await run({client:'Ana Ficticia',page:1});
   assert.equal(byName.cliente,cliente.nome);
-  assert.deepEqual(byName.processos,[processo]);
+  assert.equal(byName.processos[0].identificacao,'Auxílio-acidente, processo nº 1234567-89.0123.4.56.7890');
+  assert.equal(byName.processos[0].numero,'1234567-89.0123.4.56.7890');assert.match(byName.regra,/nunca invente/);
   assert.equal(byName.proximaPagina,2);
   assert.deepEqual(queries[0].params,[String.raw`\mAna.*\mFicticia`,0]);
-  assert.doesNotMatch(queries[0].sql,/lawsuit_number|protocol_number/);
-  const byCpf=await run({client:'901.234.560-05',includeNumbers:true,page:2});
+  assert.match(queries[0].sql,/lawsuit_number/);
+  const byCpf=await run({client:'901.234.560-05',page:2});
   assert.equal(byCpf.processos[0].protocolo,'TESTE-1');
   assert.equal(byCpf.proximaPagina,null);
   assert.match(queries[1].sql,/v\.document=\$1/);
@@ -97,7 +97,7 @@ test('a consulta de processos pede CPF antes de listar para clientes homônimos'
     return {rows:[{clients:[{nome:'Ana Fictícia',finalDoDocumento:'6005'},{nome:'Ana Fictícia',finalDoDocumento:'0011'}],total:0,processos:[]}]};
   },release(){}};
   const tool=caseSearchTool({connect:async()=>db},actor,async()=>{});
-  const found=JSON.parse((await tool.run(JSON.stringify({client:'Ana Fictícia',includeNumbers:false,page:1}))).text);
+  const found=JSON.parse((await tool.run(JSON.stringify({client:'Ana Fictícia',page:1}))).text);
   assert.deepEqual(found.processos,[]);
   assert.equal(found.clientes.length,2);
   assert.match(found.observacao,/CPF\/CNPJ completo/);

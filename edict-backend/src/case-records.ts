@@ -1,3 +1,4 @@
+import {CASE_IDENTITY_RULE,caseIdentity} from './case-identity.js';
 import type pg from 'pg';
 import {z} from 'zod';
 import type {Specialist} from './agents/sophia-contract.js';
@@ -76,7 +77,6 @@ export function caseRecordAdapter(){
 
 const clientCaseRequest=z.object({
   client:z.string().trim().min(2).max(160).describe('Nome completo ou parte do nome do cliente, ou CPF/CNPJ completo, com ou sem máscara.'),
-  includeNumbers:z.boolean().describe('True somente se a pessoa pediu o CNJ, número do processo ou protocolo. Para listar por tipo de ação, use false.'),
   page:z.int().min(1).max(100000).describe('1 na primeira consulta; use a página indicada em proximaPagina se o usuário pedir mais resultados.'),
 }).strict();
 const caseSearchRequest=z.union([
@@ -84,12 +84,14 @@ const caseSearchRequest=z.union([
   clientCaseRequest,
 ]);
 
+/** Each process with its identification: action type and number (masked CNJ or protocol), or without number. */
+const identified=(rows:unknown[])=>(rows as {tipoDeAcao?:string;numero?:string|null;protocolo?:string|null}[]).map(row=>({...row,...caseIdentity(row.tipoDeAcao,row.numero,row.protocolo)}));
 const caseFields=`c.id AS ref,c.matter_type->>'name' AS "tipoDeAcao",c.phase->>'name' AS fase,c.step->>'name' AS etapa,c.status`;
 
-async function searchClientCases(db:RecordDatabase,{client,includeNumbers,page}:z.infer<typeof clientCaseRequest>){
+async function searchClientCases(db:RecordDatabase,{client,page}:z.infer<typeof clientCaseRequest>){
   const match=recordSearchMatch(client,'v.name','v.document',1,true);
   const offset=(page-1)*RECORD_SEARCH_LIMIT;
-  const numbers=includeNumbers?',c.lawsuit_number AS numero,c.protocol_number AS protocolo':'';
+  const numbers=',c.lawsuit_number AS numero,c.protocol_number AS protocolo';
   const {rows:[result]}=await db.query<{clients:{nome:string;finalDoDocumento:string}[];total:number;processos:unknown[]}>(`WITH candidates AS MATERIALIZED (
       SELECT v.id,v.name,right(v.document,4) AS document_end FROM customers.clients_overview v
       WHERE ${match.sql} ORDER BY v.name,v.id LIMIT ${RECORD_SEARCH_LIMIT+1}
@@ -103,14 +105,14 @@ async function searchClientCases(db:RecordDatabase,{client,includeNumbers,page}:
   if(!result?.clients.length)return {processos:[],observacao:'Nenhum cliente encontrado. Confira o nome ou peça o CPF/CNPJ completo.'};
   if(result.clients.length>1)return {processos:[],clientes:result.clients.slice(0,RECORD_SEARCH_LIMIT),
     observacao:'Há mais de um cliente com esse nome. Peça o CPF/CNPJ completo antes de listar os processos.'};
-  return {cliente:result.clients[0]!.nome,total:result.total,processos:result.processos,
+  return {cliente:result.clients[0]!.nome,total:result.total,processos:identified(result.processos),
     proximaPagina:offset+result.processos.length<result.total?page+1:null,
     ...(!result.total?{observacao:'O cliente foi encontrado e não tem processos cadastrados.'}:{})};
 }
 
 export function caseSearchTool(database:Pick<pg.Pool,'connect'>,actor:Actor,authorize:()=>Promise<void>):Specialist{
   return {id:'case_search',kind:'tool',requestSchema:caseSearchRequest,
-    description:'Consultar pelo número CNJ ou protocolo, ou listar processos de um cliente pelo nome ou CPF/CNPJ. Na lista, diga o tipo de ação de cada processo e informe CNJ ou protocolo somente se solicitados. Se houver homônimos, peça o CPF/CNPJ antes de listar. Se houver vários processos e a pessoa quer falar de um só, peça para escolher. Use proximaPagina se a pessoa quiser continuar a lista.',
+    description:'Consultar pelo número CNJ ou protocolo, ou listar processos de um cliente pelo nome ou CPF/CNPJ. Na lista, identifique cada processo por identificacao (tipo de ação e número, ou sem número cadastrado). Se houver homônimos, peça o CPF/CNPJ antes de listar. Se houver vários processos e a pessoa quer falar de um só, peça para escolher. Use proximaPagina se a pessoa quiser continuar a lista.',
     async run(raw){
       let value:unknown;try{value=JSON.parse(raw);}catch{throw new ServiceError('invalid_request',400);}
       const request=caseSearchRequest.safeParse(value);
@@ -122,8 +124,8 @@ export function caseSearchTool(database:Pick<pg.Pool,'connect'>,actor:Actor,auth
         const {rows}=await db.query(`SELECT ${caseFields},c.client->>'name' AS cliente,c.matter_type->>'name' AS assunto,
           c.lawsuit_number AS numero,c.protocol_number AS protocolo,count(*) OVER ()::int AS total
           FROM matters.cases_overview c WHERE ${caseNumberMatch('c','$1::text')} ORDER BY c.updated_at DESC,c.id LIMIT ${RECORD_SEARCH_LIMIT}`,[input.number]);
-        return {processos:rows};
+        return {processos:identified(rows)};
       },{readOnly:true});
-      return {specialistId:'case_search',text:JSON.stringify(result),sources:[{id:'records:case',label:'Processos do Edict'}]};
+      return {specialistId:'case_search',text:JSON.stringify({...result,regra:CASE_IDENTITY_RULE}),sources:[{id:'records:case',label:'Processos do Edict'}]};
     }};
 }

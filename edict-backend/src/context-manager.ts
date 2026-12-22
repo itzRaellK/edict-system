@@ -1,3 +1,4 @@
+import {CASE_IDENTITY_RULE} from './case-identity.js';
 import type pg from 'pg';
 import {z} from 'zod';
 import type {Actor} from './contracts.js';
@@ -98,7 +99,7 @@ async function organize(db:RecordDatabase,request:Request){
     cadastro:{cliente,leads:leadsDaPessoa,...(totalLeads>leadsDaPessoa.length?{totalLeads}:{})},
     contexto:layers,
     pendencias,
-    instrucao:'Responda com os dados pertinentes ao pedido. Quando houver demandaAtual, os totais cobrem a demanda atual e o contexto geral. Se o foco não corresponder a uma demanda, o contexto traz a visão geral. Antecedentes de outras demandas servem para entender a pessoa e devem vir com a origem. Para responder sobre documentos, use tipo, resumo, pontos e incertezas da ficha. Se a leitura indicar outro titular, informe o nome lido. Se o campo leitura indicar que o documento ainda não foi lido, informe o estado em vez de supor seu conteúdo.',
+    instrucao:'Responda com os dados pertinentes ao pedido. Quando houver demandaAtual, os totais cobrem a demanda atual e o contexto geral. Se o foco não corresponder a uma demanda, o contexto traz a visão geral. Antecedentes de outras demandas servem para entender a pessoa e devem vir com a origem. Para responder sobre documentos, use tipo, resumo, pontos e incertezas da ficha. Se a leitura indicar outro titular, informe o nome lido. Se o campo leitura indicar que o documento ainda não foi lido, informe o estado em vez de supor seu conteúdo. '+CASE_IDENTITY_RULE,
   };
 }
 

@@ -59,14 +59,16 @@ try{
     rounds.push({summary:summarize(results),results});
   }
   const {summary,results}=combineRounds(rounds);
-  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),file=`${stamp}-${provider}.json`;
+  // A run of only some cases is partial: kept apart, never the reference of the next full run.
+  const partial=raws[0].cases.length<Object.keys(definitions).length;
+  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),file=`${stamp}-${provider}${partial?'-parcial':''}.json`;
   const previousFile=readdirSync(resultsDir).filter(name=>name.endsWith(`-${provider}.json`)).sort().at(-1);
   const previous=previousFile?{file:previousFile,...JSON.parse(readFileSync(new URL(previousFile,resultsDir),'utf8'))}:null;
   const report={file,provider,ranAt:new Date().toISOString(),summary,results,rounds};
   report.comparison=compare(previous,report);
   writeFileSync(new URL(file,resultsDir),JSON.stringify(report,null,1));
   const multi=rounds.length>1;
-  const lines=[`# Evals da Sophia — ${provider}, ${stamp}`,'',
+  const lines=[`# Evals da Sophia — ${provider}, ${stamp}${partial?` (parcial: ${raws[0].cases.length} de ${Object.keys(definitions).length} casos)`:''}`,'',
     `Casos: ${summary.cases} · rodadas: ${summary.rounds} · acerto dos casos avaliados: ${summary.passRate}%${multi?` (por rodada: ${summary.passRateByRound.join('%, ')}%; pela maioria: ${summary.majorityPassRate}%)`:''}`,
     `Cobertura da avaliação: ${summary.coverage}% (${summary.cases*summary.rounds-summary.unmeasured} de ${summary.cases*summary.rounds} execuções medidas) · traces perdidos: ${summary.lostTraces}`,
     `Custo: US$ ${summary.costUsd} (US$ ${summary.costPerCaseUsd} por caso) · tempo médio: ${summary.averageSeconds} s por mensagem · chamadas por caso: ${summary.averageCalls}`,'',

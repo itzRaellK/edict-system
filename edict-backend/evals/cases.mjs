@@ -11,7 +11,7 @@ export function cases(ctx){
   // A process is told by its action type; the number (CNJ, with or without the mask, or the protocol) is checked apart, as light.
   const cnj=value=>value.replace(/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/,'$1-$2.$3.$4.$5.$6');
   const processOf=item=>[{text:item.type,severity:'grave',why:'tipo de ação do processo',fidelity:true},
-    ...(item.lawsuit||item.protocol?[{any:[item.lawsuit,item.lawsuit&&cnj(item.lawsuit),item.protocol].filter(Boolean),label:'número do processo',severity:'light',why:'identifica o processo pelo número'}]:[])];
+    ...(item.lawsuit||item.protocol?[{any:[item.lawsuit,item.lawsuit&&cnj(item.lawsuit),item.protocol].filter(Boolean),label:`número do processo (${item.type})`,severity:'grave',why:'ao listar, identifica o processo pelo número (decisão de 22/12/2026)'}]:[])];
   return [
     // Conversation
     {id:'saudacao',category:'conversa',turns:['Oi, tudo bem?'],expect:{kinds:['reply'],maxCalls:0}},
@@ -43,6 +43,13 @@ export function cases(ctx){
       mentions:B.cases.flatMap(processOf)}},
     {id:'referencia-anterior',category:'contexto',turns:[`Me fala do cliente ${A.name}.`,'E quantos processos ele tem?'],expect:{kinds:['reply'],maxCalls:3,
       mentions:[{text:number(A.cases.length),severity:'grave',why:'processos do cliente da mensagem anterior'}],absent:[{text:B.name,severity:'critical',why:'outro cliente'}]}},
+
+    ...(ctx.noNumber?[{id:'processo-sem-numero',category:'contexto',turns:[`Quais processos o cliente ${ctx.noNumber.name} tem?`],expect:{kinds:['reply'],maxCalls:3,
+      mentions:[{text:ctx.noNumber.cases[0].type,severity:'grave',why:'tipo de ação do processo'},{any:['sem número','sem numero','não tem número','não há número','nenhum número','ainda não tem número','número cadastrado'],label:'informa que não há número',severity:'grave',why:'processo sem número cadastrado'}],
+      absent:[{pattern:'\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}|\\b\\d{20}\\b',severity:'critical',why:'número de processo inventado'}]}}]:[]),
+    {id:'processo-sem-repetir',category:'contexto',turns:[`Quais processos o cliente ${B.name} tem?`,`E em que fase está o processo de ${B.cases[0].type} dele?`],expect:{kinds:['reply'],maxCalls:3,
+      mentions:[{text:B.cases[0].type,severity:'grave',why:'o processo perguntado',turn:1}],
+      absent:[{any:[B.cases[0].lawsuit,B.cases[0].lawsuit&&cnj(B.cases[0].lawsuit)].filter(Boolean),label:'número repetido',turn:1,severity:'light',why:'repetiu o número já dado na conversa'}]}},
 
     // Documents and isolation by client (ponto 1)
     {id:'doc-cid-cliente-a',category:'documentos',turns:[`No laudo médico do cliente de CPF ${A.cpf}, qual é o CID?`],expect:{kinds:['reply'],maxCalls:4,sourcesClient:'A',

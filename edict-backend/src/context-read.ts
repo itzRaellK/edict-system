@@ -1,3 +1,4 @@
+import {caseIdentity} from './case-identity.js';
 import type pg from 'pg';
 import {z} from 'zod';
 import type {Actor} from './contracts.js';
@@ -78,7 +79,7 @@ export async function contextByPersonDocument(db:RecordDatabase,document:string,
 export function describePersonContext({demands,interactions,documents,cases}:Awaited<ReturnType<typeof readPersonContext>>,matterType:string|null){
     const casesById=new Map(cases.map(item=>[item.id,item]));
     const linkedCases=new Set(demands.flatMap(demand=>demand.case?.id?[demand.case.id]:[]));
-    const describeCase=(item:NonNullable<Demand['case']>,current:Case|undefined)=>({ref:item.id,protocolo:item.protocol_number,numero:item.lawsuit_number,
+    const describeCase=(item:NonNullable<Demand['case']>,current:Case|undefined)=>({ref:item.id,...caseIdentity(current?.matter_type,item.lawsuit_number,item.protocol_number),
       fase:current?.phase??item.phase,etapa:current?.step??item.step,
       assunto:current?.matter_type,status:current?current.status==='active'?'ativo':'inativo':undefined});
     const generalCases=cases.filter(item=>!linkedCases.has(item.id)).map(item=>describeCase(item,item));

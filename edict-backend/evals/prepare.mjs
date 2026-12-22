@@ -50,6 +50,12 @@ try{
   // A first name shared by a few fictitious clients and by no real one: the candidates shown can only be fictitious.
   const homonym=await one(`SELECT split_part(name,' ',1) AS first,count(*)::int AS count FROM customers.clients WHERE status='active' GROUP BY 1
     HAVING count(*) BETWEEN 2 AND 8 AND bool_and(notes=$1) ORDER BY count(*) DESC,1 LIMIT 1`,[FICTITIOUS_NOTE]);
+  // A fictitious client whose processes have no number yet, with a name no other client shares.
+  const unnumbered=await one(`SELECT c.id,c.name FROM customers.clients c WHERE c.status='active' AND c.notes=$1 AND c.id<>ALL($2::uuid[])
+    AND EXISTS(SELECT 1 FROM matters.cases m WHERE m.client_id=c.id AND m.status='active')
+    AND NOT EXISTS(SELECT 1 FROM matters.cases m WHERE m.client_id=c.id AND m.status='active' AND (m.lawsuit_number IS NOT NULL OR m.protocol_number IS NOT NULL))
+    AND (SELECT count(*) FROM customers.clients o WHERE o.status='active' AND split_part(o.name,' ',1)=split_part(c.name,' ',1))=1 ORDER BY c.name LIMIT 1`,[FICTITIOUS_NOTE,picked.map(item=>item.id)]);
+  const noNumber=unnumbered?{name:unnumbered.name,cases:await all(`SELECT t.name AS type FROM matters.cases m JOIN matters.matter_types t ON t.id=m.matter_type_id WHERE m.client_id=$1 AND m.status='active'`,[unnumbered.id])}:null;
   const noPhone=await one(`SELECT name FROM customers.clients WHERE status='active' AND notes=$1 AND phone IS NULL AND id<>ALL($2::uuid[]) ORDER BY name LIMIT 1`,[FICTITIOUS_NOTE,picked.map(item=>item.id)]);
   // CPFs for new leads: valid and in no client or lead.
   const newCpfs=[];
@@ -60,7 +66,7 @@ try{
     if(validCpf(digits)&&!newCpfs.includes(digits)&&!await one('SELECT 1 FROM customers.clients WHERE document=$1 UNION ALL SELECT 1 FROM customers.leads WHERE cpf=$1',[digits]))newCpfs.push(digits);
   }
   const context={preparedAt:new Date().toISOString(),actor:{id:user.id,authId,name:user.name,role:'user'},place:EVAL_PLACE,clients,counts,
-    homonym,noPhone:noPhone?.name??null,newLeads:newCpfs.map((digits,index)=>({digits,cpf:maskCpf(digits),name:['Lead Fictício Alfa de Avaliação','Lead Fictício Beta de Avaliação','Lead Fictício Gama de Avaliação'][index]}))};
+    homonym,noNumber,noPhone:noPhone?.name??null,newLeads:newCpfs.map((digits,index)=>({digits,cpf:maskCpf(digits),name:['Lead Fictício Alfa de Avaliação','Lead Fictício Beta de Avaliação','Lead Fictício Gama de Avaliação'][index]}))};
   writeFileSync(output,JSON.stringify(context,null,1));
   console.log(`contexto gravado: usuário ${user.name}, clientes ${Object.values(clients).map(item=>item.name).join(', ')}`);
 }catch(error){await db.query('ROLLBACK').catch(()=>{});console.error(error.message);process.exitCode=1;}

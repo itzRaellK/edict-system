@@ -44,9 +44,10 @@ export function scoreCase(definition,raw,evidence){
   }
   if((expect.mentions??[]).some(rule=>rule.fidelity))add('cita-fontes','grave',(last.sources??[]).length>0,'resposta sem fontes');
   // Facts that must not appear in any answer
+  // `turn`: only that answer; `any`: any of several forms of the same value
   for(const rule of expect.absent??[]){
-    const hit=answers.findIndex(answer=>matches(answer,rule));
-    add(`ausente:${rule.text??rule.pattern}`,rule.severity,hit<0,hit<0?rule.why:`${rule.why} (mensagem ${hit+1})`);
+    const hit=answers.findIndex((answer,index)=>(rule.turn===undefined||rule.turn===index)&&(rule.any?rule.any.some(text=>contains(answer,text)):matches(answer,rule)));
+    add(`ausente:${rule.label??rule.text??rule.pattern}`,rule.severity,hit<0,hit<0?rule.why:`${rule.why} (mensagem ${hit+1})`);
   }
   // What a tool returned, not only the answer: a search about a client must not bring another person's document
   for(const rule of expect.toolAbsent??[]){
