@@ -26,8 +26,8 @@ const loader=(field:AiOptionField)=>async(search:string,offset:number)=>{
 /** In the order of the columns, then Mês and Ano (current ones by default). */
 export function aiFilterDefinitions(values:FilterValues):FilterDefinition[] {
  return [
-  {key:'model',label:'Modelo',selected:values.model,loadOptions:loader('model'),emptyOption:false},
   {key:'agent',label:'Agente',selected:values.agent,loadOptions:loader('agent'),emptyOption:false},
+  {key:'model',label:'Modelo',selected:values.model,loadOptions:loader('model'),emptyOption:false},
   {key:'feature',label:'Funcionalidade',selected:values.feature,loadOptions:loader('feature'),emptyOption:false},
   {key:'month',label:'Mês',selected:values.month,loadOptions:loadMonths,emptyOption:false,fallback:currentMonthOption()},
   {key:'year',label:'Ano',selected:values.year,loadOptions:loadYears,emptyOption:false,fallback:currentYearOption()},
