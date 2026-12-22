@@ -48,3 +48,7 @@ Regra de produto em [documentos e acervo](../../../application/19-documentos-e-a
 `documents.folders` guarda as pastas dentro do Financeiro de cada cliente. Cada uma tem um nome (`name`, único por cliente) ou um processo (`case_id`, um por processo), nunca os dois. `documents.documents.folder_id` só é aceito com `category = 'financial'`, e uma pasta com documentos não é excluída. O caminho no Backblaze usa o ID da pasta, então renomear não move arquivos.
 
 A escrita é direta, com validação em `check_folder` e audit por trigger. A view `documents.client_folders` traz o nome (ou o do processo) e a contagem, e deve ser criada depois de `matters.client_cases`. As funções de envio e mudança de pasta recebem `p_folder`.
+
+## A conferir: `documents.documents.extraction` (anotado em 22/12/2026)
+
+A pedido do usuário, conferir depois o que exatamente essa coluna guarda e para que serve. O que se sabe até agora: é jsonb, está vazia nos registros atuais e guarda a extração dos anexos do chat (`retention='chat'`), que saem quando o chat é excluído. A busca dentro da conversa (`edict-backend/src/document-processing/archive.ts`, consulta com `jsonb_array_elements(v.extraction->'units')`) e a leitura do anexo dependem dela. Nos demais documentos, a extração fica no Backblaze (`extracted_key`). Para retirar o jsonb do banco, seria preciso levar também a extração dos anexos do chat ao Backblaze e mudar a busca.
