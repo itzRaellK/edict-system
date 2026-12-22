@@ -28,6 +28,9 @@
   --modal-form-height: 560px;
   --modal-text-width: 760px;
   --modal-text-height: 520px;
+  --modal-split-width: 1000px;
+  --modal-split-height: 600px;
+  --modal-split-aside: 300px;
   --modal-viewer-width: 1400px;
   --modal-viewer-height: 1000px;
   --movements-panel-width: 360px;
@@ -93,6 +96,9 @@
     --modal-form-height: 460px;
     --modal-text-width: 640px;
     --modal-text-height: 440px;
+    --modal-split-width: 860px;
+    --modal-split-height: 480px;
+    --modal-split-aside: 260px;
     --modal-viewer-width: 1100px;
     --modal-viewer-height: 720px;
     --movements-panel-width: 288px;

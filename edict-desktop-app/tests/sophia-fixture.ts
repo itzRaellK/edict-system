@@ -124,6 +124,11 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
  }
  const canSee=(item:any)=>((item.scope??'personal')==='personal'?(!item.ownerId||item.ownerId==='test-profile'):true);
  const memoryValue=(item:any)=>({...item,scope:item.scope??'personal',ownerId:item.ownerId??'test-profile'});
+ // Reference files of memories and trainings: two synthetic files per record, nothing stored.
+ if(url.pathname==='/v1/sophia/knowledge-files'&&request.method==='GET'){
+  response.end(JSON.stringify([{id:'00000000-0000-4000-8000-00000000f001',name:'Procedimento sintético de atendimento.pdf',mimeType:'application/pdf',byteSize:1200,state:'ready',createdAt:new Date().toISOString()},
+   {id:'00000000-0000-4000-8000-00000000f002',name:'Modelo sintético.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',byteSize:800,state:'reading',createdAt:new Date().toISOString()}]));return;
+ }
  if(url.pathname==='/v1/sophia/memories'){
   if(request.method==='GET'){
    const scope=url.searchParams.get('scope')??'personal',search=url.searchParams.get('search')??'',after=url.searchParams.get('after'),state=url.searchParams.get('state');

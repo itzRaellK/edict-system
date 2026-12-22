@@ -3,6 +3,7 @@ import type {MemoryRecord,MemoryScope,SophiaBridge} from '../../../shared/sophia
 import {type UserProfile} from '../../../shared/profile';
 import {WorkspacePage} from '../WorkspacePage';
 import {MemoryEditModal} from './MemoryEditModal';
+import {useKnowledgeFiles} from './useKnowledgeFiles';
 import {KnowledgeDeletionFeedback,useKnowledgeDeletion} from './useKnowledgeDeletion';
 import {StatusChip} from '../StatusChip';
 import {Button} from '../../design-system/primitives';
@@ -41,6 +42,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  const [editor,setEditor]=useState<{record:MemoryRecord;fresh:boolean}|null>(null),[content,setContent]=useState('');
  const [detailLoading,setDetailLoading]=useState(false),[busy,setBusy]=useState(false),[removing,setRemoving]=useState<MemoryRecord|null>(null);
  const deletion=useKnowledgeDeletion();
+ const attachments=useKnowledgeFiles(editor?{memoryId:editor.record.id}:null,!!editor?.fresh);
  const generation=useRef(0);
  useEffect(()=>{
   const change=()=>setTab(tabFromLocation());
@@ -76,7 +78,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
   setBusy(true);try{
   const result=await sophia.saveMemory({id:editor.record.id,scope:editor.record.scope??scope,content:content.trim(),...(!editor.fresh?{previousContent:editor.record.content}:{})});
   if(current!==generation.current)return;
-  if(result.ok){reconcile(result.data);back();play('success');}else{toast.error(result.code==='memory_conflict'?'Esta memória mudou em outra sessão. Seu texto foi preservado.':result.code==='access_denied'?'Você precisa da permissão Treinar a Sophia para salvar uma memória do escritório.':'Não foi possível salvar a memória.');play('error');}
+  if(result.ok){if(editor.fresh)void attachments.flush({memoryId:editor.record.id});reconcile(result.data);back();play('success');}else{toast.error(result.code==='memory_conflict'?'Esta memória mudou em outra sessão. Seu texto foi preservado.':result.code==='access_denied'?'Você precisa da permissão Treinar a Sophia para salvar uma memória do escritório.':'Não foi possível salvar a memória.');play('error');}
  }catch{
   if(current===generation.current){toast.error('Não foi possível salvar a memória.');play('error');}
  }finally{finishUpdate();setBusy(false);}}
@@ -130,7 +132,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
     actions={<><TableFilters filters={[{key:'search',kind:'text',label:'Conteúdo da memória',selected:search?{value:search,label:search}:undefined},{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>{setSearch(values.search?.value??'');setSelected(values.state);}} onClear={()=>{setSearch('');setSelected(undefined);}}/>{<Button iconOnly variant="primary" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
   }
  </WorkspacePage>
- <MemoryEditModal open={!!editor} loading={detailLoading} busy={busy} canSubmit={canSubmit} content={content}
+ <MemoryEditModal open={!!editor} loading={detailLoading} busy={busy} canSubmit={canSubmit} content={content} attachments={attachments}
   onChange={setContent} onSubmit={()=>void save()} onClose={back}/>
  <MemoryForgetModal open={!!removing} onConfirm={()=>{if(removing)remove(removing.id);}} onClose={()=>setRemoving(null)}/></>;
 }

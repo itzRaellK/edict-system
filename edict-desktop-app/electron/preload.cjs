@@ -110,6 +110,15 @@ contextBridge.exposeInMainWorld('edict', {
     people: input => ipcRenderer.invoke('messaging:people',input),
     start: input => ipcRenderer.invoke('messaging:start',input),
   },
+  // Reference files of memories and trainings: the File becomes its path on disk, read by the main process.
+  knowledgeFiles: {
+    list: input => ipcRenderer.invoke('knowledge-files:list',input),
+    upload: input => {
+      const file=input?.file,path=file?webUtils.getPathForFile(file):'';
+      return ipcRenderer.invoke('knowledge-files:upload',{target:input?.target,documentId:input?.documentId,replaces:input?.replaces,name:file?.name,path});
+    },
+    remove: input => ipcRenderer.invoke('knowledge-files:remove',input),
+  },
   pleadings: {
     options: input => ipcRenderer.invoke('pleadings:options',input),
     list: input => ipcRenderer.invoke('pleadings:list',input),

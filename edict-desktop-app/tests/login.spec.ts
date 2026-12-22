@@ -2032,6 +2032,7 @@ test('Sophia recebe respostas na conversa correta e recupera o histórico pelo b
  expect(Object.keys(sophiaCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
  const exposed=await page.evaluate(()=>({account:window.edict!.auth.getAccount(),sophiaKeys:Object.keys(window.edict!.sophia),storage:JSON.stringify(localStorage)}));
  expect(exposed.sophiaKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','createTraining','deleteTraining','uploadDocument','downloadDocument'].sort());
+ expect(await page.evaluate(()=>Object.keys(window.edict!.knowledgeFiles).sort())).toEqual(['list','remove','upload']);
  expect(exposed.storage).not.toContain('access_token');
  await page.evaluate(()=>window.edict!.auth.signOut());
  await enterSophia();
@@ -2379,7 +2380,7 @@ test('modal de memória mantém dimensões no skeleton e no texto sem desmontar 
  await table.locator('.memory-preview').click();
  const modal=page.getByRole('dialog',{name:'Memória',exact:true});
  await expect(modal.getByRole('status',{name:'Carregando conteúdo da memória',exact:true})).toBeVisible();
- const before=await modal.boundingBox();expect(before!.width).toBe(640);expect(before!.height).toBe(440);
+ const before=await modal.boundingBox();expect(before!.width).toBe(860);expect(before!.height).toBe(480);
  release();await expect(modal.getByLabel('O que você quer que a Sophia lembre?',{exact:true})).toHaveValue(long);
  const after=await modal.boundingBox();expect(after!.width).toBe(before!.width);expect(after!.height).toBe(before!.height);
  await expect(modal.getByText('Memória pessoal',{exact:true})).toHaveCount(0);

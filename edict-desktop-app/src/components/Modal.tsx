@@ -5,7 +5,7 @@ import {registerToastDialog,toast} from './toast';
 import {usePresence} from './usePresence';
 import './modal.css';
 
-type Size='short'|'field'|'fields'|'fields-select'|'fields-selects'|'confirm'|'compact'|'form'|'user'|'text'|'viewer'|'default';
+type Size='short'|'field'|'fields'|'fields-select'|'fields-selects'|'confirm'|'compact'|'form'|'user'|'text'|'split'|'viewer'|'default';
 
 interface Props {
   open:boolean;
