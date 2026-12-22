@@ -23,9 +23,10 @@ Decisão do usuário em 22/12/2026, em desenho e ainda não implementada. Substi
 
 - **Mesmo limite de texto.** Memória pessoal, memória do escritório, procedimento do treinamento e instrução vão até 32.000 caracteres. O nome do treinamento continua com até 120.
 - **Instrução sem vínculo a agente.** Uma linha é só o texto (`notes`), sem título nem descrição, e não é ligada a nenhum agente.
-- **Arquivos de referência.** Memórias, treinamentos e instruções aceitam PDF, Word e DOCX já na criação: até 10 arquivos por registro, cada um com até 10 MB. O original fica no Backblaze, em `ai/materials/`. No banco fica só a referência, a extração e a ficha, nunca o arquivo.
+- **Arquivos de referência.** Memórias, treinamentos e instruções aceitam PDF, Word e DOCX já na criação: até 10 arquivos por registro, cada um com até 10 MB. O original fica no Backblaze, em `ai/materials/`. O texto extraído também fica no Backblaze. No banco ficam só a referência e a ficha, em texto puro, sem JSON e nunca o arquivo.
 - **Ficha de contexto.** Cada arquivo é lido, como na leitura documental do cliente, e recebe uma ficha curta: do que trata e quando usar. O texto das `notes` também ganha a sua ficha ao salvar. Uma ficha só é refeita quando o arquivo ou o texto mudam, pelo hash.
 - **Uso pelos agentes.** O agente recebe a lista de fichas, escolhe pelo pedido o que serve e abre o texto integral em partes, só do que escolheu. Quando a lista crescer, as fichas passam a ser buscadas por semelhança antes de chegar ao agente.
+- **Instruções como capacidade de todos.** Não existe agente próprio para seguir instruções: o Agente de Tarefas Treinadas sai. Cada agente consulta as instruções pertinentes ao próprio trabalho pelas mesmas ferramentas.
 - **Orientação, não prova.** Instrução, treinamento e memória orientam o trabalho e nunca servem de prova.
 - **Tela.** Memórias ganha a aba Instruções, no mesmo padrão de tabela. Cada aba tem o seu modal, com o que aquele tipo precisa:
 
