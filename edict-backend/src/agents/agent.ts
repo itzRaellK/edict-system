@@ -9,6 +9,10 @@ import type {ModelProvider} from './provider.js';
 import type {ContextEvidence,SpecialistResult,Specialist} from './sophia-contract.js';
 import {ServiceError,publicError} from '../errors.js';
 import {traceStep} from '../traces.js';
+import {withAgent} from '../ai-usage.js';
+
+/** Every model call inside an agent is counted for it (ai.usage). */
+const countedFor=<T extends Specialist>(profile:AgentProfile,specialist:T):T=>({...specialist,run:request=>withAgent(profile.id,()=>specialist.run(request))});
 
 /** conclude: the tool result finishes the task (a prepared proposal); the subagent returns it without another model round. */
 export interface AgentTool {effect?:'read'|'write';id:string;description:string;requestSchema?:z.ZodType;run(request:any):Promise<ContextEvidence & {usage?:Usage[];conclude?:true}>}
@@ -29,7 +33,7 @@ export function createAgent(profile:AgentProfile,options:{description:string;ins
  for(const tool of available){if(ids.has(tool.id)||tool.effect==='write'&&!options.allowedEffects?.includes('write'))throw new ServiceError('invalid_capability_catalog');ids.add(tool.id);}
  const officeMemory=options.officeMemory?.length?options.officeMemory.map(({id,content,truncated})=>({id,content,truncated:truncated??false})):undefined;
  const identity=agentInstructions(profile);
- return {id:profile.id,kind:'agent',description:options.description,toolIds:available.map(tool=>tool.id),...(options.requestSchema?{requestSchema:options.requestSchema}:{}),async run(request):Promise<SpecialistResult>{
+ return countedFor(profile,{id:profile.id,kind:'agent',description:options.description,toolIds:available.map(tool=>tool.id),...(options.requestSchema?{requestSchema:options.requestSchema}:{}),async run(request):Promise<SpecialistResult>{
   options.signal.throwIfAborted();
   if(options.prepare)await options.authorize();
   const {objective,guidance}=options.prepare?await options.prepare(request):{objective:request,guidance:undefined};
@@ -89,7 +93,7 @@ export function createAgent(profile:AgentProfile,options:{description:string;ins
   if(!decision.text.trim()||decision.sourceIds.some(id=>!sources.has(id)))throw new ServiceError('invalid_model_reference',502);
   const result:SpecialistResult={contractVersion:1,status:decision.kind==='unavailable'?'unavailable':decision.kind==='clarify'?'clarification':'completed',specialistId:profile.id,text:decision.text,sources:decision.sourceIds.map(id=>sources.get(id)!),usage:state.usage,...(state.concluded?{final:true as const}:{})};
   return result;
- }};
+ }});
 }
 
 /**
@@ -98,10 +102,10 @@ export function createAgent(profile:AgentProfile,options:{description:string;ins
  * a model when a step itself needs one, such as seeing a page.
  */
 export function createFlowAgent(profile:AgentProfile,options:{description:string;requestSchema:z.ZodType;run(request:string):Promise<Omit<SpecialistResult,'specialistId'|'contractVersion'>>}):Specialist{
- return {id:profile.id,kind:'agent',description:options.description,requestSchema:options.requestSchema,
-  run:async request=>({...await options.run(request),contractVersion:1,specialistId:profile.id})};
+ return countedFor(profile,{id:profile.id,kind:'agent',description:options.description,requestSchema:options.requestSchema,
+  run:async request=>({...await options.run(request),contractVersion:1,specialistId:profile.id})});
 }
 /** Runs an agent that is not called by the coordinator, so its work appears in the trace under its own name. */
 export function runAgent<T>(profile:AgentProfile,input:string|null,work:()=>Promise<T>):Promise<T>{
- return traceStep('subagent',profile.id,input,work,()=>({output:null}));
+ return withAgent(profile.id,()=>traceStep('subagent',profile.id,input,work,()=>({output:null})));
 }

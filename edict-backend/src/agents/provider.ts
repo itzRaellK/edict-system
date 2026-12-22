@@ -81,6 +81,7 @@ export class OpenAIProvider implements ModelProvider {
       return {
         text: personal.restore(response.output_text), model: response.model,
         inputTokens: response.usage?.input_tokens ?? 0, outputTokens: response.usage?.output_tokens ?? 0,
+        cachedInputTokens: response.usage?.input_tokens_details?.cached_tokens ?? 0,
       };
     } catch (error) {
       if (error instanceof ServiceError) throw error;

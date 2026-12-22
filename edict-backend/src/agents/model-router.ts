@@ -7,6 +7,7 @@ import {AnthropicProvider} from './anthropic-provider.js';
 import {LocalProvider} from './local-provider.js';
 import type {RunPodControl} from '../integrations/runpod.js';
 import {traceStep} from '../traces.js';
+import {recordModelUsage} from '../ai-usage.js';
 
 /** The text of a model call for the trace: instructions and messages; images and files only as markers. */
 function callText(call:ModelCall){
@@ -35,8 +36,7 @@ export class ModelRouter implements ModelProvider {
   async respond(call:ModelCall):Promise<RunResult>{
     const model=resolveModel(call.model);
     if(!model)throw new ServiceError('model_not_configured');
-    const provider=this.provider(model.provider);
-    return traceStep('model_call',call.schemaName??'text',callText(call),()=>model.provider==='local'?this.ownModel(provider,call,model.tier):provider.respond(call),
+    return traceStep('model_call',call.schemaName??'text',callText(call),()=>model.provider==='local'?this.ownModel(call,model.tier):this.served(model.provider,call,model.tier),
       result=>({output:result.text,model:result.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens}));
   }
   private provider(name:ModelProviderName){
@@ -44,12 +44,18 @@ export class ModelRouter implements ModelProvider {
     if(!provider)throw new ServiceError('model_not_configured');
     return provider;
   }
-  private async ownModel(local:ModelProvider,call:ModelCall,tier:ModelTier):Promise<RunResult>{
+  /** One call to the provider that serves it, counted in ai.usage under that provider. */
+  private async served(name:ModelProviderName,call:ModelCall,tier:ModelTier):Promise<RunResult>{
+    const result=await this.provider(name).respond(call);
+    recordModelUsage({provider:name,model:result.model,tier,kind:'response',inputTokens:result.inputTokens,cachedInputTokens:result.cachedInputTokens,outputTokens:result.outputTokens});
+    return result;
+  }
+  private async ownModel(call:ModelCall,tier:ModelTier):Promise<RunResult>{
     if(Date.now()>=this.podDownUntil){
-      try{return await local.respond(call);}
+      try{return await this.served('local',call,tier);}
       catch(error){if(call.signal.aborted||!podUnavailable(error))throw error;this.podDown(error);}
     }
-    return this.provider(currentModelProvider()).respond({...call,model:tier});
+    return this.served(currentModelProvider(),{...call,model:tier},tier);
   }
   /** Reserves the pod for a whole reading (its automatic stop). Without the pod the reading goes on, with the provider in use. */
   async reservePod(reserve:()=>Promise<void>,signal:AbortSignal):Promise<void>{
@@ -63,7 +69,11 @@ export class ModelRouter implements ModelProvider {
     this.podDownUntil=Date.now()+executionSettings.integrations.local.fallbackMs;
     console.warn(JSON.stringify({event:'provider.fallback',from:'local',to:currentModelProvider(),reason:error instanceof ServiceError?error.code:'unknown'}));
   }
-  embed(input:string[],signal:AbortSignal){return this.providers.openai.embed(input,signal);}
+  async embed(input:string[],signal:AbortSignal){
+    const result=await this.providers.openai.embed(input,signal);
+    recordModelUsage({provider:'openai',model:result.model,tier:null,kind:'embedding',inputTokens:result.inputTokens});
+    return result;
+  }
 }
 
 /** The router with every provider of the catalog, credentials read from the Vault on each call. */

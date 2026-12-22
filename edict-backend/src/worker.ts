@@ -35,12 +35,15 @@ import {clientContextTool} from './context-read.js';
 import {personContextTool} from './context-manager.js';
 import {caseSearchTool} from './case-records.js';
 import {syncAgentCatalog} from './agents/catalog-sync.js';
+import {flushUsage,installUsageRecorder,syncAiFeatures} from './ai-usage.js';
 import {auditQueryTool} from './audit-inspector.js';
 
 async function main() {
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   useFailureDatabase(database);captureProcessFailures('worker');
   guard(syncAgentCatalog(database),'Worker · fichas dos agentes');
+  guard(syncAiFeatures(database),'Worker · funcionalidades de IA');
+  installUsageRecorder(database);
   const documents=new Documents(config.settings.documentsDirectory);
   const identity=new Identity(config,database);
   const vault=new VaultSecrets(database),pod=new RunPodControl(vault,podSchedules(database)),provider=createModelProvider(vault,pod);
@@ -182,7 +185,7 @@ async function main() {
   const close=async()=>{
     if(closing)return;closing=true;
     await Promise.all([worker.close(),processing.close(),maintenance.close(),messaging.close(),pleadingWorker.close()]);
-    await operations.close();await messagingQueue.close();await database.end();
+    await operations.close();await messagingQueue.close();await flushUsage();await database.end();
   };
   for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void close();});
   console.info(JSON.stringify({event:'worker.ready',concurrency:config.settings.workers.concurrency}));

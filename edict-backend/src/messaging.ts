@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import {z} from 'zod';
 import type {Actor} from './contracts.js';
+import {withUsage} from './ai-usage.js';
 import {ServiceError} from './errors.js';
 import {withSession,type RecordDatabase} from './record-management.js';
 import type {ModelProvider} from './agents/provider.js';
@@ -120,7 +121,8 @@ export class Messaging {
       return {context,history:rows.reverse(),officeMemory:await officeMemories(db)};
     },{readOnly:true});
     if(!this.provider||!this.audit)throw new ServiceError('integration_unavailable');
-    return prepareMessagingBriefing(this.provider,this.audit,actor,requestId,context,history,officeMemory);
+    const provider=this.provider,audit=this.audit;
+    return withUsage('messaging',{actorId:actor.id,requestId,agent:'conversation_briefing'},()=>prepareMessagingBriefing(provider,audit,actor,requestId,context,history,officeMemory));
   }
 
   simulate(actor:Actor,input:z.infer<typeof MessagingSimulationBody>){

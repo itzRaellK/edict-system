@@ -11,6 +11,7 @@ import {guard} from '../failures.js';
 import type {Backblaze} from '../integrations/backblaze.js';
 import {withSession,type RecordDatabase} from '../record-management.js';
 import {executionSettings} from '../settings.js';
+import {withUsage} from '../ai-usage.js';
 import {checkBase,readPleading,renderPleading,type Signature} from './docx.js';
 import {readPersonContext} from '../context-read.js';
 import {lookAtOriginal,officeContext} from './evidence.js';
@@ -175,7 +176,9 @@ export class Pleadings {
   }
 
   /** The run of the agents, in the worker: gathers the case, writes, corrects, and saves the draft and what to check. */
-  async run(task:PleadingTask){
+  /** One generation of a pleading; its model calls are counted under Peças (ai.usage). */
+  run(task:PleadingTask){return withUsage('pleadings',{actorId:task.actorId},()=>this.runGeneration(task));}
+  private async runGeneration(task:PleadingTask){
     const actor:Actor={id:task.actorId,authId:task.authId,name:'',role:''},{limitMs}=executionSettings.pleadings,signal=AbortSignal.timeout(limitMs);
     const loaded=await this.session(actor,async db=>{
       const generation=(await db.query<{base_key:string;current_file:string|null;kind:string}>(`UPDATE pleadings.generations g SET state='running',run_until=now()+$2*interval '1 millisecond'

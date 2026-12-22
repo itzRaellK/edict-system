@@ -27,6 +27,8 @@ export interface DocumentProcessingTask {
 export interface Usage {model:string;inputTokens:number;outputTokens:number}
 export interface RunResult {
   text:string;model:string;inputTokens:number;outputTokens:number;
+  /** Part of inputTokens read from the provider's prompt cache (ai.usage). */
+  cachedInputTokens?:number;
   reply?:SophiaReply;usage?:Usage[];
 }
 const WorkCount=z.object({completed:z.number().int().nonnegative(),total:z.number().int().positive()}).strict()

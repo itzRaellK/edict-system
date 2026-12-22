@@ -4,6 +4,7 @@ import type {Usage} from '../contracts.js';
 import {ServiceError} from '../errors.js';
 import {inParallel} from '../parallel.js';
 import {executionSettings} from '../settings.js';
+import {withAgent} from '../ai-usage.js';
 import {PleadingBlock,fixedTexts,inlineRuns,resolveFixed} from './blocks.js';
 import {CLOSING,type PleadingContent,type ReadContent,type Signature} from './docx.js';
 import {agentIdentity} from '../agents/definition.js';
@@ -285,17 +286,17 @@ const passages=(work:PleadingWork)=>fixedTexts(...work.guides.map(guide=>guideTe
 /** The creation agent: writes the pleading in blocks. Nothing here touches the database, the storage or the DOCX. */
 export async function writePleading(provider:ModelProvider,work:PleadingWork,subject:PleadingCase,signal:AbortSignal,usage:Usage[]=[]):Promise<PleadingDraft>{
   const fixed=passages(work);
-  return ask(provider,{model:executionSettings.agents.flows.pleadingWriting,name:'pleading_draft',schema:draftSchema,signal,
-    instructions:agentIdentity(AGENTS.pleading_creation)+'\n'+contract+knowledgeText(work,'writer'),content:materialText(work,subject)+`\n\nEscreva a peça: ${subject.type}.`},usage,value=>validate(value,fixed,subject));
+  return withAgent(AGENTS.pleading_creation.id,()=>ask(provider,{model:executionSettings.agents.flows.pleadingWriting,name:'pleading_draft',schema:draftSchema,signal,
+    instructions:agentIdentity(AGENTS.pleading_creation)+'\n'+contract+knowledgeText(work,'writer'),content:materialText(work,subject)+`\n\nEscreva a peça: ${subject.type}.`},usage,value=>validate(value,fixed,subject)));
 }
 
 /** The correction agent: compares any draft, written by the other agent or by a person, with the guides and the evidence. */
 export async function correctPleading(provider:ModelProvider,work:PleadingWork,subject:PleadingCase,draft:PleadingDraft,signal:AbortSignal,usage:Usage[]=[]){
   const fixed=passages(work),numbered=(entries:PleadingDraft['body'])=>entries.map((item,index)=>({index:index+1,...item}));
-  return ask(provider,{model:executionSettings.agents.flows.pleadingReview,name:'pleading_review',schema:reviewSchema,signal,
+  return withAgent(AGENTS.pleading_correction.id,()=>ask(provider,{model:executionSettings.agents.flows.pleadingReview,name:'pleading_review',schema:reviewSchema,signal,
     instructions:agentIdentity(AGENTS.pleading_correction)+'\n'+contract+knowledgeText(work,'reviewer'),content:materialText(work,subject)+'\n\n'+reviewing+'\n\n<minuta>\n'
       +JSON.stringify({...draft,body:numbered(draft.body),attachments:numbered(draft.attachments)})+'\n</minuta>'},usage,
-    value=>({draft:validate(applyReview(draft,value),fixed,subject),changes:value.changes}));
+    value=>({draft:validate(applyReview(draft,value),fixed,subject),changes:value.changes})));
 }
 
 /** What goes to the DOCX and what the person must check. */

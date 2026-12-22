@@ -80,7 +80,9 @@ export class AnthropicProvider implements ModelProvider {
       }
       console.info(JSON.stringify({event:'provider.completed',model:model.id,ms:Math.round(performance.now()-started),
         inputTokens:message.usage.input_tokens,outputTokens:message.usage.output_tokens}));
-      return {text,model:message.model,inputTokens:message.usage.input_tokens,outputTokens:message.usage.output_tokens};
+      // Anthropic counts cache reads and writes apart from input_tokens; ai.usage keeps all input in inputTokens.
+      const cacheRead=message.usage.cache_read_input_tokens??0,cacheWrite=message.usage.cache_creation_input_tokens??0;
+      return {text,model:message.model,inputTokens:message.usage.input_tokens+cacheRead+cacheWrite,cachedInputTokens:cacheRead,outputTokens:message.usage.output_tokens};
     }catch(error){
       if(error instanceof ServiceError)throw error;
       if(call.signal.aborted)throw new ServiceError('run_timeout',504);

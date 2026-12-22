@@ -2,6 +2,7 @@ import {TemporaryDocuments} from './document-processing/temporary.js';
 import {VaultSecrets} from './integrations/vault.js';
 import {Backblaze} from './integrations/backblaze.js';
 import {createModelProvider} from './agents/model-router.js';
+import {flushUsage,installUsageRecorder} from './ai-usage.js';
 import {PreparedDocuments} from './document-processing/prepared.js';
 import {DocumentArchive} from './document-processing/archive.js';
 import { readConfig } from './config.js';
@@ -32,7 +33,7 @@ import {openTunnel,publicAddress} from './integrations/tunnel.js';
 
 async function main(){
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
-  useFailureDatabase(database);captureProcessFailures('api');
+  useFailureDatabase(database);captureProcessFailures('api');installUsageRecorder(database);
   const identity=new Identity(config,database),audit=new Audit(database);
   const documents=new Documents(config.settings.documentsDirectory),vault=new VaultSecrets(database);
   const pods=new RunPodControl(vault,podSchedules(database)),provider=createModelProvider(vault,pods);
@@ -79,7 +80,7 @@ async function main(){
         where:`${({screen:'tela',main:'processo principal',bridge:'ponte'} as const)[failure.where]} · ${failure.place}`,code:failure.code,actorId,
         correlationId:failure.correlationId??null,exceptionMessage:failure.message??null,exceptionStacktrace:failure.stack??null,appVersion:failure.appVersion??null}),
     },config.settings.server.webOrigins);
-    app.addHook('onClose',async()=>{await runs.close();await outbound.close();await pleadingQueue.close();redis.disconnect();await database.end();});
+    app.addHook('onClose',async()=>{await runs.close();await outbound.close();await pleadingQueue.close();redis.disconnect();await flushUsage();await database.end();});
     for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void app.close();});
     // Túnel público só do webhook da Twilio, com as secrets do conjunto ngrok; sem elas, a API segue sem túnel.
     // O fechamento é registrado antes do listen (o Fastify não aceita hooks depois) e o túnel abre com a API ouvindo.
