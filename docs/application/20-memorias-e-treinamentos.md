@@ -21,12 +21,22 @@ Decisão do usuário em 22/12/2026, em desenho e ainda não implementada. Substi
 | Treinamento | Colaboradores | Capacitação interna: procedimentos, como usar o Edict, rotinas | A Sophia, para ensinar e responder "como faço X?". Os agentes não executam a partir dele. |
 | Instrução | Agentes | Como fazer o trabalho: redação de peças, textos fixos, critérios de leitura e qualidade | Qualquer agente, quando a ficha mostrar que serve |
 
-- **Instrução sem vínculo a agente.** Uma linha é só o texto (`notes`, até 32.000 caracteres), sem título nem descrição, e não é ligada a nenhum agente.
-- **Arquivos de referência.** Treinamentos e instruções aceitam PDF, Word e DOCX já na criação, até 10 MB por arquivo. O original fica no Backblaze, em `ai/materials/`. No banco fica só a referência, a extração e a ficha, nunca o arquivo.
+- **Mesmo limite de texto.** Memória pessoal, memória do escritório, procedimento do treinamento e instrução vão até 32.000 caracteres. O nome do treinamento continua com até 120.
+- **Instrução sem vínculo a agente.** Uma linha é só o texto (`notes`), sem título nem descrição, e não é ligada a nenhum agente.
+- **Arquivos de referência.** Memórias, treinamentos e instruções aceitam PDF, Word e DOCX já na criação: até 10 arquivos por registro, cada um com até 10 MB. O original fica no Backblaze, em `ai/materials/`. No banco fica só a referência, a extração e a ficha, nunca o arquivo.
 - **Ficha de contexto.** Cada arquivo é lido, como na leitura documental do cliente, e recebe uma ficha curta: do que trata e quando usar. O texto das `notes` também ganha a sua ficha ao salvar. Uma ficha só é refeita quando o arquivo ou o texto mudam, pelo hash.
 - **Uso pelos agentes.** O agente recebe a lista de fichas, escolhe pelo pedido o que serve e abre o texto integral em partes, só do que escolheu. Quando a lista crescer, as fichas passam a ser buscadas por semelhança antes de chegar ao agente.
 - **Orientação, não prova.** Instrução, treinamento e memória orientam o trabalho e nunca servem de prova.
-- **Tela.** Memórias ganha a aba Instruções, no mesmo padrão de tabela e modal. O modal de criar ou editar instrução ou treinamento tem área de anexos.
+- **Tela.** Memórias ganha a aba Instruções, no mesmo padrão de tabela. Cada aba tem o seu modal, com o que aquele tipo precisa:
+
+| Aba | Campos do modal |
+| --- | --- |
+| Pessoais | Texto da memória e anexos |
+| Escritório | Texto da regra e anexos |
+| Treinamentos | Nome, procedimento e anexos |
+| Instruções | Texto da instrução e anexos |
+
+O modal usa a casca `Modal` no tamanho fixo `text`, com uma extensão própria por aba, em arquivo na pasta da rota. O texto ocupa o espaço que sobra. Os anexos ficam numa faixa de altura fixa na base: uma área de soltar ou escolher arquivos, a contagem (`3/10`) e linhas baixas por arquivo, no padrão dos documentos da peça, com o estado da leitura e a ação de remover. A faixa rola por dentro. Quando a aba não tem anexos, o modal não reserva espaço vazio. A área de anexos é um componente global, reaproveitado pelas quatro abas. Recusas, como o 11º arquivo, um tipo fora da lista ou um arquivo acima de 10 MB, vão para o toaster.
 
 O desenho das tabelas está no [schema sophia](../database/supabase/sophia/readme.md#instruções-e-arquivos-de-referência--em-desenho-22122026).
 

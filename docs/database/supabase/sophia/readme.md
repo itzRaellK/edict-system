@@ -95,9 +95,11 @@ Proposta aprovada na conversa com o usuário, sem SQL aplicado. Ver [memórias e
 | `context_hash` | Hash das `notes` usadas na ficha, para refazê-la só quando o texto mudar |
 | Universais | `status`, `created_*`, `updated_*`, `inactivated_*`, audit por trigger |
 
-**Arquivos**: reaproveitam `documents.documents` com `area='ai'` e `scope='organization'`. O original fica no Backblaze (`original_key`), com até 10 MB por arquivo, além da extração e do hash. A ficha de contexto do arquivo vai na análise do documento. Não há tabela nova de arquivos.
+**Arquivos**: reaproveitam `documents.documents` com `area='ai'` e o `scope` do registro (`personal` na memória pessoal, `organization` nos demais). O original fica no Backblaze (`original_key`), com até 10 MB por arquivo, além da extração e do hash. A ficha de contexto do arquivo vai na análise do documento. Não há tabela nova de arquivos.
 
-**`documents.knowledge_documents`**: vínculo do arquivo com o treinamento ou com a instrução. Tem exatamente um dos dois preenchido, além das colunas universais. Remover o vínculo deixa o arquivo sem uso, e a limpeza existente apaga o original do Backblaze.
+**Limites:** até 10 arquivos ativos por registro. O texto vai até 32.000 caracteres em todos os tipos: `memories.content`, `trainings.understanding` (hoje sem limite) e `instructions.notes`.
+
+**`documents.knowledge_documents`**: vínculo do arquivo com a memória, o treinamento ou a instrução. Tem exatamente um dos três preenchido, além das colunas universais. Remover o vínculo deixa o arquivo sem uso, e a limpeza existente apaga o original do Backblaze.
 
 Em aberto: se o `source_content` dos treinamentos passa a usar esse mesmo vínculo.
 
