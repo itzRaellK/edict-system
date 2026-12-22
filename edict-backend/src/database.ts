@@ -22,8 +22,19 @@ export function databaseOptions(config: Pick<Config, 'SUPABASE_DATABASE_CONNECTI
   };
 }
 export function createDatabase(config: Config) {
-  const pool = new pg.Pool(databaseOptions(config));
-  pool.on('error', () => console.error(JSON.stringify({ event: 'database.connection.failed' })));
+  return protectClients(new pg.Pool(databaseOptions(config)));
+}
+/**
+ * A session dropped by the database or the pooler must not take the process down. pg-pool listens for errors only on
+ * idle clients: it removes that listener while a client is lent, so a connection lost between two queries of a lent
+ * client emitted an unhandled 'error' and killed the worker (22/12/2026). Every client gets its own listener for its
+ * whole life; the query in course still fails for its caller, and the broken client is discarded when released.
+ */
+export function protectClients<T extends Pick<pg.Pool, 'on'>>(pool: T): T {
+  pool.on('error', () => console.error(JSON.stringify({ event: 'database.connection.failed', state: 'idle' })));
+  pool.on('connect', (client: pg.PoolClient) => {
+    client.on('error', (error: Error & { code?: string }) => console.error(JSON.stringify({ event: 'database.connection.failed', state: 'lent', code: error?.code ?? null })));
+  });
   return pool;
 }
 /**
