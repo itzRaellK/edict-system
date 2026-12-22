@@ -7,6 +7,7 @@ export function failDocumentUploadOnce(){failUpload=true;}
 let uploadGate:Promise<void>|null=null;const uploadReleases=new Set<()=>void>();
 export function holdNextDocumentUploadFixture(){let release!:()=>void;uploadGate=new Promise<void>(resolve=>{release=()=>{uploadReleases.delete(release);resolve();};});uploadReleases.add(release);return release;}
 export const trainingFixtures=new Map<string,any>();
+export const instructionFixtures=new Map<string,any>();
 export const documentFixtures=new Map<string,any>();
 export const folderFixtures=new Map<string,any>(),memoryFixtures=new Map<string,any>();
 export const memoryListCalls:{scope:string;after:string|null;search:string}[]=[];
@@ -38,13 +39,26 @@ const backgroundDocumentJobs=new Map<string,()=>void>();
 export function completeBackgroundDocumentFixture(requestId:string){backgroundDocumentJobs.get(requestId)?.();}
 export function failSophiaReplyOnce(){failReply=true;}
 export function failSophiaBatchOnce(){failBatch=true;}
-export function resetSophiaFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();sophiaFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;sophiaCalls.length=0;sophiaStatusCalls.length=0;sophiaProgressFixtures.clear();sophiaHistoryCalls.length=0;sophiaHistoryDelivered.length=0;sophiaDelay=0;failBatch=false;failReply=false;}
+export function resetSophiaFixture(){failUpload=false;documentUploadCalls.length=0;trainingFixtures.clear();instructionFixtures.clear();for(const release of uploadReleases)release();uploadGate=null;documentFixtures.clear();for(const release of memoryReadReleases)release();nextMemoryRead=null;for(const release of deletionReleases)release();nextDeletionGate=null;memoryListCalls.length=0;for(const release of historyReleases)release();nextHistoryGate=null;for(const timer of timers)clearTimeout(timer);timers.clear();sophiaFixtures.clear();folderFixtures.clear();memoryFixtures.clear();suggestMemory=false;sophiaCalls.length=0;sophiaStatusCalls.length=0;sophiaProgressFixtures.clear();sophiaHistoryCalls.length=0;sophiaHistoryDelivered.length=0;sophiaDelay=0;failBatch=false;failReply=false;}
 export function delaySophiaFixture(ms:number){sophiaDelay=ms;}
 export async function serveSophiaFixture(request:IncomingMessage,response:ServerResponse) {
  if(!request.headers.authorization?.startsWith('Bearer eyJ')){response.writeHead(401).end('{}');return;}
  const url=new URL(request.url!,'http://fixture');
  const parts=url.pathname.split('/');
  const body=async()=>{let raw='';for await(const chunk of request)raw+=chunk;return JSON.parse(raw||'{}');};
+ // Instructions for the agents: only the text, delete inactivates.
+ if(parts[3]==='instructions'){
+  if(!parts[4]){
+   if(request.method==='POST'){const input=await body(),updatedAt=new Date().toISOString();instructionFixtures.set(input.id,{id:input.id,notes:input.notes||null,updatedAt});response.writeHead(201).end(JSON.stringify({id:input.id,updatedAt}));return;}
+   const items=[...instructionFixtures.values()].map(row=>({id:row.id,notes:row.notes,files:0,updatedAt:row.updatedAt}));
+   response.end(JSON.stringify({items,nextOffset:null}));return;
+  }
+  const row=instructionFixtures.get(parts[4]);
+  if(!row){response.writeHead(404).end(JSON.stringify({error:'instruction_not_found'}));return;}
+  if(parts[5]==='delete'){instructionFixtures.delete(parts[4]);response.writeHead(204).end();return;}
+  if(request.method==='POST'){const input=await body();row.notes=input.notes||null;row.updatedAt=new Date().toISOString();response.end(JSON.stringify({updatedAt:row.updatedAt}));return;}
+  response.end(JSON.stringify({id:row.id,notes:row.notes,revision:row.updatedAt}));return;
+ }
  if(parts[3]==='trainings'){
   const records=trainingFixtures;
   if(!parts[4]){
@@ -124,7 +138,7 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
  }
  const canSee=(item:any)=>((item.scope??'personal')==='personal'?(!item.ownerId||item.ownerId==='test-profile'):true);
  const memoryValue=(item:any)=>({...item,scope:item.scope??'personal',ownerId:item.ownerId??'test-profile'});
- // Reference files of trainings: two synthetic files per training, nothing stored.
+ // Reference files of trainings and instructions: two synthetic files per record, nothing stored.
  if(url.pathname==='/v1/sophia/knowledge-files'&&request.method==='GET'){
   response.end(JSON.stringify([{id:'00000000-0000-4000-8000-00000000f001',name:'Procedimento sintético de atendimento.pdf',mimeType:'application/pdf',byteSize:1200,state:'ready',createdAt:new Date().toISOString()},
    {id:'00000000-0000-4000-8000-00000000f002',name:'Modelo sintético.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',byteSize:800,state:'reading',createdAt:new Date().toISOString()}]));return;

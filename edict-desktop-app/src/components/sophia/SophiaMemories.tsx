@@ -14,6 +14,7 @@ import {useViewState} from '../data/session-cache';
 import {TableFilters} from '../data/TableFilters';
 import type {SelectedOption} from '../data/SearchableSelect';
 import {SophiaTrainings} from './SophiaTrainings';
+import {SophiaInstructions} from './SophiaInstructions';
 import './memories.css';
 import {MemoryForgetModal} from './MemoryForgetModal';
 import {toast} from '../toast';
@@ -22,6 +23,7 @@ const tabs=[
  {id:'personal',slug:'pessoais',label:'Pessoais'},
  {id:'organization',slug:'escritorio',label:'Escritório'},
  {id:'trainings',slug:'treinamentos',label:'Treinamentos'},
+ {id:'instructions',slug:'instrucoes',label:'Instruções'},
 ] as const;
 const tabFromLocation=()=>{
  if(location.hash==='#/inicio/memorias/conhecimento')return 'trainings';
@@ -33,7 +35,7 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  const [requestedTab,setTab]=useState(()=>tabFromLocation());
  const tab=requestedTab;
  const scope:MemoryScope=tab==='organization'?'organization':'personal';
- const catalog=tab==='trainings';
+ const catalog=tab==='trainings'||tab==='instructions';
  const [search,setSearch]=useViewState(`memories:${scope}:search`,'');
  const query=search.trim();
  const [selected,setSelected]=useViewState<SelectedOption|undefined>(`memories:${scope}:filter`,undefined);
@@ -118,14 +120,14 @@ export function SophiaMemories({open,onClose,sophia,onChange,profile}:{open:bool
  ],[scope,profile.id,busy,deletion.states]);
  if(!open)return null;
  return <><WorkspacePage title="Memórias" as="section" className="memory-page" actions={<Button iconOnly label="Voltar para a conversa" icon="close" onClick={onClose}/>}
-  body={{className:'memory-content','aria-label':catalog?'Lista de treinamentos':'Lista de memórias'}}
+  body={{className:'memory-content','aria-label':tab==='instructions'?'Lista de instruções':catalog?'Lista de treinamentos':'Lista de memórias'}}
   tabs={{label:'Abas de memórias',activeId:`memory-${tab}-tab`,
    items:tabs.map(item=>({id:`memory-${item.id}-tab`,href:`#/inicio/memorias/${item.slug}`,label:item.label,
     onClick:event=>{
      if(busy){event.preventDefault();return;}
      setTab(item.id);
     }}))}}>
-  {catalog?<SophiaTrainings sophia={sophia} deletion={deletion}/>:
+  {tab==='instructions'?<SophiaInstructions deletion={deletion}/>:catalog?<SophiaTrainings sophia={sophia} deletion={deletion}/>:
    <DataTable updatingRows={data.updatingRows} cacheKey={data.cacheKey} label="Memórias cadastradas" columns={columns} rows={data.rows.filter(item=>deletion.states.get(item.id)!=='complete')} rowKey={item=>item.id} loading={data.loading} error={data.error} hasMore={data.hasMore} onLoadMore={data.loadMore} emptyMessage="Nenhuma memória salva."
     actions={<><TableFilters filters={[{key:'search',kind:'text',label:'Conteúdo da memória',selected:search?{value:search,label:search}:undefined},{key:'state',label:'Situação',selected,loadOptions:options}]} onApply={values=>{setSearch(values.search?.value??'');setSelected(values.state);}} onClear={()=>{setSearch('');setSelected(undefined);}}/>{<Button iconOnly variant="primary" label="Adicionar memória" icon="plus" onClick={create}/>}</>}/>
   }

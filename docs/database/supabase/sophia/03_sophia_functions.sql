@@ -587,16 +587,20 @@ BEGIN
 END;
 $$;
 
--- Ficha de contexto de um treinamento, gravada pelo worker (autor edict). So grava se o conjunto
+-- Ficha de contexto de um treinamento ou de uma instrucao, gravada pelo worker (autor edict). So grava se o conjunto
 -- (texto + arquivos ativos) ainda for o mesmo de quando a ficha foi gerada; senao a proxima geracao refaz.
-CREATE FUNCTION sophia.save_knowledge_context(p_training uuid,p_context text,p_hash text)
+CREATE FUNCTION sophia.save_knowledge_context(p_training uuid,p_instruction uuid,p_context text,p_hash text)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE cleaned text:=nullif(btrim(p_context),'');
 BEGIN
-  IF p_training IS NULL OR cleaned IS NULL OR length(cleaned)>2000 THEN
+  IF num_nonnulls(p_training,p_instruction)<>1 OR cleaned IS NULL OR length(cleaned)>2000 THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
-  IF documents.knowledge_hash(p_training) IS DISTINCT FROM p_hash THEN RETURN false; END IF;
-  UPDATE sophia.trainings SET context=cleaned,context_hash=p_hash WHERE id=p_training AND status='active';
+  IF documents.knowledge_hash(p_training,p_instruction) IS DISTINCT FROM p_hash THEN RETURN false; END IF;
+  IF p_training IS NOT NULL THEN
+    UPDATE sophia.trainings SET context=cleaned,context_hash=p_hash WHERE id=p_training AND status='active';
+  ELSE
+    UPDATE sophia.instructions SET context=cleaned,context_hash=p_hash WHERE id=p_instruction AND status='active';
+  END IF;
   RETURN FOUND;
 END;
 $$;

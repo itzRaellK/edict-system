@@ -1,3 +1,4 @@
+import {Instructions} from './instructions.js';
 import {KnowledgeFiles} from './knowledge-files.js';
 import {TemporaryDocuments} from './document-processing/temporary.js';
 import {VaultSecrets} from './integrations/vault.js';
@@ -49,9 +50,9 @@ async function main(){
   const pleadingQueue=new Queue(queueNames.pleadings,{connection:redisConnection(config.settings.redisUrl)});
   const knowledgeQueue=new Queue(queueNames.processing,{connection:redisConnection(config.settings.redisUrl)});
   knowledgeQueue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
-  // One card at a time per training: a change while one is queued joins it; the job makes it again if the set changed.
+  // One card at a time per record: a change while one is queued joins it; the job makes it again if the set changed.
   const knowledgeFiles=new KnowledgeFiles(database,storage,async task=>{
-    await knowledgeQueue.add(knowledgeContextJob,task,{jobId:'knowledge-'+task.trainingId,attempts:2,backoff:{type:'exponential',delay:10000},removeOnComplete:true,removeOnFail:{age:7*86400,count:1000}});
+    await knowledgeQueue.add(knowledgeContextJob,task,{jobId:'knowledge-'+(task.trainingId??task.instructionId),attempts:2,backoff:{type:'exponential',delay:10000},removeOnComplete:true,removeOnFail:{age:7*86400,count:1000}});
   });
   pleadingQueue.on('error',()=>console.error(JSON.stringify({event:'queue.connection.failed'})));
   const clientDocuments=new ClientDocuments(database,storage,config.settings.documentsDirectory);
@@ -69,7 +70,7 @@ async function main(){
     await runs.ready();
     const app=await createApp({
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
-      trainings:new Trainings(database,provider),knowledgeFiles,clientDocuments,voice:new Voice(vault),
+      trainings:new Trainings(database,provider),instructions:new Instructions(database),knowledgeFiles,clientDocuments,voice:new Voice(vault),
       records:new RecordManagement(database,recordAdapters({removeObjects,pleadings,archive}),removeObjects),
       messaging:new Messaging(database,provider,audit,dispatch),
       pleadings,presence,editing,

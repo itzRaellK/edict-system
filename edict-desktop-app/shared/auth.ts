@@ -24,6 +24,7 @@ import type { PleadingsBridge } from './pleadings.js';
 import type { PresenceBridge } from './presence.js';
 import type {TasksBridge} from './tasks.js';
 import type {KnowledgeFilesBridge} from './knowledge-files.js';
+import type {InstructionsBridge} from './instructions.js';
 
 export interface Account {
   id: string;
@@ -56,6 +57,7 @@ export interface DesktopBridge {
   messaging: MessagingBridge;
   pleadings: PleadingsBridge;
   knowledgeFiles: KnowledgeFilesBridge;
+  instructions: InstructionsBridge;
   presence: PresenceBridge;
   tasks: TasksBridge;
   integrations: IntegrationsBridge;

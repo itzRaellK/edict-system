@@ -1,4 +1,5 @@
-import type {KnowledgeFiles} from './knowledge-files.js';
+import type {KnowledgeFiles,KnowledgeTarget} from './knowledge-files.js';
+import type {Instructions} from './instructions.js';
 import type {PreparedDocuments} from './document-processing/prepared.js';
 import type {DocumentArchive} from './document-processing/archive.js';
 import Fastify, { LogController } from 'fastify';
@@ -38,6 +39,7 @@ export interface AppServices {
   workspace?:Workspace;
   trainings?:Pick<Trainings,'list'|'get'|'edit'|'create'|'remove'>;
   knowledgeFiles?:Pick<KnowledgeFiles,'list'|'upload'|'remove'|'refresh'>;
+  instructions?:Pick<Instructions,'list'|'get'|'create'|'edit'|'remove'>;
   authenticate(header:unknown):Promise<Actor>;
   runs:Runs;
   conversations:Pick<Conversations,'list'|'get'|'register'|'storedResult'|'fail'|'inactivate'|'inactivateMany'>&Partial<Pick<Conversations,'documentTasks'>>;
@@ -434,7 +436,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
     const actor=request.actor!;
     const input=parse(z.object({id:z.uuid(),name:z.string().trim().min(1).max(120),content:z.string().trim().min(1).max(32000)}).strict(),request.body);
     const created=await trainings().create(actor,input);
-    await services.knowledgeFiles?.refresh(actor,input.id);
+    await services.knowledgeFiles?.refresh(actor,{kind:'training',id:input.id});
     return reply.code(201).send(created);
   });
   app.post('/v1/sophia/trainings/:id/delete',async(request,reply)=>{
@@ -450,26 +452,51 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   app.post('/v1/sophia/trainings/:id',async request=>{
     const actor=request.actor!,id=recordId(request.params),changes=parse(editKnowledge,request.body);
     const edited=await trainings().edit(actor,id,changes);
-    await services.knowledgeFiles?.refresh(actor,id);
+    await services.knowledgeFiles?.refresh(actor,{kind:'training',id});
     return edited;
   });
-  // Reference files of a training: up to 10 PDF or DOCX, up to 10 MB each (knowledge-files.ts).
+  // Instructions for the agents: only the text (may be empty when the files say it all); delete inactivates.
+  const instructions=()=>{if(!services.instructions)throw new ServiceError('unavailable');return services.instructions;};
+  const instructionNotes=z.string().trim().max(32000).transform(value=>value||null);
+  app.get('/v1/sophia/instructions',async(request,reply)=>{
+    const {offset,search}=parse(z.object({offset:z.coerce.number().int().nonnegative().max(2147483647).optional(),search:z.string().max(200).optional()}).strict(),request.query);
+    reply.header('Cache-Control','private, no-store');
+    return instructions().list(request.actor!,offset,search);
+  });
+  app.get('/v1/sophia/instructions/:id',async(request,reply)=>{reply.header('Cache-Control','private, no-store');return instructions().get(request.actor!,recordId(request.params));});
+  app.post('/v1/sophia/instructions',async(request,reply)=>{
+    const actor=request.actor!,input=parse(z.object({id:z.uuid(),notes:instructionNotes}).strict(),request.body);
+    const created=await instructions().create(actor,input);
+    await services.knowledgeFiles?.refresh(actor,{kind:'instruction',id:input.id});
+    return reply.code(201).send(created);
+  });
+  app.post('/v1/sophia/instructions/:id/delete',async(request,reply)=>{await instructions().remove(request.actor!,recordId(request.params));return reply.code(204).send();});
+  app.post('/v1/sophia/instructions/:id',async request=>{
+    const actor=request.actor!,id=recordId(request.params),input=parse(z.object({notes:instructionNotes,revision:z.iso.datetime({offset:true})}).strict(),request.body);
+    const edited=await instructions().edit(actor,id,input);
+    await services.knowledgeFiles?.refresh(actor,{kind:'instruction',id});
+    return edited;
+  });
+  // Reference files of a training or an instruction: up to 10 PDF or DOCX, up to 10 MB each (knowledge-files.ts).
   const knowledgeFiles=()=>{if(!services.knowledgeFiles)throw new ServiceError('unavailable');return services.knowledgeFiles;};
-  const knowledgeTarget=z.object({trainingId:z.uuid()}).strict();
+  const knowledgeTarget=z.union([z.object({trainingId:z.uuid()}).strict(),z.object({instructionId:z.uuid()}).strict()])
+    .transform((value):KnowledgeTarget=>'trainingId' in value?{kind:'training',id:value.trainingId}:{kind:'instruction',id:value.instructionId});
   app.get('/v1/sophia/knowledge-files',async(request,reply)=>{
     reply.header('Cache-Control','private, no-store');
-    return knowledgeFiles().list(request.actor!,parse(knowledgeTarget,request.query).trainingId);
+    return knowledgeFiles().list(request.actor!,parse(knowledgeTarget,request.query));
   });
   app.post('/v1/sophia/knowledge-files',{config:{rateLimit:{max:executionSettings.server.uploadsPerMinute,timeWindow:'1 minute'}}},async(request,reply)=>{
     const part=await request.file();
     if(!part)throw new ServiceError('invalid_request',400);
-    const query=z.object({trainingId:z.uuid(),documentId:z.uuid(),replaces:z.uuid().optional()}).strict().safeParse(request.query);
+    const query=z.object({trainingId:z.uuid().optional(),instructionId:z.uuid().optional(),documentId:z.uuid(),replaces:z.uuid().optional()}).strict()
+      .refine(value=>!!value.trainingId!==!!value.instructionId).safeParse(request.query);
     if(!query.success){part.file.resume();throw new ServiceError('invalid_request',400);}
-    const {documentId,replaces,trainingId}=query.data;
-    return reply.code(201).send(await knowledgeFiles().upload(request.actor!,trainingId,part,documentId,replaces));
+    const {documentId,replaces,trainingId,instructionId}=query.data;
+    const target:KnowledgeTarget=trainingId?{kind:'training',id:trainingId}:{kind:'instruction',id:instructionId!};
+    return reply.code(201).send(await knowledgeFiles().upload(request.actor!,target,part,documentId,replaces));
   });
   app.post('/v1/sophia/knowledge-files/:id/delete',async(request,reply)=>{
-    await knowledgeFiles().remove(request.actor!,parse(knowledgeTarget,request.body).trainingId,recordId(request.params));
+    await knowledgeFiles().remove(request.actor!,parse(knowledgeTarget,request.body),recordId(request.params));
     return reply.code(204).send();
   });
   const twilio=executionSettings.integrations.twilio;

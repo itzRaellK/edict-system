@@ -36,7 +36,7 @@ export function SophiaTrainings({sophia,deletion}:{sophia:SophiaBridge;deletion:
  const [removing,setRemoving]=useState<CatalogRow|null>(null);
  const [name,setName]=useState(''),[content,setContent]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
  const generation=useRef(0),{play}=useExperience();
- const attachments=useKnowledgeFiles(selected?.id??null,fresh);
+ const attachments=useKnowledgeFiles(selected?{trainingId:selected.id}:null,fresh);
  useEffect(()=>()=>{generation.current++;},[]);
  const load=useCallback(async(cursor:string|null)=>{
   const result=await sophia.trainings({offset:cursor===null?0:Number(cursor),search:query,state});
@@ -95,7 +95,7 @@ export function SophiaTrainings({sophia,deletion}:{sophia:SophiaBridge;deletion:
    const result=await (fresh?sophia.createTraining(newRecord):sophia.saveTraining(input));
    if(current!==generation.current)return;
    if(!result.ok){toast.error(errorText(result.code,'Não foi possível salvar a alteração.'));play('error');return;}
-   if(fresh)void attachments.flush(original.id);
+   if(fresh)void attachments.flush({trainingId:original.id});
    data.upsert([{...selected,name:input.name??original.name,updatedAt:result.data.updatedAt}]);
    close();play('success');
   }catch{

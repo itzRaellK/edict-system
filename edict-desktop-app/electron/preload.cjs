@@ -110,14 +110,22 @@ contextBridge.exposeInMainWorld('edict', {
     people: input => ipcRenderer.invoke('messaging:people',input),
     start: input => ipcRenderer.invoke('messaging:start',input),
   },
-  // Reference files of trainings: the File becomes its path on disk, read by the main process.
+  // Reference files of trainings and instructions: the File becomes its path on disk, read by the main process.
   knowledgeFiles: {
     list: input => ipcRenderer.invoke('knowledge-files:list',input),
     upload: input => {
       const file=input?.file,path=file?webUtils.getPathForFile(file):'';
-      return ipcRenderer.invoke('knowledge-files:upload',{trainingId:input?.trainingId,documentId:input?.documentId,replaces:input?.replaces,name:file?.name,path});
+      const ref=input?.instructionId!==undefined?{instructionId:input.instructionId}:{trainingId:input?.trainingId};
+      return ipcRenderer.invoke('knowledge-files:upload',{...ref,documentId:input?.documentId,...(input?.replaces?{replaces:input.replaces}:{}),name:file?.name,path});
     },
     remove: input => ipcRenderer.invoke('knowledge-files:remove',input),
+  },
+  instructions: {
+    list: input => ipcRenderer.invoke('instructions:list',input),
+    get: input => ipcRenderer.invoke('instructions:get',input),
+    create: input => ipcRenderer.invoke('instructions:create',input),
+    save: input => ipcRenderer.invoke('instructions:save',input),
+    remove: input => ipcRenderer.invoke('instructions:remove',input),
   },
   pleadings: {
     options: input => ipcRenderer.invoke('pleadings:options',input),

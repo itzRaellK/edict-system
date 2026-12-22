@@ -24,3 +24,7 @@ CREATE TRIGGER log_movement AFTER INSERT OR UPDATE OR DELETE ON sophia.trainings
 -- Pedidos de peca (criada depois de pleadings).
 CREATE TRIGGER set_metadata BEFORE INSERT OR UPDATE ON sophia.pleading_requests FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 CREATE TRIGGER log_movement AFTER INSERT OR UPDATE OR DELETE ON sophia.pleading_requests FOR EACH ROW EXECUTE FUNCTION sophia.log_movement();
+
+-- Instrucoes: a ficha (context, context_hash) e derivada e nao muda updated_at nem a revisao usada na edicao.
+CREATE TRIGGER set_metadata BEFORE INSERT OR UPDATE OF notes,status ON sophia.instructions FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
+CREATE TRIGGER log_movement AFTER INSERT OR UPDATE OR DELETE ON sophia.instructions FOR EACH ROW EXECUTE FUNCTION sophia.log_movement();

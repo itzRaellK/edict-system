@@ -15,7 +15,7 @@ import { WAKE_PHRASES } from '../shared/voice.js';
 import { messagingOperations } from '../shared/messaging.js';
 import { pleadingOperations } from '../shared/pleadings.js';
 import { PleadingFiles } from './pleading-files.cjs';
-import { KnowledgeFilesBridge } from './knowledge-files.cjs';
+import { InstructionsBridge, KnowledgeFilesBridge } from './knowledge-files.cjs';
 import { RecordPresence } from './presence.cjs';
 import { errorReport, failedBridgeResult, failureReport, FailureReporter, newTraceId } from '../shared/failures.js';
 import { callTrace } from './correlation.cjs';
@@ -170,6 +170,8 @@ void app.whenReady().then(() => {
   const pleadingFiles=new PleadingFiles(auth,()=>window);
   const knowledgeFiles=new KnowledgeFilesBridge(auth);
   for(const operation of ['list','upload','remove'] as const)ipcMain.handle('knowledge-files:'+operation,(event,input:unknown)=>{assertTrusted(event);return knowledgeFiles[operation](input);});
+  const instructions=new InstructionsBridge(auth);
+  for(const operation of ['list','get','create','save','remove'] as const)ipcMain.handle('instructions:'+operation,(event,input:unknown)=>{assertTrusted(event);return instructions[operation](input);});
   for(const operation of pleadingOperations)ipcMain.handle('pleadings:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.pleadings(operation,input);});
   for(const operation of ['save','upload'] as const)ipcMain.handle('pleadings:'+operation,(event,input:unknown)=>{assertTrusted(event);return pleadingFiles[operation](input);});
   const voice=new VoiceBridge(auth,()=>window,appDirectory);

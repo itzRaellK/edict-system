@@ -52,5 +52,8 @@ GRANT EXECUTE ON FUNCTION sophia.register_processing_run(uuid,uuid,uuid,uuid,tex
 -- Pedidos de peca: o backend registra a ligacao e marca o aviso.
 GRANT SELECT, INSERT (conversation_id,request_id,generation_id), UPDATE (notified_at,status) ON sophia.pleading_requests TO edict_backend;
 
-REVOKE ALL ON FUNCTION sophia.save_knowledge_context(uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION sophia.save_knowledge_context(uuid,text,text) TO edict_backend;
+REVOKE ALL ON FUNCTION sophia.save_knowledge_context(uuid,uuid,text,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION sophia.save_knowledge_context(uuid,uuid,text,text) TO edict_backend;
+
+REVOKE ALL ON sophia.instructions FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT,INSERT(id,notes),UPDATE(notes,status) ON sophia.instructions TO edict_backend;

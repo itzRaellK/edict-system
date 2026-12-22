@@ -109,6 +109,24 @@ CREATE INDEX trainings_source_content ON sophia.trainings USING gin(source_conte
 -- Pedidos de peca feitos pela Sophia: liga a execucao (pleadings.generations) a conversa e ao pedido que a pediram,
 -- para acompanhar e avisar quando ficar pronta. pleadings nao sabe de onde veio o pedido; cada origem guarda a sua ligacao.
 -- Criada depois do schema pleadings (FK para pleadings.generations).
+-- Instrucoes para os agentes (22/12/2026): so o texto, sem titulo e sem vinculo a agente. O texto pode faltar quando a
+-- instrucao e so arquivos (documents.knowledge_documents). A ficha de contexto e gerada em segundo plano pelo worker.
+CREATE TABLE sophia.instructions (
+  id uuid PRIMARY KEY,
+  notes text CHECK(notes IS NULL OR (btrim(notes)<>'' AND length(notes)<=32000)),
+  context text CHECK(length(context)<=2000),
+  context_hash char(64) CHECK(context_hash ~ '^[0-9a-f]{64}$'),
+  status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+  inactivated_at timestamptz,
+  inactivated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+  CHECK((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL))
+);
+CREATE INDEX instructions_recent ON sophia.instructions(updated_at DESC,id DESC) WHERE status='active';
+
 CREATE TABLE sophia.pleading_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   conversation_id uuid NOT NULL REFERENCES sophia.conversations(id) ON DELETE CASCADE,

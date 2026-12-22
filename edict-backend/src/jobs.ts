@@ -31,7 +31,7 @@ export const messagingSendJob='messaging.send';
 export const twilioSyncJob='twilio.sync';
 export const twilioInboundJob='twilio.inbound';
 export const documentProcessingJob='documents.process';
-/** Reading of the reference files of a training and its context card (processing queue). */
+/** Reading of the reference files of a training or an instruction and its context card (processing queue). */
 export const knowledgeContextJob='knowledge.context';
 export class RunQueue implements Runs {
   readonly queue:Queue<RunTask,RunResult,'sophia'>;

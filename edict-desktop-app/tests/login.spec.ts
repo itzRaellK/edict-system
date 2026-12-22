@@ -1,6 +1,6 @@
 import {viewRead} from './view-fixture';
 import type { PersonalProfile } from '../shared/personal-profile';
-import {resetSophiaFixture,serveSophiaFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,sophiaCalls,sophiaStatusCalls,sophiaProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,memoryListCalls,sophiaHistoryCalls,sophiaHistoryDelivered,holdNextHistoryFixture,delaySophiaFixture,sophiaFixtures,failSophiaBatchOnce,failSophiaReplyOnce,suggestMemoryOnce,documentFixtures,folderFixtures,memoryFixtures,trainingFixtures} from './sophia-fixture';
+import {resetSophiaFixture,serveSophiaFixture,failDocumentUploadOnce,documentUploadCalls,holdNextDocumentUploadFixture,sophiaCalls,sophiaStatusCalls,sophiaProgressFixtures,holdNextDeletionFixture,holdNextMemoryReadFixture,memoryListCalls,sophiaHistoryCalls,sophiaHistoryDelivered,holdNextHistoryFixture,delaySophiaFixture,sophiaFixtures,failSophiaBatchOnce,failSophiaReplyOnce,suggestMemoryOnce,documentFixtures,folderFixtures,memoryFixtures,trainingFixtures,instructionFixtures} from './sophia-fixture';
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -2033,6 +2033,7 @@ test('Sophia recebe respostas na conversa correta e recupera o histórico pelo b
  const exposed=await page.evaluate(()=>({account:window.edict!.auth.getAccount(),sophiaKeys:Object.keys(window.edict!.sophia),storage:JSON.stringify(localStorage)}));
  expect(exposed.sophiaKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','createTraining','deleteTraining','uploadDocument','downloadDocument'].sort());
  expect(await page.evaluate(()=>Object.keys(window.edict!.knowledgeFiles).sort())).toEqual(['list','remove','upload']);
+ expect(await page.evaluate(()=>Object.keys(window.edict!.instructions).sort())).toEqual(['create','get','list','remove','save']);
  expect(exposed.storage).not.toContain('access_token');
  await page.evaluate(()=>window.edict!.auth.signOut());
  await enterSophia();
@@ -2392,6 +2393,27 @@ test('treinamento abre o modal de duas colunas com os anexos à esquerda e a mem
  expect(Math.round(drop!.y)).toBe(Math.round(nameField!.y));expect(Math.round(drop!.height)).toBe(Math.round(nameField!.height));
  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-training-split-modal.png')});
  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);
+});
+
+test('instruções têm aba própria, modal de duas colunas com anexos e salvam o texto',async()=>{
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const id=crypto.randomUUID();instructionFixtures.set(id,{id,notes:'Revisar a qualificação antes de gerar a peça.',updatedAt:new Date().toISOString()});
+ await enterSophia();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
+ await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
+ await page.getByRole('link',{name:'Instruções',exact:true}).click();
+ await page.getByRole('button',{name:'Editar instrução: Revisar a qualificação antes de gerar a peça.',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Instrução',exact:true});
+ await expect(modal.getByLabel('Como os agentes devem fazer este trabalho?',{exact:true})).toHaveValue('Revisar a qualificação antes de gerar a peça.');
+ await expect(modal.getByRole('region',{name:'Anexos',exact:true}).getByText('2/10',{exact:true})).toBeVisible();
+ await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-instruction-split-modal.png')});
+ await modal.getByLabel('Como os agentes devem fazer este trabalho?',{exact:true}).fill('Revisar a qualificação e o endereço antes de gerar a peça.');
+ await modal.getByRole('button',{name:'Salvar',exact:true}).click();await expect(modal).toHaveCount(0);
+ await expect.poll(()=>instructionFixtures.get(id).notes).toBe('Revisar a qualificação e o endereço antes de gerar a peça.');
+ await page.getByRole('button',{name:'Adicionar instrução',exact:true}).click();
+ await modal.getByLabel('Como os agentes devem fazer este trabalho?',{exact:true}).fill('Nunca citar tema sem cadastro.');
+ await modal.getByRole('button',{name:'Salvar',exact:true}).click();await expect(modal).toHaveCount(0);
+ await expect.poll(()=>instructionFixtures.size).toBe(2);
+ await expect(page.getByRole('button',{name:'Editar instrução: Nunca citar tema sem cadastro.',exact:true})).toBeVisible();
 });
 
 test('modal de memória mantém dimensões no skeleton e no texto sem desmontar a tabela',async()=>{
