@@ -64,14 +64,14 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
   if(!parts[4]){
    if(request.method==='POST'){
     const input=await body(),updatedAt=new Date().toISOString();
-    const fields={title:input.name,understanding:input.content,questions:[]};
+    const fields={understanding:input.content};
     records.set(input.id,{id:input.id,...fields,published:true,updatedAt,revision:updatedAt});
     response.writeHead(201).end(JSON.stringify({id:input.id,updatedAt}));return;
    }
    const search=(url.searchParams.get('search')??'').toLowerCase();
    const offset=Number(url.searchParams.get('offset')??0),state=url.searchParams.get('state');
-   const items=[...records.values()].filter(row=>row.title.toLowerCase().includes(search)
-    &&(!state||(state==='confirmed')===row.published));
+   const items=[...records.values()].filter(row=>row.understanding.toLowerCase().includes(search)
+    &&(!state||(state==='confirmed')===row.published)).map(row=>({id:row.id,preview:row.understanding.slice(0,240),published:row.published,updatedAt:row.updatedAt}));
    response.end(JSON.stringify({items:items.slice(offset,offset+100),nextOffset:items.length>offset+100?offset+100:null}));return;
   }
   if(parts[5]==='delete'&&request.method==='POST'){
@@ -85,7 +85,6 @@ export async function serveSophiaFixture(request:IncomingMessage,response:Server
   if(request.method==='POST'){
    const input=await body();
    if(input.revision!==revision){response.writeHead(409).end(JSON.stringify({error:'knowledge_conflict'}));return;}
-   if(input.name!==undefined)item.title=input.name;
    if(input.content!==undefined)item.understanding=input.content;
    item.revision=item.updatedAt=new Date().toISOString();
    response.end(JSON.stringify({updatedAt:item.updatedAt}));return;

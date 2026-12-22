@@ -40,8 +40,8 @@ GRANT SELECT ON sophia.trainings,sophia.trainings_overview TO edict_backend;
 REVOKE ALL ON FUNCTION sophia.finish_knowledge_run(uuid,uuid,uuid,uuid,jsonb,jsonb,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION sophia.finish_knowledge_run(uuid,uuid,uuid,uuid,jsonb,jsonb,uuid) TO edict_backend;
 
-REVOKE ALL ON FUNCTION sophia.create_training(uuid,uuid,uuid,text,text,jsonb,jsonb,uuid),sophia.edit_training(uuid,uuid,uuid,text,text,timestamptz),sophia.remove_training(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION sophia.create_training(uuid,uuid,uuid,text,text,jsonb,jsonb,uuid),sophia.edit_training(uuid,uuid,uuid,text,text,timestamptz),sophia.remove_training(uuid,uuid,uuid) TO edict_backend;
+REVOKE ALL ON FUNCTION sophia.create_training(uuid,uuid,uuid,text,uuid[],uuid),sophia.edit_training(uuid,uuid,uuid,text,timestamptz),sophia.remove_training(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION sophia.create_training(uuid,uuid,uuid,text,uuid[],uuid),sophia.edit_training(uuid,uuid,uuid,text,timestamptz),sophia.remove_training(uuid,uuid,uuid) TO edict_backend;
 
 -- Pedidos em paralelo (07/12/2026): ajudantes chamados pelas funcoes do ciclo e cancelamento pedido pela pessoa.
 REVOKE ALL ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid,uuid),sophia.claim_request_slot(uuid,uuid,uuid),sophia.cancel_run(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;

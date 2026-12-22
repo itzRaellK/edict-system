@@ -47,11 +47,12 @@ export interface StoredSophiaMessage {documents?:SophiaDocument[];id:string;requ
 export interface ConversationPage {items:{id:string;title:string;folderId?:string|null;updatedAt:string}[];nextCursor:string|null}
 export type MemoryScope='personal'|'organization';
 export interface MemoryRecord {id:string;ownerId?:string;scope?:MemoryScope;truncated?:boolean;content:string;sourceConversationId:string|null;confirmed:boolean;status:string;updatedAt:string}
-export interface TrainingRecord {id:string;title:string;published:boolean;updatedAt:string}
+/** A training is only the procedure (no title since 22/12/2026): the list shows the start of the text. */
+export interface TrainingRecord {id:string;preview:string;published:boolean;updatedAt:string}
 export interface TrainingDetail {
- id:string;title:string;understanding:string;questions:string[];revision:string;
+ id:string;understanding:string;revision:string;
 }
-export type KnowledgeEdit={id:string;revision:string;name?:string;content?:string};
+export type KnowledgeEdit={id:string;revision:string;content:string};
 type KnowledgeQuery={offset?:number;search?:string;state?:'confirmed'|'pending'};
 export interface SophiaFolderRecord {id:string;name:string;updatedAt:string}
 export interface ConversationDetail {folderId?:string|null;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;activeRequestIds?:string[];messages:StoredSophiaMessage[];beforeTurn:number|null}
@@ -84,7 +85,7 @@ export interface SophiaBridge {
   trainings(input?:KnowledgeQuery):Promise<SophiaResult<{items:TrainingRecord[];nextOffset:number|null}>>;
   getTraining(input:{id:string}):Promise<SophiaResult<TrainingDetail>>;
   saveTraining(input:KnowledgeEdit):Promise<SophiaResult<{updatedAt:string}>>;
-  createTraining(input:{id:string;name:string;content:string}):Promise<SophiaResult<{id:string;updatedAt:string}>>;
+  createTraining(input:{id:string;content:string}):Promise<SophiaResult<{id:string;updatedAt:string}>>;
   deleteTraining(input:{id:string}):Promise<SophiaResult<null>>;
   list(input?:{after?:string}):Promise<SophiaResult<ConversationPage>>;
   get(input:{conversationId:string;beforeTurn?:number}):Promise<SophiaResult<ConversationDetail>>;
@@ -112,7 +113,7 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
     if(skip!==undefined&&(!Array.isArray(skip)||skip.length>50||skip.some(key=>typeof key!=='string'||!/^\d{1,8}$/.test(key))))return null;
     return {method:'POST',path:`/v1/sophia/conversations/${conversationId}/record-changes/${requestId}`,body:JSON.stringify(skip?.length?{decision,skip}:{decision})};
   }
-  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'|'documentTasks'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','name','content','revision'],createTraining:['id','name','content'],deleteTraining:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction','provider'],providers:[],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
+  const allowed:Record<Exclude<SophiaOperation,'decideRecordChange'|'documentTasks'>,string[]>={folders:['after','search','offset'],saveFolder:['id','name'],deleteFolder:['id'],saveWorkspace:['conversationId','folderId'],getMemory:['id'],memories:['after','search','scope','state'],saveMemory:['id','scope','content','sourceConversationId','previousContent'],setMemory:['id','action'],trainings:['offset','search','state'],getTraining:['id'],saveTraining:['id','content','revision'],createTraining:['id','content'],deleteTraining:['id'],list:['after'],get:['conversationId','beforeTurn'],submit:['conversationId','requestId','message','documentIds','purpose','documentAction','provider'],providers:[],status:['conversationId','requestId','wait','after'],inactivate:['conversationId','conversationIds']};
   if(!allowed[operation] || Object.keys(value).some(key=>!allowed[operation].includes(key)))return null;
   const post=(path:string,body:unknown)=>({path,method:'POST' as const,body:JSON.stringify(body)});
   const catalog=operation==='trainings';
@@ -130,17 +131,16 @@ export function sophiaRequest(operation:SophiaOperation,input:unknown):{path:str
   if(operation==='getMemory')return uuid(value.id)?{path:'/v1/sophia/memories/'+value.id,method:'GET'}:null;
   if(operation==='getTraining')return uuid(value.id)?{path:'/v1/sophia/trainings/'+value.id,method:'GET'}:null;
   if(operation==='createTraining'){
-    const {id,name,content}=value;
-    if(!uuid(id)||typeof name!=='string'||!name.trim()||name.trim().length>120||typeof content!=='string'||!content.trim())return null;
-    return post('/v1/sophia/trainings',{id,name,content});
+    const {id,content}=value;
+    if(!uuid(id)||typeof content!=='string'||!content.trim()||content.length>32000)return null;
+    return post('/v1/sophia/trainings',{id,content});
   }
   if(operation==='deleteTraining')return uuid(value.id)?post('/v1/sophia/trainings/'+value.id+'/delete',{}):null;
   if(operation==='saveTraining'){
-    const {id,name,content,revision}=value;
+    const {id,content,revision}=value;
     if(!uuid(id)||typeof revision!=='string'||revision.length>40||!Number.isFinite(Date.parse(revision))
-      ||name===undefined&&content===undefined||name!==undefined&&(typeof name!=='string'||!name.trim()||name.trim().length>120)
-      ||content!==undefined&&(typeof content!=='string'||!content.trim()))return null;
-    return post('/v1/sophia/trainings/'+id,{name,content,revision});
+      ||typeof content!=='string'||!content.trim()||content.length>32000)return null;
+    return post('/v1/sophia/trainings/'+id,{content,revision});
   }
   if(operation==='saveFolder')return uuid(value.id)&&typeof value.name==='string'&&!!value.name.trim()&&value.name.length<=60?post('/v1/sophia/folders',value):null;
   if(operation==='deleteFolder')return uuid(value.id)?post('/v1/sophia/folders/'+value.id+'/delete',{}):null;

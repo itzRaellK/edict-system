@@ -20,6 +20,8 @@ CREATE TABLE agents.agents (
   reads_personal_memory boolean NOT NULL DEFAULT false,
   reads_office_memory boolean NOT NULL DEFAULT false,
   reads_trainings boolean NOT NULL DEFAULT false,
+  -- Instrucoes (Memorias -> Instrucoes): como os agentes fazem o trabalho. Treinamentos so a Sophia le, para ensinar.
+  reads_instructions boolean NOT NULL DEFAULT false,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,

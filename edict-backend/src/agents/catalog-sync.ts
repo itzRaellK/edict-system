@@ -12,7 +12,7 @@ export function agentCatalog(){
     agents:agents.map(agent=>({code:agent.id,name:agent.name,area:agent.area,purpose:agent.purpose,used_when:agent.usedWhen,limits:agent.limits,delivers:agent.delivers,
       coordinator:agent.coordinator===true,called_by:[...agent.calledBy],
       model_tiers:[...new Set(agent.models.map(flow=>{const choice=executionSettings.agents.flows[flow];return typeof choice==='string'?choice:choice.tier;}))],
-      reads_personal_memory:agent.knowledge.personalMemory,reads_office_memory:agent.knowledge.officeMemory,reads_trainings:agent.knowledge.trainings,
+      reads_personal_memory:agent.knowledge.personalMemory,reads_office_memory:agent.knowledge.officeMemory,reads_trainings:agent.knowledge.trainings,reads_instructions:agent.knowledge.instructions,
       tools:[...agent.tools.map(code=>({code,chosen:true})),...agent.steps.map(code=>({code,chosen:false}))]})),
   };
 }

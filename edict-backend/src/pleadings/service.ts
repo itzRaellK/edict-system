@@ -16,7 +16,7 @@ import {checkBase,readPleading,renderPleading,type Signature} from './docx.js';
 import {readPersonContext} from '../context-read.js';
 import {lookAtOriginal,officeContext} from './evidence.js';
 import {citedThemes,placeOf,precedentKey,precedentsFor} from './references.js';
-import {fixPleading,generatePleading,type DocumentReading,type PleadingCase,type PleadingReferences,type PleadingTraining,type Residence} from './generation.js';
+import {fixPleading,generatePleading,type DocumentReading,type PleadingCase,type PleadingReferences,type PleadingInstruction,type Residence} from './generation.js';
 import {officeMemories} from '../workspace.js';
 import {guideText} from './guides/contract.js';
 import {pleadingGuides} from './guides/index.js';
@@ -106,7 +106,7 @@ export class Pleadings {
       const pleading=(await db.query(`SELECT ${overview},p.instructions,p.concluded_at::text AS "concludedAt" FROM ${source} WHERE p.id=$1`,[id])).rows[0];
       if(!pleading)throw new ServiceError('pleading_not_found',404);
       const pending=(await db.query('SELECT id,origin,description,resolved_at IS NOT NULL AS resolved,resolved_by AS "resolvedBy" FROM pleadings.pending_items_overview WHERE pleading_id=$1 ORDER BY created_at,id',[id])).rows;
-      const knowledge=(await db.query(`SELECT t.title,t.training_id IS NOT NULL AS training FROM pleadings.generation_trainings t
+      const knowledge=(await db.query(`SELECT t.title,t.instruction_id IS NOT NULL AS instruction FROM pleadings.generation_instructions t
         WHERE t.generation_id=(SELECT g.id FROM pleadings.generations g WHERE g.pleading_id=$1 AND g.state='completed' ORDER BY g.created_at DESC LIMIT 1) ORDER BY t.position`,[id])).rows;
       const drafts=(await db.query('SELECT d.id,d.number,d.origin,u.name AS author,d.created_at::text AS "createdAt" FROM pleadings.drafts d LEFT JOIN users.users u ON u.id=d.created_by WHERE d.id=$1',[pleading.draftId])).rows;
       return {pleading,pending,knowledge,drafts};
@@ -217,10 +217,12 @@ export class Pleadings {
       const signatures=(await db.query<Signature>('SELECT line,position,name,oab FROM pleadings.pleading_signatures WHERE pleading_id=$1 ORDER BY line,position',[task.pleadingId])).rows;
       // The client folder and this case; of another case of the same person, only what this one references.
       const documents=(await db.query<{id:string;title:string}>(`SELECT id,title FROM documents.documents WHERE area='client' AND client_id=$1 AND status='active' AND (folder_id IS NULL OR folder_id IN (SELECT id FROM documents.folders WHERE case_id IS NULL OR case_id=$2)) AND (case_id IS NULL OR case_id=$2 OR id IN (SELECT id FROM documents.case_references WHERE case_id=$2)) ORDER BY created_at,id`,[pleading.client_id,pleading.case_id])).rows;
-      const trainings=(await db.query<PleadingTraining>("SELECT id,title,understanding AS content FROM sophia.trainings WHERE status='active' AND published_at IS NOT NULL ORDER BY updated_at DESC,id LIMIT 200")).rows;
+      // Instructions guide the agents (trainings teach people): the start of the text as title and the context card as what it is about.
+      const instructions=(await db.query<PleadingInstruction>(`SELECT id,coalesce(left(split_part(btrim(notes),E'\n',1),120),'Instrução só com arquivos') AS title,
+        coalesce(notes,'') AS content,left(coalesce(context,notes,''),600) AS about FROM sophia.instructions WHERE status='active' ORDER BY updated_at DESC,id LIMIT 200`)).rows;
       const officeMemory=await officeMemories(db);
       const context=officeContext(await readPersonContext(db,client.fields.document!),pleading.matter,{process:pleading.notes,client:client.fields.notes??null});
-      return {generation,pleading,client,signatures,documents,trainings,officeMemory,context};
+      return {generation,pleading,client,signatures,documents,instructions,officeMemory,context};
     });
     if(!loaded)return;
     const {pleading,client,documents}=loaded,current=loaded.generation.current_file;
@@ -240,7 +242,7 @@ export class Pleadings {
       references:asked=>this.references(actor,pleading.area,client.labels.city??null,asked),
       today:new Date().toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})};
     const base=await this.services.storage.get(loaded.generation.base_key,signal);
-    const knowledge={guides:pleadingGuides,trainings:loaded.trainings,officeMemory:loaded.officeMemory};
+    const knowledge={guides:pleadingGuides,instructions:loaded.instructions,officeMemory:loaded.officeMemory};
     const result=previous?await fixPleading(this.services.provider,knowledge,subject,previous,signal)
       :await generatePleading(this.services.provider,knowledge,subject,signal);
     result.usage.unshift(...looked);
@@ -253,9 +255,9 @@ export class Pleadings {
         const old=await this.discardDrafts(db,task.pleadingId);
         await db.query(`INSERT INTO pleadings.drafts(id,pleading_id,origin,generation_id,storage_key,file_id,sha256)
           VALUES($1,$2,'generated',$3,$4,$4,$5)`,[draftId,task.pleadingId,task.generationId,key,sha(bytes)]);
-        const used=[...result.work.guides.map(guide=>({id:null as string|null,title:guide.title,content:guideText(guide,'reviewer')})),...result.work.trainings,
+        const used=[...result.work.guides.map(guide=>({id:null as string|null,title:guide.title,content:guideText(guide,'reviewer')})),...result.work.instructions.map(({id,title,content})=>({id,title,content})),
           ...(loaded.officeMemory.length?[{id:null,title:'Memória do escritório',content:loaded.officeMemory.map(item=>'- '+item).join('\n')}]:[])];
-        await db.query(`INSERT INTO pleadings.generation_trainings(generation_id,position,training_id,title,content)
+        await db.query(`INSERT INTO pleadings.generation_instructions(generation_id,position,instruction_id,title,content)
           SELECT $1,x.position,x.id,x.title,x.content FROM jsonb_to_recordset($2::jsonb) AS x(position smallint,id uuid,title text,content text)`,[task.generationId,JSON.stringify(used.map((item,index)=>({...item,position:index+1})))]);
         const sources=(['body','attachments'] as const).flatMap(region=>result.draft[region].flatMap((item,index)=>item.sources.map(source=>({region,block:index+1,document:read.documents[source.document-1]!.id,page:source.page}))));
         await db.query(`INSERT INTO pleadings.generation_sources(generation_id,region,block,document_id,page)

@@ -3,7 +3,7 @@ import type {Actor,RunInput,RunResult,Usage} from '../contracts.js';
 import type {Conversations} from '../conversations.js';
 import type {DocumentArchive} from '../document-processing/archive.js';
 import {ServiceError} from '../errors.js';
-import type {Trainings,TrainingSnapshot} from '../trainings.js';
+import {trainingLabel,type Trainings,type TrainingSnapshot} from '../trainings.js';
 import type {ContextEvidence,Specialist,SpecialistResult} from './sophia-contract.js';
 
 type PreparedTeaching=Awaited<ReturnType<Trainings['prepareTeaching']>>;
@@ -17,8 +17,7 @@ export type KnowledgeProposal=KnowledgeChange&{id:string;preview:string;question
 export type KnowledgeEvent={kind:'proposal';proposal:KnowledgeProposal}|{kind:'confirm'|'discard';id:string};
 
 const memoryRequest=z.object({scope:z.enum(['personal','organization']),content:z.string().trim().min(1).max(32000)}).strict();
-const teachingRequest=z.object({documentIds:z.array(z.uuid()).max(20),messageIds:z.array(z.uuid()).max(20),useCurrentMessage:z.boolean()}).strict();
-const questions=(values:readonly string[])=>values.length?'\n\nPontos a esclarecer\n'+values.map(value=>'- '+value).join('\n'):'';
+const teachingRequest=z.object({documentIds:z.array(z.uuid()).max(10),messageIds:z.array(z.uuid()).max(20),useCurrentMessage:z.boolean()}).strict();
 
 function parse<T>(schema:z.ZodType<T>,request:string):T{
   let value:unknown;
@@ -71,7 +70,8 @@ export class KnowledgeTurn {
   }
 
   private presentTeaching(change:NewTeaching,usage:Usage[]=[]){
-    const preview='Preparei o treinamento. Ficou assim.\n\n'+change.name+'\n\n'+change.content+questions(change.questions);
+    const files=change.documentIds.length?`\n\n${change.documentIds.length===1?'O anexo fica':'Os '+change.documentIds.length+' anexos ficam'} guardado${change.documentIds.length===1?'':'s'} como arquivo${change.documentIds.length===1?'':'s'} do treinamento.`:'';
+    const preview='Preparei o treinamento. Ficou assim.\n\n'+change.content+files;
     const question='Posso salvar esse treinamento para o escritório?';
     return this.propose(change,preview,question,usage);
   }
@@ -80,7 +80,7 @@ export class KnowledgeTurn {
     const {trainings,input,signal,authorize}=this.options;
     if(!trainings||!input.message.trim())throw new ServiceError('invalid_request',400);
     const {content,usage}=await trainings.reviseContent(proposal.content,input.message,signal,authorize);
-    return this.presentTeaching({operation:proposal.operation,name:proposal.name,content,questions:proposal.questions,sources:proposal.sources},usage);
+    return this.presentTeaching({operation:proposal.operation,content,documentIds:proposal.documentIds},usage);
   }
 
   private async proposeRevision(snapshot:TrainingSnapshot){
@@ -111,7 +111,7 @@ export class KnowledgeTurn {
     return [
       ...(memoriesEnabled?[tool('memory_suggestion','Propor memória pessoal ou do escritório. Escolha scope pelo contexto, sem assumir publicação. O servidor apresenta o conteúdo e pede confirmação.',memoryRequest,request=>this.proposeMemory(request))]:[]),
       ...(trainings&&documents?[tool('teaching_create','Propor um treinamento de referência, com todas as seções no mesmo registro. Indique documentIds, messageIds e useCurrentMessage. O treinamento fica disponível para o escritório após uma confirmação. Para “isso”, referencie as mensagens originais e/ou os anexos apresentados. Se a fonte está em mensagem antiga, use conversation_history. Use a própria mensagem somente quando ela contém o procedimento, e não só o pedido. Analisar um anexo sozinho não cria proposta.',teachingRequest,request=>this.proposeTeaching(parse(teachingRequest,request)))]:[]),
-      ...(teaching?[tool('teaching_read','Ler o treinamento salvo a partir desta conversa.',z.literal(teaching.id),()=>({specialistId:'teaching_read',text:JSON.stringify(teaching),sources:[{id:'teaching:'+teaching.id,label:teaching.title}]}))]:[]),
+      ...(teaching?[tool('teaching_read','Ler o treinamento salvo a partir desta conversa.',z.literal(teaching.id),()=>({specialistId:'teaching_read',text:JSON.stringify(teaching),sources:[{id:'teaching:'+teaching.id,label:trainingLabel(teaching.understanding)}]}))]:[]),
       ...(teaching?[tool('teaching_update','Propor uma revisão do treinamento guardado a partir da correção atual. A redação vigente só muda após confirmação em outro turno.',z.literal(teaching.id),()=>this.proposeRevision(teaching))]:[]),
       ...(pending?.operation==='create_training'&&input.message.trim()?[tool('teaching_refine','Corrigir o conteúdo da proposta de ensino apresentada de acordo com o pedido atual. Mostre a versão ajustada e peça a confirmação dessa versão.',z.literal(pending.id),()=>this.refineTeaching(pending))]:[]),
       ...(pending&&pending.operation!=='suggest_office_memory'&&input.message.trim()?[tool('knowledge_confirm','Somente se a última mensagem concordar claramente com a proposta apresentada anteriormente, sem alterar conteúdo, tipo ou alcance. Interprete pelo contexto. Use o ID oferecido. Pedidos novos, perguntas e aprovações condicionais não confirmam a proposta.',z.literal(pending.id),id=>this.decide('confirm',id)),

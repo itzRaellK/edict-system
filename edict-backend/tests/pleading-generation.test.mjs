@@ -8,13 +8,13 @@ import {fixedTexts} from '../dist/pleadings/blocks.js';
 import {renderPleading} from '../dist/pleadings/docx.js';
 import {PleadingGuide,guideText} from '../dist/pleadings/guides/contract.js';
 import {pleadingGuides} from '../dist/pleadings/guides/index.js';
-import {catalog,preference} from './fixtures/pleading-trainings.mjs';
+import {catalog,preference} from './fixtures/pleading-instructions.mjs';
 import {loasCase} from './fixtures/pleading-case.mjs';
 
-const folder=new URL('../../docs/pleadings/peticao-inicial/',import.meta.url),knowledge={guides:pleadingGuides,trainings:catalog};
+const folder=new URL('../../docs/pleadings/peticao-inicial/',import.meta.url),knowledge={guides:pleadingGuides,instructions:catalog};
 const keys=pleadingGuides.flatMap(guide=>guide.information.map(item=>guide.id+'/'+item.id));
 const gathered=(changes={},checks=[])=>({residence:{city:'Caratinga',state:'MG'},subjects:['benefício assistencial renda'],checks,items:keys.map(key=>({key,status:'found',value:'x',sources:[{document:1,page:1}],note:null,...changes[key]}))});
-const chosen={choices:[1,2,4]}; // both guides and the preference training
+const chosen={choices:[1,2,4]}; // both guides and the preference instruction
 const e=(block,...sources)=>({block,sources:sources.map(([document,page])=>({document,page}))});
 const p=text=>({type:'paragraph',text});
 const draft=()=>({address:'JUÍZO',city:'Governador Valadares/MG',notes:['Pedir notas dos medicamentos.'],attachments:[],
@@ -33,12 +33,12 @@ test('every guide follows the contract, with its own id and fixed passages',()=>
 test('only the correction agent receives the list of checks',()=>{
   for(const guide of pleadingGuides){assert.doesNotMatch(guideText(guide,'writer'),/Confira um por um/);assert.match(guideText(guide,'reviewer'),/Confira um por um/);}
 });
-test('the agent chooses guides and trainings by title and subject, never reading the whole texts',async()=>{
+test('the agent chooses guides and instructions by title and subject, never reading the whole texts',async()=>{
   const provider=fake(chosen),work=await chooseKnowledge(provider,knowledge,loasCase,signal);
-  assert.deepEqual([work.guides.map(item=>item.id),work.trainings.map(item=>item.id)],[['initial-petition','bpc-loas'],['preferencia']]);
+  assert.deepEqual([work.guides.map(item=>item.id),work.instructions.map(item=>item.id)],[['initial-petition','bpc-loas'],['preferencia']]);
   assert.doesNotMatch(provider.calls[0].input[0].content,/direito_loas/);
   await assert.rejects(chooseKnowledge(fake({choices:[99]},{choices:[99]}),knowledge,loasCase,signal),{code:'pleading_choice_invalid'});
-  assert.deepEqual(await chooseKnowledge(fake(),{guides:[],trainings:[]},loasCase,signal),{guides:[],trainings:[]});
+  assert.deepEqual(await chooseKnowledge(fake(),{guides:[],instructions:[]},loasCase,signal),{guides:[],instructions:[]});
 });
 test('what is missing is known before writing',async()=>{
   const none={status:'missing',value:null,sources:[]};
@@ -91,7 +91,7 @@ test('themes are recognised in the ways they are written',()=>{
   assert.deepEqual(citedThemes('O tema 3 da perícia, em 10/03/2026.'),[]);
 });
 test('the correction replaces, removes and inserts by the original numbers, on any draft',async()=>{
-  const work={guides:[...pleadingGuides],trainings:[],information:[]};
+  const work={guides:[...pleadingGuides],instructions:[],information:[]};
   const {draft:result}=await correctPleading(fake({...keep,city:'Ipatinga/MG',changes:[
     {region:'body',index:3,action:'replace',entry:e(p('Corrigido.')),reason:'data'},
     {region:'body',index:1,action:'insert_after',entry:e(p('Novo.')),reason:'faltava'},

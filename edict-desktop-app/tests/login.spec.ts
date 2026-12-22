@@ -2372,7 +2372,7 @@ test('exclusão sinaliza progresso no chat e na pasta, toca feedback e restaura 
 test('treinamento abre o modal de duas colunas com os anexos à esquerda e a memória fica só com o texto',async()=>{
  await page.emulateMedia({reducedMotion:'reduce'});
  const id=crypto.randomUUID(),updatedAt=new Date().toISOString();
- trainingFixtures.set(id,{id,title:'Atendimento sintético',understanding:'Procedimento sintético de atendimento.',questions:[],published:true,updatedAt,revision:updatedAt});
+ trainingFixtures.set(id,{id,understanding:'Procedimento sintético de atendimento.',published:true,updatedAt,revision:updatedAt});
  await enterSophia();await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1360,760));
  await page.getByRole('button',{name:'Mostrar conversas',exact:true}).click();await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
  await page.getByRole('button',{name:'Adicionar memória',exact:true}).click();
@@ -2381,7 +2381,7 @@ test('treinamento abre o modal de duas colunas com os anexos à esquerda e a mem
  await expect(memory.getByRole('region',{name:'Anexos',exact:true})).toHaveCount(0);
  await memory.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(memory).toHaveCount(0);
  await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
- await page.getByRole('button',{name:'Editar treinamento: Atendimento sintético',exact:true}).click();
+ await page.getByRole('button',{name:'Editar treinamento: Procedimento sintético de atendimento.',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Treinamento',exact:true});
  const files=modal.getByRole('region',{name:'Anexos',exact:true});
  await expect(files.getByText('Procedimento sintético de atendimento.pdf',{exact:true})).toBeVisible();
@@ -2389,8 +2389,8 @@ test('treinamento abre o modal de duas colunas com os anexos à esquerda e a mem
  await expect(files.getByRole('button',{name:'Remover Modelo sintético.docx',exact:true})).toBeVisible();
  await expect(modal.getByLabel('Procedimento',{exact:true})).toHaveValue('Procedimento sintético de atendimento.');
  const box=await modal.boundingBox();expect(box!.width).toBe(860);expect(box!.height).toBe(480);
- const drop=await files.getByRole('button',{name:'Anexar documentos',exact:true}).boundingBox(),nameField=await modal.getByLabel('Nome',{exact:true}).boundingBox();
- expect(Math.round(drop!.y)).toBe(Math.round(nameField!.y));expect(Math.round(drop!.height)).toBe(Math.round(nameField!.height));
+ const drop=await files.getByRole('button',{name:'Anexar documentos',exact:true}).boundingBox(),nameField=await modal.getByLabel('Procedimento',{exact:true}).boundingBox();
+ expect(Math.round(drop!.y)).toBe(Math.round(nameField!.y));
  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-training-split-modal.png')});
  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);
 });
@@ -2724,8 +2724,8 @@ test('a Sophia aprende com o documento no chat e salva após a confirmação',as
 test('treinamentos são editados pela tela e a exclusão deixa as abas disponíveis',async()=>{
  test.setTimeout(60_000);
  const id=crypto.randomUUID();
- trainingFixtures.set(id,{id,title:'Conferência documental',understanding:'Conferir identificação e comprovante.',
-  updatedAt:new Date().toISOString(),questions:[],published:true});
+ trainingFixtures.set(id,{id,understanding:'Conferência documental: conferir identificação e comprovante.',
+  updatedAt:new Date().toISOString(),published:true});
  await enterSophia();
  await page.getByRole('button',{name:'Mostrar conversas'}).click();
  await page.getByRole('button',{name:'Memórias da Sophia',exact:true}).click();
@@ -2734,42 +2734,42 @@ test('treinamentos são editados pela tela e a exclusão deixa as abas disponív
  await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
  const trainings=page.getByRole('table',{name:'Treinamentos',exact:true});
  await expect(trainings.getByRole('row',{name:/Conferência documental.*Em uso/})).toBeVisible();
- await trainings.getByRole('button',{name:'Editar treinamento: Conferência documental',exact:true}).click();
+ await trainings.getByRole('button',{name:'Editar treinamento: Conferência documental: conferir identificação e comprovante.',exact:true}).click();
  const detail=page.getByRole('dialog',{name:'Treinamento',exact:true});
- await expect(detail.getByRole('textbox',{name:'Nome',exact:true})).toHaveValue('Conferência documental');
- await detail.getByRole('textbox',{name:'Nome',exact:true}).fill('Conferência revisada');
+ await expect(detail.getByRole('textbox',{name:'Nome',exact:true})).toHaveCount(0);
+ await expect(detail.getByRole('textbox',{name:'Procedimento',exact:true})).toHaveValue('Conferência documental: conferir identificação e comprovante.');
+ await detail.getByRole('textbox',{name:'Procedimento',exact:true}).fill('Conferência revisada: conferir identificação e comprovante.');
  await detail.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(detail).toHaveCount(0);
  await expect(trainings.getByRole('row',{name:/Conferência revisada.*Em uso/})).toBeVisible();
  await expect(page.getByRole('link',{name:'Skills',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Adicionar treinamento',exact:true}).click();
- await detail.getByRole('textbox',{name:'Nome',exact:true}).fill('Conferência específica');
- await detail.getByRole('textbox',{name:'Procedimento',exact:true}).fill('Conferir comprovante legível, se houver.');
+ await detail.getByRole('textbox',{name:'Procedimento',exact:true}).fill('Conferência específica: comprovante legível, se houver.');
  await detail.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(detail).toHaveCount(0);
- await trainings.getByRole('button',{name:'Editar treinamento: Conferência específica',exact:true}).click();
- await expect(detail.getByRole('textbox',{name:'Procedimento',exact:true})).toHaveValue('Conferir comprovante legível, se houver.');
+ await trainings.getByRole('button',{name:'Editar treinamento: Conferência específica: comprovante legível, se houver.',exact:true}).click();
+ await expect(detail.getByRole('textbox',{name:'Procedimento',exact:true})).toHaveValue('Conferência específica: comprovante legível, se houver.');
  await detail.getByRole('button',{name:'Cancelar',exact:true}).click();
  await expect(detail).toHaveCount(0);
- await trainings.getByRole('button',{name:'Excluir treinamento: Conferência específica',exact:true}).click();
+ await trainings.getByRole('button',{name:'Excluir treinamento: Conferência específica: comprovante legível, se houver.',exact:true}).click();
  const confirm=page.getByRole('dialog',{name:'Excluir treinamento?',exact:true}),release=holdNextDeletionFixture();
  failSophiaBatchOnce();
  try{
   await confirm.getByRole('button',{name:'Excluir',exact:true}).click();
   await expect(confirm).toHaveCount(0);
   await expect(trainings.getByRole('status')).toContainText('Excluindo…');
-  await expect(trainings.getByRole('button',{name:'Editar treinamento: Conferência específica',exact:true})).toBeDisabled();
+  await expect(trainings.getByRole('button',{name:'Editar treinamento: Conferência específica: comprovante legível, se houver.',exact:true})).toBeDisabled();
   await page.getByRole('link',{name:'Escritório',exact:true}).click();
   await expect(page.getByText('Nenhuma memória salva.',{exact:true})).toBeVisible();
   await page.getByRole('link',{name:'Treinamentos',exact:true}).click();
   await expect(trainings.getByRole('status')).toContainText('Excluindo…');
-  await expect(trainings.getByText('Conferência revisada',{exact:true})).toBeVisible();
+  await expect(trainings.getByText('Conferência revisada: conferir identificação e comprovante.',{exact:true})).toBeVisible();
  }finally{release();}
  await expect(page.locator('.toaster').getByRole('alert')).toHaveText('Não foi possível excluir.');
  await trainings.getByRole('button',{name:'Tentar novamente',exact:true}).click();
- await expect(trainings.getByText('Conferência específica',{exact:true})).toHaveCount(0);
+ await expect(trainings.getByText('Conferência específica: comprovante legível, se houver.',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:/^Filtros/}).click();
- const search=page.getByRole('searchbox',{name:'Nome do treinamento',exact:true});
+ const search=page.getByRole('searchbox',{name:'Texto do treinamento',exact:true});
  await search.fill('sem correspondência');await search.press('Enter');
  await expect(page.getByText('Nenhum treinamento encontrado.',{exact:true})).toBeVisible();
 });

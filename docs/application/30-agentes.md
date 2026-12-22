@@ -9,7 +9,6 @@ Decisão do usuário em 20/12/2026: todos são tratados como agentes, com a mesm
 | **Sophia** (`sophia`) | Entende o pedido, escolhe os agentes e conversa com a pessoa | A pessoa |
 | **Agente de Conhecimento Organizacional** (`organizational_knowledge`) | Conhece pessoas, equipes, setores, unidades e lideranças do escritório | Sophia |
 | **Agente de Registros do Sistema** (`record_management`) | Prepara cadastros e alterações para confirmação | Sophia |
-| **Agente de Tarefas Treinadas** (`trained_task`) | Faz análises seguindo os treinamentos | Sophia |
 | **Agente de Qualidade Documental** (`document_quality`) | Examina a legibilidade de um documento | Sophia |
 | **Agente de Preparo de Documentos** (`document_prepare`) | Separa, junta, gira, nomeia e guarda documentos | Sophia |
 | **Agente de Leitura de Documentos** (`document_reading`) | Identifica o documento, o titular e os fatos por página | Anexo no chat, Sophia, Preparo e página Peças |
@@ -35,19 +34,19 @@ O Administrador de Contexto e o Inspetor de Auditoria não usam IA: buscam os da
 | IA própria | Agentes |
 | --- | --- |
 | Não | Administrador de Contexto e Inspetor de Auditoria |
-| Sim, dentro do LangGraph, como já era | Conhecimento Organizacional, Registros do Sistema e Tarefas Treinadas |
+| Sim, dentro do LangGraph, como já era | Conhecimento Organizacional e Registros do Sistema |
 | Sim, para ver e entender documentos | Leitura, Qualidade e Preparo de Documentos |
 | Sim, para escrever | Criação e Correção de Peças e Resumo de Conversa |
 
 ## Memória e treinamentos
 
 - A memória pessoal fica só com a Sophia.
-- Conhecimento Organizacional, Registros do Sistema e Tarefas Treinadas recebem a memória do escritório e podem pesquisar memórias do escritório e treinamentos.
+- Conhecimento Organizacional e Registros do Sistema recebem a memória do escritório e podem pesquisar a memória do escritório e as instruções (`find_instruction`/`read_instruction`). Treinamentos só a Sophia lê, para ensinar.
 - Criação e Correção de Peças recebem a memória do escritório e os treinamentos. Resumo de Conversa recebe a memória do escritório.
 - Esse conteúdo orienta o trabalho. Não serve de prova e não autoriza ações.
 
 ## O que falta
 
 - Leitura, Qualidade e Preparo de Documentos ainda não leem a memória do escritório nem as instruções.
-- Revisão de 22/12/2026, em desenho: os agentes passam a ler a memória do escritório e as **instruções** (com arquivos e fichas de contexto), não os treinamentos, que ficam para capacitar colaboradores. Ver [memórias e treinamentos](20-memorias-e-treinamentos.md#revisão-de-22122026-quatro-tipos-com-arquivos-de-referência). Decisão do usuário em 22/12/2026: o Agente de Tarefas Treinadas sai, e o que ele fazia vira uma capacidade comum. Qualquer agente consulta as instruções (fichas e texto integral) pelas mesmas ferramentas e aplica o que for pertinente ao próprio trabalho. Por exemplo, a Correção de Peças confere a minuta pelo padrão do escritório, e a Qualidade Documental, pelos critérios de leitura.
+- Revisão de 22/12/2026, implementada: os agentes leem a memória do escritório e as **instruções** (com arquivos e fichas de contexto), não os treinamentos, que ficam para capacitar colaboradores. Ver [memórias e treinamentos](20-memorias-e-treinamentos.md#revisão-de-22122026-quatro-tipos-com-arquivos-de-referência). Decisão do usuário em 22/12/2026: o Agente de Tarefas Treinadas sai, e o que ele fazia vira uma capacidade comum. Qualquer agente consulta as instruções (fichas e texto integral) pelas mesmas ferramentas e aplica o que for pertinente ao próprio trabalho. Por exemplo, a Correção de Peças confere a minuta pelo padrão do escritório, e a Qualidade Documental, pelos critérios de leitura.
 - A Sophia aciona Criação e Correção de Peças desde 22/12/2026: o pedido vira um cartão do Agente de Registros do Sistema (`prepare_pleading_change`) e, confirmado, vai para a fila; `pleading_status` acompanha. Ver [peças pela Sophia](../plans/pecas-pela-sophia.md). Ainda não aciona o Resumo de Conversa.

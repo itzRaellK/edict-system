@@ -9,8 +9,8 @@ CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON pleadings.pleading
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON pleadings.pleadings FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON pleadings.generations FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON pleadings.generations FOR EACH ROW EXECUTE FUNCTION audit.log_change();
-CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON pleadings.generation_trainings FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
-CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON pleadings.generation_trainings FOR EACH ROW EXECUTE FUNCTION audit.log_change();
+CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON pleadings.generation_instructions FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
+CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON pleadings.generation_instructions FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON pleadings.generation_precedents FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON pleadings.generation_precedents FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON pleadings.drafts FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();

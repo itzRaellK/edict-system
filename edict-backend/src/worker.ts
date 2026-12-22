@@ -1,3 +1,4 @@
+import {Instructions} from './instructions.js';
 import {TemporaryDocuments} from './document-processing/temporary.js';
 import {Trainings} from './trainings.js';
 import {PreparedDocuments} from './document-processing/prepared.js';
@@ -60,7 +61,7 @@ async function main() {
   const flow=sophiaFlow(provider);
   const runtime=new AgentRuntime(flow,{
     documentWindow:LOCAL_DOCUMENTS?signal=>provider.reservePod(()=>pod.requireDocumentWindow(signal),signal):undefined,
-    profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
+    profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),instructions:new Instructions(database,storage),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
     traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),recordStatistics:(actor,authorize)=>recordStatisticsTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),personContext:(actor,authorize)=>personContextTool(database,actor,authorize),auditQuery:(actor,authorize)=>auditQueryTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),pleadingStatus:(actor,authorize,conversationId)=>pleadingStatusTool(database,actor,authorize,conversationId),
   },config.settings.workers.runTimeoutMs,provider);
   const twilio=new Twilio(vault,database,publicAddress(vault));

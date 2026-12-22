@@ -70,7 +70,7 @@ async function main(){
     await runs.ready();
     const app=await createApp({
       workspace:new Workspace(database),authenticate:header=>identity.authenticate(header),runs,documents,archive,preparedDocuments,conversations:new Conversations(database),
-      trainings:new Trainings(database,provider),instructions:new Instructions(database),knowledgeFiles,clientDocuments,voice:new Voice(vault),
+      trainings:new Trainings(database,provider),instructions:new Instructions(database,storage),knowledgeFiles,clientDocuments,voice:new Voice(vault),
       records:new RecordManagement(database,recordAdapters({removeObjects,pleadings,archive}),removeObjects),
       messaging:new Messaging(database,provider,audit,dispatch),
       pleadings,presence,editing,

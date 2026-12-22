@@ -127,12 +127,13 @@ CREATE TABLE pleadings.generations (
 CREATE INDEX generations_pleading_idx ON pleadings.generations (pleading_id, created_at DESC);
 CREATE UNIQUE INDEX generations_open_key ON pleadings.generations (pleading_id) WHERE state IN ('queued', 'running');
 
--- Treinamentos das Memorias que o agente usou, com a copia do texto como estava na execucao.
-CREATE TABLE pleadings.generation_trainings (
+-- Guias e instrucoes (Memorias -> Instrucoes) que o agente usou, com a copia do texto como estava na execucao.
+-- title e o nome do guia ou o comeco da instrucao, so para exibir. Treinamentos nao orientam os agentes (22/12/2026).
+CREATE TABLE pleadings.generation_instructions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   generation_id uuid NOT NULL REFERENCES pleadings.generations (id) ON DELETE CASCADE,
   position smallint NOT NULL CHECK (position > 0),
-  training_id uuid REFERENCES sophia.trainings (id) ON DELETE SET NULL,
+  instruction_id uuid REFERENCES sophia.instructions (id) ON DELETE SET NULL,
   title varchar(120) NOT NULL,
   content text NOT NULL,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),

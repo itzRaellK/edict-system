@@ -1,12 +1,13 @@
 import type {CommonCapabilities} from './capabilities.js';
 import {agentInstructions,type AgentProfile} from './definition.js';
-import type {PublishedGuidance} from './knowledge-context.js';
 import {START,END,StateGraph,StateSchema} from '@langchain/langgraph';
 import {z} from 'zod';
 import type {Usage} from '../contracts.js';
 import type {ModelChoice} from '../settings.js';
 import type {ModelProvider} from './provider.js';
-import type {ContextEvidence,SpecialistResult,Specialist} from './sophia-contract.js';
+import type {ContextEvidence,SpecialistResult,Specialist,SourceReference} from './sophia-contract.js';
+/** Orientation loaded before an agent starts, with the sources it may cite. */
+export interface AgentGuidance {sources:readonly SourceReference[];[key:string]:unknown}
 import {ServiceError,publicError} from '../errors.js';
 import {traceStep} from '../traces.js';
 import {withAgent} from '../ai-usage.js';
@@ -29,7 +30,7 @@ export interface OfficeMemory {id:string;content:string;truncated?:boolean}
  */
 export function createAgent(profile:AgentProfile,options:{description:string;instructions:string;requestSchema?:z.ZodType;officeMemory?:readonly OfficeMemory[];model:ModelChoice;
  provider:ModelProvider;tools:readonly AgentTool[];common?:CommonCapabilities;allowedEffects?:readonly ('read'|'write')[];signal:AbortSignal;authorize():Promise<void>;maxToolRounds?:number;maxOutputTokens?:number;toolContext?:()=>unknown;
- prepare?:(request:string)=>Promise<{objective:string;guidance?:PublishedGuidance}>}):Specialist&{toolIds:readonly string[]}{
+ prepare?:(request:string)=>Promise<{objective:string;guidance?:AgentGuidance}>}):Specialist&{toolIds:readonly string[]}{
  const available=[...options.tools,...options.common?.tools??[]],ids=new Set<string>();
  for(const tool of available){if(ids.has(tool.id)||tool.effect==='write'&&!options.allowedEffects?.includes('write'))throw new ServiceError('invalid_capability_catalog');ids.add(tool.id);}
  const officeMemory=options.officeMemory?.length?options.officeMemory.map(({id,content,truncated})=>({id,content,truncated:truncated??false})):undefined;

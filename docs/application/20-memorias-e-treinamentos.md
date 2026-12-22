@@ -12,7 +12,7 @@ Os agentes e suas instruções ficam no código. O usuário ainda vai definir um
 
 ## Revisão de 22/12/2026: quatro tipos, com arquivos de referência
 
-Decisão do usuário em 22/12/2026, em desenho e ainda não implementada. Substitui a tabela acima.
+Decisão do usuário em 22/12/2026, implementada no mesmo dia. Substitui a tabela acima.
 
 | Tipo | Para quem | O que guarda | Quem lê |
 | --- | --- | --- | --- |
@@ -27,7 +27,9 @@ Decisão do usuário em 22/12/2026, em desenho e ainda não implementada. Substi
 - **Ficha de contexto, uma por registro.** Cada arquivo é lido, como na leitura documental do cliente. Depois, a ficha do registro junta o que a pessoa escreveu no campo (o que ela quer) com o que os arquivos trazem (o que cada documento faz). Uma única ficha por treinamento ou instrução, em texto puro, objetiva e explicativa: do que trata, quando usar, o que pede e o que cada arquivo acrescenta. Ela fica com até 2.000 caracteres, sem repetir o conteúdo; o texto integral continua disponível para leitura. A ficha só é refeita quando o texto ou algum arquivo muda, pelo hash do conjunto.
 - **Quando a ficha é feita (22/12/2026, implementado para treinamentos e instruções).** Em segundo plano, sem segurar o salvamento: salvar o treinamento ou a instrução, anexar, substituir ou remover um arquivo põe na fila de processamento do worker o job `knowledge.context` (um por registro). Ele lê os arquivos ainda não lidos de quem os enviou (Agente de Leitura de Documentos) e escreve a ficha pelo nível `knowledgeContext` do `FLOW_MODELS`, só quando o hash do conjunto mudou. A ficha não aparece na tela. Rotas: `GET /v1/sophia/knowledge-files`, `POST /v1/sophia/knowledge-files` (envio, com `replaces` para substituir) e `POST /v1/sophia/knowledge-files/:id/delete` (`edict-backend/src/knowledge-files.ts`).
 - **Uso pelos agentes.** O agente recebe a lista de fichas, escolhe pelo pedido o que serve e abre o texto integral em partes, só do que escolheu. Quando a lista crescer, as fichas passam a ser buscadas por semelhança antes de chegar ao agente.
-- **Instruções como capacidade de todos.** Não existe agente próprio para seguir instruções: o Agente de Tarefas Treinadas sai. Cada agente consulta as instruções pertinentes ao próprio trabalho pelas mesmas ferramentas.
+- **Treinamento sem título (22/12/2026).** O treinamento é só o procedimento: sem nome, sem dúvidas separadas (ficam no próprio texto) e sem cópia da fonte em jsonb (`source_content`/`questions` saíram). A lista mostra o começo do texto, e a Sophia busca pelo texto e pela ficha (`find_training`/`read_training`). Criado pelo chat, os anexos usados como fonte vão ao Backblaze na confirmação e viram arquivos do treinamento; um anexo cujo original já venceu fica de fora, com o conteúdo no texto.
+- **Instruções nos agentes (22/12/2026).** `find_instruction` devolve a ficha de cada instrução e `read_instruction` lê o texto e o texto extraído dos arquivos, em partes. Todo agente com `instructions` na ficha (Sophia, Conhecimento Organizacional, Registros do Sistema, Criação e Correção de Peças) as recebe; as peças escolhem instruções em vez de treinamentos e registram as usadas em `pleadings.generation_instructions`.
+- **Instruções como capacidade de todos.** Não existe agente próprio para seguir instruções: o Agente de Tarefas Treinadas saiu (22/12/2026). Cada agente consulta as instruções pertinentes ao próprio trabalho pelas mesmas ferramentas.
 - **Orientação, não prova.** Instrução, treinamento e memória orientam o trabalho e nunca servem de prova.
 - **Tela.** Memórias ganha a aba Instruções, no mesmo padrão de tabela. Cada aba tem o seu modal, com o que aquele tipo precisa:
 

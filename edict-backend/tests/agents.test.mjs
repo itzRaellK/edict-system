@@ -1,3 +1,4 @@
+import {Instructions} from '../dist/instructions.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -36,13 +37,12 @@ test('every agent has a complete record and only declares known tools and models
 
 test('the tools each agent really receives are the ones in its record',()=>{
  const run=scope(),provider={};
- const officeTools=[...new Trainings({},provider).readTools(),...memoryCapabilities({},run,[],true)];
+ const officeTools=[...new Instructions({}).readTools(),...memoryCapabilities({},run,[],true)];
  const office=new CommonCapabilities(run,officeTools);
  const shared=new CommonCapabilities(run,[tool('document_search'),tool('document_read'),...officeTools]);
  const agents=[
   organizationalKnowledgeAgent(provider,{},run.signal,run.authorize,{reader:{},authId:run.actor.authId,history:{summary:'',summarizedThroughTurn:0,messages:[]}},shared),
   new RecordManagementTurn({prepare:async()=>{}},run,'Cadastre').agent(provider,recordAdapters({}),[tool('record_search'),tool('client_context'),tool('case_search')],{common:office}),
-  new Trainings({},provider).agent(run.actor,provider,[],run.signal,run.authorize,{},shared,undefined,[tool('person_context'),tool('case_search')]),
  ];
  for(const agent of agents)if(agent.toolIds)assert.deepEqual([...agent.toolIds].sort(),[...AGENTS[agent.id].tools].sort(),agent.id);
  assert.ok(agents.filter(agent=>agent.toolIds).length>=2);

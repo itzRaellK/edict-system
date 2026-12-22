@@ -425,8 +425,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   const trainings=()=>{if(!services.trainings)throw new ServiceError('unavailable');return services.trainings;};
   const catalogQuery=z.object({offset:z.coerce.number().int().nonnegative().max(2147483647).optional(),
     search:z.string().max(200).optional(),state:z.enum(['confirmed','pending']).optional()}).strict();
-  const editKnowledge=z.object({name:z.string().trim().min(1).max(120).optional(),content:z.string().trim().min(1).optional(),
-    revision:z.iso.datetime({offset:true})}).strict().refine(value=>value.name!==undefined||value.content!==undefined);
+  const editKnowledge=z.object({content:z.string().trim().min(1).max(32000),revision:z.iso.datetime({offset:true})}).strict();
   app.get('/v1/sophia/trainings',async(request,reply)=>{
     const actor=request.actor!,{offset,search,state}=parse(catalogQuery,request.query);
     reply.header('Cache-Control','private, no-store');
@@ -434,7 +433,7 @@ export async function createApp(services:AppServices,origins:readonly string[]=[
   });
   app.post('/v1/sophia/trainings',async(request,reply)=>{
     const actor=request.actor!;
-    const input=parse(z.object({id:z.uuid(),name:z.string().trim().min(1).max(120),content:z.string().trim().min(1).max(32000)}).strict(),request.body);
+    const input=parse(z.object({id:z.uuid(),content:z.string().trim().min(1).max(32000)}).strict(),request.body);
     const created=await trainings().create(actor,input);
     await services.knowledgeFiles?.refresh(actor,{kind:'training',id:input.id});
     return reply.code(201).send(created);

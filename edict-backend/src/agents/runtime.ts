@@ -1,3 +1,4 @@
+import type {Instructions} from '../instructions.js';
 import {z} from 'zod';
 import {randomUUID} from 'node:crypto';
 import {withPersonalData} from '../privacy/personal-data.js';
@@ -35,7 +36,7 @@ import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
  documentWindow?:(signal:AbortSignal)=>Promise<void>;
- documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'|'names'|'readCase'>>;
+ documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'|'names'|'readCase'|'archive'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
  clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'|'place'> & Partial<Pick<ClientDocuments,'clientByDocument'|'caseOf'>>;
@@ -49,11 +50,13 @@ export interface RuntimeServices {
  pleadingStatus?:(actor:Actor,authorize:()=>Promise<void>,conversationId:string)=>Specialist;
  /** Read-only context of a person in layers (schema context), chat and voice. */
  clientContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
- /** Exact data about a person, read by the context administrator and by trained tasks. */
+ /** Exact data about a person, read by the context administrator. */
  personContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** Audit trail and failure record, read by the audit inspector in the session of whoever asks. */
  auditQuery?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  trainings?:Trainings;
+ /** Instructions for the agents (Memórias → Instruções): every agent reads them by their context cards. */
+ instructions?:Pick<Instructions,'readTools'>;
  workspace?:Pick<Workspace,'memories'|'getMemory'|'saveMemory'>;
  profile(authId:string):Promise<Actor>;
  organization?:OrganizationReader;
@@ -162,12 +165,14 @@ export class AgentRuntime {
    const shared=new CommonCapabilities({actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},[
     ...(storeOriginals?[]:documentCapabilities(documentTools())),
     ...this.services.trainings?.readTools()??[],
+    ...this.services.instructions?.readTools()??[],
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
    ]);
-   // What the office taught reaches every agent; personal memories stay with the Sophia, who talks to the person.
+   // Office memory and the instructions reach every agent; trainings teach people (the Sophia reads them) and personal
+   // memories stay with the Sophia, who talks to the person.
    const agentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize};
    const officeMemory=memories.filter(item=>item.scope==='organization');
-   const officeTools=[...this.services.trainings?.readTools()??[],
+   const officeTools=[...this.services.instructions?.readTools()??[],
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,agentScope,officeMemory.map(item=>item.id),true):[])];
    const office=new CommonCapabilities(agentScope,officeTools);
    const agentShared=new CommonCapabilities(agentScope,[...(storeOriginals?[]:documentCapabilities(documentTools())),...officeTools]);
@@ -189,8 +194,6 @@ export class AgentRuntime {
    }:undefined;
    const records=recordsService&&this.provider?new RecordManagementTurn(recordsService,documentScope,task.input.message,recordAttachmentInput,task.input.documentIds??[]):undefined;
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
-   const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
-    ?task.input.message:undefined;
    // Client folder: find documents by the CPF/CNPJ the person typed and open one (its context is built once and kept).
    const consult=archive?.clientContext&&this.services.clientDocuments?clientFolderConsult(this.services.clientDocuments,{clientContext:archive.clientContext.bind(archive)},documentScope,userMessages):[];
    // Each document saved to a client folder (treated or as it is) gets its context with the client in view (whose it
@@ -268,7 +271,7 @@ export class AgentRuntime {
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
     facts:[organizationFacts(organization),...(pending.length?[{text:JSON.stringify({pendingRequests:pending.map(item=>({requestId:item.requestId,request:item.text})),
      instruction:'Pedidos desta conversa ainda em andamento, em paralelo com este; cada um terá a própria resposta quando terminar. Não refaça nenhum deles. Se a pessoa perguntar pelo andamento, diga que ainda está em curso e que você avisa ao terminar. Para cancelar a pedido da pessoa, use request_cancel. Se o pedido atual depender do resultado de um deles, use request_wait antes de continuar.'}),
-     sources:pending.map(item=>({id:'request:'+item.requestId,label:'Pedido em andamento'}))}]:[]),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...attachmentsOfMessage(task.input.documentIds??[]),...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
+     sources:pending.map(item=>({id:'request:'+item.requestId,label:'Pedido em andamento'}))}]:[]),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,understanding:teaching.understanding},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...attachmentsOfMessage(task.input.documentIds??[]),...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
     specialists:[
      ...requestTools,
@@ -285,8 +288,6 @@ export class AgentRuntime {
      ...(preparation?[longRun(preparation)]:[]),
      ...consult,
      ...(folderSave?[longRun(folderSave)]:[]),
-     ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,documentTools(),signal,authorize,
-      {documents:documents.facts},agentShared,documentReviewMessage,[personContext,caseSearch].filter(tool=>tool!==undefined),officeMemory)]:[]),
      ...shared.forSophia(),
      ...(this.provider?[organizationalKnowledgeAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,agentShared,officeMemory)]:[]),
      {id:'conversation_history',kind:'tool',description:'Buscar uma expressao no historico desta conversa. E uma ferramenta de consulta, nao um agente.',
@@ -303,6 +304,13 @@ export class AgentRuntime {
    result.usage=[...before,...result.usage??[]];
    result.inputTokens+=before.reduce((total,item)=>total+item.inputTokens,0);result.outputTokens+=before.reduce((total,item)=>total+item.outputTokens,0);
    signal.throwIfAborted();
+   // A confirmed training keeps the chat attachments it came from as its files: they go to Backblaze first (best effort; one
+   // whose original already expired stays out, its content is in the text).
+   const teachingSource=prepared.pendingKnowledge;
+   if(knowledge.event?.kind==='confirm'&&teachingSource?.operation==='create_training'&&archive?.archive){
+    for(const id of teachingSource.documentIds??[])await archive.archive(actor,id,task.input.conversationId,task.input.requestId,signal,authorize).catch(error=>{
+     signal.throwIfAborted();console.warn(JSON.stringify({event:'training.source.archive_failed',document:id,reason:publicError(error).code}));});
+   }
    // finish revalidates access and writes the reply and execution audit in the same transaction.
    try{
     await progress?.({stage:'finishing'});

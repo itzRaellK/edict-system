@@ -1,7 +1,8 @@
 import type {AgentDefinition,ToolDefinition} from './definition.js';
 
-const OFFICE={personalMemory:false,officeMemory:true,trainings:true},NONE={personalMemory:false,officeMemory:false,trainings:false};
-const OFFICE_TOOLS=['office_memory','memory_read','find_training','read_training'] as const;
+// Agents read the office memory and the instructions (how to do the work); trainings teach people and only the Sophia reads them.
+const OFFICE={personalMemory:false,officeMemory:true,trainings:false,instructions:true},NONE={personalMemory:false,officeMemory:false,trainings:false,instructions:false};
+const OFFICE_TOOLS=['office_memory','memory_read','find_instruction','read_instruction'] as const;
 const DOCUMENT_TOOLS=['document_search','document_read'] as const;
 
 /** Every agent of the Edict. A new agent starts here; tests refuse one without its record or with tools not listed. */
@@ -11,8 +12,8 @@ export const AGENTS={
     usedWhen:'Em toda conversa no chat e na voz.',
     limits:'Não grava cadastros sem a confirmação da pessoa no cartão e não afirma o que nenhum agente ou ferramenta confirmou.',
     delivers:'A resposta à pessoa, com as fontes usadas.',
-    calledBy:['person'],models:['sophia','memory'],knowledge:{personalMemory:true,officeMemory:true,trainings:true},
-    tools:['record_search','record_statistics','case_search','pleading_status','client_folder_find','client_folder_open','client_folder_save',...DOCUMENT_TOOLS,'personal_memory','memory_read','find_training','read_training',
+    calledBy:['person'],models:['sophia','memory'],knowledge:{personalMemory:true,officeMemory:true,trainings:true,instructions:true},
+    tools:['record_search','record_statistics','case_search','pleading_status','client_folder_find','client_folder_open','client_folder_save',...DOCUMENT_TOOLS,'personal_memory','memory_read','find_training','read_training','find_instruction','read_instruction',
       'memory_suggestion','teaching_create','teaching_read','teaching_update','teaching_refine','knowledge_confirm','knowledge_discard','conversation_history','request_cancel','request_wait'],
     steps:['conversation_run']},
   organizational_knowledge:{id:'organizational_knowledge',name:'Agente de Conhecimento Organizacional',area:'office',
@@ -29,13 +30,6 @@ export const AGENTS={
     delivers:'O cartão com os registros e os valores para confirmação, ou a pergunta que falta.',
     calledBy:['sophia'],models:['records'],knowledge:OFFICE,
     tools:['record_search','client_context','case_search','prepare_client_change','prepare_lead_change','prepare_interaction_change','prepare_demand_change','prepare_case_change','prepare_pleading_change',...OFFICE_TOOLS],steps:['attachment_read']},
-  trained_task:{id:'trained_task',name:'Agente de Tarefas Treinadas',area:'office',
-    purpose:'Executa análises seguindo os treinamentos do escritório.',
-    usedWhen:'O pedido depende de como o escritório faz alguma coisa, como conferir uma minuta por um procedimento.',
-    limits:'Não inventa procedimento quando não há treinamento, não trata orientação interna como exigência legal e não altera registros.',
-    delivers:'O resultado da análise, separando o que está no documento do que o treinamento exige, e as pendências.',
-    calledBy:['sophia'],models:['trainings'],knowledge:OFFICE,
-    tools:['person_context','case_search',...DOCUMENT_TOOLS,...OFFICE_TOOLS],steps:[]},
   document_quality:{id:'document_quality',name:'Agente de Qualidade Documental',area:'documents',
     purpose:'Examina se um documento está legível, completo e bem digitalizado, página por página.',
     usedWhen:'A pessoa quer saber se um arquivo serve ou tem algum problema visual.',
@@ -83,7 +77,7 @@ export const AGENTS={
     usedWhen:'Alguém abre o contexto de uma conversa na página Conversas.',
     limits:'Não escreve a resposta ao cliente, não antecipa direito ou prazo e não repete dados pessoais.',
     delivers:'Até sete pontos, cada um com a fonte no cadastro.',
-    calledBy:['messaging_page'],models:['messagingBriefing'],knowledge:{personalMemory:false,officeMemory:true,trainings:false},tools:[],steps:['messaging_context']},
+    calledBy:['messaging_page'],models:['messagingBriefing'],knowledge:{personalMemory:false,officeMemory:true,trainings:false,instructions:false},tools:[],steps:['messaging_context']},
 } as const satisfies Record<string,AgentDefinition>;
 export type AgentId=keyof typeof AGENTS;
 
@@ -105,8 +99,10 @@ export const TOOLS:Record<string,ToolDefinition>={
   personal_memory:{purpose:'Pesquisar as memórias da pessoa e as do escritório.',effect:'read',reads:['sophia.memories_overview']},
   office_memory:{purpose:'Pesquisar a memória do escritório.',effect:'read',reads:['sophia.memories_overview']},
   memory_read:{purpose:'Ler uma memória extensa em partes.',effect:'read',reads:['sophia.memories_overview']},
-  find_training:{purpose:'Buscar treinamentos por título ou assunto.',effect:'read',reads:['sophia.trainings']},
+  find_training:{purpose:'Buscar treinamentos pelo assunto, pela ficha de contexto e pelo texto.',effect:'read',reads:['sophia.trainings']},
   read_training:{purpose:'Ler um treinamento em partes.',effect:'read',reads:['sophia.trainings']},
+  find_instruction:{purpose:'Buscar as instruções do escritório pelo assunto e devolver a ficha de cada uma.',effect:'read',reads:['sophia.instructions','documents.knowledge_documents','documents.documents']},
+  read_instruction:{purpose:'Ler uma instrução e o texto dos seus arquivos, em partes.',effect:'read',reads:['sophia.instructions','documents.knowledge_documents','documents.documents']},
   memory_suggestion:{purpose:'Propor uma memória pessoal ou do escritório.',effect:'read'},
   teaching_create:{purpose:'Propor um treinamento a partir da conversa ou de anexos.',effect:'read',reads:['documents.document_overview','sophia.messages']},
   teaching_read:{purpose:'Ler o treinamento criado nesta conversa.',effect:'read',reads:['sophia.trainings']},

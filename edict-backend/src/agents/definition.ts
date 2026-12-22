@@ -16,9 +16,9 @@ export interface AgentDefinition {
   /** What it hands to who asked. */
   delivers:string;
   coordinator?:true;
-  calledBy:readonly ('person'|'sophia'|'trained_task'|'document_prepare'|'chat_attachment'|'pleadings_page'|'messaging_page'|'memories_page')[];
+  calledBy:readonly ('person'|'sophia'|'document_prepare'|'chat_attachment'|'pleadings_page'|'messaging_page'|'memories_page')[];
   models:readonly FlowName[];
-  knowledge:{personalMemory:boolean;officeMemory:boolean;trainings:boolean};
+  knowledge:{personalMemory:boolean;officeMemory:boolean;trainings:boolean;instructions:boolean};
   /** Tools the agent chooses by itself while it reasons. */
   tools:readonly string[];
   /** Operations its own flow always runs, without the agent choosing them. */

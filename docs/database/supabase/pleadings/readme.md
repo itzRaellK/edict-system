@@ -15,7 +15,7 @@ O bloco universal (`status`, criação, atualização e inativação) e o audit 
 | `signatures` | Quem assina cada tipo, por linha (1 a 6) e posição na linha (1 a 3) |
 | `pleadings` | A peça de um processo: tipo, responsável, orientação e conclusão |
 | `generations` | Cada execução de um agente: criação ou correção de um rascunho |
-| `generation_trainings` | Treinamentos usados, com a cópia do texto como estava na execução |
+| `generation_instructions` | Guias e instruções usados (antes `generation_trainings`, renomeada em 22/12/2026), com a cópia do texto como estava na execução |
 | `drafts` | Um DOCX temporário por peça. `origin`: escrita pelos agentes, editada no editor Word ou enviada. A revisão numérica serve para recusar alterações de um arquivo já substituído |
 | `generation_sources` | Documento e página que sustentam cada bloco |
 | `pending_items` | O que conferir: marcado no texto, aviso do agente ou dado sem prova |
@@ -34,7 +34,7 @@ A OAB do colaborador fica em `users.users.oab`, como `MG221911`, opcional e úni
 
 ## Treinamentos
 
-O conhecimento fica em `sophia.trainings`, na página Memórias. Nenhuma tabela liga treinamento a tipo de peça, área ou ação: o agente escolhe pelo título e pelo início do texto. `generation_trainings` guarda o que foi usado, e o texto continua legível se o treinamento for editado ou excluído.
+O conhecimento do escritório fica em `sophia.instructions` (Memórias → Instruções; desde 22/12/2026 os treinamentos não orientam agentes). Nenhuma tabela liga instrução a tipo de peça, área ou ação: o agente escolhe pelo começo do texto e pela ficha de contexto. `generation_instructions` guarda o que foi usado, e o texto continua legível se o treinamento for editado ou excluído.
 
 ## Situação
 

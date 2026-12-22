@@ -12,7 +12,7 @@ export interface PleadingPending {id:string;origin:'text'|'note'|'unsupported';d
 export interface PleadingDraft {id:string;number:number;origin:'generated'|'edited'|'uploaded';author:string|null;createdAt:string}
 export interface PleadingDetail {
   pleading:Pleading&{instructions:string|null;concludedAt:string|null};
-  pending:PleadingPending[];knowledge:{title:string;training:boolean}[];drafts:PleadingDraft[];
+  pending:PleadingPending[];knowledge:{title:string;instruction:boolean}[];drafts:PleadingDraft[];
 }
 export interface PleadingCase {id:string;clientName:string;clientDocument:string;matterType:string;lawsuitNumber:string|null;protocolNumber:string|null}
 /** Filters of the list: the search takes the client (name or CPF/CNPJ) or the number of the process. */

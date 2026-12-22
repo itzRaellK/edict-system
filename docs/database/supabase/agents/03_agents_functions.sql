@@ -24,16 +24,16 @@ BEGIN
     WHERE (t.purpose,t.effect,t.status) IS DISTINCT FROM (excluded.purpose,excluded.effect,'active');
   GET DIAGNOSTICS changed=ROW_COUNT; total:=total+changed;
 
-  INSERT INTO agents.agents AS a (code,name,area,purpose,used_when,limits,delivers,coordinator,called_by,model_tiers,reads_personal_memory,reads_office_memory,reads_trainings)
-    SELECT r.code,r.name,r.area,r.purpose,r.used_when,r.limits,r.delivers,r.coordinator,r.called_by,r.model_tiers,r.reads_personal_memory,r.reads_office_memory,r.reads_trainings
+  INSERT INTO agents.agents AS a (code,name,area,purpose,used_when,limits,delivers,coordinator,called_by,model_tiers,reads_personal_memory,reads_office_memory,reads_trainings,reads_instructions)
+    SELECT r.code,r.name,r.area,r.purpose,r.used_when,r.limits,r.delivers,r.coordinator,r.called_by,r.model_tiers,r.reads_personal_memory,r.reads_office_memory,r.reads_trainings,r.reads_instructions
     FROM jsonb_to_recordset(p_catalog->'agents') AS r(code text,name text,area text,purpose text,used_when text,limits text,delivers text,coordinator boolean,
-      called_by text[],model_tiers text[],reads_personal_memory boolean,reads_office_memory boolean,reads_trainings boolean)
+      called_by text[],model_tiers text[],reads_personal_memory boolean,reads_office_memory boolean,reads_trainings boolean,reads_instructions boolean)
   ON CONFLICT (code) DO UPDATE SET name=excluded.name,area=excluded.area,purpose=excluded.purpose,used_when=excluded.used_when,limits=excluded.limits,delivers=excluded.delivers,
       coordinator=excluded.coordinator,called_by=excluded.called_by,model_tiers=excluded.model_tiers,reads_personal_memory=excluded.reads_personal_memory,
-      reads_office_memory=excluded.reads_office_memory,reads_trainings=excluded.reads_trainings,status='active'
-    WHERE (a.name,a.area,a.purpose,a.used_when,a.limits,a.delivers,a.coordinator,a.called_by,a.model_tiers,a.reads_personal_memory,a.reads_office_memory,a.reads_trainings,a.status)
+      reads_office_memory=excluded.reads_office_memory,reads_trainings=excluded.reads_trainings,reads_instructions=excluded.reads_instructions,status='active'
+    WHERE (a.name,a.area,a.purpose,a.used_when,a.limits,a.delivers,a.coordinator,a.called_by,a.model_tiers,a.reads_personal_memory,a.reads_office_memory,a.reads_trainings,a.reads_instructions,a.status)
       IS DISTINCT FROM (excluded.name,excluded.area,excluded.purpose,excluded.used_when,excluded.limits,excluded.delivers,excluded.coordinator,excluded.called_by,excluded.model_tiers,
-        excluded.reads_personal_memory,excluded.reads_office_memory,excluded.reads_trainings,'active');
+        excluded.reads_personal_memory,excluded.reads_office_memory,excluded.reads_trainings,excluded.reads_instructions,'active');
   GET DIAGNOSTICS changed=ROW_COUNT; total:=total+changed;
 
   UPDATE agents.agent_tools x SET status='inactive' FROM agents.agents a,agents.tools t

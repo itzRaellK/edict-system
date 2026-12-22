@@ -448,29 +448,31 @@ END;
 $$;
 
 -- Treinamento do escritorio, criado na tela ou confirmado no chat.
-CREATE FUNCTION sophia.create_training(p_auth uuid,p_actor uuid,p_id uuid,p_name text,p_content text,p_questions jsonb,p_sources jsonb,p_conversation uuid)
+CREATE FUNCTION sophia.create_training(p_auth uuid,p_actor uuid,p_id uuid,p_content text,p_documents uuid[],p_conversation uuid)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE modified timestamptz; source_id uuid;
+DECLARE modified timestamptz; source_id uuid; linked integer:=0;
 BEGIN
  PERFORM users.resolve_sophia_actor(p_auth,p_actor);
- IF p_id IS NULL OR nullif(btrim(p_name),'') IS NULL OR length(btrim(p_name))>120 OR nullif(btrim(p_content),'') IS NULL
-    OR jsonb_typeof(p_sources) IS DISTINCT FROM 'array' OR jsonb_typeof(p_questions) IS DISTINCT FROM 'array' THEN
+ IF p_id IS NULL OR nullif(btrim(p_content),'') IS NULL OR length(btrim(p_content))>32000 OR cardinality(coalesce(p_documents,'{}'))>10 THEN
    RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
  END IF;
  IF p_conversation IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sophia.conversations WHERE id=p_conversation AND owner_id=p_actor AND status='active') THEN
    RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001';
  END IF;
- FOR source_id IN SELECT DISTINCT (entry->>'id')::uuid FROM jsonb_array_elements(p_sources) entry
-   WHERE entry->>'id' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' ORDER BY 1 LOOP
-   PERFORM 1 FROM documents.documents d
-    WHERE d.id=source_id AND d.status='active' AND (d.owner_id=p_actor OR d.scope='organization')
-      AND (d.retention='archive' OR d.conversation_id=p_conversation) FOR UPDATE OF d;
-   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
- END LOOP;
- PERFORM users.resolve_sophia_actor(p_auth,p_actor);
  PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
- INSERT INTO sophia.trainings(id,owner_id,title,understanding,questions,source_content,source_conversation_id,published_at)
- VALUES(p_id,p_actor,btrim(p_name),btrim(p_content),p_questions,p_sources,p_conversation,clock_timestamp()) RETURNING updated_at INTO modified;
+ INSERT INTO sophia.trainings(id,owner_id,understanding,source_conversation_id,published_at)
+ VALUES(p_id,p_actor,btrim(p_content),p_conversation,clock_timestamp()) RETURNING updated_at INTO modified;
+ -- Os anexos do chat usados como fonte, guardados no Backblaze (area ai) ao confirmar, viram arquivos de referencia do treinamento.
+ FOR source_id IN SELECT DISTINCT unnest(coalesce(p_documents,'{}')) ORDER BY 1 LOOP
+   PERFORM 1 FROM documents.documents d
+    WHERE d.id=source_id AND d.status='active' AND d.area='ai' AND d.retention='archive' AND d.original_file_id IS NOT NULL
+      AND (d.owner_id=p_actor OR d.scope='organization') FOR UPDATE OF d;
+   -- Anexo que nao chegou ao Backblaze (original vencido) fica de fora: o texto do treinamento ja traz o conteudo.
+   CONTINUE WHEN NOT FOUND;
+   UPDATE documents.documents SET scope='organization' WHERE id=source_id AND scope<>'organization';
+   INSERT INTO documents.knowledge_documents(document_id,training_id) VALUES(source_id,p_id);
+   linked:=linked+1;
+ END LOOP;
  RETURN modified;
 END;
 $$;
@@ -540,7 +542,8 @@ BEGIN
         WHEN 'publish_office_memory' THEN
           PERFORM sophia.save_memory(p_auth,p_actor,target,proposal->>'content','organization',p_conversation,NULL,true);
         WHEN 'create_training' THEN
-          PERFORM sophia.create_training(p_auth,p_actor,target,proposal->>'name',proposal->>'content',coalesce(proposal->'questions','[]'),proposal->'sources',p_conversation);
+          PERFORM sophia.create_training(p_auth,p_actor,target,proposal->>'content',
+            ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(coalesce(proposal->'documentIds','[]')) value),p_conversation);
         WHEN 'update_training' THEN
           UPDATE sophia.trainings SET understanding=proposal->>'content' WHERE id=(proposal->>'trainingId')::uuid
             AND owner_id=p_actor AND source_conversation_id=p_conversation AND status='active' AND understanding=proposal->>'previousContent';
@@ -560,19 +563,15 @@ END;
 $$;
 
 -- Edicao humana pela area de gestao. O timestamp preserva a precisao da leitura.
-CREATE FUNCTION sophia.edit_training(p_auth uuid,p_actor uuid,p_id uuid,p_name text,p_content text,p_expected timestamptz)
+CREATE FUNCTION sophia.edit_training(p_auth uuid,p_actor uuid,p_id uuid,p_content text,p_expected timestamptz)
 RETURNS timestamptz LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE
   training sophia.trainings;
   modified timestamptz;
-  cleaned_name text := btrim(p_name);
   cleaned_content text := btrim(p_content);
 BEGIN
   PERFORM users.resolve_sophia_actor(p_auth,p_actor);
-  IF p_id IS NULL OR p_expected IS NULL
-     OR (p_name IS NULL AND p_content IS NULL)
-     OR (p_name IS NOT NULL AND (cleaned_name='' OR length(cleaned_name)>120))
-     OR (p_content IS NOT NULL AND cleaned_content='') THEN
+  IF p_id IS NULL OR p_expected IS NULL OR nullif(cleaned_content,'') IS NULL OR length(cleaned_content)>32000 THEN
     RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023';
   END IF;
   PERFORM set_config('request.jwt.claim.sub',p_auth::text,true);
@@ -580,9 +579,8 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'training_not_found' USING ERRCODE='P0001'; END IF;
   PERFORM users.resolve_sophia_actor(p_auth,p_actor);
   IF training.updated_at IS DISTINCT FROM p_expected THEN RAISE EXCEPTION 'knowledge_conflict' USING ERRCODE='P0001'; END IF;
-  UPDATE sophia.trainings SET title=coalesce(cleaned_name,title),understanding=coalesce(cleaned_content,understanding)
-  WHERE id=p_id AND ((p_name IS NOT NULL AND title IS DISTINCT FROM cleaned_name)
-    OR (p_content IS NOT NULL AND understanding IS DISTINCT FROM cleaned_content)) RETURNING updated_at INTO modified;
+  UPDATE sophia.trainings SET understanding=cleaned_content
+  WHERE id=p_id AND understanding IS DISTINCT FROM cleaned_content RETURNING updated_at INTO modified;
   RETURN coalesce(modified,training.updated_at);
 END;
 $$;

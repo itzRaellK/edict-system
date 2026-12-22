@@ -90,7 +90,9 @@ CREATE INDEX memories_organization_recent ON sophia.memories(updated_at DESC,id 
 
 CREATE TABLE sophia.trainings (
  id uuid PRIMARY KEY,owner_id uuid NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT,
- title varchar(120) NOT NULL,understanding text NOT NULL CHECK(length(understanding)<=32000),questions jsonb NOT NULL DEFAULT '[]',source_content jsonb NOT NULL,
+ -- So o procedimento (22/12/2026): sem titulo, sem duvidas e sem copia da fonte em jsonb; os arquivos de referencia ficam
+ -- em documents.knowledge_documents e a ficha de contexto (context) diz do que o treinamento trata.
+ understanding text NOT NULL CHECK(btrim(understanding)<>'' AND length(understanding)<=32000),
  published_at timestamptz,
  source_conversation_id uuid REFERENCES sophia.conversations(id) ON DELETE SET NULL,
  -- Ficha de contexto: gerada em segundo plano a partir do texto e dos arquivos; context_hash diz de qual conjunto ela veio.
@@ -104,7 +106,6 @@ CREATE TABLE sophia.trainings (
 CREATE INDEX trainings_owner_recent ON sophia.trainings(owner_id,created_at DESC,id) WHERE status='active';
 CREATE INDEX trainings_conversation ON sophia.trainings(source_conversation_id,created_at DESC,id) WHERE status='active';
 
-CREATE INDEX trainings_source_content ON sophia.trainings USING gin(source_content jsonb_path_ops);
 
 -- Pedidos de peca feitos pela Sophia: liga a execucao (pleadings.generations) a conversa e ao pedido que a pediram,
 -- para acompanhar e avisar quando ficar pronta. pleadings nao sabe de onde veio o pedido; cada origem guarda a sua ligacao.

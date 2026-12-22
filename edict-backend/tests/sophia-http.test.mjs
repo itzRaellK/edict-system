@@ -137,13 +137,13 @@ test('any active person can list, open and edit office knowledge through the API
  const service=services(),id=randomUUID(),revision='2026-12-03T12:34:56.123456Z',calls=[];
  service.trainings={
   list:async()=>({items:[],nextOffset:null}),
-  get:async()=>({id,title:'Training',revision}),
+  get:async()=>({id,understanding:'Procedimento',revision}),
   edit:async(...args)=>{calls.push(args);return {updatedAt:revision};},
  };
  service.workspace={memories:async()=>({items:[],nextCursor:null}),getMemory:async()=>({id,scope:'organization'})};
  const app=await createApp(service);
  try{
-  const changes={name:'Edited',revision};
+  const changes={content:'Procedimento editado',revision};
   assert.equal((await app.inject({method:'GET',url:'/v1/sophia/trainings',headers})).statusCode,200);
   assert.equal((await app.inject({method:'GET',url:'/v1/sophia/trainings/'+id,headers})).statusCode,200);
   assert.equal((await app.inject({method:'GET',url:'/v1/sophia/memories?scope=organization',headers})).statusCode,200);
