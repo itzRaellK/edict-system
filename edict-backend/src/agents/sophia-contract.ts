@@ -1,3 +1,4 @@
+import type {PleadingNotice} from '../pleading-notices.js';
 import type {PreparedDocument} from '../document-processing/prepared.js';
 import type {Attachment} from '../document-processing/archive.js';
 import { z } from 'zod';
@@ -39,6 +40,8 @@ export interface SophiaReply {
   requestFiles?:{client:string;action:'treat'|'store'};
   /** Voice: the person said goodbye; the voice conversation ends after this reply is spoken. */
   endConversation?:true;
+  /** Notice of a pleading asked in this conversation that is ready or failed (pleading-notices.ts). */
+  pleading?:PleadingNotice;
   version: 1; conversationId: string; requestId: string;
   kind: 'reply'|'clarify'|'unavailable'|'handoff_draft'|'error';
   text: string; sources: SourceReference[];

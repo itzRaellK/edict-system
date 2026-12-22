@@ -1,6 +1,6 @@
 # Peças pela Sophia
 
-Estado: **etapas 1 e 2 aplicadas** (22/12/2026); etapas 3 a 5 em plano. Decisões do usuário em 22/12/2026:
+Estado: **etapas 1 a 3 aplicadas** (22/12/2026); etapas 4 e 5 em plano. Decisões do usuário em 22/12/2026:
 
 - A Sophia envia peças para criação e para correção, acompanha o andamento e avisa quando ficam prontas.
 - Por enquanto, ela aciona a peça **direto**. O caminho fica preparado para, no futuro, a peça também nascer de uma tarefa, sem depender do sistema de tarefas agora.
@@ -41,7 +41,10 @@ Seguem o contrato das escritas: proposta em cartão, confirmação e só então 
 - **`pleading_status`:** leitura. "Como está a peça da Neuzonira?" devolve a situação (na fila, escrevendo, pronta para revisar, concluída, com falha) e as pendências.
 - **Ficha dos agentes:** `pleading_creation` e `pleading_correction` passam a aceitar `sophia` em `calledBy`.
 
-### 3. Aviso de pronta
+### 3. Aviso de pronta (na conversa: aplicado em 22/12/2026)
+
+Implementação: `PleadingNotices` (`edict-backend/src/pleading-notices.ts`), chamado pelo worker quando a execução termina ou falha. Só age sobre execuções ligadas em `sophia.pleading_requests` e uma única vez (`notified_at`). A mensagem leva o campo `pleading` na resposta, para o cartão da etapa 5. Não foi preciso criar `sophia.post_notice`: o backend já grava mensagens, travando a conversa para calcular o turno.
+
 
 - **Na conversa:** ao terminar (pronta ou com falha), o worker grava uma mensagem da Sophia na conversa de origem. O texto é montado por código, sem chamar o modelo: "A petição inicial de Maria (processo …) está pronta para revisar." A mensagem traz o cartão da peça.
 - **Mensagem isolada:** o banco já aceita uma mensagem da Sophia sem mensagem da pessoa, com `request_id` próprio e o turno seguinte. Uma função `sophia.post_notice`, restrita ao backend, grava essa mensagem. O histórico e a tela precisam aceitar esse tipo de mensagem.

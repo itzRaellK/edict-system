@@ -10,10 +10,15 @@ export interface SophiaReply {
   requestFiles?:VoiceFileRequest;
   /** Voice: the person said goodbye; the voice conversation ends after this reply is spoken. */
   endConversation?:true;
+  /** Notice of a pleading asked in this conversation that is ready to review or failed (written by code, not a model). */
+  pleading?:PleadingNotice;
   version: 1; conversationId: string; requestId: string;
   kind: 'reply' | 'clarify' | 'unavailable' | 'handoff_draft' | 'error';
   text: string; sources: {id:string;label:string}[];
   handoff: {status:'draft';recipientName:string;summary:string;sourceMessageIds:string[]}|null;
+}
+export interface PleadingNotice {
+  id:string;type:string;client:string;process:string;action:'creation'|'correction';situation:'reviewing'|'failed';pendingCount:number;
 }
 export interface RecordChange {
   entity:string;
