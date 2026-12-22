@@ -77,7 +77,7 @@ Depende de `users` (`set_record_metadata`, `current_actor_id`, `session_access`)
 
 ## Views e funções
 
-- `ai.usage_overview`: tabela paginada no servidor (100 por página), do mais recente, com filtros por período, provedor, modelo, agente, funcionalidade e pessoa (opções de 20 em 20 em `ai.usage_filter_options`).
+- `ai.usage_overview`: tabela paginada no servidor (100 por página), do mais recente, com filtros por modelo, agente, funcionalidade e período (opções de 20 em 20 em `ai.usage_filter_options`). A pessoa (`actor_id`) fica gravada em `ai.usage`, mas não aparece na tela.
 - `ai.usage_totals(p_from, p_to)`: faixa de números, com custo por moeda, chamadas, tokens e chamadas sem preço.
 - `ai.usage_counts(p_from, p_to, p_bucket)`: gráfico por dia ou mês, em horário de Brasília.
 - `ai.usage_breakdown(p_from, p_to)`: distribuição por modelo, funcionalidade e agente.
@@ -104,7 +104,7 @@ Como as demais leituras: qualquer usuário ativo logado (`users.require_session(
 ## Implementação (22/12/2026)
 
 - **Backend:** `edict-backend/src/ai-usage.ts` tem a lista `AI_FEATURES`, o contexto de execução (`withUsage` na entrada: pedido da Sophia, conforme o propósito; peças; resumo de conversas) e `withAgent` nas bases dos agentes (`createAgent`, `createFlowAgent`, `runAgent`) e na escrita e correção de peças. O `ModelRouter` registra cada chamada e cada embedding com o provedor que atendeu de fato, inclusive na reserva do pod. A gravação vai em lotes de até 500, a cada 3 s, e o processo grava o que falta ao fechar. Uma falha vira registro em `failures` e não derruba o trabalho. O worker copia a lista ao iniciar (`syncAiFeatures`). Tokens em cache: OpenAI por `input_tokens_details.cached_tokens`; na Anthropic, leitura e escrita de cache entram na entrada e a leitura conta como cache.
-- **Desktop:** ponte `window.edict.ai` (`shared/ai.ts`, `auth.manageAi`, canais `ai:*`). Aba **IA** em `#/integracoes/ia`, com cartões (gasto no mês, gasto hoje, chamadas e tokens no mês, e o aviso de chamadas sem preço), tabela das chamadas com filtros (funcionalidade, agente, modelo, provedor, pessoa, mês e ano) e sem cadastro de preços.
+- **Desktop:** ponte `window.edict.ai` (`shared/ai.ts`, `auth.manageAi`, canais `ai:*`). Aba **IA** em `#/integracoes/ia`, com cartões (gasto no mês, gasto hoje, chamadas e tokens no mês, e o aviso de chamadas sem preço), tabela das chamadas com as colunas Modelo, Agente, Funcionalidade, Data e hora, Tokens e Custo, e os filtros na mesma ordem, seguidos de Mês e Ano e sem cadastro de preços.
 - **Tokens fora dos lugares antigos (22/12/2026):** o `audit` (`sophia.completed`, `pleading.generated`, `messaging.briefing_generated`) deixa de receber modelo e tokens, inclusive em `sophia.finish_run`. A leitura dos documentos (`documents.documents.analysis`) e a resposta gravada da Sophia (`sophia.messages.response`) também, e os registros existentes foram limpos (10 leituras e 1 resposta). Os eventos antigos do `audit` continuam como estão, porque são imutáveis.
 - **Preços:** no código (`MODEL_PRICES`), pelas tabelas oficiais da OpenAI e da Anthropic, conferidas em 22/12/2026; o teste do backend exige preço para todo modelo de `PROVIDER_MODELS`. O Claude Haiku 5.5 acima de 100 mil tokens de entrada custa 5 vezes mais, faixa que `ai.prices` ainda não distingue.
 - **Sem gráfico:** decisão do usuário em 22/12/2026; a aba não reaproveita o gráfico da Auditoria.

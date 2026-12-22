@@ -24,16 +24,15 @@ export default function AiUsageList(){
  },[values]);
  const data=useInfiniteData(loader,{key:['ai:usage',filters]});
  const renderers:Record<typeof aiUsageColumns[number]['key'],TableColumn<AiUsage>['render']>={
-  occurred_at:row=>formatUpdatedAt(row.occurred_at),
-  feature:row=>row.feature_name,
-  agent:row=>row.agent_name??'—',
   model:row=>row.model,
-  actor:row=>row.actor_name??'Edict',
+  agent:row=>row.agent_name??'—',
+  feature:row=>row.feature_name,
+  occurred_at:row=>formatUpdatedAt(row.occurred_at),
   tokens,
   cost:callCost,
  };
  const columns=aiUsageColumns.map(column=>({...column,render:renderers[column.key]}));
- const filtered=['provider','model','feature','agent','actor'].some(key=>values[key]?.value);
+ const filtered=['model','agent','feature'].some(key=>values[key]?.value);
  return <DataTable cacheKey={data.cacheKey} label={`Chamadas de ${aiPeriodTitle(filters)}`} columns={columns} rows={data.rows} rowKey={row=>row.id}
   loading={data.loading} hasMore={data.hasMore} error={data.error} onLoadMore={()=>void data.loadMore()}
   emptyMessage={filtered?'Nenhuma chamada encontrada para estes filtros.':`Nenhuma chamada de IA em ${aiPeriodTitle(filters)}.`}

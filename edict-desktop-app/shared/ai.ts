@@ -11,12 +11,12 @@ export const providerLabels:Record<AiProvider,string>={openai:'OpenAI',anthropic
 export interface AiUsage {
  id:string;occurred_at:string;provider:AiProvider;model:string;tier:'fast'|'balanced'|'strong'|null;kind:'response'|'embedding';
  input_tokens:number;cached_input_tokens:number;output_tokens:number;cost:number|null;currency:string|null;
- feature_name:string;agent_name:string|null;actor_name:string|null;
+ feature_name:string;agent_name:string|null;
 }
 /** Figures of a period: cost per currency, calls, tokens and calls still without a price. */
 export interface AiTotals {costs:{currency:string;cost:number}[];calls:number;input_tokens:number;output_tokens:number;unpriced:number}
-export interface AiFilters {period:'month'|'year';year:number;month:number;provider?:AiProvider;model?:string;feature?:string;agent?:string;actor?:string}
-export type AiOptionField='provider'|'model'|'feature'|'agent'|'actor';
+export interface AiFilters {period:'month'|'year';year:number;month:number;model?:string;agent?:string;feature?:string}
+export type AiOptionField='model'|'agent'|'feature';
 export type AiOperation='list'|'options'|'totals';
 export type AiFailure='denied'|'validation'|'unavailable'|'failed';
 export type AiResult<T>={ok:true;data:T}|{ok:false;code:AiFailure};
@@ -34,22 +34,20 @@ const uuid=(value:unknown):value is string=>typeof value==='string'&&/^[0-9a-f]{
 const text=(value:unknown,max=400):value is string=>typeof value==='string'&&value.length<=max;
 const instant=(value:unknown):value is string=>text(value,64)&&!Number.isNaN(Date.parse(value));
 const providers=Object.keys(providerLabels) as AiProvider[];
-const fields:AiOptionField[]=['provider','model','feature','agent','actor'];
+const fields:AiOptionField[]=['model','agent','feature'];
 const offsetValid=(value:unknown)=>value===undefined||Number.isSafeInteger(value)&&(value as number)>=0&&(value as number)<=2147483627;
 /** numeric arrives as text from PostgREST. */
 const amount=(value:unknown)=>{const parsed=typeof value==='number'?value:typeof value==='string'&&value.trim()?Number(value):NaN;return Number.isFinite(parsed)?parsed:null;};
-const usageSelect='id,occurred_at,provider,model,tier,kind,input_tokens,cached_input_tokens,output_tokens,cost,currency,feature_name,agent_name,actor_name';
+const usageSelect='id,occurred_at,provider,model,tier,kind,input_tokens,cached_input_tokens,output_tokens,cost,currency,feature_name,agent_name';
 
 export function aiFilters(value:unknown):AiFilters|null {
  if(!object(value)||!['month','year'].includes(value.period as string))return null;
  const {year,month}=value;
  if(!Number.isInteger(year)||(year as number)<FIRST_YEAR||(year as number)>2100||!Number.isInteger(month)||(month as number)<1||(month as number)>12)return null;
- if(value.provider!==undefined&&!providers.includes(value.provider as AiProvider))return null;
  if(value.model!==undefined&&!(text(value.model,120)&&value.model.trim()))return null;
- for(const key of ['feature','agent','actor'] as const)if(value[key]!==undefined&&!uuid(value[key]))return null;
+ for(const key of ['agent','feature'] as const)if(value[key]!==undefined&&!uuid(value[key]))return null;
  return {period:value.period as AiFilters['period'],year:year as number,month:month as number,
-  ...(value.provider?{provider:value.provider as AiProvider}:{}),...(value.model?{model:value.model as string}:{}),
-  ...(value.feature?{feature:value.feature as string}:{}),...(value.agent?{agent:value.agent as string}:{}),...(value.actor?{actor:value.actor as string}:{})};
+  ...(value.model?{model:value.model as string}:{}),...(value.agent?{agent:value.agent as string}:{}),...(value.feature?{feature:value.feature as string}:{})};
 }
 const cursorOf=(row:{occurred_at:string;id:string})=>row.occurred_at+'|'+row.id;
 function readCursor(value:unknown):{at:string;id:string}|null {
@@ -78,11 +76,9 @@ export function aiRequest(operation:AiOperation,input:unknown={}){
  query.order=['-occurred_at','-id'];
  where(query,'occurred_at',from,'gte');where(query,'occurred_at',to,'lt');
  if(after)query.filters.push({column:'',operator:'or',value:`occurred_at.lt.${JSON.stringify(after.at)},and(occurred_at.eq.${JSON.stringify(after.at)},id.lt.${after.id})`});
- if(filters.provider)where(query,'provider',filters.provider);
  if(filters.model)where(query,'model',filters.model);
  if(filters.feature)where(query,'feature_id',filters.feature);
  if(filters.agent)where(query,'agent_id',filters.agent);
- if(filters.actor)where(query,'actor_id',filters.actor);
  return query;
 }
 
@@ -90,13 +86,13 @@ function usageRow(value:unknown):AiUsage|null {
  if(!object(value)||!uuid(value.id)||!instant(value.occurred_at)||!providers.includes(value.provider as AiProvider)||!text(value.model,120)
   ||!(value.tier===null||['fast','balanced','strong'].includes(value.tier as string))||!['response','embedding'].includes(value.kind as string)
   ||![value.input_tokens,value.cached_input_tokens,value.output_tokens].every(item=>Number.isSafeInteger(item)&&(item as number)>=0)
-  ||!text(value.feature_name)||!(value.agent_name===null||text(value.agent_name))||!(value.actor_name===null||text(value.actor_name))
+  ||!text(value.feature_name)||!(value.agent_name===null||text(value.agent_name))
   ||!(value.currency===null||text(value.currency,3)))return null;
  const cost=value.cost===null?null:amount(value.cost);
  if(value.cost!==null&&cost===null)return null;
  return {id:value.id,occurred_at:value.occurred_at,provider:value.provider as AiProvider,model:value.model,tier:value.tier as AiUsage['tier'],kind:value.kind as AiUsage['kind'],
   input_tokens:value.input_tokens as number,cached_input_tokens:value.cached_input_tokens as number,output_tokens:value.output_tokens as number,
-  cost,currency:value.currency as string|null,feature_name:value.feature_name,agent_name:value.agent_name as string|null,actor_name:value.actor_name as string|null};
+  cost,currency:value.currency as string|null,feature_name:value.feature_name,agent_name:value.agent_name as string|null};
 }
 export function aiResponse(operation:AiOperation,value:unknown,input:unknown):AiPage<AiUsage>|AiOptionPage|AiTotals|null {
  if(operation==='options'){
