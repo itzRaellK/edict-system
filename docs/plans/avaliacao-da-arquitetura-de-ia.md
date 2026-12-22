@@ -64,7 +64,9 @@ Ordem sugerida pela avaliação: o 1 é a maior preocupação. Estado inicial de
 - **Leves:** sem o número do processo ao listar processos; 3 chamadas em "meus colegas"; uma leitura de documento acima de 60 s.
 - **Anexos misturados (registrado, decisão pendente):** a busca devolve trecho do anexo de outro cliente da mesma conversa. A resposta final não misturou.
 
-Fase 2: juiz por modelo para tom e completude, e repetições por provedor.
+**Depois da correção do filtro (22/12/2026), OpenAI, 3 rodadas:** 93,3% em cada rodada, nenhum caso instável, nenhuma falha crítica ou grave. US$ 4,97 no total (US$ 0,055 por caso) e 9,3 s por mensagem. O filtro de `record_statistics` passou a aceitar também o código gravado (`external`, `company`, situação das peças). Restam só falhas leves: os processos são citados pelo tipo de ação, sem o número.
+
+Fase 2: juiz por modelo para tom e completude, e comparação entre provedores.
 
 - **Hoje:** há custo, tokens e rastros (`ai.usage`, `traces`), mas nada mede se a resposta está certa: sem conjunto de casos, sem juiz por modelo, sem nota da pessoa.
 - **A checar:** conjunto de casos reais anonimizados por agente (roteamento, cadastros, leitura de documentos, peças), métrica de sucesso e onde rodar (teste ou job).

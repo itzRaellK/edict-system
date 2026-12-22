@@ -12,7 +12,8 @@ import {withSession,type RecordDatabase} from './record-management.js';
 interface Entity {
   noun:string;from:string;name:string;
   /** Field → what it is, for the model, and the text it is grouped and filtered by. */
-  fields:Record<string,{about:string;sql:string}>;
+  /** `code`: the value stored behind a label (external, company), also accepted by a filter, since the model may name either. */
+  fields:Record<string,{about:string;sql:string;code?:string}>;
   /** Fields shown with each record in a list. */
   shown:string[];
 }
@@ -24,7 +25,7 @@ export const STATISTICS={
   client:{noun:'clientes',from:'customers.clients_overview v JOIN customers.client_edit_details d USING (id)',name:'v.name',shown:['city','neighborhood','unit','origin'],fields:{
     neighborhood:{about:'bairro',sql:'v.neighborhood'},city:{about:'cidade, com a UF',sql:'v.city'},state:{about:'estado (UF)',sql:stateOf('v.city')},
     origin:{about:'origem',sql:"v.origin->>'name'"},unit:{about:'unidade',sql:"d.labels->>'unit'"},
-    person_type:{about:'pessoa física ou jurídica',sql:"CASE v.person_type WHEN 'company' THEN 'Pessoa jurídica' ELSE 'Pessoa física' END"},
+    person_type:{about:'pessoa física ou jurídica',sql:"CASE v.person_type WHEN 'company' THEN 'Pessoa jurídica' ELSE 'Pessoa física' END",code:'v.person_type'},
     came_from_lead:{about:'se veio de um lead',sql:"CASE WHEN v.lead_id IS NULL THEN 'Cadastro direto' ELSE 'Veio de lead' END"},
     has_case:{about:'se tem processo',sql:"CASE WHEN EXISTS(SELECT 1 FROM matters.cases_overview k WHERE k.client->>'id'=v.id::text AND k.status='active') THEN 'Com processo' ELSE 'Sem processo' END"},
     month:{about:'mês do cadastro (AAAA-MM)',sql:MONTH}}},
@@ -32,7 +33,7 @@ export const STATISTICS={
     matter_type:{about:'tipo de ação',sql:"v.matter_type->>'name'"},area:{about:'área do direito',sql:"v.matter_type->'area'->>'name'"},
     neighborhood:{about:'bairro',sql:"d.fields->>'neighborhood'"},city:{about:'cidade, com a UF',sql:'v.city'},state:{about:'estado (UF)',sql:stateOf('v.city')},
     unit:{about:'unidade',sql:"v.unit->>'name'"},situation:{about:'situação',sql:"v.situation->>'name'"},origin:{about:'origem',sql:"d.labels->>'origin'"},guide:{about:'guia',sql:"v.guide->>'name'"},
-    channel:{about:'Comercial externo ou online',sql:"CASE v.channel WHEN 'online' THEN 'Comercial online' ELSE 'Comercial externo' END"},
+    channel:{about:'Comercial externo ou online',sql:"CASE v.channel WHEN 'online' THEN 'Comercial online' ELSE 'Comercial externo' END",code:'v.channel'},
     converted:{about:'se já virou cliente',sql:"CASE WHEN v.client_id IS NULL THEN 'Ainda não é cliente' ELSE 'Já é cliente' END"},month:{about:'mês do cadastro (AAAA-MM)',sql:MONTH}}},
   case:{noun:'processos',from:'matters.cases_overview v',name:"v.client->>'name'",shown:['matter_type','phase','step','responsible'],fields:{
     matter_type:{about:'tipo de ação principal',sql:"v.matter_type->>'name'"},area:{about:'área do direito',sql:"v.practice_area->>'name'"},
@@ -41,7 +42,7 @@ export const STATISTICS={
     client:{about:'cliente',sql:"v.client->>'name'"},month:{about:'mês do cadastro (AAAA-MM)',sql:MONTH}}},
   pleading:{noun:'peças',from:'pleadings.pleadings_overview v',name:'v.client_name',shown:['pleading_type','situation','responsible'],fields:{
     pleading_type:{about:'tipo de peça',sql:'v.pleading_type'},matter_type:{about:'tipo de ação',sql:'v.matter_type'},responsible:{about:'responsável que assina',sql:'v.responsible'},
-    situation:{about:'situação',sql:"CASE v.situation WHEN 'generating' THEN 'Escrevendo' WHEN 'reviewing' THEN 'Em conferência' WHEN 'failed' THEN 'Não concluída' WHEN 'concluded' THEN 'Concluída' ELSE 'Nova' END"},
+    situation:{about:'situação',sql:"CASE v.situation WHEN 'generating' THEN 'Escrevendo' WHEN 'reviewing' THEN 'Em conferência' WHEN 'failed' THEN 'Não concluída' WHEN 'concluded' THEN 'Concluída' ELSE 'Nova' END",code:'v.situation'},
     client:{about:'cliente',sql:'v.client_name'},month:{about:'mês do pedido (AAAA-MM)',sql:MONTH}}},
 } satisfies Record<string,Entity>;
 type EntityName=keyof typeof STATISTICS;
@@ -68,9 +69,12 @@ const plain=(sql:string)=>`translate(lower(${sql}),'áàâãäéèêëíìîïó
 export async function recordStatistics(db:RecordDatabase,request:Request){
   const entity=STATISTICS[request.entity] as Entity,params:unknown[]=[],add=(value:unknown)=>'$'+params.push(value);
   const sqlOf=(field:string)=>`nullif(btrim(${entity.fields[field]!.sql}),'')`;
+  // The label or part of it ("externo"), or the stored code ("external"): "online" matched only by chance before.
+  const matchOf=(field:string,value:string)=>{const code=entity.fields[field]!.code,label=`strpos(${plain(sqlOf(field))},${plain(value+'::text')})>0`;
+    return code?`(${label} OR ${plain(code+'::text')}=${plain(value+'::text')})`:label;};
   const where=[request.status==='all'?'true':`v.status=${add(request.status)}`,
     ...request.filters.map(({field,value})=>value===null?`${sqlOf(field)} IS NULL`
-      :field==='state'?`${sqlOf(field)}=upper(${add(value)})`:`strpos(${plain(sqlOf(field))},${plain(add(value)+'::text')})>0`),
+      :field==='state'?`${sqlOf(field)}=upper(${add(value)})`:matchOf(field,add(value))),
     ...(request.from?[`v.created_at>=(${add(request.from)}::date)::timestamp AT TIME ZONE 'America/Sao_Paulo'`]:[]),
     ...(request.to?[`v.created_at<(${add(request.to)}::date+1)::timestamp AT TIME ZONE 'America/Sao_Paulo'`]:[])].join(' AND ');
   const groups=[...new Set(request.groupBy)],columns=groups.map(field=>`coalesce(${sqlOf(field)},'${MISSING}') AS ${field}`).join(',');

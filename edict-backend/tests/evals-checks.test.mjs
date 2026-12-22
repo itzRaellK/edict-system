@@ -48,3 +48,12 @@ test('known behaviors are recorded without counting, and runs are compared case 
   const previous={file:'antes.json',results:[{id:'c',status:'ok'}],summary:{passRate:100,costUsd:0}};
   assert.deepEqual(compare(previous,current).regressions.map(item=>item.id),['c']);
 });
+
+test('rounds are combined by majority, with the unstable cases named',async()=>{
+  const {combineRounds}=await import('../evals/checks.mjs');
+  const round=statuses=>{const results=statuses.map((status,index)=>({id:'c'+index,category:'x',status,checks:status==='ok'?[]:[{id:'k',severity:'light',ok:false}],known:[],turns:[{ms:1000,inputTokens:1,outputTokens:1,costUsd:0.01}],calls:[[]]}));return {results,summary:summarize(results)};};
+  const combined=combineRounds([round(['ok','ok']),round(['ok','falha-leve']),round(['ok','falha-leve'])]);
+  assert.deepEqual(combined.results.map(item=>item.status),['ok','falha-leve']);
+  assert.deepEqual(combined.summary.unstable.map(item=>item.id),['c1']);
+  assert.equal(combined.results[1].passed,1);assert.equal(combined.summary.passRate,66.7);
+});

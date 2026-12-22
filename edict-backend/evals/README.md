@@ -21,7 +21,7 @@ Nenhum dado real entra:
 | Grave | rota errada, fato errado ou ausente, tipo de resposta errado, valor sem resultado de ferramenta que o sustente, resposta sem fontes |
 | Leve | chamadas acima do esperado, a mesma chamada repetida, mais de 60 s |
 
-O caso vale pela pior falha. `known` registra um comportamento atual sem contar como falha: hoje, o anexo do chat de outro cliente da mesma conversa aparece na busca (decisão pendente).
+O caso vale pela pior falha. Com várias rodadas, vale a maioria (no empate, a pior), e o resultado mostra a média e a taxa de cada rodada, os casos instáveis e o custo por caso. `known` registra um comportamento atual sem contar como falha: hoje, o anexo do chat de outro cliente da mesma conversa aparece na busca (decisão pendente).
 
 **Fidelidade:** um valor conferido precisa estar também na saída de algum agente ou ferramenta daquele turno (traces), e a resposta precisa citar fontes. Os documentos citados precisam ser do cliente perguntado.
 
@@ -40,6 +40,8 @@ docker exec edict-backend-worker-1 node /app/evals/run.mjs /tmp/evals-context.js
 # 5. host: nota, comparação com a execução anterior e resultado em evals/results/
 docker cp edict-backend-worker-1:/tmp/evals-raw.json <tmp>/evals-raw.json
 node evals/score.mjs <tmp>/evals-context.json <tmp>/evals-raw.json
+# várias rodadas: um arquivo bruto por rodada (passo 4 repetido), todos no mesmo score
+node evals/score.mjs <tmp>/evals-context.json <tmp>/evals-raw-1.json <tmp>/evals-raw-2.json <tmp>/evals-raw-3.json
 # 6. container: apaga as conversas (os traces vão junto; por isso depois da nota)
 docker exec edict-backend-worker-1 node /app/evals/run.mjs --cleanup /tmp/evals-context.json /tmp/evals-raw.json
 ```

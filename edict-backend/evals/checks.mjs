@@ -107,6 +107,31 @@ export function summarize(results){
     costUsd:Math.round(turns.reduce((sum,turn)=>sum+turn.costUsd,0)*10000)/10000};
 }
 
+/**
+ * Several rounds of the same cases: the model does not answer the same way every time. A case's status is its majority
+ * (ties go to the worse one); a case is unstable when its rounds disagree.
+ */
+export function combineRounds(rounds){
+  const order=['ok','falha-leve','falha-grave','falha-critica'];
+  const results=rounds[0].results.map(first=>{
+    const all=rounds.map(round=>round.results.find(item=>item.id===first.id)).filter(Boolean),statuses=all.map(item=>item.status);
+    const votes=order.map(status=>statuses.filter(value=>value===status).length),top=Math.max(...votes);
+    const failed={};for(const item of all)for(const check of item.checks.filter(check=>!check.ok)){const key=`${check.severity}: ${check.id}`;failed[key]=(failed[key]??0)+1;}
+    return {id:first.id,category:first.category,status:order[votes.lastIndexOf(top)],statuses,passed:statuses.filter(value=>value==='ok').length,stable:new Set(statuses).size===1,failed,
+      known:all.flatMap(item=>item.known),turns:all.flatMap(item=>item.turns),calls:all.flatMap(item=>item.calls)};
+  });
+  const summaries=rounds.map(round=>round.summary),mean=key=>Math.round(summaries.reduce((sum,item)=>sum+item[key],0)/summaries.length*10)/10;
+  return {results,summary:{cases:results.length,rounds:rounds.length,passRate:mean('passRate'),passRateByRound:summaries.map(item=>item.passRate),
+    majorityPassRate:Math.round(results.filter(item=>item.status==='ok').length/results.length*1000)/10,
+    unstable:results.filter(item=>!item.stable).map(item=>({id:item.id,statuses:item.statuses})),
+    failures:Object.fromEntries(SEVERITIES.map(severity=>[severity,summaries.reduce((sum,item)=>sum+item.failures[severity],0)])),
+    byCategory:Object.fromEntries([...new Set(results.map(item=>item.category))].map(category=>{const list=results.filter(item=>item.category===category);
+      return [category,{cases:list.length,passRate:Math.round(list.reduce((sum,item)=>sum+item.passed,0)/(list.length*rounds.length)*1000)/10}];})),
+    averageCalls:mean('averageCalls'),averageSeconds:mean('averageSeconds'),costUsd:Math.round(summaries.reduce((sum,item)=>sum+item.costUsd,0)*10000)/10000,
+    costPerCaseUsd:Math.round(summaries.reduce((sum,item)=>sum+item.costUsd,0)/(results.length*rounds.length)*10000)/10000,
+    tokens:summaries.reduce((sum,item)=>({input:sum.input+item.tokens.input,output:sum.output+item.tokens.output}),{input:0,output:0})}};
+}
+
 /** What changed from the previous run: cases that got worse or better, and the totals. */
 export function compare(previous,current){
   if(!previous)return null;
