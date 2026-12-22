@@ -10,4 +10,4 @@ export function caseIdentity(type:string|null|undefined,lawsuit:string|null|unde
 }
 
 /** The same rule wherever processes reach the Sophia. */
-export const CASE_IDENTITY_RULE='Ao listar ou citar processos, use identificacao: tipo de ação e número CNJ, ou o protocolo. Sem número, diga que ainda não há número cadastrado; nunca invente um número. Depois de identificar um processo na conversa, chame-o pelo tipo de ação, sem repetir o número sem necessidade.';
+export const CASE_IDENTITY_RULE='Ao listar ou citar processos, use identificacao: tipo de ação e número CNJ, ou o protocolo. Sem número, diga que ainda não há número cadastrado; nunca invente um número. Depois de identificar um processo na conversa, chame-o pelo tipo de ação, sem repetir o número sem necessidade; se houver mais de um processo do mesmo tipo de ação, use o número sempre que for preciso para não haver dúvida.';

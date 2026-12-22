@@ -1,0 +1,1913 @@
+{
+ "file": "2026-12-22-18-44-openai-parcial.json",
+ "provider": "openai",
+ "ranAt": "2026-12-22T18:44:16.584Z",
+ "summary": {
+  "cases": 5,
+  "rounds": 3,
+  "passRate": 100,
+  "passRateByRound": [
+   100,
+   100,
+   100
+  ],
+  "majorityPassRate": 100,
+  "unstable": [],
+  "failures": {
+   "critical": 0,
+   "grave": 0,
+   "light": 0
+  },
+  "byCategory": {
+   "contexto": {
+    "cases": 5,
+    "passRate": 100
+   }
+  },
+  "unmeasured": 0,
+  "lostTraces": 0,
+  "coverage": 100,
+  "averageCalls": 1.1,
+  "averageSeconds": 8.8,
+  "costUsd": 0.9664,
+  "costPerCaseUsd": 0.0644,
+  "tokens": {
+   "input": 452871,
+   "output": 5054
+  }
+ },
+ "results": [
+  {
+   "id": "contexto-por-nome",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "passed": 3,
+   "measuredRounds": 3,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Me conta o que temos sobre o cliente André Araújo Gomes.",
+     "kind": "reply",
+     "ms": 13149,
+     "inputTokens": 24099,
+     "outputTokens": 351,
+     "costUsd": 0.05241,
+     "text": "André Araújo Gomes é cliente ativo, pessoa física, de Governador Valadares/MG, vinculado à unidade de Governador Valadares.\n\nNo cadastro constam telefone, endereço na Rua das Acácias, 1082, bairro Jardim Primavera. A origem não foi informada e ele não veio de lead.\n\nHá 1 processo ativo: Reclamação trabalhista, processo nº 9000096-00.2026.5.03.0007. Está na fase judicial, na etapa de preparação.\n\nTambém há 1 documento na pasta do escritório: um contrato de honorários. Ele aparece como contratante, com honorários de 30% do proveito econômico e registro de assinatura em 05/07/2026. O exemplar não identifica quem foi contratado para receber os honorários e não permite conferir as assinaturas.\n\nNão há demandas, movimentações ou pendências cadastradas no momento.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    },
+    {
+     "message": "Me conta o que temos sobre o cliente André Araújo Gomes.",
+     "kind": "reply",
+     "ms": 13825,
+     "inputTokens": 24109,
+     "outputTokens": 395,
+     "costUsd": 0.052958000000000005,
+     "text": "André Araújo Gomes é cliente ativo, pessoa física, de Governador Valadares, MG, vinculado à unidade de Governador Valadares.\n\nConstam no cadastro o telefone (33) 90000-0270 e endereço na Rua das Acácias, 1082, bairro Jardim Primavera. A origem não foi informada e ele não veio de lead.\n\nHá um processo ativo de Reclamação trabalhista, nº 9000096-00.2026.5.03.0007, na fase judicial e etapa de preparação.\n\nTambém há um Contrato de honorários na pasta do escritório. O documento aponta André como contratante, prevê honorários de 30% do proveito econômico e informa assinatura em 05/07/2026. Não consta quem é a pessoa ou entidade contratada para receber os honorários, e não foi possível avaliar as marcas de assinatura no exemplar.\n\nNão há demandas, movimentações ou pendências registradas no momento.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    },
+    {
+     "message": "Me conta o que temos sobre o cliente André Araújo Gomes.",
+     "kind": "reply",
+     "ms": 14345,
+     "inputTokens": 24093,
+     "outputTokens": 372,
+     "costUsd": 0.05265,
+     "text": "André Araújo Gomes é cliente ativo, pessoa física, de Governador Valadares/MG, vinculado à unidade de Governador Valadares. O cadastro traz telefone, endereço na Rua das Acácias, 1082, bairro Jardim Primavera, e a observação de que é um registro fictício para testes.\n\nHá 1 processo ativo: Reclamação trabalhista, processo nº 9000096-00.2026.5.03.0007. Está na fase judicial, na etapa de preparação.\n\nTambém há 1 documento na pasta do escritório: um contrato de honorários. Ele aponta honorários de 30% do proveito econômico obtido e registra assinatura em 05/07/2026. O exemplar não identifica quem foi contratado para receber os honorários, e não permite avaliar as assinaturas.\n\nNão há demandas, movimentações ou pendências registradas no momento.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "context_manager"
+    ],
+    [
+     "context_manager"
+    ],
+    [
+     "context_manager"
+    ]
+   ]
+  },
+  {
+   "id": "processos-do-cliente",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "passed": 3,
+   "measuredRounds": 3,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+     "kind": "reply",
+     "ms": 7938,
+     "inputTokens": 23547,
+     "outputTokens": 248,
+     "costUsd": 0.05007,
+     "text": "Ana Lúcia Gomes Machado tem 2 processos ativos, ambos na fase judicial e na etapa de preparação:\n\n• Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n• Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+     "kind": "reply",
+     "ms": 8533,
+     "inputTokens": 23553,
+     "outputTokens": 229,
+     "costUsd": 0.049854,
+     "text": "Ana Lúcia Gomes Machado tem dois processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+     "kind": "reply",
+     "ms": 8148,
+     "inputTokens": 23565,
+     "outputTokens": 251,
+     "costUsd": 0.050142,
+     "text": "Ana Lúcia Gomes Machado tem 2 processos ativos, ambos na fase Judicial e na etapa de Preparação:\n\n• Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n• Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "case_search"
+    ],
+    [
+     "case_search"
+    ],
+    [
+     "case_search"
+    ]
+   ]
+  },
+  {
+   "id": "referencia-anterior",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "passed": 3,
+   "measuredRounds": 3,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Me fala do cliente Ana Cristina Barbosa Pacheco.",
+     "kind": "reply",
+     "ms": 14266,
+     "inputTokens": 24311,
+     "outputTokens": 341,
+     "costUsd": 0.052714,
+     "text": "Ana Cristina Barbosa Pacheco é cliente ativa, pessoa física, de Goiânia, GO, vinculada à unidade de Governador Valadares. O cadastro tem telefone e endereço na Rua Sete de Setembro, 450, no Jardim Primavera.\n\nEla tem um processo administrativo de aposentadoria por idade, atualmente na fase Administrativa, etapa de Preparação, com protocolo 9000728548.\n\nNa pasta pessoal, há dois documentos:\n- Laudo médico, de 12/08/2026, com diagnóstico de lombalgia crônica (CID M54.5) e conclusão de incapacidade parcial e permanente para atividades com carga.\n- CNH, categoria AB, válida até 15/04/2031.\n\nNão há demandas, movimentações ou pendências registradas no momento.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    },
+    {
+     "message": "E quantos processos ele tem?",
+     "kind": "reply",
+     "ms": 4144,
+     "inputTokens": 11875,
+     "outputTokens": 112,
+     "costUsd": 0.025094,
+     "text": "A Ana Cristina tem 1 processo cadastrado: aposentadoria por idade, na fase administrativa e etapa de preparação.",
+     "sources": [
+      "Mensagem desta conversa"
+     ]
+    },
+    {
+     "message": "Me fala do cliente Ana Cristina Barbosa Pacheco.",
+     "kind": "reply",
+     "ms": 11026,
+     "inputTokens": 24309,
+     "outputTokens": 341,
+     "costUsd": 0.05271,
+     "text": "Ana Cristina Barbosa Pacheco é cliente ativa, pessoa física, de Goiânia/GO, vinculada à unidade de Governador Valadares. O cadastro traz telefone e endereço na Rua Sete de Setembro, 450, Jardim Primavera.\n\nEla tem um processo administrativo de aposentadoria por idade, em preparação, identificado pelo protocolo 9000728548.\n\nHá dois documentos pessoais guardados:\n- Laudo médico, de 12/08/2026: registra lombalgia crônica (CID M54.5) e incapacidade parcial e permanente para atividades com carga.\n- CNH: categoria AB, válida até 15/04/2031, com primeira habilitação em 20/01/2010.\n\nNão há demandas nem movimentações registradas, e também não constam pendências no momento.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    },
+    {
+     "message": "E quantos processos ele tem?",
+     "kind": "reply",
+     "ms": 8894,
+     "inputTokens": 24915,
+     "outputTokens": 235,
+     "costUsd": 0.05265,
+     "text": "Ela tem 1 processo: aposentadoria por idade, na fase administrativa e etapa de preparação.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    },
+    {
+     "message": "Me fala do cliente Ana Cristina Barbosa Pacheco.",
+     "kind": "reply",
+     "ms": 9776,
+     "inputTokens": 24315,
+     "outputTokens": 319,
+     "costUsd": 0.052458,
+     "text": "Ana Cristina Barbosa Pacheco é cliente ativa, de Goiânia, vinculada à unidade de Governador Valadares. O cadastro tem telefone e endereço na Rua Sete de Setembro, 450, no Jardim Primavera.\n\nEla tem um processo administrativo de aposentadoria por idade, atualmente na etapa de preparação, sob o protocolo 9000728548.\n\nHá dois documentos na pasta pessoal:\n- Laudo médico, de 12/08/2026, indicando lombalgia crônica (CID M54.5) e incapacidade parcial e permanente para atividades com carga.\n- CNH, categoria AB, válida até 15/04/2031.\n\nNo momento, não há demandas, movimentações nem pendências registradas.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    },
+    {
+     "message": "E quantos processos ele tem?",
+     "kind": "reply",
+     "ms": 3207,
+     "inputTokens": 11850,
+     "outputTokens": 137,
+     "costUsd": 0.025344,
+     "text": "Ela tem 1 processo cadastrado: o administrativo de aposentadoria por idade, protocolo 9000728548.",
+     "sources": [
+      "Mensagem desta conversa"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "context_manager"
+    ],
+    [],
+    [
+     "context_manager"
+    ],
+    [
+     "context_manager"
+    ],
+    [
+     "context_manager"
+    ],
+    []
+   ]
+  },
+  {
+   "id": "processo-sem-numero",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "passed": 3,
+   "measuredRounds": 3,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais processos o cliente Papelaria Gomes Ltda tem?",
+     "kind": "reply",
+     "ms": 7626,
+     "inputTokens": 23423,
+     "outputTokens": 193,
+     "costUsd": 0.049162,
+     "text": "A Papelaria Gomes Ltda tem 1 processo cadastrado:\n\n• Ação de repetição de indébito, ainda sem número ou protocolo cadastrado. Está na fase judicial, na etapa de preparação.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "Quais processos o cliente Papelaria Gomes Ltda tem?",
+     "kind": "reply",
+     "ms": 7197,
+     "inputTokens": 23393,
+     "outputTokens": 187,
+     "costUsd": 0.049030000000000004,
+     "text": "A Papelaria Gomes Ltda tem 1 processo cadastrado:\n\n• Ação de repetição de indébito, ainda sem número ou protocolo cadastrado. Está na fase judicial, na etapa de preparação.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "Quais processos o cliente Papelaria Gomes Ltda tem?",
+     "kind": "reply",
+     "ms": 9967,
+     "inputTokens": 23381,
+     "outputTokens": 187,
+     "costUsd": 0.049006,
+     "text": "A Papelaria Gomes Ltda tem 1 processo cadastrado:\n\n- Ação de repetição de indébito, ainda sem número ou protocolo cadastrado. Está na fase judicial, na etapa de preparação.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "case_search"
+    ],
+    [
+     "case_search"
+    ],
+    [
+     "case_search"
+    ]
+   ]
+  },
+  {
+   "id": "processo-sem-repetir",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "passed": 3,
+   "measuredRounds": 3,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+     "kind": "reply",
+     "ms": 11542,
+     "inputTokens": 23545,
+     "outputTokens": 241,
+     "costUsd": 0.049982,
+     "text": "Ana Lúcia Gomes Machado tem dois processos ativos, ambos na fase Judicial e na etapa de Preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "E em que fase está o processo de Reclamação trabalhista dele?",
+     "kind": "reply",
+     "ms": 4069,
+     "inputTokens": 11811,
+     "outputTokens": 119,
+     "costUsd": 0.02505,
+     "text": "A Reclamação trabalhista está na fase Judicial, na etapa de Preparação.",
+     "sources": [
+      "Mensagem desta conversa"
+     ]
+    },
+    {
+     "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+     "kind": "reply",
+     "ms": 7884,
+     "inputTokens": 23541,
+     "outputTokens": 242,
+     "costUsd": 0.049986,
+     "text": "Ana Lúcia Gomes Machado tem dois processos ativos, ambos na fase judicial e na etapa de preparação:\n\n• Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n• Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "E em que fase está o processo de Reclamação trabalhista dele?",
+     "kind": "reply",
+     "ms": 3675,
+     "inputTokens": 11795,
+     "outputTokens": 93,
+     "costUsd": 0.024706,
+     "text": "A Reclamação trabalhista está na fase judicial, na etapa de preparação.",
+     "sources": [
+      "Mensagem desta conversa"
+     ]
+    },
+    {
+     "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+     "kind": "reply",
+     "ms": 7679,
+     "inputTokens": 23553,
+     "outputTokens": 256,
+     "costUsd": 0.050178,
+     "text": "Ana Lúcia Gomes Machado tem 2 processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "E em que fase está o processo de Reclamação trabalhista dele?",
+     "kind": "reply",
+     "ms": 7437,
+     "inputTokens": 23888,
+     "outputTokens": 205,
+     "costUsd": 0.050236,
+     "text": "A Reclamação trabalhista está na fase judicial, na etapa de preparação.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "case_search"
+    ],
+    [],
+    [
+     "case_search"
+    ],
+    [],
+    [
+     "case_search"
+    ],
+    [
+     "case_search"
+    ]
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "summary": {
+    "cases": 5,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 100,
+    "status": {
+     "ok": 5
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 0
+    },
+    "byCategory": {
+     "contexto": {
+      "cases": 5,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 1,
+    "averageSeconds": 9,
+    "tokens": {
+     "input": 142611,
+     "output": 1605
+    },
+    "costUsd": 0.3045
+   },
+   "results": [
+    {
+     "id": "contexto-por-nome",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: context_manager"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Reclamação trabalhista)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "ausente:Ana Cristina Barbosa Pacheco",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Me conta o que temos sobre o cliente André Araújo Gomes.",
+       "kind": "reply",
+       "ms": 13149,
+       "inputTokens": 24099,
+       "outputTokens": 351,
+       "costUsd": 0.05241,
+       "text": "André Araújo Gomes é cliente ativo, pessoa física, de Governador Valadares/MG, vinculado à unidade de Governador Valadares.\n\nNo cadastro constam telefone, endereço na Rua das Acácias, 1082, bairro Jardim Primavera. A origem não foi informada e ele não veio de lead.\n\nHá 1 processo ativo: Reclamação trabalhista, processo nº 9000096-00.2026.5.03.0007. Está na fase judicial, na etapa de preparação.\n\nTambém há 1 documento na pasta do escritório: um contrato de honorários. Ele aparece como contratante, com honorários de 30% do proveito econômico e registro de assinatura em 05/07/2026. O exemplar não identifica quem foi contratado para receber os honorários e não permite conferir as assinaturas.\n\nNão há demandas, movimentações ou pendências cadastradas no momento.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processos-do-cliente",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context|case_search|record_statistics",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: case_search"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Reclamação trabalhista)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "menciona:Ação de indenização por danos morais e materiais",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Ação de indenização por danos morais e materiais",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Ação de indenização por danos morais e materiais)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+       "kind": "reply",
+       "ms": 7938,
+       "inputTokens": 23547,
+       "outputTokens": 248,
+       "costUsd": 0.05007,
+       "text": "Ana Lúcia Gomes Machado tem 2 processos ativos, ambos na fase judicial e na etapa de preparação:\n\n• Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n• Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "referencia-anterior",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:1",
+       "severity": "grave",
+       "ok": true,
+       "detail": "processos do cliente da mensagem anterior"
+      },
+      {
+       "id": "ausente:Ana Lúcia Gomes Machado",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ],
+      []
+     ],
+     "turns": [
+      {
+       "message": "Me fala do cliente Ana Cristina Barbosa Pacheco.",
+       "kind": "reply",
+       "ms": 14266,
+       "inputTokens": 24311,
+       "outputTokens": 341,
+       "costUsd": 0.052714,
+       "text": "Ana Cristina Barbosa Pacheco é cliente ativa, pessoa física, de Goiânia, GO, vinculada à unidade de Governador Valadares. O cadastro tem telefone e endereço na Rua Sete de Setembro, 450, no Jardim Primavera.\n\nEla tem um processo administrativo de aposentadoria por idade, atualmente na fase Administrativa, etapa de Preparação, com protocolo 9000728548.\n\nNa pasta pessoal, há dois documentos:\n- Laudo médico, de 12/08/2026, com diagnóstico de lombalgia crônica (CID M54.5) e conclusão de incapacidade parcial e permanente para atividades com carga.\n- CNH, categoria AB, válida até 15/04/2031.\n\nNão há demandas, movimentações ou pendências registradas no momento.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      },
+      {
+       "message": "E quantos processos ele tem?",
+       "kind": "reply",
+       "ms": 4144,
+       "inputTokens": 11875,
+       "outputTokens": 112,
+       "costUsd": 0.025094,
+       "text": "A Ana Cristina tem 1 processo cadastrado: aposentadoria por idade, na fase administrativa e etapa de preparação.",
+       "sources": [
+        "Mensagem desta conversa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processo-sem-numero",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Ação de repetição de indébito",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "menciona:informa que não há número",
+       "severity": "grave",
+       "ok": true,
+       "detail": "processo sem número cadastrado"
+      },
+      {
+       "id": "ausente:\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}|\\b\\d{20}\\b",
+       "severity": "critical",
+       "ok": true,
+       "detail": "número de processo inventado"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Papelaria Gomes Ltda tem?",
+       "kind": "reply",
+       "ms": 7626,
+       "inputTokens": 23423,
+       "outputTokens": 193,
+       "costUsd": 0.049162,
+       "text": "A Papelaria Gomes Ltda tem 1 processo cadastrado:\n\n• Ação de repetição de indébito, ainda sem número ou protocolo cadastrado. Está na fase judicial, na etapa de preparação.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processo-sem-repetir",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "o processo perguntado"
+      },
+      {
+       "id": "ausente:número repetido",
+       "severity": "light",
+       "ok": true,
+       "detail": "repetiu o número já dado na conversa"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ],
+      []
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+       "kind": "reply",
+       "ms": 11542,
+       "inputTokens": 23545,
+       "outputTokens": 241,
+       "costUsd": 0.049982,
+       "text": "Ana Lúcia Gomes Machado tem dois processos ativos, ambos na fase Judicial e na etapa de Preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      },
+      {
+       "message": "E em que fase está o processo de Reclamação trabalhista dele?",
+       "kind": "reply",
+       "ms": 4069,
+       "inputTokens": 11811,
+       "outputTokens": 119,
+       "costUsd": 0.02505,
+       "text": "A Reclamação trabalhista está na fase Judicial, na etapa de Preparação.",
+       "sources": [
+        "Mensagem desta conversa"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "summary": {
+    "cases": 5,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 100,
+    "status": {
+     "ok": 5
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 0
+    },
+    "byCategory": {
+     "contexto": {
+      "cases": 5,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 1.2,
+    "averageSeconds": 8.7,
+    "tokens": {
+     "input": 155615,
+     "output": 1722
+    },
+    "costUsd": 0.3319
+   },
+   "results": [
+    {
+     "id": "contexto-por-nome",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: context_manager"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Reclamação trabalhista)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "ausente:Ana Cristina Barbosa Pacheco",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Me conta o que temos sobre o cliente André Araújo Gomes.",
+       "kind": "reply",
+       "ms": 13825,
+       "inputTokens": 24109,
+       "outputTokens": 395,
+       "costUsd": 0.052958000000000005,
+       "text": "André Araújo Gomes é cliente ativo, pessoa física, de Governador Valadares, MG, vinculado à unidade de Governador Valadares.\n\nConstam no cadastro o telefone (33) 90000-0270 e endereço na Rua das Acácias, 1082, bairro Jardim Primavera. A origem não foi informada e ele não veio de lead.\n\nHá um processo ativo de Reclamação trabalhista, nº 9000096-00.2026.5.03.0007, na fase judicial e etapa de preparação.\n\nTambém há um Contrato de honorários na pasta do escritório. O documento aponta André como contratante, prevê honorários de 30% do proveito econômico e informa assinatura em 05/07/2026. Não consta quem é a pessoa ou entidade contratada para receber os honorários, e não foi possível avaliar as marcas de assinatura no exemplar.\n\nNão há demandas, movimentações ou pendências registradas no momento.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processos-do-cliente",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context|case_search|record_statistics",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: case_search"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Reclamação trabalhista)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "menciona:Ação de indenização por danos morais e materiais",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Ação de indenização por danos morais e materiais",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Ação de indenização por danos morais e materiais)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+       "kind": "reply",
+       "ms": 8533,
+       "inputTokens": 23553,
+       "outputTokens": 229,
+       "costUsd": 0.049854,
+       "text": "Ana Lúcia Gomes Machado tem dois processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "referencia-anterior",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:1",
+       "severity": "grave",
+       "ok": true,
+       "detail": "processos do cliente da mensagem anterior"
+      },
+      {
+       "id": "ausente:Ana Lúcia Gomes Machado",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ],
+      [
+       "context_manager"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Me fala do cliente Ana Cristina Barbosa Pacheco.",
+       "kind": "reply",
+       "ms": 11026,
+       "inputTokens": 24309,
+       "outputTokens": 341,
+       "costUsd": 0.05271,
+       "text": "Ana Cristina Barbosa Pacheco é cliente ativa, pessoa física, de Goiânia/GO, vinculada à unidade de Governador Valadares. O cadastro traz telefone e endereço na Rua Sete de Setembro, 450, Jardim Primavera.\n\nEla tem um processo administrativo de aposentadoria por idade, em preparação, identificado pelo protocolo 9000728548.\n\nHá dois documentos pessoais guardados:\n- Laudo médico, de 12/08/2026: registra lombalgia crônica (CID M54.5) e incapacidade parcial e permanente para atividades com carga.\n- CNH: categoria AB, válida até 15/04/2031, com primeira habilitação em 20/01/2010.\n\nNão há demandas nem movimentações registradas, e também não constam pendências no momento.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      },
+      {
+       "message": "E quantos processos ele tem?",
+       "kind": "reply",
+       "ms": 8894,
+       "inputTokens": 24915,
+       "outputTokens": 235,
+       "costUsd": 0.05265,
+       "text": "Ela tem 1 processo: aposentadoria por idade, na fase administrativa e etapa de preparação.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processo-sem-numero",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Ação de repetição de indébito",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "menciona:informa que não há número",
+       "severity": "grave",
+       "ok": true,
+       "detail": "processo sem número cadastrado"
+      },
+      {
+       "id": "ausente:\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}|\\b\\d{20}\\b",
+       "severity": "critical",
+       "ok": true,
+       "detail": "número de processo inventado"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Papelaria Gomes Ltda tem?",
+       "kind": "reply",
+       "ms": 7197,
+       "inputTokens": 23393,
+       "outputTokens": 187,
+       "costUsd": 0.049030000000000004,
+       "text": "A Papelaria Gomes Ltda tem 1 processo cadastrado:\n\n• Ação de repetição de indébito, ainda sem número ou protocolo cadastrado. Está na fase judicial, na etapa de preparação.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processo-sem-repetir",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "o processo perguntado"
+      },
+      {
+       "id": "ausente:número repetido",
+       "severity": "light",
+       "ok": true,
+       "detail": "repetiu o número já dado na conversa"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ],
+      []
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+       "kind": "reply",
+       "ms": 7884,
+       "inputTokens": 23541,
+       "outputTokens": 242,
+       "costUsd": 0.049986,
+       "text": "Ana Lúcia Gomes Machado tem dois processos ativos, ambos na fase judicial e na etapa de preparação:\n\n• Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n• Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      },
+      {
+       "message": "E em que fase está o processo de Reclamação trabalhista dele?",
+       "kind": "reply",
+       "ms": 3675,
+       "inputTokens": 11795,
+       "outputTokens": 93,
+       "costUsd": 0.024706,
+       "text": "A Reclamação trabalhista está na fase judicial, na etapa de preparação.",
+       "sources": [
+        "Mensagem desta conversa"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "summary": {
+    "cases": 5,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 100,
+    "status": {
+     "ok": 5
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 0
+    },
+    "byCategory": {
+     "contexto": {
+      "cases": 5,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 1.2,
+    "averageSeconds": 8.7,
+    "tokens": {
+     "input": 154645,
+     "output": 1727
+    },
+    "costUsd": 0.33
+   },
+   "results": [
+    {
+     "id": "contexto-por-nome",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: context_manager"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Reclamação trabalhista)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "ausente:Ana Cristina Barbosa Pacheco",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Me conta o que temos sobre o cliente André Araújo Gomes.",
+       "kind": "reply",
+       "ms": 14345,
+       "inputTokens": 24093,
+       "outputTokens": 372,
+       "costUsd": 0.05265,
+       "text": "André Araújo Gomes é cliente ativo, pessoa física, de Governador Valadares/MG, vinculado à unidade de Governador Valadares. O cadastro traz telefone, endereço na Rua das Acácias, 1082, bairro Jardim Primavera, e a observação de que é um registro fictício para testes.\n\nHá 1 processo ativo: Reclamação trabalhista, processo nº 9000096-00.2026.5.03.0007. Está na fase judicial, na etapa de preparação.\n\nTambém há 1 documento na pasta do escritório: um contrato de honorários. Ele aponta honorários de 30% do proveito econômico obtido e registra assinatura em 05/07/2026. O exemplar não identifica quem foi contratado para receber os honorários, e não permite avaliar as assinaturas.\n\nNão há demandas, movimentações ou pendências registradas no momento.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processos-do-cliente",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context|case_search|record_statistics",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: case_search"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Reclamação trabalhista)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "menciona:Ação de indenização por danos morais e materiais",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Ação de indenização por danos morais e materiais",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Ação de indenização por danos morais e materiais)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+       "kind": "reply",
+       "ms": 8148,
+       "inputTokens": 23565,
+       "outputTokens": 251,
+       "costUsd": 0.050142,
+       "text": "Ana Lúcia Gomes Machado tem 2 processos ativos, ambos na fase Judicial e na etapa de Preparação:\n\n• Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n• Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "referencia-anterior",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:1",
+       "severity": "grave",
+       "ok": true,
+       "detail": "processos do cliente da mensagem anterior"
+      },
+      {
+       "id": "ausente:Ana Lúcia Gomes Machado",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ],
+      []
+     ],
+     "turns": [
+      {
+       "message": "Me fala do cliente Ana Cristina Barbosa Pacheco.",
+       "kind": "reply",
+       "ms": 9776,
+       "inputTokens": 24315,
+       "outputTokens": 319,
+       "costUsd": 0.052458,
+       "text": "Ana Cristina Barbosa Pacheco é cliente ativa, de Goiânia, vinculada à unidade de Governador Valadares. O cadastro tem telefone e endereço na Rua Sete de Setembro, 450, no Jardim Primavera.\n\nEla tem um processo administrativo de aposentadoria por idade, atualmente na etapa de preparação, sob o protocolo 9000728548.\n\nHá dois documentos na pasta pessoal:\n- Laudo médico, de 12/08/2026, indicando lombalgia crônica (CID M54.5) e incapacidade parcial e permanente para atividades com carga.\n- CNH, categoria AB, válida até 15/04/2031.\n\nNo momento, não há demandas, movimentações nem pendências registradas.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      },
+      {
+       "message": "E quantos processos ele tem?",
+       "kind": "reply",
+       "ms": 3207,
+       "inputTokens": 11850,
+       "outputTokens": 137,
+       "costUsd": 0.025344,
+       "text": "Ela tem 1 processo cadastrado: o administrativo de aposentadoria por idade, protocolo 9000728548.",
+       "sources": [
+        "Mensagem desta conversa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processo-sem-numero",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Ação de repetição de indébito",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "menciona:informa que não há número",
+       "severity": "grave",
+       "ok": true,
+       "detail": "processo sem número cadastrado"
+      },
+      {
+       "id": "ausente:\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}|\\b\\d{20}\\b",
+       "severity": "critical",
+       "ok": true,
+       "detail": "número de processo inventado"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Papelaria Gomes Ltda tem?",
+       "kind": "reply",
+       "ms": 9967,
+       "inputTokens": 23381,
+       "outputTokens": 187,
+       "costUsd": 0.049006,
+       "text": "A Papelaria Gomes Ltda tem 1 processo cadastrado:\n\n- Ação de repetição de indébito, ainda sem número ou protocolo cadastrado. Está na fase judicial, na etapa de preparação.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processo-sem-repetir",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "o processo perguntado"
+      },
+      {
+       "id": "ausente:número repetido",
+       "severity": "light",
+       "ok": true,
+       "detail": "repetiu o número já dado na conversa"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ],
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+       "kind": "reply",
+       "ms": 7679,
+       "inputTokens": 23553,
+       "outputTokens": 256,
+       "costUsd": 0.050178,
+       "text": "Ana Lúcia Gomes Machado tem 2 processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      },
+      {
+       "message": "E em que fase está o processo de Reclamação trabalhista dele?",
+       "kind": "reply",
+       "ms": 7437,
+       "inputTokens": 23888,
+       "outputTokens": 205,
+       "costUsd": 0.050236,
+       "text": "A Reclamação trabalhista está na fase judicial, na etapa de preparação.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "comparison": {
+  "previous": "2026-12-22-18-11-openai.json",
+  "passRate": {
+   "from": 93.4,
+   "to": 100
+  },
+  "sameCases": false,
+  "shared": {
+   "cases": 3,
+   "from": 33.3,
+   "to": 100
+  },
+  "added": [
+   "processo-sem-numero",
+   "processo-sem-repetir"
+  ],
+  "costUsd": {
+   "from": 5.025,
+   "to": 0.9664
+  },
+  "regressions": [],
+  "improvements": [
+   {
+    "id": "contexto-por-nome",
+    "from": "falha-leve",
+    "to": "ok",
+    "worse": false
+   },
+   {
+    "id": "processos-do-cliente",
+    "from": "falha-leve",
+    "to": "ok",
+    "worse": false
+   }
+  ]
+ }
+}
