@@ -9,6 +9,7 @@ import {Skeleton} from '../Skeleton';
 import {toast} from '../toast';
 import {PleadingEditor} from './PleadingEditor';
 import {CaseDocuments} from './CaseDocuments';
+import {PleadingPendencies} from './PleadingPendencies';
 import {pleadingMessage,situationLabels} from './pleading-text';
 import '../clients/client-folder.css';
 import '../context/context.css';
@@ -44,10 +45,14 @@ export function PleadingEditorModal({id,open,onClose}:{id:string|null;open:boole
  return <Modal open={open&&!!id} title={pleading?`${pleading.type} · ${pleading.clientName}`:'Peça'} size="viewer" className="file-viewer pleading-editor-modal" actions={actions} onClose={onClose}>
   <div className="pleading-editor-stage context-split is-open pleading-columns">
    {draft&&!working&&pleading&&presence.session?<PleadingEditor key={draft.id+pleading.situation} id={pleading.id} label={`Documento de ${pleading.clientName}`} presence={presence} onPending={pending}/>
-   :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working}>
-    {!detail?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{working?'A peça ainda está sendo escrita.':draft?'Abrindo o documento…':'Esta peça não tem rascunho disponível.'}</p></>}
+   :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working||!!draft}>
+    {/* Until the editor opens (the pleading, then the presence) one skeleton stays on, without a text in between. */}
+    {!detail||draft&&!working?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{working?'A peça ainda está sendo escrita.':'Esta peça não tem rascunho disponível.'}</p></>}
    </section>}
-   <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
+   <div className="pleading-side">
+    <PleadingPendencies items={detail?.pending??null} onChanged={()=>void load()}/>
+    <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
+   </div>
   </div>
  </Modal>;
 }

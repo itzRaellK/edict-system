@@ -11,8 +11,9 @@ export interface RecordPresence {
  report(version:string):void;
 }
 /**
- * Who has this record open. `canEdit` asks for the place of who edits as soon as the record allows it; whoever finds it
- * taken only looks, and takes it by choice when it becomes free.
+ * Who has this record open. `canEdit` asks for the place of who edits as soon as the record allows it, and again whenever
+ * the place becomes free (a session that left or expired): the record opens in edit mode when nobody edits. Whoever finds
+ * it taken only looks; the server gives the place to one person at a time.
  */
 export function useRecordPresence(kind:PresenceKind,id:string|null,canEdit:boolean):RecordPresence{
  const [state,setState]=useState<PresenceState|null>(null),session=useRef<string|null>(null),wanted=useRef(canEdit);wanted.current=canEdit;
@@ -32,6 +33,8 @@ export function useRecordPresence(kind:PresenceKind,id:string|null,canEdit:boole
   return()=>{active=false;clearTimeout(retry);stop();if(session.current)void bridge.leave({session:session.current});session.current=null;setState(null);};
  },[kind,id]);
  useEffect(()=>{if(session.current)void window.edict?.presence.update({session:session.current,edit:canEdit});},[canEdit]);
+ const free=!!state&&!state.people.some(person=>person.editing);
+ useEffect(()=>{if(canEdit&&free&&session.current)void window.edict?.presence.update({session:session.current,edit:true});},[canEdit,free]);
  const takeEdit=useCallback(()=>{if(session.current)void window.edict?.presence.update({session:session.current,edit:true});},[]);
  const report=useCallback((version:string)=>{if(session.current)void window.edict?.presence.update({session:session.current,version});},[]);
  const people=state?.people??nobody,editor=people.find(person=>person.editing)??null;

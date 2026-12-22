@@ -10,6 +10,7 @@ import {toast} from '../toast';
 import {PresencePeople} from '../presence/PresencePeople';
 import {useRecordPresence} from '../presence/useRecordPresence';
 import {CaseDocuments} from './CaseDocuments';
+import {PleadingPendencies} from './PleadingPendencies';
 import {PleadingConfirmModal} from './PleadingConfirmModal';
 import {PleadingEditor} from './PleadingEditor';
 import {processNumber} from '../cases/case-option';
@@ -101,7 +102,10 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
    :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working||waiting}>
     {!detail||waiting?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{documentState(detail)}</p></>}
    </section>}
-   <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
+   <div className="pleading-side">
+    <PleadingPendencies items={detail?.pending??null} onChanged={()=>void load(true)}/>
+    <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
+   </div>
   </div>
   <PleadingConfirmModal action={concluding?'conclude':null} pleading={pleading??null} busy={busy} onClose={()=>setConcluding(false)}
    onConfirm={()=>void act(()=>window.edict!.pleadings.conclude({id}),()=>{setConcluding(false);return 'Peça concluída e guardada na pasta do processo.';})}/>

@@ -235,3 +235,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 ## Pela Sophia (22/12/2026)
 
 A Sophia pede a escrita ou a correção de uma peça pelo cartão de confirmação (também de uma peça anexada em Word), acompanha por `pleading_status` e avisa na conversa e no sino quando a peça fica pronta ou falha. O cartão do aviso abre o editor Word num modal, o mesmo da página da peça. Ver [peças pela Sophia](../plans/pecas-pela-sophia.md).
+
+## Pendências na tela (22/12/2026)
+
+As pendências que os agentes deixam (`pleadings.pending_items`) aparecem no bloco "Pendências", acima de "Documentos do processo", na página da peça e no editor do chat (`PleadingPendencies`): as em aberto primeiro, cada uma com uma caixa para marcar como resolvida (quem e quando ficam no banco), e as resolvidas embaixo, riscadas. A peça abre em edição quando ninguém está editando: a presença pede o lugar de quem edita ao entrar e sempre que ele fica livre.
