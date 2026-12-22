@@ -35,6 +35,8 @@ export function PleadingEditorModal({id,open,onClose}:{id:string|null;open:boole
  const pleading=detail?.pleading,draft=detail?.drafts[0],working=pleading?.situation==='generating';
  const editable=open&&!!draft&&!working&&pleading?.situation!=='concluded';
  const presence=useRecordPresence('pleading',open&&pleading?pleading.id:null,editable);
+ // The editor opens once, in the right mode: when this person edits, or when someone else already does (then it reads).
+ const settled=!!presence.session&&(!editable||!!presence.editor);
  const pending=useCallback(()=>{},[]);
  const actions=pleading&&<>
   <span className="file-viewer-meta">{situationLabels[pleading.situation]}</span>
@@ -44,7 +46,7 @@ export function PleadingEditorModal({id,open,onClose}:{id:string|null;open:boole
  </>;
  return <Modal open={open&&!!id} title={pleading?`${pleading.type} · ${pleading.clientName}`:'Peça'} titleExtra={pleading?<PleadingPendencies items={detail?.pending??null} onChanged={()=>void load()}/>:undefined} size="viewer" className="file-viewer pleading-editor-modal" actions={actions} onClose={onClose}>
   <div className="pleading-editor-stage context-split is-open pleading-columns">
-   {draft&&!working&&pleading&&presence.session?<PleadingEditor key={draft.id+pleading.situation} id={pleading.id} label={`Documento de ${pleading.clientName}`} presence={presence} onPending={pending}/>
+   {draft&&!working&&pleading&&settled?<PleadingEditor key={draft.id+pleading.situation} id={pleading.id} label={`Documento de ${pleading.clientName}`} presence={presence} onPending={pending}/>
    :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working||!!draft}>
     {/* Until the editor opens (the pleading, then the presence) one skeleton stays on, without a text in between. */}
     {!detail||draft&&!working?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{working?'A peça ainda está sendo escrita.':'Esta peça não tem rascunho disponível.'}</p></>}

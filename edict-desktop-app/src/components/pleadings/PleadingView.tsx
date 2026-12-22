@@ -42,6 +42,8 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
  useEffect(()=>{void load();},[load]);
  const pleading=detail?.pleading,working=pleading?.situation==='generating',draft=detail?.drafts[0];
  const editable=!!draft&&!working&&pleading?.situation!=='concluded',presence=useRecordPresence('pleading',pleading?id:null,editable);
+ // The editor opens once, in the right mode: when this person edits, or when someone else already does (then it reads).
+ const settled=!!presence.session&&(!editable||!!presence.editor);
  // Editing keeps the draft identity; generating or uploading opens a new document.
  const written=draft?.id??'';
  const taken=!!presence.editor&&!presence.editing,typing=useRef(false),pending=useCallback((value:boolean)=>{typing.current=value;},[]);
@@ -98,9 +100,9 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
    </div>
   </header>
   <div className="context-split is-open pleading-columns">
-   {draft&&!working&&pleading&&presence.session?<PleadingEditor key={written+pleading.situation} id={id} label={`Documento de ${pleading.clientName}`} presence={presence} onPending={pending}/>
+   {draft&&!working&&pleading&&settled?<PleadingEditor key={written+pleading.situation} id={id} label={`Documento de ${pleading.clientName}`} presence={presence} onPending={pending}/>
    :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working||waiting}>
-    {!detail||waiting?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{documentState(detail)}</p></>}
+    {!detail||waiting||draft&&!working?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{documentState(detail)}</p></>}
    </section>}
    <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
   </div>

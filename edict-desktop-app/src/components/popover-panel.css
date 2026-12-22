@@ -1,14 +1,9 @@
 @layer components {
-  /* The control: a short pill; the chevron turns when the card is open. */
-  .popover-panel-trigger { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: var(--radius-full); background: transparent; color: var(--color-text); font: inherit; font-size: var(--font-caption); cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out); }
-  .popover-panel-trigger[data-tone='active'] { background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
-  .popover-panel-trigger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 20%, transparent); }
-  .popover-panel-trigger[data-tone='done'] { color: var(--color-text-secondary); }
-  .popover-panel-trigger:disabled { cursor: default; }
-  .popover-panel-trigger svg { width: 13px; height: 13px; }
+  /* The control is the global Button (secondary): only the compact geometry is set here; colors stay the button's. */
+  .button.popover-panel-trigger { flex: none; width: auto; min-height: var(--action-size-xs); gap: 6px; padding: 0 10px; font-size: var(--font-caption); font-weight: 500; }
+  .button.popover-panel-trigger > svg { width: 13px; height: 13px; }
   .popover-panel-chevron { transition: transform var(--duration-fast) var(--ease-out); }
   .popover-panel-trigger[data-open] .popover-panel-chevron { transform: rotate(180deg); }
-  .popover-panel-trigger:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
   /* The card: right below the control, over everything, entering and leaving softly. */
   .popover-panel { position: fixed; inset: auto; margin: 0; max-height: min(60vh, 520px); display: none; flex-direction: column; gap: 8px; padding: 12px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-background-raised); color: var(--color-text-secondary); box-shadow: 0 10px 28px var(--color-overlay);
     opacity: 0; transform: translateY(-4px); transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), display 160ms allow-discrete, overlay 160ms allow-discrete; }
@@ -17,5 +12,5 @@
   .popover-panel > header { display: flex; align-items: baseline; gap: 8px; padding: 0 2px; }
   .popover-panel > header strong { font-size: var(--font-subtitle); font-weight: 600; color: var(--color-text); }
   .popover-panel > header small { font-size: var(--font-caption); }
-  @media (prefers-reduced-motion: reduce) { .popover-panel, .popover-panel-trigger, .popover-panel-chevron { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .popover-panel, .popover-panel-chevron { transition: none; } }
 }

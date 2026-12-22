@@ -5,12 +5,12 @@ import './popover-panel.css';
 
 /**
  * A control that opens a card right below it, over the page (native popover: above dialogs too, never cut), with a soft
- * entrance and exit. The control is a short pill with an icon, a label and a chevron; `tone` highlights what needs
- * attention ('active') or tells that there is nothing left ('done'). The card has a title, a short line beside it and the
+ * entrance and exit. The control is the global Button (secondary variant, compact): icon, label and a chevron that turns when
+ * the card is open; colors come from the button, never from the use. The card has a title, a short line beside it and the
  * content. Universal: the pendencies of a pleading are one use; any list that belongs to a heading can be another.
  */
-export function PopoverPanel({label,icon,tone='default',disabled=false,title,subtitle,width=400,children}:{label:string;icon:IconName;tone?:'default'|'active'|'done';
- disabled?:boolean;title:string;subtitle?:string;width?:number;children:ReactNode}){
+export function PopoverPanel({label,icon,disabled=false,title,subtitle,width=400,children}:{label:string;icon:IconName;disabled?:boolean;title:string;subtitle?:string;
+ width?:number;children:ReactNode}){
  const [open,setOpen]=useState(false),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null),id=useId();
  function show(){
   const box=trigger.current?.getBoundingClientRect(),element=panel.current;if(!box||!element)return;
@@ -19,7 +19,7 @@ export function PopoverPanel({label,icon,tone='default',disabled=false,title,sub
   element.showPopover();
  }
  return <>
-  <Button ref={trigger} variant="bare" className="popover-panel-trigger" data-tone={tone} data-open={open||undefined} aria-expanded={open} aria-controls={id}
+  <Button ref={trigger} variant="secondary" className="popover-panel-trigger" data-open={open||undefined} aria-expanded={open} aria-controls={id}
    disabled={disabled} onClick={()=>open?panel.current?.hidePopover():show()}>
    <Icon name={icon}/><span>{label}</span>{!disabled&&<Icon name="chevron-down" className="popover-panel-chevron"/>}
   </Button>
