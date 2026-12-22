@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, type ButtonSize } from '../design-system/primitives';
 import type { IconName } from './Icon';
 import { useNotifications } from './notifications/useNotifications';
-import { NotificationItem } from './notifications/NotificationItem';
+import { NotificationList } from './notifications/NotificationList';
 
 function PopoverAction({ label, icon, id, children, size='md', badge, onOpen }: {
   size?: ButtonSize;
@@ -33,13 +33,9 @@ function PopoverAction({ label, icon, id, children, size='md', badge, onOpen }: 
 
 /** The bell: notices of the application (a pleading ready or failed), written by code; opening one goes to it. */
 export function NotificationAction({size='md'}:{size?:ButtonSize}) {
-  const {unread,items,load,open}=useNotifications();
+  const {unread,items,load,open,read,readAll}=useNotifications();
   return <PopoverAction size={size} label={unread?`Notificações (${unread} não ${unread===1?'lida':'lidas'})`:'Notificações'} icon="bell" id="workspace-notifications"
     badge={unread>0?<span className="notification-count">{unread>99?'99+':unread}</span>:undefined} onOpen={()=>void load()}>
-    {close=><><h2>Notificações</h2>
-      {!items?.length?<p>{items?'Seus avisos aparecerão aqui.':'Carregando…'}</p>
-        :<ul className="notification-list">{items.map(item=><li key={item.id}>
-          <NotificationItem title={item.title} subject={item.subject} detail={item.detail} note={item.note} createdAt={item.created_at} read={!!item.read_at} tone={item.kind==='pleading_failed'?'danger':undefined}
-            onOpen={()=>{void open(item);close();}}/></li>)}</ul>}</>}
+    {close=><><h2>Notificações</h2><NotificationList items={items} onOpen={item=>{open(item);close();}} onRead={read} onReadAll={readAll}/></>}
   </PopoverAction>;
 }

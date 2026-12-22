@@ -30,13 +30,18 @@ export function useNotifications(){
   const result=await window.edict?.notifications.list().catch(()=>undefined);
   setItems(result?.ok?result.data:[]);
  },[]);
- const open=useCallback(async(item:AppNotification)=>{
-  if(!item.read_at){
-   setItems(current=>current?.map(entry=>entry.id===item.id?{...entry,read_at:new Date().toISOString()}:entry)??current);
-   setUnread(current=>Math.max(0,current-1));last.current=Math.max(0,(last.current??1)-1);
-   void window.edict?.notifications.read({id:item.id}).catch(()=>{});
-  }
-  if(item.link)location.hash=item.link;
+ /** Marks as read here at once and in the database (read_at); the count follows. */
+ const markRead=useCallback((targets:AppNotification[])=>{
+  const ids=new Set(targets.filter(item=>!item.read_at).map(item=>item.id));
+  if(!ids.size)return;
+  const at=new Date().toISOString();
+  setItems(current=>current?.map(entry=>ids.has(entry.id)?{...entry,read_at:at}:entry)??current);
+  setUnread(current=>Math.max(0,current-ids.size));last.current=Math.max(0,(last.current??ids.size)-ids.size);
+  for(const id of ids)void window.edict?.notifications.read({id}).catch(()=>{});
  },[]);
- return {unread,items,load,open};
+ const read=useCallback((item:AppNotification)=>markRead([item]),[markRead]);
+ /** The notices on the list (the newest twenty); the count is read again for any older ones left. */
+ const readAll=useCallback(()=>{markRead(items??[]);setTimeout(()=>void count(),1500);},[items,markRead,count]);
+ const open=useCallback((item:AppNotification)=>{markRead([item]);if(item.link)location.hash=item.link;},[markRead]);
+ return {unread,items,load,open,read,readAll};
 }
