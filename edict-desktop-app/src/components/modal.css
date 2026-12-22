@@ -26,6 +26,10 @@
 .text-editor .form-textarea { display:flex; flex:1; min-height:0; }
 .text-editor .form-textarea-control { height:100%; min-height:0; resize:none; }
 .text-editor-skeleton { display:grid; align-content:start; gap:14px; padding:12px; flex:1; }
+/* Text editors (Memoria, Treinamento) open short and grow with the text up to the text modal height; past it, the textarea scrolls. */
+.app-modal[data-size="text"]:has(.text-editor, .text-editor-skeleton) { --text-editor-min:calc(var(--font-body) * 1.6 * 6 + 18px); height:auto; max-height:min(var(--modal-text-height),calc(100dvh - 32px)); }
+.app-modal[data-size="text"] .text-editor .form-textarea-control { height:auto; flex:1 1 auto; field-sizing:content; min-height:var(--text-editor-min); overflow-y:auto; }
+.app-modal[data-size="text"] .text-editor-skeleton { min-height:var(--text-editor-min); }
 .app-modal[data-size="compact"] { height: min(360px,calc(100dvh - 32px)); }
 .app-modal[data-size="confirm"] .modal-body { padding-block:var(--modal-bar-padding-y); }
 .app-modal::backdrop { background: var(--color-overlay); }

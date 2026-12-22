@@ -105,7 +105,7 @@ export class Pleadings {
     return this.session(actor,async db=>{
       const pleading=(await db.query(`SELECT ${overview},p.instructions,p.concluded_at::text AS "concludedAt" FROM ${source} WHERE p.id=$1`,[id])).rows[0];
       if(!pleading)throw new ServiceError('pleading_not_found',404);
-      const pending=(await db.query('SELECT id,origin,description,resolved_at IS NOT NULL AS resolved,resolved_by AS "resolvedBy" FROM pleadings.pending_items_overview WHERE pleading_id=$1 ORDER BY resolved_at IS NOT NULL,created_at,id',[id])).rows;
+      const pending=(await db.query('SELECT id,origin,description,resolved_at IS NOT NULL AS resolved,resolved_by AS "resolvedBy" FROM pleadings.pending_items_overview WHERE pleading_id=$1 ORDER BY created_at,id',[id])).rows;
       const knowledge=(await db.query(`SELECT t.title,t.training_id IS NOT NULL AS training FROM pleadings.generation_trainings t
         WHERE t.generation_id=(SELECT g.id FROM pleadings.generations g WHERE g.pleading_id=$1 AND g.state='completed' ORDER BY g.created_at DESC LIMIT 1) ORDER BY t.position`,[id])).rows;
       const drafts=(await db.query('SELECT d.id,d.number,d.origin,u.name AS author,d.created_at::text AS "createdAt" FROM pleadings.drafts d LEFT JOIN users.users u ON u.id=d.created_by WHERE d.id=$1',[pleading.draftId])).rows;
