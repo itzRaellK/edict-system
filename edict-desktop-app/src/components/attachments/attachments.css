@@ -1,13 +1,12 @@
 @reference "../../design-system/tailwind.css";
 @layer components {
 .attachment-panel { display:flex; flex-direction:column; gap:8px; min-height:0; flex:1; }
-.attachment-panel-head { display:flex; align-items:center; justify-content:space-between; color:var(--color-text); font-size:var(--font-small); font-weight:600; }
-.attachment-count { color:var(--color-text-secondary); font-weight:400; font-variant-numeric:tabular-nums; }
+.attachment-count { flex:none; font-variant-numeric:tabular-nums; }
 .attachment-drop { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:56px; padding:10px; border:1px dashed var(--color-border-strong, var(--color-border)); border-radius:var(--radius-control); background:transparent; color:var(--color-text-secondary); font:inherit; font-size:var(--font-small); cursor:pointer; transition:border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
 .attachment-drop:hover:not(:disabled), .attachment-drop[data-over] { border-color:var(--color-focus); color:var(--color-text); background:var(--color-background-raised); }
 .attachment-drop:disabled { cursor:default; opacity:.6; }
 .attachment-drop svg { width:16px; height:16px; }
-.attachment-hint { margin:0; color:var(--color-text-secondary); font-size:var(--font-small); }
+.attachment-hint { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0; color:var(--color-text-secondary); font-size:var(--font-small); }
 .attachment-list { display:flex; flex-direction:column; gap:6px; min-height:0; overflow-y:auto; margin:0; padding:0 2px 2px 0; list-style:none; }
 .attachment-row { display:grid; grid-template-columns:14px minmax(0,1fr) auto auto; align-items:center; gap:6px; padding:4px 6px 4px 10px; border:1px solid var(--color-border); border-radius:var(--radius-sm); background:var(--color-background-raised); color:var(--color-text); font-size:var(--font-small); line-height:1.4; }
 .attachment-row > svg { width:14px; height:14px; color:var(--color-text-secondary); }

@@ -22,16 +22,16 @@
 .app-modal[data-size="split"] { width:min(var(--modal-split-width),calc(100vw - 32px)); height:min(var(--modal-split-height),calc(100dvh - 32px)); }
 .app-modal[data-size="split"] .modal-body { display:flex; overflow:hidden; padding:0; }
 .modal-form.modal-split { display:grid; grid-template-columns:var(--modal-split-aside) minmax(0,1fr); gap:0; flex:1; min-height:0; }
-.modal-split-aside { display:flex; flex-direction:column; min-height:0; padding:var(--modal-body-padding-y) var(--modal-padding-x); border-right:1px solid var(--color-border); overflow:hidden; }
+/* The columns are apart by spacing only, without a line between them. */
+.modal-split-aside { display:flex; flex-direction:column; min-height:0; padding:var(--modal-body-padding-y) 0 var(--modal-body-padding-y) var(--modal-padding-x); overflow:hidden; }
 .modal-split-main { display:flex; flex-direction:column; gap:var(--component-gap); min-width:0; min-height:0; padding:var(--modal-body-padding-y) var(--modal-padding-x); }
 .modal-split-main .form-textarea { display:flex; flex:1; min-height:0; }
 .modal-split-main .form-textarea-control { height:100%; min-height:0; resize:none; }
 .modal-split-skeleton { display:grid; grid-template-columns:var(--modal-split-aside) minmax(0,1fr); flex:1; }
 .modal-split-skeleton > * { display:grid; align-content:start; gap:14px; padding:var(--modal-body-padding-y) var(--modal-padding-x); }
-.modal-split-skeleton > :first-child { border-right:1px solid var(--color-border); }
 @media (max-width: 720px) {
   .modal-form.modal-split, .modal-split-skeleton { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
-  .modal-split-aside { border-right:0; border-bottom:1px solid var(--color-border); max-height:40%; }
+  .modal-split-aside { padding-right:var(--modal-padding-x); max-height:40%; }
 }
 /* Large file viewer: fixed geometry limited to the viewport, content fills the body edge to edge. */
 .app-modal[data-size="viewer"] { width:min(var(--modal-viewer-width),calc(100vw - 32px)); height:min(var(--modal-viewer-height),calc(100dvh - 32px)); }
