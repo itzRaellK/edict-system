@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState,type RefObject} from 'react';
 import {getDocument,GlobalWorkerOptions,type PDFDocumentProxy,type RenderTask} from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {documentKind,formatBytes,type PreviewFile} from '../../../shared/client-documents';
@@ -8,23 +8,51 @@ import {Modal} from '../Modal';
 import {Skeleton} from '../Skeleton';
 import {toast} from '../toast';
 import {MediaPlayer} from './MediaPlayer';
+import {ViewerFitSelect} from './ViewerFitSelect';
+import {DEFAULT_FIT,MAX_SCALE,MIN_SCALE,fitScale,stepScale,type Fit} from './viewer-fit';
 import './viewer.css';
 
 GlobalWorkerOptions.workerSrc=workerUrl;
 export interface ViewerItem {id:string;name:string;mime_type:string;byte_size:number}
 type Loaded={file:PreviewFile;url:string|null}|'unsupported'|'failed'|null;
-const ZOOMS=[0.5,0.75,1,1.25,1.5,2,2.5,3];
-const nextZoom=(current:number,direction:1|-1)=>direction>0?ZOOMS.find(value=>value>current)??current:[...ZOOMS].reverse().find(value=>value<current)??current;
+/** PDF points are 1/72 of an inch; the screen draws 96 CSS px per inch, so the real size of a page is 96/72 of its points. */
+const POINT=96/72;
 
-/** Width of an element, kept current while the modal or the window is resized. */
-function useWidth(area:RefObject<HTMLDivElement|null>){
- const [width,setWidth]=useState(0);
+/** Size of an element, kept current while the modal or the window is resized. */
+function useSize(area:RefObject<HTMLDivElement|null>){
+ const [size,setSize]=useState({width:0,height:0});
  useLayoutEffect(()=>{
   const element=area.current;if(!element)return;
-  const measure=()=>setWidth(element.clientWidth);measure();
+  const measure=()=>setSize(current=>current.width===element.clientWidth&&current.height===element.clientHeight?current:{width:element.clientWidth,height:element.clientHeight});measure();
   const observer=new ResizeObserver(measure);observer.observe(element);return()=>observer.disconnect();
  },[area]);
- return width;
+ return size;
+}
+
+/**
+ * Keeps the reading point when the content changes size (zoom or fit): the page and the spot in it at the top of the view,
+ * and the horizontal centre. Without it the scroll stays at the same pixel and lands on another page.
+ */
+function useReadingPoint(area:RefObject<HTMLDivElement|null>,size:number,items:string){
+ const point=useRef<{target:number;fraction:number;centre:number}|null>(null);
+ useEffect(()=>{
+  const element=area.current;if(!element)return;
+  const remember=()=>{
+   const top=element.getBoundingClientRect().top,parts=[...element.querySelectorAll<HTMLElement>(items)];
+   const index=Math.max(0,parts.findIndex(part=>part.getBoundingClientRect().bottom>top+1));
+   const part=parts[index];if(!part)return;
+   const box=part.getBoundingClientRect();
+   point.current={target:index,fraction:Math.min(1,Math.max(0,(top-box.top)/Math.max(box.height,1))),centre:(element.scrollLeft+element.clientWidth/2)/Math.max(element.scrollWidth,1)};
+  };
+  element.addEventListener('scroll',remember,{passive:true});return()=>element.removeEventListener('scroll',remember);
+ },[area,items]);
+ useLayoutEffect(()=>{
+  const element=area.current,saved=point.current;if(!element||!saved)return;
+  const part=element.querySelectorAll<HTMLElement>(items)[saved.target];if(!part)return;
+  const offset=part.getBoundingClientRect().top-element.getBoundingClientRect().top+element.scrollTop;
+  element.scrollTop=offset+saved.fraction*part.offsetHeight;
+  element.scrollLeft=saved.centre*element.scrollWidth-element.clientWidth/2;
+ },[area,items,size]);
 }
 
 /** Ctrl + wheel zooms in and out; click and drag moves around the content when it is larger than the view. */
@@ -73,19 +101,25 @@ function PdfPage({pdf,number,width,onVisible}:{pdf:PDFDocumentProxy;number:numbe
  return <div className="viewer-pdf-page" ref={box} data-page={number} style={{width,height:Math.round(width*ratio)}}><canvas ref={canvas} aria-label={`Página ${number}`}/></div>;
 }
 
-function PdfView({file,zoom,onZoom}:{file:PreviewFile;zoom:number;onZoom(direction:1|-1):void}){
+function PdfView({file,fit,onScale,onZoom}:{file:PreviewFile;fit:Fit;onScale(scale:number):void;onZoom(direction:1|-1):void}){
  const [pdf,setPdf]=useState<PDFDocumentProxy|null>(null),[failed,setFailed]=useState(false),[page,setPage]=useState(1);
- const area=useRef<HTMLDivElement>(null),width=useWidth(area);
+ const [natural,setNatural]=useState<{width:number;height:number}|null>(null);
+ const area=useRef<HTMLDivElement>(null),view=useSize(area);
  useViewerGestures(area,onZoom);
  useEffect(()=>{
   let active=true;const loading=getDocument({data:Uint8Array.from(file.bytes),disableFontFace:true,useWasm:false});
-  loading.promise.then(loaded=>{if(active)setPdf(loaded);},()=>{
-   if(active){setFailed(true);toast.error('Não foi possível abrir este PDF.');}
-  });
+  const fail=()=>{if(active){setFailed(true);toast.error('Não foi possível abrir este PDF.');}};
+  loading.promise.then(async loaded=>{
+   // The first page gives the real size the fit modes work from.
+   const first=(await loaded.getPage(1)).getViewport({scale:1});
+   if(active){setNatural({width:first.width*POINT,height:first.height*POINT});setPdf(loaded);}
+  }).catch(fail);
   return()=>{active=false;void loading.destroy().catch(()=>{});};
  },[file]);
- // At 100% each page fills the width of the viewer; the zoom grows or shrinks from there.
- const pageWidth=Math.round(Math.max(width-48,200)*zoom);
+ const scale=natural?fitScale(fit,view,natural):1;
+ useEffect(()=>{if(natural)onScale(scale);},[natural,scale,onScale]);
+ const pageWidth=natural?Math.max(Math.round(natural.width*scale),40):200;
+ useReadingPoint(area,pageWidth,'.viewer-pdf-page');
  const go=(target:number)=>area.current?.querySelector(`[data-page="${target}"]`)?.scrollIntoView({block:'start'});
  return <div className="viewer-pdf">
   <div className="viewer-pdf-scroll" ref={area}>
@@ -100,14 +134,17 @@ function PdfView({file,zoom,onZoom}:{file:PreviewFile;zoom:number;onZoom(directi
  </div>;
 }
 
-function ImageView({url,name,zoom,onZoom}:{url:string;name:string;zoom:number;onZoom(direction:1|-1):void}){
- const [size,setSize]=useState<{width:number;height:number}|null>(null),area=useRef<HTMLDivElement>(null),width=useWidth(area);
+function ImageView({url,name,fit,onScale,onZoom}:{url:string;name:string;fit:Fit;onScale(scale:number):void;onZoom(direction:1|-1):void}){
+ const [size,setSize]=useState<{width:number;height:number}|null>(null),area=useRef<HTMLDivElement>(null),view=useSize(area);
  useViewerGestures(area,onZoom);
- // At 100% the image fills the width of the viewer, as a PDF page does; scans are read from the top, scrolling down.
- const fit=size&&width?(width-48)/size.width:1;
+ // The real size of an image is its pixels; the fit modes and the zoom work from it, as for a PDF page.
+ const scale=size?fitScale(fit,view,size):1;
+ useEffect(()=>{if(size)onScale(scale);},[size,scale,onScale]);
+ const width=size?Math.round(size.width*scale):0;
+ useReadingPoint(area,width,'img');
  return <div className="viewer-image" ref={area}>
   <img src={url} alt={name} onLoad={event=>setSize({width:event.currentTarget.naturalWidth,height:event.currentTarget.naturalHeight})}
-   style={size?{width:Math.round(size.width*fit*zoom),height:Math.round(size.height*fit*zoom)}:undefined}/>
+   style={size?{width,height:Math.round(size.height*scale)}:undefined}/>
  </div>;
 }
 
@@ -117,11 +154,13 @@ function ImageView({url,name,zoom,onZoom}:{url:string;name:string;zoom:number;on
  */
 export function FileViewer({open,items,index,onIndex,onClose,load,onDownload}:{open:boolean;items:ViewerItem[];index:number;onIndex(index:number):void;onClose():void;
  load(item:ViewerItem):Promise<{ok:true;data:PreviewFile}|{ok:false;message:string}>;onDownload(item:ViewerItem):void}){
- const item=items[index],[loaded,setLoaded]=useState<Loaded>(null),[zoom,setZoom]=useState(1);
+ const item=items[index],[loaded,setLoaded]=useState<Loaded>(null),[fit,setFit]=useState<Fit>(DEFAULT_FIT),[scale,setScale]=useState(1);
  const kind=item?documentKind(item.mime_type):'other',zoomable=kind==='pdf'||kind==='image';
- const changeZoom=(direction:1|-1)=>setZoom(current=>nextZoom(current,direction));
+ // + and − step from the scale on screen, whatever mode gave it, and leave the fit mode for a scale of their own.
+ const shown=useRef(scale);shown.current=scale;
+ const changeZoom=useCallback((direction:1|-1)=>setFit({mode:'custom',scale:stepScale(shown.current,direction)}),[]);
  useEffect(()=>{
-  if(!open||!item)return;let active=true,created:string|null=null;setLoaded(null);setZoom(1);
+  if(!open||!item)return;let active=true,created:string|null=null;setLoaded(null);setFit(DEFAULT_FIT);
   if(kind==='other'){setLoaded('unsupported');return;}
   void load(item).then(result=>{
    if(!active)return;
@@ -146,15 +185,16 @@ export function FileViewer({open,items,index,onIndex,onClose,load,onDownload}:{o
   :loaded==='failed'?null
   :loaded==='unsupported'?<div className="viewer-unavailable"><Icon name="document"/><strong>{item.name}</strong>
    <p>Este tipo de arquivo não tem visualização no aplicativo. Baixe para abrir no computador.</p></div>
-  :kind==='pdf'?<PdfView file={loaded.file} zoom={zoom} onZoom={changeZoom}/>
-  :kind==='image'?<ImageView url={loaded.url!} name={item.name} zoom={zoom} onZoom={changeZoom}/>
+  :kind==='pdf'?<PdfView file={loaded.file} fit={fit} onScale={setScale} onZoom={changeZoom}/>
+  :kind==='image'?<ImageView url={loaded.url!} name={item.name} fit={fit} onScale={setScale} onZoom={changeZoom}/>
   :<MediaPlayer url={loaded.url!} kind={kind==='video'?'video':'audio'} name={item.name}/>;
  const actions=item&&<>
   <span className="file-viewer-meta">{formatBytes(item.byte_size)}{items.length>1?` · ${index+1} de ${items.length}`:''}</span>
+  {zoomable&&<ViewerFitSelect fit={fit} onFit={setFit}/>}
   {zoomable&&<div className="file-viewer-zoom" role="group" aria-label="Zoom">
-   <Button iconOnly size="xs" label="Diminuir zoom" icon="minimize" disabled={zoom<=ZOOMS[0]} onClick={()=>changeZoom(-1)}/>
-   <Button variant="bare" type="button" className="file-viewer-zoom-value" aria-label="Voltar ao tamanho ajustado" onClick={()=>setZoom(1)}>{Math.round(zoom*100)}%</Button>
-   <Button iconOnly size="xs" label="Aumentar zoom" icon="plus" disabled={zoom>=ZOOMS.at(-1)!} onClick={()=>changeZoom(1)}/>
+   <Button iconOnly size="xs" label="Diminuir zoom" icon="minimize" disabled={scale<=MIN_SCALE+0.001} onClick={()=>changeZoom(-1)}/>
+   <Button variant="bare" type="button" className="file-viewer-zoom-value" aria-label="Voltar ao ajuste padrão" onClick={()=>setFit(DEFAULT_FIT)}>{Math.round(scale*100)}%</Button>
+   <Button iconOnly size="xs" label="Aumentar zoom" icon="plus" disabled={scale>=MAX_SCALE-0.001} onClick={()=>changeZoom(1)}/>
   </div>}
   <Button iconOnly size="xs" label="Baixar" icon="download" variant="blue-hover" onClick={()=>onDownload(item)}/>
  </>;

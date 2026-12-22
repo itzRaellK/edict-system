@@ -1,6 +1,10 @@
 @layer components {
   /* The viewer is the global Modal (size viewer); these rules only fill its body. */
   .file-viewer-meta { font-size:var(--font-caption); color:var(--color-text-secondary); white-space:nowrap; font-variant-numeric:tabular-nums; }
+  /* Same height and pill as the zoom group beside it. */
+  .file-viewer-fit { width:172px; flex:none; --form-input-height:32px; }
+  .file-viewer-fit .searchable-select { margin-top:0; }
+  .file-viewer-fit .searchable-input { border-radius:var(--radius-full); padding-left:4px; }
   .file-viewer-zoom { display:flex; align-items:center; gap:2px; padding:2px; border:1px solid var(--color-border); border-radius:var(--radius-full); }
   .file-viewer-zoom-value { min-width:44px; border:0; background:none; color:var(--color-text); font:inherit; font-size:var(--font-small); font-variant-numeric:tabular-nums; cursor:pointer; }
   .file-viewer-stage { position:relative; flex:1; min-height:0; display:flex; }
@@ -42,6 +46,6 @@
   .media-seek { flex:1; min-width:80px; accent-color:var(--color-accent); }
   .media-volume { width:90px; accent-color:var(--color-accent); }
   .media-speed { min-width:44px; height:28px; border:1px solid var(--color-border); border-radius:var(--radius-full); background:transparent; color:var(--color-text); font:inherit; font-size:var(--font-caption); cursor:pointer; }
-  @media (max-width:720px) { .media-volume, .file-viewer-zoom, .file-viewer-meta { display:none; } .viewer-pdf-scroll { padding-inline:16px; } }
+  @media (max-width:720px) { .media-volume, .file-viewer-zoom, .file-viewer-fit, .file-viewer-meta { display:none; } .viewer-pdf-scroll { padding-inline:16px; } }
   @media (prefers-reduced-motion:reduce) { .media-audio-wave[data-playing="true"] i { animation:none; } }
 }
