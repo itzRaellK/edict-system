@@ -1,6 +1,6 @@
 # Peças pela Sophia
 
-Estado: **plano, sem implementação** (22/12/2026). Decisões do usuário em 22/12/2026:
+Estado: **etapa 1 aplicada** (22/12/2026); etapas 2 a 5 em plano. Decisões do usuário em 22/12/2026:
 
 - A Sophia envia peças para criação e para correção, acompanha o andamento e avisa quando ficam prontas.
 - Por enquanto, ela aciona a peça **direto**. O caminho fica preparado para, no futuro, a peça também nascer de uma tarefa, sem depender do sistema de tarefas agora.

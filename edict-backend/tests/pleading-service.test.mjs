@@ -19,7 +19,17 @@ test('a run is queued once, with the base of the type',async()=>{
   const tasks=[],{pleadings,db}=service(ready,{dispatch:async task=>{tasks.push(task);}});
   await pleadings.generate(actor,id(5));
   const insert=db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql));
-  assert.deepEqual(insert.params.slice(1),[id(5),'creation',id(4),null]);assert.equal(tasks[0].generationId,insert.params[0]);assert.equal(tasks[0].actorId,actor.id);
+  assert.deepEqual(insert.params.slice(1),[id(5),'creation',id(4),null,null,null,actor.id]);assert.equal(tasks[0].generationId,insert.params[0]);assert.equal(tasks[0].actorId,actor.id);
+});
+test('a correction asked directly keeps its guidance and the conversation that asked, on the run itself',async()=>{
+  const tasks=[],{pleadings,db}=service([[/FROM pleadings.drafts d JOIN/,[{id:id(12)}]],...ready],{dispatch:async task=>{tasks.push(task);}});
+  const conversation=id(20);
+  await pleadings.correct(actor,id(5),{instructions:'  Reforçar a renda per capita  ',conversationId:conversation});
+  const insert=db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql));
+  assert.deepEqual(insert.params.slice(1),[id(5),'correction',id(4),id(12),'Reforçar a renda per capita',conversation,actor.id]);
+  assert.equal('taskId' in tasks[0],false);
+  // Without a draft there is nothing to correct.
+  await assert.rejects(service(ready,{dispatch:async()=>{}}).pleadings.correct(actor,id(5)),{code:'pleading_without_draft'});
 });
 test('regeneration removes the current draft before dispatching the new run',async()=>{
   const calls=[],old='pleadings/old.docx';
@@ -74,8 +84,11 @@ test('the routes check their input and answer only a signed-in person',async()=>
   assert.equal((await call('POST','/v1/pleadings',{id:id(1)})).statusCode,400);
   assert.equal((await call('POST','/v1/pleadings',{id:id(1),caseId:id(2),typeId:id(3),responsibleId:null,instructions:null})).statusCode,201);
   assert.equal((await call('POST',`/v1/pleadings/${id(1)}/generate`)).statusCode,204);assert.equal((await call('POST','/v1/pleadings/x/generate')).statusCode,400);
+  assert.equal((await call('POST',`/v1/pleadings/${id(1)}/correct`,{instructions:'Reforçar a renda'})).statusCode,204);
+  assert.equal((await call('POST',`/v1/pleadings/${id(1)}/correct`,{})).statusCode,400);
   assert.equal((await call('POST',`/v1/pleadings/pending/${id(1)}`,{resolved:true})).statusCode,204);
-  assert.deepEqual(calls.map(item=>item[0]),['list','create','generate','resolve']);await app.close();
+  assert.deepEqual(calls.map(item=>item[0]),['list','create','generate','correct','resolve']);
+  assert.deepEqual(calls.find(item=>item[0]==='correct').slice(1),[id(1),{instructions:'Reforçar a renda'}]);await app.close();
 });
 test('a task puts its pleading in the queue once, to write or to correct',async()=>{
   const row=more=>[/FROM tasks.tasks t JOIN/,[{case_id:id(10),description:'Destacar a renda',responsible:id(11),pleading_id:null,type_id:id(3),action:'creation',...more}]];
@@ -84,7 +97,8 @@ test('a task puts its pleading in the queue once, to write or to correct',async(
   assert.deepEqual(insert.params.slice(1),[id(10),id(3),id(11),'Destacar a renda']);assert.deepEqual(written.db.asked.find(item=>/UPDATE tasks.tasks/.test(item.sql)).params,[id(9),insert.params[0]]);
   assert.equal(written.tasks.length,1);assert.equal('taskId' in written.tasks[0],false);assert.equal(written.result.id,insert.params[0]);
   const corrected=await run([row({action:'correction'}),[/situation='reviewing'/,[{id:id(5)}]],[/FROM pleadings.drafts d JOIN/,[{id:id(12)}]],...ready]);
-  assert.deepEqual(corrected.db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql)).params.slice(1),[id(5),'correction',id(4),id(12)]);assert.equal(corrected.tasks[0].taskId,id(9));
+  // The task text guides the correction from the run itself; the job no longer carries the task.
+  assert.deepEqual(corrected.db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql)).params.slice(1),[id(5),'correction',id(4),id(12),'Destacar a renda',null,actor.id]);assert.equal('taskId' in corrected.tasks[0],false);
   assert.equal((await run([row({pleading_id:id(5)}),...ready])).tasks.length,0);
   await assert.rejects(run([row({action:'correction'}),...ready]),{code:'pleading_nothing_to_correct'});await assert.rejects(run([row({action:null}),...ready]),{code:'invalid_request'});await assert.rejects(run([]),{code:'task_not_found'});
 });

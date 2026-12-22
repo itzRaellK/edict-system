@@ -107,6 +107,11 @@ CREATE TABLE pleadings.generations (
   run_until timestamptz,
   finished_at timestamptz,
   error_code varchar(64),
+  -- Orientacao desta execucao (a da correcao, vinda da pessoa, da Sophia ou da tarefa); nula: vale a da peca.
+  instructions text CHECK (instructions IS NULL OR (btrim(instructions) <> '' AND length(instructions) <= 4000)),
+  -- Conversa da Sophia que pediu, para o aviso de pronta; nula quando veio da pagina de Pecas ou de uma tarefa.
+  conversation_id uuid REFERENCES sophia.conversations (id) ON DELETE SET NULL,
+  requested_by uuid REFERENCES users.users (id) ON DELETE SET NULL,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by uuid,
@@ -124,6 +129,7 @@ CREATE TABLE pleadings.generations (
 );
 CREATE INDEX generations_pleading_idx ON pleadings.generations (pleading_id, created_at DESC);
 CREATE UNIQUE INDEX generations_open_key ON pleadings.generations (pleading_id) WHERE state IN ('queued', 'running');
+CREATE INDEX generations_conversation_idx ON pleadings.generations (conversation_id) WHERE conversation_id IS NOT NULL;
 
 -- Treinamentos das Memorias que o agente usou, com a copia do texto como estava na execucao.
 CREATE TABLE pleadings.generation_trainings (

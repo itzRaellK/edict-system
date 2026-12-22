@@ -34,8 +34,14 @@ export const PleadingCasesQuery=z.object({area,search:z.string().trim().max(120)
 export const PleadingOptionsQuery=z.object({search:z.string().trim().max(120).optional(),offset:z.coerce.number().int().min(0).max(10000).optional()}).strict();
 export const PleadingCreateBody=z.object({id:z.uuid(),caseId:z.uuid(),typeId:z.uuid(),responsibleId:z.uuid().nullable(),
   instructions:z.string().trim().max(4000).nullable()}).strict();
-/** taskId: the task that asked for a correction, whose text guides it. */
+/** taskId: only in jobs queued before 22/12/2026, when the guidance of a correction was read from its task. */
 export interface PleadingTask {generationId:string;pleadingId:string;actorId:string;authId:string;taskId?:string}
+/**
+ * Where a run comes from and how it is guided. The guidance of a correction (from the person, the Sophia or a task) is kept
+ * on the run itself; the conversation, when the Sophia asked, receives the notice when the pleading is ready.
+ */
+export interface PleadingOrigin {instructions?:string|null;conversationId?:string|null}
+export const PleadingCorrectBody=z.object({instructions:z.string().trim().min(1).max(4000).nullable()}).strict();
 type Storage=Pick<Backblaze,'get'>;
 interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;files:Pick<PleadingFiles,'put'|'stream'|'remove'>;archive:Pick<DocumentArchive,'process'|'sources'|'original'>;provider:ModelProvider;
   clientDocuments:Pick<ClientDocuments,'upload'>;audit?:Pick<Audit,'event'>;dispatch?:(task:PleadingTask)=>Promise<void>}
@@ -139,14 +145,17 @@ export class Pleadings {
         await this.editing?.settle(actor,id);
       }
       await db.query('UPDATE tasks.tasks SET pleading_id=$2 WHERE id=$1',[taskId,id]);
-      return {id,action:task.action};
+      return {id,action:task.action,guidance:task.description?.trim()||null};
     });
-    if(started.action)await this.queue(actor,started.id,started.action,started.action==='correction'?taskId:undefined);
+    // The task is only the origin: its text guides the correction from the run itself.
+    if(started.action)await this.queue(actor,started.id,started.action,started.action==='correction'?{instructions:started.guidance}:{});
     return {id:started.id};
   }
-  async generate(actor:Actor,pleadingId:string){return this.queue(actor,pleadingId,'creation');}
+  async generate(actor:Actor,pleadingId:string,origin:PleadingOrigin={}){return this.queue(actor,pleadingId,'creation',origin);}
+  /** Correction of the current draft (written by the agents, by a person or uploaded), guided by what was asked now. */
+  async correct(actor:Actor,pleadingId:string,origin:PleadingOrigin={}){return this.queue(actor,pleadingId,'correction',origin);}
   /** Queues the agents. One run at a time for each pleading; a run whose time is over no longer holds the place. */
-  private async queue(actor:Actor,pleadingId:string,kind:'creation'|'correction',taskId?:string){
+  private async queue(actor:Actor,pleadingId:string,kind:'creation'|'correction',origin:PleadingOrigin={}){
     const generationId=randomUUID();
     if(kind==='correction')await this.editing?.settle(actor,pleadingId);
     else await this.editing?.ensureAvailable(actor,pleadingId);
@@ -161,12 +170,13 @@ export class Pleadings {
       if((await db.query("SELECT 1 FROM pleadings.generations WHERE pleading_id=$1 AND state IN ('queued','running')",[pleadingId])).rowCount)throw new ServiceError('pleading_running',409);
       const draft=kind==='correction'?(await db.query<{id:string}>("SELECT d.id FROM pleadings.drafts d JOIN pleadings.pleadings_overview p ON p.draft_id=d.id WHERE d.pleading_id=$1",[pleadingId])).rows[0]:null;
       if(kind==='correction'&&!draft)throw new ServiceError('pleading_without_draft',409);
-      await db.query("INSERT INTO pleadings.generations(id,pleading_id,kind,pleading_base_id,base_draft_id) VALUES($1,$2,$3,$4,$5)",[generationId,pleadingId,kind,base.id,draft?.id??null]);
+      await db.query(`INSERT INTO pleadings.generations(id,pleading_id,kind,pleading_base_id,base_draft_id,instructions,conversation_id,requested_by)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[generationId,pleadingId,kind,base.id,draft?.id??null,origin.instructions?.trim()||null,origin.conversationId??null,actor.id]);
       return kind==='creation'?await this.discardDrafts(db,pleadingId):[];
     });
     try{await this.removeFiles(discarded);await this.editing?.close(pleadingId);}
     catch(error){await this.fail(actor,generationId,publicError(error).code);throw error;}
-    try{await this.services.dispatch?.({generationId,pleadingId,actorId:actor.id,authId:actor.authId,...(taskId?{taskId}:{})});}
+    try{await this.services.dispatch?.({generationId,pleadingId,actorId:actor.id,authId:actor.authId});}
     catch{await this.fail(actor,generationId,'queue_busy');throw new ServiceError('queue_busy',429);}
   }
   async fail(actor:Actor,generationId:string,code:string){
@@ -181,14 +191,15 @@ export class Pleadings {
   private async runGeneration(task:PleadingTask){
     const actor:Actor={id:task.actorId,authId:task.authId,name:'',role:''},{limitMs}=executionSettings.pleadings,signal=AbortSignal.timeout(limitMs);
     const loaded=await this.session(actor,async db=>{
-      const generation=(await db.query<{base_key:string;current_file:string|null;kind:string}>(`UPDATE pleadings.generations g SET state='running',run_until=now()+$2*interval '1 millisecond'
-        FROM pleadings.pleading_bases b WHERE g.id=$1 AND g.state='queued' AND b.id=g.pleading_base_id RETURNING b.storage_key AS base_key,g.kind,
+      const generation=(await db.query<{base_key:string;current_file:string|null;kind:string;instructions:string|null}>(`UPDATE pleadings.generations g SET state='running',run_until=now()+$2*interval '1 millisecond'
+        FROM pleadings.pleading_bases b WHERE g.id=$1 AND g.state='queued' AND b.id=g.pleading_base_id RETURNING b.storage_key AS base_key,g.kind,g.instructions,
         (SELECT d.file_id FROM pleadings.drafts d WHERE d.id=g.base_draft_id) AS current_file`,[task.generationId,limitMs])).rows[0];
       if(!generation)return null;
       const pleading=(await db.query<Record<string,any>>(`SELECT p.case_id,p.client_id,p.pleading_type,p.instructions,c.practice_area->>'name' AS area,c.matter_type->>'name' AS matter,
         c.secondary_matter_types AS secondary,c.protocol_number,c.lawsuit_number,c.notes,concat_ws(' · ',c.phase->>'name',c.step->>'name') AS step FROM pleadings.pleadings_overview p JOIN matters.cases_overview c ON c.id=p.case_id WHERE p.id=$1`,[task.pleadingId])).rows[0]!;
-      // A correction follows the task that asked for it; without one, the guidance of the pleading.
-      if(task.taskId)pleading.instructions=(await db.query('SELECT description FROM tasks.tasks WHERE id=$1',[task.taskId])).rows[0]?.description??pleading.instructions;
+      // A run follows its own guidance (a correction asked now); without one, the guidance of the pleading.
+      if(generation.instructions)pleading.instructions=generation.instructions;
+      else if(task.taskId)pleading.instructions=(await db.query('SELECT description FROM tasks.tasks WHERE id=$1',[task.taskId])).rows[0]?.description??pleading.instructions;
       const client=(await db.query<{fields:Record<string,string|null>;labels:Record<string,string|null>}>('SELECT fields,labels FROM customers.client_edit_details WHERE id=$1',[pleading.client_id])).rows[0]!;
       const signatures=(await db.query<Signature>('SELECT line,position,name,oab FROM pleadings.pleading_signatures WHERE pleading_id=$1 ORDER BY line,position',[task.pleadingId])).rows;
       // The client folder and this case; of another case of the same person, only what this one references.
