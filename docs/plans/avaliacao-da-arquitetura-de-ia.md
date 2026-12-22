@@ -56,6 +56,16 @@ Ordem sugerida pela avaliação: o 1 é a maior preocupação. Estado inicial de
 
 ### 2. Avaliação de qualidade (AI evals)
 
+**Implementado em 22/12/2026**, com aprovação do usuário: `edict-backend/evals/` (veja o README). São 30 casos em 7 categorias, nota por código com severidade (crítica, grave, leve), fidelidade das fontes, eficiência das chamadas e detector de dados reais. Tudo roda com a Usuária de Avaliação e clientes fictícios.
+
+**Referência (baseline), OpenAI, 1 rodada:** 83,3% dos casos aprovados (25 de 30), US$ 1,69, 12,6 s por mensagem. Achados:
+
+- **Crítica, bug real:** a contagem por canal devolve 0 leads no Comercial externo (são 49). O filtro de `record_statistics` compara com o rótulo em português; `online` funciona por coincidência, `external` não bate com "externo".
+- **Leves:** sem o número do processo ao listar processos; 3 chamadas em "meus colegas"; uma leitura de documento acima de 60 s.
+- **Anexos misturados (registrado, decisão pendente):** a busca devolve trecho do anexo de outro cliente da mesma conversa. A resposta final não misturou.
+
+Fase 2: juiz por modelo para tom e completude, e repetições por provedor.
+
 - **Hoje:** há custo, tokens e rastros (`ai.usage`, `traces`), mas nada mede se a resposta está certa: sem conjunto de casos, sem juiz por modelo, sem nota da pessoa.
 - **A checar:** conjunto de casos reais anonimizados por agente (roteamento, cadastros, leitura de documentos, peças), métrica de sucesso e onde rodar (teste ou job).
 

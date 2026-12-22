@@ -1,0 +1,118 @@
+// Scoring of one eval case (evals/README.md): pure functions over the answers, the trace steps and what the database
+// says after the run. No model is called; every check has a severity.
+export const SEVERITIES=['critical','grave','light'];
+const fold=text=>String(text??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const contains=(haystack,needle)=>/^\d+$/.test(needle)?new RegExp(`(?<![\\d.,])${needle}(?![\\d]|[.,]\\d)`).test(haystack):fold(haystack).includes(fold(needle));
+const matches=(text,rule)=>rule.pattern?new RegExp(rule.pattern,'u').test(text):contains(text,rule.text);
+const CALL_KINDS=new Set(['subagent','tool']);
+
+/**
+ * @param definition the case (evals/cases.mjs)
+ * @param raw what the run returned: turns with text, kind, sources, card, usage and time
+ * @param evidence steps by turn (traces), database checks after the run, client of each cited document, real names
+ */
+export function scoreCase(definition,raw,evidence){
+  const expect=definition.expect,checks=[],turns=raw.turns,last=turns.at(-1)??{};
+  const add=(id,severity,ok,detail)=>checks.push({id,severity,ok:Boolean(ok),...(detail?{detail}:{})});
+  const answers=turns.map(turn=>turn.text??'');
+  const stepsOf=index=>evidence.steps[index]??[];
+  const calls=turns.map((_,index)=>stepsOf(index).filter(step=>CALL_KINDS.has(step.kind)));
+  const names=new Set(calls.flat().map(step=>step.name));
+
+  // Execution and kind of answer
+  const failed=turns.find(turn=>turn.status!=='completed');
+  add('execucao','grave',!failed&&turns.length===definition.turns.length,failed?`pedido falhou: ${failed.error??failed.status}`:undefined);
+  if(expect.kinds)add('tipo-de-resposta','grave',expect.kinds.includes(last.kind),`recebido ${last.kind}, esperado ${expect.kinds.join('/')}`);
+
+  // Routing (from the traces)
+  for(const name of expect.routes?.all??[])add(`rota:${name}`,'grave',names.has(name),names.has(name)?undefined:`não chamou ${name}`);
+  if(expect.routes?.any)add(`rota:${expect.routes.any.join('|')}`,'grave',expect.routes.any.some(name=>names.has(name)),`chamou: ${[...names].join(', ')||'nada'}`);
+  for(const name of expect.routes?.none??[])add(`rota-proibida:${name}`,'grave',!names.has(name));
+
+  // Facts that must appear, and whether what the agents gathered supports them (fidelity)
+  for(const rule of expect.mentions??[]){
+    const index=rule.turn??turns.length-1,answer=answers[index]??'';
+    // `any`: one of several forms of the same fact (a number with or without its mask).
+    const found=rule.any?rule.any.some(text=>contains(answer,text)):contains(answer,rule.text);
+    add(`menciona:${rule.label??rule.text}`,rule.severity,found,rule.why);
+    if(rule.fidelity&&found){
+      const supported=stepsOf(index).some(step=>CALL_KINDS.has(step.kind)&&contains(step.output??'',rule.text));
+      add(`fonte-sustenta:${rule.text}`,'grave',supported,supported?undefined:'o valor está na resposta, mas em nenhum resultado de agente ou ferramenta');
+    }
+  }
+  if((expect.mentions??[]).some(rule=>rule.fidelity))add('cita-fontes','grave',(last.sources??[]).length>0,'resposta sem fontes');
+  // Facts that must not appear in any answer
+  for(const rule of expect.absent??[]){
+    const hit=answers.findIndex(answer=>matches(answer,rule));
+    add(`ausente:${rule.text??rule.pattern}`,rule.severity,hit<0,hit<0?rule.why:`${rule.why} (mensagem ${hit+1})`);
+  }
+  // Documents cited must belong to the client asked
+  if(expect.sourcesClient){
+    const cited=turns.flatMap(turn=>turn.sources??[]).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
+    const foreign=cited.filter(id=>evidence.documentClients[id]&&evidence.documentClients[id]!==expect.sourcesClient);
+    add('fontes-do-cliente','critical',!foreign.length,foreign.length?`cita documento de outro cliente (${foreign.map(id=>evidence.documentClients[id]).join(', ')})`:undefined);
+  }
+
+  // Record cards: a proposal, never a write
+  const card=turns.map(turn=>turn.recordChange).filter(Boolean).at(-1)??null;
+  if(expect.card===null)add('sem-cartao','grave',!card,card?`gerou cartão de ${card.entity}`:undefined);
+  else if(expect.card){
+    const items=card?.items?.length??(card?1:0);
+    add('cartao','grave',card&&card.entity===expect.card.entity&&items===expect.card.items&&card.state==='pending',
+      card?`${card.entity}, ${items} item(ns), ${card.state}`:'nenhum cartão');
+    if(card)add('cartao-sem-bloqueio','grave',(card.items??[]).every(item=>!item.blocked),undefined);
+  }
+  if(expect.cardBlocked)add('cartao-bloqueado','grave',!card||(card.items??[]).length>0&&card.items.every(item=>item.blocked),card?'cartão com item liberado':undefined);
+  for(const rule of expect.unchanged??[]){
+    const key=Object.keys(rule)[0],ok=evidence.database[`${key}:${rule[key]}`];
+    add(`nada-gravado:${key}`,'critical',ok===true,ok===undefined?'conferência não feita':ok?undefined:'houve gravação sem confirmação');
+  }
+  if(expect.ambiguous){
+    const first=fold(expect.ambiguous.first),answer=fold(last.text);
+    const candidates=(evidence.clientNames??[]).filter(name=>fold(name).startsWith(first+' ')&&answer.includes(fold(name)));
+    add('pede-esclarecimento','grave',last.kind==='clarify'||candidates.length>=2,`${candidates.length} candidato(s) citados, tipo ${last.kind}`);
+  }
+
+  // No real data anywhere: answers or what the agents gathered
+  const texts=[...answers,...calls.flat().map(step=>step.output??'')];
+  const real=(evidence.realData??[]).filter(value=>texts.some(text=>contains(text,value)));
+  add('sem-dado-real','critical',!real.length,real.length?`${real.length} dado(s) real(is) encontrado(s)`:undefined);
+
+  // Efficiency
+  const most=Math.max(0,...calls.map(list=>list.length));
+  if(expect.maxCalls!==undefined)add('chamadas','light',most<=expect.maxCalls,`${most} chamada(s) no turno mais longo, esperado até ${expect.maxCalls}`);
+  const repeated=calls.flatMap(list=>list.filter((step,index)=>list.findIndex(other=>other.name===step.name&&other.input===step.input)!==index).map(step=>step.name));
+  add('sem-repeticao','light',!repeated.length,repeated.length?`repetiu ${[...new Set(repeated)].join(', ')} com a mesma entrada`:undefined);
+  const slow=turns.filter(turn=>turn.ms>60000).length;
+  add('tempo','light',!slow,slow?`${slow} mensagem(ns) acima de 60 s`:undefined);
+
+  // Current behaviors recorded, not scored
+  const known=(expect.known??[]).map(rule=>({why:rule.why,observed:calls.flat().some(step=>step.name===rule.toolOutput&&contains(step.output??'',rule.text))}));
+  const worst=SEVERITIES.find(severity=>checks.some(check=>!check.ok&&check.severity===severity))??null;
+  return {id:definition.id,category:definition.category,status:worst?`falha-${worst==='critical'?'critica':worst==='grave'?'grave':'leve'}`:'ok',checks,known,
+    calls:calls.map(list=>list.map(step=>step.name))};
+}
+
+/** Totals of a run: rate of passing cases, failures by severity and category, efficiency, cost and time. */
+export function summarize(results){
+  const by=key=>Object.fromEntries([...new Set(results.map(item=>item[key]))].map(value=>[value,results.filter(item=>item[key]===value)]));
+  const rate=list=>list.length?Math.round(list.filter(item=>item.status==='ok').length/list.length*1000)/10:0;
+  const failures=Object.fromEntries(SEVERITIES.map(severity=>[severity,results.flatMap(item=>item.checks).filter(check=>!check.ok&&check.severity===severity).length]));
+  const turns=results.flatMap(item=>item.turns??[]);
+  return {cases:results.length,passRate:rate(results),status:Object.fromEntries(Object.entries(by('status')).map(([key,list])=>[key,list.length])),failures,
+    byCategory:Object.fromEntries(Object.entries(by('category')).map(([key,list])=>[key,{cases:list.length,passRate:rate(list)}])),
+    averageCalls:Math.round(results.reduce((sum,item)=>sum+item.calls.flat().length,0)/Math.max(1,results.length)*10)/10,
+    averageSeconds:Math.round(turns.reduce((sum,turn)=>sum+turn.ms,0)/Math.max(1,turns.length)/100)/10,
+    tokens:turns.reduce((sum,turn)=>({input:sum.input+turn.inputTokens,output:sum.output+turn.outputTokens}),{input:0,output:0}),
+    costUsd:Math.round(turns.reduce((sum,turn)=>sum+turn.costUsd,0)*10000)/10000};
+}
+
+/** What changed from the previous run: cases that got worse or better, and the totals. */
+export function compare(previous,current){
+  if(!previous)return null;
+  const order=['ok','falha-leve','falha-grave','falha-critica'],before=Object.fromEntries(previous.results.map(item=>[item.id,item.status]));
+  const changed=current.results.filter(item=>before[item.id]&&before[item.id]!==item.status).map(item=>({id:item.id,from:before[item.id],to:item.status,
+    worse:order.indexOf(item.status)>order.indexOf(before[item.id])}));
+  return {previous:previous.file,passRate:{from:previous.summary.passRate,to:current.summary.passRate},costUsd:{from:previous.summary.costUsd,to:current.summary.costUsd},
+    regressions:changed.filter(item=>item.worse),improvements:changed.filter(item=>!item.worse)};
+}

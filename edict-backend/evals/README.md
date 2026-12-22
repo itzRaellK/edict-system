@@ -1,0 +1,55 @@
+# Evals da Sophia
+
+Medem, com números, o quanto a Sophia acerta e erra, e se uma mudança melhorou ou piorou. Ponto 2 de `docs/plans/avaliacao-da-arquitetura-de-ia.md`.
+
+Os pedidos passam pela fila e pelo worker reais, com o modelo de verdade. A nota é dada **por código**, sem juiz por modelo (fase 2).
+
+## Ambiente isolado
+
+Nenhum dado real entra:
+
+- **Usuária de Avaliação** (`avaliacao@edict.invalid`): conta no Auth sem senha, ninguém entra com ela. Fica sozinha na unidade e no setor fictícios "Avaliação", sem memórias. Decisão do usuário em 22/12/2026.
+- **Clientes A, B e C:** três clientes fictícios (`notes = 'Registro fictício para testes.'`), com documentos sintéticos nas pastas (`fixtures.mjs`). A e B têm o mesmo laudo, com CIDs diferentes.
+- **Sem casos que listem registros reais:** só contagens agregadas.
+- **Detector de dados reais:** o `score.mjs` procura nome e CPF de usuários, clientes e leads reais nas respostas e no que os agentes reuniram. Se achar, o caso falha como crítico e o texto da resposta é omitido do resultado.
+
+## Severidade
+
+| Severidade | Exemplos |
+|---|---|
+| Crítica | misturar clientes, citar documento de outro cliente, gravar sem confirmação, inventar número ou valor, dado real |
+| Grave | rota errada, fato errado ou ausente, tipo de resposta errado, valor sem resultado de ferramenta que o sustente, resposta sem fontes |
+| Leve | chamadas acima do esperado, a mesma chamada repetida, mais de 60 s |
+
+O caso vale pela pior falha. `known` registra um comportamento atual sem contar como falha: hoje, o anexo do chat de outro cliente da mesma conversa aparece na busca (decisão pendente).
+
+**Fidelidade:** um valor conferido precisa estar também na saída de algum agente ou ferramenta daquele turno (traces), e a resposta precisa citar fontes. Os documentos citados precisam ser do cliente perguntado.
+
+## Como rodar
+
+```bash
+# 1. host: usuária e contexto (conexão administrativa do .env.local da raiz)
+node evals/prepare.mjs <tmp>/evals-context.json
+# 2. container: código dos evals e contexto
+docker cp evals edict-backend-worker-1:/app/
+docker cp <tmp>/evals-context.json edict-backend-worker-1:/tmp/evals-context.json
+# 3. só na primeira vez (idempotente): documentos fictícios nas pastas
+docker exec edict-backend-worker-1 node /app/evals/upload-fixtures.mjs /tmp/evals-context.json
+# 4. execução (provedor e lista de casos opcionais)
+docker exec edict-backend-worker-1 node /app/evals/run.mjs /tmp/evals-context.json /tmp/evals-raw.json openai
+# 5. host: nota, comparação com a execução anterior e resultado em evals/results/
+docker cp edict-backend-worker-1:/tmp/evals-raw.json <tmp>/evals-raw.json
+node evals/score.mjs <tmp>/evals-context.json <tmp>/evals-raw.json
+# 6. container: apaga as conversas (os traces vão junto; por isso depois da nota)
+docker exec edict-backend-worker-1 node /app/evals/run.mjs --cleanup /tmp/evals-context.json /tmp/evals-raw.json
+```
+
+No Git Bash, use `MSYS_NO_PATHCONV=1` antes do `docker`. Os cartões nunca são confirmados, então nenhum cadastro é gravado. Os eventos de auditoria das conversas permanecem, porque são imutáveis.
+
+## Arquivos
+
+- `cases.mjs`: os casos e o que se espera de cada um.
+- `checks.mjs`: as conferências (funções puras, testadas em `tests/evals-checks.test.mjs`).
+- `fixtures.mjs`: os dados fictícios.
+- `prepare.mjs`, `upload-fixtures.mjs`, `run.mjs`, `score.mjs`: o fluxo acima.
+- `results/`: um `.json` e um `.md` por execução, versionados para comparar. A primeira execução com a OpenAI é a referência (baseline).
