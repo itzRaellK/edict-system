@@ -42,17 +42,14 @@ export function PleadingEditorModal({id,open,onClose}:{id:string|null;open:boole
   {editable&&presence.session&&!presence.editor&&<Button iconOnly size="xs" label="Editar" icon="edit" onClick={presence.takeEdit}/>}
   <Button iconOnly size="xs" label="Abrir em Peças" icon="open-external" variant="blue-hover" onClick={()=>{onClose();location.hash=`#/pecas/${areaPath(pleading.area)}/${pleading.id}`;}}/>
  </>;
- return <Modal open={open&&!!id} title={pleading?`${pleading.type} · ${pleading.clientName}`:'Peça'} size="viewer" className="file-viewer pleading-editor-modal" actions={actions} onClose={onClose}>
+ return <Modal open={open&&!!id} title={pleading?`${pleading.type} · ${pleading.clientName}`:'Peça'} titleExtra={pleading?<PleadingPendencies items={detail?.pending??null} onChanged={()=>void load()}/>:undefined} size="viewer" className="file-viewer pleading-editor-modal" actions={actions} onClose={onClose}>
   <div className="pleading-editor-stage context-split is-open pleading-columns">
    {draft&&!working&&pleading&&presence.session?<PleadingEditor key={draft.id+pleading.situation} id={pleading.id} label={`Documento de ${pleading.clientName}`} presence={presence} onPending={pending}/>
    :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working||!!draft}>
     {/* Until the editor opens (the pleading, then the presence) one skeleton stays on, without a text in between. */}
     {!detail||draft&&!working?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{working?'A peça ainda está sendo escrita.':'Esta peça não tem rascunho disponível.'}</p></>}
    </section>}
-   <div className="pleading-side">
-    <PleadingPendencies items={detail?.pending??null} onChanged={()=>void load()}/>
-    <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
-   </div>
+   <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
   </div>
  </Modal>;
 }

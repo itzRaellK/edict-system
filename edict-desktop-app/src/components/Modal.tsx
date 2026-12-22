@@ -18,6 +18,8 @@ interface Props {
   width?:'default'|'narrow';
   returnFocus?:()=>HTMLElement|null;
   actions?:ReactNode;
+  /** Something that belongs to the title (a control or a status), right after it on the left of the header. */
+  titleExtra?:ReactNode;
   footer?:ReactNode;
   loading?:boolean;
   skeleton?:ReactNode;
@@ -37,7 +39,7 @@ interface Props {
 }
 
 export function Modal({
-  open,title,children,onClose,busy=false,className='',size='compact',width='default',returnFocus,actions,footer,
+  open,title,children,onClose,busy=false,className='',size='compact',width='default',returnFocus,actions,titleExtra,footer,
   loading=false,skeleton,onSubmit,formLabel,formClassName='modal-form',submitLabel='Salvar',submitAriaLabel,
   submittingLabel='Salvando…',canSubmit=true,onConfirm,confirmLabel='Excluir definitivamente',tone='danger',
   canConfirm=true,cancelLabel='Cancelar',extraActions,
@@ -79,7 +81,7 @@ export function Modal({
     }}>
     {children}
   </form>:children;
-  const content={title,body,footer:footer??standardFooter,className,size,width,actions};
+  const content={title,body,footer:footer??standardFooter,className,size,width,actions,titleExtra};
 
   // Preserve content and geometry until the closing animation finishes.
   const snapshot=useRef<typeof content|null>(null);
@@ -114,7 +116,7 @@ export function Modal({
         if(open&&!busy)onClose();
       }}>
       <header className="modal-header flex shrink-0 items-center justify-between gap-2.5">
-        <h2 id={titleId}>{shown.title}</h2>
+        {shown.titleExtra?<div className="modal-header-title flex min-w-0 items-center gap-2.5"><h2 id={titleId}>{shown.title}</h2>{shown.titleExtra}</div>:<h2 id={titleId}>{shown.title}</h2>}
         <div className="modal-header-actions flex shrink-0 items-center gap-2">
           {shown.actions}
           <Button iconOnly size="xs" label="Fechar modal" icon="close" variant="danger-hover" disabled={busy||!open} onClick={onClose}/>

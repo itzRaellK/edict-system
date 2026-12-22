@@ -85,7 +85,7 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
     <div className="pleading-title"><Button iconOnly size="sm" label="Voltar às peças" icon="chevron-left" onClick={onBack}/>
     {pleading?<div>
      <h2>{pleading.clientName}</h2>
-     <p><span role="status">{pleading.type} · {situationLabels[pleading.situation]}</span>{['',formatDocument(pleading.clientDocument,pleading.clientDocument.length===14?'company':'individual'),processNumber(pleading),pleading.matterType].join(' · ')}</p>
+     <div className="pleading-meta"><p><span role="status">{pleading.type} · {situationLabels[pleading.situation]}</span>{['',formatDocument(pleading.clientDocument,pleading.clientDocument.length===14?'company':'individual'),processNumber(pleading),pleading.matterType].join(' · ')}</p><PleadingPendencies items={detail?.pending??null} onChanged={()=>void load(true)}/></div>
     </div>:<SkeletonGroup label="Carregando peça"><Skeleton width={260}/></SkeletonGroup>}</div>
     <div className="pleading-actions">
      <PresencePeople presence={presence} editable={editable}/>
@@ -102,10 +102,7 @@ export default function PleadingView({id,onBack}:{id:string;onBack():void}){
    :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working||waiting}>
     {!detail||waiting?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{documentState(detail)}</p></>}
    </section>}
-   <div className="pleading-side">
-    <PleadingPendencies items={detail?.pending??null} onChanged={()=>void load(true)}/>
-    <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
-   </div>
+   <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
   </div>
   <PleadingConfirmModal action={concluding?'conclude':null} pleading={pleading??null} busy={busy} onClose={()=>setConcluding(false)}
    onConfirm={()=>void act(()=>window.edict!.pleadings.conclude({id}),()=>{setConcluding(false);return 'Peça concluída e guardada na pasta do processo.';})}/>
