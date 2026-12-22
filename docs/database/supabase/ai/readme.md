@@ -101,3 +101,9 @@ Como as demais leituras: qualquer usuário ativo logado (`users.require_session(
 ## Em aberto
 
 1. Conferência com a fatura de cada provedor, como o `twilio.sync` faz: aprovada pelo usuário para um passo futuro.
+
+## Implementação (22/12/2026)
+
+- **Backend:** `edict-backend/src/ai-usage.ts` tem a lista `AI_FEATURES`, o contexto de execução (`withUsage` na entrada: pedido da Sophia, conforme o propósito; peças; resumo de conversas) e `withAgent` nas bases dos agentes (`createAgent`, `createFlowAgent`, `runAgent`) e na escrita e correção de peças. O `ModelRouter` registra cada chamada e cada embedding com o provedor que atendeu de fato, inclusive na reserva do pod. A gravação vai em lotes de até 500, a cada 3 s, e o processo grava o que falta ao fechar. Uma falha vira registro em `failures` e não derruba o trabalho. O worker copia a lista ao iniciar (`syncAiFeatures`). Tokens em cache: OpenAI por `input_tokens_details.cached_tokens`; na Anthropic, leitura e escrita de cache entram na entrada e a leitura conta como cache.
+- **Desktop:** ponte `window.edict.ai` (`shared/ai.ts`, `auth.manageAi`, canais `ai:*`). Aba **IA** em `#/integracoes/ia`, com cartões (gasto no mês, gasto hoje, chamadas e tokens no mês, e o aviso de chamadas sem preço), tabela das chamadas com filtros (funcionalidade, agente, modelo, provedor, pessoa, mês e ano) e tabela de preços com criar, editar e excluir.
+- **Ainda não feito:** o gráfico (o da Auditoria é específico dela e precisa virar componente global), a retirada dos tokens de `audit` e de `documents.documents.analysis` e o cadastro dos preços, que depende da tabela oficial de cada provedor.

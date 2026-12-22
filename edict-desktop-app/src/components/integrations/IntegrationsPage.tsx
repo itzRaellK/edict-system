@@ -2,6 +2,7 @@ import {lazy,Suspense,useEffect,useState} from 'react';
 import {PageSkeleton} from '../data/DataSkeleton';
 import {WorkspacePage} from '../WorkspacePage';
 import {runPodTableColumns} from './runpod/table-layouts';
+import {aiUsageColumns} from './ai/table-layouts';
 import './integrations.css';
 
 /**
@@ -11,6 +12,7 @@ import './integrations.css';
  */
 const integrations=[
  {id:'runpod',path:'#/integracoes/runpod',label:'RunPod',Page:lazy(()=>import('./runpod/RunPodIntegration')),columns:runPodTableColumns},
+ {id:'ia',path:'#/integracoes/ia',label:'IA',Page:lazy(()=>import('./ai/AiIntegration')),columns:aiUsageColumns},
 ];
 export default function IntegrationsPage(){
  const [path,setPath]=useState(()=>location.hash);

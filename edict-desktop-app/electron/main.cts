@@ -229,6 +229,9 @@ void app.whenReady().then(() => {
   for(const operation of ['list','occurrences','related','summary','setState'] as const) {
     ipcMain.handle('failure-issues:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.readFailures(operation,input);});
   }
+  for(const operation of ['list','options','totals','prices','savePrice','removePrice'] as const) {
+    ipcMain.handle('ai:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageAi(operation,input);});
+  }
   for(const operation of ['list','options','counts','snapshot'] as const) {
     ipcMain.handle('audit:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.readAudit(operation,input);});
   }

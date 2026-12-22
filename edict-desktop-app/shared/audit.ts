@@ -53,7 +53,7 @@ const sourceLabels:Record<string,string>={
  'agents.agents':'Agentes','agents.tools':'Ferramentas dos agentes','agents.agent_tools':'Ferramentas de cada agente','agents.tool_resources':'Acessos das ferramentas',
  'backend.sophia_runs':'Pedidos da Sophia','backend.document_uploads':'Envios de documentos','users.users':'Usuários','users.sectors':'Setores','users.units':'Unidades',
  'users.job_positions':'Cargos','users.contract_types':'Tipos de contrato','users.roles':'Papéis','integrations.integrations':'Integrações','integrations.secrets':'Secrets',
- 'context.demands':'Demandas','context.interactions':'Movimentações do cliente','runpod.pods':'Pods de GPU','backend.requests':'Falhas do backend','backend.jobs':'Falhas do worker','backend.desktop':'Falhas do desktop','runpod.balances':'Saldo do RunPod','runpod.charges':'Gastos do RunPod',
+ 'context.demands':'Demandas','context.interactions':'Movimentações do cliente','runpod.pods':'Pods de GPU','backend.requests':'Falhas do backend','backend.jobs':'Falhas do worker','backend.desktop':'Falhas do desktop','runpod.balances':'Saldo do RunPod','runpod.charges':'Gastos do RunPod','ai.prices':'Preços de IA','ai.features':'Funcionalidades de IA',
 };
 export function sourceLabel(source:string){return sourceLabels[source]??source.replace('.',' · ');}
 export {currentPeriod,monthNames,periodRange} from './period.js';

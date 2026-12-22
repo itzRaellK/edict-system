@@ -6,6 +6,7 @@ import {postalDigits,type PostalResult} from '../shared/postal-code.js';
 import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult,clientFolder,folderWrite,foldersRequest} from '../shared/client-documents.js';
 import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
 import {auditRequest,auditResponse,type AuditOperation,type AuditResult} from '../shared/audit.js';
+import {aiRequest,aiResponse,type AiOperation,type AiResult} from '../shared/ai.js';
 import {newTraceId,traceparentOf,type DesktopFailureReport} from '../shared/failures.js';
 import {callTrace} from './correlation.cjs';
 import {failureRequest,failureResponse,type FailureOperation,type FailureResult} from '../shared/failure-issues.js';
@@ -303,6 +304,24 @@ export class DesktopAuth {
   }
 
   /** Processos (matters.cases): any active profile; reads use the views, writes go straight to the tables (RLS, triggers). */
+  /**
+   * Integrações → IA: use and cost of every model call (view and options paginated in the database, figures by RPC; the use
+   * is immutable) and the price list, written straight to ai.prices (column grants, audit by trigger).
+   */
+  async manageAi(operation:AiOperation,input?:unknown):Promise<AiResult<unknown>> {
+    const request=aiRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    try{
+      const {data,error}='view' in request?await readView(client,request):'rpc' in request?await client.schema('ai').rpc(request.rpc,request.args):await applyWrite(client,request);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error){const failure=this.failure(error);return {ok:false,code:failure==='denied'||failure==='not_found'?failure:failure==='validation'||failure==='conflict'?'validation':'unavailable'};}
+      if(operation==='removePrice')return {ok:true,data:null};
+      const result=aiResponse(operation,data,input);
+      return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
   /** Auditoria: read only (view and options paginated in the database, counts by RPC); events are immutable. */
   async readAudit(operation:AuditOperation,input?:unknown):Promise<AuditResult<unknown>> {
     const request=auditRequest(operation,input);
