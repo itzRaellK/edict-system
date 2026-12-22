@@ -1,0 +1,80 @@
+# Resiliência e idempotência dos pedidos
+
+Diagnóstico e proposta de 22/12/2026, a pedido do usuário. **Nada aqui está implementado.** Ponto seguinte à resiliência do worker (`protectClients`, em `docs/plans/avaliacao-da-arquitetura-de-ia.md`).
+
+## O que já protege hoje
+
+| Proteção | Onde | Efeito |
+|---|---|---|
+| Id do job = pessoa + `requestId`, com impressão digital do conteúdo | `RunQueue.submit` (`jobs.ts`) | Reenviar o mesmo pedido não cria outro job; conteúdo diferente com o mesmo id é recusado (`request_conflict`) |
+| Mensagem da pessoa única por pedido | `sophia.register_run` | Registrar de novo devolve o resultado guardado (`created:false`) |
+| **Uma resposta por pedido** | chave única `(conversation_id, request_id, role)` em `sophia.messages` | Não existe resposta duplicada; `fail_run` e `cancel_run` usam `ON CONFLICT DO NOTHING` |
+| Prazo do pedido (`run_until`) | `prepare_run`, `require_running` | Um pedido não começa duas vezes (`run_already_started`) e não conclui depois do prazo (`run_not_pending`) |
+| Job travado não volta sozinho | `maxStalledCount:0` nos workers | Worker que cai no meio não reexecuta o pedido sem controle; o tratador de falha grava o aviso de erro |
+| Cartão confirmado uma vez só | `RecordManagement.confirm` (`FOR UPDATE`, `state` diferente de `pending` devolve o que já foi feito) | Clique duplo ou reenvio não grava de novo |
+| Conhecimento confirmado na mesma transação da resposta | `finish_knowledge_run` | Memória ou treinamento não é salvo sem a resposta, nem duas vezes |
+| Envio da Twilio reivindicado e conciliado | `twilio.claim_outbound`, `pending_reconciliation`, `twilio.sync` | Uma mensagem é reivindicada uma vez; o estado no provedor é conciliado depois |
+| Peças com id da geração como id do job | fila `edict-pleadings` | Uma geração não entra duas vezes na fila |
+| Manutenção com espera exponencial | jobs de limpeza (`attempts:3`, `exponential`, 5 s) | Já existe o padrão de backoff no projeto |
+| Uso de IA por chamada, com o pedido | `ai.usage` (`requestId`) | Dá para ver quantas chamadas e quanto custou cada pedido |
+
+## O que falta
+
+1. **Nenhuma nova tentativa para os pedidos da Sophia** (`attempts:1`). Uma queda passageira do banco ou do provedor vira falha para a pessoa. Foi o que aconteceu às 18:28 de 22/12/2026.
+2. **O `prepare_run` não sabe quem começou o pedido.** Se ele gravar o prazo e a resposta se perder no caminho, uma segunda tentativa recebe `run_already_started`, como se fosse outro processo.
+3. **Arquivos guardados na pasta do cliente durante um pedido não são idempotentes.** `plan_client_document` cria um id novo a cada chamada; repetir o passo duplicaria arquivo e registro.
+4. **Pedido interrompido só é encerrado quando chega outro na mesma conversa** (`claim_request_slot`). Sem varredura, ele fica pendente até a pessoa mandar outra mensagem.
+5. **Chamadas aos provedores sem nova tentativa** (`maxRetries:0` em OpenAI, Anthropic e local). Um 429 ou 503 passageiro derruba o pedido inteiro.
+
+## Respostas às cinco perguntas
+
+**1. Respostas e gravações duplicadas.** A resposta já é única por pedido (chave única). Para os efeitos colaterais, a regra proposta é: **ids derivados do pedido, não sorteados.** Arquivo guardado na pasta = id determinístico (pedido + anexo + destino), com `ON CONFLICT DO NOTHING` no banco e a mesma chave no Backblaze; repetir sobrescreve o mesmo objeto. O `prepare_run` passa a receber um **token da tentativa**: o mesmo token reabre o pedido, outro token é recusado.
+
+**2. O que pode ser repetido com segurança.**
+
+| Pode repetir | Não pode repetir sem cuidado |
+|---|---|
+| Leituras (consultas, contexto, contagens) | Chamada de modelo já concluída (custo dobra) |
+| `register_run`, `finish_run`, `fail_run`, `cancel_run` (já idempotentes ou com chave única) | Envio de WhatsApp (efeito externo, sem chave de idempotência no provedor) |
+| Confirmação de cartão | Arquivo guardado na pasta (hoje cria id novo) |
+| Enfileirar peça (id da geração) | Gravação do trace (agora tratada: `23505` = já gravado) |
+| `prepare_run` **com token da tentativa** (proposto) | `prepare_run` sem token (hoje recusa) |
+
+**3. Cobranças duplicadas dos provedores.** OpenAI e Anthropic não oferecem chave de idempotência nas chamadas de geração, então a proteção tem que ser nossa:
+
+- **Repetir a gravação, não o raciocínio.** Se o modelo já respondeu e a falha foi ao gravar (`finish_run`), tenta de novo só a gravação, com a mesma resposta em memória.
+- **Nova tentativa do pedido inteiro só quando nenhum modelo foi chamado** (falha no `prepare_run` ou antes). O job registra a fase em que está (`preparing`, `model`, `finishing`); a decisão de repetir olha a fase.
+- **Nova tentativa por chamada, só no provedor e só para 429, 5xx e conexão recusada.** Tempo esgotado depois de enviado não se repete, porque o provedor pode ter processado e cobrado.
+- **Painel:** `ai.usage` já tem o pedido; um alerta para pedido com tentativas repetidas ou custo acima do normal mostra cobrança duplicada.
+
+**4. Recuperar pedidos interrompidos.**
+
+- **Varredura na manutenção** (a cada minuto): pedido com prazo vencido e sem resposta recebe `fail_run` com aviso de interrupção e entra em `failures`, sem esperar outra mensagem.
+- **Reenvio automático só para quem caiu antes do modelo:** quando o worker cai, o job travado vira falha (`maxStalledCount:0`). Se a fase registrada for anterior à primeira chamada de modelo, a varredura reenfileira com o mesmo `requestId` e um token novo; se não, avisa a pessoa, como hoje.
+- **Documentos:** a leitura de autos já guarda etapas (`TreatmentCheckpoints`); estender o mesmo padrão ao preparo de lotes evita refazer páginas já lidas.
+
+**5. Novas tentativas com espera exponencial.**
+
+| Onde | Política proposta |
+|---|---|
+| Banco, nas bordas do pedido (`prepare_run`, `finish_run`, `fail_run`) | Até 3 tentativas, 0,5 s, 1 s e 2 s, com variação aleatória; só para erros passageiros (`57014`, `08*`, `40001`, `40P01`, conexão caída), a mesma lista do trace |
+| Provedor de IA, por chamada | Até 2 novas tentativas, 1 s e 3 s, com variação; respeitar `retry-after` do 429; nunca depois de tempo esgotado com envio feito |
+| Pedido inteiro (fila) | No máximo 1 nova tentativa, só se a fase for anterior ao modelo; espera de 5 s |
+| WhatsApp | Sem nova tentativa cega: consultar o estado pelo SID guardado antes de reenviar |
+
+Tudo dentro do prazo do pedido (`run_until`): uma nova tentativa nunca estende o prazo sozinha.
+
+## Proposta em fases
+
+1. **Bordas do banco:** espera exponencial em `prepare_run`, `finish_run` e `fail_run`; `finish_run` repetido que encontra a própria resposta conta como sucesso.
+2. **Token da tentativa no `prepare_run`** (DDL em `sophia.messages`) e registro da fase no job.
+3. **Varredura de pedidos vencidos** e reenvio automático só antes do modelo.
+4. **Novas tentativas no provedor** (429 e 5xx), com o limite de tempo do pedido.
+5. **Ids determinísticos para arquivos guardados durante um pedido.**
+6. **Evals de resiliência:** derrubar a sessão ou simular 503 durante um caso, como no `check-database-resilience.mjs`, e conferir que não há resposta, arquivo ou cobrança duplicados.
+
+## Decisões pendentes do usuário
+
+- Mudança de estrutura em `sophia.messages` para o token da tentativa (fase 2).
+- Se o reenvio automático deve avisar a pessoa ("tentando de novo") ou ser silencioso.
+- Limite de custo extra aceitável por pedido em novas tentativas do provedor.
