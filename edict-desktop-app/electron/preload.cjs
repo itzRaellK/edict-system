@@ -147,6 +147,11 @@ contextBridge.exposeInMainWorld('edict', {
     stop: input => ipcRenderer.invoke('runpod:stop',input),
     billing: () => ipcRenderer.invoke('runpod:billing'),
   },
+  notifications: {
+    list: () => ipcRenderer.invoke('notifications:list'),
+    unread: () => ipcRenderer.invoke('notifications:unread'),
+    read: input => ipcRenderer.invoke('notifications:read',input),
+  },
   ai: {
     list: input => ipcRenderer.invoke('ai:list',input),
     options: input => ipcRenderer.invoke('ai:options',input),

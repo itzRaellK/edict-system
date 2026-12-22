@@ -1,6 +1,6 @@
 # Peças pela Sophia
 
-Estado: **etapas 1 a 3 aplicadas** (22/12/2026); etapas 4 e 5 em plano. Decisões do usuário em 22/12/2026:
+Estado: **etapas 1 a 4 aplicadas** (22/12/2026); etapa 5 em plano. Decisões do usuário em 22/12/2026:
 
 - A Sophia envia peças para criação e para correção, acompanha o andamento e avisa quando ficam prontas.
 - Por enquanto, ela aciona a peça **direto**. O caminho fica preparado para, no futuro, a peça também nascer de uma tarefa, sem depender do sistema de tarefas agora.
@@ -48,7 +48,7 @@ Implementação: `PleadingNotices` (`edict-backend/src/pleading-notices.ts`), ch
 
 - **Na conversa:** ao terminar (pronta ou com falha), o worker grava uma mensagem da Sophia na conversa de origem. O texto é montado por código, sem chamar o modelo: "A petição inicial de Maria (processo …) está pronta para revisar." A mensagem traz o cartão da peça.
 - **Mensagem isolada:** o banco já aceita uma mensagem da Sophia sem mensagem da pessoa, com `request_id` próprio e o turno seguinte. Uma função `sophia.post_notice`, restrita ao backend, grava essa mensagem. O histórico e a tela precisam aceitar esse tipo de mensagem.
-- **No sino:** schema próprio `notifications`, sem IA.
+- **No sino (aplicado em 22/12/2026):** schema próprio `notifications` ([readme](../database/supabase/notifications/readme.md)), sem IA. Backend em `edict-backend/src/notifications.ts`, chamado pelo worker junto com o aviso da conversa, para toda peça que termina (de qualquer origem). Desktop: `useNotifications` e o sino em `WorkspaceActions.tsx`.
 
 | Coluna | Regra |
 | --- | --- |

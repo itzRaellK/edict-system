@@ -7,6 +7,7 @@ import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCa
 import {clientRequest,clientPage,clientDetail,client as clientRow,originRequest,originPage,origin as originRow,type ClientOperation,type ClientFailure,type ClientResult,type OriginOperation} from '../shared/clients.js';
 import {auditRequest,auditResponse,type AuditOperation,type AuditResult} from '../shared/audit.js';
 import {aiRequest,aiResponse,type AiOperation,type AiResult} from '../shared/ai.js';
+import {notificationRequest,notificationResponse,type NotificationOperation,type NotificationResult} from '../shared/notifications.js';
 import {newTraceId,traceparentOf,type DesktopFailureReport} from '../shared/failures.js';
 import {callTrace} from './correlation.cjs';
 import {failureRequest,failureResponse,type FailureOperation,type FailureResult} from '../shared/failure-issues.js';
@@ -319,6 +320,21 @@ export class DesktopAuth {
       if(error)return {ok:false,code:error.code==='42501'?'denied':error.code==='22023'?'validation':'unavailable'};
       const result=aiResponse(operation,data,input);
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    }catch{return {ok:false,code:'unavailable'};}
+  }
+  /** The bell: the person's own notices (view), the unread count (RPC) and "read" (direct write of read_at, RLS by owner). */
+  async manageNotifications(operation:NotificationOperation,input?:unknown):Promise<NotificationResult<unknown>> {
+    const request=notificationRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    try{
+      const {data,error}='view' in request?await readView(client,request):'rpc' in request?await client.schema('notifications').rpc(request.rpc,request.args):await applyWrite(client,request);
+      if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      if(error)return {ok:false,code:error.code==='42501'?'denied':error.code==='P0002'?'validation':'unavailable'};
+      if(operation==='read')return {ok:true,data:null};
+      const result=notificationResponse(operation,data);
+      return result===null?{ok:false,code:'failed'}:{ok:true,data:result};
     }catch{return {ok:false,code:'unavailable'};}
   }
   /** Auditoria: read only (view and options paginated in the database, counts by RPC); events are immutable. */

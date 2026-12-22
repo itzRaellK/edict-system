@@ -9,6 +9,7 @@ import { OrbBackdrop } from '../OrbBackdrop';
 import { orbStateByProgress } from '../../ambient/sophiaOrbState';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
 import { SophiaHistorySkeleton } from './SophiaHistorySkeleton';
+import { NOTIFICATIONS_EVENT } from '../notifications/useNotifications';
 import { Icon } from '../Icon';
 import { Button} from '../../design-system/primitives';
 import { SophiaMemories } from './SophiaMemories';
@@ -298,6 +299,12 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     }).finally(()=>{if(!cancelled&&live.current)setLoadingHistory(false);});
     return ()=>{cancelled=true;};
   },[active.id,active.remote,active.loaded,historyRequest]);
+  // A notice arrived (a pleading asked here is ready): the open conversation is read again to show what the Sophia wrote,
+  // unless a request of it is still running.
+  useEffect(()=>{
+    const reload=()=>{if(active.remote&&!(active.running??[]).length)setHistoryRequest(current=>current+1);};
+    window.addEventListener(NOTIFICATIONS_EVENT,reload);return()=>window.removeEventListener(NOTIFICATIONS_EVENT,reload);
+  },[active.remote,active.running]);
   const signal=(id:string,requestId:string,cue:'reply'|'error')=>{
     play(cue);
     if(id!==latest.current.activeId||!visibleNow.current)return;

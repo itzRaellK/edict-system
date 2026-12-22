@@ -1,0 +1,2 @@
+-- Edict | schema notifications | reference data
+-- Sem cadastros fixos: os tipos de aviso sao um catalogo no codigo (edict-backend/src/notifications.ts).

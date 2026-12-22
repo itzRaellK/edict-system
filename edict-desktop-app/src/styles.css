@@ -171,6 +171,16 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
 .workspace-sidebar .workspace-popover { left: calc(100% + 16px); right: auto; top: auto; bottom: 0; }
 .workspace-popover h2 { font-size: var(--font-subtitle); line-height: 1.5; letter-spacing: 0; margin: 0 0 8px; overflow-wrap: anywhere; }
 .workspace-popover p { font-size: var(--font-small); line-height: 1.65; color: var(--color-text-secondary); margin: 4px 0; overflow-wrap: anywhere; }
+/* The bell: newest first; an unread notice has a dot and its title in the text color, a failure in red. */
+.notification-list { list-style: none; margin: 0 -10px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.notification-item { position: relative; width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px 8px 22px; border-radius: var(--radius-action); text-align: left; color: var(--color-text-secondary); font-size: var(--font-small); line-height: 1.5; transition: background-color 160ms var(--ease-out); }
+.notification-item:hover, .notification-item:focus-visible { background: var(--color-surface-hover, color-mix(in srgb, var(--color-text) 6%, transparent)); }
+.notification-item strong { font-weight: 500; color: var(--color-text-secondary); }
+.notification-item small { font-size: var(--font-caption); color: var(--color-text-muted); }
+.notification-item[data-unread] strong { color: var(--color-text); }
+.notification-item[data-unread]::before { content: ''; position: absolute; left: 9px; top: 14px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); }
+.notification-item[data-tone='danger'] strong { color: var(--color-danger); }
+@media (prefers-reduced-motion: reduce) { .notification-item { transition: none; } }
 @media (max-width: 560px) {
   :root { --sidebar-inset:8px; --brand-mark-size:18px; }
   .window-actions .window-divider { margin-inline: 5px; }

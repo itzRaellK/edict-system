@@ -36,6 +36,7 @@ import {personContextTool} from './context-manager.js';
 import {caseSearchTool} from './case-records.js';
 import {pleadingStatusTool} from './pleading-records.js';
 import {PleadingNotices} from './pleading-notices.js';
+import {Notifications} from './notifications.js';
 import {syncAgentCatalog} from './agents/catalog-sync.js';
 import {flushUsage,installUsageRecorder,syncAiCatalog} from './ai-usage.js';
 import {auditQueryTool} from './audit-inspector.js';
@@ -93,9 +94,14 @@ async function main() {
   // Pleadings have their own queue: a long writing never holds a place of the chat.
   const pleadingFiles=new PleadingFiles(config.settings.pleadingsDirectory,storage);
   const pleadings=new Pleadings({database,storage,files:pleadingFiles,archive,provider,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),audit:new Audit(database)});
-  // When the agents finish or fail, the conversation that asked (if any) gets the notice; a notice never fails the run.
-  const notices=new PleadingNotices(database);
-  const notify=(task:PleadingTask)=>guard(notices.deliver({id:task.actorId,authId:task.authId,name:'',role:''},task.generationId).then(()=>{}),'Peças · aviso de pronta',task.actorId);
+  // When the agents finish or fail: the conversation that asked (if any) gets the notice, and the bell of who asked and of
+  // the person responsible. Written by code; a notice never fails the run.
+  const notices=new PleadingNotices(database),bell=new Notifications(database);
+  const notify=(task:PleadingTask)=>{
+    const actor={id:task.actorId,authId:task.authId,name:'',role:''};
+    guard(notices.deliver(actor,task.generationId).then(()=>{}),'Peças · aviso na conversa',task.actorId);
+    guard(bell.pleading(actor,task.generationId).then(()=>{}),'Peças · aviso no sino',task.actorId);
+  };
   const pleadingWorker=new Worker<PleadingTask,void,typeof pleadingJob>(queueNames.pleadings,async job=>{
     try{await pleadings.run(job.data);}catch(error){throw new Error(publicError(error).code);}
     notify(job.data);
