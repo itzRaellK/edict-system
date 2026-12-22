@@ -240,6 +240,14 @@
 @keyframes sophia-history-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .sophia-message-list, .sophia-empty { animation: none; } }
 
+/* The pleading of a notice: what, of whom, how it stands, and Abrir (the Word editor in a modal). */
+.sophia-pleading-card { display:grid; grid-template-columns:18px minmax(0,1fr) auto; align-items:center; gap:10px; margin-top:10px; padding:10px 12px; border:1px solid var(--color-border); border-radius:var(--radius-md); background:var(--color-surface-solid); }
+.sophia-pleading-card > svg { width:18px; height:18px; color:var(--color-text-secondary); }
+.sophia-pleading-card div { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.sophia-pleading-card strong { font-size:var(--font-small); font-weight:500; color:var(--color-text); overflow-wrap:anywhere; }
+.sophia-pleading-card small { font-size:var(--font-caption); color:var(--color-text-secondary); }
+.sophia-pleading-card[data-tone='danger'] small { color:var(--color-danger); }
+
 /* Arrival effects apply only to a newly completed request, never hydrated history. */
 .sophia-message.is-new-reply { animation: sophia-reply-arrival 220ms ease-out; }
 @keyframes sophia-reply-arrival { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }

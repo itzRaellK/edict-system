@@ -1,6 +1,6 @@
 # Peças pela Sophia
 
-Estado: **etapas 1 a 4 aplicadas** (22/12/2026); etapa 5 em plano. Decisões do usuário em 22/12/2026:
+Estado: **etapas 1 a 5 aplicadas** (22/12/2026). Decisões do usuário em 22/12/2026:
 
 - A Sophia envia peças para criação e para correção, acompanha o andamento e avisa quando ficam prontas.
 - Por enquanto, ela aciona a peça **direto**. O caminho fica preparado para, no futuro, a peça também nascer de uma tarefa, sem depender do sistema de tarefas agora.
@@ -65,7 +65,10 @@ Implementação: `PleadingNotices` (`edict-backend/src/pleading-notices.ts`), ch
   - Quem recebe: quem pediu e o responsável pela peça.
   - Quando o sino mostra um aviso novo de uma conversa aberta, a tela relê a conversa, e a mensagem aparece sem recarregar o app.
 
-### 4. Abrir a peça no chat
+### 4. Abrir a peça no chat (aplicado em 22/12/2026)
+
+Implementação: o aviso traz o cartão `PleadingNoticeCard` (desktop, `src/components/sophia`), e "Abrir" mostra `PleadingEditorModal` (`src/components/pleadings`), que usa o mesmo `PleadingEditor` e a mesma presença da página. Fechar o modal fecha o editor, que guarda a edição como ao sair da página. O cabeçalho mostra a situação, quem está na peça, Editar e "Abrir em Peças".
+
 
 - A resposta da Sophia e o aviso trazem um cartão da peça: tipo, cliente, situação e botão "Abrir".
 - "Abrir" mostra o `PleadingEditor` num modal grande (tamanho `viewer`), independente da página de Peças.

@@ -231,3 +231,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 
 1. **Início da peça.** Por uma pessoa, até existirem tarefas.
 2. **Justiça Estadual e do Trabalho.** Faltam as fontes.
+
+## Pela Sophia (22/12/2026)
+
+A Sophia pede a escrita ou a correção de uma peça pelo cartão de confirmação (também de uma peça anexada em Word), acompanha por `pleading_status` e avisa na conversa e no sino quando a peça fica pronta ou falha. O cartão do aviso abre o editor Word num modal, o mesmo da página da peça. Ver [peças pela Sophia](../plans/pecas-pela-sophia.md).

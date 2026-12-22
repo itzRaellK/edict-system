@@ -9,6 +9,7 @@ import { OrbBackdrop } from '../OrbBackdrop';
 import { orbStateByProgress } from '../../ambient/sophiaOrbState';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
 import { SophiaHistorySkeleton } from './SophiaHistorySkeleton';
+import { PleadingNoticeCard } from './PleadingNoticeCard';
 import { NOTIFICATIONS_EVENT } from '../notifications/useNotifications';
 import { Icon } from '../Icon';
 import { Button} from '../../design-system/primitives';
@@ -138,6 +139,7 @@ export function SophiaMessages({ messages, pendingRuns=[], freshRequestId, memor
   return <div className="sophia-message-list">{timeline.map((message,index) => <Fragment key={message.requestId?`${message.role}:${message.requestId}`:message.id}><article className={`sophia-message sophia-message-${message.role}${message.role==='assistant'&&message.requestId===freshRequestId?' is-new-reply':''}`}>
     <h3>{message.role === 'user' ? 'Você' : 'Sophia'}</h3>{message.role==='assistant'&&timeline[index-1]?.requestId!==message.requestId&&asked(message.requestId)?.text&&<p className="sophia-message-answers">Sobre {quote(asked(message.requestId)!.text)}</p>}<div className="sophia-attachments">{message.documents?.map(document=><Button variant="bare" type="button" className="sophia-attachment" key={document.id} disabled={document.retention==='chat'||document.state==='uploading'} onClick={()=>onDocument?.(document)} aria-label={(document.state==='uploading'&&message.requestId!==failedRequestId?'Enviando ':document.retention==='chat'?'Anexo: ':'Baixar ')+document.name}><Icon name={document.state==='uploading'&&message.requestId!==failedRequestId?'refresh':'document'} className={document.state==='uploading'&&message.requestId!==failedRequestId?'sophia-deleting-spinner':''}/><span>{document.name}</span></Button>)}</div>{message.reply?.knowledgePreview&&<details className="sophia-handoff"><summary>Ver proposta completa</summary><SophiaMessageText text={message.reply.knowledgePreview} formatted /></details>}<SophiaMessageText text={message.text} formatted={message.role === 'assistant'} />
     {message.reply?.preparedDocuments?.length ? <PreparedFiles files={message.reply.preparedDocuments} /> : null}
+    {message.reply?.pleading ? <PleadingNoticeCard notice={message.reply.pleading} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area==='client') ? <SophiaDocumentCards files={message.reply.retrievedDocuments.filter(file=>file.area==='client')} /> : null}
     {message.reply?.retrievedDocuments?.some(file=>file.area!=='client') ? <RetrievedFiles files={message.reply.retrievedDocuments.filter(file=>file.area!=='client')} /> : null}
     {message.text.trim() && <CopyMessage text={message.text} duration={message.role==='assistant'?elapsedTime(asked(message.requestId)?.createdAt,message.createdAt):null} />}
