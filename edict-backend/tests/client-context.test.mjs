@@ -155,7 +155,27 @@ test('the folder search tries the term, then its words, then the whole folder be
   assert.deepEqual(words.documents.map(item=>item.id),[rg.id]);
   assert.deepEqual(searches,['documento de identidade','identidade']);
   const all=JSON.parse((await find.run(JSON.stringify({cpf:'123.456.789-00',client:null,search:'registro geral',category:null}))).text);
-  assert.equal(all.documents.length,2);assert.match(all.note,/pasta inteira/);
+  assert.equal(all.documents.length,2);assert.match(all.note,/todos os documentos do cliente/);
+});
+
+test('a folder the person did not ask for never hides a document: without the term there, every folder is searched',async()=>{
+  // Trace of 22/12/2026: the identity card was in the process folder and the search was narrowed to the personal one.
+  const id={id:randomUUID(),name:'123.456.789-00 - Carteira de identidade.pdf',title:'Carteira de identidade - Maria',category:'process',mime_type:'application/pdf',byte_size:10,processing_state:'ready',coverage:'full',kind:'Carteira de identidade'};
+  const report={...id,id:randomUUID(),title:'Relatório médico',name:'123.456.789-00 - Relatório médico.pdf',kind:'Relatório médico'};
+  const searches=[];
+  const folders={find:async(_actor,_cpf,{search,category})=>{
+    searches.push([search,category??null]);
+    const items=[id,report].filter(item=>(!category||item.category===category)&&(!search||item.title.toLowerCase().includes(search)));
+    return {client:{id:randomUUID(),name:'Maria'},items,hasMore:false};
+  }};
+  const [find]=clientFolderConsult(folders,{clientContext:async()=>{}},scope(),['Me traz a carteira de identidade da cliente 123.456.789-00']);
+  const found=JSON.parse((await find.run(JSON.stringify({cpf:'123.456.789-00',client:null,search:'carteira de identidade',category:'personal'}))).text);
+  assert.deepEqual(found.documents.map(item=>[item.id,item.folder]),[[id.id,'Processos']]);
+  assert.match(found.elsewhere,/outras pastas/);assert.match(found.note,/único documento/);
+  assert.deepEqual(searches.at(-1),['carteira de identidade',null]);
+  // Without the term anywhere, the whole client comes back (every folder), never only the folder that was guessed.
+  const none=JSON.parse((await find.run(JSON.stringify({cpf:'123.456.789-00',client:null,search:'certidão',category:'personal'}))).text);
+  assert.equal(none.documents.length,2);assert.match(none.note,/todas as pastas/);
 });
 
 test('without the CPF the Sophia finds the client by name, and homonyms come back for the person to choose',async()=>{

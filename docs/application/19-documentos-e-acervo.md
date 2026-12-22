@@ -289,3 +289,7 @@ Decisão do usuário: o PA é um documento fechado. Ele vai para a pasta exatame
 O laudo do médico particular nunca se mistura com a perícia do órgão. Perícia cancelada, em branco ou sem conclusão também é registrada. Páginas e fatos lidos ficam guardados por 24 horas, então uma nova tentativa continua de onde parou.
 
 Os pontos vão para a ficha do documento, para o Contexto do cliente e para os agentes de peças.
+
+## Busca na pasta do cliente (22/12/2026)
+
+A pasta informada em `client_folder_find` só estreita a busca. Se o termo não estiver nela, a ferramenta procura em todas as pastas do cliente e diz onde achou, e a resposta de "nada com o termo" traz todos os documentos do cliente, de todas as pastas. Origem: um pedido da carteira de identidade guardada na pasta do processo que a busca, restrita a Pessoais por suposição do modelo, não encontrou.

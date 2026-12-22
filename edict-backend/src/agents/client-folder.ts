@@ -192,7 +192,7 @@ export function clientFolderConsult(
     cpf:(documents.length?z.enum(documents.map(maskDocumentFull) as [string,...string[]]).nullable():z.null()).describe('CPF ou CNPJ do cliente, como a pessoa informou; null quando ela informou só o nome.'),
     client:z.string().trim().min(2).max(120).nullable().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF ou CNPJ; null quando houver CPF ou CNPJ.'),
     search:z.string().trim().max(80).nullable().describe('Termo para o título ou o tipo do documento, como "CNH" ou "contrato"; null para listar tudo.'),
-    category:z.enum(['personal','office','financial','process']).nullable(),
+    category:z.enum(['personal','office','financial','process']).nullable().describe('Só quando a pessoa disse a pasta; null nos demais casos. Sem o termo na pasta dita, a busca segue nas outras pastas do cliente.'),
   }).strict();
   const openSchema=z.object({documentId:z.uuid().describe('ID retornado por client_folder_find ou ref de um documento retornado pelo administrador de contexto.')}).strict();
   const parse=<T extends z.ZodType>(schema:T,request:string):z.output<T>=>{
@@ -216,24 +216,32 @@ export function clientFolderConsult(
         if('note' in found)return {specialistId:'client_folder_find',sources:[],text:JSON.stringify(found.note)};
         cpf=found.document;
       }
-      const search=input.search?.trim()??'',category=input.category??undefined;
+      const search=input.search?.trim()??'',asked=input.category??undefined;
       // Up to three attempts before saying nothing was found: the whole term, each of its words, then the whole folder.
-      let page=await folders_.find(scope.actor,cpf,{search,category}),match:'term'|'words'|'all'='term';
-      if(page.client&&!page.items.length&&search){
-        const words=[...new Set(search.toLocaleLowerCase('pt-BR').split(/[^\p{L}\p{N}]+/u).filter(word=>word.length>=3&&!stopwords.has(word)))];
-        const found=new Map<string,typeof page.items[number]>();
-        for(const word of words.slice(0,5))for(const item of (await folders_.find(scope.actor,cpf,{search:word,category})).items)found.set(item.id,item);
-        if(found.size){page={...page,items:[...found.values()],hasMore:false};match='words';}
-        else{page=await folders_.find(scope.actor,cpf,{search:'',category});match='all';}
-      }
+      const look=async(category:typeof asked)=>{
+        let page=await folders_.find(scope.actor,cpf,{search,category}),match:'term'|'words'|'all'='term';
+        if(page.client&&!page.items.length&&search){
+          const words=[...new Set(search.toLocaleLowerCase('pt-BR').split(/[^\p{L}\p{N}]+/u).filter(word=>word.length>=3&&!stopwords.has(word)))];
+          const found=new Map<string,typeof page.items[number]>();
+          for(const word of words.slice(0,5))for(const item of (await folders_.find(scope.actor,cpf,{search:word,category})).items)found.set(item.id,item);
+          if(found.size){page={...page,items:[...found.values()],hasMore:false};match='words';}
+          else{page=await folders_.find(scope.actor,cpf,{search:'',category});match='all';}
+        }
+        return {page,match};
+      };
+      // A folder is a narrowing, never a reason to miss a document: without the term in it, every folder of the client is searched.
+      let {page,match}=await look(asked),widened=false;
+      if(asked&&page.client&&(match==='all'||!search&&!page.items.length)){({page,match}=await look(undefined));widened=true;}
       for(const item of page.items)known.set(item.id,item);
-      const notes={term:undefined,words:'Nenhum título tem o termo inteiro; estes têm parte dele.',all:'Nenhum título tem o termo; esta é a pasta inteira. Escolha pelo título e pelo tipo o que corresponde ao pedido antes de dizer que não existe.'};
+      const notes={term:undefined,words:'Nenhum título tem o termo inteiro; estes têm parte dele.',
+        all:'Nenhum título tem o termo; estes são todos os documentos do cliente, de todas as pastas. Escolha pelo título e pelo tipo o que corresponde ao pedido antes de dizer que não existe.'};
+      const elsewhere=widened&&match!=='all'?{elsewhere:'Não estava na pasta pedida; estes são das outras pastas do cliente. Diga em qual pasta cada um está.'}:{};
       // A single document matching the whole term is already shown to the person (below the reply, or on screen by voice):
       // asking to see it needs no other step; client_folder_open is only for its content.
       const single=match==='term'&&search&&page.items.length===1?page.items[0]!:null;
       const shown=single?{note:'Este é o único documento com o termo e já aparece para a pessoa. Para só mostrar ou entregar, responda sem abri-lo; use client_folder_open apenas se precisar do conteúdo.'}:{};
       return {specialistId:'client_folder_find',
-        text:JSON.stringify(page.client?{client:page.client.name,documents:page.items.map(item=>({id:item.id,title:item.title,folder:folders[item.category as keyof typeof folders],kind:item.kind,type:item.mime_type,context:states[item.processing_state as keyof typeof states]??item.processing_state})),hasMore:page.hasMore,...(notes[match]?{note:notes[match]}:{}),...shown}
+        text:JSON.stringify(page.client?{client:page.client.name,documents:page.items.map(item=>({id:item.id,title:item.title,folder:folders[item.category as keyof typeof folders],kind:item.kind,type:item.mime_type,context:states[item.processing_state as keyof typeof states]??item.processing_state})),hasMore:page.hasMore,...(notes[match]?{note:notes[match]}:{}),...elsewhere,...shown}
           :{client:null,note:'Nenhum cliente cadastrado com este CPF ou CNPJ.'}),
         sources:page.items.map(item=>({id:'document:'+item.id,label:item.title})),
         ...(single?{retrievedDocuments:[attachment(single.id,single)]}:{})};
