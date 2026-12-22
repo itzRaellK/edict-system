@@ -217,6 +217,14 @@
 .sophia-main { padding-left: calc(var(--sidebar-width) + 30px); }
 }
 
+/*
+ * The history and the greeting rise softly once per conversation: when the app opens, when the history arrives and when
+ * another conversation is chosen (keyed by conversation). Paging older messages and new replies never replay it.
+ */
+.sophia-message-list, .sophia-empty { animation: sophia-history-reveal 420ms var(--ease-out) backwards; }
+@keyframes sophia-history-reveal { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .sophia-message-list, .sophia-empty { animation: none; } }
+
 /* Arrival effects apply only to a newly completed request, never hydrated history. */
 .sophia-message.is-new-reply { animation: sophia-reply-arrival 220ms ease-out; }
 @keyframes sophia-reply-arrival { from { opacity: .35; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }

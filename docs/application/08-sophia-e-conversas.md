@@ -187,3 +187,7 @@ Revisão de 03/12: Memórias da Sophia abre página com abas Pessoais/Escritóri
 ## Progresso visível na conversa
 
 A mensagem em andamento mostra o estado confirmado pelo envio ou pelo worker da Sophia. Para PDF, a leitura e a conferência exibem páginas concluídas sobre o total, informado pelo processamento do arquivo. A consulta do desktop acorda a cada mudança real de progresso ou ao concluir a execução. O indicador desaparece com a resposta ou com a falha, respeitando a conversa e o pedido de origem. Os sons continuam ligados ao envio e ao resultado, sem repetição a cada lote.
+
+## Entrada do histórico (22/12/2026)
+
+O histórico e a saudação surgem com leve subida e opacidade (420 ms), uma vez por conversa: ao abrir o Edict, quando o histórico chega e ao trocar de conversa. Buscar mensagens anteriores e respostas novas não repetem o efeito; a resposta nova mantém a própria chegada. Com movimento reduzido, não há animação.
