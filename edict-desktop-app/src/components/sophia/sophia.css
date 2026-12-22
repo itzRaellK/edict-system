@@ -69,14 +69,17 @@
 .sophia-empty p { margin: 8px 0 0; font-size: var(--font-subtitle); color: var(--color-text-secondary); }
 .sophia-message-list { display: flex; flex-direction: column; gap: 24px; padding: clamp(16px, 4vh, 40px) 2px 24px; }
 /*
- * Same column as the list, thin and light like a line of text, with the line height of the messages. It fades in after a
- * short wait, so a history that arrives quickly never shows it.
+ * Written as text: bars as thick as a line of the messages, spaced at their line height (1.75), paragraphs apart, the
+ * person's lines on the right, fading towards the bottom. It appears after a short wait, so a quick history never shows it.
  */
-.sophia-history-skeleton { width: 100%; max-width: 680px; margin-inline: auto; display: flex; flex-direction: column; gap: 28px; padding: clamp(16px, 4vh, 40px) 2px 24px;
+.sophia-history-skeleton { --skeleton-line: calc(var(--sophia-copy-size) * .95); --skeleton-leading: calc(var(--sophia-copy-size) * 1.75 - var(--skeleton-line));
+  width: 100%; max-width: 680px; margin-inline: auto; display: flex; flex-direction: column; gap: 28px; padding: clamp(16px, 4vh, 40px) 2px 24px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent); mask-image: linear-gradient(to bottom, #000 55%, transparent);
   animation: sophia-history-reveal 360ms var(--ease-out) 180ms backwards; }
-.sophia-history-skeleton-question, .sophia-history-skeleton-answer { display: flex; flex-direction: column; gap: calc(var(--sophia-copy-size) * .95); }
+.sophia-history-skeleton-question, .sophia-history-skeleton-answer, .sophia-history-skeleton-paragraph { display: flex; flex-direction: column; gap: var(--skeleton-leading); }
 .sophia-history-skeleton-question { align-items: flex-end; }
-.sophia-history-skeleton .skeleton { height: calc(var(--sophia-copy-size) * .62); opacity: .55; }
+.sophia-history-skeleton-paragraph + .sophia-history-skeleton-paragraph { margin-top: calc(var(--sophia-copy-size) * .9); }
+.sophia-history-skeleton .skeleton { height: var(--skeleton-line); border-radius: 5px; }
 @media (prefers-reduced-motion: reduce) { .sophia-history-skeleton { animation: none; } }
 .sophia-message { min-width: 0; max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .sophia-message-assistant { align-self: flex-start; width: 100%; }
