@@ -2,7 +2,7 @@
 @layer components {
 .attachment-panel { display:flex; flex-direction:column; gap:8px; min-height:0; flex:1; }
 .attachment-count { flex:none; font-variant-numeric:tabular-nums; }
-.attachment-drop { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:56px; padding:10px; border:1px dashed var(--color-border-strong, var(--color-border)); border-radius:var(--radius-control); background:transparent; color:var(--color-text-secondary); font:inherit; font-size:var(--font-small); cursor:pointer; transition:border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
+.attachment-drop { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:var(--form-input-height); padding:0 10px; border:1px dashed var(--color-border-strong, var(--color-border)); border-radius:var(--radius-control); background:transparent; color:var(--color-text-secondary); font:inherit; font-size:var(--font-small); cursor:pointer; transition:border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out); }
 .attachment-drop:hover:not(:disabled), .attachment-drop[data-over] { border-color:var(--color-focus); color:var(--color-text); background:var(--color-background-raised); }
 .attachment-drop:disabled { cursor:default; opacity:.6; }
 .attachment-drop svg { width:16px; height:16px; }

@@ -2388,6 +2388,8 @@ test('treinamento abre o modal de duas colunas com os anexos à esquerda e a mem
  await expect(files.getByRole('button',{name:'Remover Modelo sintético.docx',exact:true})).toBeVisible();
  await expect(modal.getByLabel('Procedimento',{exact:true})).toHaveValue('Procedimento sintético de atendimento.');
  const box=await modal.boundingBox();expect(box!.width).toBe(860);expect(box!.height).toBe(480);
+ const drop=await files.getByRole('button',{name:'Anexar documentos',exact:true}).boundingBox(),nameField=await modal.getByLabel('Nome',{exact:true}).boundingBox();
+ expect(Math.round(drop!.y)).toBe(Math.round(nameField!.y));expect(Math.round(drop!.height)).toBe(Math.round(nameField!.height));
  await page.screenshot({path:join(appDirectory,'.cache/screenshots/sophia-training-split-modal.png')});
  await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).toHaveCount(0);
 });
