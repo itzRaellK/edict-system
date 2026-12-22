@@ -80,3 +80,13 @@ test('a request without trace is not measured: it neither fails nor counts in th
   const combined=combineRounds([round(measured),round(lost),round(measured)]);
   assert.equal(combined.results[0].status,'ok');assert.equal(combined.results[0].stable,true);assert.equal(combined.results[0].measuredRounds,2);
 });
+
+test('the report gives coverage and lost traces apart, and compares only the shared cases when the set changed',()=>{
+  const item=(id,status,untraced)=>({id,category:'x',status,checks:[],known:[],calls:[[]],turns:[{ms:1,inputTokens:1,outputTokens:1,costUsd:0}],...(untraced?{untraced:[1]}:{})});
+  const results=[item('a','ok'),item('b','sem-trace',true),item('c','falha-leve'),item('d','ok')];
+  const summary=summarize(results);
+  assert.equal(summary.coverage,75);assert.equal(summary.lostTraces,1);assert.equal(summary.passRate,66.7);
+  const previous={file:'antes.json',results:[{id:'a',status:'ok'},{id:'c',status:'ok'}],summary:{passRate:100,costUsd:0}};
+  const comparison=compare(previous,{results,summary});
+  assert.equal(comparison.sameCases,false);assert.deepEqual(comparison.shared,{cases:2,from:100,to:50});assert.deepEqual(comparison.added,['b','d']);
+});

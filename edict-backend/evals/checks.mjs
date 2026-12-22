@@ -115,7 +115,8 @@ export function summarize(results){
   const rate=list=>measured(list).length?Math.round(measured(list).filter(item=>item.status==='ok').length/measured(list).length*1000)/10:0;
   const failures=Object.fromEntries(SEVERITIES.map(severity=>[severity,results.filter(item=>item.status!=='sem-trace').flatMap(item=>item.checks).filter(check=>!check.ok&&check.severity===severity).length]));
   const turns=results.flatMap(item=>item.turns??[]);
-  return {cases:results.length,unmeasured:results.length-measured(results).length,passRate:rate(results),status:Object.fromEntries(Object.entries(by('status')).map(([key,list])=>[key,list.length])),failures,
+  return {cases:results.length,unmeasured:results.length-measured(results).length,lostTraces:results.reduce((sum,item)=>sum+(item.untraced?.length??0),0),
+    coverage:results.length?Math.round(measured(results).length/results.length*1000)/10:0,passRate:rate(results),status:Object.fromEntries(Object.entries(by('status')).map(([key,list])=>[key,list.length])),failures,
     byCategory:Object.fromEntries(Object.entries(by('category')).map(([key,list])=>[key,{cases:list.length,passRate:rate(list)}])),
     averageCalls:Math.round(results.reduce((sum,item)=>sum+item.calls.flat().length,0)/Math.max(1,results.length)*10)/10,
     averageSeconds:Math.round(turns.reduce((sum,turn)=>sum+turn.ms,0)/Math.max(1,turns.length)/100)/10,
@@ -146,7 +147,8 @@ export function combineRounds(rounds){
     failures:Object.fromEntries(SEVERITIES.map(severity=>[severity,summaries.reduce((sum,item)=>sum+item.failures[severity],0)])),
     byCategory:Object.fromEntries([...new Set(results.map(item=>item.category))].map(category=>{const list=results.filter(item=>item.category===category);
       return [category,{cases:list.length,passRate:Math.round(list.reduce((sum,item)=>sum+item.passed,0)/Math.max(1,list.reduce((sum,item)=>sum+item.measuredRounds,0))*1000)/10}];})),
-    unmeasured:summaries.reduce((sum,item)=>sum+item.unmeasured,0),
+    unmeasured:summaries.reduce((sum,item)=>sum+item.unmeasured,0),lostTraces:summaries.reduce((sum,item)=>sum+(item.lostTraces??0),0),
+    coverage:Math.round((1-summaries.reduce((sum,item)=>sum+item.unmeasured,0)/(results.length*rounds.length))*1000)/10,
     averageCalls:mean('averageCalls'),averageSeconds:mean('averageSeconds'),costUsd:Math.round(summaries.reduce((sum,item)=>sum+item.costUsd,0)*10000)/10000,
     costPerCaseUsd:Math.round(summaries.reduce((sum,item)=>sum+item.costUsd,0)/(results.length*rounds.length)*10000)/10000,
     tokens:summaries.reduce((sum,item)=>({input:sum.input+item.tokens.input,output:sum.output+item.tokens.output}),{input:0,output:0})}};
@@ -158,6 +160,12 @@ export function compare(previous,current){
   const order=['ok','falha-leve','falha-grave','falha-critica'],before=Object.fromEntries(previous.results.map(item=>[item.id,item.status]));
   const changed=current.results.filter(item=>before[item.id]&&before[item.id]!==item.status&&item.status!=='sem-trace'&&before[item.id]!=='sem-trace').map(item=>({id:item.id,from:before[item.id],to:item.status,
     worse:order.indexOf(item.status)>order.indexOf(before[item.id])}));
-  return {previous:previous.file,passRate:{from:previous.summary.passRate,to:current.summary.passRate},costUsd:{from:previous.summary.costUsd,to:current.summary.costUsd},
+  // With a different set of cases, the totals do not compare: the rate is also given over the cases both runs have.
+  const shared=current.results.filter(item=>before[item.id]&&item.status!=='sem-trace'&&before[item.id]!=='sem-trace');
+  const rateOf=statuses=>statuses.length?Math.round(statuses.filter(status=>status==='ok').length/statuses.length*1000)/10:0;
+  return {previous:previous.file,passRate:{from:previous.summary.passRate,to:current.summary.passRate},
+    sameCases:previous.results.length===current.results.length&&current.results.every(item=>before[item.id]),
+    shared:{cases:shared.length,from:rateOf(shared.map(item=>before[item.id])),to:rateOf(shared.map(item=>item.status))},
+    added:current.results.filter(item=>!before[item.id]).map(item=>item.id),costUsd:{from:previous.summary.costUsd,to:current.summary.costUsd},
     regressions:changed.filter(item=>item.worse),improvements:changed.filter(item=>!item.worse)};
 }

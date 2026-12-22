@@ -68,7 +68,9 @@ Ordem sugerida pela avaliação: o 1 é a maior preocupação. Estado inicial de
 
 **Depois da opção A dos anexos (22/12/2026), 32 casos, 3 rodadas:** 93,4% (93,8%, 92,6% e 93,8%), nenhuma falha crítica ou grave, US$ 0,052 por caso, 10,4 s por mensagem. Os dois casos novos de anexos e a conferência crítica sobre o que a busca com cliente devolve passaram nas 3 rodadas.
 
-**Bug achado pela medição:** 5 de 102 pedidos não tiveram o trace gravado (`trace.write_failed`, código 57014, tempo limite do banco no worker). O pedido segue, como manda a regra, mas o trace se perde em silêncio. Os evals contam esses casos como "sem trace" (não medidos, fora da taxa), em vez de falha. Corrigir a gravação é um ponto à parte.
+**Bug achado pela medição:** 5 de 102 pedidos não tiveram o trace gravado (`trace.write_failed`, código 57014, tempo limite do banco no worker). O pedido segue, como manda a regra, mas o trace se perde em silêncio. Os evals contam esses casos como "sem trace" (não medidos, fora da taxa), em vez de falha.
+
+**Correção (22/12/2026):** os 5 perdidos foram todos na rodada 2, num intervalo de 4 minutos, em casos de um turno só. Não houve trava entre turnos. O banco tem picos esporádicos de vários segundos (`pg_stat_statements`: INSERT dos passos com média de 23 ms e máximo de 1,4 s nos concluídos; `finish_processing` chegou a 13,6 s), e o trace é a maior gravação, sob o limite de 5 s do papel `edict_backend`. Agora a transação do trace usa 30 s (`traceWriteTimeoutMs`), erros passageiros têm uma nova tentativa após 2 s, e o trace perdido de vez vira registro em `failures` (`trace_write_failed`), em vez de só um aviso no log. O relatório dos evals mostra, separados, o acerto dos casos avaliados, a cobertura e os traces perdidos, e compara só os casos em comum quando o conjunto muda. Por isso os 93,4% (32 casos) não se comparam direto com os 93,3% (30 casos).
 
 Fase 2: juiz por modelo para tom e completude. Anthropic fica disponível; os evals seguem na OpenAI por enquanto (decisão do usuário em 22/12/2026).
 

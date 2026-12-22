@@ -67,17 +67,19 @@ try{
   writeFileSync(new URL(file,resultsDir),JSON.stringify(report,null,1));
   const multi=rounds.length>1;
   const lines=[`# Evals da Sophia — ${provider}, ${stamp}`,'',
-    `Casos: ${summary.cases} · rodadas: ${summary.rounds} · aprovados: ${summary.passRate}%${multi?` (por rodada: ${summary.passRateByRound.join('%, ')}%; pela maioria: ${summary.majorityPassRate}%)`:''}`,
+    `Casos: ${summary.cases} · rodadas: ${summary.rounds} · acerto dos casos avaliados: ${summary.passRate}%${multi?` (por rodada: ${summary.passRateByRound.join('%, ')}%; pela maioria: ${summary.majorityPassRate}%)`:''}`,
+    `Cobertura da avaliação: ${summary.coverage}% (${summary.cases*summary.rounds-summary.unmeasured} de ${summary.cases*summary.rounds} execuções medidas) · traces perdidos: ${summary.lostTraces}`,
     `Custo: US$ ${summary.costUsd} (US$ ${summary.costPerCaseUsd} por caso) · tempo médio: ${summary.averageSeconds} s por mensagem · chamadas por caso: ${summary.averageCalls}`,'',
     `Falhas por severidade${multi?', somadas nas rodadas':''}: crítica ${summary.failures.critical}, grave ${summary.failures.grave}, leve ${summary.failures.light}`,
-    ...(summary.unmeasured?['',`Sem trace (não medidos, fora da taxa): ${summary.unmeasured} execução(ões) de caso; a gravação do trace falhou no worker.`]:[]),
+    ...(summary.unmeasured?['',`Sem trace (não medidos, fora da taxa de acerto): ${summary.unmeasured} execução(ões) de caso; a gravação do trace falhou no worker.`]:[]),
     ...(multi?['',`Instáveis (rodadas discordam): ${summary.unstable.length?summary.unstable.map(item=>`${item.id} (${item.statuses.join(', ')})`).join('; '):'nenhum'}`]:[]),
     '','| Categoria | Casos | Aprovados |','|---|---|---|',...Object.entries(summary.byCategory).map(([key,value])=>`| ${key} | ${value.cases} | ${value.passRate}% |`),
     '',`| Caso | Resultado${multi?' (maioria)':''} | ${multi?'Rodadas | ':''}Falhas |`,`|---|---|${multi?'---|':''}---|`,
     ...results.map(item=>`| ${item.id} | ${item.status} | ${multi?`${item.passed}/${item.measuredRounds} ok${item.measuredRounds<summary.rounds?` (${summary.rounds-item.measuredRounds} sem trace)`:''} | `:''}${Object.entries(item.failed).map(([key,count])=>multi?`${key} (${count}×)`:key).join('; ').replace(/\|/g,'/')||'—'} |`),
     ...(results.some(item=>item.known.length)?['','Comportamentos registrados (não contam como falha):',...results.flatMap(item=>{const seen=item.known.filter(known=>known.observed).length;
       return item.known.length?[`- ${item.id}: ${item.known[0].why} — observado em ${seen} de ${item.known.length}`]:[];})]:[]),
-    ...(report.comparison?['',`Comparado com ${report.comparison.previous}: aprovados ${report.comparison.passRate.from}% → ${report.comparison.passRate.to}%`,
+    ...(report.comparison?['',`Comparado com ${report.comparison.previous}: acerto ${report.comparison.passRate.from}% → ${report.comparison.passRate.to}%${report.comparison.sameCases?'':
+      ` (conjuntos de casos diferentes, não comparáveis direto; nos ${report.comparison.shared.cases} casos em comum: ${report.comparison.shared.from}% → ${report.comparison.shared.to}%${report.comparison.added.length?`; novos: ${report.comparison.added.join(', ')}`:''})`}`,
       ...report.comparison.regressions.map(item=>`- piorou: ${item.id} (${item.from} → ${item.to})`),...report.comparison.improvements.map(item=>`- melhorou: ${item.id} (${item.from} → ${item.to})`)]:['','Primeira execução: esta é a referência (baseline).'])];
   writeFileSync(new URL(file.replace(/\.json$/,'.md'),resultsDir),lines.join('\n')+'\n');
   console.log(lines.join('\n'));

@@ -46,3 +46,25 @@ test('traces: a request without failed tools writes nothing to audit, and a fail
   await settle();
   assert.equal(queries.some(sql=>sql.includes('failures.record_many')&&sql.includes('client_folder_open')),true);
 });
+
+test('a database spike is tried once more with a longer limit; a trace lost for good becomes a failure, not a silent warning',async()=>{
+  const {useFailureDatabase}=await import('../dist/failures.js');
+  const run=()=>({requestId:randomUUID(),conversationId:randomUUID(),actorId:randomUUID(),provider:'openai',question:'oi'});
+  const timeout=()=>Object.assign(new Error('canceling statement due to statement timeout'),{code:'57014'});
+  // First attempt times out, the second writes.
+  let runs=0;const spike=[];
+  const flaky={async connect(){return {async query(sql){spike.push(String(sql));if(String(sql).includes('INSERT INTO traces.runs')&&++runs===1)throw timeout();return {rows:[]};},release(){}};}};
+  await new TraceWriter(flaky,1).record(run(),async()=>({text:'ok'}));await settle();
+  assert.equal(spike.filter(sql=>sql.includes('INSERT INTO traces.runs')).length,2);
+  assert.equal(spike.filter(sql=>sql==='COMMIT').length,1);
+  assert.ok(spike.some(sql=>sql.includes("set_config('statement_timeout'")));
+  // Both attempts time out: the loss is recorded in failures.
+  const recorded=[];useFailureDatabase({async query(sql,params){recorded.push(String(sql)+JSON.stringify(params??[]));return {rows:[]};}});
+  const down={async connect(){return {async query(sql){if(String(sql).includes('INSERT INTO traces.runs'))throw timeout();return {rows:[]};},release(){}};}};
+  await new TraceWriter(down,1).record(run(),async()=>({text:'ok'}));await settle();
+  assert.ok(recorded.some(sql=>sql.includes('failures.record_many')&&sql.includes('trace_write_failed')&&sql.includes('57014')));
+  // The first attempt was committed but its answer lost: the second sees the request id already there and stops.
+  let calls=0;const duplicate={async connect(){return {async query(sql){if(String(sql).includes('INSERT INTO traces.runs')){calls++;throw calls===1?timeout():Object.assign(new Error('dup'),{code:'23505'});}return {rows:[]};},release(){}};}};
+  recorded.length=0;await new TraceWriter(duplicate,1).record(run(),async()=>({text:'ok'}));await settle();
+  assert.equal(recorded.some(sql=>sql.includes('trace_write_failed')),false);
+});

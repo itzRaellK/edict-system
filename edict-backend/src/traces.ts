@@ -2,7 +2,8 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {randomUUID} from 'node:crypto';
 import type pg from 'pg';
 import {publicError,ServiceError} from './errors.js';
-import {recordFailures} from './failures.js';
+import {recordFailures,reportFailure} from './failures.js';
+import {executionSettings} from './settings.js';
 import {currentPersonalData} from './privacy/personal-data.js';
 
 /**
@@ -59,7 +60,7 @@ export async function traceStep<T>(kind:StepKind,name:string,input:string|null,w
 export interface TraceRun {requestId:string;conversationId:string;actorId:string;provider:string;question:string}
 /** Writes the trace of a request; failures only reach the log. */
 export class TraceWriter {
-  constructor(private readonly database:Pick<pg.Pool,'connect'>){}
+  constructor(private readonly database:Pick<pg.Pool,'connect'>,private readonly retryDelayMs=2000){}
 
   /** Runs the request inside a trace and writes it at the end, completed or not. */
   async record<T extends {text?:string}>(run:TraceRun,work:()=>Promise<T>):Promise<T>{
@@ -80,10 +81,14 @@ export class TraceWriter {
 
   private async write(run:TraceRun,trace:Trace,result:{startedAt:Date;finishedAt:Date;outcome:Outcome;errorCode:string|null;question:string;answer:string|null}){
     let client:pg.PoolClient|undefined;
-    try{
-      client=await this.database.connect();
-      const id=randomUUID(),steps=[...trace.steps].sort((a,b)=>a.sequence-b.sequence);
+    // A spike of the database or a dropped connection is tried once more; a refusal (permission, constraint) is not.
+    const transient=(code:unknown)=>typeof code==='string'&&(['57014','55P03','40001','40P01','ECONNRESET','ETIMEDOUT'].includes(code)||code.startsWith('08'));
+    const steps=[...trace.steps].sort((a,b)=>a.sequence-b.sequence);
+    for(let attempt=1;;attempt++)try{
+      client??=await this.database.connect();
+      const id=randomUUID();
       await client.query('BEGIN');
+      await client.query("SELECT set_config('statement_timeout',$1,true)",[String(executionSettings.database.traceWriteTimeoutMs)]);
       await client.query(`INSERT INTO traces.runs(id,request_id,conversation_id,actor_id,provider,started_at,finished_at,outcome,error_code,question,answer)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,[id,run.requestId,run.conversationId,run.actorId,run.provider,result.startedAt,result.finishedAt,
         result.outcome,result.errorCode,result.question,result.answer]);
@@ -95,10 +100,21 @@ export class TraceWriter {
           steps.map(s=>s.inputTokens),steps.map(s=>s.outputTokens),steps.map(s=>s.startedAt),steps.map(s=>s.durationMs),steps.map(s=>s.outcome),
           steps.map(s=>s.errorCode),steps.map(s=>s.input),steps.map(s=>s.output)]);
       await client.query('COMMIT');
+      break;
     }catch(error){
       await client?.query('ROLLBACK').catch(()=>{});
-      // Only the code: the trace content stays out of the log.
-      console.warn(JSON.stringify({event:'trace.write_failed',requestId:run.requestId,code:(error as {code?:string})?.code??null}));
+      const code=(error as {code?:string})?.code??null;
+      // The first attempt was written after all (its answer was lost): the trace is there.
+      if(attempt>1&&code==='23505')break;
+      if(attempt===1&&transient(code)){
+        if(code?.startsWith('08')||code==='ECONNRESET'||code==='ETIMEDOUT'){client?.release(true);client=undefined;}
+        await new Promise(resolve=>setTimeout(resolve,this.retryDelayMs));
+        continue;
+      }
+      // Only the code: the trace content stays out of the log. A lost trace is a failure, not a silent warning.
+      console.warn(JSON.stringify({event:'trace.write_failed',requestId:run.requestId,code}));
+      void reportFailure({origin:'task',where:'Traces · gravação do pedido',code:'trace_write_failed',detail:code?`código ${code}`:null,actorId:run.actorId,correlationId:run.requestId});
+      break;
     }
     // Apart from the trace: a failure reaches audit even when the trace could not be written.
     try{if(client)await this.auditFailures(client,run,trace.steps);}finally{client?.release();}

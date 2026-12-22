@@ -163,6 +163,9 @@ export const executionSettings = {
     idleTimeoutMs: 30000,
     statementTimeoutMs: 5000,
     documentIndexTimeoutMs: 120000,
+    // Writing the trace of a request is the largest insert of the backend: the database has spikes of several seconds
+    // and 5 s lost 5 of 102 traces in the evals (22/12/2026). Only inside the trace transaction.
+    traceWriteTimeoutMs: 30000,
     // Opening a session through the pooler (TLS + authentication, ~230 ms per round trip to us-west-2) takes 1.6-6 s.
     // Keep one warm connection per process for the first request and release excess idle connections.
     warmConnections: 1,
