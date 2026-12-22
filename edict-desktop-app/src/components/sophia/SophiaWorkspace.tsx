@@ -8,6 +8,7 @@ import { createSophiaSession, elapsedTime, messagesInTimeline, sophiaReducer, ty
 import { OrbBackdrop } from '../OrbBackdrop';
 import { orbStateByProgress } from '../../ambient/sophiaOrbState';
 import { Skeleton, SkeletonGroup } from '../Skeleton';
+import { SophiaHistorySkeleton } from './SophiaHistorySkeleton';
 import { Icon } from '../Icon';
 import { Button} from '../../design-system/primitives';
 import { SophiaMemories } from './SophiaMemories';
@@ -534,7 +535,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       <div className="sophia-conversation-body" ref={history} onScroll={historyScroll} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory||deletingChats.has(active.id)} data-deleting={deletingChats.has(active.id)||undefined}>
         <div className="sophia-history-content" inert={deletingChats.has(active.id)}>
         {loadingHistory&&active.messages.length>0&&<div className="sophia-history-loading"><SkeletonGroup label="Carregando mensagens anteriores"><Skeleton width="28%"/><Skeleton width="42%"/></SkeletonGroup></div>}
-        {active.messages.length ? <SophiaMessages key={active.id} messages={active.messages} pendingRuns={pendingRuns} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} onRecordDecision={decideRecord} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : !(active.remote?active.loaded:listSettled) ? null : <div className="sophia-empty" key={'empty:'+active.id}><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
+        {active.messages.length ? <SophiaMessages key={active.id} messages={active.messages} pendingRuns={pendingRuns} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} onRecordDecision={decideRecord} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : !(active.remote?active.loaded:listSettled) ? <SophiaHistorySkeleton/> : <div className="sophia-empty" key={'empty:'+active.id}><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
         </div>
       </div>
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
@@ -550,7 +551,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       </div>
     </div>
     <div id="sophia-conversations-panel" className={`sophia-conversations-panel ${panelOpen ? 'is-open' : ''}`} aria-hidden={!panelOpen} inert={!panelOpen}>
-      <SophiaConversationList deletingChats={deletingChats} deletingFolders={deletingFolders} loadFolderOptions={loadFolderOptions} saveFolder={saveFolder} moveConversation={moveConversation} onMemories={()=>{setMemoriesOpen(true);location.hash='#/inicio/memorias';play('tap');}} moreFolders={foldersCursor?<Button variant="text" onClick={()=>void loadFolders(foldersCursor)}>Mais pastas</Button>:undefined} deleteFolder={deleteFolder} navigationControl={narrow&&panelOpen?panelToggle:undefined} active={panelOpen && visible} modal={narrow} onSelectConversation={() => { if (narrow) closePanel(); }} session={session} dispatch={listDispatch} onNewConversation={newConversation} onClose={closePanel} />
+      <SophiaConversationList loading={!listSettled} deletingChats={deletingChats} deletingFolders={deletingFolders} loadFolderOptions={loadFolderOptions} saveFolder={saveFolder} moveConversation={moveConversation} onMemories={()=>{setMemoriesOpen(true);location.hash='#/inicio/memorias';play('tap');}} moreFolders={foldersCursor?<Button variant="text" onClick={()=>void loadFolders(foldersCursor)}>Mais pastas</Button>:undefined} deleteFolder={deleteFolder} navigationControl={narrow&&panelOpen?panelToggle:undefined} active={panelOpen && visible} modal={narrow} onSelectConversation={() => { if (narrow) closePanel(); }} session={session} dispatch={listDispatch} onNewConversation={newConversation} onClose={closePanel} />
       {panelOpen&&nextCursor&&<Button variant="bare" type="button" className="sophia-text-action" onClick={()=>void loadList(nextCursor)}>Mais conversas</Button>}
     </div>
   </section>

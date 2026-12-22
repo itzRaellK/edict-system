@@ -68,6 +68,11 @@
 .sophia-empty h2 { font-size: var(--font-title); font-weight: 500; letter-spacing: 0; line-height: 1.45; overflow-wrap: anywhere; margin: 0; }
 .sophia-empty p { margin: 8px 0 0; font-size: var(--font-subtitle); color: var(--color-text-secondary); }
 .sophia-message-list { display: flex; flex-direction: column; gap: 24px; padding: clamp(16px, 4vh, 40px) 2px 24px; }
+/* Same column and spacing as the list, so the history takes the place of the shapes without moving. */
+.sophia-history-skeleton { width: 100%; max-width: 680px; margin-inline: auto; display: flex; flex-direction: column; gap: 24px; padding: clamp(16px, 4vh, 40px) 2px 24px; }
+.sophia-history-skeleton-turn { display: flex; flex-direction: column; gap: 24px; }
+.sophia-history-skeleton-question, .sophia-history-skeleton-answer { display: flex; flex-direction: column; gap: 8px; }
+.sophia-history-skeleton-question { align-items: flex-end; }
 .sophia-message { min-width: 0; max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .sophia-message-assistant { align-self: flex-start; width: 100%; }
 .sophia-message-user { align-self: flex-end; width: fit-content; max-width: 82%; }
@@ -170,6 +175,8 @@
 .sophia-conversation-link { display: flex; align-items: center; gap: 8px; text-align: left; flex: 1; min-width: 0; padding: 7px 0; border: 0; color: var(--color-text-secondary); background: transparent; font-size: var(--font-small); }
 .sophia-conversation-link::before { content: ''; width: 3px; height: 3px; border-radius: 50%; background: transparent; flex-shrink: 0; }
 .sophia-conversation-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Title shapes at the height of a conversation row (7px padding around the small text). */
+.sophia-conversation-skeleton { display: flex; flex-direction: column; gap: 14px; padding: 9px 0 9px 11px; }
 .is-selected > .sophia-conversation-row > .sophia-conversation-link { color: var(--color-text); }
 .is-selected > .sophia-conversation-row > .sophia-conversation-link::before { background: var(--color-accent); }
 .sophia-row-actions { position:absolute; z-index:1; right:0; top:50%; transform:translateY(-50%); display:flex; align-items:center; padding-left:22px; background:linear-gradient(to right,transparent,var(--color-background) 28%,var(--color-background)); opacity:0; pointer-events:none; transition:opacity var(--duration-fast) var(--ease-out); }
@@ -201,7 +208,7 @@
   .home-view-switch { gap: 8px; }
   .home-view-switch button { font-size: var(--font-caption); }
 
-  .sophia-message-list { padding-top: 16px; }
+  .sophia-message-list, .sophia-history-skeleton { padding-top: 16px; }
 }
 @media (pointer: coarse) {
 

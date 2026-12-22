@@ -6,8 +6,14 @@ import {FolderDeleteModal} from './FolderDeleteModal';
 import {toast} from '../toast';
 import {FolderCreateModal} from './FolderCreateModal';
 import {ConversationActionModal,type ConversationAction} from './ConversationActionModal';
+import { Skeleton, SkeletonGroup } from '../Skeleton';
 
-export function SophiaConversationList({deletingChats,deletingFolders,session,dispatch,onNewConversation,onClose,modal,onSelectConversation,active,navigationControl,deleteFolder,saveFolder,moveConversation,onMemories,moreFolders,loadFolderOptions}:{
+/** Widths of the conversation titles while the list loads (six rows, like the shortest list on screen). */
+const loadingTitles=['78%','62%','86%','54%','70%','48%'];
+
+export function SophiaConversationList({deletingChats,deletingFolders,session,dispatch,onNewConversation,onClose,modal,onSelectConversation,active,navigationControl,deleteFolder,saveFolder,moveConversation,onMemories,moreFolders,loadFolderOptions,loading=false}:{
+ /** Until the first list answers: shapes of the titles in place of the provisional conversation. */
+ loading?:boolean;
  deletingChats:ReadonlySet<string>;deletingFolders:ReadonlySet<string>;loadFolderOptions(search:string,offset:number):Promise<{options:{value:string;label:string}[];nextOffset:number|null}>;saveFolder(id:string,name:string):Promise<string|null>;moveConversation(id:string,folderId:string|null):Promise<string|null>;onMemories():void;moreFolders?:ReactNode;deleteFolder(id:string):Promise<string|null>;navigationControl?:ReactNode;active:boolean;onSelectConversation():void;modal:boolean;session:SophiaSession;dispatch:Dispatch<SophiaAction>;onNewConversation():void;onClose():void;
 }){
  const folderDraftId=useRef(crypto.randomUUID());
@@ -92,7 +98,7 @@ export function SophiaConversationList({deletingChats,deletingFolders,session,di
       <div className="sophia-folder-content-clip"><ul id={`folder-${folder.id}`}>{chats.filter(chat=>chat.folderId===folder.id).map(conversation)}</ul></div>
      </div>
     </section>)}
-    {moreFolders}<h3 className="sophia-recent-heading">Conversas recentes</h3><ul>{chats.filter(chat=>!chat.folderId).map(conversation)}</ul>
+    {moreFolders}<h3 className="sophia-recent-heading">Conversas recentes</h3>{loading?<SkeletonGroup label="Carregando conversas" className="sophia-conversation-skeleton">{loadingTitles.map((width,index)=><Skeleton key={index} width={width}/>)}</SkeletonGroup>:<ul>{chats.filter(chat=>!chat.folderId).map(conversation)}</ul>}
    </div>
   </aside>
   <FolderCreateModal open={creatingFolder} name={name} busy={folderSaving} onChange={setName}
