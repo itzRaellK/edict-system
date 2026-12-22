@@ -1,7 +1,7 @@
 import {Skeleton,SkeletonGroup} from '../Skeleton';
 import {DataTable} from './DataTable';
 import type {TableColumnLayout} from './TableStructure';
-export {ActionsSkeleton,StatusSkeleton,TableSkeletonRows} from './TableStructure';
+export {TableSkeletonRow,TableSkeletonRows} from './TableStructure';
 
 export function OptionsSkeleton({label,rows=5}:{label:string;rows?:number}){
  return <SkeletonGroup label={label} className="skeleton-options">{Array.from({length:rows},(_,index)=><div key={index} className="skeleton-option"><Skeleton width={index%2===0?'64%':'48%'}/></div>)}</SkeletonGroup>;

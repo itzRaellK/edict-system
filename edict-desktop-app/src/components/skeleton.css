@@ -6,9 +6,10 @@
 .skeleton-page, .skeleton-page-content { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
 .skeleton-toolbar-action { width:var(--action-size-md); height:var(--action-size-md); }
 .skeleton-checkbox { width:14px; height:14px; border-radius:2px; }
-.skeleton-table-row { height:calc(var(--action-size-sm) + var(--table-cell-padding-y)*2 + 1px); }
-.skeleton-table-row td { text-align:center; }
-.skeleton-table-row td:first-child { text-align:left; }
+.skeleton-table-row { --skeleton-row-height:calc(var(--action-size-sm) + var(--table-cell-padding-y)*2 + 1px); --skeleton-row-gap:11px; height:var(--skeleton-row-height); }
+/* One bar per row: the whole width, the row height less a margin above and below, the radius of the actions (xl). */
+.skeleton-table-row td, .data-table .skeleton-table-row td { padding:var(--skeleton-row-gap) 0; border-bottom:0; }
+.skeleton-row { display:block; width:100%; height:calc(var(--skeleton-row-height) - var(--skeleton-row-gap) * 2); border-radius:var(--radius-action); }
 .skeleton-option { height:var(--filter-option-height); display:flex; align-items:center; padding-inline:10px; }
 :root[data-motion='off'] .skeleton { animation:none; background-image:none; }
 @media(prefers-reduced-motion:reduce) { .skeleton { animation:none; background-image:none; } }

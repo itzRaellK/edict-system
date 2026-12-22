@@ -2,7 +2,7 @@ import type {CSSProperties,ReactNode} from 'react';
 import './skeleton.css';
 
 /** Neutral shapes only; compose the layout where the actual content is defined. */
-export function Skeleton({variant='text',width,height,className=''}:{variant?:'text'|'field'|'circle'|'checkbox';width?:CSSProperties['width'];height?:CSSProperties['height'];className?:string}){
+export function Skeleton({variant='text',width,height,className=''}:{variant?:'text'|'field'|'circle'|'checkbox'|'row';width?:CSSProperties['width'];height?:CSSProperties['height'];className?:string}){
  return <span aria-hidden="true" className={`skeleton skeleton-${variant} ${className}`} style={{width,height}}/>;
 }
 /** One accessible loading announcement per region, without visible loading copy. */

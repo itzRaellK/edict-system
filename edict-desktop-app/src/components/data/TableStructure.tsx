@@ -1,8 +1,7 @@
-import type {ReactNode} from 'react';
 import {Skeleton} from '../Skeleton';
 
 export interface TableColumnLayout {
- key:string;title:string;className?:string;kind?:'text'|'email'|'status'|'date'|'actions';grow?:number;fitContent?:boolean;skeleton?:ReactNode;
+ key:string;title:string;className?:string;kind?:'text'|'email'|'status'|'date'|'actions';grow?:number;fitContent?:boolean;
  /** Row action buttons in an actions column; the width follows the count (default 3). */
  actions?:number;
 }
@@ -21,13 +20,15 @@ export function tableMinimumWidth(columns:readonly TableColumnLayout[]){
 export function TableColumnGroup({columns}:{columns:readonly TableColumnLayout[]}){
  return <colgroup>{columns.map(column=><col key={column.key} style={{width:fixedWidth(column)??undefined}}/>)}</colgroup>;
 }
-export function ActionsSkeleton({count=3}:{count?:number}){return <div className="data-row-actions flex justify-center gap-[3px]">{Array.from({length:count},(_,index)=><Skeleton key={index} variant="circle"/>)}</div>;}
-export function StatusSkeleton(){return <Skeleton width="52px" height="1.6em"/>;}
-export function TableCellSkeleton({column,first}:{column:TableColumnLayout;first:boolean}){
- return column.skeleton??(column.kind==='actions'?<ActionsSkeleton count={column.actions}/>:column.kind==='status'?<StatusSkeleton/>:<Skeleton width={first?'76%':'64%'}/>);
+/**
+ * The one loading shape of every table: each row is a single rounded bar across all columns, at the height of a row with a
+ * margin above and below, repeated for the number of rows (20 on the first load, one at the end while paging).
+ */
+export function TableSkeletonRow({span,rowKey}:{span:number;rowKey?:string}){
+ return <tr className="skeleton-table-row" data-row-key={rowKey} aria-hidden="true" aria-busy={rowKey?true:undefined}><td colSpan={span}><Skeleton variant="row"/></td></tr>;
 }
 export function TableSkeletonRows({columns,rows=20}:{columns:readonly TableColumnLayout[];rows?:number}){
- return <>{Array.from({length:rows},(_,index)=><tr key={index} className="skeleton-table-row" aria-hidden="true">{columns.map((column,position)=><td key={column.key} className={column.className}><TableCellSkeleton column={column} first={position===0}/></td>)}</tr>)}</>;
+ return <>{Array.from({length:rows},(_,index)=><TableSkeletonRow key={index} span={columns.length}/>)}</>;
 }
 
 /** Resolve flex tracks to pixels: native col layout does not reliably honor mixed percentage/length calc. */
@@ -40,7 +41,7 @@ export function sizeTableColumns(table:HTMLTableElement,columns:readonly TableCo
   let width=minimum;
   for(const row of table.querySelectorAll<HTMLTableRowElement>('tbody .data-row')){
    const cell=row.cells[index];if(!cell)continue;
-   const range=document.createRange();range.selectNodeContents(cell.querySelector(':scope > .data-cell-content')??cell);
+   const range=document.createRange();range.selectNodeContents(cell);
    const css=getComputedStyle(cell);
    width=Math.max(width,range.getBoundingClientRect().width+parseFloat(css.paddingLeft)+parseFloat(css.paddingRight)+2);
   }

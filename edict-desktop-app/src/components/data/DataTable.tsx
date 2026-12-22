@@ -1,9 +1,9 @@
 import {toast} from '../toast';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import {SkeletonGroup} from '../Skeleton';
-import {TableCellSkeleton,TableSkeletonRows,TableColumnGroup,tableMinimumWidth,sizeTableColumns,type TableColumnLayout} from './TableStructure';
+import {TableSkeletonRow,TableSkeletonRows,TableColumnGroup,tableMinimumWidth,sizeTableColumns,type TableColumnLayout} from './TableStructure';
 import { Button } from '../../design-system/primitives';
-import { reducedMotion,usePresence } from '../usePresence';
+import { reducedMotion } from '../usePresence';
 import { useViewScroll } from './session-cache';
 import './data.css';
 
@@ -14,15 +14,11 @@ interface Props<T> {
   emptyMessage:string; actions?:ReactNode; cacheKey?:string; updatingRows?:ReadonlySet<string>;
 }
 
+/** A row being updated is the same loading row of the table (TableSkeletonRow), in its place, until the change arrives. */
 function DataRow<T>({row,id,columns,updating}:{row:T;id:string;columns:readonly TableColumn<T>[];updating:boolean}){
-  const showSkeleton=usePresence(updating,160);
-  return <tr data-row-key={id} className="data-row" aria-busy={updating||undefined}>
-    {columns.map((column,index)=><td key={column.key} className={column.className}>
-      <div className="data-cell-content" inert={updating}>{column.render(row)}</div>
-      {showSkeleton&&<div className="data-cell-skeleton" data-updating={updating} aria-hidden="true">
-        <TableCellSkeleton column={column} first={index===0}/>
-      </div>}
-    </td>)}
+  if(updating)return <TableSkeletonRow span={columns.length} rowKey={id}/>;
+  return <tr data-row-key={id} className="data-row">
+    {columns.map(column=><td key={column.key} className={column.className}>{column.render(row)}</td>)}
   </tr>;
 }
 
