@@ -81,6 +81,8 @@
   --color-danger: #ef9f9f;
   --color-danger-surface: rgb(142 58 65 / 15%);
   --color-danger-border: rgb(219 120 130 / 25%);
+  --color-warning: #f2b67a;
+  --color-warning-surface: rgb(214 128 52 / 16%);
   --color-close: #c33e54;
   --color-close-text: #ffffff;
   --color-success: #e9eff5;
@@ -119,6 +121,8 @@
   --color-danger: #ef9f9f;
   --color-danger-surface: rgb(142 58 65 / 15%);
   --color-danger-border: rgb(219 120 130 / 25%);
+  --color-warning: #f2b67a;
+  --color-warning-surface: rgb(214 128 52 / 16%);
   --color-close: #c33e54;
   --color-close-text: #ffffff;
   --color-success: #e8e8ec;
@@ -165,6 +169,8 @@
   --color-danger: #a13d4c;
   --color-danger-surface: rgb(165 65 82 / 7%);
   --color-danger-border: rgb(165 65 82 / 22%);
+  --color-warning: #b45309;
+  --color-warning-surface: rgb(234 88 12 / 10%);
   --color-success: #202124;
   --color-overlay: rgb(0 0 0 / 30%);
   --shadow-surface: 0 24px 80px rgb(0 0 0 / 10%), inset 0 1px 0 rgb(255 255 255 / 85%);

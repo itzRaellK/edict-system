@@ -4,7 +4,7 @@ import {Tooltip} from '../components/Tooltip';
 import { Icon, type IconName } from '../components/Icon';
 
 export type ButtonSize = 'xxs' | 'xs' | 'sm' | 'md';
-type ButtonVariant = 'default' | 'primary' | 'secondary' | 'secondary-raised' | 'text' | 'danger' | 'danger-hover' | 'blue' | 'blue-hover' | 'bare';
+type ButtonVariant = 'default' | 'primary' | 'secondary' | 'secondary-raised' | 'text' | 'danger' | 'danger-hover' | 'warning' | 'blue' | 'blue-hover' | 'bare';
 type ButtonContent =
   | {iconOnly:true;icon:IconName;label:string}
   | {iconOnly?:false;icon?:IconName;label?:string};

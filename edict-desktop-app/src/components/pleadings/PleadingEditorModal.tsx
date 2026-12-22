@@ -24,13 +24,13 @@ const areaPath=(area:string)=>area.normalize('NFD').replace(/[\u0300-\u036f]/g,'
  * edit as leaving the page does. Generating, downloading and concluding stay on the page of the pleading.
  */
 export function PleadingEditorModal({id,open,onClose}:{id:string|null;open:boolean;onClose():void}){
- const [detail,setDetail]=useState<PleadingDetail|null>(null),request=useRef(0);
+ const [detail,setDetail]=useState<PleadingDetail|null>(null),request=useRef(0),close=useRef(onClose);close.current=onClose;
  const load=useCallback(async()=>{
   if(!id)return;
   const current=++request.current,result=await window.edict?.pleadings.get({id}).catch(()=>undefined);
   if(current!==request.current)return;
-  if(result?.ok)setDetail(result.data);else{toast.error(pleadingMessage(result?.code));onClose();}
- },[id,onClose]);
+  if(result?.ok)setDetail(result.data);else{toast.error(pleadingMessage(result?.code));close.current();}
+ },[id]);
  useEffect(()=>{if(open&&id){setDetail(null);void load();}else request.current++;},[open,id,load]);
  const pleading=detail?.pleading,draft=detail?.drafts[0],working=pleading?.situation==='generating';
  const editable=open&&!!draft&&!working&&pleading?.situation!=='concluded';

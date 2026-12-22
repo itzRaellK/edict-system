@@ -1,5 +1,5 @@
 @layer components {
-  /* The control is the global Button (secondary): only the compact geometry is set here; colors stay the button's. */
+  /* The control is the global Button: only the compact geometry is set here; the colors come from its variant. */
   .button.popover-panel-trigger { flex: none; width: auto; min-height: var(--action-size-xs); gap: 6px; padding: 0 10px; font-size: var(--font-caption); font-weight: 500; }
   .button.popover-panel-trigger > svg { width: 13px; height: 13px; }
   .popover-panel-chevron { transition: transform var(--duration-fast) var(--ease-out); }

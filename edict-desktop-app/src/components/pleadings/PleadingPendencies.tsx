@@ -21,7 +21,7 @@ export function PleadingPendencies({items,onChanged}:{items:PleadingPending[]|nu
  }
  const sorted=items?[...items].sort((a,b)=>Number(resolvedOf(a))-Number(resolvedOf(b))):[];
  const count=items?.filter(item=>!resolvedOf(item)).length??0;
- return <PopoverPanel icon={items&&!count?'check':'help'} disabled={!items?.length}
+ return <PopoverPanel variant={count?'warning':'text'} icon={items&&!count?'check':'help'} disabled={!items?.length}
   label={!items?'Pendências':count?`${count} ${count===1?'pendência':'pendências'}`:items.length?'Tudo conferido':'Sem pendências'}
   title="Pendências" subtitle={count?`${count} em aberto`:'Tudo conferido'}>
   <ul className="pleading-pendencies-list">{sorted.map(item=><li key={item.id} data-resolved={resolvedOf(item)||undefined}>

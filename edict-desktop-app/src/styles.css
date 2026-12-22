@@ -84,6 +84,9 @@ h1 { font-size: var(--font-login-title); line-height: 1.25; margin: 0; }
 .button-secondary:hover { @apply bg-field-hover; }
 .button-secondary-raised { background:var(--color-background-raised); }
 .button-secondary-raised:hover:not(:disabled) { background:var(--color-ambient); }
+/* Warning: something asks for attention (pendencies), soft orange of the theme. */
+.button-warning { background: var(--color-warning-surface); color: var(--color-warning); }
+.button-warning:hover:not(:disabled) { background: color-mix(in srgb, var(--color-warning-surface), var(--color-warning) 10%); }
 .button-blue { @apply bg-blue-action text-on-blue-action; }
 .button-blue:hover:not(:disabled) { background:var(--color-action-blue-hover); }
 .sign-in-button { margin-top: 6px; padding-inline: 40px; }
