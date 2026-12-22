@@ -81,6 +81,27 @@ A edição direta preenche nome e conteúdo atuais. `sophia.edit_training` bloqu
 Na exclusão lógica, `sophia.log_movement()` grava `inactivated` quando a linha passa para `inactive`. A transição inversa grava `reactivated`. O mesmo gatilho classifica as mudanças de estado nas demais tabelas da Sophia que o utilizam.
 
 
+## Instruções e arquivos de referência — em desenho (22/12/2026)
+
+Proposta aprovada na conversa com o usuário, sem SQL aplicado. Ver [memórias e treinamentos](../../../application/20-memorias-e-treinamentos.md#revisão-de-22122026-quatro-tipos-com-arquivos-de-referência).
+
+**`sophia.instructions`**: instruções para os agentes, sem ligação a um agente.
+
+| Coluna | Regra |
+| --- | --- |
+| `id` | uuid |
+| `notes` | Texto livre, até 32.000 caracteres. Pode ficar vazio quando a instrução é só arquivos. |
+| `context` | Ficha curta gerada a partir de `notes`: do que trata e quando usar |
+| `context_hash` | Hash das `notes` usadas na ficha, para refazê-la só quando o texto mudar |
+| Universais | `status`, `created_*`, `updated_*`, `inactivated_*`, audit por trigger |
+
+**Arquivos**: reaproveitam `documents.documents` com `area='ai'` e `scope='organization'`. O original fica no Backblaze (`original_key`), com até 10 MB por arquivo, além da extração e do hash. A ficha de contexto do arquivo vai na análise do documento. Não há tabela nova de arquivos.
+
+**`documents.knowledge_documents`**: vínculo do arquivo com o treinamento ou com a instrução. Tem exatamente um dos dois preenchido, além das colunas universais. Remover o vínculo deixa o arquivo sem uso, e a limpeza existente apaga o original do Backblaze.
+
+Em aberto: se o `source_content` dos treinamentos passa a usar esse mesmo vínculo.
+
+
 ## Base de conhecimento independente
 
 Memória guarda fatos, regras ou preferências. Treinamento guarda o procedimento em `understanding` e tem publicação própria.

@@ -48,5 +48,6 @@ O Administrador de Contexto e o Inspetor de Auditoria não usam IA: buscam os da
 
 ## O que falta
 
-- Leitura, Qualidade e Preparo de Documentos ainda não leem a memória do escritório nem os treinamentos.
+- Leitura, Qualidade e Preparo de Documentos ainda não leem a memória do escritório nem as instruções.
+- Revisão de 22/12/2026, em desenho: os agentes passam a ler a memória do escritório e as **instruções** (com arquivos e fichas de contexto), não os treinamentos, que ficam para capacitar colaboradores. Ver [memórias e treinamentos](20-memorias-e-treinamentos.md#revisão-de-22122026-quatro-tipos-com-arquivos-de-referência). Proposta pendente de confirmação: retirar o Agente de Tarefas Treinadas, que não tem treinamento ativo para usar.
 - A Sophia ainda não aciona Criação e Correção de Peças nem Resumo de Conversa.

@@ -10,6 +10,26 @@ Decisão do usuário em 20/12/2026: a Sophia trabalha com memória pessoal, mem�
 
 Os agentes e suas instruções ficam no código. O usuário ainda vai definir uma tabela de prompts e documentos para enriquecer agentes existentes. O agente avaliará quando usá-la e continuará funcionando sem ela.
 
+## Revisão de 22/12/2026: quatro tipos, com arquivos de referência
+
+Decisão do usuário em 22/12/2026, em desenho e ainda não implementada. Substitui a tabela acima.
+
+| Tipo | Para quem | O que guarda | Quem lê |
+| --- | --- | --- | --- |
+| Memória pessoal | A pessoa | Preferências dela | Só a Sophia |
+| Memória do escritório | Pessoas e agentes | Regras curtas que valem para todos ("nunca X", "sempre Y") | Todos os agentes, como orientação |
+| Treinamento | Colaboradores | Capacitação interna: procedimentos, como usar o Edict, rotinas | A Sophia, para ensinar e responder "como faço X?". Os agentes não executam a partir dele. |
+| Instrução | Agentes | Como fazer o trabalho: redação de peças, textos fixos, critérios de leitura e qualidade | Qualquer agente, quando a ficha mostrar que serve |
+
+- **Instrução sem vínculo a agente.** Uma linha é só o texto (`notes`, até 32.000 caracteres), sem título nem descrição, e não é ligada a nenhum agente.
+- **Arquivos de referência.** Treinamentos e instruções aceitam PDF, Word e DOCX já na criação, até 10 MB por arquivo. O original fica no Backblaze, em `ai/materials/`. No banco fica só a referência, a extração e a ficha, nunca o arquivo.
+- **Ficha de contexto.** Cada arquivo é lido, como na leitura documental do cliente, e recebe uma ficha curta: do que trata e quando usar. O texto das `notes` também ganha a sua ficha ao salvar. Uma ficha só é refeita quando o arquivo ou o texto mudam, pelo hash.
+- **Uso pelos agentes.** O agente recebe a lista de fichas, escolhe pelo pedido o que serve e abre o texto integral em partes, só do que escolheu. Quando a lista crescer, as fichas passam a ser buscadas por semelhança antes de chegar ao agente.
+- **Orientação, não prova.** Instrução, treinamento e memória orientam o trabalho e nunca servem de prova.
+- **Tela.** Memórias ganha a aba Instruções, no mesmo padrão de tabela e modal. O modal de criar ou editar instrução ou treinamento tem área de anexos.
+
+O desenho das tabelas está no [schema sophia](../database/supabase/sophia/readme.md#instruções-e-arquivos-de-referência--em-desenho-22122026).
+
 A Sophia consulta treinamentos ativos pelo título ou pelo assunto, usando termos do título e do conteúdo. A busca considera trocas de letras vizinhas e prioriza correspondências no título. O catálogo retorna prévias. A Sophia lê o conteúdo em partes quando a resposta depende do procedimento e pede esclarecimento se houver mais de uma orientação plausível.
 
 ## Confirmação pelo chat
