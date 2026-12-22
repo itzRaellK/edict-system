@@ -5,6 +5,7 @@ Cada documento tem um UUID. O cadastro no Supabase acompanha o arquivo atual, e 
 | Tabela | Responsabilidade |
 | --- | --- |
 | `documents` | Dono, área, escopo, origem, nome, chaves de armazenamento, hash, estado de processamento e cobertura. `extraction` guarda o conteúdo integral de um anexo temporário. `analysis` guarda o entendimento do processamento. `storage_purged_at` registra a conclusão da remoção de objetos de acervo. |
+| `knowledge_documents` | Vínculo de um arquivo de referência (área `ai`) com uma memória ou um treinamento (exatamente um), até 10 ativos por registro. Escrita só pelas funções do executor. Ver [o schema sophia](../sophia/readme.md#instruções-e-arquivos-de-referência--em-desenho-22122026). |
 | `sections` | Índice de consulta dos arquivos arquivados. Referência ao documento, posição, unidade, offsets, texto e embedding. |
 | `message_documents` | Associação entre mensagem e documento, com posição. O vínculo inativa quando a mensagem de um documento arquivado é apagada. A exclusão do chat remove os anexos transitórios exclusivos. |
 

@@ -58,3 +58,12 @@ REVOKE ALL ON FUNCTION documents.check_folder() FROM PUBLIC, anon, authenticated
 GRANT SELECT ON documents.client_folders TO authenticated, edict_backend;
 GRANT SELECT (id), INSERT (client_id,case_id,name), UPDATE (name), DELETE ON documents.folders TO authenticated;
 GRANT SELECT, INSERT (client_id,case_id,name) ON documents.folders TO edict_backend;
+
+REVOKE ALL ON documents.knowledge_documents FROM PUBLIC,anon,authenticated,service_role;
+GRANT SELECT ON documents.knowledge_documents TO edict_backend;
+REVOKE ALL ON FUNCTION documents.knowledge_in_use(uuid),documents.knowledge_hash(uuid,uuid),documents.lock_knowledge_record(uuid,uuid,uuid),
+  documents.save_knowledge_upload(uuid,uuid,uuid,uuid,uuid,text,text,bigint,text,text,text,uuid),
+  documents.remove_knowledge_document(uuid,uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION documents.knowledge_hash(uuid,uuid),
+  documents.save_knowledge_upload(uuid,uuid,uuid,uuid,uuid,text,text,bigint,text,text,text,uuid),
+  documents.remove_knowledge_document(uuid,uuid,uuid,uuid,uuid) TO edict_backend;

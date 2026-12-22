@@ -15,3 +15,7 @@ CREATE POLICY session_update ON documents.case_documents FOR UPDATE TO authentic
 -- Pastas do Financeiro: escrita direta pela tela e pelo backend na sessao da pessoa.
 ALTER TABLE documents.folders ENABLE ROW LEVEL SECURITY;
 CREATE POLICY session_access ON documents.folders FOR ALL TO authenticated, edict_backend USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
+
+-- Arquivos de referencia: leitura do backend; escrita so pelas funcoes do executor.
+ALTER TABLE documents.knowledge_documents ENABLE ROW LEVEL SECURITY;
+CREATE POLICY backend_read ON documents.knowledge_documents FOR SELECT TO edict_backend USING(true);

@@ -17,3 +17,6 @@ CREATE TRIGGER check_case_document BEFORE INSERT OR UPDATE ON documents.case_doc
 CREATE TRIGGER check_folder BEFORE INSERT OR UPDATE ON documents.folders FOR EACH ROW EXECUTE FUNCTION documents.check_folder();
 CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON documents.folders FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON documents.folders FOR EACH ROW EXECUTE FUNCTION audit.log_change();
+
+CREATE TRIGGER set_metadata BEFORE INSERT OR UPDATE ON documents.knowledge_documents FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
+CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON documents.knowledge_documents FOR EACH ROW EXECUTE FUNCTION audit.log_change();

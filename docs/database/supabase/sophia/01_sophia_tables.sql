@@ -72,6 +72,9 @@ CREATE TABLE sophia.memories (
   source_conversation_id uuid REFERENCES sophia.conversations(id) ON DELETE SET NULL,
   confirmed_at timestamptz,
   confirmed_by uuid REFERENCES users.users(id) ON DELETE RESTRICT,
+  -- Ficha de contexto: gerada em segundo plano a partir do texto e dos arquivos; context_hash diz de qual conjunto ela veio.
+  context text CHECK(length(context)<=2000),
+  context_hash char(64) CHECK(context_hash ~ '^[0-9a-f]{64}$'),
   status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
@@ -90,9 +93,10 @@ CREATE INDEX memories_organization_recent ON sophia.memories(updated_at DESC,id 
 
 CREATE TABLE sophia.trainings (
  id uuid PRIMARY KEY,owner_id uuid NOT NULL REFERENCES users.users(id) ON DELETE RESTRICT,
- title varchar(120) NOT NULL,understanding text NOT NULL,questions jsonb NOT NULL DEFAULT '[]',source_content jsonb NOT NULL,
+ title varchar(120) NOT NULL,understanding text NOT NULL CHECK(length(understanding)<=32000),questions jsonb NOT NULL DEFAULT '[]',source_content jsonb NOT NULL,
  published_at timestamptz,
  source_conversation_id uuid REFERENCES sophia.conversations(id) ON DELETE SET NULL,
+ context text CHECK(length(context)<=2000),context_hash char(64) CHECK(context_hash ~ '^[0-9a-f]{64}$'),
  status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),updated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
