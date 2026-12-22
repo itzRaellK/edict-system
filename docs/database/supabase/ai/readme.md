@@ -34,6 +34,17 @@ Preço de cada modelo, com vigência. É um catálogo comum, com as colunas univ
 
 Único por (`provider`, `model`, `valid_from`). Uma troca de preço é uma nova linha com nova vigência: os custos já calculados não mudam. Os valores vêm da tabela oficial de cada provedor e não são inventados.
 
+### `ai.features`
+
+Catálogo das funcionalidades que usam IA (decisão do usuário em 22/12/2026). É um padrão universal, preenchido pelo código e não por pessoas. A lista fica num único arquivo do backend. Quando o worker inicia, ele a copia para a tabela, como `agents.sync_catalog` faz com as fichas dos agentes: acrescenta o que é novo, atualiza o nome e inativa o que saiu. Ninguém edita a tabela à mão nem pela tela. Funcionalidade nova é uma linha nesse arquivo.
+
+| Coluna            | Tipo | Regra                                                                                       |
+| ----------------- | ---- | ------------------------------------------------------------------------------------------- |
+| `id`              | uuid | Chave interna                                                                               |
+| `code`            | text | Identificador usado pelo código (ex.: `chat`, `voice`, `pleadings`, `documents`), único |
+| `name`            | text | Nome exibido (ex.: "Chat da Sophia", "Voz", "Peças")                                        |
+| campos universais |      | `status`, `created_*`, `updated_*`, `inactivated_*`                                         |
+
 ### `ai.usage`
 
 Uma linha por chamada de modelo ou de embeddings. Imutável: só INSERT, pelo backend.
@@ -47,7 +58,7 @@ Uma linha por chamada de modelo ou de embeddings. Imutável: só INSERT, pelo ba
 | `tier`                | text          | `fast`, `balanced` ou `strong`; nulo em embeddings                            |
 | `kind`                | text          | `response` ou `embedding`                                                     |
 | `agent`               | text          | Código do agente (ficha em `agents`), ou nulo                                 |
-| `feature`             | text          | Funcionalidade: chat, voz, peças, leitura de documentos, conversas etc.       |
+| `feature_id`          | uuid          | FK para `ai.features`                                                         |
 | `actor_id`            | uuid          | Pessoa da sessão, ou nulo para trabalhos do Edict (worker, jobs)              |
 | `request_id`          | uuid          | Pedido, para cruzar com `traces` e `failures`                                 |
 | `input_tokens`        | integer       | ≥ 0                                                                           |
@@ -65,6 +76,7 @@ Retenção: permanente (decisão do usuário em 22/12/2026). São poucas colunas
 - `ai.usage_overview`: tabela paginada no servidor (100 por página), do mais recente, com filtros por período, provedor, modelo, agente, funcionalidade e pessoa (opções de 20 em 20 em `ai.usage_filter_options`).
 - `ai.prices_overview`: catálogo de preços.
 - `ai.usage_totals(p_from, p_to)`: RPC de totais da faixa de números (gasto hoje, no mês, tokens, chamadas) e da distribuição por modelo, agente e funcionalidade.
+- `ai.sync_features`: cópia da lista de funcionalidades do código, chamada pelo worker ao iniciar, restrita a `edict_backend`.
 - `ai.record_usage`: gravação em lote pelo backend, restrita a `edict_backend`, que calcula `cost` pelo preço vigente.
 
 ## Backend
@@ -81,5 +93,4 @@ Como as demais leituras: qualquer usuário ativo logado (`users.require_session(
 
 ## Em aberto
 
-2. Lista de funcionalidades (`feature`): catálogo fixo no código ou texto livre.
-3. Conferência com a fatura de cada provedor, como o `twilio.sync` faz: aprovada pelo usuário para um passo futuro.
+1. Conferência com a fatura de cada provedor, como o `twilio.sync` faz: aprovada pelo usuário para um passo futuro.
