@@ -19,14 +19,13 @@ test('a run is queued once, with the base of the type',async()=>{
   const tasks=[],{pleadings,db}=service(ready,{dispatch:async task=>{tasks.push(task);}});
   await pleadings.generate(actor,id(5));
   const insert=db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql));
-  assert.deepEqual(insert.params.slice(1),[id(5),'creation',id(4),null,null,null,actor.id]);assert.equal(tasks[0].generationId,insert.params[0]);assert.equal(tasks[0].actorId,actor.id);
+  assert.deepEqual(insert.params.slice(1),[id(5),'creation',id(4),null,null]);assert.equal(tasks[0].generationId,insert.params[0]);assert.equal(tasks[0].actorId,actor.id);
 });
-test('a correction asked directly keeps its guidance and the conversation that asked, on the run itself',async()=>{
+test('a correction asked directly keeps its guidance on the run itself, and gives back the run',async()=>{
   const tasks=[],{pleadings,db}=service([[/FROM pleadings.drafts d JOIN/,[{id:id(12)}]],...ready],{dispatch:async task=>{tasks.push(task);}});
-  const conversation=id(20);
-  await pleadings.correct(actor,id(5),{instructions:'  Reforçar a renda per capita  ',conversationId:conversation});
+  const queued=await pleadings.correct(actor,id(5),{instructions:'  Reforçar a renda per capita  '});
   const insert=db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql));
-  assert.deepEqual(insert.params.slice(1),[id(5),'correction',id(4),id(12),'Reforçar a renda per capita',conversation,actor.id]);
+  assert.deepEqual(insert.params.slice(1),[id(5),'correction',id(4),id(12),'Reforçar a renda per capita']);assert.equal(queued.generationId,insert.params[0]);
   assert.equal('taskId' in tasks[0],false);
   // Without a draft there is nothing to correct.
   await assert.rejects(service(ready,{dispatch:async()=>{}}).pleadings.correct(actor,id(5)),{code:'pleading_without_draft'});
@@ -98,7 +97,7 @@ test('a task puts its pleading in the queue once, to write or to correct',async(
   assert.equal(written.tasks.length,1);assert.equal('taskId' in written.tasks[0],false);assert.equal(written.result.id,insert.params[0]);
   const corrected=await run([row({action:'correction'}),[/situation='reviewing'/,[{id:id(5)}]],[/FROM pleadings.drafts d JOIN/,[{id:id(12)}]],...ready]);
   // The task text guides the correction from the run itself; the job no longer carries the task.
-  assert.deepEqual(corrected.db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql)).params.slice(1),[id(5),'correction',id(4),id(12),'Destacar a renda',null,actor.id]);assert.equal('taskId' in corrected.tasks[0],false);
+  assert.deepEqual(corrected.db.asked.find(item=>/INSERT INTO pleadings.generations/.test(item.sql)).params.slice(1),[id(5),'correction',id(4),id(12),'Destacar a renda']);assert.equal('taskId' in corrected.tasks[0],false);
   assert.equal((await run([row({pleading_id:id(5)}),...ready])).tasks.length,0);
   await assert.rejects(run([row({action:'correction'}),...ready]),{code:'pleading_nothing_to_correct'});await assert.rejects(run([row({action:null}),...ready]),{code:'invalid_request'});await assert.rejects(run([]),{code:'task_not_found'});
 });

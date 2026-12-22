@@ -58,6 +58,8 @@ Calculada em `pleadings_overview`, sem coluna gravada: `new`, `generating`, `rev
 
 Depois de `users`, `audit`, `geo`, `customers`, `matters`, `judiciary`, `documents` e `sophia`, na ordem 01, 03, 02, 04, 05, 06 e 07.
 
-## Orientação e origem da execução (22/12/2026)
+## Orientação da execução e origem (22/12/2026)
 
-Aplicado com autorização do usuário. `pleadings.generations` ganhou `instructions` (a orientação desta execução: a da correção pedida agora, pela tela, pela Sophia ou pela tarefa), `conversation_id` (a conversa da Sophia que pediu, para o aviso de pronta, `ON DELETE SET NULL`) e `requested_by`. O worker usa a orientação da execução e, sem ela, a da peça. A tarefa virou só mais uma origem: seu texto vai para `instructions` ao criar a execução. A correção direta é `POST /v1/pleadings/:id/correct`. Ver [peças pela Sophia](../../../plans/pecas-pela-sophia.md).
+Aplicado com autorização do usuário. `pleadings.generations.instructions` guarda a orientação desta execução: a da correção pedida agora, pela tela, pela Sophia ou pela tarefa. O worker usa a orientação da execução e, sem ela, a da peça. A tarefa virou só mais uma origem: seu texto vai para `instructions` ao criar a execução. A correção direta é `POST /v1/pleadings/:id/correct`.
+
+`pleadings` não guarda de onde veio o pedido: cada origem mantém a própria ligação. As tarefas usam `tasks.tasks.pleading_id`, e a Sophia usa `sophia.pleading_requests`. Ver [peças pela Sophia](../../../plans/pecas-pela-sophia.md).

@@ -48,3 +48,6 @@ REVOKE ALL ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid
 GRANT EXECUTE ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid),sophia.claim_request_slot(uuid,uuid,uuid),sophia.cancel_run(uuid,uuid,uuid,uuid) TO edict_backend;
 REVOKE ALL ON FUNCTION sophia.register_processing_run(uuid,uuid,uuid,uuid,text,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION sophia.register_processing_run(uuid,uuid,uuid,uuid,text,uuid[]) TO edict_backend;
+
+-- Pedidos de peca: o backend registra a ligacao e marca o aviso.
+GRANT SELECT, INSERT (conversation_id,request_id,generation_id), UPDATE (notified_at,status) ON sophia.pleading_requests TO edict_backend;

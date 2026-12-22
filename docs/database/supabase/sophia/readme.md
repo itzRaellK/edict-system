@@ -109,3 +109,7 @@ Proposta aprovada na conversa com o usuário, sem SQL aplicado. Ver [memórias e
 Memória guarda fatos, regras ou preferências. Treinamento guarda o procedimento em `understanding` e tem publicação própria.
 
 Fontes de arquivo vêm da extração já autorizada e são conservadas em `source_content` de treinamentos. IDs dos documentos permitem identificar o uso efetivo. Uma exclusão lógica tira o uso do catálogo. Se um documento arquivado usada como fonte de conhecimento ficar sem registro de conhecimento ativo e sem mensagem ativa, fica indisponível e a fila limpa os objetos do Backblaze. A conclusão da limpeza fica em `documents.documents.storage_purged_at`. Falhas de rede deixam a limpeza pendente. Arquivos de acervo sem relação com a base de conhecimento ficam fora dessa regra.
+
+## Pedidos de peça — 22/12/2026
+
+`sophia.pleading_requests` liga cada execução de peça pedida pela Sophia (`pleadings.generations`) à conversa e ao pedido de origem, para acompanhar e avisar quando ficar pronta. `notified_at` marca quando o aviso foi gravado na conversa. Excluir a conversa apaga a ligação (`ON DELETE CASCADE`), e a execução continua. A tabela depende de `pleadings`: os seus comandos, nos arquivos deste schema, rodam depois de instalar `pleadings`. Colunas universais e audit por `sophia.log_movement`.

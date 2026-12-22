@@ -23,7 +23,7 @@ Estado: **etapa 1 aplicada** (22/12/2026); etapas 2 a 5 em plano. Decisões do u
 
 - **Correção direta:** `Pleadings.correct(actor, pleadingId, instructions)`, que chama `queue(...,'correction')`. A tarefa passa a ser só mais uma origem.
 - **Orientação da geração:** coluna `pleadings.generations.instructions` (texto, nulo). A correção lê dela; a de tarefa grava o texto da tarefa ali. Assim criação e correção não dependem da tarefa.
-- **Origem na conversa:** colunas `pleadings.generations.conversation_id` (FK para `sophia.conversations`, `ON DELETE SET NULL`) e `requested_by`. Ficam nulas quando o pedido vem da página de Peças ou de uma tarefa.
+- **Origem na conversa:** `pleadings` não guarda de onde veio o pedido. A Sophia guarda a sua ligação em `sophia.pleading_requests` (execução, conversa, pedido e `notified_at`), como as tarefas fazem com `tasks.tasks.pleading_id`. Aplicada em 22/12/2026, depois de o usuário recusar colunas de origem na execução.
 - **Peça anexada no chat para corrigir:** se o anexo é DOCX, ele vira o rascunho (`saveDraft`, origem `uploaded`) de uma peça nova do processo e entra na correção. PDF não serve, e a Sophia diz isso.
 
 ### 2. Ferramentas da Sophia

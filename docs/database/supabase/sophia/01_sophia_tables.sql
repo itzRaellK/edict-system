@@ -101,3 +101,25 @@ CREATE INDEX trainings_owner_recent ON sophia.trainings(owner_id,created_at DESC
 CREATE INDEX trainings_conversation ON sophia.trainings(source_conversation_id,created_at DESC,id) WHERE status='active';
 
 CREATE INDEX trainings_source_content ON sophia.trainings USING gin(source_content jsonb_path_ops);
+
+-- Pedidos de peca feitos pela Sophia: liga a execucao (pleadings.generations) a conversa e ao pedido que a pediram,
+-- para acompanhar e avisar quando ficar pronta. pleadings nao sabe de onde veio o pedido; cada origem guarda a sua ligacao.
+-- Criada depois do schema pleadings (FK para pleadings.generations).
+CREATE TABLE sophia.pleading_requests (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id uuid NOT NULL REFERENCES sophia.conversations(id) ON DELETE CASCADE,
+  request_id uuid NOT NULL,
+  generation_id uuid NOT NULL UNIQUE REFERENCES pleadings.generations(id) ON DELETE CASCADE,
+  -- Quando o aviso de pronta (ou de falha) foi gravado na conversa; nulo enquanto a execucao nao terminou.
+  notified_at timestamptz,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+  created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  updated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+  inactivated_at timestamptz,
+  inactivated_by uuid REFERENCES users.users(id) ON DELETE SET NULL,
+  CHECK ((status='active' AND inactivated_at IS NULL AND inactivated_by IS NULL) OR (status='inactive' AND inactivated_at IS NOT NULL))
+);
+CREATE INDEX pleading_requests_conversation ON sophia.pleading_requests(conversation_id,created_at DESC);
+CREATE INDEX pleading_requests_pending ON sophia.pleading_requests(generation_id) WHERE notified_at IS NULL AND status='active';

@@ -37,10 +37,10 @@ export const PleadingCreateBody=z.object({id:z.uuid(),caseId:z.uuid(),typeId:z.u
 /** taskId: only in jobs queued before 22/12/2026, when the guidance of a correction was read from its task. */
 export interface PleadingTask {generationId:string;pleadingId:string;actorId:string;authId:string;taskId?:string}
 /**
- * Where a run comes from and how it is guided. The guidance of a correction (from the person, the Sophia or a task) is kept
- * on the run itself; the conversation, when the Sophia asked, receives the notice when the pleading is ready.
+ * How a run is guided: the guidance of a correction (from the person, the Sophia or a task) is kept on the run itself.
+ * Where the run came from is kept by each origin (tasks.tasks.pleading_id, sophia.pleading_requests), never here.
  */
-export interface PleadingOrigin {instructions?:string|null;conversationId?:string|null}
+export interface PleadingOrigin {instructions?:string|null}
 export const PleadingCorrectBody=z.object({instructions:z.string().trim().min(1).max(4000).nullable()}).strict();
 type Storage=Pick<Backblaze,'get'>;
 interface Services {database:Pick<pg.Pool,'connect'>;storage:Storage;files:Pick<PleadingFiles,'put'|'stream'|'remove'>;archive:Pick<DocumentArchive,'process'|'sources'|'original'>;provider:ModelProvider;
@@ -170,14 +170,15 @@ export class Pleadings {
       if((await db.query("SELECT 1 FROM pleadings.generations WHERE pleading_id=$1 AND state IN ('queued','running')",[pleadingId])).rowCount)throw new ServiceError('pleading_running',409);
       const draft=kind==='correction'?(await db.query<{id:string}>("SELECT d.id FROM pleadings.drafts d JOIN pleadings.pleadings_overview p ON p.draft_id=d.id WHERE d.pleading_id=$1",[pleadingId])).rows[0]:null;
       if(kind==='correction'&&!draft)throw new ServiceError('pleading_without_draft',409);
-      await db.query(`INSERT INTO pleadings.generations(id,pleading_id,kind,pleading_base_id,base_draft_id,instructions,conversation_id,requested_by)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[generationId,pleadingId,kind,base.id,draft?.id??null,origin.instructions?.trim()||null,origin.conversationId??null,actor.id]);
+      await db.query('INSERT INTO pleadings.generations(id,pleading_id,kind,pleading_base_id,base_draft_id,instructions) VALUES($1,$2,$3,$4,$5,$6)',
+        [generationId,pleadingId,kind,base.id,draft?.id??null,origin.instructions?.trim()||null]);
       return kind==='creation'?await this.discardDrafts(db,pleadingId):[];
     });
     try{await this.removeFiles(discarded);await this.editing?.close(pleadingId);}
     catch(error){await this.fail(actor,generationId,publicError(error).code);throw error;}
     try{await this.services.dispatch?.({generationId,pleadingId,actorId:actor.id,authId:actor.authId});}
     catch{await this.fail(actor,generationId,'queue_busy');throw new ServiceError('queue_busy',429);}
+    return {generationId};
   }
   async fail(actor:Actor,generationId:string,code:string){
     await this.session(actor,async db=>{
