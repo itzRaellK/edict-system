@@ -43,6 +43,8 @@ CREATE TABLE sophia.messages (
   response jsonb,
   -- Prazo da execução do pedido, na mensagem da pessoa: nulo até começar.
   run_until timestamptz CHECK(role='user' OR run_until IS NULL),
+  -- Token da tentativa que abriu o pedido (22/12/2026): a mesma tentativa reabre, outra é recusada, só a dona conclui.
+  run_attempt uuid CHECK(role='user' OR run_attempt IS NULL),
   background_processing boolean NOT NULL DEFAULT false CHECK(role='user' OR NOT background_processing),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),

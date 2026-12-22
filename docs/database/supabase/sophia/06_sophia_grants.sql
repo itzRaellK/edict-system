@@ -9,11 +9,11 @@ GRANT EXECUTE ON FUNCTION sophia.log_movement() TO edict_backend;
 
 
 -- Funcoes agrupadas: sem EXECUTE para clientes ou acesso publico por UUID.
-REVOKE ALL ON FUNCTION sophia.register_run(uuid,uuid,uuid,uuid,text),sophia.prepare_run(uuid,uuid,uuid,uuid,integer),
-  sophia.finish_run(uuid,uuid,uuid,uuid,jsonb),sophia.fail_run(uuid,uuid,uuid,uuid,text,text),sophia.get_run_result(uuid,uuid,uuid,uuid),
+REVOKE ALL ON FUNCTION sophia.register_run(uuid,uuid,uuid,uuid,text),sophia.prepare_run(uuid,uuid,uuid,uuid,integer,uuid),
+  sophia.finish_run(uuid,uuid,uuid,uuid,jsonb,uuid),sophia.fail_run(uuid,uuid,uuid,uuid,text,text),sophia.get_run_result(uuid,uuid,uuid,uuid),
   sophia.save_run_summary(uuid,uuid,uuid,text,integer,integer) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION sophia.register_run(uuid,uuid,uuid,uuid,text),sophia.prepare_run(uuid,uuid,uuid,uuid,integer),
-  sophia.finish_run(uuid,uuid,uuid,uuid,jsonb),sophia.fail_run(uuid,uuid,uuid,uuid,text,text),sophia.get_run_result(uuid,uuid,uuid,uuid),
+GRANT EXECUTE ON FUNCTION sophia.register_run(uuid,uuid,uuid,uuid,text),sophia.prepare_run(uuid,uuid,uuid,uuid,integer,uuid),
+  sophia.finish_run(uuid,uuid,uuid,uuid,jsonb,uuid),sophia.fail_run(uuid,uuid,uuid,uuid,text,text),sophia.get_run_result(uuid,uuid,uuid,uuid),
   sophia.save_run_summary(uuid,uuid,uuid,text,integer,integer) TO edict_backend;
 
 GRANT SELECT,INSERT,UPDATE ON sophia.folders TO edict_backend;
@@ -37,15 +37,15 @@ GRANT EXECUTE ON FUNCTION sophia.register_document_run(uuid,uuid,uuid,uuid,text,
 REVOKE ALL ON sophia.trainings,sophia.trainings_overview FROM PUBLIC,anon,authenticated,service_role;
 GRANT SELECT ON sophia.trainings,sophia.trainings_overview TO edict_backend;
 -- A capacidade do chat efetiva uma proposta anterior e conclui o turno atomicamente.
-REVOKE ALL ON FUNCTION sophia.finish_knowledge_run(uuid,uuid,uuid,uuid,jsonb,jsonb) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION sophia.finish_knowledge_run(uuid,uuid,uuid,uuid,jsonb,jsonb) TO edict_backend;
+REVOKE ALL ON FUNCTION sophia.finish_knowledge_run(uuid,uuid,uuid,uuid,jsonb,jsonb,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION sophia.finish_knowledge_run(uuid,uuid,uuid,uuid,jsonb,jsonb,uuid) TO edict_backend;
 
 REVOKE ALL ON FUNCTION sophia.create_training(uuid,uuid,uuid,text,text,jsonb,jsonb,uuid),sophia.edit_training(uuid,uuid,uuid,text,text,timestamptz),sophia.remove_training(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION sophia.create_training(uuid,uuid,uuid,text,text,jsonb,jsonb,uuid),sophia.edit_training(uuid,uuid,uuid,text,text,timestamptz),sophia.remove_training(uuid,uuid,uuid) TO edict_backend;
 
 -- Pedidos em paralelo (07/12/2026): ajudantes chamados pelas funcoes do ciclo e cancelamento pedido pela pessoa.
-REVOKE ALL ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid),sophia.claim_request_slot(uuid,uuid,uuid),sophia.cancel_run(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid),sophia.claim_request_slot(uuid,uuid,uuid),sophia.cancel_run(uuid,uuid,uuid,uuid) TO edict_backend;
+REVOKE ALL ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid,uuid),sophia.claim_request_slot(uuid,uuid,uuid),sophia.cancel_run(uuid,uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION sophia.has_pending(uuid),sophia.require_running(uuid,uuid,uuid),sophia.claim_request_slot(uuid,uuid,uuid),sophia.cancel_run(uuid,uuid,uuid,uuid) TO edict_backend;
 REVOKE ALL ON FUNCTION sophia.register_processing_run(uuid,uuid,uuid,uuid,text,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION sophia.register_processing_run(uuid,uuid,uuid,uuid,text,uuid[]) TO edict_backend;
 

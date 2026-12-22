@@ -85,8 +85,8 @@ export class Conversations {
    */
   private static readonly RETRIED=new Set(['register_run','register_document_run','register_processing_run','prepare_run','finish_run','finish_knowledge_run','fail_run','get_run_result']);
   private async rpc<T>(name:string,args:unknown[],onAttempt?:(attempt:number)=>void):Promise<T>{
-    const calls:Record<string,string>={register_processing_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
-      finish_run:'$1,$2,$3,$4,$5',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6',fail_run:'$1,$2,$3,$4,$5,$6',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
+    const calls:Record<string,string>={register_processing_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5,$6',
+      finish_run:'$1,$2,$3,$4,$5,$6',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6,$7',fail_run:'$1,$2,$3,$4,$5,$6',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
     if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
     const call=async(attempt:number)=>{onAttempt?.(attempt);return (await this.database.query(`SELECT sophia.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;};
     try{
@@ -145,22 +145,23 @@ export class Conversations {
     return rows.map(row=>({requestId:row.request_id,conversationId:row.conversation_id,
       name:row.name,fileCount:row.file_count,createdAt:row.created_at.toISOString(),finishedAt:row.finished_at?.toISOString()??null,failed:row.failed}));
   }
-  async prepare(task:RunTask){
+  /** attempt: the token of this execution (fase 2); the same token reopens a request it already opened. */
+  async prepare(task:RunTask,attempt:string|null=null){
     const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;pendingRequests?:PendingRequest[];pendingKnowledge?:KnowledgeProposal|null;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
-      [task.authId,task.actorId,task.input.conversationId,task.input.requestId,task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:executionSettings.workers.runTimeoutMs]);
+      [task.authId,task.actorId,task.input.conversationId,task.input.requestId,task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:executionSettings.workers.runTimeoutMs,attempt]);
     if(data.actor.id!==task.actorId||data.actor.authId!==task.authId)throw new ServiceError('access_denied',403);
     return {...data,organization:parseOrganization(data.organization,data.actor.id)};
   }
   async saveSummary(actor:Actor,id:string,text:string,through:number,previous:number){
     await this.rpc('save_run_summary',[actor.authId,actor.id,id,text,through,previous]);
   }
-  async finish(actor:Actor,input:RunInput,result:RunResult,knowledgeEvent?:KnowledgeEvent,recordCommand?:Record<string,unknown>){
+  async finish(actor:Actor,input:RunInput,result:RunResult,knowledgeEvent?:KnowledgeEvent,recordCommand?:Record<string,unknown>,attempt:string|null=null){
     // Tokens are use, kept in ai.usage: the message stores the reply, not what it cost.
     const {usage:_usage,inputTokens:_input,outputTokens:_output,cachedInputTokens:_cached,...stored}=result;
     let repeated=false;
     try{
       await this.rpc(knowledgeEvent?'finish_knowledge_run':'finish_run',
-        [actor.authId,actor.id,input.conversationId,input.requestId,recordCommand?{...stored,recordCommand}:stored,...(knowledgeEvent?[knowledgeEvent]:[])],
+        [actor.authId,actor.id,input.conversationId,input.requestId,recordCommand?{...stored,recordCommand}:stored,...(knowledgeEvent?[knowledgeEvent]:[]),attempt],
         attempt=>{repeated=attempt>1;});
     }catch(error){
       // A repetition that finds the reply already written: the earlier attempt was committed and only its answer was lost.

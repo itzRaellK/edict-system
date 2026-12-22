@@ -1,6 +1,6 @@
 # Resiliência e idempotência dos pedidos
 
-Diagnóstico e proposta de 22/12/2026, a pedido do usuário. **Fase 1 implementada em 22/12/2026**; as demais são proposta. Ponto seguinte à resiliência do worker (`protectClients`, em `docs/plans/avaliacao-da-arquitetura-de-ia.md`).
+Diagnóstico e proposta de 22/12/2026, a pedido do usuário. **Fases 1 e 2 implementadas em 22/12/2026**; as demais são proposta. Ponto seguinte à resiliência do worker (`protectClients`, em `docs/plans/avaliacao-da-arquitetura-de-ia.md`).
 
 ## O que já protege hoje
 
@@ -87,5 +87,13 @@ Tudo dentro do prazo do pedido (`run_until`): uma nova tentativa nunca estende o
 
 Validação: `tests/retry.test.mjs` e `scripts/check-run-retry.mjs`, que trava a conversa pela conexão administrativa por 6,5 s. O `prepare_run` estourou o limite de 5 s (`57014`), tentou de novo sozinho e o pedido foi concluído (7,4 s no total, a maior parte esperando a trava).
 
-Limites que ficam para a fase 2: se o `prepare_run` gravou e só a resposta se perdeu, a nova tentativa ainda recebe `run_already_started`. Um `fail_run` repetido nessa mesma situação pode registrar o evento de falha duas vezes na auditoria.
+Limite que ficou para a fase 2: se o `prepare_run` gravou e só a resposta se perdeu, a nova tentativa ainda recebia `run_already_started`. (Correção: `fail_run` e `cancel_run` já só registram o evento quando a resposta é de fato inserida, e `fail_run` registra em `failures`, não em `audit`; não havia duplicação de evento.)
+
+**Ressalva do usuário para o aviso de espera (fase 3):** contar o tempo adicional total, incluindo os tempos limite do banco, e não só os intervalos entre tentativas. Exemplo medido: a trava de 6,5 s gerou 7,4 s no total, com só cerca de 0,5 s de espera entre tentativas.
+
+## Fase 2 — implementada
+
+DDL aprovada: `sophia.messages.run_attempt` (uuid, só na mensagem da pessoa). `prepare_run` recebe `p_attempt`: o mesmo token com o prazo vivo reabre o pedido sem gravar de novo o prazo nem o evento `sophia.started`; outro token recebe `run_already_started`. `require_running`, `finish_run` e `finish_knowledge_run` recebem `p_attempt`, e só a tentativa dona conclui. Os parâmetros novos têm padrão NULL, então o backend anterior continuou funcionando durante a troca. Antes de aplicar, conferi que o corpo das quatro funções no banco era idêntico ao do arquivo versionado. O `AgentRuntime` cria um token por execução e o passa à abertura e à conclusão.
+
+Validação no banco real (`scripts/check-run-attempt.mjs`, Usuária de Avaliação, 13 conferências): abertura com a confirmação perdida depois do commit (reabre com o mesmo token, 1 `sophia.started`); outro token recusado; duas aberturas simultâneas (só uma passa, 1 evento); conclusão com a confirmação perdida (reconhecida, 1 resposta, 1 `sophia.completed`); duas conclusões simultâneas (1 resposta, 1 evento); conclusão de outra tentativa recusada; duas falhas simultâneas (1 resposta de erro, 1 ocorrência em `failures`). Achado: o `fail_run` do arquivo versionado estava desatualizado (ainda gravava em `audit`); o arquivo foi alinhado ao banco.
 

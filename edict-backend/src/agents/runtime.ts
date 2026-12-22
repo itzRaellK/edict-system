@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {randomUUID} from 'node:crypto';
 import {withPersonalData} from '../privacy/personal-data.js';
 import {allowDocuments,withDocumentAccess} from '../document-processing/access.js';
 import {CommonCapabilities,documentCapabilities,memoryCapabilities} from './capabilities.js';
@@ -88,7 +89,10 @@ export class AgentRuntime {
   };
   const longRun=(tool:Specialist):Specialist=>({...tool,run:async request=>{await extend();return tool.run(request);}});
   // Identity, authorization, lease, history and organization are resolved atomically in one round-trip.
-  const prepared=await this.services.conversations.prepare(task),{actor,context,organization}=prepared;
+  // The token of this execution (docs/plans/idempotencia-dos-pedidos.md, fase 2): a repeated opening with it reopens the
+  // request instead of being refused, and only this execution can finish it.
+  const attempt=randomUUID();
+  const prepared=await this.services.conversations.prepare(task,attempt),{actor,context,organization}=prepared;
   mark('prepare');
   if(actor.id!==task.actorId||actor.authId!==task.authId)throw new ServiceError('access_denied',403);
   let firstBoundary=true;
@@ -146,7 +150,7 @@ export class AgentRuntime {
      outputTokens:usage.reduce((sum,item)=>sum+item.outputTokens,0),usage,reply:{version:1,conversationId:task.input.conversationId,
       requestId:task.input.requestId,kind:'reply',text,sources:documents.facts.flatMap(fact=>fact.sources),handoff:null}});
     await progress?.({stage:'finishing'});
-    await this.services.conversations.finish(actor,task.input,result,knowledge.event);return result;
+    await this.services.conversations.finish(actor,task.input,result,knowledge.event,undefined,attempt);return result;
    }
    const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
    // A document search is about one client (and one process of theirs) or the office's knowledge, never every client's folder.
@@ -302,7 +306,7 @@ export class AgentRuntime {
    // finish revalidates access and writes the reply and execution audit in the same transaction.
    try{
     await progress?.({stage:'finishing'});
-    await this.services.conversations.finish(actor,task.input,result,knowledge.event,result.reply?.recordChange?records?.proposal?.data:undefined);
+    await this.services.conversations.finish(actor,task.input,result,knowledge.event,result.reply?.recordChange?records?.proposal?.data:undefined,attempt);
     return result;
    }catch(error){
     const code=publicError(error).code;
@@ -310,7 +314,7 @@ export class AgentRuntime {
     const text=code==='access_denied'?'Essa proposta precisa da confirmação de alguém com a permissão Treinar a Sophia.':
       'Essa proposta mudou desde que foi apresentada. Vamos revisar a versão atual antes de confirmar.';
     const declined={...result,text,reply:{...result.reply,kind:'clarify' as const,text}};
-    await this.services.conversations.finish(actor,task.input,declined);
+    await this.services.conversations.finish(actor,task.input,declined,undefined,undefined,attempt);
     return declined;
    }
   }catch(error){
