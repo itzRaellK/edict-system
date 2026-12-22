@@ -101,7 +101,7 @@ Proposta aprovada na conversa com o usuário, sem SQL aplicado. Ver [memórias e
 
 **`documents.knowledge_documents`**: vínculo do arquivo com a memória, o treinamento ou a instrução. Tem exatamente um dos três preenchido, além das colunas universais. A ficha não fica no vínculo: é uma por registro. `sophia.memories` e `sophia.trainings` ganham as mesmas colunas `context` e `context_hash` de `sophia.instructions`. Remover o vínculo deixa o arquivo sem uso, e a limpeza existente apaga o original do Backblaze.
 
-**Sem JSON (decisão do usuário em 22/12/2026):** o original e o texto extraído ficam no Backblaze, e no banco fica só a ficha, em texto puro. `sophia.trainings.source_content` (jsonb) sai, e a fonte de um treinamento criado pelo chat entra pelo mesmo vínculo, como qualquer arquivo. Os três treinamentos existentes estão inativos.
+**Sem JSON (decisão do usuário em 22/12/2026):** o original e o texto extraído ficam no Backblaze, e no banco fica só a ficha, em texto puro. `sophia.trainings.source_content` e `sophia.trainings.questions` (jsonb) saem; uma dúvida pode ficar no próprio texto. Com a saída de `source_content`, e a fonte de um treinamento criado pelo chat entra pelo mesmo vínculo, como qualquer arquivo. Os três treinamentos existentes estão inativos.
 
 
 ## Base de conhecimento independente
