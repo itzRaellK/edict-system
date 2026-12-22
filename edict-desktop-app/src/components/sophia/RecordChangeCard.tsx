@@ -23,7 +23,10 @@ const nouns:Record<string,{one:string;many:string;feminine:boolean}>={
   interaction:{one:'movimentação',many:'movimentações',feminine:true},
   demand:{one:'demanda',many:'demandas',feminine:true},
   case:{one:'processo',many:'processos',feminine:false},
+  pleading:{one:'peça',many:'peças',feminine:true},
 };
+/** A pleading does not become a record when confirmed: it goes to the agents' queue, and the notice comes in this conversation. */
+const pleadingReceipts:Partial<Record<RecordChange['operation'],string>>={create:'Peça na fila de escrita. Aviso aqui quando ficar pronta.',update:'Peça na fila de correção. Aviso aqui quando ficar pronta.'};
 const inflect=(word:string,feminine:boolean)=>feminine?word.replace(/o(s?)$/,'a$1'):word;
 const plural=(count:number,one:string,many:string)=>`${count} ${count===1?one:many}`;
 const detailLabel=(label:string)=>label==='Canal'?'Comercial':label;
@@ -137,6 +140,6 @@ export function RecordChangeCard({change,onDecision,busy:externalBusy,onSkipChan
         <Button className="w-auto" variant={change.operation==='delete'?'danger':undefined} disabled={busy} onClick={()=>void decide('apply')}>{change.action??actions[change.operation]}</Button>
         <Button className="w-auto" variant="text" disabled={busy} onClick={()=>void decide('discard')}>Descartar</Button>
       </div>
-    </>:<small role="status">{change.state==='applied'?receipts[change.operation]:'Proposta descartada.'}</small>}
+    </>:<small role="status">{change.state==='applied'?(change.entity==='pleading'?pleadingReceipts[change.operation]:undefined)??receipts[change.operation]:'Proposta descartada.'}</small>}
   </section>;
 }

@@ -37,7 +37,9 @@ export class RecordManagementTurn {
   private attachmentRows=0;
 
   /** message: what the person wrote in this turn; the delegation from the Sophia is only a summary of it. */
-  constructor(private readonly records:Pick<RecordManagement,'prepare'>,private readonly scope:AgentExecutionScope,private readonly message='',private readonly attachments?:Attachments){}
+  /** documentIds: the files attached to this message, for record types that take one (a pleading to correct). */
+  constructor(private readonly records:Pick<RecordManagement,'prepare'>,private readonly scope:AgentExecutionScope,private readonly message='',private readonly attachments?:Attachments,
+    private readonly documentIds:readonly string[]=[]){}
 
   private async selectBatch(request:AttachmentRequest):Promise<BatchContext|string|null>{
     if(request.attachments==='none'||!this.attachments)return null;
@@ -87,7 +89,7 @@ export class RecordManagementTurn {
         if(selected?.previous&&(selected.previous.entity!==adapter.entity||selected.previous.operation!==operation)){
           return {text:'A continuação deve usar o mesmo tipo de cadastro e a mesma operação do lote anterior.',sources};
         }
-        const prepared=await this.records.prepare(this.scope.actor,adapter,request);
+        const prepared=await this.records.prepare(this.scope.actor,adapter,request,{conversationId:this.scope.conversationId,requestId:this.scope.requestId,documentIds:this.documentIds});
         if('clarification' in prepared)return {text:'Nenhuma proposta foi preparada. '+prepared.clarification,sources};
         this.proposal=selected?{...prepared,change:{...prepared.change,attachmentBatch:selected.batch}}:prepared;
         this.attachmentIssues=selected?.issues??[];
@@ -127,7 +129,8 @@ export class RecordManagementTurn {
     const noun=nouns[recordChange.entity];
     const what=noun?(items.length>1?` de ${items.length}${noun[1]}`:noun[0]):' do cadastro';
     const ready=items.length-blocked;
-    const prepared=recordChange.action?(ready>1?`a conversão de ${ready} leads em clientes`:'a conversão do lead em cliente'):`${actions[recordChange.operation]}${what}`;
+    const prepared=recordChange.entity==='pleading'?(recordChange.operation==='create'?'o pedido de criação da peça':'o pedido de correção da peça')
+      :recordChange.action?(ready>1?`a conversão de ${ready} leads em clientes`:'a conversão do lead em cliente'):`${actions[recordChange.operation]}${what}`;
     const batch=recordChange.attachmentBatch;
     const progress=batch?[
       `Lote ${batch.index} de ${batch.total}.`,

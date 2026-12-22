@@ -1,6 +1,6 @@
 # Peças pela Sophia
 
-Estado: **etapa 1 aplicada** (22/12/2026); etapas 2 a 5 em plano. Decisões do usuário em 22/12/2026:
+Estado: **etapas 1 e 2 aplicadas** (22/12/2026); etapas 3 a 5 em plano. Decisões do usuário em 22/12/2026:
 
 - A Sophia envia peças para criação e para correção, acompanha o andamento e avisa quando ficam prontas.
 - Por enquanto, ela aciona a peça **direto**. O caminho fica preparado para, no futuro, a peça também nascer de uma tarefa, sem depender do sistema de tarefas agora.
@@ -26,7 +26,10 @@ Estado: **etapa 1 aplicada** (22/12/2026); etapas 2 a 5 em plano. Decisões do u
 - **Origem na conversa:** `pleadings` não guarda de onde veio o pedido. A Sophia guarda a sua ligação em `sophia.pleading_requests` (execução, conversa, pedido e `notified_at`), como as tarefas fazem com `tasks.tasks.pleading_id`. Aplicada em 22/12/2026, depois de o usuário recusar colunas de origem na execução.
 - **Peça anexada no chat para corrigir:** se o anexo é DOCX, ele vira o rascunho (`saveDraft`, origem `uploaded`) de uma peça nova do processo e entra na correção. PDF não serve, e a Sophia diz isso.
 
-### 2. Ferramentas da Sophia
+### 2. Ferramentas da Sophia (aplicada em 22/12/2026)
+
+Implementação: a peça é um tipo do Agente de Registros do Sistema (`pleadingRecordAdapter` em `edict-backend/src/pleading-records.ts`, ferramenta `prepare_pleading_change`), com o mesmo cartão e a mesma rota de confirmação dos cadastros. O contrato ganhou o turno no preparo (conversa, pedido e anexos) e quem confirmou na execução (`RecordTurn` e `RecordDecisionContext`). A confirmação passa pelo serviço de peças (`create`, `correct`, `correctUploaded`) e grava a ligação em `sophia.pleading_requests`. A Sophia tem `pleading_status`. O anexo em Word vem do armazenamento temporário do chat (`openOriginal`).
+
 
 Seguem o contrato das escritas: proposta em cartão, confirmação e só então execução.
 

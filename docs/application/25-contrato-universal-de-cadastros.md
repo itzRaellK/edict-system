@@ -95,3 +95,7 @@ A Sophia consulta processos por CNJ ou protocolo, ou lista os do cliente pelo no
 | Peças | tipo de peça, tipo de ação, responsável, situação, cliente, mês |
 
 O estado vem da cidade do catálogo. Cidade digitada à mão, sem UF, aparece como não informada. Toda resposta diz quantos estão sem cada informação. Clientes e leads não têm responsável; ele é do processo. Campo novo é uma linha na entidade.
+
+## Peças (22/12/2026)
+
+A peça entra no mesmo contrato como tipo `pleading` (`edict-backend/src/pleading-records.ts`): o pedido de escrita (`create`) ou de correção (`update`) de uma peça de um processo vira um cartão com cliente, processo, peça, pedido, responsável e orientação. Confirmar não grava um registro direto: chama o serviço de peças, que coloca a peça na fila dos agentes, e a ligação com a conversa fica em `sophia.pleading_requests`. Para isso o contrato passou a entregar ao preparo o turno (`RecordTurn`: conversa, pedido e anexos da mensagem) e à confirmação quem confirmou e onde (`RecordDecisionContext`). Os tipos existentes ignoram os dois.

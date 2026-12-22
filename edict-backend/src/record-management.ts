@@ -51,6 +51,11 @@ export type RecordPreparation=RecordProposal|{clarification:string};
  */
 export type RecordDatabase=Pick<pg.PoolClient,'query'>&{onCommit?(task:()=>Promise<void>):void};
 
+/** The turn a proposal is prepared in: the conversation, the request and the files the person attached to it. */
+export interface RecordTurn {conversationId?:string;requestId?:string;documentIds?:readonly string[]}
+/** Who confirmed a proposal and where: what a confirmation that starts work elsewhere needs (a pleading in the queue). */
+export interface RecordDecisionContext {actor:Actor;conversationId:string;requestId:string}
+
 export interface RecordAdapter {
   entity:string;
   /** Singular and plural, and what the records are about: the records subagent describes itself from them. */
@@ -58,9 +63,9 @@ export interface RecordAdapter {
   summary?:string;
   proposalDescription:string;
   requestSchema:z.ZodType;
-  prepare(db:RecordDatabase,request:unknown):Promise<RecordPreparation>;
+  prepare(db:RecordDatabase,request:unknown,turn?:RecordTurn):Promise<RecordPreparation>;
   /** Batches return one outcome per item written or skipped; single records return nothing. */
-  apply(db:RecordDatabase,operation:RecordChange['operation'],data:unknown,skip:readonly string[]):Promise<RecordItemOutcome[]|void>;
+  apply(db:RecordDatabase,operation:RecordChange['operation'],data:unknown,skip:readonly string[],context?:RecordDecisionContext):Promise<RecordItemOutcome[]|void>;
 }
 
 function recordError(error:unknown){
@@ -113,8 +118,8 @@ export class RecordManagement {
     return withSession(this.database,actor,work);
   }
 
-  prepare(actor:Actor,adapter:RecordAdapter,request:unknown){
-    return this.transaction(actor,db=>adapter.prepare(db,request));
+  prepare(actor:Actor,adapter:RecordAdapter,request:unknown,turn?:RecordTurn){
+    return this.transaction(actor,db=>adapter.prepare(db,request,turn));
   }
 
   async attachmentContinuation(actor:Actor,conversationId:string):Promise<RecordAttachmentContinuation|null>{
@@ -165,7 +170,7 @@ export class RecordManagement {
         const adapter=this.adapters.find(item=>item.entity===change.entity);
         if(!adapter||!row.data)throw new ServiceError('record_proposal_not_found',404);
         let outcomes:RecordItemOutcome[]|void;
-        try{outcomes=await adapter.apply(db,change.operation,row.data,skip);}
+        try{outcomes=await adapter.apply(db,change.operation,row.data,skip,{actor,conversationId,requestId});}
         catch(error){
           if(change.operation!=='delete'&&(error as {code?:string}|null)?.code==='23503')throw new ServiceError('invalid_record_reference',409);
           throw error;

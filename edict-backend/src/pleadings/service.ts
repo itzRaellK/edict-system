@@ -113,12 +113,24 @@ export class Pleadings {
     },true);
   }
   async create(actor:Actor,input:z.infer<typeof PleadingCreateBody>){
-    await this.session(actor,async db=>{
+    await this.insert(actor,input);
+    const {generationId}=await this.generate(actor,input.id);
+    return {...await this.get(actor,input.id),generationId};
+  }
+  private insert(actor:Actor,input:z.infer<typeof PleadingCreateBody>){
+    return this.session(actor,async db=>{
       await db.query('INSERT INTO pleadings.pleadings(id,case_id,pleading_type_id,responsible_user_id,instructions) VALUES($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING',
         [input.id,input.caseId,input.typeId,input.responsibleId,input.instructions||null]);
     });
-    await this.generate(actor,input.id);
-    return this.get(actor,input.id);
+  }
+  /**
+   * A pleading written outside the Edict, to correct: it becomes the first draft of a new pleading of the process (origin
+   * uploaded) and goes straight to the correction, which reads it by the content and gives it back in the office standard.
+   */
+  async correctUploaded(actor:Actor,input:z.infer<typeof PleadingCreateBody>,source:AsyncIterable<Uint8Array>,origin:PleadingOrigin={}){
+    await this.insert(actor,input);
+    await this.saveDraft(actor,input.id,0,source);
+    return this.correct(actor,input.id,origin);
   }
   /**
    * A task that asks for a pleading puts it in the queue, once: a new one to write, or the last open one of the same type in

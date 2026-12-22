@@ -43,6 +43,8 @@ export interface RuntimeServices {
  /** Counts, groups and lists of clients, leads, processes and pleadings, made by the database. */
  recordStatistics?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  caseSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
+ /** Where the pleadings stand, of a process or asked in this conversation (pleading_status). */
+ pleadingStatus?:(actor:Actor,authorize:()=>Promise<void>,conversationId:string)=>Specialist;
  /** Read-only context of a person in layers (schema context), chat and voice. */
  clientContext?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
  /** Exact data about a person, read by the context administrator and by trained tasks. */
@@ -173,7 +175,7 @@ export class AgentRuntime {
     read:(ids:readonly string[])=>readRecordAttachments(actor,task.input.conversationId,ids,signal),
     continuation:async()=>await recordsService.attachmentContinuation?.(actor,task.input.conversationId)??null,
    }:undefined;
-   const records=recordsService&&this.provider?new RecordManagementTurn(recordsService,documentScope,task.input.message,recordAttachmentInput):undefined;
+   const records=recordsService&&this.provider?new RecordManagementTurn(recordsService,documentScope,task.input.message,recordAttachmentInput,task.input.documentIds??[]):undefined;
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
     ?task.input.message:undefined;
@@ -265,6 +267,7 @@ export class AgentRuntime {
      ...(this.services.recordSearch?[this.services.recordSearch(actor,authorize)]:[]),
      ...(this.services.recordStatistics?[this.services.recordStatistics(actor,authorize)]:[]),
      ...(caseSearch?[caseSearch]:[]),
+     ...(this.services.pleadingStatus?[this.services.pleadingStatus(actor,authorize,task.input.conversationId)]:[]),
      ...(contextManager?[contextManager]:this.services.clientContext?[this.services.clientContext(actor,authorize)]:[]),
      ...(auditInspector?[auditInspector]:[]),
      ...(quality?[quality]:[]),

@@ -34,6 +34,7 @@ import {recordStatisticsTool} from './record-statistics.js';
 import {clientContextTool} from './context-read.js';
 import {personContextTool} from './context-manager.js';
 import {caseSearchTool} from './case-records.js';
+import {pleadingStatusTool} from './pleading-records.js';
 import {syncAgentCatalog} from './agents/catalog-sync.js';
 import {flushUsage,installUsageRecorder,syncAiCatalog} from './ai-usage.js';
 import {auditQueryTool} from './audit-inspector.js';
@@ -57,7 +58,7 @@ async function main() {
   const runtime=new AgentRuntime(flow,{
     documentWindow:LOCAL_DOCUMENTS?signal=>provider.reservePod(()=>pod.requireDocumentWindow(signal),signal):undefined,
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
-    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),recordStatistics:(actor,authorize)=>recordStatisticsTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),personContext:(actor,authorize)=>personContextTool(database,actor,authorize),auditQuery:(actor,authorize)=>auditQueryTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),
+    traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),recordStatistics:(actor,authorize)=>recordStatisticsTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),personContext:(actor,authorize)=>personContextTool(database,actor,authorize),auditQuery:(actor,authorize)=>auditQueryTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),pleadingStatus:(actor,authorize,conversationId)=>pleadingStatusTool(database,actor,authorize,conversationId),
   },config.settings.workers.runTimeoutMs,provider);
   const twilio=new Twilio(vault,database,publicAddress(vault));
   const connection=redisConnection(config.settings.redisUrl,true);
