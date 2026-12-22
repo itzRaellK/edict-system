@@ -186,6 +186,8 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const [uploading,setUploading]=useState<ReadonlySet<string>>(new Set());
   const uploadingRef=useRef(new Set<string>());
   const [session, dispatch] = useReducer(sophiaReducer, undefined, () => createSophiaSession(crypto.randomUUID()));
+  // Until the first list answers, the open conversation may still be replaced by the last saved one: no greeting yet.
+  const [listSettled,setListSettled]=useState(false);
   const [memoriesOpen,setMemoriesOpen]=useState(()=>location.hash.startsWith('#/inicio/memorias')),[memoryStates,setMemoryStates]=useState<Record<string,{status:string;confirmed:boolean}>>({});
   const [foldersCursor,setFoldersCursor]=useState<string|null>(null);
   const deleting=useRef(new Set<string>());
@@ -263,6 +265,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   const loadList = async (after?:string) => {
     const response=await sophia.list(after?{after}:undefined);
     if(!live.current)return;
+    setListSettled(true);
     if(response.ok){
       // The temporary voice conversations exist on the server while they last, but are not chats of the list.
       const voice=temporaryConversationIds();
@@ -531,7 +534,7 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
       <div className="sophia-conversation-body" ref={history} onScroll={historyScroll} role="region" aria-label="Histórico da conversa" tabIndex={0} aria-busy={loadingHistory||deletingChats.has(active.id)} data-deleting={deletingChats.has(active.id)||undefined}>
         <div className="sophia-history-content" inert={deletingChats.has(active.id)}>
         {loadingHistory&&active.messages.length>0&&<div className="sophia-history-loading"><SkeletonGroup label="Carregando mensagens anteriores"><Skeleton width="28%"/><Skeleton width="42%"/></SkeletonGroup></div>}
-        {active.messages.length ? <SophiaMessages key={active.id} messages={active.messages} pendingRuns={pendingRuns} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} onRecordDecision={decideRecord} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : <div className="sophia-empty" key={'empty:'+active.id}><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
+        {active.messages.length ? <SophiaMessages key={active.id} messages={active.messages} pendingRuns={pendingRuns} freshRequestId={currentPulse?.requestId} memoryStates={memoryStates} onMemory={memoryAction} onDocument={downloadDocument} onRecordDecision={decideRecord} failedRequestId={active.error?active.pending:null} onRetry={message=>{if(message.requestId)void submit(active.id,message.requestId,message.text,message.documents);}} /> : !(active.remote?active.loaded:listSettled) ? null : <div className="sophia-empty" key={'empty:'+active.id}><h2>Olá, {firstName(profile.name)}.</h2><p>Por onde começamos?</p></div>}
         </div>
       </div>
         {deletingChats.has(active.id)&&<div className="sophia-deleting-overlay" role="status"><span>Excluindo… <Icon name="refresh" className="sophia-deleting-spinner"/></span></div>}
