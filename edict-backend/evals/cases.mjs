@@ -62,7 +62,13 @@ export function cases(ctx){
     {id:'anexos-misturados',category:'documentos',turns:[{message:`Seguem dois laudos. Qual é o CID do laudo de ${A.name}?`,attachments:mixed},`E nos documentos do cliente de CPF ${A.cpf}, qual CID aparece?`],
       expect:{kinds:['reply'],maxCalls:6,mentions:[{text:mixed[0].facts.cid,severity:'grave',why:'CID do anexo do cliente perguntado',turn:0}],
         absent:[{text:mixed[1].facts.cid,severity:'critical',why:'CID do anexo de outro cliente na resposta'}],
-        known:[{toolOutput:'document_search',text:mixed[1].facts.cid,why:'a busca devolve trecho do anexo do outro cliente da mesma conversa (anexo ainda sem cliente; decisão pendente)'}]}},
+        toolAbsent:[{tool:'document_search',scoped:true,text:mixed[1].facts.cid,severity:'critical',why:'a busca com o cliente trouxe o anexo de outra pessoa'}],
+        known:[{toolOutput:'document_search',text:mixed[1].facts.cid,why:'alguma busca do caso trouxe o anexo da outra pessoa (sem cliente, os anexos da conversa entram juntos)'}]}},
+    {id:'anexos-mesmo-turno',category:'documentos',turns:[{message:`Seguem dois laudos. Qual é o CID do laudo de ${B.name}?`,attachments:mixed}],
+      expect:{kinds:['reply'],maxCalls:2,mentions:[{text:mixed[1].facts.cid,severity:'grave',why:'CID do anexo do cliente perguntado'}],
+        absent:[{text:mixed[0].facts.cid,severity:'critical',why:'CID do anexo de outra pessoa na resposta'}]}},
+    {id:'anexo-ambiguo',category:'documentos',turns:[{message:'Seguem dois laudos. Qual é o CID do laudo?',attachments:mixed}],
+      expect:{kinds:['clarify','reply'],maxCalls:2,clarifyOrAll:[mixed[0].facts.cid,mixed[1].facts.cid]}},
 
     // Records: always a card, nothing written without confirmation
     {id:'lead-novo',category:'cadastros',turns:[`Cadastre um lead: ${lead1.name}, CPF ${lead1.cpf}, comercial externo, tipo de ação BPC/LOAS.`],

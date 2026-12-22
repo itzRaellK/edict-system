@@ -122,3 +122,23 @@ test('document_read and client_folder_open open a client document only after thi
     void archive;
   });
 });
+
+test('a search about a client never brings the conversation attachments; without a client, two attachments come with a note to ask',async()=>{
+  const chat=[{document_id:randomUUID(),name:'laudo-anexo-1.txt',coverage:'full',unit_label:'Texto',content:'CID F32.1'},{document_id:randomUUID(),name:'laudo-anexo-2.txt',coverage:'full',unit_label:'Texto',content:'CID F41.1'}];
+  const chatQueries=[];
+  const database={query:async sql=>{if(sql.includes("v.retention='chat'")){chatQueries.push(sql);return {rows:chat};}if(sql.includes('WITH candidates'))return {rows:[]};throw new Error('unexpected query');}};
+  const provider={embed:async input=>({vectors:input.map(()=>Array.from({length:1536},(_,i)=>i===0?1:0)),model:'synthetic-embedding',inputTokens:1})};
+  const folders={clientByDocument:async()=>({id:ana.id,name:ana.name}),clientsByName:async()=>[],caseOf:async()=>({all:[],found:[]})};
+  const [search]=new DocumentArchive(database,{},provider).tools(actor,new AbortController().signal,randomUUID(),clientDocumentScope(folders,actor,['CPF 123.456.789-09']));
+  const scoped=JSON.parse((await search.run(JSON.stringify({query:'CID',cpf:'123.456.789-09',client:null,process:null}))).text);
+  assert.equal(scoped.conversationAttachments,undefined);assert.equal(chatQueries.length,0);
+  const open=JSON.parse((await search.run(JSON.stringify({query:'CID',cpf:null,client:null,process:null}))).text);
+  assert.equal(open.conversationAttachments.length,2);assert.match(open.attachmentsNote,/pergunte/);
+});
+
+test('two or more attachments in one message are told to the Sophia as possibly of different people',async()=>{
+  const {attachmentsOfMessage}=await import('../dist/agents/runtime.js');
+  assert.deepEqual(attachmentsOfMessage([randomUUID()]),[]);
+  const [note]=attachmentsOfMessage([randomUUID(),randomUUID()]);
+  assert.match(JSON.parse(note.text).instruction,/pessoas diferentes/);
+});

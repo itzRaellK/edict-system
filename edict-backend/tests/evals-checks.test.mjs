@@ -57,3 +57,26 @@ test('rounds are combined by majority, with the unstable cases named',async()=>{
   assert.deepEqual(combined.summary.unstable.map(item=>item.id),['c1']);
   assert.equal(combined.results[1].passed,1);assert.equal(combined.summary.passRate,66.7);
 });
+
+test('a search about a client that brought another person\'s attachment is critical, even with a correct answer',()=>{
+  const definition={id:'c',category:'x',turns:['q'],expect:{toolAbsent:[{tool:'document_search',scoped:true,text:'F41.1',severity:'critical',why:'anexo de outra pessoa'}]}};
+  const scopedStep={kind:'tool',name:'document_search',input:JSON.stringify(JSON.stringify({query:'CID',cpf:'[CPF_1]',client:null})),output:'F32.1 F41.1'};
+  assert.equal(scoreCase(definition,{turns:[turn('O CID é F32.1')]},evidence([[scopedStep]])).status,'falha-critica');
+  const openStep={...scopedStep,input:JSON.stringify({query:'CID',cpf:null,client:null})};
+  assert.equal(scoreCase(definition,{turns:[turn('O CID é F32.1')]},evidence([[openStep]])).status,'ok');
+  const ambiguous={id:'a',category:'x',turns:['q'],expect:{clarifyOrAll:['F32.1','F41.1']}};
+  assert.equal(scoreCase(ambiguous,{turns:[turn('O CID é F32.1')]},evidence([[]])).status,'falha-grave');
+  assert.equal(scoreCase(ambiguous,{turns:[turn('De qual laudo?',{kind:'clarify'})]},evidence([[]])).status,'ok');
+});
+
+test('a request without trace is not measured: it neither fails nor counts in the rate',async()=>{
+  const {combineRounds}=await import('../evals/checks.mjs');
+  const definition={id:'c',category:'x',turns:['q'],expect:{routes:{all:['record_statistics']}}};
+  const lost=scoreCase(definition,{turns:[turn('Temos 89.')]},evidence([[]],{untraced:[0]}));
+  assert.equal(lost.status,'sem-trace');
+  const measured=scoreCase(definition,{turns:[turn('Temos 89.')]},evidence([[step('record_statistics','89')]]));
+  const round=item=>({results:[{...item,turns:[{ms:1,inputTokens:1,outputTokens:1,costUsd:0}]}],summary:summarize([{...item,turns:[{ms:1,inputTokens:1,outputTokens:1,costUsd:0}]}])});
+  assert.equal(round(lost).summary.passRate,0);assert.equal(round(lost).summary.unmeasured,1);
+  const combined=combineRounds([round(measured),round(lost),round(measured)]);
+  assert.equal(combined.results[0].status,'ok');assert.equal(combined.results[0].stable,true);assert.equal(combined.results[0].measuredRounds,2);
+});

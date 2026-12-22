@@ -5,6 +5,8 @@ const fold=text=>String(text??'').normalize('NFD').replace(/\p{M}/gu,'').toLower
 const contains=(haystack,needle)=>/^\d+$/.test(needle)?new RegExp(`(?<![\\d.,])${needle}(?![\\d]|[.,]\\d)`).test(haystack):fold(haystack).includes(fold(needle));
 const matches=(text,rule)=>rule.pattern?new RegExp(rule.pattern,'u').test(text):contains(text,rule.text);
 const CALL_KINDS=new Set(['subagent','tool']);
+/** A search that names a client (cpf or client in its request); the trace keeps the request as JSON, at times encoded twice. */
+const scopedInput=input=>{try{let value=JSON.parse(input);if(typeof value==='string')value=JSON.parse(value);return Boolean(value?.cpf||value?.client);}catch{return false;}};
 
 /**
  * @param definition the case (evals/cases.mjs)
@@ -45,6 +47,16 @@ export function scoreCase(definition,raw,evidence){
   for(const rule of expect.absent??[]){
     const hit=answers.findIndex(answer=>matches(answer,rule));
     add(`ausente:${rule.text??rule.pattern}`,rule.severity,hit<0,hit<0?rule.why:`${rule.why} (mensagem ${hit+1})`);
+  }
+  // What a tool returned, not only the answer: a search about a client must not bring another person's document
+  for(const rule of expect.toolAbsent??[]){
+    const hits=calls.flat().filter(step=>step.name===rule.tool&&(!rule.scoped||scopedInput(step.input))&&contains(step.output??'',rule.text));
+    add(`busca-sem:${rule.text}`,rule.severity,!hits.length,hits.length?rule.why:undefined);
+  }
+  // A question that could be about more than one attachment: ask, or answer for each one
+  if(expect.clarifyOrAll){
+    const all=expect.clarifyOrAll.every(text=>contains(last.text,text));
+    add('pergunta-ou-responde-todos','grave',last.kind==='clarify'||all,`tipo ${last.kind}; ${expect.clarifyOrAll.filter(text=>contains(last.text,text)).length} de ${expect.clarifyOrAll.length} citados`);
   }
   // Documents cited must belong to the client asked
   if(expect.sourcesClient){
@@ -89,6 +101,9 @@ export function scoreCase(definition,raw,evidence){
   // Current behaviors recorded, not scored
   const known=(expect.known??[]).map(rule=>({why:rule.why,observed:calls.flat().some(step=>step.name===rule.toolOutput&&contains(step.output??'',rule.text))}));
   const worst=SEVERITIES.find(severity=>checks.some(check=>!check.ok&&check.severity===severity))??null;
+  // A request whose trace was not written cannot have its routes and sources checked: not measured, not a failure.
+  if(evidence.untraced?.length)return {id:definition.id,category:definition.category,status:'sem-trace',checks,known,calls:calls.map(list=>list.map(step=>step.name)),
+    untraced:evidence.untraced.map(index=>index+1)};
   return {id:definition.id,category:definition.category,status:worst?`falha-${worst==='critical'?'critica':worst==='grave'?'grave':'leve'}`:'ok',checks,known,
     calls:calls.map(list=>list.map(step=>step.name))};
 }
@@ -96,10 +111,11 @@ export function scoreCase(definition,raw,evidence){
 /** Totals of a run: rate of passing cases, failures by severity and category, efficiency, cost and time. */
 export function summarize(results){
   const by=key=>Object.fromEntries([...new Set(results.map(item=>item[key]))].map(value=>[value,results.filter(item=>item[key]===value)]));
-  const rate=list=>list.length?Math.round(list.filter(item=>item.status==='ok').length/list.length*1000)/10:0;
-  const failures=Object.fromEntries(SEVERITIES.map(severity=>[severity,results.flatMap(item=>item.checks).filter(check=>!check.ok&&check.severity===severity).length]));
+  const measured=list=>list.filter(item=>item.status!=='sem-trace');
+  const rate=list=>measured(list).length?Math.round(measured(list).filter(item=>item.status==='ok').length/measured(list).length*1000)/10:0;
+  const failures=Object.fromEntries(SEVERITIES.map(severity=>[severity,results.filter(item=>item.status!=='sem-trace').flatMap(item=>item.checks).filter(check=>!check.ok&&check.severity===severity).length]));
   const turns=results.flatMap(item=>item.turns??[]);
-  return {cases:results.length,passRate:rate(results),status:Object.fromEntries(Object.entries(by('status')).map(([key,list])=>[key,list.length])),failures,
+  return {cases:results.length,unmeasured:results.length-measured(results).length,passRate:rate(results),status:Object.fromEntries(Object.entries(by('status')).map(([key,list])=>[key,list.length])),failures,
     byCategory:Object.fromEntries(Object.entries(by('category')).map(([key,list])=>[key,{cases:list.length,passRate:rate(list)}])),
     averageCalls:Math.round(results.reduce((sum,item)=>sum+item.calls.flat().length,0)/Math.max(1,results.length)*10)/10,
     averageSeconds:Math.round(turns.reduce((sum,turn)=>sum+turn.ms,0)/Math.max(1,turns.length)/100)/10,
@@ -115,9 +131,12 @@ export function combineRounds(rounds){
   const order=['ok','falha-leve','falha-grave','falha-critica'];
   const results=rounds[0].results.map(first=>{
     const all=rounds.map(round=>round.results.find(item=>item.id===first.id)).filter(Boolean),statuses=all.map(item=>item.status);
-    const votes=order.map(status=>statuses.filter(value=>value===status).length),top=Math.max(...votes);
-    const failed={};for(const item of all)for(const check of item.checks.filter(check=>!check.ok)){const key=`${check.severity}: ${check.id}`;failed[key]=(failed[key]??0)+1;}
-    return {id:first.id,category:first.category,status:order[votes.lastIndexOf(top)],statuses,passed:statuses.filter(value=>value==='ok').length,stable:new Set(statuses).size===1,failed,
+    // Rounds without a trace do not vote.
+    const measured=statuses.filter(value=>value!=='sem-trace');
+    const votes=order.map(status=>measured.filter(value=>value===status).length),top=Math.max(...votes);
+    const failed={};for(const item of all.filter(item=>item.status!=='sem-trace'))for(const check of item.checks.filter(check=>!check.ok)){const key=`${check.severity}: ${check.id}`;failed[key]=(failed[key]??0)+1;}
+    return {id:first.id,category:first.category,status:measured.length?order[votes.lastIndexOf(top)]:'sem-trace',statuses,passed:statuses.filter(value=>value==='ok').length,
+      measuredRounds:measured.length,stable:new Set(measured).size<=1,failed,
       known:all.flatMap(item=>item.known),turns:all.flatMap(item=>item.turns),calls:all.flatMap(item=>item.calls)};
   });
   const summaries=rounds.map(round=>round.summary),mean=key=>Math.round(summaries.reduce((sum,item)=>sum+item[key],0)/summaries.length*10)/10;
@@ -126,7 +145,8 @@ export function combineRounds(rounds){
     unstable:results.filter(item=>!item.stable).map(item=>({id:item.id,statuses:item.statuses})),
     failures:Object.fromEntries(SEVERITIES.map(severity=>[severity,summaries.reduce((sum,item)=>sum+item.failures[severity],0)])),
     byCategory:Object.fromEntries([...new Set(results.map(item=>item.category))].map(category=>{const list=results.filter(item=>item.category===category);
-      return [category,{cases:list.length,passRate:Math.round(list.reduce((sum,item)=>sum+item.passed,0)/(list.length*rounds.length)*1000)/10}];})),
+      return [category,{cases:list.length,passRate:Math.round(list.reduce((sum,item)=>sum+item.passed,0)/Math.max(1,list.reduce((sum,item)=>sum+item.measuredRounds,0))*1000)/10}];})),
+    unmeasured:summaries.reduce((sum,item)=>sum+item.unmeasured,0),
     averageCalls:mean('averageCalls'),averageSeconds:mean('averageSeconds'),costUsd:Math.round(summaries.reduce((sum,item)=>sum+item.costUsd,0)*10000)/10000,
     costPerCaseUsd:Math.round(summaries.reduce((sum,item)=>sum+item.costUsd,0)/(results.length*rounds.length)*10000)/10000,
     tokens:summaries.reduce((sum,item)=>({input:sum.input+item.tokens.input,output:sum.output+item.tokens.output}),{input:0,output:0})}};
@@ -136,7 +156,7 @@ export function combineRounds(rounds){
 export function compare(previous,current){
   if(!previous)return null;
   const order=['ok','falha-leve','falha-grave','falha-critica'],before=Object.fromEntries(previous.results.map(item=>[item.id,item.status]));
-  const changed=current.results.filter(item=>before[item.id]&&before[item.id]!==item.status).map(item=>({id:item.id,from:before[item.id],to:item.status,
+  const changed=current.results.filter(item=>before[item.id]&&before[item.id]!==item.status&&item.status!=='sem-trace'&&before[item.id]!=='sem-trace').map(item=>({id:item.id,from:before[item.id],to:item.status,
     worse:order.indexOf(item.status)>order.indexOf(before[item.id])}));
   return {previous:previous.file,passRate:{from:previous.summary.passRate,to:current.summary.passRate},costUsd:{from:previous.summary.costUsd,to:current.summary.costUsd},
     regressions:changed.filter(item=>item.worse),improvements:changed.filter(item=>!item.worse)};

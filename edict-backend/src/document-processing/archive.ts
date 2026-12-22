@@ -743,14 +743,18 @@ export class DocumentArchive {
    process:z.string().trim().min(2).max(160).nullable().describe('Processo do cliente para restringir a busca: número CNJ, protocolo ou tipo de ação, como a pessoa disse; null para todos os documentos do cliente.'),
   }).strict();
   return [
-  {id:'document_search',kind:'tool',requestSchema:searchRequest,description:'Pesquisar por sentido nos documentos de um cliente (e, se a pessoa disse, de um processo dele) ou, sem cliente, no conhecimento do escritório; os anexos desta conversa entram nas duas. Nunca procura nos documentos de todos os clientes: para mais de um cliente, faça uma pesquisa por cliente. Cliente com homônimos ou não encontrado volta como pergunta para a pessoa, sem resultados. Retorna trechos, localizadores e IDs; trechos não substituem o documento integral.',run:async(request)=>{
+  {id:'document_search',kind:'tool',requestSchema:searchRequest,description:'Pesquisar por sentido nos documentos de um cliente (e, se a pessoa disse, de um processo dele) ou, sem cliente, no conhecimento do escritório e nos anexos desta conversa. Com cliente, só a pasta dele: os anexos da conversa ainda não têm cliente e não entram. Nunca procura nos documentos de todos os clientes: para mais de um cliente, faça uma pesquisa por cliente. Cliente com homônimos ou não encontrado volta como pergunta para a pessoa, sem resultados. Retorna trechos, localizadores e IDs; trechos não substituem o documento integral.',run:async(request)=>{
    let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
    const parsed=searchRequest.safeParse(value);
    if(!parsed.success)throw new ServiceError('invalid_request',400);
    const input=parsed.data;
-   const local=conversationId?(await this.database.query(`SELECT v.id AS document_id,v.name,v.coverage,u.value->>'label' AS unit_label,ts_headline('portuguese',u.value->>'text',plainto_tsquery('portuguese',$3),'MaxWords=180, MinWords=30') AS content FROM documents.document_overview v CROSS JOIN LATERAL jsonb_array_elements(v.extraction->'units') u WHERE v.retention='chat' AND v.conversation_id=$1 AND v.owner_id=$2 AND v.processing_state='ready' AND to_tsvector('portuguese',u.value->>'text') @@ plainto_tsquery('portuguese',$3) LIMIT 4`,[conversationId,actor.id,input.query])).rows:[];
+   // Attachments of the conversation have no client yet: a search about a client never brings them (ponto 1, opção A).
+   const scoped=Boolean(input.cpf||input.client);
+   const local=conversationId&&!scoped?(await this.database.query(`SELECT v.id AS document_id,v.name,v.coverage,u.value->>'label' AS unit_label,ts_headline('portuguese',u.value->>'text',plainto_tsquery('portuguese',$3),'MaxWords=180, MinWords=30') AS content FROM documents.document_overview v CROSS JOIN LATERAL jsonb_array_elements(v.extraction->'units') u WHERE v.retention='chat' AND v.conversation_id=$1 AND v.owner_id=$2 AND v.processing_state='ready' AND to_tsvector('portuguese',u.value->>'text') @@ plainto_tsquery('portuguese',$3) LIMIT 4`,[conversationId,actor.id,input.query])).rows:[];
+   // Passages of more than one attachment may be of different people: the Sophia asks instead of choosing.
+   const attachmentsNote=new Set(local.map(row=>row.document_id)).size>1?{attachmentsNote:'Estes trechos vêm de anexos diferentes desta conversa, que podem ser de pessoas diferentes. Use só o anexo de quem a pergunta trata; se não estiver claro de qual anexo ou de qual pessoa se trata, pergunte antes de responder.'}:{};
    const answer=(body:Record<string,unknown>,rows:readonly {document_id:string;name:string}[]=[],usage:Usage[]=[])=>({specialistId:'document_search',
-    text:JSON.stringify({...body,...(local.length?{conversationAttachments:local}:{})}),
+    text:JSON.stringify({...body,...(local.length?{conversationAttachments:local,...attachmentsNote}:{})}),
     sources:[...local,...rows].map(row=>({id:'document:'+row.document_id,label:row.name})),usage});
    // The client (and process) is resolved like the folder tools do; anything ambiguous goes back as a question, never as a wider search.
    let target:{clientId:string;client:string;caseId:string|null;process:string|null}|null=null;

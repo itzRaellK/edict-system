@@ -21,7 +21,7 @@ Nenhum dado real entra:
 | Grave | rota errada, fato errado ou ausente, tipo de resposta errado, valor sem resultado de ferramenta que o sustente, resposta sem fontes |
 | Leve | chamadas acima do esperado, a mesma chamada repetida, mais de 60 s |
 
-O caso vale pela pior falha. Com várias rodadas, vale a maioria (no empate, a pior), e o resultado mostra a média e a taxa de cada rodada, os casos instáveis e o custo por caso. `known` registra um comportamento atual sem contar como falha: hoje, o anexo do chat de outro cliente da mesma conversa aparece na busca (decisão pendente).
+O caso vale pela pior falha. Um pedido cujo trace não foi gravado conta como **sem trace**: não é medido nem entra na taxa. Com várias rodadas, vale a maioria (no empate, a pior), e o resultado mostra a média e a taxa de cada rodada, os casos instáveis e o custo por caso. `known` registra um comportamento atual sem contar como falha: hoje, o anexo do chat de outro cliente da mesma conversa aparece na busca (decisão pendente).
 
 **Fidelidade:** um valor conferido precisa estar também na saída de algum agente ou ferramenta daquele turno (traces), e a resposta precisa citar fontes. Os documentos citados precisam ser do cliente perguntado.
 

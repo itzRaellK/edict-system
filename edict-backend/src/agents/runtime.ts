@@ -264,7 +264,7 @@ export class AgentRuntime {
    const answer=await this.flow.run({actor,input:task.input,context,signal,authorize,progress,
     facts:[organizationFacts(organization),...(pending.length?[{text:JSON.stringify({pendingRequests:pending.map(item=>({requestId:item.requestId,request:item.text})),
      instruction:'Pedidos desta conversa ainda em andamento, em paralelo com este; cada um terá a própria resposta quando terminar. Não refaça nenhum deles. Se a pessoa perguntar pelo andamento, diga que ainda está em curso e que você avisa ao terminar. Para cancelar a pedido da pessoa, use request_cancel. Se o pedido atual depender do resultado de um deles, use request_wait antes de continuar.'}),
-     sources:pending.map(item=>({id:'request:'+item.requestId,label:'Pedido em andamento'}))}]:[]),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
+     sources:pending.map(item=>({id:'request:'+item.requestId,label:'Pedido em andamento'}))}]:[]),...knowledge.pendingFact(),...(teaching?[{text:JSON.stringify({proceduralMemory:{id:teaching.id,title:teaching.title,understanding:teaching.understanding,questions:teaching.questions},instruction:'Treinamento guardado neste chat. Use teaching_update para propor uma revisão. A proposta precisa de confirmação em um turno posterior.'}),sources:[{id:'teaching:'+teaching.id,label:'Memória de procedimento desta conversa'}]}]:[]),...documents.facts,...attachmentsOfMessage(task.input.documentIds??[]),...memories.map(item=>({text:JSON.stringify({confirmedMemory:{id:item.id,scope:item.scope??'personal',content:item.content,truncated:item.truncated??false}}),sources:[{id:'memory:'+item.id,label:item.scope==='organization'?'Memória do escritório':'Memória pessoal confirmada'}]}))],
     saveSummary:(text,through,previous)=>this.services.conversations.saveSummary(actor,task.input.conversationId,text,through,previous),
     specialists:[
      ...requestTools,
@@ -350,4 +350,14 @@ export function requestCapabilities(pending:readonly {requestId:string}[],action
   async run(request:string){const id=parse(request);await authorize();const reply=await actions.wait!(id);
    return {specialistId:'request_wait',text:JSON.stringify(reply===null?{requestId:id,failed:true,note:'Esse pedido não foi concluído.'}:{requestId:id,reply}),sources:[]};}});
  return tools;
+}
+
+/**
+ * Two or more attachments in one message may be of different people, and none of them has a client yet: told to the
+ * Sophia with the attachments, so each person is answered only with their own document (ponto 1, ressalva da opção A).
+ */
+export function attachmentsOfMessage(documentIds:readonly string[]){
+ if(documentIds.length<2)return [];
+ return [{text:JSON.stringify({attachmentsOfThisMessage:documentIds.length,instruction:'Os anexos desta mensagem podem ser de pessoas diferentes. Para cada pessoa, use só o anexo dela (o titular aparece no resumo de cada um) e cite esse anexo. Se não estiver claro de quem é um anexo ou a qual anexo a pergunta se refere, pergunte antes de responder.'}),
+  sources:[{id:'attachments:message',label:'Anexos desta mensagem'}]}];
 }

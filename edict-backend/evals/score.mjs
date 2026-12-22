@@ -34,7 +34,8 @@ try{
     const results=[];
     for(const item of raw.cases){
       const definition=definitions[item.id];
-      const steps=[];
+      const steps=[],untraced=[];
+      for(const [index,turn] of item.turns.entries())if(turn.status==='completed'&&!(await rows('SELECT 1 FROM traces.runs WHERE request_id=$1',[turn.requestId])).length)untraced.push(index);
       for(const turn of item.turns)steps.push(await rows(`SELECT s.kind,s.name,s.input,s.output,s.outcome,s.error_code FROM traces.steps s JOIN traces.runs r ON r.id=s.run_id WHERE r.request_id=$1 ORDER BY s.sequence`,[turn.requestId]));
       const cited=[...new Set(item.turns.flatMap(turn=>turn.sources??[]).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9)))];
       const documentClients=Object.fromEntries((cited.length?await rows('SELECT id,client_id FROM documents.documents WHERE id=ANY($1::uuid[])',[cited]):[]).map(row=>[row.id,row.client_id?keyOf[row.client_id]??'outro cliente':'escritório']));
@@ -45,7 +46,7 @@ try{
         if(key==='clientActive')database[`${key}:${value}`]=(await rows('SELECT status FROM customers.clients WHERE id=$1',[context.clients[value].id]))[0]?.status==='active';
         if(key==='memories')database[`${key}:${value}`]=Number((await rows('SELECT count(*) FROM sophia.memories WHERE owner_id=$1 AND created_at>$2',[context.actor.id,context.preparedAt]))[0].count)===0;
       }
-      const scored=scoreCase(definition,item,{steps,database,documentClients,realData,clientNames});
+      const scored=scoreCase(definition,item,{steps,untraced,database,documentClients,realData,clientNames});
       const leak=scored.checks.some(check=>check.id==='sem-dado-real'&&!check.ok);
       scored.turns=item.turns.map(turn=>{
         const tokens=turn.usage.reduce((sum,use)=>({input:sum.input+use.inputTokens,output:sum.output+use.outputTokens}),{input:0,output:0});
@@ -69,10 +70,11 @@ try{
     `Casos: ${summary.cases} · rodadas: ${summary.rounds} · aprovados: ${summary.passRate}%${multi?` (por rodada: ${summary.passRateByRound.join('%, ')}%; pela maioria: ${summary.majorityPassRate}%)`:''}`,
     `Custo: US$ ${summary.costUsd} (US$ ${summary.costPerCaseUsd} por caso) · tempo médio: ${summary.averageSeconds} s por mensagem · chamadas por caso: ${summary.averageCalls}`,'',
     `Falhas por severidade${multi?', somadas nas rodadas':''}: crítica ${summary.failures.critical}, grave ${summary.failures.grave}, leve ${summary.failures.light}`,
+    ...(summary.unmeasured?['',`Sem trace (não medidos, fora da taxa): ${summary.unmeasured} execução(ões) de caso; a gravação do trace falhou no worker.`]:[]),
     ...(multi?['',`Instáveis (rodadas discordam): ${summary.unstable.length?summary.unstable.map(item=>`${item.id} (${item.statuses.join(', ')})`).join('; '):'nenhum'}`]:[]),
     '','| Categoria | Casos | Aprovados |','|---|---|---|',...Object.entries(summary.byCategory).map(([key,value])=>`| ${key} | ${value.cases} | ${value.passRate}% |`),
     '',`| Caso | Resultado${multi?' (maioria)':''} | ${multi?'Rodadas | ':''}Falhas |`,`|---|---|${multi?'---|':''}---|`,
-    ...results.map(item=>`| ${item.id} | ${item.status} | ${multi?`${item.passed}/${summary.rounds} ok | `:''}${Object.entries(item.failed).map(([key,count])=>multi?`${key} (${count}×)`:key).join('; ').replace(/\|/g,'/')||'—'} |`),
+    ...results.map(item=>`| ${item.id} | ${item.status} | ${multi?`${item.passed}/${item.measuredRounds} ok${item.measuredRounds<summary.rounds?` (${summary.rounds-item.measuredRounds} sem trace)`:''} | `:''}${Object.entries(item.failed).map(([key,count])=>multi?`${key} (${count}×)`:key).join('; ').replace(/\|/g,'/')||'—'} |`),
     ...(results.some(item=>item.known.length)?['','Comportamentos registrados (não contam como falha):',...results.flatMap(item=>{const seen=item.known.filter(known=>known.observed).length;
       return item.known.length?[`- ${item.id}: ${item.known[0].why} — observado em ${seen} de ${item.known.length}`]:[];})]:[]),
     ...(report.comparison?['',`Comparado com ${report.comparison.previous}: aprovados ${report.comparison.passRate.from}% → ${report.comparison.passRate.to}%`,

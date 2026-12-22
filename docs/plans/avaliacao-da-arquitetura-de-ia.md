@@ -45,7 +45,7 @@ Ordem sugerida pela avaliação: o 1 é a maior preocupação. Estado inicial de
 
 ### 1. RAG sem isolamento por cliente
 
-**Implementado em 22/12/2026**, com aprovação do usuário: a busca fica presa ao cliente e ao processo, e a leitura por id respeita o que o pedido mostrou. Detalhes em `docs/application/19-documentos-e-acervo.md` (Alcance da busca). Continuam em aberto o limiar, o reranking e o vetor nos anexos do chat. O texto abaixo é o diagnóstico de antes.
+**Implementado em 22/12/2026**, com aprovação do usuário: a busca fica presa ao cliente e ao processo, e a leitura por id respeita o que o pedido mostrou. Detalhes em `docs/application/19-documentos-e-acervo.md` (Alcance da busca). Anexos do chat (opção A, 22/12/2026): a busca com cliente não traz mais anexos da conversa; sem cliente, vários anexos vêm com aviso para perguntar, e a mensagem com dois ou mais anexos também. O isolamento completo do anexo (ligá-lo a um cliente) segue pendente. Continuam em aberto o limiar, o reranking e o vetor nos anexos do chat. O texto abaixo é o diagnóstico de antes.
 
 - **Hoje:** `document_search` (`document-processing/archive.ts`) busca `ORDER BY embedding <=> vetor LIMIT 6` em `documents.sections`, filtrando só por ativo, `retention='archive'`, `ready` e `owner_id = ator OR scope = 'organization'`. Documentos de cliente são gravados com `scope='organization'` (`documents.save_client_document`). A busca alcança os documentos **de todos os clientes**.
 - **Risco:** trechos de outro cliente ou processo entrarem na resposta, mesmo com autorização para ver ambos.
@@ -66,7 +66,11 @@ Ordem sugerida pela avaliação: o 1 é a maior preocupação. Estado inicial de
 
 **Depois da correção do filtro (22/12/2026), OpenAI, 3 rodadas:** 93,3% em cada rodada, nenhum caso instável, nenhuma falha crítica ou grave. US$ 4,97 no total (US$ 0,055 por caso) e 9,3 s por mensagem. O filtro de `record_statistics` passou a aceitar também o código gravado (`external`, `company`, situação das peças). Restam só falhas leves: os processos são citados pelo tipo de ação, sem o número.
 
-Fase 2: juiz por modelo para tom e completude, e comparação entre provedores.
+**Depois da opção A dos anexos (22/12/2026), 32 casos, 3 rodadas:** 93,4% (93,8%, 92,6% e 93,8%), nenhuma falha crítica ou grave, US$ 0,052 por caso, 10,4 s por mensagem. Os dois casos novos de anexos e a conferência crítica sobre o que a busca com cliente devolve passaram nas 3 rodadas.
+
+**Bug achado pela medição:** 5 de 102 pedidos não tiveram o trace gravado (`trace.write_failed`, código 57014, tempo limite do banco no worker). O pedido segue, como manda a regra, mas o trace se perde em silêncio. Os evals contam esses casos como "sem trace" (não medidos, fora da taxa), em vez de falha. Corrigir a gravação é um ponto à parte.
+
+Fase 2: juiz por modelo para tom e completude. Anthropic fica disponível; os evals seguem na OpenAI por enquanto (decisão do usuário em 22/12/2026).
 
 - **Hoje:** há custo, tokens e rastros (`ai.usage`, `traces`), mas nada mede se a resposta está certa: sem conjunto de casos, sem juiz por modelo, sem nota da pessoa.
 - **A checar:** conjunto de casos reais anonimizados por agente (roteamento, cadastros, leitura de documentos, peças), métrica de sucesso e onde rodar (teste ou job).

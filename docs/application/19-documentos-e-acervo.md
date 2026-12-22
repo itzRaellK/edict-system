@@ -200,7 +200,8 @@ O entendimento usa o nível `balanced`, o OCR usa `fast` e a Sophia `strong` (`F
 Decisão do usuário: a busca nunca procura nos documentos de todos os clientes.
 
 - **Com cliente:** `document_search` recebe o CPF/CNPJ digitado pela pessoa ou o nome do cliente, resolvidos como no `client_folder_find`, e opcionalmente um processo dele. A busca fica nos documentos desse cliente; com processo, nos da pasta do processo e nos referenciados nele (`documents.case_references`). O processo só é procurado entre os processos daquele cliente (`matchCase`, em `client-folders.ts`).
-- **Sem cliente:** só o conhecimento do escritório (`area` diferente de `client`). Os anexos da conversa entram nos dois casos.
+- **Sem cliente:** só o conhecimento do escritório (`area` diferente de `client`) e os anexos da conversa.
+- **Anexos da conversa (opção A, decisão do usuário em 22/12/2026):** o anexo do chat ainda não tem cliente, então a busca **com cliente** nunca o traz. Sem cliente, quando os trechos vêm de mais de um anexo, a ferramenta avisa que podem ser de pessoas diferentes e que, na dúvida, a Sophia pergunta. Quando a mensagem tem dois ou mais anexos, o servidor avisa o mesmo junto deles (`attachmentsOfMessage`, em `agents/runtime.ts`). Esse aviso é instrução, não garantia: o isolamento completo do anexo depende de ele ter cliente, o que fica para outra decisão.
 - **Cliente com homônimos ou não encontrado, processo que não é do cliente ou processo sem cliente:** a ferramenta devolve a pergunta para a pessoa, sem resultado e sem buscar em todos.
 - **Vários clientes:** uma busca por cliente; não há um ranking único misturando clientes.
 - **Distância exata** sobre os trechos do cliente (`MATERIALIZED`), porque o índice HNSW filtrado depois pode devolver menos trechos do que existem. Cada trecho volta com a similaridade.
