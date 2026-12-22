@@ -53,7 +53,7 @@ async function resolveResponsible(db:RecordDatabase,name:string|null){
   return {error:rows.length?`Há mais de uma pessoa com esse nome: ${rows.map(row=>row.label).join('; ')}. Qual delas será a responsável?`:`Não encontrei ${name} entre as pessoas do escritório.`};
 }
 
-export function pleadingRecordAdapter(services:{pleadings?:Pick<Pleadings,'create'|'correct'|'correctUploaded'>;archive?:Pick<DocumentArchive,'openOriginal'>}={}):RecordAdapter{
+export function pleadingRecordAdapter(services:{pleadings?:Pick<Pleadings,'create'|'generate'|'correct'|'correctUploaded'>;archive?:Pick<DocumentArchive,'openOriginal'>}={}):RecordAdapter{
   return {
     entity:'pleading',noun:['peça','peças'],summary:'pedidos de escrita e de correção de peças processuais de um processo, feitos pelos agentes de Peças',
     proposalDescription:'Pedir a criação ou a correção de uma peça de um processo. Consulte case_search antes e informe a ref do processo. Na criação, o tipo da peça é obrigatório. '
@@ -71,6 +71,15 @@ export function pleadingRecordAdapter(services:{pleadings?:Pick<Pleadings,'creat
       let pleading:{id:string;pleading_type_id:string;pleading_type:string}|undefined,attachment:{id:string;name:string}|undefined;
       if(input.action==='creation'||input.attachment){
         if(!type)return clarify(`${input.pleadingType?`Não reconheci o tipo "${input.pleadingType}". `:''}Qual peça devo ${input.action==='creation'?'escrever':'corrigir'}? Tipos disponíveis: ${types.map(item=>item.name).join(', ')}.`);
+      }
+      // Writing again a pleading the process already has (same type, not concluded) rewrites it, as Gerar does: its draft is
+      // discarded and no second pleading is made.
+      let rewrite:{id:string;situation:string}|undefined;
+      if(input.action==='creation'){
+        const {rows:[current]}=await db.query<{id:string;situation:string}>(`SELECT id,situation FROM pleadings.pleadings_overview
+          WHERE case_id=$1 AND pleading_type_id=$2 AND status='active' AND situation<>'concluded' ORDER BY updated_at DESC LIMIT 1`,[found.id,type!.id]);
+        if(current?.situation==='generating')return clarify(`A ${type!.name.toLocaleLowerCase('pt-BR')} desse processo já está sendo escrita. Aguarde ela ficar pronta.`);
+        rewrite=current;
       }
       if(input.action==='correction'&&input.attachment){
         const ids=turn?.documentIds??[];
@@ -91,11 +100,11 @@ export function pleadingRecordAdapter(services:{pleadings?:Pick<Pleadings,'creat
       }
       const typeName=pleading?.pleading_type??type!.name;
       const command:Command={action:input.action,caseId:found.id,typeId:pleading?.pleading_type_id??type!.id,responsibleId:responsible.responsible.id,
-        instructions:input.instructions,pleadingId:pleading?.id??null,attachmentId:attachment?.id??null};
+        instructions:input.instructions,pleadingId:pleading?.id??rewrite?.id??null,attachmentId:attachment?.id??null};
       const creation=input.action==='creation';
       return {change:{entity:'pleading',operation:creation?'create':'update',action:creation?'Escrever peça':'Corrigir peça',title:`${typeName} · ${found.client}`,
         details:[{label:'Cliente',value:found.client},{label:'Processo',value:`${caseNumber(found)} · ${found.matter}`},{label:'Peça',value:typeName},
-          {label:'Pedido',value:creation?'Escrever':attachment?'Corrigir a peça anexada':'Corrigir o rascunho atual'},
+          {label:'Pedido',value:creation?(rewrite?'Escrever de novo (a versão atual é descartada)':'Escrever'):attachment?'Corrigir a peça anexada':'Corrigir o rascunho atual'},
           ...(attachment?[{label:'Arquivo',value:attachment.name}]:[]),
           {label:'Responsável',value:responsible.responsible.name},
           ...(input.instructions?[{label:'Orientação',value:input.instructions}]:[])],state:'pending'},data:command};
@@ -105,7 +114,7 @@ export function pleadingRecordAdapter(services:{pleadings?:Pick<Pleadings,'creat
       const command=commandSchema.parse(raw),actor=context.actor,origin={instructions:command.instructions};
       const created={id:randomUUID(),caseId:command.caseId,typeId:command.typeId,responsibleId:command.responsibleId,instructions:command.instructions};
       let generationId:string;
-      if(command.action==='creation')({generationId}=await services.pleadings.create(actor,created));
+      if(command.action==='creation')({generationId}=command.pleadingId?await services.pleadings.generate(actor,command.pleadingId,origin):await services.pleadings.create(actor,created));
       else if(command.attachmentId){
         if(!services.archive)throw new ServiceError('integration_unavailable',503);
         const original=await services.archive.openOriginal(actor,context.conversationId,command.attachmentId);

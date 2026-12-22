@@ -30,6 +30,18 @@ test('a pleading to write becomes a card: client, process, type, responsible and
   assert.match(missing.clarification,/Tipos disponíveis: Petição inicial, Impugnação/);
 });
 
+test('writing a pleading the process already has rewrites it (no second pleading); one being written is a question',async()=>{
+  const existing=randomUUID(),with_=situation=>[...base,[/FROM pleadings.pleadings_overview/,[{id:existing,situation}]]];
+  const again=await pleadingRecordAdapter().prepare(database(with_('reviewing')),request());
+  assert.equal(again.data.pleadingId,existing);assert.equal(again.change.details.find(item=>item.label==='Pedido').value,'Escrever de novo (a versão atual é descartada)');
+  assert.match((await pleadingRecordAdapter().prepare(database(with_('generating')),request())).clarification,/já está sendo escrita/);
+  const calls=[],pleadings={generate:async(_who,id,origin)=>{calls.push([id,origin]);return {generationId:'g9'};},create:async()=>{throw new Error('não deve criar');}};
+  const db=database([]);
+  await pleadingRecordAdapter({pleadings}).apply(db,'create',again.data,[],{actor,conversationId:randomUUID(),requestId:randomUUID()});
+  assert.deepEqual(calls,[[existing,{instructions:'Destacar a renda per capita'}]]);
+  assert.ok(db.asked.some(item=>/INSERT INTO sophia.pleading_requests/.test(item.sql)&&item.params[2]==='g9'));
+});
+
 test('a correction takes the draft of the process; none, several or still being written becomes a question',async()=>{
   const pleadingId=randomUUID();
   const draft=rows=>[...base,[/FROM pleadings.pleadings_overview/,rows]];

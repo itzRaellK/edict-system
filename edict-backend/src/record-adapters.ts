@@ -10,7 +10,7 @@ import type {DocumentArchive} from './document-processing/archive.js';
 /** Preparation and confirmation use the same set of record types. */
 /** pleadings and archive: only where confirmations run (the API); preparing a pleading card needs neither. */
 export function recordAdapters({defaultUnit,removeObjects,pleadings,archive}:{defaultUnit?:{id:string;name:string}|null;removeObjects?:RemoveObjects;
-  pleadings?:Pick<Pleadings,'create'|'correct'|'correctUploaded'>;archive?:Pick<DocumentArchive,'openOriginal'>}={}){
+  pleadings?:Pick<Pleadings,'create'|'generate'|'correct'|'correctUploaded'>;archive?:Pick<DocumentArchive,'openOriginal'>}={}){
   return [
     clientRecordAdapter(defaultUnit,removeObjects),
     leadRecordAdapter(defaultUnit),

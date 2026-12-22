@@ -8,7 +8,10 @@ import {useRecordPresence} from '../presence/useRecordPresence';
 import {Skeleton} from '../Skeleton';
 import {toast} from '../toast';
 import {PleadingEditor} from './PleadingEditor';
+import {CaseDocuments} from './CaseDocuments';
 import {pleadingMessage,situationLabels} from './pleading-text';
+import '../clients/client-folder.css';
+import '../context/context.css';
 import './pleadings.css';
 
 /** The tab of Peças of an area (Previdenciário → previdenciario). */
@@ -16,7 +19,7 @@ const areaPath=(area:string)=>area.normalize('NFD').replace(/[\u0300-\u036f]/g,'
 
 /**
  * The document of a pleading, anywhere in the app (the chat, for now): the same Word editor of Peças, independent of that
- * page. One person edits at a time and the others watch (presence); closing the modal closes the editor, which keeps the
+ * page, with the documents of the process beside it (the same block and columns as the page). One person edits at a time and the others watch (presence); closing the modal closes the editor, which keeps the
  * edit as leaving the page does. Generating, downloading and concluding stay on the page of the pleading.
  */
 export function PleadingEditorModal({id,open,onClose}:{id:string|null;open:boolean;onClose():void}){
@@ -39,11 +42,12 @@ export function PleadingEditorModal({id,open,onClose}:{id:string|null;open:boole
   <Button iconOnly size="xs" label="Abrir em Peças" icon="open-external" variant="blue-hover" onClick={()=>{onClose();location.hash=`#/pecas/${areaPath(pleading.area)}/${pleading.id}`;}}/>
  </>;
  return <Modal open={open&&!!id} title={pleading?`${pleading.type} · ${pleading.clientName}`:'Peça'} size="viewer" className="file-viewer pleading-editor-modal" actions={actions} onClose={onClose}>
-  <div className="pleading-editor-stage">
+  <div className="pleading-editor-stage context-split is-open pleading-columns">
    {draft&&!working&&pleading&&presence.session?<PleadingEditor key={draft.id+pleading.situation} id={pleading.id} label={`Documento de ${pleading.clientName}`} presence={presence} onPending={pending}/>
    :<section className="pleading-document" aria-label="Documento da peça" aria-busy={!detail||working}>
     {!detail?<Skeleton className="pleading-block-skeleton"/>:<><Icon name="document"/><p>{working?'A peça ainda está sendo escrita.':draft?'Abrindo o documento…':'Esta peça não tem rascunho disponível.'}</p></>}
    </section>}
+   <CaseDocuments clientId={pleading?.clientId} caseId={pleading?.caseId}/>
   </div>
  </Modal>;
 }

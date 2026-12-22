@@ -89,3 +89,8 @@ Cada etapa tem SQL documentado antes, conferência no banco, testes e commit.
 
 - A tarefa como origem: criar a peça a partir de uma tarefa pela Sophia, quando existirem as bases de tarefas.
 - PDF anexado como referência de correção, sem virar rascunho.
+
+## Ajustes depois do primeiro teste (22/12/2026)
+
+- Pedir pelo chat a escrita de uma peça que o processo já tem (mesmo tipo, não concluída) a escreve de novo, como o botão Gerar: o rascunho atual é descartado e não nasce uma segunda peça. Se ela ainda estiver sendo escrita, a Sophia pede para aguardar.
+- O modal do editor no chat traz à direita o bloco "Documentos do processo" (`CaseDocuments`), nas mesmas colunas da página da peça.
