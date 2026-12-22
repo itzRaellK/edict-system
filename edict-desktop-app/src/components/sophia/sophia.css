@@ -68,11 +68,16 @@
 .sophia-empty h2 { font-size: var(--font-title); font-weight: 500; letter-spacing: 0; line-height: 1.45; overflow-wrap: anywhere; margin: 0; }
 .sophia-empty p { margin: 8px 0 0; font-size: var(--font-subtitle); color: var(--color-text-secondary); }
 .sophia-message-list { display: flex; flex-direction: column; gap: 24px; padding: clamp(16px, 4vh, 40px) 2px 24px; }
-/* Same column and spacing as the list, so the history takes the place of the shapes without moving. */
-.sophia-history-skeleton { width: 100%; max-width: 680px; margin-inline: auto; display: flex; flex-direction: column; gap: 24px; padding: clamp(16px, 4vh, 40px) 2px 24px; }
-.sophia-history-skeleton-turn { display: flex; flex-direction: column; gap: 24px; }
-.sophia-history-skeleton-question, .sophia-history-skeleton-answer { display: flex; flex-direction: column; gap: 8px; }
+/*
+ * Same column as the list, thin and light like a line of text, with the line height of the messages. It fades in after a
+ * short wait, so a history that arrives quickly never shows it.
+ */
+.sophia-history-skeleton { width: 100%; max-width: 680px; margin-inline: auto; display: flex; flex-direction: column; gap: 28px; padding: clamp(16px, 4vh, 40px) 2px 24px;
+  animation: sophia-history-reveal 360ms var(--ease-out) 180ms backwards; }
+.sophia-history-skeleton-question, .sophia-history-skeleton-answer { display: flex; flex-direction: column; gap: calc(var(--sophia-copy-size) * .95); }
 .sophia-history-skeleton-question { align-items: flex-end; }
+.sophia-history-skeleton .skeleton { height: calc(var(--sophia-copy-size) * .62); opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .sophia-history-skeleton { animation: none; } }
 .sophia-message { min-width: 0; max-width: 100%; margin: 0; overflow-wrap: anywhere; }
 .sophia-message-assistant { align-self: flex-start; width: 100%; }
 .sophia-message-user { align-self: flex-end; width: fit-content; max-width: 82%; }
