@@ -22,6 +22,16 @@ import {AGENTS} from '../agents/catalog.js';
 import {incompleteDocumentResponse,readingUnavailable,readWithRetry} from './reading.js';
 import {redactPages} from './redact.js';
 import type {RecordAttachment} from './record-attachments.js';
+import {documentAllowed,outOfScope} from './access.js';
+/**
+ * Who a document search is about, resolved like the folder tools do: the CPF/CNPJ the person typed or the client's name,
+ * and optionally one of their processes. Homonyms, unknown clients and processes that are not theirs come back as a note.
+ */
+export interface DocumentSearchScope {
+ /** CPF/CNPJ typed by the person in this conversation, masked as the model writes them. */
+ documents:readonly string[];
+ resolve(input:{cpf:string|null;client:string|null;process:string|null}):Promise<{clientId:string;client:string;caseId:string|null;process:string|null}|{note:Record<string,unknown>}>;
+}
 export interface Attachment {id:string;name:string;mimeType:string;bytes:number;state:string;coverage:string;retention?:'chat'|'archive';area?:'client';thumbnail?:boolean}
 const dto=(row:any):Attachment=>({id:row.id,name:row.name,mimeType:row.mime_type,bytes:Number(row.byte_size),state:row.processing_state,coverage:row.coverage,retention:row.retention??'archive'});
 /**
@@ -719,12 +729,46 @@ export class DocumentArchive {
  async discardOriginal(actor:Actor,id:string){if(!this.temporary)return;const item=await this.get(actor,id);if(item.retention==='chat')await this.temporary.remove(item.original_key);}
  async sources(actor:Actor,ids:string[],signal:AbortSignal){const sources:{id:string;name:any;coverage:any;issues:any;units:any;analysis?:{kind?:string;summary?:string;points?:string[];uncertainties?:string[]}|null}[]=[];for(const id of ids){const item=await this.get(actor,id);if(item.processing_state!=='ready'&&!(item.area==='client'&&item.extracted_key&&item.analysis))throw new ServiceError('document_not_ready',409);const data=item.retention==='chat'?item.extraction:JSON.parse((await this.store.get(item.extracted_key,signal)).toString());sources.push({id,name:item.name,coverage:data.coverage,issues:data.issues,units:data.units,analysis:item.analysis});}return sources;}
  async prune(actor:Actor){if(!this.temporary)return;const keys=await this.temporary.keys(actor.id);if(!keys.length)return;const rows=(await this.database.query(`SELECT d.original_key FROM documents.documents d JOIN sophia.conversations c ON c.id=d.conversation_id AND c.status='active' WHERE d.owner_id=$1 AND d.retention='chat' AND d.status='active'`,[actor.id])).rows;const keep=new Set(rows.map(row=>row.original_key));for(const key of keys)if(!keep.has(key))await this.temporary.remove(key);}
- tools(actor:Actor,signal:AbortSignal,conversationId?:string):Specialist[]{const cache=new Map<string,Extraction>();return [
-  {id:'document_search',kind:'tool',description:'Pesquisar semanticamente documentos disponíveis à pessoa e documentos publicados para o escritório. Recebe a pergunta em texto, retorna trechos, localizadores e IDs. Trechos não substituem o documento integral.',run:async(query)=>{
-   const local=conversationId?(await this.database.query(`SELECT v.id AS document_id,v.name,v.coverage,u.value->>'label' AS unit_label,ts_headline('portuguese',u.value->>'text',plainto_tsquery('portuguese',$3),'MaxWords=180, MinWords=30') AS content FROM documents.document_overview v CROSS JOIN LATERAL jsonb_array_elements(v.extraction->'units') u WHERE v.retention='chat' AND v.conversation_id=$1 AND v.owner_id=$2 AND v.processing_state='ready' AND to_tsvector('portuguese',u.value->>'text') @@ plainto_tsquery('portuguese',$3) LIMIT 4`,[conversationId,actor.id,query])).rows:[];
-   const embedding=await this.provider.embed([query],signal);
-   const rows=await this.database.query(`SELECT s.document_id,s.unit_label,s.start_offset,s.end_offset,s.content,v.name,v.coverage FROM documents.sections s JOIN documents.document_overview v ON v.id=s.document_id WHERE s.status='active' AND v.retention='archive' AND v.processing_state='ready' AND (v.owner_id=$1 OR v.scope='organization') ORDER BY s.embedding OPERATOR(extensions.<=>) $2::extensions.vector LIMIT 6`,[actor.id,JSON.stringify(embedding.vectors[0])]);
-   return {specialistId:'document_search',text:JSON.stringify([...local,...rows.rows]),sources:[...local,...rows.rows].map(row=>({id:'document:'+row.document_id,label:row.name})),usage:[{model:embedding.model,inputTokens:embedding.inputTokens,outputTokens:0}]};
+ /**
+  * The Sophia's document tools. A search reaches one client's documents (and one process of theirs) or, without a client,
+  * only the office's knowledge; the attachments of the conversation are searched in both. Reading a client document needs
+  * it to have been shown in this request (access.ts).
+  */
+ tools(actor:Actor,signal:AbortSignal,conversationId?:string,scope?:DocumentSearchScope):Specialist[]{const cache=new Map<string,Extraction>();
+  const typed=scope?.documents??[];
+  const searchRequest=z.object({
+   query:z.string().trim().min(2).max(500).describe('O que procurar nos documentos, em palavras.'),
+   cpf:(typed.length?z.enum(typed as [string,...string[]]).nullable():z.null()).describe('CPF ou CNPJ do cliente, como a pessoa informou; null quando ela informou só o nome ou quando a busca é no conhecimento do escritório.'),
+   client:z.string().trim().min(2).max(120).nullable().describe('Nome do cliente como a pessoa escreveu, quando ela não informou o CPF ou CNPJ; null quando houver CPF ou CNPJ ou quando a busca é no conhecimento do escritório.'),
+   process:z.string().trim().min(2).max(160).nullable().describe('Processo do cliente para restringir a busca: número CNJ, protocolo ou tipo de ação, como a pessoa disse; null para todos os documentos do cliente.'),
+  }).strict();
+  return [
+  {id:'document_search',kind:'tool',requestSchema:searchRequest,description:'Pesquisar por sentido nos documentos de um cliente (e, se a pessoa disse, de um processo dele) ou, sem cliente, no conhecimento do escritório; os anexos desta conversa entram nas duas. Nunca procura nos documentos de todos os clientes: para mais de um cliente, faça uma pesquisa por cliente. Cliente com homônimos ou não encontrado volta como pergunta para a pessoa, sem resultados. Retorna trechos, localizadores e IDs; trechos não substituem o documento integral.',run:async(request)=>{
+   let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
+   const parsed=searchRequest.safeParse(value);
+   if(!parsed.success)throw new ServiceError('invalid_request',400);
+   const input=parsed.data;
+   const local=conversationId?(await this.database.query(`SELECT v.id AS document_id,v.name,v.coverage,u.value->>'label' AS unit_label,ts_headline('portuguese',u.value->>'text',plainto_tsquery('portuguese',$3),'MaxWords=180, MinWords=30') AS content FROM documents.document_overview v CROSS JOIN LATERAL jsonb_array_elements(v.extraction->'units') u WHERE v.retention='chat' AND v.conversation_id=$1 AND v.owner_id=$2 AND v.processing_state='ready' AND to_tsvector('portuguese',u.value->>'text') @@ plainto_tsquery('portuguese',$3) LIMIT 4`,[conversationId,actor.id,input.query])).rows:[];
+   const answer=(body:Record<string,unknown>,rows:readonly {document_id:string;name:string}[]=[],usage:Usage[]=[])=>({specialistId:'document_search',
+    text:JSON.stringify({...body,...(local.length?{conversationAttachments:local}:{})}),
+    sources:[...local,...rows].map(row=>({id:'document:'+row.document_id,label:row.name})),usage});
+   // The client (and process) is resolved like the folder tools do; anything ambiguous goes back as a question, never as a wider search.
+   let target:{clientId:string;client:string;caseId:string|null;process:string|null}|null=null;
+   if(input.cpf||input.client){
+    if(!scope)return answer({client:null,items:[],note:'A pasta dos clientes não está disponível neste pedido.'});
+    const resolved=await scope.resolve({cpf:input.cpf,client:input.client,process:input.process});
+    if('note' in resolved)return answer({...resolved.note,items:[]});
+    target=resolved;
+   }else if(input.process)return answer({client:null,items:[],note:'Informe o cliente do processo para pesquisar nos documentos dele.'});
+   const embedding=await this.provider.embed([input.query],signal),vector=JSON.stringify(embedding.vectors[0]);
+   const usage=[{model:embedding.model,inputTokens:embedding.inputTokens,outputTokens:0}];
+   // Exact distance over the candidates (MATERIALIZED): the HNSW index filtered afterwards may return fewer passages than exist.
+   const select=`SELECT document_id,unit_label,start_offset,end_offset,content,name,round((1-(embedding OPERATOR(extensions.<=>) $1::extensions.vector))::numeric,3) AS similarity FROM candidates ORDER BY embedding OPERATOR(extensions.<=>) $1::extensions.vector LIMIT 6`;
+   const rows=target
+    ?(await this.database.query(`WITH candidates AS MATERIALIZED (SELECT s.document_id,s.unit_label,s.start_offset,s.end_offset,s.content,s.embedding,v.name FROM documents.sections s JOIN documents.document_overview v ON v.id=s.document_id WHERE s.status='active' AND v.retention='archive' AND v.area='client' AND v.client_id=$2 AND ($3::uuid IS NULL OR v.case_id=$3 OR EXISTS(SELECT 1 FROM documents.case_references r WHERE r.case_id=$3 AND r.id=v.id))) ${select}`,[vector,target.clientId,target.caseId])).rows
+    :(await this.database.query(`WITH candidates AS MATERIALIZED (SELECT s.document_id,s.unit_label,s.start_offset,s.end_offset,s.content,s.embedding,v.name FROM documents.sections s JOIN documents.document_overview v ON v.id=s.document_id WHERE s.status='active' AND v.retention='archive' AND v.processing_state='ready' AND v.area<>'client' AND (v.owner_id=$2 OR v.scope='organization')) ${select}`,[vector,actor.id])).rows;
+   const empty=target?'Nenhum trecho dos documentos deste cliente corresponde à pesquisa. Os documentos ainda não lidos não entram aqui: use client_folder_find para ver a pasta.':'Nenhum trecho do conhecimento do escritório corresponde à pesquisa. Para documentos de clientes, informe o cliente.';
+   return answer({client:target?.client??null,process:target?.process??null,items:rows,...(rows.length?{}:{note:empty})},rows,usage);
   }},
   {id:'document_read',kind:'tool',requestSchema:documentReadRequest,description:'Ler o texto integral extraído de um documento em partes. Retorna até 12000 caracteres e nextOffset. Leia as próximas partes se a pergunta exigir; cobertura parcial é informada.',run:async(request)=>{
    let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}
@@ -732,6 +776,8 @@ export class DocumentArchive {
    if(!parsed.success)throw new ServiceError('invalid_request',400);
    const input=parsed.data;
    let item=await this.get(actor,input.id);if(item.retention==='chat'&&item.conversation_id!==conversationId)throw new ServiceError('document_not_found',404);
+   // A client document opens only after this request showed it (its client's search, folder or context).
+   if(item.area==='client'&&!documentAllowed(input.id))return {specialistId:'document_read',text:JSON.stringify(outOfScope(input.id)),sources:[]};
    // An attachment nobody needed to read until now.
    if(item.retention==='chat'&&item.processing_state==='stored'&&item.original_file_id){await this.process(actor,input.id,signal);item=await this.get(actor,input.id);}
    if(item.processing_state!=='ready'&&!(item.area==='client'&&item.extracted_key&&item.analysis))throw new ServiceError('document_not_ready',409);

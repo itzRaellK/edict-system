@@ -10,7 +10,7 @@ import {finished} from 'node:stream/promises';
 import {join} from 'node:path';
 import {createThumbnail,thumbnailKind,type ThumbnailKind} from './thumbnails.js';
 import {clientFileTypes} from './file-types.js';
-import {categoryLabels,findPlace,type ClientCategory,type FolderAnswer,type FolderTarget} from './client-folders.js';
+import {categoryLabels,findPlace,matchCase,type ClientCategory,type FolderAnswer,type FolderTarget} from './client-folders.js';
 import {withSession} from './record-management.js';
 
 export function clientFileType(fileName:string){
@@ -128,6 +128,10 @@ export class ClientDocuments {
  /** The active client with this CPF/CNPJ, or null. */
  async clientByDocument(actor:Actor,document:string){
   return await this.call('find_client_by_document',[actor.authId,actor.id,document]) as {id:string;name:string}|null;
+ }
+ /** The process of this client the person named, matched only among this client's processes (client-folders.ts). */
+ async caseOf(actor:Actor,clientId:string,asked:string|null){
+  return withSession(this.database,actor,db=>matchCase(db,clientId,asked),{readOnly:true});
  }
  async clientsByName(actor:Actor,name:string){
   return (await this.call('find_clients_by_name',[actor.authId,actor.id,name]) ?? []) as {id:string;name:string;document:string}[];

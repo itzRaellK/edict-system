@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 const {clientKey}=await import('../dist/integrations/backblaze.js');
 const {DocumentArchive}=await import('../dist/document-processing/archive.js');
 const {clientFolderConsult,clientFolderSave}=await import('../dist/agents/client-folder.js');
+const {allowDocuments,withDocumentAccess}=await import('../dist/document-processing/access.js');
 
 const actor={id:randomUUID(),authId:randomUUID()};
 const scope=()=>({actor,requestId:randomUUID(),signal:new AbortController().signal,authorize:async()=>{}});
@@ -126,7 +127,10 @@ test('the Sophia finds client folder documents by the CPF the person typed and o
   const found=JSON.parse((await find.run(JSON.stringify({cpf:'123.456.789-00',client:null,search:'cnh',category:null}))).text);
   assert.equal(found.client,'Maria');assert.equal(found.documents[0].folder,'Pessoais');assert.equal(found.documents[0].context,'ainda sem contexto');
   await assert.rejects(find.run(JSON.stringify({cpf:'99999999999',client:null,search:null,category:null})),/invalid_request/);
-  const opened=await open.run(JSON.stringify({documentId:id}));
+  // Outside a request nothing was shown: the document does not open by its id alone.
+  assert.match(JSON.parse((await open.run(JSON.stringify({documentId:id}))).text).note,/não foi localizado/);assert.deepEqual(contextCalls,[]);
+  // Inside the request, the folder listing shows it (the coordinator registers the sources of each result).
+  const opened=await withDocumentAccess(async()=>{allowDocuments([{id:'document:'+id}]);return open.run(JSON.stringify({documentId:id}));});
   assert.deepEqual(contextCalls,[id]);
   assert.equal(JSON.parse(opened.text).analysis.kind,'CNH');
   assert.equal(opened.retrievedDocuments[0].area,'client');assert.equal(opened.retrievedDocuments[0].id,id);

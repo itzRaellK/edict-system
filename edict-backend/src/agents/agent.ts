@@ -10,6 +10,7 @@ import type {ContextEvidence,SpecialistResult,Specialist} from './sophia-contrac
 import {ServiceError,publicError} from '../errors.js';
 import {traceStep} from '../traces.js';
 import {withAgent} from '../ai-usage.js';
+import {allowDocuments} from '../document-processing/access.js';
 
 /** Every model call inside an agent is counted for it (ai.usage). */
 const countedFor=<T extends Specialist>(profile:AgentProfile,specialist:T):T=>({...specialist,run:request=>withAgent(profile.id,()=>specialist.run(request))});
@@ -78,7 +79,7 @@ export function createAgent(profile:AgentProfile,options:{description:string;ins
       console.warn(JSON.stringify({event:'specialist.tool.failed',id:profile.id,toolId:tool.id,code:publicError(error).code}));
       throw error;
      });
-     evidence.push(result);toolUsage.push(...result.usage??[]);
+     evidence.push(result);toolUsage.push(...result.usage??[]);allowDocuments(result.sources);
      if(result.conclude){
       const decision={kind:'result' as const,text:result.text,toolCalls:[],sourceIds:result.sources.map(source=>source.id)};
       return {evidence,rounds:state.rounds+1,usage:[...state.usage,...toolUsage],decision,concluded:true};

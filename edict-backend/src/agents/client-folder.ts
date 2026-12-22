@@ -2,8 +2,9 @@ import {z} from 'zod';
 import {ServiceError,publicError} from '../errors.js';
 import {findPersonDocuments} from '../cpf.js';
 import type {ClientDocuments,DeliveredDocuments} from '../client-documents.js';
-import {FolderTarget} from '../client-folders.js';
-import type {DocumentArchive} from '../document-processing/archive.js';
+import {FolderTarget,caseLabel,describeCases} from '../client-folders.js';
+import type {DocumentArchive,DocumentSearchScope} from '../document-processing/archive.js';
+import {documentAllowed,outOfScope} from '../document-processing/access.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {Specialist} from './sophia-contract.js';
 
@@ -252,6 +253,8 @@ export function clientFolderConsult(
     async run(request){
       const input=parse(openSchema,request);
       await scope.authorize();
+      // Only a document shown in this request (its client's listing, search or context): an id from elsewhere could be of any client.
+      if(!documentAllowed(input.documentId))return {specialistId:'client_folder_open',text:JSON.stringify(outOfScope(input.documentId)),sources:[]};
       const {item}=await archive.clientContext(scope.actor,input.documentId,scope.signal,scope.authorize);
       const listed=known.get(input.documentId)??item;
       return {specialistId:'client_folder_open',
@@ -263,3 +266,35 @@ export function clientFolderConsult(
   }];
 }
 
+
+/**
+ * Who a document search is about (document_search): the CPF/CNPJ the person typed or the client's name, as the folder
+ * tools resolve it, and optionally one of that client's processes. Homonyms, an unknown client and a process that is not
+ * the client's come back as a question for the person, never as a search in every client's documents.
+ */
+export function clientDocumentScope(folders:Pick<ClientDocuments,'clientByDocument'|'clientsByName'|'caseOf'>,
+  actor:AgentExecutionScope['actor'],userMessages:readonly string[]):DocumentSearchScope{
+  const typed=findPersonDocuments(userMessages).slice(0,20);
+  return {
+    documents:typed.map(maskDocumentFull),
+    async resolve({cpf,client:name,process}){
+      let document=cpf?cpf.replace(/\D/g,''):null;
+      if(document&&!typed.includes(document))return {note:{client:null,note:'Use o CPF ou CNPJ exatamente como a pessoa informou nesta conversa.'}};
+      if(!document){
+        const found=await resolveClientByName((owner,text)=>folders.clientsByName(owner,text),actor,name!);
+        if('note' in found)return found;
+        document=found.document;
+      }
+      const client=await folders.clientByDocument(actor,document);
+      if(!client)return {note:{client:null,note:'Nenhum cliente ativo com este CPF ou CNPJ. Confirme o número com a pessoa.'}};
+      if(!process)return {clientId:client.id,client:client.name,caseId:null,process:null};
+      const match=await folders.caseOf(actor,client.id,process);
+      if('item' in match)return {clientId:client.id,client:client.name,caseId:match.item.id,process:caseLabel(match.item)};
+      return {note:{client:client.name,
+        note:!match.all.length?'Este cliente não tem processo cadastrado. Pergunte se a pesquisa pode ser em todos os documentos dele.'
+          :match.found.length?'Mais de um processo deste cliente corresponde ao pedido. Pergunte em qual deles pesquisar.'
+          :'Nenhum processo deste cliente corresponde ao que foi dito. Mostre os processos dele e pergunte em qual pesquisar.',
+        processos:describeCases(match.found.length?match.found:match.all)}};
+    },
+  };
+}

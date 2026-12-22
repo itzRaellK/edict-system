@@ -140,7 +140,7 @@ Na ficha, datas completas e inequívocas usam `DD/MM/AAAA`, inclusive quando o o
 - **Manifesto.** O Backblaze guarda a transcrição e uma cópia da análise em `clients/{cliente}/contexts/{documento}.json`. A cópia serve para restaurar a ficha publicada e é apagada com o documento.
 - **Identidade do arquivo.** O contexto é reaproveitado por ID. Um novo salvamento com os mesmos bytes pode gerar outro cadastro e outra ficha, pois o contrato atual permite repetir o hash.
 - **Sob demanda:** `client_folder_find` localiza documentos da pasta pelo CPF ou CNPJ digitado e por termo; `client_folder_open` monta o contexto na primeira abertura (lendo o arquivo) e o reaproveita depois. A Sophia lê o texto integral com `document_read`, e o arquivo aparece para download abaixo da resposta, pelo download em fluxo da pasta.
-- **Busca:** os documentos do cliente com contexto entram na busca semântica (`document_search`), que já inclui documentos do escritório.
+- **Busca:** os documentos do cliente com contexto entram na busca semântica (`document_search`) só quando ela é sobre aquele cliente (veja Alcance da busca, abaixo).
 
 ## Qualidade documental
 
@@ -194,6 +194,20 @@ O entendimento usa o nível `balanced`, o OCR usa `fast` e a Sophia `strong` (`F
 - **Pasta do cliente:** o Supabase guarda o registro, o estado do contexto e as seções; o Backblaze guarda o arquivo e o manifesto do contexto.
 
 `document_search` localiza trechos e fontes; `document_read` percorre toda a extração com offset/nextOffset. Trechos não são apresentados como o documento completo.
+
+### Alcance da busca (22/12/2026)
+
+Decisão do usuário: a busca nunca procura nos documentos de todos os clientes.
+
+- **Com cliente:** `document_search` recebe o CPF/CNPJ digitado pela pessoa ou o nome do cliente, resolvidos como no `client_folder_find`, e opcionalmente um processo dele. A busca fica nos documentos desse cliente; com processo, nos da pasta do processo e nos referenciados nele (`documents.case_references`). O processo só é procurado entre os processos daquele cliente (`matchCase`, em `client-folders.ts`).
+- **Sem cliente:** só o conhecimento do escritório (`area` diferente de `client`). Os anexos da conversa entram nos dois casos.
+- **Cliente com homônimos ou não encontrado, processo que não é do cliente ou processo sem cliente:** a ferramenta devolve a pergunta para a pessoa, sem resultado e sem buscar em todos.
+- **Vários clientes:** uma busca por cliente; não há um ranking único misturando clientes.
+- **Distância exata** sobre os trechos do cliente (`MATERIALIZED`), porque o índice HNSW filtrado depois pode devolver menos trechos do que existem. Cada trecho volta com a similaridade.
+- **Abrir pelo id:** `document_read` e `client_folder_open` só abrem um documento de cliente que o próprio pedido mostrou (anexos da mensagem, busca, pasta ou Administrador de Contexto). O registro fica em `document-processing/access.ts`, por pedido.
+- **Testes:** `tests/document-scope.test.mjs` e, no banco real, `scripts/check-document-scope.mjs` (transação desfeita no fim), com dois clientes de laudos iguais.
+
+Limiar de similaridade e reranking ficam para depois dos evals.
 
 Os documentos guardados e os PDFs preparados oferecem download autenticado, sem URL pública ou token do Backblaze. Exclusão física do chat ou da pasta apaga extrações e registros transitórios exclusivos e preserva documentos guardados, memórias e ensinamentos independentes.
 

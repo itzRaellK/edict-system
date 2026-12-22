@@ -41,9 +41,11 @@ Recomendação da avaliação: **não priorizar MCP agora**. Primeiro, a confiab
 
 ## Pontos para checar
 
-Ordem sugerida pela avaliação: o 1 é a maior preocupação. Estado inicial de todos: **a checar**.
+Ordem sugerida pela avaliação: o 1 é a maior preocupação. Estado inicial de todos: **a checar**; o 1 foi implementado em 22/12/2026.
 
 ### 1. RAG sem isolamento por cliente
+
+**Implementado em 22/12/2026**, com aprovação do usuário: a busca fica presa ao cliente e ao processo, e a leitura por id respeita o que o pedido mostrou. Detalhes em `docs/application/19-documentos-e-acervo.md` (Alcance da busca). Continuam em aberto o limiar, o reranking e o vetor nos anexos do chat. O texto abaixo é o diagnóstico de antes.
 
 - **Hoje:** `document_search` (`document-processing/archive.ts`) busca `ORDER BY embedding <=> vetor LIMIT 6` em `documents.sections`, filtrando só por ativo, `retention='archive'`, `ready` e `owner_id = ator OR scope = 'organization'`. Documentos de cliente são gravados com `scope='organization'` (`documents.save_client_document`). A busca alcança os documentos **de todos os clientes**.
 - **Risco:** trechos de outro cliente ou processo entrarem na resposta, mesmo com autorização para ver ambos.

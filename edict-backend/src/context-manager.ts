@@ -8,6 +8,7 @@ import {AGENTS} from './agents/catalog.js';
 import {searchIn} from './record-search.js';
 import {describePersonContext,readPersonContext} from './context-read.js';
 import {withSession,type RecordDatabase} from './record-management.js';
+import {allowDocuments} from './document-processing/access.js';
 
 /**
  * Context administrator: the one place the Sophia asks about a person (lead or client). It finds the person (full name,
@@ -86,6 +87,8 @@ async function organize(db:RecordDatabase,request:Request){
     ...(layers.documentosGerais??[]),
   ];
   const uniqueDocuments=[...new Map(documents.map(item=>[item.ref,item])).values()];
+  // The documents shown here can be opened in this request (client_folder_open, document_read).
+  allowDocuments(uniqueDocuments.map(item=>item.ref));
   const processes=new Set([...demands.flatMap(demand=>demand.processo?[demand.processo.ref??demand.ref]:[]),...layers.processosGerais.map(item=>item.ref)]);
 
   return {

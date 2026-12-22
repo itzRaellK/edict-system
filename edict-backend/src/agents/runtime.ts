@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import {withPersonalData} from '../privacy/personal-data.js';
+import {allowDocuments,withDocumentAccess} from '../document-processing/access.js';
 import {CommonCapabilities,documentCapabilities,memoryCapabilities} from './capabilities.js';
 import type {Trainings} from '../trainings.js';
 import type {DocumentArchive,TreatmentReading} from '../document-processing/archive.js';
@@ -19,7 +20,7 @@ import {organizationFacts} from '../organization.js';
 import {organizationalKnowledgeAgent} from './organizational-knowledge.js';
 import {contextManagerAgent} from '../context-manager.js';
 import {auditInspectorAgent} from '../audit-inspector.js';
-import {clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
+import {clientDocumentScope,clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
 import type {DeliveredDocuments} from '../client-documents.js';
 
 import {documentPreparationAgent,documentQualityAgent} from './document-quality.js';
@@ -36,7 +37,7 @@ export interface RuntimeServices {
  documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'|'names'|'readCase'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
- clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'|'place'> & Partial<Pick<ClientDocuments,'clientByDocument'>>;
+ clientDocuments?:Pick<ClientDocuments,'deliverPrepared'|'deliver'|'find'|'clientsByName'|'place'> & Partial<Pick<ClientDocuments,'clientByDocument'|'caseOf'>>;
  records?:Pick<RecordManagement,'prepare'> & Partial<Pick<RecordManagement,'attachmentContinuation'>>;
  /** Read-only lookup of clients and leads, with the person's session (chat and voice). */
  recordSearch?:(actor:Actor,authorize:()=>Promise<void>)=>Specialist;
@@ -65,12 +66,12 @@ export class AgentRuntime {
  /** One Sophia request: every model call in it shares the same markers for personal numbers. */
  run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
   const feature:AiFeature=task.input.purpose==='voice'?'voice':task.input.purpose==='training'?'trainings':backgroundDocumentRun(task.input)?'documents':'chat';
-  return withUsage(feature,{actorId:task.actorId,requestId:task.input.requestId,agent:'sophia'},()=>withPersonalData(()=>withModelProvider(task.input.provider,()=>{
+  return withUsage(feature,{actorId:task.actorId,requestId:task.input.requestId,agent:'sophia'},()=>withPersonalData(()=>withDocumentAccess(()=>withModelProvider(task.input.provider,()=>{
    const traces=this.services.traces;
    if(!traces)return this.execute(task,progress);
    return traces.record({requestId:task.input.requestId,conversationId:task.input.conversationId,actorId:task.actorId,
     provider:currentModelProvider(),question:task.input.message},()=>this.execute(task,progress));
-  })));
+  }))));
  }
  private async execute(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
   // Time of each phase of the run (ms since it started), in the log at the end: no content, only where the time goes.
@@ -128,6 +129,8 @@ export class AgentRuntime {
     this.services.trainings?this.services.trainings.current(actor,task.input.conversationId):null,
    ]);
    mark('documents');
+   // The attachments of this message are shown to the model, so they can be opened in this request.
+   allowDocuments([...task.input.documentIds??[],...documents.facts.flatMap(fact=>fact.sources)]);
    const knowledge=new KnowledgeTurn({
     actor,input:task.input,pending:prepared.pendingKnowledge??null,signal,authorize,
     conversations:this.services.conversations,documents:this.services.documents,documentFacts:documents.facts,
@@ -145,10 +148,15 @@ export class AgentRuntime {
     await progress?.({stage:'finishing'});
     await this.services.conversations.finish(actor,task.input,result,knowledge.event);return result;
    }
+   const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
+   // A document search is about one client (and one process of theirs) or the office's knowledge, never every client's folder.
+   const clients=this.services.clientDocuments;
+   const searchScope=clients?.clientByDocument&&clients.caseOf?clientDocumentScope({clientByDocument:clients.clientByDocument.bind(clients),clientsByName:clients.clientsByName.bind(clients),caseOf:clients.caseOf.bind(clients)},actor,userMessages):undefined;
+   const documentTools=()=>this.services.documents?.tools(actor,signal,task.input.conversationId,searchScope)??[];
    let memoryCharacters=0;
    const memories=(prepared.memories??[]).filter(item=>typeof item.id==='string'&&typeof item.content==='string'&&(memoryCharacters+=item.content.length)<=6000);
    const shared=new CommonCapabilities({actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},[
-    ...(storeOriginals?[]:documentCapabilities(this.services.documents?.tools(actor,signal,task.input.conversationId)??[])),
+    ...(storeOriginals?[]:documentCapabilities(documentTools())),
     ...this.services.trainings?.readTools()??[],
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,{actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize},memories.map(item=>item.id)):[]),
    ]);
@@ -158,7 +166,7 @@ export class AgentRuntime {
    const officeTools=[...this.services.trainings?.readTools()??[],
     ...(this.services.workspace?memoryCapabilities(this.services.workspace,agentScope,officeMemory.map(item=>item.id),true):[])];
    const office=new CommonCapabilities(agentScope,officeTools);
-   const agentShared=new CommonCapabilities(agentScope,[...(storeOriginals?[]:documentCapabilities(this.services.documents?.tools(actor,signal,task.input.conversationId)??[])),...officeTools]);
+   const agentShared=new CommonCapabilities(agentScope,[...(storeOriginals?[]:documentCapabilities(documentTools())),...officeTools]);
    const archive=this.services.documents;
    const checkpoints=archive?.treatmentCheckpoints?.(actor);
    const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision,checkpoints};
@@ -179,7 +187,6 @@ export class AgentRuntime {
    const documentReferences=documents.facts.flatMap(fact=>fact.sources);
    const documentReviewMessage=task.input.purpose!=='voice'&&task.input.documentIds?.length&&documentReferences.length
     ?task.input.message:undefined;
-   const userMessages=[task.input.message,...context.messages.filter(message=>message.role==='user').map(message=>message.text)];
    // Client folder: find documents by the CPF/CNPJ the person typed and open one (its context is built once and kept).
    const consult=archive?.clientContext&&this.services.clientDocuments?clientFolderConsult(this.services.clientDocuments,{clientContext:archive.clientContext.bind(archive)},documentScope,userMessages):[];
    // Each document saved to a client folder (treated or as it is) gets its context with the client in view (whose it
@@ -274,7 +281,7 @@ export class AgentRuntime {
      ...(preparation?[longRun(preparation)]:[]),
      ...consult,
      ...(folderSave?[longRun(folderSave)]:[]),
-     ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,this.services.documents?.tools(actor,signal,task.input.conversationId)??[],signal,authorize,
+     ...(this.services.trainings&&this.provider?[this.services.trainings.agent(actor,this.provider,documentTools(),signal,authorize,
       {documents:documents.facts},agentShared,documentReviewMessage,[personContext,caseSearch].filter(tool=>tool!==undefined),officeMemory)]:[]),
      ...shared.forSophia(),
      ...(this.provider?[organizationalKnowledgeAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,agentShared,officeMemory)]:[]),
