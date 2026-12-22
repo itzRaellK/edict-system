@@ -91,15 +91,15 @@ Proposta aprovada na conversa com o usuário, sem SQL aplicado. Ver [memórias e
 | --- | --- |
 | `id` | uuid |
 | `notes` | Texto livre, até 32.000 caracteres. Pode ficar vazio quando a instrução é só arquivos. |
-| `context` | Ficha curta gerada a partir de `notes`: do que trata e quando usar |
-| `context_hash` | Hash das `notes` usadas na ficha, para refazê-la só quando o texto mudar |
+| `context` | Ficha do registro, em texto puro, até 2.000 caracteres: junta `notes` com o que os arquivos trazem |
+| `context_hash` | Hash do conjunto (`notes` + `sha256` dos arquivos ativos), para refazer a ficha só quando algo mudar |
 | Universais | `status`, `created_*`, `updated_*`, `inactivated_*`, audit por trigger |
 
 **Arquivos**: reaproveitam `documents.documents` com `area='ai'` e o `scope` do registro (`personal` na memória pessoal, `organization` nos demais). O original fica no Backblaze (`original_key`), com até 10 MB por arquivo, e o texto extraído também (`extracted_key`). Não há tabela nova de arquivos.
 
 **Limites:** até 10 arquivos ativos por registro. O texto vai até 32.000 caracteres em todos os tipos: `memories.content`, `trainings.understanding` (hoje sem limite) e `instructions.notes`.
 
-**`documents.knowledge_documents`**: vínculo do arquivo com a memória, o treinamento ou a instrução. Tem exatamente um dos três preenchido, mais `context` (a ficha do arquivo, em texto puro) e `context_hash` (o `sha256` do arquivo usado na ficha), além das colunas universais. Remover o vínculo deixa o arquivo sem uso, e a limpeza existente apaga o original do Backblaze.
+**`documents.knowledge_documents`**: vínculo do arquivo com a memória, o treinamento ou a instrução. Tem exatamente um dos três preenchido, além das colunas universais. A ficha não fica no vínculo: é uma por registro. `sophia.memories` e `sophia.trainings` ganham as mesmas colunas `context` e `context_hash` de `sophia.instructions`. Remover o vínculo deixa o arquivo sem uso, e a limpeza existente apaga o original do Backblaze.
 
 **Sem JSON (decisão do usuário em 22/12/2026):** o original e o texto extraído ficam no Backblaze, e no banco fica só a ficha, em texto puro. `sophia.trainings.source_content` (jsonb) sai, e a fonte de um treinamento criado pelo chat entra pelo mesmo vínculo, como qualquer arquivo. Os três treinamentos existentes estão inativos.
 
