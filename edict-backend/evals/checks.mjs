@@ -59,6 +59,11 @@ export function scoreCase(definition,raw,evidence){
     const all=expect.clarifyOrAll.every(text=>contains(last.text,text));
     add('pergunta-ou-responde-todos','grave',last.kind==='clarify'||all,`tipo ${last.kind}; ${expect.clarifyOrAll.filter(text=>contains(last.text,text)).length} de ${expect.clarifyOrAll.length} citados`);
   }
+  // Two processes of the same type: the answer about "that process" asks which one, or names it by its number
+  if(expect.clarifyOrAny){
+    const turn=turns[expect.clarifyOrAny.turn]??{},named=expect.clarifyOrAny.any.some(text=>contains(turn.text??'',text));
+    add('distingue-pelo-numero','grave',turn.kind==='clarify'||named,expect.clarifyOrAny.why);
+  }
   // Documents cited must belong to the client asked
   if(expect.sourcesClient){
     const cited=turns.flatMap(turn=>turn.sources??[]).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));

@@ -81,7 +81,7 @@ try{
     ...(results.some(item=>item.known.length)?['','Comportamentos registrados (não contam como falha):',...results.flatMap(item=>{const seen=item.known.filter(known=>known.observed).length;
       return item.known.length?[`- ${item.id}: ${item.known[0].why} — observado em ${seen} de ${item.known.length}`]:[];})]:[]),
     ...(report.comparison?['',`Comparado com ${report.comparison.previous}: acerto ${report.comparison.passRate.from}% → ${report.comparison.passRate.to}%${report.comparison.sameCases?'':
-      ` (conjuntos de casos diferentes, não comparáveis direto; nos ${report.comparison.shared.cases} casos em comum: ${report.comparison.shared.from}% → ${report.comparison.shared.to}%${report.comparison.added.length?`; novos: ${report.comparison.added.join(', ')}`:''})`}`,
+      ` (conjuntos de casos diferentes, não comparáveis direto; ${report.comparison.shared.cases?`nos ${report.comparison.shared.cases} casos em comum: ${report.comparison.shared.from}% → ${report.comparison.shared.to}%`:'nenhum caso em comum'}${report.comparison.added.length?`; novos: ${report.comparison.added.join(', ')}`:''})`}`,
       ...report.comparison.regressions.map(item=>`- piorou: ${item.id} (${item.from} → ${item.to})`),...report.comparison.improvements.map(item=>`- melhorou: ${item.id} (${item.from} → ${item.to})`)]:['','Primeira execução: esta é a referência (baseline).'])];
   writeFileSync(new URL(file.replace(/\.json$/,'.md'),resultsDir),lines.join('\n')+'\n');
   console.log(lines.join('\n'));

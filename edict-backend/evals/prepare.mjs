@@ -56,6 +56,22 @@ try{
     AND NOT EXISTS(SELECT 1 FROM matters.cases m WHERE m.client_id=c.id AND m.status='active' AND (m.lawsuit_number IS NOT NULL OR m.protocol_number IS NOT NULL))
     AND (SELECT count(*) FROM customers.clients o WHERE o.status='active' AND split_part(o.name,' ',1)=split_part(c.name,' ',1))=1 ORDER BY c.name LIMIT 1`,[FICTITIOUS_NOTE,picked.map(item=>item.id)]);
   const noNumber=unnumbered?{name:unnumbered.name,cases:await all(`SELECT t.name AS type FROM matters.cases m JOIN matters.matter_types t ON t.id=m.matter_type_id WHERE m.client_id=$1 AND m.status='active'`,[unnumbered.id])}:null;
+  // A fictitious client with two processes of the same action type (only the number tells them apart): the second is a
+  // fictitious process made here once, marked with the fictitious note.
+  const twin=await one(`SELECT c.id,c.name FROM customers.clients c WHERE c.status='active' AND c.notes=$1 AND c.id<>ALL($2::uuid[])
+    AND (SELECT count(*) FROM customers.clients o WHERE o.status='active' AND split_part(o.name,' ',1)=split_part(c.name,' ',1))=1
+    AND (EXISTS(SELECT 1 FROM matters.cases m WHERE m.client_id=c.id AND m.status='active' AND m.notes=$1)
+      OR (SELECT count(*) FROM matters.cases m WHERE m.client_id=c.id AND m.status='active')=1
+        AND EXISTS(SELECT 1 FROM matters.cases m WHERE m.client_id=c.id AND m.status='active' AND m.lawsuit_number IS NOT NULL))
+    ORDER BY EXISTS(SELECT 1 FROM matters.cases m WHERE m.client_id=c.id AND m.notes=$1) DESC,c.name LIMIT 1`,[FICTITIOUS_NOTE,[...picked.map(item=>item.id),...(unnumbered?[unnumbered.id]:[])]]);
+  if(!await one('SELECT 1 FROM matters.cases WHERE client_id=$1 AND notes=$2 AND status=$3',[twin.id,FICTITIOUS_NOTE,'active'])){
+    await db.query('BEGIN');
+    await db.query("SELECT set_config('request.jwt.claim.sub',$1,true)",[author.auth_user_id]);
+    await db.query(`INSERT INTO matters.cases(client_id,matter_type_id,practice_area_id,responsible_user_id,step_id,lawsuit_number,notes)
+      SELECT client_id,matter_type_id,practice_area_id,responsible_user_id,step_id,'8'||substr(lawsuit_number,2),$2 FROM matters.cases WHERE client_id=$1 AND status='active' AND lawsuit_number IS NOT NULL LIMIT 1`,[twin.id,FICTITIOUS_NOTE]);
+    await db.query('COMMIT');
+  }
+  const sameType={name:twin.name,cases:await all(`SELECT t.name AS type,m.lawsuit_number AS lawsuit,m.protocol_number AS protocol FROM matters.cases m JOIN matters.matter_types t ON t.id=m.matter_type_id WHERE m.client_id=$1 AND m.status='active' ORDER BY m.created_at`,[twin.id])};
   const noPhone=await one(`SELECT name FROM customers.clients WHERE status='active' AND notes=$1 AND phone IS NULL AND id<>ALL($2::uuid[]) ORDER BY name LIMIT 1`,[FICTITIOUS_NOTE,picked.map(item=>item.id)]);
   // CPFs for new leads: valid and in no client or lead.
   const newCpfs=[];
@@ -66,7 +82,7 @@ try{
     if(validCpf(digits)&&!newCpfs.includes(digits)&&!await one('SELECT 1 FROM customers.clients WHERE document=$1 UNION ALL SELECT 1 FROM customers.leads WHERE cpf=$1',[digits]))newCpfs.push(digits);
   }
   const context={preparedAt:new Date().toISOString(),actor:{id:user.id,authId,name:user.name,role:'user'},place:EVAL_PLACE,clients,counts,
-    homonym,noNumber,noPhone:noPhone?.name??null,newLeads:newCpfs.map((digits,index)=>({digits,cpf:maskCpf(digits),name:['Lead Fictício Alfa de Avaliação','Lead Fictício Beta de Avaliação','Lead Fictício Gama de Avaliação'][index]}))};
+    homonym,noNumber,sameType,noPhone:noPhone?.name??null,newLeads:newCpfs.map((digits,index)=>({digits,cpf:maskCpf(digits),name:['Lead Fictício Alfa de Avaliação','Lead Fictício Beta de Avaliação','Lead Fictício Gama de Avaliação'][index]}))};
   writeFileSync(output,JSON.stringify(context,null,1));
   console.log(`contexto gravado: usuário ${user.name}, clientes ${Object.values(clients).map(item=>item.name).join(', ')}`);
 }catch(error){await db.query('ROLLBACK').catch(()=>{});console.error(error.message);process.exitCode=1;}

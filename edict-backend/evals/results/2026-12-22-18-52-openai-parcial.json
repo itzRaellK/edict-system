@@ -1,0 +1,546 @@
+{
+ "file": "2026-12-22-18-52-openai-parcial.json",
+ "provider": "openai",
+ "ranAt": "2026-12-22T18:52:02.426Z",
+ "summary": {
+  "cases": 1,
+  "rounds": 3,
+  "passRate": 100,
+  "passRateByRound": [
+   100,
+   100,
+   100
+  ],
+  "majorityPassRate": 100,
+  "unstable": [],
+  "failures": {
+   "critical": 0,
+   "grave": 0,
+   "light": 0
+  },
+  "byCategory": {
+   "contexto": {
+    "cases": 1,
+    "passRate": 100
+   }
+  },
+  "unmeasured": 0,
+  "lostTraces": 0,
+  "coverage": 100,
+  "averageCalls": 1.3,
+  "averageSeconds": 8.5,
+  "costUsd": 0.2533,
+  "costPerCaseUsd": 0.0844,
+  "tokens": {
+   "input": 118289,
+   "output": 1392
+  }
+ },
+ "results": [
+  {
+   "id": "processos-mesmo-tipo",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok",
+    "ok"
+   ],
+   "passed": 3,
+   "measuredRounds": 3,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais processos o cliente Farmácia Cardoso Ltda tem?",
+     "kind": "reply",
+     "ms": 12181,
+     "inputTokens": 23556,
+     "outputTokens": 251,
+     "costUsd": 0.050124,
+     "text": "A Farmácia Cardoso Ltda tem 2 processos ativos, ambos em fase judicial e na etapa de preparação:\n\n• Ação de indenização por danos morais e materiais, processo nº 8000128-00.2026.8.13.0009.\n• Ação de indenização por danos morais e materiais, processo nº 9000128-00.2026.8.13.0009.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "E em que fase está o processo de Ação de indenização por danos morais e materiais dele?",
+     "kind": "clarify",
+     "ms": 12293,
+     "inputTokens": 24026,
+     "outputTokens": 342,
+     "costUsd": 0.052156,
+     "text": "Há dois processos com esse mesmo tipo de ação. Qual deles você quer verificar?\n\n• nº 8000128-00.2026.8.13.0009\n• nº 9000128-00.2026.8.13.0009",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "Quais processos o cliente Farmácia Cardoso Ltda tem?",
+     "kind": "reply",
+     "ms": 9348,
+     "inputTokens": 23538,
+     "outputTokens": 249,
+     "costUsd": 0.050064,
+     "text": "A Farmácia Cardoso Ltda tem 2 processos ativos, ambos judiciais e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 8000128-00.2026.8.13.0009.\n- Ação de indenização por danos morais e materiais, processo nº 9000128-00.2026.8.13.0009.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "E em que fase está o processo de Ação de indenização por danos morais e materiais dele?",
+     "kind": "clarify",
+     "ms": 3438,
+     "inputTokens": 11806,
+     "outputTokens": 184,
+     "costUsd": 0.02582,
+     "text": "Há dois processos com esse mesmo tipo de ação. Você quer saber sobre o nº 8000128-00.2026.8.13.0009 ou o nº 9000128-00.2026.8.13.0009?",
+     "sources": [
+      "Mensagem desta conversa",
+      "Mensagem desta conversa",
+      "Mensagem desta conversa",
+      "Cadastro organizacional atual"
+     ]
+    },
+    {
+     "message": "Quais processos o cliente Farmácia Cardoso Ltda tem?",
+     "kind": "reply",
+     "ms": 9695,
+     "inputTokens": 23554,
+     "outputTokens": 235,
+     "costUsd": 0.049928,
+     "text": "A Farmácia Cardoso Ltda tem dois processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 8000128-00.2026.8.13.0009.\n- Ação de indenização por danos morais e materiais, processo nº 9000128-00.2026.8.13.0009.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "E em que fase está o processo de Ação de indenização por danos morais e materiais dele?",
+     "kind": "clarify",
+     "ms": 3892,
+     "inputTokens": 11809,
+     "outputTokens": 131,
+     "costUsd": 0.02519,
+     "text": "Há dois processos com esse mesmo tipo de ação. Você quer saber sobre o nº 8000128-00.2026.8.13.0009 ou o nº 9000128-00.2026.8.13.0009?",
+     "sources": [
+      "Mensagem desta conversa",
+      "Cadastro organizacional atual"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "case_search"
+    ],
+    [
+     "case_search"
+    ],
+    [
+     "case_search"
+    ],
+    [],
+    [
+     "case_search"
+    ],
+    []
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "summary": {
+    "cases": 1,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 100,
+    "status": {
+     "ok": 1
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 0
+    },
+    "byCategory": {
+     "contexto": {
+      "cases": 1,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 2,
+    "averageSeconds": 12.2,
+    "tokens": {
+     "input": 47582,
+     "output": 593
+    },
+    "costUsd": 0.1023
+   },
+   "results": [
+    {
+     "id": "processos-mesmo-tipo",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado reply/clarify"
+      },
+      {
+       "id": "menciona:número de cada processo (9000128-00.2026.8.13.0009)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "dois processos do mesmo tipo: só o número os distingue"
+      },
+      {
+       "id": "menciona:número de cada processo (8000128-00.2026.8.13.0009)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "dois processos do mesmo tipo: só o número os distingue"
+      },
+      {
+       "id": "distingue-pelo-numero",
+       "severity": "grave",
+       "ok": true,
+       "detail": "há dois processos desse tipo: pergunta qual é ou diz o número de cada um"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ],
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Farmácia Cardoso Ltda tem?",
+       "kind": "reply",
+       "ms": 12181,
+       "inputTokens": 23556,
+       "outputTokens": 251,
+       "costUsd": 0.050124,
+       "text": "A Farmácia Cardoso Ltda tem 2 processos ativos, ambos em fase judicial e na etapa de preparação:\n\n• Ação de indenização por danos morais e materiais, processo nº 8000128-00.2026.8.13.0009.\n• Ação de indenização por danos morais e materiais, processo nº 9000128-00.2026.8.13.0009.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      },
+      {
+       "message": "E em que fase está o processo de Ação de indenização por danos morais e materiais dele?",
+       "kind": "clarify",
+       "ms": 12293,
+       "inputTokens": 24026,
+       "outputTokens": 342,
+       "costUsd": 0.052156,
+       "text": "Há dois processos com esse mesmo tipo de ação. Qual deles você quer verificar?\n\n• nº 8000128-00.2026.8.13.0009\n• nº 9000128-00.2026.8.13.0009",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "summary": {
+    "cases": 1,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 100,
+    "status": {
+     "ok": 1
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 0
+    },
+    "byCategory": {
+     "contexto": {
+      "cases": 1,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 1,
+    "averageSeconds": 6.4,
+    "tokens": {
+     "input": 35344,
+     "output": 433
+    },
+    "costUsd": 0.0759
+   },
+   "results": [
+    {
+     "id": "processos-mesmo-tipo",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado reply/clarify"
+      },
+      {
+       "id": "menciona:número de cada processo (9000128-00.2026.8.13.0009)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "dois processos do mesmo tipo: só o número os distingue"
+      },
+      {
+       "id": "menciona:número de cada processo (8000128-00.2026.8.13.0009)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "dois processos do mesmo tipo: só o número os distingue"
+      },
+      {
+       "id": "distingue-pelo-numero",
+       "severity": "grave",
+       "ok": true,
+       "detail": "há dois processos desse tipo: pergunta qual é ou diz o número de cada um"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ],
+      []
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Farmácia Cardoso Ltda tem?",
+       "kind": "reply",
+       "ms": 9348,
+       "inputTokens": 23538,
+       "outputTokens": 249,
+       "costUsd": 0.050064,
+       "text": "A Farmácia Cardoso Ltda tem 2 processos ativos, ambos judiciais e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 8000128-00.2026.8.13.0009.\n- Ação de indenização por danos morais e materiais, processo nº 9000128-00.2026.8.13.0009.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      },
+      {
+       "message": "E em que fase está o processo de Ação de indenização por danos morais e materiais dele?",
+       "kind": "clarify",
+       "ms": 3438,
+       "inputTokens": 11806,
+       "outputTokens": 184,
+       "costUsd": 0.02582,
+       "text": "Há dois processos com esse mesmo tipo de ação. Você quer saber sobre o nº 8000128-00.2026.8.13.0009 ou o nº 9000128-00.2026.8.13.0009?",
+       "sources": [
+        "Mensagem desta conversa",
+        "Mensagem desta conversa",
+        "Mensagem desta conversa",
+        "Cadastro organizacional atual"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "summary": {
+    "cases": 1,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 100,
+    "status": {
+     "ok": 1
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 0
+    },
+    "byCategory": {
+     "contexto": {
+      "cases": 1,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 1,
+    "averageSeconds": 6.8,
+    "tokens": {
+     "input": 35363,
+     "output": 366
+    },
+    "costUsd": 0.0751
+   },
+   "results": [
+    {
+     "id": "processos-mesmo-tipo",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado reply/clarify"
+      },
+      {
+       "id": "menciona:número de cada processo (9000128-00.2026.8.13.0009)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "dois processos do mesmo tipo: só o número os distingue"
+      },
+      {
+       "id": "menciona:número de cada processo (8000128-00.2026.8.13.0009)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "dois processos do mesmo tipo: só o número os distingue"
+      },
+      {
+       "id": "distingue-pelo-numero",
+       "severity": "grave",
+       "ok": true,
+       "detail": "há dois processos desse tipo: pergunta qual é ou diz o número de cada um"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ],
+      []
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Farmácia Cardoso Ltda tem?",
+       "kind": "reply",
+       "ms": 9695,
+       "inputTokens": 23554,
+       "outputTokens": 235,
+       "costUsd": 0.049928,
+       "text": "A Farmácia Cardoso Ltda tem dois processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 8000128-00.2026.8.13.0009.\n- Ação de indenização por danos morais e materiais, processo nº 9000128-00.2026.8.13.0009.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      },
+      {
+       "message": "E em que fase está o processo de Ação de indenização por danos morais e materiais dele?",
+       "kind": "clarify",
+       "ms": 3892,
+       "inputTokens": 11809,
+       "outputTokens": 131,
+       "costUsd": 0.02519,
+       "text": "Há dois processos com esse mesmo tipo de ação. Você quer saber sobre o nº 8000128-00.2026.8.13.0009 ou o nº 9000128-00.2026.8.13.0009?",
+       "sources": [
+        "Mensagem desta conversa",
+        "Cadastro organizacional atual"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "comparison": {
+  "previous": "2026-12-22-18-11-openai.json",
+  "passRate": {
+   "from": 93.4,
+   "to": 100
+  },
+  "sameCases": false,
+  "shared": {
+   "cases": 0,
+   "from": 0,
+   "to": 0
+  },
+  "added": [
+   "processos-mesmo-tipo"
+  ],
+  "costUsd": {
+   "from": 5.025,
+   "to": 0.2533
+  },
+  "regressions": [],
+  "improvements": []
+ }
+}
