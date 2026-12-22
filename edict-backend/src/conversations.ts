@@ -1,3 +1,4 @@
+import {withRetry} from './retry.js';
 import type {KnowledgeEvent,KnowledgeProposal} from './agents/knowledge.js';
 import type pg from 'pg';
 import {backgroundDocumentRun,RunInputSchema,type Actor,type DocumentProcessingTask,type RunInput,type RunResult,type RunTask} from './contracts.js';
@@ -77,12 +78,21 @@ export class Conversations {
       activeRequestIds:(conversation.active_request_ids??(conversation.active_request_id?[conversation.active_request_id]:[])) as string[],
       messages:rows.map(message),beforeTurn:result.rows.length>rows.length?rows[0].turn_index:null};
   }
-  private async rpc<T>(name:string,args:unknown[]):Promise<T>{
+  /**
+   * Opening and finishing a request are tried again on a passing failure of the database (retry.ts). Every one is safe to
+   * repeat: registering returns the stored request, failing and cancelling do nothing twice (unique reply per request),
+   * and a finish that finds its own reply already written is recognised in finish().
+   */
+  private static readonly RETRIED=new Set(['register_run','register_document_run','register_processing_run','prepare_run','finish_run','finish_knowledge_run','fail_run','get_run_result']);
+  private async rpc<T>(name:string,args:unknown[],onAttempt?:(attempt:number)=>void):Promise<T>{
     const calls:Record<string,string>={register_processing_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5',
       finish_run:'$1,$2,$3,$4,$5',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6',fail_run:'$1,$2,$3,$4,$5,$6',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
     if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
-    try{return (await this.database.query(`SELECT sophia.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;}
-    catch(error){throw publicError(error);}
+    const call=async(attempt:number)=>{onAttempt?.(attempt);return (await this.database.query(`SELECT sophia.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;};
+    try{
+      if(!Conversations.RETRIED.has(name))return await call(1);
+      return await withRetry(call,{onRetry:(attempt,error)=>console.warn(JSON.stringify({event:'database.retry',operation:name,attempt,code:(error as {code?:string})?.code??null}))});
+    }catch(error){throw publicError(error);}
   }
   async register(actor:Actor,input:RunInput){
     return publicResult(await this.rpc<StoredRun&{created:boolean}>(backgroundDocumentRun(input)?'register_processing_run':input.documentIds?.length?'register_document_run':'register_run',
@@ -147,8 +157,17 @@ export class Conversations {
   async finish(actor:Actor,input:RunInput,result:RunResult,knowledgeEvent?:KnowledgeEvent,recordCommand?:Record<string,unknown>){
     // Tokens are use, kept in ai.usage: the message stores the reply, not what it cost.
     const {usage:_usage,inputTokens:_input,outputTokens:_output,cachedInputTokens:_cached,...stored}=result;
-    await this.rpc(knowledgeEvent?'finish_knowledge_run':'finish_run',
-      [actor.authId,actor.id,input.conversationId,input.requestId,recordCommand?{...stored,recordCommand}:stored,...(knowledgeEvent?[knowledgeEvent]:[])]);
+    let repeated=false;
+    try{
+      await this.rpc(knowledgeEvent?'finish_knowledge_run':'finish_run',
+        [actor.authId,actor.id,input.conversationId,input.requestId,recordCommand?{...stored,recordCommand}:stored,...(knowledgeEvent?[knowledgeEvent]:[])],
+        attempt=>{repeated=attempt>1;});
+    }catch(error){
+      // A repetition that finds the reply already written: the earlier attempt was committed and only its answer was lost.
+      if(!repeated||publicError(error).code!=='run_not_pending')throw error;
+      const written=await this.storedResult(actor,input.conversationId,input.requestId).catch(()=>null) as {result?:{text?:string;reply?:{requestId?:string}}|null}|null;
+      if(written?.result?.reply?.requestId!==input.requestId||written.result.text!==stored.text)throw error;
+    }
     return result;
   }
   /**

@@ -166,6 +166,9 @@ export const executionSettings = {
     // Writing the trace of a request is the largest insert of the backend: the database has spikes of several seconds
     // and 5 s lost 5 of 102 traces in the evals (22/12/2026). Only inside the trace transaction.
     traceWriteTimeoutMs: 30000,
+    // Opening and finishing a request (docs/plans/idempotencia-dos-pedidos.md, fase 1): passing failures are tried again
+    // after these waits, with jitter. About 4 s at most, silent for the person (the user's limit for a notice is 5 s).
+    retryDelaysMs: [500,1000,2000] as readonly number[],
     // Opening a session through the pooler (TLS + authentication, ~230 ms per round trip to us-west-2) takes 1.6-6 s.
     // Keep one warm connection per process for the first request and release excess idle connections.
     warmConnections: 1,

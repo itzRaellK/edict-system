@@ -1,6 +1,6 @@
 # Resiliência e idempotência dos pedidos
 
-Diagnóstico e proposta de 22/12/2026, a pedido do usuário. **Nada aqui está implementado.** Ponto seguinte à resiliência do worker (`protectClients`, em `docs/plans/avaliacao-da-arquitetura-de-ia.md`).
+Diagnóstico e proposta de 22/12/2026, a pedido do usuário. **Fase 1 implementada em 22/12/2026**; as demais são proposta. Ponto seguinte à resiliência do worker (`protectClients`, em `docs/plans/avaliacao-da-arquitetura-de-ia.md`).
 
 ## O que já protege hoje
 
@@ -73,8 +73,19 @@ Tudo dentro do prazo do pedido (`run_until`): uma nova tentativa nunca estende o
 5. **Ids determinísticos para arquivos guardados durante um pedido.**
 6. **Evals de resiliência:** derrubar a sessão ou simular 503 durante um caso, como no `check-database-resilience.mjs`, e conferir que não há resposta, arquivo ou cobrança duplicados.
 
-## Decisões pendentes do usuário
+## Decisões do usuário (22/12/2026)
 
-- Mudança de estrutura em `sophia.messages` para o token da tentativa (fase 2).
-- Se o reenvio automático deve avisar a pessoa ("tentando de novo") ou ser silencioso.
-- Limite de custo extra aceitável por pedido em novas tentativas do provedor.
+- **DDL aprovada** para o token da tentativa (fase 2).
+- **Novas tentativas silenciosas**, com aviso à pessoa depois de 5 s de espera adicional.
+- **Custos:** não gerar cobrança extra quando houver dúvida se o provedor já processou o pedido anterior.
+- **Erros 5xx:** avaliar um a um, porque podem acontecer depois que o provedor processou.
+- Avançar fase a fase, validando cada uma antes da próxima.
+
+## Fase 1 — implementada
+
+`src/retry.ts` (`withRetry`, `transientDatabaseError`) e `Conversations.rpc`: `register_*`, `prepare_run`, `finish_run`, `finish_knowledge_run`, `fail_run` e `get_run_result` têm até 3 novas tentativas, com espera de 0,5 s, 1 s e 2 s e variação aleatória (`retryDelaysMs`), só para erros passageiros. Recusas (permissão, regra, conflito) não se repetem. Um `finish_run` repetido que recebe `run_not_pending` confere a resposta guardada: se é a mesma, conta como sucesso; se não, falha. Sem repetição, `run_not_pending` continua sendo a recusa de sempre. A espera própria fica perto de 4 s, silenciosa.
+
+Validação: `tests/retry.test.mjs` e `scripts/check-run-retry.mjs`, que trava a conversa pela conexão administrativa por 6,5 s. O `prepare_run` estourou o limite de 5 s (`57014`), tentou de novo sozinho e o pedido foi concluído (7,4 s no total, a maior parte esperando a trava).
+
+Limites que ficam para a fase 2: se o `prepare_run` gravou e só a resposta se perdeu, a nova tentativa ainda recebe `run_already_started`. Um `fail_run` repetido nessa mesma situação pode registrar o evento de falha duas vezes na auditoria.
+
