@@ -194,7 +194,7 @@ $$;
 
 CREATE FUNCTION sophia.finish_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_result jsonb)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE conversation sophia.conversations; usage jsonb;
+DECLARE conversation sophia.conversations;
 BEGIN
   PERFORM users.resolve_sophia_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
@@ -208,11 +208,9 @@ BEGIN
     SELECT conversation_id,request_id,turn_index,'assistant',p_result->>'text',p_result FROM sophia.messages
     WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user';
   IF NOT FOUND THEN RAISE EXCEPTION 'run_not_found' USING ERRCODE='P0001'; END IF;
-  SELECT coalesce(jsonb_agg(jsonb_build_object('model',item->>'model','input_tokens',item->'inputTokens','output_tokens',item->'outputTokens')),'[]'::jsonb)
-    INTO usage FROM jsonb_array_elements(coalesce(p_result->'usage','[]'::jsonb))item;
+  -- Modelo e tokens sao uso, gravados em ai.usage (22/12/2026); o evento diz so o que aconteceu.
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-    VALUES('sophia.completed',p_actor_id::text,'backend','sophia_runs',p_request_id::text,
-      jsonb_build_object('model',p_result->>'model','input_tokens',p_result->'inputTokens','output_tokens',p_result->'outputTokens','usage',usage)::text);
+    VALUES('sophia.completed',p_actor_id::text,'backend','sophia_runs',p_request_id::text,'');
 END;
 $$;
 

@@ -44,7 +44,7 @@ export async function prepareMessagingBriefing(provider:ModelProvider,audit:Pick
     ].join(' '),
     input:[{role:'user',content:JSON.stringify({fontes:sources.map((source,index)=>({ref:index+1,...source})),recorte_da_conversa:history,...(officeMemory.length?{memoria_do_escritorio:officeMemory}:{})})}],
   });
-  guard(audit.event(actor,'messaging.briefing_generated',requestId,result),'Conversas · uso do modelo',actor.id);
+  guard(audit.event(actor,'messaging.briefing_generated',requestId),'Conversas · uso do modelo',actor.id);
   let parsed:z.infer<typeof briefingSchema>;
   try{parsed=briefingSchema.parse(JSON.parse(result.text));}
   catch{throw new ServiceError('invalid_model_response',502);}

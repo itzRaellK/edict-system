@@ -146,8 +146,9 @@ test('worker writes started/completed events with usage and no message content',
  });
  await runtime.run({actorId:actor.id,authId:actor.authId,input:input(),fingerprint:'test'});
  assert.deepEqual(events.map(event=>event[1]),['sophia.started','sophia.completed']);
- let query,args;await new Audit({query:async(q,a)=>{query=q;args=a;}}).event(actor,'sophia.completed',randomUUID(),{text:'CONFIDENTIAL',model:'test',inputTokens:10,outputTokens:2});
- assert.equal(args.some(value=>String(value).includes('CONFIDENTIAL')),false);assert.match(query,/INSERT INTO audit.events/);
+ let query,args;await new Audit({query:async(q,a)=>{query=q;args=a;}}).event(actor,'sophia.completed',randomUUID());
+ // Model and tokens are use (ai.usage), not audit: the event notes stay empty.
+ assert.equal(args[3],'');assert.match(query,/INSERT INTO audit.events/);
 });
 test('direct storage by voice or chat delivers the original batch with the document model unavailable',async()=>{
  for(const purpose of ['voice',undefined]){

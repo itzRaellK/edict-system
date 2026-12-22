@@ -340,7 +340,7 @@ export class DocumentArchive {
     const analysis={kind,summary:kind+' recebido e guardado sem leitura do conteúdo. Use o nome do arquivo para identificá-lo.',points:[],uncertainties:[]};
     if(isClient)return this.storeContext(actor,item,claim,{units:[],coverage:'none',issues:[issue]},analysis,[],usage,signal,authorize);
     const manifest={version:1,documentId:id,units:[],coverage:'none',issues:[issue],analysis,readingNotes:[]};
-    await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({key:null,extraction:manifest,units:0,processed:0,coverage:'none',analysis:{...analysis,issues:[issue],usage:[]}}),'[]']);
+    await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({key:null,extraction:manifest,units:0,processed:0,coverage:'none',analysis:{...analysis,issues:[issue]}}),'[]']);
     return usage;
    }
    const original=isChat?await this.temporary!.get(item.original_key):await this.store.get(item.original_key,signal);
@@ -437,7 +437,7 @@ export class DocumentArchive {
    const key=item.original_key.replace(/original\.[^/]+$/,'extracted.json'),manifest={version:1,documentId:id,...extraction,analysis,readingNotes:notes};
    const bytes=Buffer.from(JSON.stringify(manifest));if(bytes.length>executionSettings.documents.maxExpandedBytes)throw new ServiceError('document_too_large',413);
    if(!isChat)await this.store.put(key,bytes,'application/json',signal);
-   await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({key:isChat?null:key,...(isChat?{extraction:manifest}:{}),units:extraction.units.length,processed:extraction.units.filter(unit=>!!unit.text).length,coverage:extraction.coverage,analysis:{...analysis,issues:extraction.issues,usage}}),JSON.stringify(indexed)]);
+   await this.rpc('finish_processing',[actor.authId,actor.id,id,claim,JSON.stringify({key:isChat?null:key,...(isChat?{extraction:manifest}:{}),units:extraction.units.length,processed:extraction.units.filter(unit=>!!unit.text).length,coverage:extraction.coverage,analysis:{...analysis,issues:extraction.issues}}),JSON.stringify(indexed)]);
    return usage;
  }
  /**
@@ -453,7 +453,7 @@ export class DocumentArchive {
     const bytes=Buffer.from(JSON.stringify(manifest));if(bytes.length>executionSettings.documents.maxExpandedBytes)throw new ServiceError('document_too_large',413);
     await this.store.put(key,bytes,'application/json',signal);
    }
-   const data=()=>({key,units:extraction.units.length,processed:extraction.units.filter(unit=>!!unit.text).length,coverage:extraction.coverage,analysis:{...analysis,issues:extraction.issues,usage}});
+   const data=()=>({key,units:extraction.units.length,processed:extraction.units.filter(unit=>!!unit.text).length,coverage:extraction.coverage,analysis:{...analysis,issues:extraction.issues}});
    signal.throwIfAborted();
    await this.rpc('finish_processing',[actor.authId,actor.id,item.id,claim,JSON.stringify({...data(),mode:restoreOnly?'restore_context':'publish_context'}),'[]']);
    contextPublished=true;

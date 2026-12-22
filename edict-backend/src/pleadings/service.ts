@@ -244,8 +244,7 @@ export class Pleadings {
         await db.query(`INSERT INTO pleadings.pending_items(pleading_id,generation_id,origin,description)
           SELECT $1,$2,x.origin,x.description FROM jsonb_to_recordset($3::jsonb) AS x(origin text,description text)`,[task.pleadingId,task.generationId,JSON.stringify([...read.pending,...result.pending])]);
         await db.query("UPDATE pleadings.generations SET state='completed',finished_at=now() WHERE id=$1",[task.generationId]);
-        const total=(field:'inputTokens'|'outputTokens')=>result.usage.reduce((sum,item)=>sum+item[field],0);
-        db.onCommit?.(async()=>{await this.services.audit?.event(actor,'pleading.generated',task.pleadingId,{text:'',model:result.usage.at(-1)!.model,inputTokens:total('inputTokens'),outputTokens:total('outputTokens'),usage:result.usage});});
+        db.onCommit?.(async()=>{await this.services.audit?.event(actor,'pleading.generated',task.pleadingId);});
         return old;
       });
     }catch(error){await this.services.files.remove(key);throw error;}

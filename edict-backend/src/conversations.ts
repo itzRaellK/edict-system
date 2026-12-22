@@ -145,8 +145,10 @@ export class Conversations {
     await this.rpc('save_run_summary',[actor.authId,actor.id,id,text,through,previous]);
   }
   async finish(actor:Actor,input:RunInput,result:RunResult,knowledgeEvent?:KnowledgeEvent,recordCommand?:Record<string,unknown>){
+    // Tokens are use, kept in ai.usage: the message stores the reply, not what it cost.
+    const {usage:_usage,inputTokens:_input,outputTokens:_output,cachedInputTokens:_cached,...stored}=result;
     await this.rpc(knowledgeEvent?'finish_knowledge_run':'finish_run',
-      [actor.authId,actor.id,input.conversationId,input.requestId,recordCommand?{...result,recordCommand}:result,...(knowledgeEvent?[knowledgeEvent]:[])]);
+      [actor.authId,actor.id,input.conversationId,input.requestId,recordCommand?{...stored,recordCommand}:stored,...(knowledgeEvent?[knowledgeEvent]:[])]);
     return result;
   }
   /**
