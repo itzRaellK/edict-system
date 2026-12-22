@@ -6,11 +6,11 @@
 
 Saber quanto a IA custa, em quais modelos, em quais agentes e funcionalidades, e para quem. Hoje o uso está espalhado:
 
-| Onde | O que guarda | Problema |
-| --- | --- | --- |
-| `traces.steps` | Modelo e tokens por chamada | Só cobre pedidos da Sophia e apaga em 30 dias |
-| `audit.events.notes` | JSON com modelo e tokens (`sophia.completed`, `pleading.generated`, `messaging.briefing_generated`) | Mistura auditoria com gasto |
-| `documents.documents.analysis` | `usage` da leitura do documento | Gasto dentro da leitura |
+| Onde                           | O que guarda                                                                                        | Problema                                      |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `traces.steps`                 | Modelo e tokens por chamada                                                                         | Só cobre pedidos da Sophia e apaga em 30 dias |
+| `audit.events.notes`           | JSON com modelo e tokens (`sophia.completed`, `pleading.generated`, `messaging.briefing_generated`) | Mistura auditoria com gasto                   |
+| `documents.documents.analysis` | `usage` da leitura do documento                                                                     | Gasto dentro da leitura                       |
 
 O schema `ai` passa a ser o único registro de gasto. Um schema serve a todos os provedores, porque `MODEL_PROVIDER` troca entre OpenAI, Anthropic e o modelo local sem mudar os fluxos.
 
@@ -20,17 +20,17 @@ O schema `ai` passa a ser o único registro de gasto. Um schema serve a todos os
 
 Preço de cada modelo, com vigência. É um catálogo comum, com as colunas universais, editado na aba IA.
 
-| Coluna | Tipo | Regra |
-| --- | --- | --- |
-| `id` | uuid | Chave interna |
-| `provider` | text | `openai`, `anthropic` ou `local` |
-| `model` | text | Identificador enviado ao provedor (ex.: o de `PROVIDER_MODELS` em `settings.ts`) |
-| `input_price` | numeric(18,6) | Preço por milhão de tokens de entrada |
+| Coluna               | Tipo          | Regra                                                                             |
+| -------------------- | ------------- | --------------------------------------------------------------------------------- |
+| `id`                 | uuid          | Chave interna                                                                     |
+| `provider`           | text          | `openai`, `anthropic` ou `local`                                                  |
+| `model`              | text          | Identificador enviado ao provedor (ex.: o de `PROVIDER_MODELS` em `settings.ts`)  |
+| `input_price`        | numeric(18,6) | Preço por milhão de tokens de entrada                                             |
 | `cached_input_price` | numeric(18,6) | Preço por milhão de tokens de entrada em cache; nulo se o provedor não diferencia |
-| `output_price` | numeric(18,6) | Preço por milhão de tokens de saída |
-| `currency` | char(3) | ISO 4217, padrão `USD` |
-| `valid_from` | timestamptz | Início da vigência |
-| campos universais | | `status`, `created_*`, `updated_*`, `inactivated_*` |
+| `output_price`       | numeric(18,6) | Preço por milhão de tokens de saída                                               |
+| `currency`           | char(3)       | ISO 4217, padrão `USD`                                                            |
+| `valid_from`         | timestamptz   | Início da vigência                                                                |
+| campos universais    |               | `status`, `created_*`, `updated_*`, `inactivated_*`                               |
 
 Único por (`provider`, `model`, `valid_from`). Uma troca de preço é uma nova linha com nova vigência: os custos já calculados não mudam. Os valores vêm da tabela oficial de cada provedor e não são inventados.
 
@@ -38,27 +38,27 @@ Preço de cada modelo, com vigência. É um catálogo comum, com as colunas univ
 
 Uma linha por chamada de modelo ou de embeddings. Imutável: só INSERT, pelo backend.
 
-| Coluna | Tipo | Regra |
-| --- | --- | --- |
-| `id` | uuid | Chave interna |
-| `occurred_at` | timestamptz | Momento da chamada |
-| `provider` | text | Quem atendeu de fato (com a reserva do pod, pode ser diferente do pedido) |
-| `model` | text | Modelo que respondeu |
-| `tier` | text | `fast`, `balanced` ou `strong`; nulo em embeddings |
-| `kind` | text | `response` ou `embedding` |
-| `agent` | text | Código do agente (ficha em `agents`), ou nulo |
-| `feature` | text | Funcionalidade: chat, voz, peças, leitura de documentos, conversas etc. |
-| `actor_id` | uuid | Pessoa da sessão, ou nulo para trabalhos do Edict (worker, jobs) |
-| `request_id` | uuid | Pedido, para cruzar com `traces` e `failures` |
-| `input_tokens` | integer | ≥ 0 |
-| `cached_input_tokens` | integer | ≥ 0, parte de `input_tokens` |
-| `output_tokens` | integer | ≥ 0 |
-| `cost` | numeric(18,6) | Calculado na gravação pelo preço vigente; nulo se não houver preço cadastrado |
-| `currency` | char(3) | ISO 4217 |
+| Coluna                | Tipo          | Regra                                                                         |
+| --------------------- | ------------- | ----------------------------------------------------------------------------- |
+| `id`                  | uuid          | Chave interna                                                                 |
+| `occurred_at`         | timestamptz   | Momento da chamada                                                            |
+| `provider`            | text          | Quem atendeu de fato (com a reserva do pod, pode ser diferente do pedido)     |
+| `model`               | text          | Modelo que respondeu                                                          |
+| `tier`                | text          | `fast`, `balanced` ou `strong`; nulo em embeddings                            |
+| `kind`                | text          | `response` ou `embedding`                                                     |
+| `agent`               | text          | Código do agente (ficha em `agents`), ou nulo                                 |
+| `feature`             | text          | Funcionalidade: chat, voz, peças, leitura de documentos, conversas etc.       |
+| `actor_id`            | uuid          | Pessoa da sessão, ou nulo para trabalhos do Edict (worker, jobs)              |
+| `request_id`          | uuid          | Pedido, para cruzar com `traces` e `failures`                                 |
+| `input_tokens`        | integer       | ≥ 0                                                                           |
+| `cached_input_tokens` | integer       | ≥ 0, parte de `input_tokens`                                                  |
+| `output_tokens`       | integer       | ≥ 0                                                                           |
+| `cost`                | numeric(18,6) | Calculado na gravação pelo preço vigente; nulo se não houver preço cadastrado |
+| `currency`            | char(3)       | ISO 4217                                                                      |
 
 Sem `jsonb`. O modelo local (`local`) grava tokens com `cost` nulo, porque o gasto dele é o tempo de GPU, que já fica em `runpod`.
 
-Retenção: a definir com o usuário. Proposta: permanente, porque são poucas colunas por chamada e servem a relatórios de mês e ano.
+Retenção: permanente (decisão do usuário em 22/12/2026). São poucas colunas por chamada e servem a relatórios de mês e ano.
 
 ## Views e funções propostas
 
@@ -81,6 +81,5 @@ Como as demais leituras: qualquer usuário ativo logado (`users.require_session(
 
 ## Em aberto
 
-1. Retenção de `ai.usage`.
 2. Lista de funcionalidades (`feature`): catálogo fixo no código ou texto livre.
-3. Conferência futura com a fatura de cada provedor, como o `twilio.sync` faz.
+3. Conferência com a fatura de cada provedor, como o `twilio.sync` faz: aprovada pelo usuário para um passo futuro.
