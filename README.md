@@ -50,18 +50,18 @@ Ramos de atuação, setores e unidades são conceitos distintos. A estrutura dev
 
 A primeira entrega está concentrada no desktop. A interface e a base local já existem; os fluxos operacionais e as integrações do agente serão construídos progressivamente.
 
-| Área | Estado atual |
-| :--- | :--- |
-| Desktop | Electron, React e TypeScript, com barra de janela própria. |
-| Acesso | Supabase Auth e validação do próprio perfil; tokens permanecem no processo principal. |
-| Identidade | Dark Gray como padrão, além de Dark Blue e Light, com troca direta por clique. |
+| Área            | Estado atual                                                                                                               |
+| :-------------- | :------------------------------------------------------------------------------------------------------------------------- |
+| Desktop         | Electron, React e TypeScript, com barra de janela própria.                                                                 |
+| Acesso          | Supabase Auth e validação do próprio perfil; tokens permanecem no processo principal.                                      |
+| Identidade      | Dark Gray como padrão, além de Dark Blue e Light, com troca direta por clique.                                             |
 | Movimento e som | Esfera neural preta em repouso, com cor e movimento conforme os estados da Sophia. A troca de tema usa transição de tinta. |
-| Início | Saudação com o nome do perfil e navegação em abas abaixo da barra desktop. |
-| Conteúdo local | Infraestrutura SQLite por conta, sem painel provisório no Início. |
-| Harness | Contratos de provedor e ferramentas, validação de argumentos, autorização e limites de execução. |
-| Bancos | Espelhos estruturais por esquema e categoria; sem dados de usuários e sem migrations permanentes. |
-| Geografia | Base oficial do IBGE carregada: 27 UFs e 5.571 cidades, com identificação estável por código. |
-| Web e mobile | Diretórios reservados para etapas futuras. |
+| Início          | Saudação com o nome do perfil e navegação em abas abaixo da barra desktop.                                                 |
+| Conteúdo local  | Infraestrutura SQLite por conta, sem painel provisório no Início.                                                          |
+| Harness         | Contratos de provedor e ferramentas, validação de argumentos, autorização e limites de execução.                           |
+| Bancos          | Espelhos estruturais por esquema e categoria; sem dados de usuários e sem migrations permanentes.                          |
+| Geografia       | Base oficial do IBGE carregada: 27 UFs e 5.571 cidades, com identificação estável por código.                              |
+| Web e mobile    | Diretórios reservados para etapas futuras.                                                                                 |
 
 > **Em construção:** os adaptadores reais de OpenAI e Claude, o carregamento das permissões corporativas, as integrações MCP e as automações do escritório ainda não estão conectados. O harness atual não gera respostas de IA para os usuários.
 
@@ -123,14 +123,14 @@ nome_do_schema/
 
 ## Documentação
 
-| Assunto | Referência |
-| :--- | :--- |
-| Visão e decisões | [Produto e possibilidades](docs/application/00-visao-e-possibilidades.md) · [Decisões](docs/application/02-perguntas-e-decisoes.md) |
-| Esteira do escritório | [Fluxos de trabalho](docs/flows/readme.md) |
-| Agentes | [Harness](docs/harness/readme.md) · [Skills](docs/skills/readme.md) · [MCP](docs/mcp/readme.md) |
-| Dados | [Bancos e espelhos](docs/database/readme.md) · [Skill de bancos](docs/skills/edict-database-mirrors/SKILL.md) |
-| Plataformas | [Desktop, web e mobile](docs/platforms/readme.md) |
-| Conhecimento | [Base jurídica](docs/knowledge/readme.md) |
+| Assunto               | Referência                                                                                                                          |
+| :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| Visão e decisões      | [Produto e possibilidades](docs/application/00-visao-e-possibilidades.md) · [Decisões](docs/application/02-perguntas-e-decisoes.md) |
+| Esteira do escritório | [Fluxos de trabalho](docs/flows/readme.md)                                                                                          |
+| Agentes               | [Harness](docs/harness/readme.md) · [Skills](docs/skills/readme.md) · [MCP](docs/mcp/readme.md)                                     |
+| Dados                 | [Bancos e espelhos](docs/database/readme.md) · [Skill de bancos](docs/skills/edict-database-mirrors/SKILL.md)                       |
+| Plataformas           | [Desktop, web e mobile](docs/platforms/readme.md)                                                                                   |
+| Conhecimento          | [Base jurídica](docs/knowledge/readme.md)                                                                                           |
 
 <br />
 
