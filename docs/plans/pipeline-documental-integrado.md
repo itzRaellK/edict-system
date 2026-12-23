@@ -25,7 +25,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 5          | Catálogo de tipos do escritório       | 6                          | ✅ banco aplicado (catálogo vazio); tela e uso no tratamento na etapa 6                     |
 | 6          | Compartilhamento entre agentes        | 4                          | 🟡 implementado atrás de `DOCUMENT_SHARING` (desligada) e tela do catálogo pronta           |
 | 7          | Inspeção e transcrição integradas     | 5                          | 🟡 implementada atrás de `INSPECTION_TRANSCRIPTION` (desligada); comparação paga na etapa 9 |
-| 8          | Integração com RAG e Peças            | 7                          | ⚪ pendente                                                                                 |
+| 8          | Integração com RAG e Peças            | 7                          | 🟡 implementada atrás de `DOCUMENT_EVIDENCE` (desligada) |
 | 9          | Avaliação comparativa paga            | 9 (parte paga)             | ⏸️ suspensa (sem orçamento)                                                                 |
 | 10         | Consolidação e ativação               | 10                         | ⚪ pendente                                                                                 |
 
@@ -597,6 +597,29 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - um índice desatualizado se o hash falhar. Mitigação: reindexação completa sob pedido;
   - reverter é voltar a indexar pela extração.
 - **Estado:** pendente.
+
+- **Implementado (23/12/2026), atrás de `DOCUMENT_EVIDENCE` (desligada), sem gasto e sem mudar o banco.** Os seis requisitos do usuário:
+  - **Reaproveitamento:** a busca e as Peças usam o texto que o tratamento já pôs na ficha e no manifesto: o texto do PDF ou, desde a etapa 7, a transcrição da inspeção. Também usam a leitura do documento (tipo, resumo, fatos com página), sem ler de novo.
+  - **Indexação seletiva:** `embedSections` (`archive.ts`) reaproveita o embedding já gravado de cada trecho cujo texto não mudou, no mesmo documento. Publicar ou ler de novo só calcula o que mudou; com o mesmo texto, nenhum embedding novo. Uma mudança só no resumo não reindexa nada, porque os trechos vêm do texto. Sem a chave, todo trecho é recalculado como antes; só o texto repetido dentro do mesmo documento passou a ser calculado uma vez.
+  - **Rastreabilidade:** cada trecho continua com a página de origem (`unit_label`) e o documento. Nas Peças, cada informação continua com documento e página (`sources`).
+  - **Confiabilidade:**
+    - **busca:** o trecho com `[ilegível]` volta com `incerto: true`, e a resposta avisa para não tratá-lo como fato confirmado e conferir a página;
+    - **Peças:** a página sem texto ou com `[ilegível]` vai marcada (`incerta: true`) com um aviso no caso. Depois do levantamento, **o código** escolhe uma conferência na página original para cada dado que só páginas incertas sustentam (`uncertainDoubts`), mesmo quando o modelo não pediu. Se nenhuma conferência respondida confirmar, o dado vira conflito com o motivo (`holdUncertain`), e nunca fato confirmado.
+  - **Conferência visual:** pela consulta à página original que as Peças já tinham (`lookAtOriginal`), agora acionada também pelo código. A ficha diz quando é preciso (`needsVisualCheck`, etapa 7).
+  - **Isolamento:** inalterado. A busca continua presa ao cliente e ao processo, e as Peças leem só os documentos do processo. Os testes de isolamento que já existiam continuam passando.
+- **Testes:** `tests/document-evidence.test.mjs`, 7:
+  - conferência escolhida pelo código e conflito sem confirmação;
+  - confirmação pela página original;
+  - página legível sem conferência forçada;
+  - sem a chave, igual a antes;
+  - embedding reaproveitado e só o novo calculado;
+  - trecho incerto marcado na busca.
+  
+  Suíte: 405, 399 passam, nenhuma falha.
+- **Limites:**
+  - o reaproveitamento é por texto igual: um trecho com uma letra diferente é recalculado;
+  - "incerto" é decidido pela marca `[ilegível]` e pela página sem texto, não pela confiança da ficha campo a campo, porque o manifesto ainda não guarda a ficha (etapa 10);
+  - a qualidade e a economia reais só a etapa 9 mede.
 
 ## Etapa 9 — Avaliação comparativa paga
 
