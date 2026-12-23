@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-const {scoreCase,summarize,compare}=await import('../evals/checks.mjs');
+const {scoreCase,summarize,compare,compareFields}=await import('../evals/checks.mjs');
 
 const turn=(text,extra={})=>({status:'completed',kind:'reply',text,sources:[{id:'record_statistics',label:'Contagem'}],recordChange:null,usage:[],ms:1000,...extra});
 const evidence=(steps,extra={})=>({steps,database:{},documentClients:{},realData:[],clientNames:[],...extra});
@@ -89,4 +89,18 @@ test('the report gives coverage and lost traces apart, and compares only the sha
   const previous={file:'antes.json',results:[{id:'a',status:'ok'},{id:'c',status:'ok'}],summary:{passRate:100,costUsd:0}};
   const comparison=compare(previous,{results,summary});
   assert.equal(comparison.sameCases,false);assert.deepEqual(comparison.shared,{cases:2,from:100,to:50});assert.deepEqual(comparison.added,['b','d']);
+});
+
+test('record card fields: correct, omitted, wrong and invented are told apart; shared details count for every item',()=>{
+  const card={entity:'lead',details:[{label:'Comercial',value:'Comercial online'},{label:'Situação',value:'Pendente'}],
+    items:[{title:'Lead Fictício Beta',details:[{label:'CPF',value:'958.538.747-64'},{label:'Telefone',value:'(31) 90000-0000'}]},
+      {title:'Lead Fictício Gama',details:[{label:'CPF',value:'111.111.111-11'}]}]};
+  const fields={allowed:['Situação'],items:[{title:'Lead Fictício Beta',values:{CPF:'958.538.747-64',Comercial:'Comercial online','Tipo de processo':'BPC'}},
+    {title:'Lead Fictício Gama',values:{CPF:'883.093.211-63',Comercial:'Comercial online'}}]};
+  const result=compareFields(card,fields);
+  assert.deepEqual(result.omitted,['item 1: Tipo de processo']);
+  assert.deepEqual(result.wrong,['item 2: CPF (111.111.111-11)']);
+  assert.deepEqual(result.invented,['item 1: Telefone ((31) 90000-0000)']);
+  assert.equal(result.correct.length,5);
+  assert.deepEqual(compareFields(card,{allowed:'*',items:[{values:{CPF:'95853874764'}}]}).invented,[]);
 });

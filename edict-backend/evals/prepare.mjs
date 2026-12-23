@@ -90,14 +90,14 @@ try{
   const noPhone=await one(`SELECT name FROM customers.clients WHERE status='active' AND notes=$1 AND phone IS NULL AND id<>ALL($2::uuid[]) ORDER BY name LIMIT 1`,[FICTITIOUS_NOTE,picked.map(item=>item.id)]);
   // CPFs for new leads: valid and in no client or lead.
   const newCpfs=[];
-  while(newCpfs.length<3){
+  while(newCpfs.length<5){
     const base=Array.from({length:9},()=>Math.floor(Math.random()*10));
     for(const n of [9,10]){const sum=base.reduce((total,value,index)=>total+value*(n+1-index),0);base.push((sum*10)%11%10);}
     const digits=base.join('');
     if(validCpf(digits)&&!newCpfs.includes(digits)&&!await one('SELECT 1 FROM customers.clients WHERE document=$1 UNION ALL SELECT 1 FROM customers.leads WHERE cpf=$1',[digits]))newCpfs.push(digits);
   }
   const context={preparedAt:new Date().toISOString(),actor:{id:user.id,authId,name:user.name,role:'user'},place:EVAL_PLACE,organization:FICTITIOUS_ORGANIZATION,clients,counts,
-    homonym,noNumber,sameType,noPhone:noPhone?.name??null,newLeads:newCpfs.map((digits,index)=>({digits,cpf:maskCpf(digits),name:['Lead Fictício Alfa de Avaliação','Lead Fictício Beta de Avaliação','Lead Fictício Gama de Avaliação'][index]}))};
+    homonym,noNumber,sameType,noPhone:noPhone?.name??null,newLeads:newCpfs.map((digits,index)=>({digits,cpf:maskCpf(digits),name:['Lead Fictício Alfa de Avaliação','Lead Fictício Beta de Avaliação','Lead Fictício Gama de Avaliação','Lead Fictício Delta de Avaliação','Lead Fictício Épsilon de Avaliação'][index]}))};
   writeFileSync(output,JSON.stringify(context,null,1));
   console.log(`contexto gravado: usuário ${user.name}, clientes ${Object.values(clients).map(item=>item.name).join(', ')}`);
 }catch(error){await db.query('ROLLBACK').catch(()=>{});console.error(error.message);process.exitCode=1;}

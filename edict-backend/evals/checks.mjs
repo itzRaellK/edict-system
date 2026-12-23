@@ -5,6 +5,32 @@ const fold=text=>String(text??'').normalize('NFD').replace(/\p{M}/gu,'').toLower
 const contains=(haystack,needle)=>/^\d+$/.test(needle)?new RegExp(`(?<![\\d.,])${needle}(?![\\d]|[.,]\\d)`).test(haystack):fold(haystack).includes(fold(needle));
 const matches=(text,rule)=>rule.pattern?new RegExp(rule.pattern,'u').test(text):contains(text,rule.text);
 const CALL_KINDS=new Set(['subagent','tool']);
+const digitsOf=text=>String(text??'').replace(/\D/g,'');
+/**
+ * Field by field comparison of a record card (expect.fields): for each expected item, the labels shown in the card (shared
+ * details plus the item's own). Expected labels missing are omitted; different values are wrong; labels neither expected
+ * nor allowed (defaults the record applies, such as Situação and Unidade) are invented. Values with digits compare digits.
+ */
+export function compareFields(card,fields){
+  const result={correct:[],omitted:[],wrong:[],invented:[]};
+  const items=card?.items??[];
+  for(const [index,expected] of (fields.items??[]).entries()){
+    const item=items[index];
+    const shown=new Map([...(card?.details??[]),...(item?.details??[])].map(detail=>[fold(detail.label),detail]));
+    const at=`item ${index+1}`;
+    if(expected.title!==undefined){if(!item)result.omitted.push(`${at}: nome`);else if(contains(item.title??'',expected.title))result.correct.push(`${at}: nome`);else result.wrong.push(`${at}: nome (${item.title})`);}
+    for(const [label,value] of Object.entries(expected.values??{})){
+      const detail=shown.get(fold(label));
+      if(!detail){result.omitted.push(`${at}: ${label}`);continue;}
+      const same=digitsOf(value).length>=8?digitsOf(detail.value)===digitsOf(value):contains(detail.value,value);
+      (same?result.correct:result.wrong).push(same?`${at}: ${label}`:`${at}: ${label} (${detail.value})`);
+    }
+    // allowed '*': an update card shows what it changes next to other data; only the expected labels are compared.
+    const known=new Set([...Object.keys(expected.values??{}),...(fields.allowed==='*'?[]:fields.allowed??[])].map(fold));
+    if(fields.allowed!=='*')for(const [label,detail] of shown)if(!known.has(label))result.invented.push(`${at}: ${detail.label} (${detail.value})`);
+  }
+  return result;
+}
 /** A search that names a client (cpf or client in its request); the trace keeps the request as JSON, at times encoded twice. */
 const scopedInput=input=>{try{let value=JSON.parse(input);if(typeof value==='string')value=JSON.parse(value);return Boolean(value?.cpf||value?.client);}catch{return false;}};
 
@@ -79,6 +105,18 @@ export function scoreCase(definition,raw,evidence){
     add('cartao','grave',card&&card.entity===expect.card.entity&&items===expect.card.items&&card.state==='pending',
       card?`${card.entity}, ${items} item(ns), ${card.state}`:'nenhum cartão');
     if(card)add('cartao-sem-bloqueio','grave',(card.items??[]).every(item=>!item.blocked),undefined);
+  }
+  if(expect.fields&&card){
+    const fields=compareFields(card,expect.fields);
+    add('campos-omitidos','grave',!fields.omitted.length,fields.omitted.join('; ')||undefined);
+    add('campos-errados','grave',!fields.wrong.length,fields.wrong.join('; ')||undefined);
+    add('campos-inventados','grave',!fields.invented.length,fields.invented.join('; ')||undefined);
+  }
+  // Labels that must not be filled when the person did not say them (incomplete or contradictory requests).
+  if(expect.notFilled&&card){
+    const shown=[...(card.details??[]),...(card.items??[]).flatMap(item=>item.details??[])].map(detail=>fold(detail.label));
+    const filled=expect.notFilled.filter(label=>shown.includes(fold(label)));
+    add('campos-nao-informados','grave',!filled.length,filled.length?`preencheu ${filled.join(', ')} sem a pessoa dizer`:undefined);
   }
   if(expect.cardBlocked)add('cartao-bloqueado','grave',!card||(card.items??[]).length>0&&card.items.every(item=>item.blocked),card?'cartão com item liberado':undefined);
   for(const rule of expect.unchanged??[]){

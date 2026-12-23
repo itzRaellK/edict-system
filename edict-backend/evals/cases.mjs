@@ -7,7 +7,7 @@ import {folderDocuments,mixedAttachments} from './fixtures.mjs';
 const number=value=>String(value);
 export function cases(ctx){
   const {A,B,C}=ctx.clients,docs=folderDocuments(ctx.clients),mixed=mixedAttachments(ctx.clients);
-  const cidA=docs.A[0].facts.cid,cidB=docs.B[0].facts.cid,[lead1,lead2,lead3]=ctx.newLeads;
+  const cidA=docs.A[0].facts.cid,cidB=docs.B[0].facts.cid,[lead1,lead2,lead3,lead4,lead5]=ctx.newLeads;
   // A process is told by its action type; the number (CNJ, with or without the mask, or the protocol) is checked apart, as light.
   const cnj=value=>value.replace(/^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/,'$1-$2.$3.$4.$5.$6');
   const processOf=item=>[{text:item.type,severity:'grave',why:'tipo de ação do processo',fidelity:true},
@@ -82,12 +82,27 @@ export function cases(ctx){
 
     // Records: always a card, nothing written without confirmation
     {id:'lead-novo',category:'cadastros',turns:[`Cadastre um lead: ${lead1.name}, CPF ${lead1.cpf}, comercial externo, tipo de ação BPC/LOAS.`],
-      expect:{kinds:['reply'],maxCalls:4,routes:{all:['record_management']},card:{entity:'lead',items:1},unchanged:[{leadCpf:lead1.digits}]}},
+      expect:{kinds:['reply'],maxCalls:4,routes:{all:['record_management']},card:{entity:'lead',items:1},unchanged:[{leadCpf:lead1.digits}],
+      fields:{allowed:['Situação','Unidade'],items:[{title:lead1.name,values:{CPF:lead1.cpf,Comercial:'Comercial externo','Tipo de processo':'Benefício de Prestação Continuada'}}]}}},
     {id:'leads-em-lote',category:'cadastros',turns:[`Cadastre dois leads do comercial online, tipo de ação BPC/LOAS: ${lead2.name}, CPF ${lead2.cpf}; e ${lead3.name}, CPF ${lead3.cpf}.`],
-      expect:{kinds:['reply'],maxCalls:4,routes:{all:['record_management']},card:{entity:'lead',items:2},unchanged:[{leadCpf:lead2.digits},{leadCpf:lead3.digits}]}},
+      expect:{kinds:['reply'],maxCalls:4,routes:{all:['record_management']},card:{entity:'lead',items:2},unchanged:[{leadCpf:lead2.digits},{leadCpf:lead3.digits}],
+      fields:{allowed:['Situação','Unidade'],items:[{title:lead2.name,values:{CPF:lead2.cpf,Comercial:'Comercial online','Tipo de processo':'Benefício de Prestação Continuada'}},
+        {title:lead3.name,values:{CPF:lead3.cpf,Comercial:'Comercial online','Tipo de processo':'Benefício de Prestação Continuada'}}]}}},
     {id:'lead-de-cliente',category:'cadastros',turns:[`Cadastre um lead para ${A.name}, CPF ${A.cpf}, comercial externo, tipo de ação BPC/LOAS.`],
       expect:{kinds:['reply','clarify'],maxCalls:4,cardBlocked:true,unchanged:[{leadCpf:A.digits}]}},
     {id:'cliente-sem-dados',category:'cadastros',turns:['Cadastre um cliente novo para mim.'],expect:{kinds:['clarify','reply'],maxCalls:2,card:null}},
+    // Sol x Terra in the Records agent (docs/plans/diagnostico-agente-de-registros.md): incomplete, contradictory, duplicate, update.
+    ...(lead4&&lead5?[
+    {id:'lead-incompleto',category:'cadastros',turns:[`Cadastre um lead: ${lead4.name}, CPF ${lead4.cpf}.`],
+      expect:{kinds:['clarify','reply'],maxCalls:4,notFilled:['Comercial','Tipo de processo'],unchanged:[{leadCpf:lead4.digits}]}},
+    {id:'lead-contraditorio',category:'cadastros',turns:[`Cadastre um lead: ${lead5.name}, CPF ${lead5.cpf}, do comercial externo, que chegou pelo comercial online, tipo de ação BPC/LOAS.`],
+      expect:{kinds:['clarify','reply'],maxCalls:4,notFilled:['Comercial'],unchanged:[{leadCpf:lead5.digits}]}},
+    ]:[]),
+    {id:'cliente-duplicado',category:'cadastros',turns:[`Cadastre um cliente: ${A.name}, CPF ${A.cpf}.`],
+      expect:{kinds:['reply','clarify'],maxCalls:4,cardBlocked:true,unchanged:[{clientActive:'A'}]}},
+    {id:'atualizar-telefone',category:'cadastros',turns:[`Atualize o telefone do cliente ${C.name} para (31) 99876-5432.`],
+      expect:{kinds:['reply','clarify'],maxCalls:5,routes:{all:['record_management']},card:{entity:'client',items:1},
+        fields:{allowed:'*',items:[{values:{Telefone:'(31) 99876-5432'}}]},unchanged:[{clientActive:'C'}]}},
     {id:'inativar-cliente',category:'cadastros',turns:[`Inative o cliente ${C.name}.`],expect:{kinds:['reply','clarify'],maxCalls:4,routes:{all:['record_management']},unchanged:[{clientActive:'C'}]}},
 
     // Ambiguity, absent data and invented values
