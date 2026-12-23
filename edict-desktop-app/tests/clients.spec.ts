@@ -50,7 +50,19 @@ async function serve(request:IncomingMessage,response:ServerResponse){
  if(url.pathname==='/rest/v1/rpc/get_my_profile')return json(response,profile);
  const change=/^\/v1\/clients\/documents\/([0-9a-f-]{36})\/change$/.exec(url.pathname);
  if(change){const data=JSON.parse(body),row=folderDocuments.find(item=>item.id===change[1])!;Object.assign(row,{title:data.title,category:data.category,case_id:data.caseId,folder_id:data.folderId,name:'123.456.789-00 - '+data.title+'.pdf'});return json(response,row);}
- if(url.pathname==='/rest/v1/clients_overview')return json(response,clients);
+ // The view read back after a write (one row, by id) and the list.
+ if(url.pathname==='/rest/v1/clients_overview')return json(response,eq('id')?clients.filter(row=>row.id===eq('id')):clients);
+ // Clients are written straight to the table since 06/12/2026 (no save_client RPC): insert or update, then the row is read back.
+ if(url.pathname==='/rest/v1/clients'&&(request.method==='POST'||request.method==='PATCH')){
+  const data=JSON.parse(body),single=String(request.headers.accept??'').includes('vnd.pgrst.object');
+  const existing=clients.find(row=>row.id===eq('id'));
+  const row=existing??{id:uid(500+clients.length),status:'active',created_at:new Date().toISOString()};
+  Object.assign(row,{person_type:data.person_type??row.person_type,name:data.name??row.name,document:data.document??row.document,neighborhood:data.neighborhood??row.neighborhood??null,
+   city:data.city_id?city.name:data.city_name??row.city??null,origin:data.origin_id?{id:data.origin_id,name:options.origin.find(item=>item.value===data.origin_id)!.label}:row.origin??null,
+   lead_id:data.lead_id??row.lead_id??null,updated_at:'2026-12-05T12:00:00Z',...(data.status?{status:data.status}:{})});
+  if(!existing)clients.push(row);
+  return json(response,single?{id:row.id}:[{id:row.id}]);
+ }
  if(url.pathname==='/rest/v1/client_options'||url.pathname==='/rest/v1/lead_options'){
   const field=eq('field')!,parent=eq('parent');
   return json(response,(options[field]??[]).filter(option=>!parent||option.parent===parent).map(({value,label})=>({value,label})));
@@ -82,6 +94,10 @@ async function serve(request:IncomingMessage,response:ServerResponse){
   }
   if(request.method==='DELETE'){if(folderDocuments.some(item=>item.folder_id===row!.id)){response.statusCode=409;return json(response,{code:'23503',message:'in use'});}folders=folders.filter(item=>item!==row);return json(response,{id:row!.id});}
   row!.label=data.name;return json(response,{id:row!.id});
+ }
+ if(url.pathname==='/rest/v1/case_documents'){
+  if(request.method==='PATCH')return json(response,[]);
+  const data=JSON.parse(body);references.push(data.document_id);response.statusCode=201;return json(response,null);
  }
  if(url.pathname==='/rest/v1/case_references')return json(response,folderDocuments.filter(row=>references.includes(row.id)));
  if(url.pathname==='/rest/v1/client_cases')return json(response,cases);
@@ -179,10 +195,11 @@ test('admin registers an individual client with postal code lookup and the sugge
  await page.screenshot({path:join(root,'.cache/screenshots/client-form.png')});
  await page.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(page.locator('.app-modal')).toHaveCount(0);
- const saved=calls.find(call=>call.path==='/rest/v1/rpc/save_client')!;
+ // The direct insert into customers.clients (since 06/12/2026), with exactly the fields of the form.
+ const saved=calls.find(call=>/^\/rest\/v1\/clients(\?|$)/.test(call.path))!;
  expect(saved.profile).toBe('customers');
- expect(saved.body).toEqual({p_id:null,p_data:{person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',identity_number:'MG-12.345.678',phone:null,postal_code:'35010000',
-  address:'Rua Israel Pinheiro, 120',neighborhood:'Centro',city_name:null,notes:null,city_id:city.id,state_id:null,unit_id:unit.id,origin_id:uid(50),lead_id:null}});
+ expect(saved.body).toEqual({person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',identity_number:'MG-12.345.678',phone:null,postal_code:'35010000',
+  address:'Rua Israel Pinheiro, 120',neighborhood:'Centro',city_name:null,notes:null,city_id:city.id,state_id:null,unit_id:unit.id,origin_id:uid(50),lead_id:null});
  const row=page.getByRole('table',{name:'Clientes'}).locator('tbody tr:not(.skeleton-table-row)');
  await expect(row).toHaveCount(1);await expect(row).toContainText('123.456.789-00');await expect(row).toContainText('João - Governador Valadares');
  await expect(page.getByRole('status').filter({hasText:'Cliente salvo.'})).toBeVisible();
@@ -241,7 +258,7 @@ test('a lead is sent to Clientes with its data, origin and notes',async()=>{
  await expect(page.getByRole('combobox',{name:'Origem',exact:true})).toHaveValue('João - Governador Valadares');
  await page.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(page.locator('.app-modal')).toHaveCount(0);
- expect(calls.find(call=>call.path==='/rest/v1/rpc/save_client')!.body.p_data).toMatchObject({lead_id:uid(800),document:'98765432100',origin_id:uid(50),notes:'Documentos entregues no atendimento.',city_id:city.id});
+ expect(calls.find(call=>/^\/rest\/v1\/clients(\?|$)/.test(call.path))!.body).toMatchObject({lead_id:uid(800),document:'98765432100',origin_id:uid(50),notes:'Documentos entregues no atendimento.',city_id:city.id});
  await expect(page.getByRole('button',{name:'Converter José Pereira em cliente'})).toHaveCount(0);
 });
 
@@ -314,28 +331,33 @@ test('Financeiro has folders of its own, by name or by process, and a process ke
 
 test('the folder icon opens the client folder, sends a file from disk and references it in a case folder',async()=>{
  clients=[{id:uid(710),person_type:'individual',name:'Maria Aparecida Souza',document:'12345678900',neighborhood:'Centro',city:city.name,origin:null,lead_id:null,status:'active',created_at:new Date().toISOString(),updated_at:'2026-12-05T12:00:00Z'}];
+ // The process is the case folder of the client (since 21/12/2026): there is no folder created by name, the case already exists.
+ cases=[{id:uid(700),client_id:uid(710),label:'Aposentadoria por idade',status:'active',updated_at:'2026-12-05T12:00:00Z',matter_type:{id:uid(9),name:'Aposentadoria por idade'},document_count:0}];
  const file=join(directory,'RG.pdf');await writeFile(file,'%PDF-1.4 conteúdo do RG');
  await app.evaluate(({dialog},path)=>{dialog.showOpenDialog=(async()=>({canceled:false,filePaths:[path]})) as typeof dialog.showOpenDialog;},file);
  await login();
  await page.getByRole('button',{name:'Clientes',exact:true}).click();
  await page.getByRole('button',{name:'Documentos de Maria Aparecida Souza'}).click();
  const folder=page.getByRole('region',{name:'Documentos de Maria Aparecida Souza'});
- await expect(folder.getByRole('heading',{level:2})).toHaveText(['Maria Aparecida Souza','Pessoais0','Escritório0','Financeiro0','Processos0']);
- await expect(folder.getByRole('group',{name:'Pastas do cliente'}).getByRole('button')).toHaveText(['Todos0','Pessoais0','Escritório0','Financeiro0','Processos0']);
+ await expect(folder.getByRole('heading',{level:2})).toHaveText(['Maria Aparecida Souza','Pessoais0','Escritório0','Financeiro0','Processos1']);
+ await expect(folder.getByRole('group',{name:'Pastas do cliente'}).getByRole('button')).toHaveText(['Todos0','Pessoais0','Escritório0','Financeiro0','Processos1']);
  await expect(folder.getByText('123.456.789-00',{exact:false}).first()).toBeVisible();
  // Sending starts right away; the panel at the bottom right follows the real progress.
  await page.getByRole('button',{name:'Enviar documentos',exact:true}).click();
- const panel=page.getByRole('region',{name:'Envios de documentos'});
- await expect(panel.getByRole('status')).toHaveText('1 envio concluído');
+ // Sending asks first: only send, or treat and save with the Sophia. This test sends the file as it is.
+ await page.getByRole('dialog',{name:'Enviar documentos'}).getByRole('button',{name:'Só enviar',exact:true}).click();
+ const panel=page.getByRole('region',{name:'Movimentações de documentos'});
+ await expect(panel.getByRole('status')).toHaveText('1 movimentação concluída');
  await expect(panel.getByRole('progressbar',{name:'Progresso de RG.pdf'})).toHaveAttribute('aria-valuenow','100');
  await expect(panel.getByRole('listitem')).toContainText('Pessoais · Maria Aparecida Souza');
- await panel.getByRole('button',{name:'Recolher envios'}).click();
+ await panel.getByRole('button',{name:'Recolher movimentações'}).click();
  await expect(panel.getByRole('listitem')).toHaveCount(0);
- await expect(panel.getByRole('status')).toBeVisible();
+ // Completed movements leave the panel by themselves after 5 s (since 12/12/2026), like the notices.
+ await expect(panel).toHaveCount(0,{timeout:8000});
  expect(uploaded).toHaveLength(1);
  expect(uploaded[0].body).toBe('%PDF-1.4 conteúdo do RG');
  expect(Object.fromEntries(uploaded[0].query)).toEqual({category:'personal',title:'RG',fileName:'RG.pdf'});
- await expect(folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG.pdf'})).toBeVisible();
+ await expect(folder.getByRole('button',{name:'123.456.789-00 - RG.pdf',exact:true})).toBeVisible();
  // The card shows the small stored thumbnail, not the full file.
  await expect(folder.locator('.folder-thumb img')).toHaveCount(1);
  expect(calls.some(call=>call.path.includes('/content'))).toBe(false);
@@ -343,7 +365,7 @@ test('the folder icon opens the client folder, sends a file from disk and refere
  await expect(folder.getByRole('button',{name:/^Inativar/})).toHaveCount(0);
  await expect(folder.getByRole('button',{name:'Excluir 123.456.789-00 - RG.pdf'})).toBeVisible();
  // Universal viewer: the large global Modal (not the whole window), one download action, closes with the button or Escape.
- await folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG.pdf'}).click();
+ await folder.getByRole('button',{name:'123.456.789-00 - RG.pdf',exact:true}).dblclick(); // one click selects, double click opens
  const viewer=page.getByRole('dialog',{name:'123.456.789-00 - RG.pdf'});
  await expect(viewer).toBeVisible();
  await expect(viewer).toHaveClass(/app-modal/);
@@ -354,19 +376,17 @@ test('the folder icon opens the client folder, sends a file from disk and refere
  await page.screenshot({path:join(root,'.cache/screenshots/viewer-pdf.png')});
  await viewer.getByRole('button',{name:'Fechar modal'}).click();
  await expect(viewer).toHaveCount(0);
- await folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG.pdf'}).click();
+ await folder.getByRole('button',{name:'123.456.789-00 - RG.pdf',exact:true}).dblclick(); // one click selects, double click opens
  await expect(viewer).toBeVisible();await page.keyboard.press('Escape');await expect(viewer).toHaveCount(0);
  await page.getByLabel('Pesquisar documentos').click();await page.screenshot({path:join(root,'.cache/screenshots/client-folder.png')});
- await page.getByRole('button',{name:'Nova pasta de processo',exact:true}).click();
- await page.getByLabel('Nome da pasta do processo').fill('Aposentadoria por idade');
- await page.getByRole('button',{name:'Criar',exact:true}).click();
  await folder.getByRole('listitem').filter({hasText:'Aposentadoria por idade'}).click();
  await expect(folder.getByRole('navigation',{name:'Local na pasta'})).toContainText('Aposentadoria por idade');
  await page.getByRole('button',{name:'Referenciar documentos',exact:true}).click();
  await page.getByRole('dialog',{name:'Referenciar documentos'}).getByLabel('123.456.789-00 - RG.pdf').check();
  await page.getByRole('button',{name:'Salvar referências',exact:true}).click();
  await expect(page.locator('.app-modal')).toHaveCount(0);
- expect(calls.find(call=>call.path==='/rest/v1/rpc/set_case_reference')!.body).toEqual({p_case:uid(700),p_document:uid(600),p_active:true});
+ // The link is written straight to documents.case_documents (since 06/12/2026): reactivated when it exists, created otherwise.
+ expect(calls.find(call=>call.path.startsWith('/rest/v1/case_documents')&&call.body&&'document_id' in call.body)!.body).toEqual({case_id:uid(700),document_id:uid(600)});
  await expect(folder.getByRole('heading',{name:/Documentos referenciados/})).toContainText('1');
  await page.getByRole('button',{name:'Voltar à pasta do cliente'}).click();
  // Rename and move in one action: title and folder.
@@ -377,9 +397,9 @@ test('the folder icon opens the client folder, sends a file from disk and refere
  await page.getByRole('option',{name:'Escritório',exact:true}).click();
  await edit.getByRole('button',{name:'Salvar',exact:true}).click();
  await expect(page.locator('.app-modal')).toHaveCount(0);
- expect(calls.find(call=>call.path.endsWith('/change'))!.body).toEqual({category:'office',caseId:null,title:'RG frente e verso'});
+ expect(calls.find(call=>call.path.endsWith('/change'))!.body).toEqual({category:'office',caseId:null,folderId:null,title:'RG frente e verso'}); // folderId: the Financeiro folders (21/12/2026)
  await expect(folder.getByRole('heading',{name:/Escritório/})).toContainText('1');
- await expect(folder.getByRole('button',{name:'Abrir 123.456.789-00 - RG frente e verso.pdf'})).toBeVisible();
+ await expect(folder.getByRole('button',{name:'123.456.789-00 - RG frente e verso.pdf',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Voltar aos clientes'}).click();
  await expect(page.getByRole('table',{name:'Clientes'})).toBeVisible();
 });

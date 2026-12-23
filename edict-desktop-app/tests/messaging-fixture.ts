@@ -75,8 +75,9 @@ export async function serveMessagingFixture(request:IncomingMessage,response:Ser
     return searchParams.has('after')?json({rows:conversations.slice(100),nextCursor:null}):json({rows:conversations.slice(0,100),nextCursor:'next'});
   }
   if(pathname===`/v1/messaging/conversations/${id(200)}/context`){
-    return json({link:'client',events:contextEvents,processes:[{id:id(704),action:'Benefício por incapacidade',stage:'Perícia',
-      activity:'Aguardando perícia',situation:'Em andamento',number:null,updatedAt:contextDate}]});
+    return json({link:'client',events:contextEvents,processes:[{id:id(704),action:'Benefício por incapacidade',
+      // Phase and step since 21/12/2026 (no stage, activity or situation of the process).
+      phase:'Administrativo',step:'Perícia',number:null,updatedAt:contextDate}]});
   }
   if(pathname===`/v1/messaging/conversations/${id(200)}/briefing`&&request.method==='POST'){
     return json({points:[

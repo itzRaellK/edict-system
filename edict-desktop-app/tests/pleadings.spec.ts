@@ -182,9 +182,9 @@ test('one person edits, the others look, and everyone sees who is there',async({
  await expect(people.getByRole('img',{name:'Bruno Exemplo está editando'})).toBeVisible();await expect(people.getByRole('img',{name:'Você está visualizando'})).toBeVisible();
  await expect(mode).toHaveText('view');for(const name of ['Gerar','Concluir'])await expect(view.getByRole('button',{name,exact:true})).toBeDisabled();
  await expect(view.getByRole('button',{name:'Editar',exact:true})).toHaveCount(0);await page.screenshot({path:info.outputPath('visualizando.png')});
- // The place is free: it is taken by choice, never by surprise.
- companion={editing:false};const edit=view.getByRole('button',{name:'Editar',exact:true});await expect(edit).toBeVisible({timeout:10000});await expect(view.getByText('Ninguém está editando')).toBeVisible();await expect(mode).toHaveText('view');
- await edit.click();await expect(view.getByText('Você está editando',{exact:true})).toBeVisible();await expect(mode).toHaveText('edit');await expect(view.getByRole('button',{name:'Concluir',exact:true})).toBeEnabled();
+ // The place is free: since 22/12/2026 whoever is looking takes it by itself (the record opens in edit when nobody edits).
+ companion={editing:false};await expect(view.getByText('Você está editando',{exact:true})).toBeVisible({timeout:10000});await expect(mode).toHaveText('edit');
+ await expect(view.getByRole('button',{name:'Concluir',exact:true})).toBeEnabled();await expect(view.getByRole('button',{name:'Editar',exact:true})).toHaveCount(0);
  expect(opens.at(-1)).toMatchObject({editing:true,theme:'dark'});await page.screenshot({path:info.outputPath('editando.png')});
  // The container is still starting: the page waits and opens by itself.
  await view.getByRole('button',{name:'Voltar às peças'}).click();editorDown=true;await page.getByRole('table',{name:'Peças'}).getByRole('button',{name:/^Abrir /}).click();
@@ -207,7 +207,7 @@ test('the table loads as every other page: 100 at a time, skeletons, remembered 
  // Only the affected row shows the placeholder while it is removed.
  let release=()=>{};removal=new Promise(done=>{release=done;});
  await table.getByRole('button',{name:'Excluir Petição inicial de Cliente 130'}).click();await page.getByRole('dialog',{name:'Excluir peça?'}).getByRole('button',{name:'Excluir definitivamente'}).click();
- await expect(table.locator('.data-row[aria-busy="true"]')).toHaveCount(1);release();await expect(rows).toHaveCount(129);
+ await expect(table.locator('.skeleton-table-row[aria-busy="true"]')).toHaveCount(1);release();await expect(rows).toHaveCount(129);
 });
 
 test('Processos shows whose process it is, its number and what is being done, without repeated labels',async({},info)=>{
