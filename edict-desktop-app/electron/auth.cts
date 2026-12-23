@@ -310,7 +310,7 @@ export class DesktopAuth {
   /**
    * Configurações → Tipos de documento: the office's catalog (etapa 6). Reads by the views; writes straight to the tables, refused
    * by the database when they break a rule (one name per active type, one marker per active type, the file name pattern). Saving
-   * a type writes the type and then its settings; a refusal of the settings leaves the type saved and says which rule failed.
+   * a type and its settings is one transaction (documents.save_document_type): a refusal leaves nothing saved and says which rule.
    */
   async manageDocumentTypes(operation:DocumentTypeOperation,input?:unknown):Promise<DocumentTypeResult<unknown>> {
     const request=documentTypeRequest(operation,input);
@@ -333,17 +333,12 @@ export class DesktopAuth {
         return result?{ok:true,data:result}:{ok:false,code:'failed'};
       }
       if('save' in request){
-        const written=await writeTable(client,request.save.type);
+        // The type and its settings in one transaction: a refused setting leaves no half-saved type.
+        const {data,error}=await client.schema('documents').rpc('save_document_type',request.save);
         if(stale())return {ok:false,code:'denied'};
-        if(written.error)return fail(written.error);
-        if(!written.data)return {ok:false,code:'not_found'};
-        const id=written.data.id as string,settings=request.save.settings;
-        if(settings){
-          const result=await writeTable(client,settings.id?{write:'update',schema:'documents',table:'document_type_settings',id:settings.id,values:settings.values}
-            :{write:'insert',schema:'documents',table:'document_type_settings',values:{type_id:id,...settings.values}});
-          if(result.error)return fail(result.error);
-        }
-        return await read(id);
+        if(error)return fail(error);
+        if(typeof data!=='string')return {ok:false,code:'failed'};
+        return await read(data);
       }
       const written=await writeTable(client,request.write);
       if(stale())return {ok:false,code:'denied'};

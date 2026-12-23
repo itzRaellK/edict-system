@@ -78,3 +78,4 @@ GRANT SELECT (id), INSERT (type_id,category,title_pattern,review_back_side,revie
 GRANT SELECT ON documents.document_types_overview, documents.document_type_history TO authenticated;
 GRANT SELECT ON documents.document_catalog TO edict_backend;
 GRANT EXECUTE ON FUNCTION documents.plain_name(text), documents.valid_title_pattern(text) TO authenticated, edict_backend;
+GRANT EXECUTE ON FUNCTION documents.save_document_type(uuid,uuid,jsonb,jsonb) TO authenticated;

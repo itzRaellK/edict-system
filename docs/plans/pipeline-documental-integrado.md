@@ -490,10 +490,11 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - backend: `tests/document-catalog.test.mjs`, 8 (sinônimo, marcador mais longo e empate, padrão de nome, cache e falha do leitor, contestação, catálogo vazio igual a desligado, integração com o tratamento). Suíte: 391, 385 passam, nenhuma falha;
   - desktop: `tests/core/document-types.test.mjs`, 5 (ponte), e um teste de interface em `tests/users.spec.ts` com o caminho completo da tela.
   
-  O teste antigo "catalog tabs follow the agreed order" **já falhava antes deste trabalho**, com o código de antes, na lista de abas; agora passa dessa lista e falha ao salvar um Setor, um ponto que não foi tocado.
+  - **Testes antigos de Configurações (investigados em 23/12/2026):** "catalog tabs follow the agreed order" e "catalog pagination" falhavam antes deste trabalho. O primeiro tinha duas causas: a lista de abas desatualizada e o servidor falso dos testes (`tests/users-fixture.ts`) ainda respondia só às RPCs antigas (`save_catalog`), sem as escritas diretas que os catálogos usam desde 06/12. O segundo esperava 100 linhas depois de limpar os filtros, mas o cache de navegação devolve as 105 já carregadas, sem buscar de novo. Os dois foram corrigidos e passam.
+  - **Outros 5 testes de `users.spec.ts` também falham no código de antes** (`8fa0ea0`), em usuários, esqueletos e leituras da ponte de usuários e de secrets. São anteriores e não foram tocados; o motivo provável é o mesmo desvio do servidor falso.
 - **Limites:**
   - a validade em dias é guardada e mostrada, mas ainda não retém: falta a data do documento, que virá da leitura;
-  - salvar um tipo grava o tipo e depois a configuração. Se a configuração for recusada, o tipo fica salvo e o aviso diz o que corrigir.
+  - ~~salvar um tipo grava o tipo e depois a configuração~~ **corrigido em 23/12/2026:** o tipo e a configuração são gravados numa única transação por `documents.save_document_type` (SECURITY INVOKER, com o mesmo RLS, os mesmos grants e o mesmo audit), a única escrita do catálogo por função, a pedido do usuário. Um padrão de nome recusado não deixa o tipo pela metade (conferido no banco e no teste de interface).
 
 ## Etapa 7 — Inspeção e transcrição integradas
 

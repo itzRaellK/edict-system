@@ -594,7 +594,10 @@ test('catalog pagination and filters use 100 and 20 without applying draft selec
  await page.getByRole('button',{name:'Filtros',exact:true}).click();
  await page.getByRole('searchbox',{name:'Nome',exact:true}).fill('Registro 010');await expect(page.locator('.data-row')).toHaveCount(105);
  await page.getByRole('button',{name:'Aplicar',exact:true}).click();await expect(page.locator('.data-row')).toHaveCount(1);
- await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();await expect(page.locator('.data-row')).toHaveCount(100);
+ // The session cache keeps the unfiltered query: clearing the filters shows its pages already loaded (105), without a new list call.
+ const lists=userCalls.filter(call=>call.operation==='list_catalog').length;
+ await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();await expect(page.locator('.data-row')).toHaveCount(105);
+ expect(userCalls.filter(call=>call.operation==='list_catalog').length).toBe(lists);
 });
 
 test('catalog tabs keep the route navigation usable on narrow screens',async()=>{
@@ -685,8 +688,9 @@ test('document types: create, aliases and phrases saved one by one, conflicts an
  await modal.getByRole('button',{name:'Salvar',exact:true}).click();
  // A new type stays open, now with its aliases and phrases.
  await expect(modal.getByRole('group',{name:'Sinônimos'})).toBeVisible();
- expect(documentTypeWrites.map(write=>[write.method,write.table])).toEqual([['POST','document_types'],['POST','document_type_settings']]);
- expect(documentTypeWrites[1].body).toMatchObject({category:'personal',title_pattern:'{tipo} - {titular}',review_back_side:true});
+ // One call: the type and its settings in one transaction.
+ expect(documentTypeWrites.map(write=>[write.method,write.table])).toEqual([['POST','rpc/save_document_type']]);
+ expect(documentTypeWrites[0].body.p_settings).toMatchObject({category:'personal',title_pattern:'{tipo} - {titular}',review_back_side:true});
  await modal.getByRole('textbox',{name:'Novo sinônimo',exact:true}).fill('Carteira de identidade');
  await modal.getByRole('button',{name:'Acrescentar sinônimo',exact:true}).click();
  await expect(modal.getByText('Carteira de identidade',{exact:true})).toBeVisible();

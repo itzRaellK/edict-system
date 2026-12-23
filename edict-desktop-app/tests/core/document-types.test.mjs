@@ -21,14 +21,13 @@ test('lista e histórico: só as views do catálogo, com filtros conhecidos',()=
 });
 
 test('salvar: tipo e configuração; sem configuração quando tudo é o padrão do Edict',()=>{
-  const save=documentTypeRequest('save',{id:null,settingsId:null,fields}).save;
-  assert.deepEqual(save.type.values,{name:'RG',description:null});
-  assert.equal(save.type.write,'insert');
-  assert.deepEqual(save.settings,{id:null,values:{category:'personal',title_pattern:'{tipo} - {titular}',review_back_side:true,review_valid_days:null}});
-  const plain=documentTypeRequest('save',{id:id(1),settingsId:null,fields:{...fields,category:null,title_pattern:'',review_back_side:false}}).save;
-  assert.equal(plain.settings,null);
+  // One call of documents.save_document_type: the type and its settings in one transaction.
+  assert.deepEqual(documentTypeRequest('save',{id:null,settingsId:null,fields}).save,{p_id:null,p_settings_id:null,p_type:{name:'RG',description:null},
+    p_settings:{category:'personal',title_pattern:'{tipo} - {titular}',review_back_side:true,review_valid_days:null}});
+  assert.equal(documentTypeRequest('save',{id:id(1),settingsId:null,fields:{...fields,category:null,title_pattern:'',review_back_side:false}}).save.p_settings,null);
   // A type that had settings keeps the row, now with the defaults, instead of leaving the old values.
-  assert.equal(documentTypeRequest('save',{id:id(1),settingsId:id(2),fields:{...fields,category:null,title_pattern:null,review_back_side:false}}).save.settings.id,id(2));
+  const reset=documentTypeRequest('save',{id:id(1),settingsId:id(2),fields:{...fields,category:null,title_pattern:null,review_back_side:false}}).save;
+  assert.equal(reset.p_settings_id,id(2));assert.deepEqual(reset.p_settings,{category:null,title_pattern:null,review_back_side:false,review_valid_days:null});
 });
 
 test('salvar recusa o que o banco recusaria: padrão de nome, validade, pasta, campo desconhecido',()=>{

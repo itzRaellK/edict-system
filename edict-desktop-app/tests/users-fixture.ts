@@ -45,6 +45,29 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
  if(request.url?.startsWith('/v1/sophia/conversations')){response.end(JSON.stringify({items:[],nextCursor:null}));return;}
  const url=new URL(request.url??'','http://fixture');
  if(await serveDocumentTypes(request,response,url))return;
+ // Catalogs are written straight to their tables since 06/12/2026 (no save_catalog RPC): insert, update, status and delete, and the
+ // written row read back from the view (limit 1, by id), as the bridge does.
+ const catalogRowId=url.searchParams.get('id')?.replace(/^eq\./,'');
+ const catalogTable=url.pathname.replace('/rest/v1/','') as CatalogKey;
+ if((catalogKeys as readonly string[]).includes(catalogTable)&&['POST','PATCH','DELETE'].includes(request.method!)){
+  let raw='';for await(const chunk of request)raw+=chunk;
+  const values=raw?JSON.parse(raw):{},single=String(request.headers.accept??'').includes('vnd.pgrst.object');
+  const send=(value:unknown)=>response.end(JSON.stringify(single&&Array.isArray(value)?value[0]??null:value));
+  const operation=request.method==='POST'?'save_catalog':request.method==='DELETE'?'delete_catalog':values.status?'set_catalog_status':'save_catalog';
+  userCalls.push({operation,args:{p_catalog:catalogTable,p_id:catalogRowId??null,p_data:values},method:request.method,url:request.url});
+  const rows=catalogRows[catalogTable],existing=rows.find(row=>row.id===catalogRowId);
+  if(request.method==='POST'){
+   const row:CatalogRow={id:randomUUID(),code:catalogTable==='roles'?randomUUID():null,description:null,...values,status:'active',updated_at:new Date().toISOString()};
+   catalogRows[catalogTable]=[row,...rows];send([{id:row.id}]);return;
+  }
+  if(!existing){send([]);return;}
+  if(request.method==='DELETE'){catalogRows[catalogTable]=rows.filter(row=>row.id!==catalogRowId);send([{id:catalogRowId}]);return;}
+  Object.assign(existing,values,{updated_at:new Date().toISOString()});send([{id:catalogRowId}]);return;
+ }
+ const overview=url.pathname.replace('/rest/v1/','').replace(/_overview$/,'') as CatalogKey;
+ if(request.method==='GET'&&(catalogKeys as readonly string[]).includes(overview)&&url.pathname.endsWith('_overview')&&url.searchParams.get('limit')==='1'&&catalogRowId){
+  const row=catalogRows[overview].find(item=>item.id===catalogRowId);response.end(JSON.stringify(row?[row]:[]));return;
+ }
  const rowId=url.searchParams.get('id')?.replace(/^eq\./,'');
  if(request.method==='PATCH'&&url.pathname==='/rest/v1/users'&&rowId){
   let body='';for await(const chunk of request)body+=chunk;

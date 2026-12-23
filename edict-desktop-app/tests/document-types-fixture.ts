@@ -21,7 +21,7 @@ const taken=(name:string,own:string)=>types.some(row=>row.status==='active'&&row
 
 export async function serveDocumentTypes(request:IncomingMessage,response:ServerResponse,url:URL):Promise<boolean>{
   const table=url.pathname.replace('/rest/v1/','');
-  if(!table.startsWith('document_type'))return false;
+  if(!table.startsWith('document_type')&&table!=='rpc/save_document_type')return false;
   const id=url.searchParams.get('id')?.replace(/^eq\./,'');
   const single=String(request.headers.accept??'').includes('vnd.pgrst.object');
   const send=(value:unknown)=>{response.end(JSON.stringify(single&&Array.isArray(value)?value[0]??null:value));return true;};
@@ -37,6 +37,17 @@ export async function serveDocumentTypes(request:IncomingMessage,response:Server
   let raw='';for await(const chunk of request)raw+=chunk;
   const body=raw?JSON.parse(raw):null;documentTypeWrites.push({method:request.method!,table,body});
   const now=new Date().toISOString();
+  if(table==='rpc/save_document_type'){
+    // As the database function: the type and the settings together, or nothing.
+    const pattern=body.p_settings?.title_pattern;
+    if(pattern&&!pattern.includes('{tipo}'))return refuse('new row violates check constraint "document_type_settings_title_pattern_check"','23514');
+    let row=types.find(item=>item.id===body.p_id);
+    if(row){if(taken(body.p_type.name,row.id))return refuse('document_type_name_ambiguous','23505');Object.assign(row,body.p_type,{updated_at:now});log('updated','document_types',row.id,'name: '+row.name);}
+    else{if(taken(body.p_type.name,''))return refuse('document_type_name_ambiguous','23505');row={id:randomUUID(),...body.p_type,status:'active',updated_at:now};types.push(row!);log('created','document_types',row!.id,'name: '+row!.name);}
+    if(body.p_settings){const current=settings.find(item=>item.id===body.p_settings_id);
+      if(current)Object.assign(current,body.p_settings);else settings.push({id:randomUUID(),type_id:row!.id,...body.p_settings});log(current?'updated':'created','document_type_settings',row!.id,'category: '+body.p_settings.category);}
+    response.end(JSON.stringify(row!.id));return true;
+  }
   if(table==='document_types'){
     if(request.method==='POST'){
       if(taken(body.name,''))return refuse('document_type_name_ambiguous','23505');

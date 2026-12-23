@@ -66,6 +66,14 @@ try{
   await refused('sinônimo para tipo inativo',`INSERT INTO documents.document_type_aliases(type_id,alias) VALUES($1,'Habilitação')`,[cnh]);
   const events=await one(`SELECT count(*)::int AS n FROM audit.events WHERE source_schema='documents' AND source_table LIKE 'document_type%' AND occurred_at>now()-interval '1 minute'`).catch(()=>({n:-1}));
   check('cada escrita gera evento de audit na mesma transação',events.n>0,`${events.n} eventos (desfeitos no fim)`);
+  // One transaction for the type and its settings: a refused setting leaves no type behind.
+  if(applied){
+    await refused('gravação única: padrão inválido recusa também o tipo',`SELECT documents.save_document_type(NULL,NULL,'{"name":"Tipo atômico"}'::jsonb,'{"title_pattern":"{titular}"}'::jsonb)`,[],'23514');
+    check('gravação única: nenhum tipo ficou',Number((await one(`SELECT count(*) AS n FROM documents.document_types WHERE name='Tipo atômico'`)).n)===0);
+    const saved=(await one(`SELECT documents.save_document_type(NULL,NULL,'{"name":"Tipo atômico","description":null}'::jsonb,'{"category":"office","title_pattern":"{tipo}","review_back_side":true,"review_valid_days":90}'::jsonb) AS id`)).id;
+    const both=await one(`SELECT t.name,s.category,s.review_valid_days FROM documents.document_types t JOIN documents.document_type_settings s ON s.type_id=t.id WHERE t.id=$1`,[saved]);
+    check('gravação única: tipo e configuração juntos',both?.category==='office'&&both.review_valid_days===90);
+  }
   await client.query(`DELETE FROM documents.document_types WHERE id=$1`,[rg]);
   const left=await one(`SELECT (SELECT count(*) FROM documents.document_type_aliases WHERE type_id=$1)+(SELECT count(*) FROM documents.document_type_markers WHERE type_id=$1)+(SELECT count(*) FROM documents.document_type_settings WHERE type_id=$1) AS n`,[rg]);
   check('excluir o tipo leva sinônimos, marcadores e configuração',Number(left.n)===0);

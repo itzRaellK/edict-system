@@ -563,3 +563,31 @@ BEGIN
   RETURN NEW;
 END;
 $$;
+
+-- Grava o tipo e a sua configuracao numa unica transacao (decisao do usuario em 23/12/2026): se a configuracao for recusada (padrao
+-- de nome, por exemplo), o tipo tambem nao fica. E a unica escrita do catalogo por funcao; roda como quem chama (SECURITY INVOKER),
+-- com o RLS, os grants por coluna, os triggers e o audit de sempre. p_settings NULL: o tipo fica sem configuracao (padrao do Edict).
+CREATE FUNCTION documents.save_document_type(p_id uuid, p_settings_id uuid, p_type jsonb, p_settings jsonb)
+RETURNS uuid LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog AS $$
+DECLARE saved uuid:=p_id;
+BEGIN
+  IF saved IS NULL THEN
+    INSERT INTO documents.document_types(name,description) VALUES(p_type->>'name',p_type->>'description') RETURNING id INTO saved;
+  ELSE
+    UPDATE documents.document_types SET name=p_type->>'name',description=p_type->>'description' WHERE id=saved;
+    IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
+  END IF;
+  IF p_settings IS NOT NULL THEN
+    IF p_settings_id IS NULL THEN
+      INSERT INTO documents.document_type_settings(type_id,category,title_pattern,review_back_side,review_valid_days)
+      VALUES(saved,p_settings->>'category',p_settings->>'title_pattern',coalesce((p_settings->>'review_back_side')::boolean,false),(p_settings->>'review_valid_days')::integer);
+    ELSE
+      UPDATE documents.document_type_settings SET category=p_settings->>'category',title_pattern=p_settings->>'title_pattern',
+        review_back_side=coalesce((p_settings->>'review_back_side')::boolean,false),review_valid_days=(p_settings->>'review_valid_days')::integer
+      WHERE id=p_settings_id AND type_id=saved;
+      IF NOT FOUND THEN RAISE EXCEPTION 'not_found' USING ERRCODE='P0002'; END IF;
+    END IF;
+  END IF;
+  RETURN saved;
+END;
+$$;

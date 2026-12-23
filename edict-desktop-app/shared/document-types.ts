@@ -1,10 +1,11 @@
 import {viewQuery,where,searchable,type ViewQuery} from './view-query.js';
 import {TABLE_BATCH_SIZE} from './pagination.js';
-import {rowQuery,saveWrite,type TableWrite} from './table-write.js';
+import {rowQuery,type TableWrite} from './table-write.js';
 
 /**
  * Configurações → Tipos de documento (etapa 6 do pipeline documental): the office's document type catalog. Reads use the views
- * (documents.document_types_overview, documents.document_type_history); writes go straight to the tables, checked by the database
+ * (documents.document_types_overview, documents.document_type_history); writes go straight to the tables (saving a type with its
+ * settings is the one function, documents.save_document_type, so both are one transaction), checked by the database
  * (one name per active type, one marker per active type, the file name pattern) and audited by its trigger, with permanent history.
  */
 export type DocumentFolder='personal'|'office'|'financial';
@@ -51,7 +52,7 @@ export const MARKER_MIN_LENGTH=6;
 
 export type DocumentTypeRequest=
   |{read:ViewQuery}
-  |{save:{type:TableWrite;settings:{id:string|null;values:Record<string,unknown>}|null}}
+  |{save:{p_id:string|null;p_settings_id:string|null;p_type:Record<string,unknown>;p_settings:Record<string,unknown>|null}}
   |{write:TableWrite;typeId:string|null};
 
 const row=()=>rowQuery('documents','document_types_overview',select);
@@ -84,13 +85,12 @@ export function documentTypeRequest(operation:DocumentTypeOperation,input:unknow
       ||fields.title_pattern!==null&&!(text(fields.title_pattern,200)&&(!fields.title_pattern.trim()||validTitlePattern(fields.title_pattern)))
       ||typeof fields.review_back_side!=='boolean'
       ||fields.review_valid_days!==null&&!(Number.isInteger(fields.review_valid_days)&&(fields.review_valid_days as number)>=1&&(fields.review_valid_days as number)<=3650))return null;
-    const type=saveWrite('documents','document_types',input.id as string|null,
-      {name:fields.name.trim(),description:typeof fields.description==='string'&&fields.description.trim()||null},row());
+    const type={name:fields.name.trim(),description:typeof fields.description==='string'&&fields.description.trim()||null};
     const values={category:fields.category,title_pattern:typeof fields.title_pattern==='string'&&fields.title_pattern.trim()||null,
       review_back_side:fields.review_back_side,review_valid_days:fields.review_valid_days};
     // No settings row while everything is the code's default: the catalog stays small and the default stays the code's.
     const empty=values.category===null&&values.title_pattern===null&&!values.review_back_side&&values.review_valid_days===null;
-    return {save:{type,settings:empty&&!input.settingsId?null:{id:input.settingsId as string|null,values}}};
+    return {save:{p_id:input.id as string|null,p_settings_id:input.settingsId as string|null,p_type:type,p_settings:empty&&!input.settingsId?null:values}};
   }
   if(operation==='addAlias'){
     if(!uuid(input.typeId)||!filled(input.alias,120))return null;
