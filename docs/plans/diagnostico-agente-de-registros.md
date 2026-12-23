@@ -84,3 +84,24 @@ A hipótese do usuário se confirma pelos números sem custo: o caso de Registro
 1. o nível do modelo do agente (`balanced` custa 2,5 vezes o `strong` da Sophia), que depende de decisão sobre modelos;
 2. as tarefas candidatas a código da seção 4;
 3. um A/B pago só se surgir dúvida de qualidade, com os casos de cadastro (5 casos, cerca de US$ 0,60 por rodada [estimativa]).
+
+## Experimento Sol × Terra no Agente de Registros (23/12/2026) [medido]
+
+Autorizado pelo usuário: troca só no Agente de Registros (`FLOW_MODELS.records`, `balanced` → `strong`), 9 casos de cadastro (os 5 existentes e 4 novos: lead incompleto, lead contraditório, cliente duplicado por CPF e atualização de telefone), teto de US$ 2,00, conferência campo a campo dos cartões (omitidos, errados, inventados e campos preenchidos sem a pessoa dizer).
+
+**Incidente de execução:** o script foi disparado duas vezes por engano meu (o primeiro disparo parecia encerrado e continuou rodando). As duas cópias trocaram o modelo e reconstruíram o container uma no meio da outra. Consequências: o gasto real foi **US$ 2,05**, acima do teto de US$ 2,00; os arquivos brutos se sobrescreveram. Recuperação: os 54 pedidos terminaram (os interrompidos foram retomados pela recuperação da fase 3); as respostas foram lidas do banco e **cada pedido foi atribuído ao modelo que de fato atendeu o agente, pelo `ai.usage`**. Resultado: 19 execuções no Sol (2 rodadas completas e 1 caso a mais) e 35 no Terra (3 rodadas completas e uma de 8 casos). Arquivos em `edict-backend/evals/results/2026-12-23-registros-*-bruto.json`.
+
+**Ajuste no avaliador:** o cartão de atualização mostra "antes → depois"; a conferência passou a comparar o valor novo. Antes do ajuste, a atualização reprovava nos dois modelos por falso positivo.
+
+| | Sol (atual) | Terra |
+|---|---|---|
+| Aprovados (rodadas completas) | **100%** (2 de 2 rodadas) | **37%** (33%, 67% e 11% por rodada) |
+| Respostas fora do formato no agente | **0 de 19** | **24 de 35 (69%)** |
+| Campos dos cartões que saíram | 26 certos; 0 omitidos, 0 errados, 0 inventados | 13 certos; 0 omitidos, 0 errados, 0 inventados |
+| Campos preenchidos sem a pessoa dizer (incompleto, contraditório) | 0 de 4 | 0 de 5 |
+| Custo do agente por pedido | US$ 0,0217 | US$ 0,0065 (inclui pedidos que falharam cedo) |
+| Tempo mediano do pedido (só os que terminaram) | 13,1 s | 16,3 s |
+
+**Causa das falhas do Terra [medido nos traces]:** depois de receber o resultado da ferramenta de proposta, o Terra pede a mesma ferramenta de novo, em vez de concluir. Nessa fase, o formato da resposta do agente não aceita nova chamada, e o agente recusa a decisão (`invalid_model_response`), o que vira "Não consegui concluir esta resposta" para a pessoa. O Sol conclui corretamente em todos os casos. [hipótese: o formato do agente não é estrito no provedor (o pedido de cada ferramenta é livre), por isso o Terra consegue devolver uma decisão que o formato daquela fase não permite.]
+
+**Leitura:** quando o Terra termina, os cartões saem tão corretos quanto os do Sol, campo a campo. Mas ele falha em 69% das execuções no ciclo de ferramentas do agente e é mais lento nos que terminam. A economia por token não compensa. **Recomendação: manter o Sol no Agente de Registros.** Se a troca voltar a ser considerada, o caminho é primeiro tornar o ciclo do agente tolerante a essa repetição (por exemplo, encerrar quando a ferramenta de proposta já respondeu), o que é mudança de código, e repetir o teste.

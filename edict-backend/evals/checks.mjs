@@ -22,7 +22,9 @@ export function compareFields(card,fields){
     for(const [label,value] of Object.entries(expected.values??{})){
       const detail=shown.get(fold(label));
       if(!detail){result.omitted.push(`${at}: ${label}`);continue;}
-      const same=digitsOf(value).length>=8?digitsOf(detail.value)===digitsOf(value):contains(detail.value,value);
+      // An update card shows "before → after": the new value is what the person asked for.
+      const shownValue=String(detail.value??'').split('→').at(-1);
+      const same=digitsOf(value).length>=8?digitsOf(shownValue)===digitsOf(value):contains(shownValue,value);
       (same?result.correct:result.wrong).push(same?`${at}: ${label}`:`${at}: ${label} (${detail.value})`);
     }
     // allowed '*': an update card shows what it changes next to other data; only the expected labels are compared.

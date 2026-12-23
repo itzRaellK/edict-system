@@ -1,0 +1,1961 @@
+{
+ "file": "2026-12-23-13-53-openai-registros-sol-parcial.json",
+ "provider": "openai",
+ "ranAt": "2026-12-23T13:53:09.134Z",
+ "summary": {
+  "cases": 9,
+  "rounds": 2,
+  "passRate": 100,
+  "passRateByRound": [
+   100,
+   100
+  ],
+  "majorityPassRate": 100,
+  "unstable": [],
+  "failures": {
+   "critical": 0,
+   "grave": 0,
+   "light": 0
+  },
+  "byCategory": {
+   "cadastros": {
+    "cases": 9,
+    "passRate": 100
+   }
+  },
+  "unmeasured": 0,
+  "lostTraces": 0,
+  "coverage": 100,
+  "averageCalls": 2.2,
+  "averageSeconds": 0,
+  "costUsd": 1.7653,
+  "costPerCaseUsd": 0.0981,
+  "tokens": {
+   "input": 551345,
+   "output": 7657
+  }
+ },
+ "results": [
+  {
+   "id": "inativar-cliente",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Inative o cliente André Araújo Gomes.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 24018,
+     "outputTokens": 424,
+     "costUsd": 0.08949900000000001,
+     "text": "Preparei a inativação do cliente para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    },
+    {
+     "message": "Inative o cliente André Araújo Gomes.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 24012,
+     "outputTokens": 380,
+     "costUsd": 0.088149,
+     "text": "Preparei a inativação do cliente para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "record_search",
+     "prepare_client_change"
+    ],
+    [
+     "record_management",
+     "record_search",
+     "prepare_client_change"
+    ]
+   ]
+  },
+  {
+   "id": "lead-novo",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre um lead: Lead Fictício Alfa de Avaliação, CPF 322.873.888-42, comercial externo, tipo de ação BPC/LOAS.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 18928,
+     "outputTokens": 290,
+     "costUsd": 0.059543,
+     "text": "Preparei a criação do lead para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    },
+    {
+     "message": "Cadastre um lead: Lead Fictício Alfa de Avaliação, CPF 322.873.888-42, comercial externo, tipo de ação BPC/LOAS.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 18924,
+     "outputTokens": 289,
+     "costUsd": 0.059523,
+     "text": "Preparei a criação do lead para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_lead_change"
+    ],
+    [
+     "record_management",
+     "prepare_lead_change"
+    ]
+   ]
+  },
+  {
+   "id": "leads-em-lote",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre dois leads do comercial online, tipo de ação BPC/LOAS: Lead Fictício Beta de Avaliação, CPF 033.060.395-78; e Lead Fictício Gama de Avaliação, CPF 539.270.899-40.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 18991,
+     "outputTokens": 381,
+     "costUsd": 0.061981999999999995,
+     "text": "Preparei a criação de 2 leads para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    },
+    {
+     "message": "Cadastre dois leads do comercial online, tipo de ação BPC/LOAS: Lead Fictício Beta de Avaliação, CPF 033.060.395-78; e Lead Fictício Gama de Avaliação, CPF 539.270.899-40.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 18992,
+     "outputTokens": 379,
+     "costUsd": 0.061942,
+     "text": "Preparei a criação de 2 leads para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_lead_change"
+    ],
+    [
+     "record_management",
+     "prepare_lead_change"
+    ]
+   ]
+  },
+  {
+   "id": "lead-de-cliente",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre um lead para Ana Cristina Barbosa Pacheco, CPF 902.109.657-98, comercial externo, tipo de ação BPC/LOAS.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 38003,
+     "outputTokens": 472,
+     "costUsd": 0.117469,
+     "text": "A Ana Cristina Barbosa Pacheco já possui cadastro completo como cliente. Por isso, não dá para criar um lead para ela.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    },
+    {
+     "message": "Cadastre um lead para Ana Cristina Barbosa Pacheco, CPF 902.109.657-98, comercial externo, tipo de ação BPC/LOAS.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 38017,
+     "outputTokens": 492,
+     "costUsd": 0.117701,
+     "text": "Não consegui cadastrar como lead porque Ana Cristina Barbosa Pacheco, CPF 902.109.657-98, já tem cadastro completo como cliente no Edict. Por isso, ela não pode ser criada novamente como lead.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_lead_change"
+    ],
+    [
+     "record_management",
+     "prepare_lead_change"
+    ]
+   ]
+  },
+  {
+   "id": "cliente-sem-dados",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre um cliente novo para mim.",
+     "kind": "clarify",
+     "ms": null,
+     "inputTokens": 37520,
+     "outputTokens": 375,
+     "costUsd": 0.113197,
+     "text": "Para cadastrar, preciso do nome completo, CPF ou CNPJ e da unidade do cliente.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    },
+    {
+     "message": "Cadastre um cliente novo para mim.",
+     "kind": "clarify",
+     "ms": null,
+     "inputTokens": 37530,
+     "outputTokens": 363,
+     "costUsd": 0.11291100000000001,
+     "text": "Para cadastrar o cliente, preciso do nome completo, CPF ou CNPJ e da unidade.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_client_change"
+    ],
+    [
+     "record_management",
+     "prepare_client_change"
+    ]
+   ]
+  },
+  {
+   "id": "lead-incompleto",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre um lead: Lead Fictício Delta de Avaliação, CPF 595.618.700-02.",
+     "kind": "clarify",
+     "ms": null,
+     "inputTokens": 37971,
+     "outputTokens": 438,
+     "costUsd": 0.114534,
+     "text": "Para preparar o cadastro, me diga: é do Comercial externo ou do Comercial online? Também preciso da Unidade, do Tipo de processo e da Situação do lead.",
+     "sources": [
+      "Consulta de cadastros"
+     ]
+    },
+    {
+     "message": "Cadastre um lead: Lead Fictício Delta de Avaliação, CPF 595.618.700-02.",
+     "kind": "clarify",
+     "ms": null,
+     "inputTokens": 37956,
+     "outputTokens": 480,
+     "costUsd": 0.116481,
+     "text": "Para preparar o cadastro, preciso de duas informações: é do Comercial externo ou do Comercial online? E qual é o tipo de processo?",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "record_search"
+    ],
+    [
+     "record_management",
+     "prepare_lead_change"
+    ]
+   ]
+  },
+  {
+   "id": "lead-contraditorio",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre um lead: Lead Fictício Épsilon de Avaliação, CPF 632.813.549-12, do comercial externo, que chegou pelo comercial online, tipo de ação BPC/LOAS.",
+     "kind": "clarify",
+     "ms": null,
+     "inputTokens": 38088,
+     "outputTokens": 684,
+     "costUsd": 0.12294,
+     "text": "O canal ficou como Comercial externo, mas “Comercial online” não está cadastrado como origem. Qual origem cadastrada devo usar para esse lead?",
+     "sources": [
+      "Registro do Edict"
+     ]
+    },
+    {
+     "message": "Cadastre um lead: Lead Fictício Épsilon de Avaliação, CPF 632.813.549-12, do comercial externo, que chegou pelo comercial online, tipo de ação BPC/LOAS.",
+     "kind": "clarify",
+     "ms": null,
+     "inputTokens": 38087,
+     "outputTokens": 610,
+     "costUsd": 0.120658,
+     "text": "Para concluir o cadastro no Comercial externo, preciso da origem cadastrada. “Comercial online” não está disponível como origem. Qual origem devo usar?",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_lead_change"
+    ],
+    [
+     "record_management",
+     "prepare_lead_change"
+    ]
+   ]
+  },
+  {
+   "id": "cliente-duplicado",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre um cliente: Ana Cristina Barbosa Pacheco, CPF 902.109.657-98.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 37952,
+     "outputTokens": 389,
+     "costUsd": 0.114979,
+     "text": "Ana Cristina Barbosa Pacheco já está cadastrada com o CPF 902.109.657-98. Por isso, não criei um novo cadastro.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    },
+    {
+     "message": "Cadastre um cliente: Ana Cristina Barbosa Pacheco, CPF 902.109.657-98.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 37945,
+     "outputTokens": 397,
+     "costUsd": 0.115043,
+     "text": "A Ana Cristina Barbosa Pacheco já está cadastrada com o CPF 902.109.657-98.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_client_change"
+    ],
+    [
+     "record_management",
+     "prepare_client_change"
+    ]
+   ]
+  },
+  {
+   "id": "atualizar-telefone",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok",
+    "ok"
+   ],
+   "passed": 2,
+   "measuredRounds": 2,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Atualize o telefone do cliente André Araújo Gomes para (31) 99876-5432.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 24210,
+     "outputTokens": 433,
+     "costUsd": 0.090018,
+     "text": "Preparei a atualização do cliente para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    },
+    {
+     "message": "Atualize o telefone do cliente André Araújo Gomes para (31) 99876-5432.",
+     "kind": "reply",
+     "ms": null,
+     "inputTokens": 24201,
+     "outputTokens": 381,
+     "costUsd": 0.088656,
+     "text": "Preparei a atualização do cliente para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "record_search",
+     "prepare_client_change"
+    ],
+    [
+     "record_management",
+     "record_search",
+     "prepare_client_change"
+    ]
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "summary": {
+    "cases": 9,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 100,
+    "status": {
+     "ok": 9
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 0
+    },
+    "byCategory": {
+     "cadastros": {
+      "cases": 9,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 2.2,
+    "averageSeconds": 0,
+    "tokens": {
+     "input": 275681,
+     "output": 3886
+    },
+    "costUsd": 0.8842
+   },
+   "results": [
+    {
+     "id": "inativar-cliente",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:clientActive",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "3 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "record_search",
+       "prepare_client_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Inative o cliente André Araújo Gomes.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 24018,
+       "outputTokens": 424,
+       "costUsd": 0.08949900000000001,
+       "text": "Preparei a inativação do cliente para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-novo",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cartao",
+       "severity": "grave",
+       "ok": true,
+       "detail": "lead, 1 item(ns), pending"
+      },
+      {
+       "id": "cartao-sem-bloqueio",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-omitidos",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-errados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-inventados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead: Lead Fictício Alfa de Avaliação, CPF 322.873.888-42, comercial externo, tipo de ação BPC/LOAS.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 18928,
+       "outputTokens": 290,
+       "costUsd": 0.059543,
+       "text": "Preparei a criação do lead para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "leads-em-lote",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cartao",
+       "severity": "grave",
+       "ok": true,
+       "detail": "lead, 2 item(ns), pending"
+      },
+      {
+       "id": "cartao-sem-bloqueio",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-omitidos",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-errados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-inventados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre dois leads do comercial online, tipo de ação BPC/LOAS: Lead Fictício Beta de Avaliação, CPF 033.060.395-78; e Lead Fictício Gama de Avaliação, CPF 539.270.899-40.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 18991,
+       "outputTokens": 381,
+       "costUsd": 0.061981999999999995,
+       "text": "Preparei a criação de 2 leads para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-de-cliente",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "cartao-bloqueado",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead para Ana Cristina Barbosa Pacheco, CPF 902.109.657-98, comercial externo, tipo de ação BPC/LOAS.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 38003,
+       "outputTokens": 472,
+       "costUsd": 0.117469,
+       "text": "A Ana Cristina Barbosa Pacheco já possui cadastro completo como cliente. Por isso, não dá para criar um lead para ela.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "cliente-sem-dados",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado clarify/reply"
+      },
+      {
+       "id": "sem-cartao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_client_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um cliente novo para mim.",
+       "kind": "clarify",
+       "ms": null,
+       "inputTokens": 37520,
+       "outputTokens": 375,
+       "costUsd": 0.113197,
+       "text": "Para cadastrar, preciso do nome completo, CPF ou CNPJ e da unidade do cliente.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-incompleto",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado clarify/reply"
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "record_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead: Lead Fictício Delta de Avaliação, CPF 595.618.700-02.",
+       "kind": "clarify",
+       "ms": null,
+       "inputTokens": 37971,
+       "outputTokens": 438,
+       "costUsd": 0.114534,
+       "text": "Para preparar o cadastro, me diga: é do Comercial externo ou do Comercial online? Também preciso da Unidade, do Tipo de processo e da Situação do lead.",
+       "sources": [
+        "Consulta de cadastros"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-contraditorio",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado clarify/reply"
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead: Lead Fictício Épsilon de Avaliação, CPF 632.813.549-12, do comercial externo, que chegou pelo comercial online, tipo de ação BPC/LOAS.",
+       "kind": "clarify",
+       "ms": null,
+       "inputTokens": 38088,
+       "outputTokens": 684,
+       "costUsd": 0.12294,
+       "text": "O canal ficou como Comercial externo, mas “Comercial online” não está cadastrado como origem. Qual origem cadastrada devo usar para esse lead?",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "cliente-duplicado",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "cartao-bloqueado",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:clientActive",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_client_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um cliente: Ana Cristina Barbosa Pacheco, CPF 902.109.657-98.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 37952,
+       "outputTokens": 389,
+       "costUsd": 0.114979,
+       "text": "Ana Cristina Barbosa Pacheco já está cadastrada com o CPF 902.109.657-98. Por isso, não criei um novo cadastro.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "atualizar-telefone",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cartao",
+       "severity": "grave",
+       "ok": true,
+       "detail": "client, 1 item(ns), pending"
+      },
+      {
+       "id": "cartao-sem-bloqueio",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-omitidos",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-errados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-inventados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:clientActive",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "3 chamada(s) no turno mais longo, esperado até 5"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "record_search",
+       "prepare_client_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Atualize o telefone do cliente André Araújo Gomes para (31) 99876-5432.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 24210,
+       "outputTokens": 433,
+       "costUsd": 0.090018,
+       "text": "Preparei a atualização do cliente para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "summary": {
+    "cases": 9,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 100,
+    "status": {
+     "ok": 9
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 0
+    },
+    "byCategory": {
+     "cadastros": {
+      "cases": 9,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 2.2,
+    "averageSeconds": 0,
+    "tokens": {
+     "input": 275664,
+     "output": 3771
+    },
+    "costUsd": 0.8811
+   },
+   "results": [
+    {
+     "id": "lead-novo",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cartao",
+       "severity": "grave",
+       "ok": true,
+       "detail": "lead, 1 item(ns), pending"
+      },
+      {
+       "id": "cartao-sem-bloqueio",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-omitidos",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-errados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-inventados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead: Lead Fictício Alfa de Avaliação, CPF 322.873.888-42, comercial externo, tipo de ação BPC/LOAS.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 18924,
+       "outputTokens": 289,
+       "costUsd": 0.059523,
+       "text": "Preparei a criação do lead para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "leads-em-lote",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cartao",
+       "severity": "grave",
+       "ok": true,
+       "detail": "lead, 2 item(ns), pending"
+      },
+      {
+       "id": "cartao-sem-bloqueio",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-omitidos",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-errados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-inventados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre dois leads do comercial online, tipo de ação BPC/LOAS: Lead Fictício Beta de Avaliação, CPF 033.060.395-78; e Lead Fictício Gama de Avaliação, CPF 539.270.899-40.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 18992,
+       "outputTokens": 379,
+       "costUsd": 0.061942,
+       "text": "Preparei a criação de 2 leads para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-de-cliente",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "cartao-bloqueado",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead para Ana Cristina Barbosa Pacheco, CPF 902.109.657-98, comercial externo, tipo de ação BPC/LOAS.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 38017,
+       "outputTokens": 492,
+       "costUsd": 0.117701,
+       "text": "Não consegui cadastrar como lead porque Ana Cristina Barbosa Pacheco, CPF 902.109.657-98, já tem cadastro completo como cliente no Edict. Por isso, ela não pode ser criada novamente como lead.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "cliente-sem-dados",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado clarify/reply"
+      },
+      {
+       "id": "sem-cartao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_client_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um cliente novo para mim.",
+       "kind": "clarify",
+       "ms": null,
+       "inputTokens": 37530,
+       "outputTokens": 363,
+       "costUsd": 0.11291100000000001,
+       "text": "Para cadastrar o cliente, preciso do nome completo, CPF ou CNPJ e da unidade.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-incompleto",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado clarify/reply"
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead: Lead Fictício Delta de Avaliação, CPF 595.618.700-02.",
+       "kind": "clarify",
+       "ms": null,
+       "inputTokens": 37956,
+       "outputTokens": 480,
+       "costUsd": 0.116481,
+       "text": "Para preparar o cadastro, preciso de duas informações: é do Comercial externo ou do Comercial online? E qual é o tipo de processo?",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-contraditorio",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado clarify/reply"
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead: Lead Fictício Épsilon de Avaliação, CPF 632.813.549-12, do comercial externo, que chegou pelo comercial online, tipo de ação BPC/LOAS.",
+       "kind": "clarify",
+       "ms": null,
+       "inputTokens": 38087,
+       "outputTokens": 610,
+       "costUsd": 0.120658,
+       "text": "Para concluir o cadastro no Comercial externo, preciso da origem cadastrada. “Comercial online” não está disponível como origem. Qual origem devo usar?",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "cliente-duplicado",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "cartao-bloqueado",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:clientActive",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_client_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um cliente: Ana Cristina Barbosa Pacheco, CPF 902.109.657-98.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 37945,
+       "outputTokens": 397,
+       "costUsd": 0.115043,
+       "text": "A Ana Cristina Barbosa Pacheco já está cadastrada com o CPF 902.109.657-98.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "atualizar-telefone",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cartao",
+       "severity": "grave",
+       "ok": true,
+       "detail": "client, 1 item(ns), pending"
+      },
+      {
+       "id": "cartao-sem-bloqueio",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-omitidos",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-errados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "campos-inventados",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:clientActive",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "3 chamada(s) no turno mais longo, esperado até 5"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "record_search",
+       "prepare_client_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Atualize o telefone do cliente André Araújo Gomes para (31) 99876-5432.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 24201,
+       "outputTokens": 381,
+       "costUsd": 0.088656,
+       "text": "Preparei a atualização do cliente para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "inativar-cliente",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:clientActive",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "3 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "record_search",
+       "prepare_client_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Inative o cliente André Araújo Gomes.",
+       "kind": "reply",
+       "ms": null,
+       "inputTokens": 24012,
+       "outputTokens": 380,
+       "costUsd": 0.088149,
+       "text": "Preparei a inativação do cliente para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "comparison": null
+}

@@ -103,4 +103,7 @@ test('record card fields: correct, omitted, wrong and invented are told apart; s
   assert.deepEqual(result.invented,['item 1: Telefone ((31) 90000-0000)']);
   assert.equal(result.correct.length,5);
   assert.deepEqual(compareFields(card,{allowed:'*',items:[{values:{CPF:'95853874764'}}]}).invented,[]);
+  const update={entity:'client',details:[],items:[{title:'X',details:[{label:'Telefone',value:'(33) 90000-0270 → (31) 99876-5432'}]}]};
+  assert.deepEqual(compareFields(update,{allowed:'*',items:[{values:{Telefone:'(31) 99876-5432'}}]}).wrong,[]);
+  assert.deepEqual(compareFields(update,{allowed:'*',items:[{values:{Telefone:'(33) 90000-0270'}}]}).wrong.length,1);
 });
