@@ -1,4 +1,4 @@
-# Etapa 9: avaliação comparativa com modelos reais (proposta, 23/12/2026)
+# Etapa 9: avaliação comparativa com modelos reais (aprovada em 23/12/2026; execução paga aguardando autorização)
 
 Proposta definitiva da medição paga do [pipeline documental integrado](pipeline-documental-integrado.md): o pipeline atual contra o experimental, com modelos reais. **Nada foi executado e nenhuma funcionalidade nova foi implementada.** Escopo congelado (decisão do usuário): esta etapa só mede; ligar ou descartar fica para a etapa 10.
 
@@ -75,7 +75,7 @@ O custo vem do **`ai.usage` real**, que é o valor que o painel da OpenAI deve c
 | Critério | Regra |
 |---|---|
 | Sem regressão crítica | B com **zero** falha crítica. Se A tiver falha crítica e B não, fica registrado como ganho |
-| Precisão | **B ≥ 95% contra o resultado certo** (decisão do usuário) e B ≥ A menos 1 documento |
+| Precisão | **B ≥ 95% contra o resultado certo** (decisão do usuário) e B ≥ A menos 1 documento. Com 19 documentos, 95% exige **19 de 19**: 18 de 19 são 94,74% (observação do usuário). Um único erro reprova o critério, e o relatório mostra o documento que errou |
 | Estabilidade | na 2ª rodada, os lotes críticos de B com o mesmo resultado da 1ª |
 | Transcrição | CER ≤ 5% e WER ≤ 10% nas páginas legíveis; ≥ 98% dos campos críticos exatos, com o resto marcado incerto e nunca errado; **zero** página ilegível completada por palpite |
 | Custo | custo por documento de B ≤ A; meta de −30% nas chamadas de visão dos lotes com texto |
@@ -109,15 +109,29 @@ Preços do nível `balanced` (`gpt-5.6-sol`): US$ 5 por milhão de tokens de ent
 
 **Teto proposto: US$ 5,00**, com o orçamento central dos evals (`--experiment --budget`, reserva por caso). Sobra margem do saldo de US$ 9,41. O primeiro lote mede o custo real; se passar de 1,5 vez a estimativa, a rodada para e a proposta é revista antes de continuar.
 
-## O que falta antes de executar (sem gasto)
+## Decisões do usuário (23/12/2026)
 
-1. **Liberar o provedor real no `run.mjs` da base documental.** Hoje ele recusa tudo que não seja o oráculo ou o ruído. Isso é uma mudança pequena de infraestrutura dos evals: rodar dentro do worker, com o provedor do Edict, as chaves por parâmetro e o orçamento central. Não é funcionalidade do produto.
-2. Ligar as chaves de B **só no processo da avaliação**, por parâmetro do executor, sem mudar `settings.ts` nem o comportamento de produção.
-3. Com a opção 1, garantir o pod desligado durante a rodada e registrar isso no relatório.
-4. Gravar os brutos fora do container (lição dos experimentos anteriores) e comparar com o avaliador existente.
+- **Modelo com imagem: OpenAI.** O pod da RunPod é ignorado na avaliação: o executor troca o pedido `{provider:'local'}` pelo nível equivalente no provedor padrão, então o pod não é chamado nem ligado, esteja como estiver.
+- **Teto de US$ 5,00** e a regra de parada no primeiro lote (mais de 1,5 vez a estimativa).
+- **Provedor real no executor:** aprovado e preparado (abaixo).
+- **Execução paga:** só depois da preparação, com autorização própria.
+- **Regressão: identificar a chave antes de descartar.** A × B mede o ganho conjunto. Se B regredir em algum critério, antes de descartar qualquer chave roda-se B com uma chave desligada por vez, só nos lotes que regrediram e dentro do mesmo teto, para achar a chave responsável.
 
-## Decisões pedidas ao usuário
+## Executor real (preparado, sem gasto)
 
-1. **Caminho do modelo com imagem:** opção 1 (OpenAI, recomendada) ou opção 2 (pod).
-2. **Teto de US$ 5,00** e a regra de parada no primeiro lote.
-3. Autorização para o passo 1 (liberar o provedor real no executor dos evals) antes da execução paga.
+`evals/documents/real.mjs`, rodado dentro do worker:
+
+```
+docker exec -w /app edict-backend-worker-1 node /app/evals/documents/real.mjs --config=B --experiment=etapa9 --budget=5 --out=/tmp/etapa9-B.json [lote,lote]
+```
+
+- `--config=A` deixa as chaves como em produção (desligadas); `--config=B` liga triagem, ficha, catálogo fictício, transcrição e evidência **só nesse processo**, sem mudar `settings.ts`.
+- Usa a mesma trava dos evals (uma avaliação por vez), o orçamento central no Redis (`evals:spent:<experimento>`, com reserva de `--estimate` por lote, padrão US$ 0,15) e um arquivo de saída exclusivo por execução (recusa arquivo existente).
+- O custo de cada lote é calculado pelos preços do código, sem o desconto de cache (lado seguro); o custo real fica no `ai.usage`.
+- O relatório traz, por lote, custo, tempo, chamadas e tokens, e no total a nota do avaliador, as etapas, as rotas da triagem e a atribuição das chamadas.
+- **Conferido sem gasto:** com teto de US$ 0,01, o executor parou antes do primeiro lote, sem chamar modelo, e o orçamento do experimento voltou a zero.
+
+## Antes de executar
+
+1. Gravar os brutos fora do container logo depois de cada rodada (lição dos experimentos anteriores).
+2. Ordem: B completa, A completa, B nos 6 lotes críticos.

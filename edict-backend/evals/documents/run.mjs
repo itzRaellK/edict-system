@@ -55,16 +55,26 @@ export function routing(lots){
     msTotal:steps.reduce((s,step)=>s+step.ms,0),motivos:reasons};
 }
 
-export async function runBase({provider='oracle',nativeText=false,dossier=false,catalog=undefined,transcription=false,raster='placeholder',only=null}={}){
-  if(!['oracle','noisy'].includes(provider))throw new Error('Só provedores falsos nesta etapa: a comparação com o modelo real é a etapa 9, suspensa.');
+/**
+ * provider 'real' (etapa 9, evals/documents/real.mjs): `real.provider` is the Edict's model provider (it traces its own calls);
+ * `real.beforeLot(lot)` may stop the run before a lot (false: budget), `real.afterLot(lot,usage,ms)` receives the real use of the
+ * lot and may stop the run after it (false: the cost rule). Without it, only the fake providers.
+ */
+export async function runBase({provider='oracle',nativeText=false,dossier=false,catalog=undefined,transcription=false,raster='placeholder',only=null,real=null}={}){
+  if(!['oracle','noisy','real'].includes(provider)||provider==='real'&&!real?.provider)throw new Error('Provedor de avaliação desconhecido.');
   const scores=[],calls={},attribution=[],results=[];
   for(const lot of lots.filter(item=>!only||only.includes(item.id))){
     const {source}=await buildLot(lot,{raster});
-    const raw=oracle(lot,{mistakes:provider==='noisy'?NOISE[lot.id]??[]:[]});
-    // As the ModelRouter does in production: every model call is a step of the trace, with model, tokens and duration.
-    const fake={calls:raw.calls,respond:call=>traceStep('model_call',call.schemaName,null,()=>raw.respond(call),
+    if(provider==='real'&&await real.beforeLot?.(lot)===false)break;
+    const started=performance.now();
+    // As the ModelRouter does in production: every model call is a step of the trace, with model, tokens and duration. The real
+    // provider is the router itself, which traces its own calls.
+    const raw=provider==='real'?null:oracle(lot,{mistakes:provider==='noisy'?NOISE[lot.id]??[]:[]});
+    const fake=provider==='real'?{calls:[],respond(call){this.calls.push(call.schemaName);return real.provider.respond(call);},embed:(...input)=>real.provider.embed?.(...input),
+      inspectionsAtOnce:limit=>real.provider.inspectionsAtOnce?.(limit)??limit}
+      :{calls:raw.calls,respond:call=>traceStep('model_call',call.schemaName,null,()=>raw.respond(call),
       output=>({output:null,model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens}))};
-    const scope={signal:AbortSignal.timeout(60000),authorize:async()=>{}};
+    const scope={signal:AbortSignal.timeout(provider==='real'?600000:60000),authorize:async()=>{}};
     const {result:{prepared,readings},steps}=await captureTrace(async()=>{
     const prepared=await new DocumentQuality(fake,undefined,'visual',nativeText,dossier,transcription).preparePdf(source,client.cpf.replace(/\D/g,''),scope,{clientName:client.name,catalog});
     const archive=new DocumentArchive({},{},fake),readings=new Map();
@@ -86,9 +96,11 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
     });
     attribution.push({id:lot.id,...attribute(steps)});
     for(const name of fake.calls)calls[name]=(calls[name]??0)+1;
-    results.push({id:lot.id,prepared});
+    const usage=[...prepared.usage,...[...readings.values()].flatMap(reading=>reading.usage??[])],ms=Math.round(performance.now()-started);
+    results.push({id:lot.id,prepared,usage,ms});
     scores.push(scoreLot(lot,{documents:prepared.documents,held:prepared.held,holderDifferences:prepared.holderDifferences,textPages:prepared.report.textPages,
       readings,pages:prepared.report.pages,dossier:prepared.dossier}));
+    if(provider==='real'&&await real.afterLot?.(lot,usage,ms)===false)break;
   }
   return {scores,results,summary:summarize(scores,calls),attribution,byStage:byStage(attribution),routing:routing(attribution)};
 }
