@@ -91,6 +91,12 @@ export const DOCUMENT_SHARING: boolean = false;
  * without a new vision call; a page with [ilegível] or a visual problem stays marked for a new visual check when needed.
  */
 export const INSPECTION_TRANSCRIPTION: boolean = false;
+/**
+ * Busca e Peças sobre a ficha (etapa 8), experimental and off: a section whose text did not change keeps the embedding already stored
+ * (selective indexing); a passage with an illegible part comes back marked uncertain in the search; in the pleadings, a page marked
+ * illegible is flagged, and a datum that only uncertain pages support is checked on the original page before it counts as a fact.
+ */
+export const DOCUMENT_EVIDENCE: boolean = false;
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
 /** Runs a request with the provider the person chose; every flow inside it resolves tiers there. */
 export const withModelProvider = <T>(provider: ModelProviderName | undefined, work: () => Promise<T>) =>

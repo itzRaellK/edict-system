@@ -11,7 +11,7 @@ import type {Actor,Usage,ReportRunProgress} from '../contracts.js';
 import type {OpenAIProvider,ModelProvider} from '../agents/provider.js';
 import type {ObjectStore,StoredObject} from '../integrations/backblaze.js';
 import type {ContextEvidence,Specialist} from '../agents/sophia-contract.js';
-import {currentModelProvider,executionSettings,LOCAL_DOCUMENTS,type ModelChoice} from '../settings.js';
+import {currentModelProvider,DOCUMENT_EVIDENCE,executionSettings,LOCAL_DOCUMENTS,type ModelChoice} from '../settings.js';
 import {withSession} from '../record-management.js';
 import {ServiceError,publicError} from '../errors.js';
 import {documentRecord,documentStep,type DocumentWork} from './attribution.js';
@@ -444,7 +444,7 @@ export class DocumentArchive {
    const id=item.id,isChat=item.retention==='chat';
    if(item.area==='client')return this.storeContext(actor,item,claim,extraction,analysis,notes,usage,signal,authorize);
    const chunks=isChat?[]:sections(extraction.units),indexed:any[]=[];
-   for(let start=0;start<chunks.length;start+=32){signal.throwIfAborted();const batch=chunks.slice(start,start+32);await authorize?.();const embedded=await this.provider.embed(batch.map(item=>item.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,index)=>({...chunk,embedding:embedded.vectors[index]})));}
+   indexed.push(...await this.embedSections(id,chunks,signal,authorize,usage));
    const key=item.original_key.replace(/original\.[^/]+$/,'extracted.json'),manifest={version:1,documentId:id,...extraction,analysis,readingNotes:notes};
    const bytes=Buffer.from(JSON.stringify(manifest));if(bytes.length>executionSettings.documents.maxExpandedBytes)throw new ServiceError('document_too_large',413);
    if(!isChat)await this.store.put(key,bytes,'application/json',signal);
@@ -470,7 +470,7 @@ export class DocumentArchive {
    contextPublished=true;
    if(restoreOnly)return usage;
    const chunks=sections(extraction.units),indexed:any[]=[];
-   for(let start=0;start<chunks.length;start+=32){signal.throwIfAborted();const batch=chunks.slice(start,start+32);await authorize?.();const embedded=await this.provider.embed(batch.map(entry=>entry.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,index)=>({...chunk,embedding:embedded.vectors[index]})));}
+   indexed.push(...await this.embedSections(item.id,chunks,signal,authorize,usage));
    const args=[actor.authId,actor.id,item.id,claim,JSON.stringify(data()),JSON.stringify(indexed)];
    signal.throwIfAborted();
    if(indexed.length<=128)await this.rpc('finish_processing',args);
@@ -492,6 +492,28 @@ export class DocumentArchive {
    if(contextPublished)throw new ServiceError('document_context_index_pending',cause.status,cause.detail??cause.code);
    throw error;
   }
+ }
+ /**
+  * The embeddings of a document's sections. Etapa 8 (DOCUMENT_EVIDENCE): a section whose text did not change keeps the embedding
+  * already stored for this document, so reading or publishing again only embeds what changed (nothing, when the text is the same).
+  * Without the key, every section is embedded again, as before.
+  */
+ /** Etapa 8 key for this archive (DOCUMENT_EVIDENCE by default; tests turn it on for one instance). */
+ evidence=DOCUMENT_EVIDENCE;
+ private async embedSections(documentId:string,chunks:ReturnType<typeof sections>,signal:AbortSignal,authorize:(()=>Promise<void>)|undefined,usage:Usage[]){
+  const known=new Map<string,number[]>();
+  if(this.evidence&&chunks.length){
+   const {rows}=await this.database.query<{content:string;embedding:string}>(`SELECT content,embedding::text AS embedding FROM documents.sections WHERE document_id=$1 AND status='active'`,[documentId])
+    .catch(()=>({rows:[] as {content:string;embedding:string}[]}));
+   for(const row of rows)known.set(row.content,JSON.parse(row.embedding) as number[]);
+  }
+  const missing=[...new Set(chunks.map(chunk=>chunk.text).filter(text=>!known.has(text)))];
+  for(let start=0;start<missing.length;start+=32){
+   signal.throwIfAborted();const batch=missing.slice(start,start+32);await authorize?.();
+   const embedded=await this.provider.embed(batch,signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});
+   batch.forEach((text,index)=>known.set(text,embedded.vectors[index]!));
+  }
+  return chunks.map(chunk=>({...chunk,embedding:known.get(chunk.text)!}));
  }
  /** The client a folder document belongs to, read in the person's session (the backend role does not read the table). */
  private async clientOf(actor:Actor,id:string){
@@ -774,7 +796,11 @@ export class DocumentArchive {
     ?(await this.database.query(`WITH candidates AS MATERIALIZED (SELECT s.document_id,s.unit_label,s.start_offset,s.end_offset,s.content,s.embedding,v.name FROM documents.sections s JOIN documents.document_overview v ON v.id=s.document_id WHERE s.status='active' AND v.retention='archive' AND v.area='client' AND v.client_id=$2 AND ($3::uuid IS NULL OR v.case_id=$3 OR EXISTS(SELECT 1 FROM documents.case_references r WHERE r.case_id=$3 AND r.id=v.id))) ${select}`,[vector,target.clientId,target.caseId])).rows
     :(await this.database.query(`WITH candidates AS MATERIALIZED (SELECT s.document_id,s.unit_label,s.start_offset,s.end_offset,s.content,s.embedding,v.name FROM documents.sections s JOIN documents.document_overview v ON v.id=s.document_id WHERE s.status='active' AND v.retention='archive' AND v.processing_state='ready' AND v.area<>'client' AND (v.owner_id=$2 OR v.scope='organization')) ${select}`,[vector,actor.id])).rows;
    const empty=target?'Nenhum trecho dos documentos deste cliente corresponde à pesquisa. Os documentos ainda não lidos não entram aqui: use client_folder_find para ver a pasta.':'Nenhum trecho do conhecimento do escritório corresponde à pesquisa. Para documentos de clientes, informe o cliente.';
-   return answer({client:target?.client??null,process:target?.process??null,items:rows,...(rows.length?{}:{note:empty})},rows,usage);
+   // Etapa 8: a passage with an illegible part is not a confirmed fact; the answer says so and points to the original page.
+   const uncertain=this.evidence&&rows.some((row:{content:string})=>row.content.includes('[ilegível]'));
+   const items=this.evidence?rows.map((row:{content:string})=>row.content.includes('[ilegível]')?{...row,incerto:true}:row):rows;
+   return answer({client:target?.client??null,process:target?.process??null,items,...(rows.length?{}:{note:empty}),
+     ...(uncertain?{aviso:'Trechos com incerto=true têm partes ilegíveis: não os trate como fato confirmado; confira a página original (unit_label) antes de afirmar.'}:{})},rows,usage);
   }},
   {id:'document_read',kind:'tool',requestSchema:documentReadRequest,description:'Ler o texto integral extraído de um documento em partes. Retorna até 12000 caracteres e nextOffset. Leia as próximas partes se a pergunta exigir; cobertura parcial é informada.',run:async(request)=>{
    let value:unknown;try{value=JSON.parse(request);}catch{throw new ServiceError('invalid_request',400);}

@@ -33,6 +33,8 @@ export interface PleadingCase {
   documents:readonly PleadingDocument[];
   /** What the office registered about the person (demands, interactions, notes): it guides, and is never evidence. */
   context?:unknown;
+  /** Etapa 8 (DOCUMENT_EVIDENCE): pages with an illegible part are flagged, and what only they support is checked on the original. */
+  evidenceRules?:boolean;
   /** Looks at an original page to settle a doubt; null when it does not answer. */
   look?(document:number,page:number,question:string):Promise<string|null>;
   /** Finds the judge, the INSS agency and the precedents in the registered references. */
@@ -130,13 +132,46 @@ export function ages(text:string,today:string){
 }
 const readingText=({kind,summary,points,uncertainties,issues}:DocumentReading)=>Object.fromEntries(Object.entries({tipo:kind,resumo:summary,pontos:points,duvidas:uncertainties,problemas:issues})
   .filter(([,value])=>value&&value.length));
-const hasDoubts=(subject:PleadingCase)=>!!subject.look&&subject.documents.some(document=>document.known?.uncertainties?.length||document.known?.issues?.length||(document.total??0)>document.pages.length);
+/** Etapa 8: a page without text, or with a passage marked illegible, is uncertain evidence. */
+export const uncertainPage=(text:string)=>!text.trim()||text.includes('[ilegível]');
+const hasDoubts=(subject:PleadingCase)=>!!subject.look&&subject.documents.some(document=>document.known?.uncertainties?.length||document.known?.issues?.length||(document.total??0)>document.pages.length
+  ||subject.evidenceRules&&document.pages.some(uncertainPage));
+const onlyUncertain=(item:Pick<GatheredItem,'status'|'sources'>,subject:PleadingCase)=>(item.status==='found'||item.status==='conflict')&&item.sources.length>0
+  &&item.sources.every(source=>{const page=source.page&&subject.documents[source.document-1]?.pages[source.page-1];return typeof page==='string'&&uncertainPage(page);});
+/**
+ * Etapa 8: each datum that only uncertain pages support becomes a check of the original page, chosen by code (the model may not
+ * have asked). One per page, after the model's own doubts.
+ */
+export function uncertainDoubts(information:readonly GatheredItem[],subject:PleadingCase,asked:readonly Omit<PageCheck,'answer'>[]):Omit<PageCheck,'answer'>[]{
+  if(!subject.evidenceRules)return [];
+  const seen=new Set(asked.map(item=>item.document+':'+item.page)),found:Omit<PageCheck,'answer'>[]=[];
+  for(const item of information){
+    if(!onlyUncertain(item,subject))continue;
+    const source=item.sources.find(entry=>entry.page)!,key=source.document+':'+source.page;
+    if(seen.has(key))continue;seen.add(key);
+    found.push({document:source.document,page:source.page!,question:`A página tem trecho ilegível. Confirme, copiando do original: ${item.name}${item.value?` (lido como "${item.value}")`:''}.`});
+  }
+  return found;
+}
+/**
+ * Etapa 8: after the checks, a datum that only uncertain pages support and that no answered check of those pages confirmed stays a
+ * conflict, with the reason: it is never written as a confirmed fact.
+ */
+export function holdUncertain(information:readonly GatheredItem[],subject:PleadingCase,checks:readonly PageCheck[]):GatheredItem[]{
+  if(!subject.evidenceRules)return [...information];
+  return information.map(item=>{
+    if(item.status!=='found'||!onlyUncertain(item,subject))return item;
+    const confirmed=checks.some(check=>check.answer&&item.sources.some(source=>source.document===check.document&&source.page===check.page));
+    return confirmed?item:{...item,status:'conflict' as const,note:'Só aparece em página com trecho ilegível, e a conferência na página original não confirmou. Confira antes de usar.'};
+  });
+}
 const pagesOf=(document:PleadingDocument)=>Math.max(document.total??0,document.pages.length);
 const caseText=(subject:PleadingCase)=>'<caso>\n'+JSON.stringify({hoje:subject.today,cliente:{nome:subject.client.name,...subject.client.registration},processo:subject.process,
-  orientacao:subject.guidance??null,...(subject.context?{contexto:subject.context}:{}),documentos:subject.documents.map((document,index)=>({numero:index+1,titulo:document.title,
+  orientacao:subject.guidance??null,...(subject.context?{contexto:subject.context}:{}),
+  ...(subject.evidenceRules?{aviso_paginas:'Página com incerta=true tem trecho ilegível ou não tem texto: o que vem só dela não é fato confirmado; peça a conferência (checks).'}:{}),documentos:subject.documents.map((document,index)=>({numero:index+1,titulo:document.title,
     ...(document.known?{leitura:readingText(document.known)}:{}),idade_em_meses:ages(document.pages.join('\n'),subject.today),
     ...(document.total&&document.total>document.pages.length?{total_de_paginas:document.total,aviso:'As páginas ausentes não couberam: use a leitura e, se precisar, peça para conferir.'}:{}),
-    paginas:document.pages.map((content,page)=>({pagina:page+1,texto:content})),
+    paginas:document.pages.map((content,page)=>({pagina:page+1,texto:content,...(subject.evidenceRules&&uncertainPage(content)?{incerta:true}:{})})),
     ...(document.checks?.length?{conferencias:document.checks.map(({page,question,answer})=>({pagina:page,pergunta:question,resposta:answer}))}:{})}))})+'\n</caso>';
 /** The case with the doubts already taken to the originals. */
 export const withChecks=(subject:PleadingCase,checks:readonly PageCheck[]=[]):PleadingCase=>checks.length?{...subject,documents:subject.documents.map((document,index)=>{
@@ -216,9 +251,11 @@ export const missingInformation=(work:Pick<PleadingWork,'information'>)=>work.in
 
 export async function preparePleading(provider:ModelProvider,knowledge:PleadingKnowledge,subject:PleadingCase,signal:AbortSignal,usage:Usage[]=[]):Promise<PleadingWork>{
   const chosen=await chooseKnowledge(provider,knowledge,subject,signal,usage);
-  const first=await gatherInformation(provider,chosen.guides,subject,signal,usage),checks=await settle(subject,first.doubts);
+  const first=await gatherInformation(provider,chosen.guides,subject,signal,usage);
+  const checks=await settle(subject,[...first.doubts,...uncertainDoubts(first.information,subject,first.doubts)]);
   // What the originals answered may change what was found, so the case is gathered again with it.
-  const {information,residence,subjects}=checks.length?await gatherInformation(provider,chosen.guides,withChecks(subject,checks),signal,usage):first;
+  const gathered=checks.length?await gatherInformation(provider,chosen.guides,withChecks(subject,checks),signal,usage):first;
+  const {residence,subjects}=gathered,information=holdUncertain(gathered.information,subject,checks);
   const references=await subject.references?.({residence,subjects});
   return {...chosen,...(knowledge.officeMemory?.length?{officeMemory:knowledge.officeMemory}:{}),information,...(checks.length?{checks}:{}),...(references?{references}:{})};
 }

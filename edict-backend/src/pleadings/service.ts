@@ -10,7 +10,7 @@ import {ServiceError,publicError} from '../errors.js';
 import {guard} from '../failures.js';
 import type {Backblaze} from '../integrations/backblaze.js';
 import {withSession,type RecordDatabase} from '../record-management.js';
-import {executionSettings} from '../settings.js';
+import {DOCUMENT_EVIDENCE,executionSettings} from '../settings.js';
 import {withUsage} from '../ai-usage.js';
 import {checkBase,readPleading,renderPleading,type Signature} from './docx.js';
 import {readPersonContext} from '../context-read.js';
@@ -236,6 +236,7 @@ export class Pleadings {
       process:Object.fromEntries(Object.entries({area:pleading.area,tipo_de_acao:pleading.matter,tipos_secundarios:(pleading.secondary as {name:string}[]).map(item=>item.name).join(', '),
         protocolo:pleading.protocol_number,numero_cnj:pleading.lawsuit_number,etapa:pleading.step}).filter((entry):entry is [string,string]=>!!entry[1])),
       ...(pleading.instructions?{guidance:pleading.instructions}:{}),signatures:loaded.signatures,documents:read.documents.map(({id:_id,...document})=>document),...(loaded.context?{context:loaded.context}:{}),
+      ...(DOCUMENT_EVIDENCE?{evidenceRules:true}:{}),
       // One doubt that cannot be taken to the original stays a doubt; it never stops the pleading.
       look:(document,page,question)=>lookAtOriginal(this.services.provider,this.services.archive,actor,read.documents[document-1]!.id,page,question,signal,looked)
         .catch(error=>{if(signal.aborted)throw error;guard(Promise.reject(error),'Peças · conferência no original',actor.id);return null;}),
