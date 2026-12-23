@@ -5,7 +5,7 @@ import type {ResponseInputItem} from 'openai/resources/responses/responses';
 import type {ModelProvider} from '../agents/provider.js';
 import type {Usage,ReportRunProgress} from '../contracts.js';
 import {ServiceError} from '../errors.js';
-import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,executionSettings,
+import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,NATIVE_TEXT_TRIAGE,executionSettings,
   type DocumentInspectionProfile,type DocumentInspectionStrategy} from '../settings.js';
 import type {Extraction} from './extract.js';
 import type {TreatmentCheckpoints} from './archive.js';
@@ -15,6 +15,7 @@ import {incompleteDocumentResponse,readingUnavailable,readWithRetry} from './rea
 import {validCnpj,validCpf} from '../privacy/personal-data.js';
 import {inParallel,sharedLimit} from '../parallel.js';
 import {startTriage,type PageRoute} from './triage.js';
+import {pageSignals,pageTexts,routePages,textHolder} from './native-pages.js';
 
 export interface QualityInput {
   id:string;
@@ -52,6 +53,8 @@ export interface QualityReport {
   inspection:'visual'|'hybrid'|'extraction_only';
   pages:z.output<typeof pageReview>[];
   limitations:string[];
+  /** Pages read from the text of the PDF instead of the vision model (text route of the triage), by page number. */
+  textPages?:number[];
 }
 interface QualityScope {
   signal:AbortSignal;
@@ -200,7 +203,7 @@ export function documentHolder(holders:readonly {name:string|null;document:strin
 
 export class DocumentQuality {
   constructor(private readonly provider:ModelProvider,private readonly inspectionProfile:DocumentInspectionProfile=DOCUMENT_INSPECTION_PROFILE,
-    private readonly inspectionStrategy:DocumentInspectionStrategy='visual'){}
+    private readonly inspectionStrategy:DocumentInspectionStrategy='visual',private readonly nativeText:boolean=NATIVE_TEXT_TRIAGE){}
 
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
@@ -269,8 +272,26 @@ export class DocumentQuality {
     for(const [index,route] of (triage?.initial??[]).entries()){
       if(route&&route.kind!=='vision')byPage[index]=route.review;
     }
-    // Knowing first whether the pod answers decides how many pages go at once.
-    await scope.beforeVision?.();
+    // Text route: a page made by a system, readable and with nothing drawn over it, is read from its text. Any doubt, or a
+    // page with two or more people, stays with the vision; a failure to read the text leaves every page to the vision.
+    const textPages=new Set<number>();
+    if(this.nativeText&&pdf&&!flattened&&source.bytes){
+      try{
+        const texts=source.extraction?.coverage==='full'&&source.extraction.units.length===total?source.extraction.units.map(unit=>unit.text)
+          :await pageTexts(source.bytes,total,scope.signal);
+        if(texts)for(const [index,route] of routePages(texts.map((text,index)=>pageSignals(pdf,index,text))).entries()){
+          if(byPage[index]||route.kind==='vision')continue;
+          const holder=textHolder(texts[index]!);
+          if(holder.people>1)continue;
+          byPage[index]=route.kind==='blank'
+            ?{page:index+1,type:'',identification:'Página em branco.',findings:[{kind:'blank',detail:'Página sem texto nem desenho.'}],rotationCorrection:0,holder:{name:null,document:null}}
+            :{page:index+1,type:'',identification:texts[index]!.trim().replace(/[ \t]+/g,' ').slice(0,1500),findings:[],rotationCorrection:0,holder:{name:null,document:holder.document}};
+          textPages.add(index);
+        }
+      }catch{scope.signal.throwIfAborted();}
+    }
+    // Knowing first whether the pod answers decides how many pages go at once (only when some page still needs vision).
+    if(byPage.filter(Boolean).length<total)await scope.beforeVision?.();
     let completed=byPage.filter(Boolean).length;
     const {concurrentCalls:ofPod,pagesPerCall}=DOCUMENT_INSPECTION_PROFILES[this.inspectionProfile];
     const concurrentCalls=this.provider.inspectionsAtOnce?.(ofPod)??ofPod;
@@ -343,7 +364,7 @@ export class DocumentQuality {
       });
       const resolved=await routes;
       scope.signal.throwIfAborted();
-      const kinds=Array.from({length:total},(_,index)=>resolved?.[index]?.kind??triage?.initial[index]?.kind??'vision');
+      const kinds=Array.from({length:total},(_,index)=>textPages.has(index)?'native' as const:resolved?.[index]?.kind??triage?.initial[index]?.kind??'vision');
       const localPages=kinds.filter(kind=>kind!=='vision').length;
       if(localPages){
         await scope.authorize();
@@ -357,6 +378,7 @@ export class DocumentQuality {
       await routes;
     }
     report.pages=byPage;
+    if(textPages.size)report.textPages=[...textPages].map(index=>index+1);
     scope.signal.throwIfAborted();
     return {report,usage};
   }
@@ -393,8 +415,9 @@ export class DocumentQuality {
     const planKey=JSON.stringify(['grouping-v5',source.inspectionKey??source.sha256]);
     const cachedPlan=grouping.safeParse(await scope.checkpoints?.read(planKey));
     const plan=cachedPlan.success?cachedPlan.data:await this.ask(grouping,'document_quality_grouping',
-      'Agrupe páginas pelo documento de que fazem parte. Use continuidade, paginação, título, datas e o papel de cada pessoa. Mantenha frente e verso juntos. Uma carta, contrato ou conversa pode citar várias pessoas e continuar sendo um documento só. Separe exemplares independentes do mesmo tipo quando a identificação mostra pessoas diferentes. Uma mudança de nome por si só não divide um documento contínuo. Use reviewPages se não puder agrupar. Cada página deve aparecer uma única vez. Use tipos curtos em português, sem nomes ou números.',
-      [{role:'user',content:JSON.stringify(report.pages.map(({holder:_holder,...page},index)=>({...page,subject:pageHolder(report.pages[index]!).name})))}],scope,usage,executionSettings.agents.flows.documentAnalysis);
+      'Agrupe páginas pelo documento de que fazem parte. Use continuidade, paginação, título, datas e o papel de cada pessoa. Mantenha frente e verso juntos. Uma carta, contrato ou conversa pode citar várias pessoas e continuar sendo um documento só. Separe exemplares independentes do mesmo tipo quando a identificação mostra pessoas diferentes. Uma mudança de nome por si só não divide um documento contínuo. Use reviewPages se não puder agrupar. Cada página deve aparecer uma única vez. Use tipos curtos em português, sem nomes ou números.'+
+      (report.textPages?.length?' Páginas com readFrom pdf_text não passaram pela inspeção visual: type está vazio e identification traz o texto da própria página; deduza o tipo pelo texto e agrupe normalmente.':''),
+      [{role:'user',content:JSON.stringify(report.pages.map(({holder:_holder,...page},index)=>({...page,subject:pageHolder(report.pages[index]!).name,...(report.textPages?.includes(page.page)?{readFrom:'pdf_text'}:{})})))}],scope,usage,executionSettings.agents.flows.documentAnalysis);
     const review=new Set(plan.reviewPages);
     const all=[...plan.documents.flatMap(item=>item.pages),...plan.reviewPages];
     if(all.length!==report.pages.length||new Set(all).size!==all.length||all.some(page=>page>report.pages.length)){

@@ -264,3 +264,56 @@ Nos dois casos, os problemas visuais (desfoque, corte, escuridão) não se aplic
 2. **Opção 1** (o agrupamento recebe o texto) como primeira tentativa, porque não acrescenta chamada.
 3. **Medir pelo teste de contagem:** o contrato de 4 páginas deve sair de 7 chamadas para 3. Depois, a qualidade numa rodada paga quando houver orçamento.
 4. Reaproveitar o texto como **o texto da página na ficha de trabalho**: extrair uma vez e compartilhar, como no princípio definido.
+
+## Rota de texto na triagem: implementação experimental (23/12/2026) [código + testes sem custo]
+
+Aprovada pelo usuário: chave desligada, sem avaliações pagas e, na dúvida, a visão.
+
+**Chave:** `NATIVE_TEXT_TRIAGE` em `edict-backend/src/settings.ts`, `false`. Desligada, o tratamento segue exatamente como antes: o teste de contagem continua com 4 visões no contrato de 4 páginas.
+
+**Como funciona quando ligada:**
+- `src/document-processing/native-pages.ts` lê o desenho de cada página pelo conteúdo do PDF: imagens com a área desenhada, curvas, campos e anotações, rotação, texto invisível (`3 Tr`), texto girado (`Tm` ou `cm` girado) e quantas vezes há texto desenhado.
+- O texto da página vem da extração do anexo, quando ela é completa e tem uma unidade por página, ou do `pdftotext`.
+- **Rotas, em ordem de prioridade:**
+  1. texto desenhado que a leitura não extraiu → visão;
+  2. sem texto nem desenho → em branco, por código, com o achado `blank`; o documento fica retido como hoje;
+  3. imagem acima de metade da página → visão (digitalizada);
+  4. texto invisível ou danificado → visão;
+  5. página ou texto girado → visão;
+  6. menos de 80 caracteres → visão;
+  7. imagem, curva, campo ou anotação → visão só nessa página;
+  8. o resto → texto.
+- **Logotipo:** a mesma imagem (o mesmo objeto, no mesmo lugar) em todas as páginas de um documento de duas ou mais páginas é cabeçalho e não manda a página para a visão.
+- **Titular:** a página com exatamente um CPF válido tem esse CPF como titular. A página com dois ou mais CPFs fica com a visão.
+- Em `quality.ts`, cada página da rota de texto entra na inspeção com `type` vazio e o texto em `identification`. Ela não é gravada nos pontos de controle visuais e aparece em `report.textPages`. O agrupamento recebe `readFrom:'pdf_text'` nessas páginas, com uma frase a mais na instrução, só quando elas existem.
+- Se nenhuma página precisar de visão, o pod nem é consultado.
+- Uma falha ao ler o texto deixa todas as páginas com a visão.
+
+**Testes:** `tests/native-pages.test.mjs`, 9 testes, todos os casos pedidos pelo usuário:
+- logotipo repetido em todas as páginas → texto; logotipo numa página só → visão;
+- texto invisível e texto danificado → visão;
+- texto girado e página girada → visão;
+- PDF misto, com uma página digitalizada no meio → visão só nela;
+- assinatura em imagem, traço e campo sobre o texto → visão;
+- titular pelo texto;
+- integração: contrato de 4 páginas com 0 visões (eram 4), e o agrupamento recebe o texto; com assinatura na última página, 1 visão.
+
+**No container, com o Poppler** (`scripts/check-native-route.mjs`): num PDF de 5 páginas com logotipo em todas, 3 páginas foram para o texto, a da assinatura para a visão e a que só tem logotipo para a visão ("pouco texto", do lado seguro). A leitura levou 91 ms.
+
+Suíte: 361 testes, 355 passam, nenhuma falha, 6 pulados.
+
+**Achados dos próprios testes, já corrigidos:**
+- A leitura das anotações quebrava em página sem anotação. Em produção, isso teria mandado tudo para a visão por falha.
+- Uma página com texto desenhado que a leitura não extrai era tratada como em branco. Agora vai para a visão.
+- O nome de uma imagem muda de página para página. O logotipo é reconhecido pelo objeto.
+
+**Antes de ligar** (decisão do usuário):
+- testar PDFs reais de sistemas (INSS, bancos, tribunais), com dados fictícios ou anonimizados;
+- uma rodada paga que compare tipo e titular tirados do texto com os da visão;
+- conferir o efeito no `ai.usage`.
+
+## Tabela de tipos: edição e auditoria (decisão do usuário, 23/12/2026)
+
+- **Edição:** qualquer usuário ativo, sem reintroduzir permissões, como no resto do Edict.
+- **Auditoria:** cada alteração registrada com autor, data, valor anterior e novo valor. O trigger único `audit.log_change()` já registra o autor, a data e a foto do registro (`audit.event_snapshots`), com a lista dos campos alterados, mas a foto vale só por 90 dias e mostra o estado novo. O valor anterior só aparece comparando com a foto do evento anterior. **Para ter "antes → depois" permanente**, o desenho da tabela precisa prever isso, por exemplo uma foto com o valor anterior dos campos alterados. A decisão fica para quando a tabela for implementada.
+- **Regras obrigatórias de segurança e integridade** (CPF/CNPJ, retenção mínima, tipos fora de propósito, nome do arquivo) continuam só no código; a tabela não passa por cima delas.

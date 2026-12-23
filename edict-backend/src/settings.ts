@@ -67,6 +67,12 @@ export const ORGANIZATION_ARCHITECTURE: 'agent' | 'tools' = 'tools';
  */
 export const DETERMINISTIC_SERVICES: 'agent' | 'tools' = 'agent';
 export const SOPHIA_PROMPT_LAYOUT: 'current' | 'cached' = 'cached';
+/**
+ * Text route of the triage (docs/plans/diagnostico-agentes-documentais.md), experimental and off: in a PDF made by a system,
+ * a page with readable text and nothing drawn over it is read from its text instead of the vision model; a blank page is
+ * told by code. Any doubt (image, stroke, field, rotation, invisible or damaged text) keeps the vision. Scans are unchanged.
+ */
+export const NATIVE_TEXT_TRIAGE: boolean = false;
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
 /** Runs a request with the provider the person chose; every flow inside it resolves tiers there. */
 export const withModelProvider = <T>(provider: ModelProviderName | undefined, work: () => Promise<T>) =>
