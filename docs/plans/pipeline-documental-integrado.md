@@ -21,7 +21,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 1 | Diagnóstico documental | 1 | ✅ concluída |
 | 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ✅ concluída (sem gasto) |
 | 3 | Triagem determinística de PDFs | 2 | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada |
-| 4 | Ficha documental unificada | 3 | ⚪ pendente (desenho aprovado) |
+| 4 | Ficha documental unificada | 3 | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`) |
 | 5 | Catálogo de tipos do escritório | 6 | ⚪ pendente (conceito aprovado) |
 | 6 | Compartilhamento entre agentes | 4 | ⚪ pendente |
 | 7 | Inspeção e transcrição integradas | 5 | ⚪ pendente (experimento a preparar) |
@@ -318,6 +318,40 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - o manifesto cresce, e a ficha guarda texto pessoal: segue a retenção do documento, como hoje;
   - reverter é parar de gravar os campos novos; o leitor ignora o que não conhece.
 - **Estado:** pendente.
+
+- **Implementado (23/12/2026), experimental, sem banco e sem efeito nas decisões:** `edict-backend/src/document-processing/dossier.ts`, atrás de `DOCUMENT_DOSSIER` (desligada). Os seis requisitos do usuário:
+  - **Versionamento:** a ficha tem `version: 1`, e cada etapa tem a versão do seu contrato (`STAGE_VERSIONS`). `readDossier` lê a ficha atual e converte o manifesto antigo do contexto do documento numa ficha de legado: texto e entendimento com autor `legacy` e confiança `inferido`. O que não se lê é recusado.
+  - **Rastreabilidade:** cada informação é um campo com valor, confiança, autor (etapa, versão e data) e evidência (páginas), mais as etapas que a confirmaram.
+  - **Confiança:**
+    - `confirmado` quando outra etapa concorda, ou quando é fato de código (rota, texto do PDF, regras);
+    - `inferido` quando vem de um modelo sozinho;
+    - `incerto` para a página ilegível ou o resumo pendente;
+    - `contestado` quando há divergência.
+  - **Divergências:** valor diferente nunca sobrescreve, nem quando vem da etapa dona do campo. Vira registro em `divergences` (o valor mantido e o oferecido, com as etapas), e o campo passa a `contestado`. Hoje, a inspeção confirma ou contesta o tipo dado pelo agrupamento, e a leitura também: é a repetição do diagnóstico, agora com rastro.
+  - **Reprocessamento seletivo:** `invalidate` limpa só o que a mudança afeta e devolve o que limpou:
+    - página alterada → a página, os documentos dela e o que veio deles;
+    - contrato novo de uma etapa → só o que ela escreveu com a versão antiga, e o que depende disso (fatos novos refazem o entendimento).
+    
+    `staleSlots` lista o que ficou para trás.
+  - **Integridade:** o original e as páginas são só referência (id, nome, sha256, total). Página fora do arquivo e documento não agrupado são recusados.
+- **Páginas ausentes e numeração inconsistente** (`paginationGaps`):
+  - só contam marcas de página nas três primeiras e nas três últimas linhas ("Página 3 de 4", "Pág. 3/4", "3/4" sozinho na linha, "fl. 12" sozinho);
+  - "1 de N" ou um total novo abre outra sequência, como um anexo;
+  - apontam pendência: o buraco, a página repetida ou voltando, a sequência que termina antes do total e a que começa depois do 1;
+  - cláusula, artigo, data, valor, número de processo e "página 3 de 4" no meio do texto não contam (testado).
+- **No tratamento:** `preparePdf` monta a ficha a partir do relatório da inspeção, do agrupamento, do titular e da retenção, e grava nos pontos de controle (`dossier-v1` + sha256). O agente acrescenta a leitura de cada documento (`recordReadings`: tipo, fatos com página e entendimento). Nenhuma decisão lê a ficha ainda: isso é a etapa 6.
+- **Na base da etapa 2** (`--dossier`):
+  - com o oráculo e a rota de texto, **nenhuma falha**: a página ausente, antes uma lacuna grave, agora é apontada, sem alarme falso nos outros 16 lotes, e nenhuma divergência;
+  - com os erros injetados, o tipo errado do contracheque ("Recibo") aparece como divergência entre o agrupamento e a inspeção, sem sobrescrever.
+- **Testes:**
+  - `tests/dossier.test.mjs`, 9: autoria, confirmação, divergência, invalidação por página e por versão, ficha de legado, integridade, páginas ausentes, anexo, numeração inconsistente e números que não são paginação;
+  - mais 2 em `tests/evals-documents.test.mjs`.
+  
+  Suíte: 381, 375 passam, nenhuma falha.
+- **Limites:**
+  - a ficha ainda não substitui o manifesto do Backblaze (fica nos pontos de controle temporários);
+  - a marca de página em cabeçalho é lida pelas linhas do texto, não pela posição na página;
+  - na página digitalizada, a numeração depende da identificação da inspeção até a etapa 7.
 
 ## Etapa 5 — Catálogo de tipos do escritório
 

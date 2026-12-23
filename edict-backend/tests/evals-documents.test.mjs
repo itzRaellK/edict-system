@@ -63,3 +63,15 @@ test('atribuição: o resultado reaproveitado vira passo sem chamada, e o custo 
   assert.deepEqual(second.steps.map(step=>[step.stage,step.reused??false,step.calls]),[['inspection',true,0],['grouping',true,0]]);
   assert.equal(second.steps[0].cost,0,'passo sem chamada custa zero');
 });
+
+test('ficha ligada: a página ausente é apontada, sem alarme falso nos outros lotes, e a ficha volta igual pelo JSON',async()=>{
+  const {scores,summary}=await runBase({provider:'oracle',dossier:true,nativeText:true});
+  assert.deepEqual(summary.falhas,{critica:0,grave:0,leve:0});
+  assert.equal(scores.find(score=>score.id==='pagina-ausente').worst,null);
+  assert.deepEqual(summary.divergencias,{});
+});
+
+test('ficha ligada: o tipo errado do agrupamento é contestado pela inspeção e vira divergência, sem sobrescrever',async()=>{
+  const {scores}=await runBase({provider:'noisy',dossier:true});
+  assert.deepEqual(scores.find(score=>score.id==='contracheque').divergences,['documents[].type: grouping × inspection']);
+});

@@ -73,6 +73,12 @@ export const SOPHIA_PROMPT_LAYOUT: 'current' | 'cached' = 'cached';
  * told by code. Any doubt (image, stroke, field, rotation, invisible or damaged text) keeps the vision. Scans are unchanged.
  */
 export const NATIVE_TEXT_TRIAGE: boolean = false;
+/**
+ * Ficha documental (docs/plans/pipeline-documental-integrado.md, etapa 4), experimental and off: the treatment also records what
+ * each stage produced in one versioned ficha (pages, documents, holder, retention, facts, pending, divergences) and keeps it with the
+ * checkpoints. It only records: no decision of the treatment reads it yet.
+ */
+export const DOCUMENT_DOSSIER: boolean = false;
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
 /** Runs a request with the provider the person chose; every flow inside it resolves tiers there. */
 export const withModelProvider = <T>(provider: ModelProviderName | undefined, work: () => Promise<T>) =>

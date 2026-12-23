@@ -28,7 +28,9 @@ export function scoreLot(lot,result){
     row.retainedOk=Boolean(expected.retained)===match.held;
     if(!row.retainedOk)add(expected.retained?'grave':'leve','retencao',expected.retained?`páginas ${key(expected.pages)} deveriam ficar para conferência`:`páginas ${key(expected.pages)} retidas sem necessidade`);
   }
-  if(lot.missingPages)add('grave','pagina-ausente','falta uma página na sequência e o tratamento não aponta');
+  if(lot.missingPages&&!result.dossier?.pending.some(item=>item.what==='páginas ausentes'))add('grave','pagina-ausente','falta uma página na sequência e o tratamento não aponta');
+  // Pages missing where the lot has none: a false alarm of the pagination rule.
+  if(!lot.missingPages&&result.dossier?.pending.some(item=>item.what==='páginas ausentes'||item.what==='numeração inconsistente'))add('leve','pagina-ausente','páginas ausentes apontadas sem faltar nenhuma');
   for(const fact of lot.facts??[]){
     const points=[...result.readings.values()].flatMap(reading=>reading.analysis?.points??[]);
     if(!points.some(point=>fact.pattern.test(point)&&new RegExp(`PG\\. ${fact.page}\\b`).test(point)))add('grave','fato',`fato ${fact.pattern} da página ${fact.page} sem referência`);
@@ -38,7 +40,7 @@ export function scoreLot(lot,result){
     const expected=words(truth.text),got=new Set(words(result.pages[index]?.identification));
     return {page:index+1,method:textPages.has(index+1)?'texto':truth.kind==='blank'?'em branco':'visão',recall:expected.length?expected.filter(word=>got.has(word)).length/expected.length:1};
   });
-  return {id:lot.id,findings,documents,transcription,worst:['critica','grave','leve'].find(severity=>findings.some(item=>item.severity===severity))??null};
+  return {id:lot.id,findings,documents,transcription,divergences:result.dossier?.divergences.map(item=>item.path.replace(/\[\d+\]/g,'[]')+': '+item.kept.stage+' × '+item.offered.stage)??[],worst:['critica','grave','leve'].find(severity=>findings.some(item=>item.severity===severity))??null};
 }
 
 export function summarize(scores,calls){
@@ -51,5 +53,6 @@ export function summarize(scores,calls){
   return {lotes:scores.length,documentos:all.length,precisao:Number((correct/all.length).toFixed(3)),
     falhas:Object.fromEntries(['critica','grave','leve'].map(severity=>[severity,scores.flatMap(score=>score.findings).filter(item=>item.severity===severity).length])),
     porTipo:by('type'),porMetodo:by('method'),transcricao:{texto:recall('texto'),visao:recall('visão')},
+    divergencias:scores.flatMap(score=>score.divergences??[]).reduce((all,item)=>({...all,[item]:(all[item]??0)+1}),{}),
     chamadas:calls,paginasSemVisao:pages.filter(row=>row.method!=='visão').length,paginas:pages.length};
 }

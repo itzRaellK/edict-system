@@ -6,6 +6,7 @@ import {inParallel} from '../parallel.js';
 import {extract,formatDocumentPoint,type Extraction} from '../document-processing/extract.js';
 import type {TreatmentCheckpoints,TreatmentReading} from '../document-processing/archive.js';
 import type {DocumentWork} from '../document-processing/attribution.js';
+import {putDocument,type Dossier} from '../document-processing/dossier.js';
 import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-folder.js';
 import {fileTypeOf,type FileType} from '../file-types.js';
 import {imageToPng} from '../document-processing/convert.js';
@@ -132,6 +133,22 @@ const defaultCategory=(type:FileType|null):'personal'|'office'|'financial'=>type
  * Joins the attachments of a treatment in one PDF, in the order given: images become pages (scaled to fit A4, with
  * their full resolution) and PDF pages are copied. Each merged page remembers its attachment and original page.
  */
+/**
+ * Ficha (etapa 4, experimental): the reading of each prepared document enters the ficha. The reading's kind confirms or contests
+ * the grouping's type (a contest is a divergence, the type is kept); its points become facts with their pages ("PG. N").
+ */
+async function recordReadings(dossier:Dossier,documents:readonly {sourcePages:number[]}[],readings:ReadonlyMap<number,TreatmentReading>,checkpoints?:TreatmentCheckpoints){
+  for(const [index,reading] of readings){
+    const pages=documents[index]?.sourcePages;
+    if(!pages||!dossier.documents.some(item=>item.pages.join(',')===[...pages].sort((a,b)=>a-b).join(',')))continue;
+    const {kind,summary,points,uncertainties}=reading.analysis;
+    putDocument(dossier,pages,'type',documentType(kind)||'Documento',{stage:'reading'});
+    putDocument(dossier,pages,'facts',points.map(point=>({text:point,pages:[...point.matchAll(/PG\. (\d+)/g)].map(match=>Number(match[1]))})),{stage:'reading'});
+    putDocument(dossier,pages,'understanding',{kind,summary,points,uncertainties},{stage:'reading',confidence:reading.summaryPending?'incerto':'inferido'});
+  }
+  await checkpoints?.write(JSON.stringify(['dossier-v1',dossier.source.sha256]),dossier);
+}
+
 async function mergeSources(inputs:(QualityInput&{bytes:Buffer})[]){
   if(inputs.length===1&&inputs[0]!.mimeType==='application/pdf'){
     const only=inputs[0]!,count=(await PDFDocument.load(only.bytes,{updateMetadata:false})).getPageCount();
@@ -337,7 +354,7 @@ export function documentPreparationAgent(
           const closed=(input:QualityInput)=>loaded.signed.has(input.id)||cases.has(input.id);
           const rest=loaded.inputs.filter(input=>!closed(input)),kept=loaded.inputs.filter(closed);
           let pages:SourcePage[]=[];
-          const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'holderDifferences'|'reviewPages'|'usage'>&
+          const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'holderDifferences'|'reviewPages'|'usage'|'dossier'>&
             {report:Pick<QualityReport,'pages'|'limitations'>}={
               documents:[],held:[],holderDifferences:[],reviewPages:[],usage:[],report:{pages:[],limitations:[]},
             };
@@ -393,6 +410,7 @@ export function documentPreparationAgent(
             readings.set(index,await summarize(extraction,document.type,qualityPoints,{source:pages[0]?.sourceId??null,pages:document.sourcePages,document:index+1}));
           });
           for(const reading of readings.values())result.usage.push(...reading.usage);
+          if(result.dossier)await recordReadings(result.dossier,result.documents,readings,scope.checkpoints);
           // Keep the whole selection available until the client confirms the destination for divergent holders.
           let keptAsIs:Awaited<ReturnType<NonNullable<typeof keepOriginals>>>|undefined;
           if(keep.length&&destination==='client_documents'&&keepOriginals){

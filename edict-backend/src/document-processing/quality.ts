@@ -5,7 +5,7 @@ import type {ResponseInputItem} from 'openai/resources/responses/responses';
 import type {ModelProvider} from '../agents/provider.js';
 import type {Usage,ReportRunProgress} from '../contracts.js';
 import {ServiceError} from '../errors.js';
-import {DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,NATIVE_TEXT_TRIAGE,executionSettings,
+import {DOCUMENT_DOSSIER,DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,NATIVE_TEXT_TRIAGE,executionSettings,
   type DocumentInspectionProfile,type DocumentInspectionStrategy} from '../settings.js';
 import type {Extraction} from './extract.js';
 import type {TreatmentCheckpoints} from './archive.js';
@@ -17,6 +17,7 @@ import {inParallel,sharedLimit} from '../parallel.js';
 import {startTriage,type PageRoute} from './triage.js';
 import {pageSignals,pageTexts,routePages,textHolder} from './native-pages.js';
 import {documentRecord,documentStep,type RoutingDecision} from './attribution.js';
+import {addPending,createDossier,paginationGaps,putDocument,putPage,type Dossier} from './dossier.js';
 
 export interface QualityInput {
   id:string;
@@ -202,9 +203,45 @@ export function documentHolder(holders:readonly {name:string|null;document:strin
   return named[0]!.name!;
 }
 
+/**
+ * The ficha of a treatment (etapa 4, experimental): what each stage produced, with its author and evidence. The inspection's page
+ * type confirms or contests the grouping's type of the document (the repetition the diagnosis found): a contest is a divergence.
+ */
+function recordDossier(source:QualityInput,report:QualityReport,groups:readonly {type:string;pages:number[]}[],held:readonly {pages:number[];reasons:readonly string[]}[],
+  differences:readonly HolderDifference[],reviewPages:readonly number[]):Dossier{
+  const dossier=createDossier({id:source.id??null,name:source.name,sha256:source.sha256,pages:report.pages.length,area:'unknown'});
+  const texts=source.extraction?.units.length===report.pages.length?source.extraction.units.map(unit=>unit.text):[];
+  const byText=new Set(report.textPages??[]);
+  for(const page of report.pages){
+    const blank=page.findings.some(finding=>finding.kind==='blank');
+    putPage(dossier,page.page,'route',byText.has(page.page)?{kind:blank?'blank':'text',reason:blank?'sem texto nem desenho':'texto legível sem nada desenhado'}
+      :{kind:'vision',reason:'inspeção visual'},{stage:'triage',confidence:'confirmado'});
+    if(texts[page.page-1]?.trim())putPage(dossier,page.page,'text',{content:texts[page.page-1]!,method:'pdf'},{stage:'extraction',confidence:'confirmado'});
+    if(!byText.has(page.page))putPage(dossier,page.page,'inspection',{type:page.type,identification:page.identification,findings:page.findings,rotation:page.rotationCorrection},
+      {stage:'inspection',confidence:page.findings.some(finding=>finding.kind==='unreadable')?'incerto':'inferido'});
+    const holder=pageHolder(page);
+    if(holder.name||holder.document)putPage(dossier,page.page,'people',[{name:holder.name,document:holder.document,role:'titular'}],
+      {stage:byText.has(page.page)?'triage':'inspection',confidence:holder.document?'confirmado':'inferido'});
+  }
+  const other=new Set(differences.flatMap(item=>item.pages));
+  for(const group of groups){
+    putDocument(dossier,group.pages,'type',documentType(group.type)||'Documento',{stage:'grouping'});
+    const seen=[...new Set(group.pages.map(number=>report.pages[number-1]!.type.trim()).filter(Boolean))];
+    if(seen.length===1)putDocument(dossier,group.pages,'type',documentType(seen[0]!),{stage:'inspection'});
+    const known=group.pages.some(number=>{const holder=pageHolder(report.pages[number-1]!);return holder.name||holder.document;});
+    putDocument(dossier,group.pages,'holder',group.pages.some(page=>other.has(page))?'other':known?'client':'unknown',{stage:'rules',confidence:'confirmado'});
+    const retained=held.find(item=>item.pages.join(',')===[...group.pages].sort((a,b)=>a-b).join(','));
+    putDocument(dossier,group.pages,'retention',[...retained?.reasons??[]],{stage:'rules',confidence:'confirmado'});
+  }
+  if(reviewPages.length)addPending(dossier,{what:'páginas fora de documento',pages:[...reviewPages],reason:'ficaram para conferência',stage:'grouping'});
+  for(const item of paginationGaps(report.pages.map((page,index)=>texts[index]||page.identification)))addPending(dossier,item);
+  return dossier;
+}
+
 export class DocumentQuality {
   constructor(private readonly provider:ModelProvider,private readonly inspectionProfile:DocumentInspectionProfile=DOCUMENT_INSPECTION_PROFILE,
-    private readonly inspectionStrategy:DocumentInspectionStrategy='visual',private readonly nativeText:boolean=NATIVE_TEXT_TRIAGE){}
+    private readonly inspectionStrategy:DocumentInspectionStrategy='visual',private readonly nativeText:boolean=NATIVE_TEXT_TRIAGE,
+    private readonly dossier:boolean=DOCUMENT_DOSSIER){}
 
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
@@ -498,6 +535,9 @@ export class DocumentQuality {
       documents.push({name,type,sourcePages:pages,bytes});
     }
     await scope.authorize();
-    return {report,documents,held,holderDifferences,reviewPages:[...review].sort((a,b)=>a-b),usage};
+    const reviewPages=[...review].sort((a,b)=>a-b);
+    const dossier=this.dossier?recordDossier(source,report,plan.documents,held,holderDifferences,reviewPages):undefined;
+    if(dossier)await scope.checkpoints?.write(JSON.stringify(['dossier-v1',source.sha256]),dossier);
+    return {report,documents,held,holderDifferences,reviewPages,usage,...(dossier?{dossier}:{})};
   }
 }
