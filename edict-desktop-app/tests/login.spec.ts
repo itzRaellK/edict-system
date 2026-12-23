@@ -41,6 +41,8 @@ const testProfile = {
 let profileRequests: { authorized: boolean; schema?: string; body: unknown }[] = [];
 let secrets: { id: string; name: string; status: string; updated_at: string; integration_id?:string;integration_name?:string }[] = [];
 let integrationRequests: { operation: string; schema?: string; body: Record<string,unknown> }[] = [];
+/** The requests of the secrets, without the bell's background count of unread notices (every 30 s since 22/12/2026). */
+const secretRequests=()=>integrationRequests.filter(request=>!(request.operation==='unread_count'&&request.schema==='notifications'));
 let secretCounter = 0;
 let integrationCounter=0,failBatch=false;
 let failList=false, failOptions=false;
@@ -881,7 +883,8 @@ test('mantém a barra apenas com marca, tema e controles da janela, sem rodapé'
   const bar = page.locator('.window-bar');
   await expect(bar.getByText('Edict', { exact: true })).toBeVisible();
   await expect(bar.getByRole('button')).toHaveCount(4);
-  await expect(bar.locator('.window-identity svg path')).toHaveCount(1);
+  // The mark since 09/12/2026 (< with a dot) is two paths, still monochrome and without gradients or filters.
+  await expect(bar.locator('.window-identity svg path')).toHaveCount(2);
   await expect(bar.locator('filter, linearGradient, radialGradient')).toHaveCount(0);
   await expect(page.locator('footer, .stage-footer')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Configurações de som' })).toHaveCount(0);
@@ -1025,8 +1028,10 @@ async function enterSophia() {
 }
 
 async function dismissVoicePrompt() {
-  await page.getByRole('dialog', { name: 'Chamar a Sophia pela voz?' })
-    .getByRole('button', { name: 'Agora não' }).click();
+  const prompt=page.getByRole('dialog', { name: 'Chamar a Sophia pela voz?' });
+  await prompt.getByRole('button', { name: 'Agora não' }).click();
+  // The modal keeps the page inert until its exit animation ends: typing before that does not reach the composer.
+  await expect(prompt).toBeHidden();
 }
 
 test('copia o texto das mensagens do usuário e da Sophia', async () => {
@@ -1347,7 +1352,8 @@ test('configura integrações na rota própria sem devolver valores salvos', asy
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('button',{name:'Excluir definitivamente',exact:true}).click();
   await expect(page.getByText('Você ainda não cadastrou secrets.')).toBeVisible();
-  expect(integrationRequests.every(request=>request.schema==='integrations')).toBe(true);
+  // The bell counts the unread notices every 30 s (since 22/12/2026), in its own schema: everything else here is the secrets'.
+  expect(secretRequests().every(request=>request.schema==='integrations')).toBe(true);
   expect(await page.evaluate(()=>JSON.stringify({...localStorage}))).not.toContain('SYNTHETIC');
 });
 
@@ -1359,7 +1365,7 @@ function seedIntegrationRows(count:number) {
 }
 test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',async()=>{
   test.setTimeout(60_000);seedIntegrationRows(235);await enterSophia();
-  expect(integrationRequests).toHaveLength(0);
+  expect(secretRequests()).toHaveLength(0);
   await page.getByRole('button',{name:'Configurações',exact:true}).click();
   await page.getByRole('link',{name:'Secrets',exact:true}).click();
   const table=page.getByRole('table',{name:'Secrets',exact:true});
@@ -1405,11 +1411,14 @@ test('pagina tabela em lotes de 100 e opções pesquisáveis em lotes de 20',asy
   expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_after:null,p_integration_set:true,p_integration:'20000000-0000-4000-8000-000000000235'});
   await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
   await expect(page.getByRole('button',{name:'Aplicar',exact:true})).toBeDisabled();
+  // The session cache keeps the unfiltered query: clearing shows its 235 rows already loaded, without a new list call.
+  const listsBeforeClear=integrationRequests.filter(r=>r.operation==='list_secrets').length;
   await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
-  await expect(table.locator('tbody tr')).toHaveCount(100);
+  await expect(table.locator('tbody tr')).toHaveCount(235);
+  expect(integrationRequests.filter(r=>r.operation==='list_secrets')).toHaveLength(listsBeforeClear);
   await name.click();await options.getByRole('option',{name:'Vazio',exact:true}).click();
   await page.getByRole('button',{name:'Aplicar',exact:true}).click();
-  await expect(page.getByText('Nenhuma integração encontrada para estes filtros.')).toBeVisible();
+  await expect(page.getByText('Nenhuma secret encontrada para estes filtros.')).toBeVisible();
   expect(integrationRequests.filter(r=>r.operation==='list_secrets').at(-1)?.body).toMatchObject({p_integration_set:true,p_integration:null});
   await page.getByRole('button',{name:'Filtros (1 ativos)',exact:true}).click();
   await page.getByRole('button',{name:'Limpar filtros',exact:true}).click();
@@ -1589,6 +1598,8 @@ test('memoriza acesso criptografado sem devolver senha e permite esquecer',async
   await page.getByRole('button',{name:'Entrar',exact:true}).click();
   await expect(page.getByLabel('Mensagem para a Sophia')).toBeVisible();
   expect(requests.at(-1)).toMatchObject({email,password});
+  // The voice invitation comes back on every sign-in until the person allows it.
+  await dismissVoicePrompt();
   await page.getByRole('button',{name:'Sair da conta',exact:true}).click();
   await page.getByRole('checkbox',{name:'Memorizar usuário e senha'}).uncheck();
   await expect.poll(()=>page.evaluate(()=>window.edict!.auth.getRemembered())).toBeNull();
@@ -2031,7 +2042,7 @@ test('Sophia recebe respostas na conversa correta e recupera o histórico pelo b
  expect(sophiaCalls[0].authorized).toBe(true);
  expect(Object.keys(sophiaCalls[0].body).sort()).toEqual(['conversationId','message','requestId']);
  const exposed=await page.evaluate(()=>({account:window.edict!.auth.getAccount(),sophiaKeys:Object.keys(window.edict!.sophia),storage:JSON.stringify(localStorage)}));
- expect(exposed.sophiaKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','createTraining','deleteTraining','uploadDocument','downloadDocument'].sort());
+ expect(exposed.sophiaKeys.sort()).toEqual(['list','get','submit','status','inactivate','folders','saveFolder','deleteFolder','saveWorkspace','memories','getMemory','saveMemory','setMemory','trainings','getTraining','saveTraining','createTraining','deleteTraining','uploadDocument','downloadDocument','decideRecordChange','documentTasks','providers'].sort());
  expect(await page.evaluate(()=>Object.keys(window.edict!.knowledgeFiles).sort())).toEqual(['list','remove','upload']);
  expect(await page.evaluate(()=>Object.keys(window.edict!.instructions).sort())).toEqual(['create','get','list','remove','save']);
  expect(exposed.storage).not.toContain('access_token');
