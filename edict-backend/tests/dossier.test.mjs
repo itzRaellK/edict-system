@@ -83,7 +83,7 @@ test('integridade: o original e as páginas são só referência; página fora d
   const dossier=fresh(2);
   assert.throws(()=>putPage(dossier,3,'text',{content:'x',method:'pdf'},{stage:'extraction'}),/page_out_of_range/);
   assert.throws(()=>putDocument(dossier,[1],'facts',[],{stage:'reading'}),/document_not_grouped/);
-  assert.deepEqual(Object.keys(dossier.source).sort(),['area','id','name','pages','sha256']);
+  assert.deepEqual(Object.keys(dossier.source).sort(),['area','catalogVersion','id','name','pages','sha256']);
 });
 
 const page=(header,body='Corpo do documento.',footer='')=>[header,body,'Linha 2','Linha 3','Linha 4',footer].join('\n');
