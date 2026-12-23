@@ -48,7 +48,8 @@ test('peças sem a chave: igual a antes (sem marca, sem conferência escolhida p
 const sections=texts=>texts.map((text,ordinal)=>({ordinal,unit:'Página 1',start:0,end:text.length,text}));
 function archiveWith(stored){
   const embeds=[],provider={embed:async input=>{embeds.push(input);return {vectors:input.map(()=>[0.5,0.5]),model:'fake-embedding',inputTokens:input.length};}};
-  const database={query:async sql=>{if(/FROM documents\.sections/.test(sql))return {rows:stored};throw new Error('consulta inesperada');}};
+  // As the database: only the sections of the same model come back (embedding_model=$2).
+  const database={query:async(sql,args)=>{if(/FROM documents\.sections/.test(sql)&&/embedding_model=\$2/.test(sql))return {rows:stored.filter(row=>(row.model??'text-embedding-3-small')===args[1])};throw new Error('consulta inesperada');}};
   return {archive:new DocumentArchive(database,{},provider),embeds};
 }
 
@@ -59,6 +60,7 @@ test('indexação seletiva: trecho com o mesmo texto reaproveita o embedding gua
   assert.deepEqual(embeds,[['Texto novo.']]);
   assert.deepEqual(indexed.map(item=>item.embedding),[[1,0],[0.5,0.5],[0.5,0.5]]);
   assert.deepEqual(indexed.map(item=>item.unit),['Página 1','Página 1','Página 1'],'a página de origem continua em cada trecho');
+  assert.deepEqual(indexed.map(item=>item.embedding_model),['text-embedding-3-small','fake-embedding','fake-embedding'],'cada trecho leva o modelo que gerou o embedding');
   const same=archiveWith([{content:'A.',embedding:'[1,0]'},{content:'B.',embedding:'[0,1]'}]);same.archive.evidence=true;
   await same.archive.embedSections(randomUUID(),sections(['A.','B.']),signal,undefined,[]);
   assert.deepEqual(same.embeds,[],'texto igual: nenhum embedding novo');
@@ -80,4 +82,10 @@ test('busca: trecho com parte ilegível volta marcado como incerto, com o aviso 
   assert.equal(on.items[0].unit_label,'Página 1');
   const off=JSON.parse((await make(false).run(JSON.stringify({query:'cpf do titular',cpf:null,client:null,process:null}))).text);
   assert.equal(off.aviso,undefined);assert.ok(off.items.every(item=>item.incerto===undefined));
+});
+
+test('indexação seletiva: embedding de outro modelo, ou de modelo desconhecido, não é reaproveitado',async()=>{
+  const {archive,embeds}=archiveWith([{content:'Mesmo texto.',embedding:'[1,0]',model:'outro-modelo'}]);archive.evidence=true;
+  const indexed=await archive.embedSections(randomUUID(),sections(['Mesmo texto.']),signal,undefined,[]);
+  assert.deepEqual(embeds,[['Mesmo texto.']]);assert.equal(indexed[0].embedding_model,'fake-embedding');
 });

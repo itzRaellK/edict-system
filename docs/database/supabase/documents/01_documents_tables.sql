@@ -86,6 +86,9 @@ CREATE TABLE documents.sections (
   end_offset integer NOT NULL CHECK(end_offset>start_offset),
   content text NOT NULL CHECK(length(content)>0 AND length(content)<=4000),
   embedding extensions.vector(1536) NOT NULL,
+  -- Model that made the embedding (23/12/2026): an embedding is reused only for the same text and the same model; NULL (older
+  -- sections) is never reused.
+  embedding_model text CHECK (embedding_model IS NULL OR btrim(embedding_model) <> ''),
   status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','inactive')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   created_by uuid REFERENCES users.users(id) ON DELETE SET NULL,

@@ -77,9 +77,9 @@ BEGIN
   END IF;
   FOR section IN SELECT value FROM jsonb_array_elements(p_sections) LOOP
     IF (section->>'ordinal')::integer<>expected THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
-    INSERT INTO documents.sections(document_id,ordinal,unit_label,start_offset,end_offset,content,embedding)
-      VALUES(p_document,expected,section->>'unit',(section->>'start')::integer,(section->>'end')::integer,section->>'text',(section->'embedding')::text::extensions.vector)
-      ON CONFLICT(document_id,ordinal) DO UPDATE SET unit_label=excluded.unit_label,start_offset=excluded.start_offset,end_offset=excluded.end_offset,content=excluded.content,embedding=excluded.embedding;
+    INSERT INTO documents.sections(document_id,ordinal,unit_label,start_offset,end_offset,content,embedding,embedding_model)
+      VALUES(p_document,expected,section->>'unit',(section->>'start')::integer,(section->>'end')::integer,section->>'text',(section->'embedding')::text::extensions.vector,nullif(btrim(section->>'embedding_model'),''))
+      ON CONFLICT(document_id,ordinal) DO UPDATE SET unit_label=excluded.unit_label,start_offset=excluded.start_offset,end_offset=excluded.end_offset,content=excluded.content,embedding=excluded.embedding,embedding_model=excluded.embedding_model;
     expected:=expected+1;
   END LOOP;
   IF EXISTS(SELECT 1 FROM documents.sections WHERE document_id=p_document AND ordinal>=expected) THEN RAISE EXCEPTION 'document_conflict' USING ERRCODE='P0001'; END IF;
@@ -166,7 +166,7 @@ BEGIN
  IF p_original_key IS DISTINCT FROM prefix||'original'||substring(item.original_key from '[.][^.]+$') OR p_extracted_key IS DISTINCT FROM prefix||'extracted.json' OR nullif(p_file_id,'') IS NULL OR length(p_file_id)>300 OR jsonb_typeof(p_sections) IS DISTINCT FROM 'array' OR jsonb_array_length(p_sections)>40000 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
  FOR entry IN SELECT value FROM jsonb_array_elements(p_sections) LOOP
   IF (entry->>'ordinal')::integer<>ordinal THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
-  INSERT INTO documents.sections(document_id,ordinal,unit_label,start_offset,end_offset,content,embedding) VALUES(item.id,ordinal,entry->>'unit',(entry->>'start')::integer,(entry->>'end')::integer,entry->>'text',(entry->'embedding')::text::extensions.vector);
+  INSERT INTO documents.sections(document_id,ordinal,unit_label,start_offset,end_offset,content,embedding,embedding_model) VALUES(item.id,ordinal,entry->>'unit',(entry->>'start')::integer,(entry->>'end')::integer,entry->>'text',(entry->'embedding')::text::extensions.vector,nullif(btrim(entry->>'embedding_model'),''));
   ordinal:=ordinal+1;
  END LOOP;
  UPDATE documents.documents SET original_key=p_original_key,original_file_id=p_file_id,extracted_key=p_extracted_key,

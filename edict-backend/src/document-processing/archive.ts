@@ -495,25 +495,26 @@ export class DocumentArchive {
  }
  /**
   * The embeddings of a document's sections. Etapa 8 (DOCUMENT_EVIDENCE): a section whose text did not change keeps the embedding
-  * already stored for this document, so reading or publishing again only embeds what changed (nothing, when the text is the same).
+  * already stored for this document by the same embedding model (text and model must match; a section of unknown model is not
+  * reused), so reading or publishing again only embeds what changed. Every section carries its model (embedding_model).
   * Without the key, every section is embedded again, as before.
   */
  /** Etapa 8 key for this archive (DOCUMENT_EVIDENCE by default; tests turn it on for one instance). */
  evidence=DOCUMENT_EVIDENCE;
  private async embedSections(documentId:string,chunks:ReturnType<typeof sections>,signal:AbortSignal,authorize:(()=>Promise<void>)|undefined,usage:Usage[]){
-  const known=new Map<string,number[]>();
+  const known=new Map<string,{vector:number[];model:string}>(),model=executionSettings.documents.embeddingModel;
   if(this.evidence&&chunks.length){
-   const {rows}=await this.database.query<{content:string;embedding:string}>(`SELECT content,embedding::text AS embedding FROM documents.sections WHERE document_id=$1 AND status='active'`,[documentId])
+   const {rows}=await this.database.query<{content:string;embedding:string}>(`SELECT content,embedding::text AS embedding FROM documents.sections WHERE document_id=$1 AND status='active' AND embedding_model=$2`,[documentId,model])
     .catch(()=>({rows:[] as {content:string;embedding:string}[]}));
-   for(const row of rows)known.set(row.content,JSON.parse(row.embedding) as number[]);
+   for(const row of rows)known.set(row.content,{vector:JSON.parse(row.embedding) as number[],model});
   }
   const missing=[...new Set(chunks.map(chunk=>chunk.text).filter(text=>!known.has(text)))];
   for(let start=0;start<missing.length;start+=32){
    signal.throwIfAborted();const batch=missing.slice(start,start+32);await authorize?.();
    const embedded=await this.provider.embed(batch,signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});
-   batch.forEach((text,index)=>known.set(text,embedded.vectors[index]!));
+   batch.forEach((text,index)=>known.set(text,{vector:embedded.vectors[index]!,model:embedded.model}));
   }
-  return chunks.map(chunk=>({...chunk,embedding:known.get(chunk.text)!}));
+  return chunks.map(chunk=>({...chunk,embedding:known.get(chunk.text)!.vector,embedding_model:known.get(chunk.text)!.model}));
  }
  /** The client a folder document belongs to, read in the person's session (the backend role does not read the table). */
  private async clientOf(actor:Actor,id:string){
@@ -673,7 +674,7 @@ export class DocumentArchive {
   try{
    await authorize();receipts.push(await this.store.put(key,bytes,item.mime_type,signal));receipts.push(await this.store.put(extracted,Buffer.from(JSON.stringify(item.extraction)),'application/json',signal));
    const chunks=sections(item.extraction.units),indexed:any[]=[];
-   for(let offset=0;offset<chunks.length;offset+=32){await authorize();const batch=chunks.slice(offset,offset+32),embedded=await this.provider.embed(batch.map(chunk=>chunk.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,i)=>({...chunk,embedding:embedded.vectors[i]})));}
+   for(let offset=0;offset<chunks.length;offset+=32){await authorize();const batch=chunks.slice(offset,offset+32),embedded=await this.provider.embed(batch.map(chunk=>chunk.text),signal);usage.push({model:embedded.model,inputTokens:embedded.inputTokens,outputTokens:0});indexed.push(...batch.map((chunk,i)=>({...chunk,embedding:embedded.vectors[i],embedding_model:embedded.model})));}
    await this.rpc('archive_chat_document',[actor.authId,actor.id,conversationId,requestId,id,key,receipts[0].id,extracted,JSON.stringify(indexed)]);
   }catch(error){
    // Only compensate newly created objects after observing that no archive committed.

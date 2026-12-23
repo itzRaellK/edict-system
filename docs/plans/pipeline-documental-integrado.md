@@ -617,8 +617,10 @@ ficha (chave: sha256 do arquivo + versão do formato)
   
   Suíte: 405, 399 passam, nenhuma falha.
 - **Limites:**
-  - o reaproveitamento é por texto igual: um trecho com uma letra diferente é recalculado;
+  - o reaproveitamento é por texto igual e **pelo mesmo modelo de embedding** (ressalva do usuário, aplicada em 23/12/2026: coluna `documents.sections.embedding_model`, gravada pelas duas funções que escrevem trechos; os 96 trechos anteriores ficaram sem modelo e nunca são reaproveitados); um trecho com uma letra diferente é recalculado;
+  - **diagnóstico do armazenamento** (manifesto no Backblaze × trechos no banco): [documento próprio](diagnostico-armazenamento-documental.md), sem mudança na arquitetura;
   - "incerto" é decidido pela marca `[ilegível]` e pela página sem texto, não pela confiança da ficha campo a campo, porque o manifesto ainda não guarda a ficha (etapa 10);
+  - **obrigatório na etapa 10** (decisão do usuário): levar os estados de confiança da ficha à busca e às Peças;
   - a qualidade e a economia reais só a etapa 9 mede.
 
 ## Etapa 9 — Avaliação comparativa paga

@@ -28,7 +28,7 @@ Regra de produto em [documentos e acervo](../../../application/19-documentos-e-a
 | `analysis` | Tipo (`kind`), resumo (`summary`), apontamentos (`points`), incertezas e problemas de leitura. Os achados visuais do tratamento entram em `points`. |
 | `extracted_key` | Chave do manifesto em `clients/{cliente}/contexts/{documento}.json` no Backblaze, com a transcrição, os localizadores e uma cópia da análise publicada. |
 | `unit_count`, `processed_units` | unidades lidas (páginas, abas, blocos) |
-| `documents.sections` | trechos da transcrição com embeddings, para a busca semântica. Documento de cliente só entra numa busca presa ao cliente dele (e, se pedido, ao processo), desde 22/12/2026 |
+| `documents.sections` | trechos da transcrição com embeddings, para a busca semântica. Documento de cliente só entra numa busca presa ao cliente dele (e, se pedido, ao processo), desde 22/12/2026 | Desde 23/12/2026, cada trecho grava o modelo que gerou o embedding (`embedding_model`), preenchido por `finish_processing` e `archive_chat_document`; o reaproveitamento da etapa 8 exige o mesmo texto e o mesmo modelo, e o trecho sem modelo (os 96 anteriores) nunca é reaproveitado. Para desfazer: reaplicar as duas funções do commit anterior e remover a coluna.
 
 **Ligação.** O documento aponta para o cliente (`client_id`) e guarda o hash do arquivo (`sha256`). A ficha e o manifesto usam o ID do documento, preservado ao renomear ou mover. A visão `context.timeline` lê `analysis` do registro da pasta. O hash pode aparecer em mais de um cadastro, porque o contrato da pasta garante a unicidade da chave de armazenamento. [Fluxos de reutilização e nova síntese](../../../plans/limites-e-persistencia-do-contexto-documental.md#uma-ficha-por-documento-e-onde-há-duplicação)
 
