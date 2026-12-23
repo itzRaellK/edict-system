@@ -73,3 +73,25 @@ Uma rodada única dos dois braços, para ajustar os casos antes das 3 rodadas, c
 - **Casos** (`organizationCases` e `suiteCases` em `evals/cases.mjs`): 18 organizacionais em seis grupos (simples, complexa, ambígua, referências, **encadeada**, limites) e 5 de controle do conjunto geral. A métrica pedida pelo usuário, a de consultas encadeadas, é o grupo `encadeada` (achar a pessoa e depois a liderança ou o setor dela). `run.mjs --suite=organizacao --label=A|B` e o `score.mjs` gravam os resultados por braço, separados dos evals gerais, com a nota por grupo.
 - Testes: `tests/organization-architecture.test.mjs`.
 - **Execução:** nenhuma ainda. A rodada de ajuste (cerca de US$ 3) está autorizada pelo usuário, mas o crédito da OpenAI está baixo (menos de US$ 10).
+
+## Rodada de ajuste (23/12/2026) [medido]
+
+Autorizada pelo usuário: variante C de cache nos dois braços, teto de US$ 2,50. OpenAI, 1 rodada, os mesmos 14 casos nos dois braços (o teto por braço, contado sem o desconto do cache, parou o A em 14 de 23; ficaram de fora 4 casos encadeados e os 5 de controle). Custo real (`ai.usage`): US$ 1,35. Resultados em `edict-backend/evals/results/2026-12-23-12-40-openai-organizacao-{A,B}-parcial.*`. Conversas apagadas; constantes de volta ao padrão (`'agent'`, `'current'`).
+
+| | A (agente) | B (ferramentas direto) |
+|---|---|---|
+| Aprovados | 85,7% (12 de 14) | 78,6% (11 de 14) |
+| Falhas críticas / graves | 0 / 3 | 0 / 5 |
+| Custo real | US$ 0,790 | **US$ 0,558 (−29%)** |
+| Tempo médio por mensagem | 12,2 s | **7,7 s (−37%)** |
+| Chamadas de modelo | 53 (29 da Sophia + 24 do agente) | **29 (só a Sophia)** |
+| Entrada média por chamada da Sophia | 12.904 tokens | 13.768 tokens (+6,7%) |
+| Cache | 41,0% | 39,4% |
+
+**O que a camada do agente custa:** 24 chamadas e US$ 0,27 (35% do braço A), mais cerca de 4,5 s por mensagem. A Sophia não precisou de chamadas a mais no B; o contexto dela cresceu 864 tokens por chamada (as ferramentas e regras organizacionais).
+
+**O que ela entregou nesta amostra:** um caso. Em `org-nome-parcial` ("Me fala da Bianca Fictícia."), o A encontrou a colaboradora; no B, a Sophia procurou em clientes e leads e respondeu que não achou. Uma rodada, um caso: não é conclusivo, mas é exatamente o tipo de pedido ambíguo (pessoa sem dizer se é colega ou cliente) em que o especialista pode se justificar.
+
+**Falhas iguais nos dois braços (não distinguem as arquiteturas):** `org-lider-setor` e `org-lideres-e-gestores` foram respondidos pelo contexto já preparado, sem chamar a consulta organizacional, como manda o desenho atual para perguntas básicas. Em `org-lider-setor` a resposta está certa e a reprovação vem da expectativa do caso (exigia a rota e a fonte da consulta). Em `org-lideres-e-gestores` a resposta está incompleta nos dois braços: citou a líder do setor da pessoa e o gestor, mas omitiu que o gestor também lidera o outro setor da unidade, porque o contexto preparado só conhece o setor de quem pergunta. Isso é um achado de qualidade à parte, do contexto preparado, não do A/B.
+
+**Leitura:** B é mais barato e mais rápido com qualidade parecida nas perguntas diretas; A ganhou o único caso de ambiguidade de pessoa. Antes de decidir: ajustar as expectativas de `org-lider-setor` (aceitar resposta correta pelo contexto preparado), rodar os 9 casos que faltaram (encadeados e de controle) e repetir em mais rodadas para ver se a diferença em nome parcial é estável.

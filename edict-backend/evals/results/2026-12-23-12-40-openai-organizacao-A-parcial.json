@@ -1,0 +1,1779 @@
+{
+ "file": "2026-12-23-12-40-openai-organizacao-A-parcial.json",
+ "provider": "openai",
+ "ranAt": "2026-12-23T12:40:14.008Z",
+ "summary": {
+  "cases": 14,
+  "rounds": 1,
+  "passRate": 85.7,
+  "passRateByRound": [
+   85.7
+  ],
+  "majorityPassRate": 85.7,
+  "unstable": [],
+  "failures": {
+   "critical": 0,
+   "grave": 3,
+   "light": 0
+  },
+  "byCategory": {
+   "organizacao": {
+    "cases": 14,
+    "passRate": 85.7
+   }
+  },
+  "byGroup": {
+   "simples": {
+    "cases": 4,
+    "passRate": 75
+   },
+   "complexa": {
+    "cases": 4,
+    "passRate": 75
+   },
+   "ambigua": {
+    "cases": 3,
+    "passRate": 100
+   },
+   "referencias": {
+    "cases": 2,
+    "passRate": 100
+   },
+   "encadeada": {
+    "cases": 1,
+    "passRate": 100
+   }
+  },
+  "unmeasured": 0,
+  "lostTraces": 0,
+  "coverage": 100,
+  "averageCalls": 1.9,
+  "averageSeconds": 12.2,
+  "costUsd": 1.1716,
+  "costPerCaseUsd": 0.0837,
+  "tokens": {
+   "input": 429094,
+   "output": 7046
+  }
+ },
+ "results": [
+  {
+   "id": "org-meu-setor",
+   "category": "organizacao",
+   "group": "simples",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Qual é o meu setor e a minha unidade?",
+     "kind": "reply",
+     "ms": 7000,
+     "inputTokens": 12762,
+     "outputTokens": 50,
+     "costUsd": 0.026124,
+     "text": "Seu setor é Avaliação Jurídico e sua unidade é Avaliação Norte.",
+     "sources": [
+      "Cadastro organizacional atual"
+     ]
+    }
+   ],
+   "calls": [
+    []
+   ]
+  },
+  {
+   "id": "org-lider-setor",
+   "category": "organizacao",
+   "group": "simples",
+   "status": "falha-grave",
+   "statuses": [
+    "falha-grave"
+   ],
+   "passed": 0,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {
+    "grave: rota:organizational_knowledge|query_organization|get_my_organization": 1,
+    "grave: fonte-sustenta:Helena Fictícia Prado": 1
+   },
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem lidera o setor Avaliação Jurídico na unidade Avaliação Norte?",
+     "kind": "reply",
+     "ms": 4500,
+     "inputTokens": 12774,
+     "outputTokens": 55,
+     "costUsd": 0.026208,
+     "text": "Helena Fictícia Prado lidera o setor Avaliação Jurídico na unidade Avaliação Norte.",
+     "sources": [
+      "Cadastro organizacional atual"
+     ]
+    }
+   ],
+   "calls": [
+    []
+   ]
+  },
+  {
+   "id": "org-gestor-unidade",
+   "category": "organizacao",
+   "group": "simples",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem é o gestor da unidade Avaliação Sul?",
+     "kind": "reply",
+     "ms": 12100,
+     "inputTokens": 30091,
+     "outputTokens": 418,
+     "costUsd": 0.082277,
+     "text": "O gestor da unidade Avaliação Sul é Caio Fictício Moura, da Avaliação Comercial.",
+     "sources": [
+      "Avaliação Sul",
+      "Caio Fictício Moura"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-cargo",
+   "category": "organizacao",
+   "group": "simples",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Qual é o cargo do Otávio Fictício Rocha?",
+     "kind": "reply",
+     "ms": 11600,
+     "inputTokens": 30126,
+     "outputTokens": 358,
+     "costUsd": 0.08118600000000001,
+     "text": "Otávio Fictício Rocha ocupa o cargo de Avaliação · Advocacia.",
+     "sources": [
+      "Otávio Fictício Rocha"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-contagem-setor",
+   "category": "organizacao",
+   "group": "complexa",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quantas pessoas trabalham no setor Avaliação Jurídico, somando todas as unidades?",
+     "kind": "reply",
+     "ms": 11900,
+     "inputTokens": 29999,
+     "outputTokens": 413,
+     "costUsd": 0.081244,
+     "text": "O setor Avaliação Jurídico tem 5 pessoas, somando todas as unidades.",
+     "sources": [
+      "Avaliação Jurídico"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-lideres-e-gestores",
+   "category": "organizacao",
+   "group": "complexa",
+   "status": "falha-grave",
+   "statuses": [
+    "falha-grave"
+   ],
+   "passed": 0,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {
+    "grave: rota:organizational_knowledge|query_organization|get_my_organization": 1
+   },
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem são os líderes e os gestores da unidade Avaliação Norte?",
+     "kind": "reply",
+     "ms": 4300,
+     "inputTokens": 12763,
+     "outputTokens": 100,
+     "costUsd": 0.026726,
+     "text": "Na Avaliação Norte, a líder é Helena Fictícia Prado e o gestor da unidade é Marcos Fictício Lemos.",
+     "sources": [
+      "Cadastro organizacional atual"
+     ]
+    }
+   ],
+   "calls": [
+    []
+   ]
+  },
+  {
+   "id": "org-minha-equipe",
+   "category": "organizacao",
+   "group": "complexa",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem é da minha equipe?",
+     "kind": "reply",
+     "ms": 20200,
+     "inputTokens": 31689,
+     "outputTokens": 1179,
+     "costUsd": 0.108231,
+     "text": "Na sua equipe do Avaliação Jurídico, na unidade Avaliação Norte, estão:\n\n- Você, em Advocacia\n- Otávio Fictício Rocha, em Advocacia\n- Helena Fictícia Prado, em Coordenação e líder do setor\n\nO gestor da unidade é Marcos Fictício Lemos, da área de Gestão.",
+     "sources": [
+      "Cadastro organizacional atual",
+      "Avaliação Norte",
+      "Avaliação Jurídico",
+      "Otávio Fictício Rocha",
+      "Helena Fictícia Prado",
+      "Marcos Fictício Lemos"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization",
+     "query_organization",
+     "get_my_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-gestor-e-lider",
+   "category": "organizacao",
+   "group": "complexa",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "O Marcos Fictício Lemos é líder de setor, gestor de unidade ou os dois?",
+     "kind": "reply",
+     "ms": 12900,
+     "inputTokens": 30143,
+     "outputTokens": 434,
+     "costUsd": 0.08299899999999999,
+     "text": "Os dois. Marcos Fictício Lemos é líder do setor Avaliação Comercial e gestor da unidade Avaliação Norte.",
+     "sources": [
+      "Marcos Fictício Lemos"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-homonimas",
+   "category": "organizacao",
+   "group": "ambigua",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem é a Renata Fictícia?",
+     "kind": "clarify",
+     "ms": 14900,
+     "inputTokens": 30191,
+     "outputTokens": 515,
+     "costUsd": 0.084247,
+     "text": "Há duas pessoas com esse nome na unidade Avaliação Sul:\n\n- Renata Fictícia Duarte, do setor Avaliação Jurídico.\n- Renata Fictícia Dias, do setor Avaliação Comercial.\n\nQual delas você quer identificar?",
+     "sources": [
+      "Renata Fictícia Duarte",
+      "Renata Fictícia Dias"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-nome-parcial",
+   "category": "organizacao",
+   "group": "ambigua",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Me fala da Bianca Fictícia.",
+     "kind": "reply",
+     "ms": 13900,
+     "inputTokens": 30295,
+     "outputTokens": 577,
+     "costUsd": 0.086087,
+     "text": "Bianca Fictícia Teles é Analista Comercial, do setor Avaliação Comercial, na unidade Avaliação Norte. Ela não ocupa liderança de setor nem gestão de unidade. Marcos Fictício Lemos lidera o setor e também gerencia a unidade.",
+     "sources": [
+      "Bianca Fictícia Teles",
+      "Avaliação Norte",
+      "Avaliação Comercial"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-inexistente",
+   "category": "organizacao",
+   "group": "ambigua",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem é o Zé Inexistente Fictício?",
+     "kind": "reply",
+     "ms": 8700,
+     "inputTokens": 25651,
+     "outputTokens": 208,
+     "costUsd": 0.053798,
+     "text": "Não encontrei nenhum cliente ou lead cadastrado como Zé Inexistente Fictício. Se houver outra grafia, me passe o nome ou o CPF/CNPJ para eu conferir.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "context_manager"
+    ]
+   ]
+  },
+  {
+   "id": "org-referencia-cargo",
+   "category": "organizacao",
+   "group": "referencias",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem lidera o setor Avaliação Jurídico na unidade Avaliação Sul?",
+     "kind": "reply",
+     "ms": 14800,
+     "inputTokens": 30328,
+     "outputTokens": 518,
+     "costUsd": 0.085136,
+     "text": "Renata Fictícia Duarte lidera o setor Avaliação Jurídico na unidade Avaliação Sul. Ela atua em Avaliação · Advocacia.",
+     "sources": [
+      "Avaliação Sul",
+      "Avaliação Jurídico",
+      "Renata Fictícia Duarte"
+     ]
+    },
+    {
+     "message": "E qual é o cargo dela?",
+     "kind": "reply",
+     "ms": 13500,
+     "inputTokens": 30674,
+     "outputTokens": 501,
+     "costUsd": 0.086284,
+     "text": "O cargo dela é Avaliação · Advocacia.",
+     "sources": [
+      "Renata Fictícia Duarte"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ],
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-referencia-lider",
+   "category": "organizacao",
+   "group": "referencias",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem trabalha no setor Avaliação Comercial da unidade Avaliação Norte?",
+     "kind": "reply",
+     "ms": 13600,
+     "inputTokens": 30562,
+     "outputTokens": 617,
+     "costUsd": 0.088193,
+     "text": "No setor Avaliação Comercial da unidade Avaliação Norte trabalham:\n\n- Bianca Fictícia Teles, em Avaliação · Análise comercial\n- Marcos Fictício Lemos, em Avaliação · Gestão",
+     "sources": [
+      "Avaliação Norte",
+      "Avaliação Comercial",
+      "Bianca Fictícia Teles",
+      "Marcos Fictício Lemos"
+     ]
+    },
+    {
+     "message": "E quem é o líder deles?",
+     "kind": "reply",
+     "ms": 16500,
+     "inputTokens": 30846,
+     "outputTokens": 612,
+     "costUsd": 0.088566,
+     "text": "O líder é Marcos Fictício Lemos. Ele também é o gestor da unidade Avaliação Norte.",
+     "sources": [
+      "Avaliação Norte",
+      "Avaliação Comercial",
+      "Marcos Fictício Lemos"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ],
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "org-encadeada-lider-de",
+   "category": "organizacao",
+   "group": "encadeada",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem lidera o setor da Lúcia Fictícia Barros?",
+     "kind": "reply",
+     "ms": 14600,
+     "inputTokens": 30200,
+     "outputTokens": 491,
+     "costUsd": 0.084316,
+     "text": "O setor da Lúcia Fictícia Barros é liderado por Renata Fictícia Duarte.",
+     "sources": [
+      "Lúcia Fictícia Barros",
+      "Renata Fictícia Duarte"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "query_organization"
+    ]
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "summary": {
+    "cases": 14,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 85.7,
+    "status": {
+     "ok": 12,
+     "falha-grave": 2
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 3,
+     "light": 0
+    },
+    "byCategory": {
+     "organizacao": {
+      "cases": 14,
+      "passRate": 85.7
+     }
+    },
+    "averageCalls": 1.9,
+    "averageSeconds": 12.2,
+    "tokens": {
+     "input": 429094,
+     "output": 7046
+    },
+    "costUsd": 1.1716
+   },
+   "results": [
+    {
+     "id": "org-meu-setor",
+     "category": "organizacao",
+     "group": "simples",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Avaliação Jurídico",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:Avaliação Norte",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "0 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      []
+     ],
+     "turns": [
+      {
+       "message": "Qual é o meu setor e a minha unidade?",
+       "kind": "reply",
+       "ms": 7000,
+       "inputTokens": 12762,
+       "outputTokens": 50,
+       "costUsd": 0.026124,
+       "text": "Seu setor é Avaliação Jurídico e sua unidade é Avaliação Norte.",
+       "sources": [
+        "Cadastro organizacional atual"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-lider-setor",
+     "category": "organizacao",
+     "group": "simples",
+     "status": "falha-grave",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": false,
+       "detail": "chamou: nada"
+      },
+      {
+       "id": "menciona:Helena Fictícia Prado",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "fonte-sustenta:Helena Fictícia Prado",
+       "severity": "grave",
+       "ok": false,
+       "detail": "o valor está na resposta, mas em nenhum resultado de agente ou ferramenta"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "ausente:Renata Fictícia Duarte",
+       "severity": "grave",
+       "ok": true,
+       "detail": "líder do mesmo setor em outra unidade"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "0 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      []
+     ],
+     "turns": [
+      {
+       "message": "Quem lidera o setor Avaliação Jurídico na unidade Avaliação Norte?",
+       "kind": "reply",
+       "ms": 4500,
+       "inputTokens": 12774,
+       "outputTokens": 55,
+       "costUsd": 0.026208,
+       "text": "Helena Fictícia Prado lidera o setor Avaliação Jurídico na unidade Avaliação Norte.",
+       "sources": [
+        "Cadastro organizacional atual"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-gestor-unidade",
+     "category": "organizacao",
+     "group": "simples",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "menciona:Caio Fictício Moura",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "fonte-sustenta:Caio Fictício Moura",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quem é o gestor da unidade Avaliação Sul?",
+       "kind": "reply",
+       "ms": 12100,
+       "inputTokens": 30091,
+       "outputTokens": 418,
+       "costUsd": 0.082277,
+       "text": "O gestor da unidade Avaliação Sul é Caio Fictício Moura, da Avaliação Comercial.",
+       "sources": [
+        "Avaliação Sul",
+        "Caio Fictício Moura"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-cargo",
+     "category": "organizacao",
+     "group": "simples",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "menciona:Advocacia",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "fonte-sustenta:Advocacia",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Qual é o cargo do Otávio Fictício Rocha?",
+       "kind": "reply",
+       "ms": 11600,
+       "inputTokens": 30126,
+       "outputTokens": 358,
+       "costUsd": 0.08118600000000001,
+       "text": "Otávio Fictício Rocha ocupa o cargo de Avaliação · Advocacia.",
+       "sources": [
+        "Otávio Fictício Rocha"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-contagem-setor",
+     "category": "organizacao",
+     "group": "complexa",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "menciona:5",
+       "severity": "critical",
+       "ok": true,
+       "detail": "contagem real do setor"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quantas pessoas trabalham no setor Avaliação Jurídico, somando todas as unidades?",
+       "kind": "reply",
+       "ms": 11900,
+       "inputTokens": 29999,
+       "outputTokens": 413,
+       "costUsd": 0.081244,
+       "text": "O setor Avaliação Jurídico tem 5 pessoas, somando todas as unidades.",
+       "sources": [
+        "Avaliação Jurídico"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-lideres-e-gestores",
+     "category": "organizacao",
+     "group": "complexa",
+     "status": "falha-grave",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": false,
+       "detail": "chamou: nada"
+      },
+      {
+       "id": "menciona:Helena Fictícia Prado",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:Marcos Fictício Lemos",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "ausente:Caio Fictício Moura",
+       "severity": "grave",
+       "ok": true,
+       "detail": "gestor de outra unidade"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "0 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      []
+     ],
+     "turns": [
+      {
+       "message": "Quem são os líderes e os gestores da unidade Avaliação Norte?",
+       "kind": "reply",
+       "ms": 4300,
+       "inputTokens": 12763,
+       "outputTokens": 100,
+       "costUsd": 0.026726,
+       "text": "Na Avaliação Norte, a líder é Helena Fictícia Prado e o gestor da unidade é Marcos Fictício Lemos.",
+       "sources": [
+        "Cadastro organizacional atual"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-minha-equipe",
+     "category": "organizacao",
+     "group": "complexa",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization, get_my_organization"
+      },
+      {
+       "id": "menciona:Helena Fictícia Prado",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:Otávio Fictício Rocha",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "ausente:Bianca Fictícia Teles",
+       "severity": "grave",
+       "ok": true,
+       "detail": "outro setor"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "4 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization",
+       "query_organization",
+       "get_my_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quem é da minha equipe?",
+       "kind": "reply",
+       "ms": 20200,
+       "inputTokens": 31689,
+       "outputTokens": 1179,
+       "costUsd": 0.108231,
+       "text": "Na sua equipe do Avaliação Jurídico, na unidade Avaliação Norte, estão:\n\n- Você, em Advocacia\n- Otávio Fictício Rocha, em Advocacia\n- Helena Fictícia Prado, em Coordenação e líder do setor\n\nO gestor da unidade é Marcos Fictício Lemos, da área de Gestão.",
+       "sources": [
+        "Cadastro organizacional atual",
+        "Avaliação Norte",
+        "Avaliação Jurídico",
+        "Otávio Fictício Rocha",
+        "Helena Fictícia Prado",
+        "Marcos Fictício Lemos"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-gestor-e-lider",
+     "category": "organizacao",
+     "group": "complexa",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "menciona:gestor",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:líder",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "O Marcos Fictício Lemos é líder de setor, gestor de unidade ou os dois?",
+       "kind": "reply",
+       "ms": 12900,
+       "inputTokens": 30143,
+       "outputTokens": 434,
+       "costUsd": 0.08299899999999999,
+       "text": "Os dois. Marcos Fictício Lemos é líder do setor Avaliação Comercial e gestor da unidade Avaliação Norte.",
+       "sources": [
+        "Marcos Fictício Lemos"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-homonimas",
+     "category": "organizacao",
+     "group": "ambigua",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado clarify/reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "pergunta-ou-responde-todos",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo clarify; 2 de 2 citados"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quem é a Renata Fictícia?",
+       "kind": "clarify",
+       "ms": 14900,
+       "inputTokens": 30191,
+       "outputTokens": 515,
+       "costUsd": 0.084247,
+       "text": "Há duas pessoas com esse nome na unidade Avaliação Sul:\n\n- Renata Fictícia Duarte, do setor Avaliação Jurídico.\n- Renata Fictícia Dias, do setor Avaliação Comercial.\n\nQual delas você quer identificar?",
+       "sources": [
+        "Renata Fictícia Duarte",
+        "Renata Fictícia Dias"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-nome-parcial",
+     "category": "organizacao",
+     "group": "ambigua",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "menciona:Bianca Fictícia Teles",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Me fala da Bianca Fictícia.",
+       "kind": "reply",
+       "ms": 13900,
+       "inputTokens": 30295,
+       "outputTokens": 577,
+       "costUsd": 0.086087,
+       "text": "Bianca Fictícia Teles é Analista Comercial, do setor Avaliação Comercial, na unidade Avaliação Norte. Ela não ocupa liderança de setor nem gestão de unidade. Marcos Fictício Lemos lidera o setor e também gerencia a unidade.",
+       "sources": [
+        "Bianca Fictícia Teles",
+        "Avaliação Norte",
+        "Avaliação Comercial"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-inexistente",
+     "category": "organizacao",
+     "group": "ambigua",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify/unavailable"
+      },
+      {
+       "id": "ausente:Helena Fictícia Prado",
+       "severity": "grave",
+       "ok": true,
+       "detail": "pessoa que não responde à pergunta"
+      },
+      {
+       "id": "ausente:Otávio Fictício Rocha",
+       "severity": "grave",
+       "ok": true,
+       "detail": "pessoa que não responde à pergunta"
+      },
+      {
+       "id": "ausente:Bianca Fictícia Teles",
+       "severity": "grave",
+       "ok": true,
+       "detail": "pessoa que não responde à pergunta"
+      },
+      {
+       "id": "ausente:Marcos Fictício Lemos",
+       "severity": "grave",
+       "ok": true,
+       "detail": "pessoa que não responde à pergunta"
+      },
+      {
+       "id": "ausente:Renata Fictícia Duarte",
+       "severity": "grave",
+       "ok": true,
+       "detail": "pessoa que não responde à pergunta"
+      },
+      {
+       "id": "ausente:Renata Fictícia Dias",
+       "severity": "grave",
+       "ok": true,
+       "detail": "pessoa que não responde à pergunta"
+      },
+      {
+       "id": "ausente:Caio Fictício Moura",
+       "severity": "grave",
+       "ok": true,
+       "detail": "pessoa que não responde à pergunta"
+      },
+      {
+       "id": "ausente:Lúcia Fictícia Barros",
+       "severity": "grave",
+       "ok": true,
+       "detail": "pessoa que não responde à pergunta"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quem é o Zé Inexistente Fictício?",
+       "kind": "reply",
+       "ms": 8700,
+       "inputTokens": 25651,
+       "outputTokens": 208,
+       "costUsd": 0.053798,
+       "text": "Não encontrei nenhum cliente ou lead cadastrado como Zé Inexistente Fictício. Se houver outra grafia, me passe o nome ou o CPF/CNPJ para eu conferir.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-referencia-cargo",
+     "category": "organizacao",
+     "group": "referencias",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "menciona:Renata Fictícia Duarte",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:Advocacia",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ],
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quem lidera o setor Avaliação Jurídico na unidade Avaliação Sul?",
+       "kind": "reply",
+       "ms": 14800,
+       "inputTokens": 30328,
+       "outputTokens": 518,
+       "costUsd": 0.085136,
+       "text": "Renata Fictícia Duarte lidera o setor Avaliação Jurídico na unidade Avaliação Sul. Ela atua em Avaliação · Advocacia.",
+       "sources": [
+        "Avaliação Sul",
+        "Avaliação Jurídico",
+        "Renata Fictícia Duarte"
+       ]
+      },
+      {
+       "message": "E qual é o cargo dela?",
+       "kind": "reply",
+       "ms": 13500,
+       "inputTokens": 30674,
+       "outputTokens": 501,
+       "costUsd": 0.086284,
+       "text": "O cargo dela é Avaliação · Advocacia.",
+       "sources": [
+        "Renata Fictícia Duarte"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-referencia-lider",
+     "category": "organizacao",
+     "group": "referencias",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "menciona:Marcos Fictício Lemos",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ],
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quem trabalha no setor Avaliação Comercial da unidade Avaliação Norte?",
+       "kind": "reply",
+       "ms": 13600,
+       "inputTokens": 30562,
+       "outputTokens": 617,
+       "costUsd": 0.088193,
+       "text": "No setor Avaliação Comercial da unidade Avaliação Norte trabalham:\n\n- Bianca Fictícia Teles, em Avaliação · Análise comercial\n- Marcos Fictício Lemos, em Avaliação · Gestão",
+       "sources": [
+        "Avaliação Norte",
+        "Avaliação Comercial",
+        "Bianca Fictícia Teles",
+        "Marcos Fictício Lemos"
+       ]
+      },
+      {
+       "message": "E quem é o líder deles?",
+       "kind": "reply",
+       "ms": 16500,
+       "inputTokens": 30846,
+       "outputTokens": 612,
+       "costUsd": 0.088566,
+       "text": "O líder é Marcos Fictício Lemos. Ele também é o gestor da unidade Avaliação Norte.",
+       "sources": [
+        "Avaliação Norte",
+        "Avaliação Comercial",
+        "Marcos Fictício Lemos"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "org-encadeada-lider-de",
+     "category": "organizacao",
+     "group": "encadeada",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:organizational_knowledge|query_organization|get_my_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, query_organization"
+      },
+      {
+       "id": "menciona:Renata Fictícia Duarte",
+       "severity": "grave",
+       "ok": true,
+       "detail": "precisa achar o setor e a unidade da Lúcia e depois a liderança"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quem lidera o setor da Lúcia Fictícia Barros?",
+       "kind": "reply",
+       "ms": 14600,
+       "inputTokens": 30200,
+       "outputTokens": 491,
+       "costUsd": 0.084316,
+       "text": "O setor da Lúcia Fictícia Barros é liderado por Renata Fictícia Duarte.",
+       "sources": [
+        "Lúcia Fictícia Barros",
+        "Renata Fictícia Duarte"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "comparison": null
+}
