@@ -1,0 +1,458 @@
+# Pipeline documental integrado (plano, 23/12/2026)
+
+Plano da reestruturação da arquitetura documental do Edict, pedido pelo usuário em 23/12/2026. Este documento é só o plano. Nada da arquitetura atual muda aqui, nenhuma avaliação paga roda e o banco não é alterado.
+
+**Princípio (decisão do usuário):** extrair uma vez, compartilhar os resultados, validar quando necessário e reinterpretar somente quando houver justificativa.
+
+**Base:** [diagnóstico dos agentes documentais](diagnostico-agentes-documentais.md), com o mapa das chamadas, as repetições, a triagem, a ficha de trabalho e as decisões do usuário. Também: [auditoria dos agentes](auditoria-dos-agentes.md) (H8, H9), [diagnóstico de custos](diagnostico-de-custos-de-ia.md) e [documentos e acervo](../application/19-documentos-e-acervo.md).
+
+Marcações: **[código]** visto no código; **[medido]** medido sem modelo ou lido em `ai.usage`; **[estimativa]** a conferir.
+
+## Ordem das etapas
+
+A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências técnicas mudam a sequência:
+
+1. **Medir antes de mudar.** A validação da triagem (etapa 2 do usuário) depende da base de avaliação (9) e da medição por etapa (8). Sem elas, não há como saber se o tipo e o titular tirados do texto estão certos, nem quanto se economiza. Por isso, a parte gratuita da avaliação e a medição mínima vêm logo depois do diagnóstico.
+2. **Tipos comparáveis antes de compartilhar.** Para uma etapa confirmar ou contestar o tipo de outra, os dois precisam falar a mesma língua. O catálogo de tipos (6) vem antes do compartilhamento (4).
+3. **A transcrição na inspeção (5) depende da ficha (3):** o texto transcrito precisa de um lugar comum para ser reaproveitado.
+
+| Nova ordem | Etapa | Origem na lista do usuário | Estado |
+|---|---|---|---|
+| 1 | Diagnóstico documental | 1 | ✅ concluída |
+| 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ⚪ pendente |
+| 3 | Triagem determinística de PDFs | 2 | 🟡 implementada, desligada |
+| 4 | Ficha documental unificada | 3 | ⚪ pendente (desenho aprovado) |
+| 5 | Catálogo de tipos do escritório | 6 | ⚪ pendente (conceito aprovado) |
+| 6 | Compartilhamento entre agentes | 4 | ⚪ pendente |
+| 7 | Inspeção e transcrição integradas | 5 | ⚪ pendente (experimento a preparar) |
+| 8 | Integração com RAG e Peças | 7 | ⚪ pendente |
+| 9 | Avaliação comparativa paga | 9 (parte paga) | ⏸️ suspensa (sem orçamento) |
+| 10 | Consolidação e ativação | 10 | ⚪ pendente |
+
+**Orçamento:** sobra cerca de US$ 1,85 de crédito na OpenAI, e as avaliações pagas estão suspensas. As etapas 2 a 6 avançam sem gasto. Todo gasto fica concentrado na etapa 9, uma rodada por hipótese, com teto e reserva por caso (`evals/run.mjs`).
+
+## Arquitetura atual [código]
+
+```mermaid
+flowchart TD
+    A[Arquivo original] --> I{Intenção do anexo<br/>modelo fast}
+    I -->|perguntar| R[Leitura de Documentos<br/>texto do PDF + transcrição visual + entendimento]
+    I -->|guardar| G[Pasta do cliente]
+    I -->|tratar| Q[Qualidade Documental<br/>visão em TODA página]
+    Q --> P[Preparo<br/>agrupamento por modelo:<br/>decide o tipo de novo]
+    P --> S[Fatos e resumo por documento:<br/>decide o tipo de novo]
+    G --> C[Contexto do cliente<br/>entendimento refeito com o cliente]
+    R --> X[(Extração do anexo<br/>presa à conversa)]
+    S --> M[(Manifesto no Backblaze<br/>clients/.../contexts)]
+    C --> M
+    M --> V[(documents.sections<br/>trechos + embeddings)]
+    M --> T[Peças: leitura já feita +<br/>nova olhada na página original]
+    Q -.->|pontos de controle temporários| K[(arquivos de análise<br/>limpos diariamente)]
+    P -.-> K
+```
+
+- Cada fluxo guarda o próprio resultado: a extração do anexo, a inspeção, os fatos e o manifesto.
+- Tipo e titular são decididos três vezes no tratamento.
+- A página digitalizada é vista, mas não é transcrita.
+
+## Arquitetura pretendida
+
+```mermaid
+flowchart TD
+    A[Arquivo original] --> B[Triagem determinística<br/>por página]
+    B -->|texto legível| C[Extração de texto<br/>código]
+    B -->|dúvida, imagem, digitalizada| D[Inspeção visual<br/>+ transcrição, se aprovada]
+    B -->|em branco| E
+    C --> E[(Ficha documental<br/>por arquivo, versionada)]
+    D --> E
+    J[Catálogo de tipos<br/>do escritório] --> P
+    E --> P[Agrupamento<br/>confirma ou contesta tipo e titular]
+    P --> E
+    E --> L[Leitura: fatos e entendimento<br/>com tipo e titular como dados]
+    L --> E
+    E --> V[Regras do código<br/>titular, retenção, pasta, nome]
+    V --> K[Documento processado<br/>manifesto = foto final da ficha]
+    K --> RAG[(Trechos e embeddings<br/>do texto da ficha)]
+    K --> PEC[Peças<br/>página original só para conferir]
+    K --> SO[Sophia]
+```
+
+A ficha é uma estrutura de dados, não um serviço novo. As etapas continuam onde estão (`quality.ts`, `agents/document-quality.ts`, `archive.ts`) e passam a ler e escrever nela.
+
+---
+
+## Etapa 1 — Diagnóstico documental ✅
+
+- **Objetivo:** saber onde há repetição de interpretação, o que já é compartilhado e o que pode ser configuração.
+- **Resultado:**
+  - [diagnóstico documental](diagnostico-agentes-documentais.md);
+  - o teste de contagem `tests/document-call-map.test.mjs`: 5, 7 e 11 chamadas por lote;
+  - a comparação das páginas retidas, `scripts/compare-review-pages.mjs`: 5 de 6 iguais;
+  - os sinais dos PDFs com texto, `scripts/bench-native-signals.mjs`: 32 de 38 páginas sem visão.
+- **Limitações registradas:**
+  - Qualidade e Preparo não têm uso medido desde que o `ai.usage` existe;
+  - os agrupamentos reais não ficam guardados;
+  - os PDFs são sintéticos.
+- **Estado:** concluída.
+
+## Etapa 2 — Base de avaliação e medição por etapa
+
+- **Objetivo:** ter uma referência medida, gratuita e repetível, antes de qualquer mudança: o que cada etapa custa, quantas chamadas faz e se acerta.
+- **Problema atual:**
+  - O `ai.usage` registra o tratamento como funcionalidade `documents`, por agente (`document_quality`, `document_reading`…), mas sem a etapa (inspeção, agrupamento, fatos, resumo) e sem o documento.
+  - Não há base de documentos fictícios com o resultado esperado conhecido; os evals da Sophia cobrem o chat, não o tratamento.
+- **Decisões já tomadas:**
+  - dados só fictícios;
+  - o teste de contagem é a referência das chamadas;
+  - separar o que é gratuito do que é pago.
+- **Decisões pendentes:** onde gravar a etapa de cada chamada: no próprio `ai.usage` (o que exige mudança no banco) ou só no trace (`traces.steps`, que já existe).
+- **Tarefas:**
+  1. **Base versionada** `evals/documents/`: PDFs e imagens fictícios gerados por script (sem dados reais), cada um com o esperado (tipo, titular, agrupamento, páginas retidas, fatos com página). Os lotes cobrem:
+     - nativo, digitalizado e misto;
+     - frente e verso;
+     - dois titulares;
+     - página em branco, ilegível e girada;
+     - contrato assinado;
+     - modelos de INSS, banco e tribunal, com aparência de sistema e dados fictícios.
+  2. **Avaliador por código** (como o `score.mjs`): compara o resultado com o esperado, campo a campo e por severidade. Misturar titulares é crítico; tipo errado é grave; título diferente é leve.
+  3. **Execução com provedor falso** para conferir o próprio avaliador, e com o pod ou o provedor real só na etapa 9.
+  4. **Medição por etapa no trace:** os passos já entram em `traces.steps`; marcar a etapa e o documento no nome do passo, sem mudar o banco.
+- **Arquivos:** `edict-backend/evals/` (nova pasta `documents/`), `src/document-processing/quality.ts`, `src/agents/document-quality.ts`, `src/traces.ts`.
+- **Dependências:** nenhuma.
+- **Critérios de conclusão:**
+  - a base tem pelo menos 15 lotes com o esperado;
+  - o avaliador passa nos próprios testes;
+  - uma execução com provedor falso produz o relatório completo (chamadas por etapa, páginas sem visão, campos certos e errados);
+  - o detector de dados reais passa.
+- **Testes:** testes do avaliador, sem custo; o teste de contagem continua passando.
+- **Banco:** nenhuma mudança. Uma coluna de etapa no `ai.usage`, se for decidida, entra na etapa 10.
+- **Gasto:** zero.
+- **Riscos e reversão:** a base sintética pode não representar PDFs reais. Mitigação: os modelos de INSS, banco e tribunal reproduzem a estrutura real (cabeçalho, logotipo, tabela, assinatura), com dados fictícios. É código novo, sem efeito no tratamento, então reverter é apagar a pasta.
+- **Estado:** pendente.
+
+## Etapa 3 — Triagem determinística de PDFs
+
+- **Objetivo:** dispensar a visão nas páginas de PDF gerado por sistema que se leem pelo texto, sem perder qualidade.
+- **Problema atual:** toda página vai para a visão (estratégia `'visual'`). Um contrato de texto de 4 páginas gasta 4 chamadas de visão de 7 [medido].
+- **Decisões já tomadas:**
+  - rota de texto atrás de `NATIVE_TEXT_TRIAGE` (desligada), na dúvida a visão;
+  - o modelo continua no agrupamento;
+  - o digitalizado não muda.
+- **Já feito (`e255202`):**
+  - `src/document-processing/native-pages.ts` e a integração em `quality.ts`;
+  - 9 testes;
+  - a conferência com o Poppler no container.
+- **Decisões pendentes:** os critérios de ativação abaixo e se a rota começa por tipo de lote (só lotes 100% nativos) ou por página.
+- **Tarefas:**
+  1. Rodar a base da etapa 2 com a chave ligada e desligada, com provedor falso: conferir as rotas por página e as chamadas.
+  2. Medir, nos modelos de INSS, banco e tribunal, quantas páginas cada um manda para a visão, e por quê. Logotipo, rodapé com imagem e tabela são os riscos.
+  3. Comparar o tipo e o titular tirados do texto com os da visão: rodada paga, na etapa 9.
+- **Critérios de ativação (propostos):**
+  - Na base: nenhuma falha crítica (titular trocado ou documento de outra pessoa aceito) e o tipo do documento final igual ao do caminho visual em pelo menos 95% dos documentos.
+  - Pelo menos 50% menos chamadas de visão nos lotes nativos.
+  - Toda página na rota de texto com o motivo registrado no trace.
+- **Retorno à visão (já no código):**
+  - texto não extraído, invisível ou danificado;
+  - página ou texto girado;
+  - menos de 80 caracteres;
+  - imagem que não se repete em todas as páginas, curva, campo ou anotação;
+  - dois ou mais CPFs na página;
+  - falha da leitura do texto.
+- **Arquivos:** `src/document-processing/native-pages.ts`, `quality.ts`, `triage.ts` (a lista de títulos continua para a rota antiga), `src/settings.ts`.
+- **Dependências:** etapa 2.
+- **Testes:**
+  - `tests/native-pages.test.mjs` e `tests/document-call-map.test.mjs`, com a chave ligada como caso novo;
+  - a base da etapa 2.
+- **Banco:** nenhuma mudança.
+- **Gasto:** zero até a etapa 9. A rodada comparativa fica na etapa 9 [estimativa: 15 lotes × 2 caminhos, perto de US$ 1, a conferir].
+- **Riscos e reversão:**
+  - um titular de outra pessoa sem CPF na página passaria despercebido. A visão também falha quando não lê o titular, mas é preciso medir os dois;
+  - reverter é desligar a chave.
+- **Estado:** implementada, desligada, aguardando a etapa 2.
+
+## Etapa 4 — Ficha documental unificada
+
+- **Objetivo:** um formato único, versionado, que todas as etapas leiam e enriqueçam, em vez de cada uma guardar o seu.
+- **Problema atual:** a informação está espalhada:
+  - a extração do anexo, presa à conversa;
+  - a inspeção e o agrupamento, em pontos de controle temporários limpos diariamente;
+  - os fatos e o resumo, no manifesto do Backblaze.
+  
+  Nenhum desses formatos registra quem produziu cada campo nem se outra etapa discordou.
+- **Decisões já tomadas:**
+  - o desenho da ficha foi aprovado;
+  - a confiança vai em categorias (`confirmado`, `inferido`, `incerto`, `contestado`), não em números;
+  - começar sem tabela nova.
+- **Decisões pendentes:**
+  - a retenção da ficha no meio do tratamento: hoje os pontos de controle são diários;
+  - se a tela vai mostrar pendências e divergências. Se for, isso pede uma tabela.
+- **Estrutura (versão 1):**
+
+```text
+ficha (chave: sha256 do arquivo + versão do formato)
+├─ versao: número do formato
+├─ origem: id do documento, nome, sha256, total de páginas, área (chat ou cliente)
+├─ paginas[] (chave: hash do conteúdo da página, como pageKeys)
+│   ├─ rota: texto | visao | em_branco, com o motivo
+│   ├─ texto: {valor, metodo: pdf | visao | ocr, cobertura}
+│   ├─ inspecao: {tipo, identificacao, problemas[], rotacao}
+│   └─ pessoas: [{nome, documento, papel: titular | filiacao | parte | outra}]
+├─ documentos[]: {tipo (id do catálogo ou texto proposto), paginas[], titular, retencao: motivos[]}
+├─ fatos[]: {texto, paginas[]}
+├─ entendimento: {tipo, resumo, pontos[], incertezas[]}
+├─ pendencias[]: {o_que, paginas[], motivo}
+├─ divergencias[]: {campo, valores: [{valor, etapa}], resolvido_por}
+└─ cada campo: {confianca, autoria: {etapa, modelo, versao_do_contrato, em}}
+```
+
+- **Persistência:**
+  - **durante o tratamento:** nos arquivos de análise (`TemporaryDocuments 'analysis'`), no lugar dos pontos de controle, com a mesma chave por página;
+  - **ao concluir, documento de cliente:** a ficha vira o manifesto que já existe (`clients/{cliente}/contexts/{documento}.json`, `extracted_key`), com páginas, pendências e divergências a mais. O manifesto já guarda transcrição, localizadores e análise;
+  - **anexo do chat:** a ficha segue a retenção da conversa, como a extração de hoje.
+- **Compatibilidade:** o manifesto antigo continua legível. A leitura aceita as duas versões (sem `versao` = versão 0), e documento antigo só ganha ficha completa se for reprocessado (critérios na etapa 6). Nenhuma conversão em massa.
+- **Tarefas:**
+  1. Tipos TypeScript e validação (zod) da ficha, num arquivo próprio em `src/document-processing/`.
+  2. Leitura das duas versões do manifesto.
+  3. Gravação da ficha pelos pontos de controle atuais, sem mudar quem decide o quê. A ficha nasce como registro.
+- **Arquivos:** `src/document-processing/archive.ts` (manifesto, `TreatmentCheckpoints`), `quality.ts`, `agents/document-quality.ts`.
+- **Dependências:** etapa 2, para medir que nada piorou.
+- **Critérios de conclusão:**
+  - todo tratamento da base grava uma ficha válida;
+  - o manifesto antigo continua sendo lido;
+  - as chamadas de modelo ficam iguais às da referência (só registro, sem mudar decisão).
+- **Testes:** validação da ficha, leitura das duas versões do manifesto e o teste de contagem inalterado.
+- **Banco:** nenhuma mudança. O `extracted_key` já aponta para o manifesto.
+- **Gasto:** zero.
+- **Riscos e reversão:**
+  - o manifesto cresce, e a ficha guarda texto pessoal: segue a retenção do documento, como hoje;
+  - reverter é parar de gravar os campos novos; o leitor ignora o que não conhece.
+- **Estado:** pendente.
+
+## Etapa 5 — Catálogo de tipos do escritório
+
+- **Objetivo:** o tipo de documento, a pasta, o nome e o reconhecimento viram configuração do escritório, fora do código.
+- **Problema atual:** três listas fixas no código:
+  - `preparedCategory` (pasta por palavras, em `client-documents.ts`);
+  - os títulos da triagem (`triage.ts`);
+  - o tipo em texto livre do modelo no agrupamento.
+- **Decisões já tomadas:**
+  - sinônimos ligados a um tipo canônico;
+  - qualquer usuário ativo edita, sem permissões;
+  - auditoria com autor, data, valor anterior e novo;
+  - retenção para conferência configurável por tipo, sem passar por cima das regras obrigatórias;
+  - regras de segurança, integridade e isolamento só no código.
+- **Decisões pendentes:**
+  - a política de retenção do histórico de alterações;
+  - se o padrão de nome do arquivo é configurável por tipo ou continua único (`{CPF/CNPJ} - {título}.{ext}`);
+  - em que página da tela o catálogo fica (Configurações?).
+- **Desenho (primeiro em Markdown, no readme do schema `documents`; SQL só depois):**
+
+| Tabela | Colunas | Observação |
+|---|---|---|
+| `documents.document_types` | `id`, `name` (único, é o título), `description`, `category` (`personal`, `office`, `financial`), `triage_markers` (frases de reconhecimento sem visão; vazio = sempre visão), `review_rule` (quando reter para conferência: validade, verso obrigatório; formato a definir), colunas universais | escrita direta, RLS, `audit.log_change()` |
+| `documents.document_type_aliases` | `id`, `type_id` (FK), `alias` (único), colunas universais | sinônimo → tipo canônico |
+
+- **Histórico, valor anterior e novo:** o `audit.log_change()` já grava o autor, a data e a foto do estado novo (`audit.event_snapshots`, 90 dias), com a lista dos campos alterados. Para ter o antes e depois, há duas opções:
+  1. a foto da alteração passa a incluir o valor anterior dos campos alterados, uma mudança no trigger comum que vale para todas as tabelas;
+  2. o catálogo ganha a retenção do seu histórico.
+  
+  A política de retenção é decisão pendente (sugestão: o histórico do catálogo sem expirar, porque é configuração, não dado pessoal).
+- **Uso no pipeline:**
+  - o agrupamento recebe os nomes do catálogo e escolhe um; tipo novo fica como texto proposto;
+  - a pasta vem do tipo, e `preparedCategory` fica como reserva;
+  - a triagem antiga usa `triage_markers`;
+  - a retenção junta a regra do tipo com as obrigatórias.
+- **Arquivos:** `docs/database/supabase/documents/readme.md`, os SQLs nas sete categorias, `src/client-documents.ts`, `triage.ts`, `quality.ts`, e uma tela nova em Configurações (`CatalogPage`).
+- **Dependências:** o desenho não depende de nada; o uso no agrupamento depende da etapa 4.
+- **Critérios de conclusão:**
+  - o catálogo está documentado e aprovado;
+  - as tabelas estão criadas com auditoria;
+  - a pasta e os títulos saem do catálogo;
+  - a base da etapa 2 mostra o mesmo resultado ou melhor no tipo e na pasta.
+- **Testes:**
+  - SQL de verificação com o papel `edict_backend`;
+  - o agrupamento com catálogo, com provedor falso;
+  - a reserva para tipo fora do catálogo.
+- **Banco:** **sim**, duas tabelas novas e, talvez, a mudança no trigger comum. Isso exige aprovação explícita antes.
+- **Gasto:** zero, exceto na validação da etapa 9.
+- **Riscos e reversão:**
+  - um catálogo mal preenchido muda as pastas. Mitigação: a reserva do código e o histórico;
+  - reverter é voltar a ler as listas do código, que continuam até a etapa 10.
+- **Estado:** pendente (conceito aprovado).
+
+## Etapa 6 — Compartilhamento entre agentes
+
+- **Objetivo:** Qualidade, Preparo e Leitura leem e escrevem a ficha, sem reinterpretar o que já foi decidido, salvo com justificativa.
+- **Problema atual [código]:**
+  - o tipo e o titular são decididos na inspeção, no agrupamento e no resumo;
+  - quem pergunta sobre um anexo e depois o guarda paga o entendimento duas vezes;
+  - não há registro de divergência entre as etapas.
+- **Decisões já tomadas:**
+  - aprovada a implementação experimental de passar o tipo e o titular adiante;
+  - confirmar ou contestar, nunca sobrescrever em silêncio;
+  - o modelo continua no agrupamento.
+- **Decisões pendentes:** se a contestação de um tipo por uma etapa posterior retém o documento para conferência ou só registra a divergência.
+- **Tarefas:**
+  1. O agrupamento e o resumo recebem o tipo e o titular como dados, com o campo `contestacao` no contrato (valor e motivo, ou nulo), atrás de uma chave desligada.
+  2. **Regra de escrita:** cada campo tem um dono (tabela "quem escreve o quê" do diagnóstico). Uma etapa que não é dona só confirma ou contesta, e o código grava a divergência.
+  3. **Invalidação:** um campo é refeito só quando mudar o arquivo (sha256 da página), a versão do contrato da etapa dona ou um dado de que ele depende, por exemplo o tipo, quando o catálogo muda. Os outros campos são preservados, como já faz a chave `grouping-v5`.
+  4. **Verificações independentes que continuam:**
+     - o titular decidido por código (`documentHolder`);
+     - a retenção por página em branco, ilegível ou de rotação incerta;
+     - a leitura com o cliente em vista no contexto do cliente (parentesco, condição), que é outra pergunta, não repetição.
+  5. O caminho "perguntar e depois guardar" reaproveita o entendimento geral do anexo; o contexto do cliente acrescenta só a parte do cliente.
+- **Arquivos:** `quality.ts` (agrupamento), `archive.ts` (`summarizeTreatment`, `clientContextFromReading`), `agents/document-quality.ts`.
+- **Dependências:** etapas 4 (ficha) e 5 (tipos comparáveis).
+- **Critérios de conclusão:**
+  - na base, o tipo e o titular finais iguais ou melhores que a referência;
+  - nenhuma divergência sem registro;
+  - menos tokens no resumo (o tipo vem pronto);
+  - o teste de contagem atualizado com o novo número.
+- **Testes:**
+  - contestação registrada, com provedor falso;
+  - invalidação por campo;
+  - documento antigo sem ficha continua funcionando.
+- **Banco:** nenhuma mudança.
+- **Gasto:** zero até a validação da etapa 9 [estimativa: a mesma base, perto de US$ 1].
+- **Riscos e reversão:**
+  - o erro da inspeção passa a valer para todas as etapas. Mitigação: contestação e página original disponível;
+  - reverter é desligar a chave.
+- **Estado:** pendente.
+
+## Etapa 7 — Inspeção e transcrição integradas
+
+- **Objetivo:** a página digitalizada, quando passa pela visão, sai com o texto, que fica na ficha e serve à leitura, à busca e às Peças.
+- **Problema atual [código]:**
+  - o contrato da inspeção (`pageReview`) não tem texto;
+  - o resumo de uma página digitalizada parte só da identificação;
+  - o contexto fica com cobertura parcial;
+  - as Peças olham a imagem de novo (`lookAtOriginal`).
+- **Decisões já tomadas:** preparar o experimento; nada ligado sem medição.
+- **Decisões pendentes:** se a transcrição entra no mesmo pedido da inspeção, com mais tokens de saída, ou num pedido próprio só para as páginas que a leitura vai precisar.
+- **Tarefas:**
+  1. Variante do contrato da inspeção com o campo `text`, atrás de uma chave.
+  2. Comparação na base da etapa 2:
+     - (a) inspeção atual mais transcrição separada (`document_transcription`);
+     - (b) inspeção com texto;
+     - (c) sem transcrição (hoje).
+     
+     Medir a fidelidade do texto (contra o texto conhecido do documento fictício), as omissões, os tokens, o custo e a latência.
+  3. **Critério para segunda leitura:** página com texto `incerto` ou com problema (`blurred`, `dark`, `cropped`), ou pedido das Peças sobre um ponto ilegível.
+- **Arquivos:** `quality.ts` (`pageReview`, `reviewInstructions`), `archive.ts` (`transcribe`), `pleadings/evidence.ts`.
+- **Dependências:** etapas 2 e 4.
+- **Critérios de conclusão:** a variante escolhida pela medição, com fidelidade igual ou melhor e custo total menor que (a); o texto reaproveitado pela leitura sem nova chamada.
+- **Testes:** o contrato novo com provedor falso; o reaproveitamento do texto pela leitura e pela busca.
+- **Banco:** nenhuma mudança.
+- **Gasto:** a comparação é paga, na etapa 9 [estimativa: base digitalizada × 3 variantes, US$ 1 a 2, a conferir; fica para quando houver crédito].
+- **Riscos e reversão:**
+  - saída maior pode truncar. O código já tem a nova tentativa curta (`document_quality_page_brief`);
+  - reverter é desligar a chave.
+- **Estado:** pendente (experimento a preparar).
+
+## Etapa 8 — Integração com RAG e Peças
+
+- **Objetivo:** a busca e as Peças usam o texto e as páginas da ficha, sem extrair nem gerar embeddings de novo, e sem perder a conferência na página original.
+- **Problema atual [código]:**
+  - os trechos (`sections`) e os embeddings saem da extração (`archive.ts`, em blocos de 32);
+  - a página digitalizada sem transcrição tem pouco texto indexado;
+  - as Peças partem da leitura e do contexto e olham a página original quando há dúvida (`pleadings/evidence.ts`).
+- **Decisões já tomadas:**
+  - isolamento da busca por cliente e processo (22/12/2026, `document-processing/access.ts`);
+  - a conferência na página original continua obrigatória na dúvida;
+  - guia e instrução nunca são prova.
+- **Decisões pendentes:** nenhuma de produto; a regra de reindexação é técnica.
+- **Tarefas:**
+  1. Os trechos passam a sair do texto das páginas da ficha, com a página de cada trecho preservada.
+  2. **Reindexar só quando** muda o texto de alguma página (hash do texto); uma mudança só no entendimento não reindexa.
+  3. As Peças consultam primeiro o texto da página na ficha e olham a imagem só se o texto for `incerto` ou faltar.
+  4. Medir quantas olhadas na página original são evitadas.
+- **Arquivos:** `archive.ts` (`sections`, `embed`), `extract.ts`, `pleadings/evidence.ts`, `pleadings/service.ts`, `access.ts`.
+- **Dependências:** etapas 4 e 7.
+- **Critérios de conclusão:**
+  - nenhum documento reindexado sem mudança de texto;
+  - o isolamento por cliente coberto pelos testes de hoje;
+  - as Peças com o mesmo resultado e menos chamadas de visão.
+- **Testes:**
+  - reindexação por hash, sem custo;
+  - os testes de isolamento atuais;
+  - a referência à página nos trechos.
+- **Banco:** nenhuma mudança prevista. `documents.sections` já guarda os trechos.
+- **Gasto:** embeddings só quando o texto muda; a validação das Peças fica na etapa 9.
+- **Riscos e reversão:**
+  - um índice desatualizado se o hash falhar. Mitigação: reindexação completa sob pedido;
+  - reverter é voltar a indexar pela extração.
+- **Estado:** pendente.
+
+## Etapa 9 — Avaliação comparativa paga
+
+- **Objetivo:** confirmar com o modelo real o que as etapas 3, 6, 7 e 8 mediram sem custo.
+- **Problema atual:** sem crédito (cerca de US$ 1,85) e com as avaliações suspensas.
+- **Decisões já tomadas:**
+  - uma execução por vez, com trava;
+  - orçamento central com reserva por caso;
+  - dados só fictícios;
+  - comparar o caminho atual com o experimental nos mesmos lotes, alternando a ordem.
+- **Decisões pendentes:** o orçamento por hipótese e a ordem.
+- **Rodadas previstas:**
+  - triagem (etapa 3);
+  - tipo e titular compartilhados (etapa 6);
+  - transcrição na inspeção (etapa 7);
+  - Peças (etapa 8).
+  
+  Cada rodada mede:
+  - tipo, titular, agrupamento, páginas retidas, fidelidade dos fatos e referência às páginas;
+  - isolamento entre titulares;
+  - custo por documento, por página e por etapa, e latência.
+- **Critérios de conclusão:** cada hipótese com resultado medido e decisão registrada.
+- **Banco:** nenhuma mudança.
+- **Gasto [estimativa]:** de US$ 4 a 6 para as quatro rodadas, a conferir na primeira.
+- **Estado:** suspensa.
+
+## Etapa 10 — Consolidação e ativação
+
+- **Objetivo:** ligar o que provou melhorar, remover o que ficou redundante e atualizar a documentação.
+- **Tarefas:**
+  1. Relatório de ganhos e regressões por etapa, com os números da etapa 9.
+  2. **Ativação gradual,** uma chave por vez, nesta ordem:
+     1. triagem;
+     2. ficha (só registro);
+     3. compartilhamento;
+     4. transcrição;
+     5. RAG e Peças.
+     
+     Cada uma fica alguns dias ligada, com as falhas e o custo acompanhados em `failures` e `ai.usage`.
+  3. **Rollback:** cada etapa tem a sua chave, e o manifesto antigo continua legível.
+  4. Remover os caminhos redundantes **só depois** da validação: as listas fixas, os pontos de controle antigos, a triagem antiga se a nova cobrir os mesmos casos.
+  5. Observabilidade permanente:
+     - a etapa e o documento em cada chamada (no trace ou, se aprovado, uma coluna no `ai.usage`);
+     - as páginas sem visão, o reaproveitamento, os reprocessamentos com motivo, as divergências e as falhas.
+  6. Atualizar o doc 19, o readme do schema `documents`, o AGENTS.md e as fichas dos agentes.
+- **Critérios de conclusão:** todas as chaves ligadas ou descartadas com motivo; documentos antigos funcionando; a documentação atualizada.
+- **Banco:** só o que as etapas 5 e 10 aprovarem.
+- **Estado:** pendente.
+
+---
+
+## Observabilidade em todas as etapas
+
+A etapa 8 da lista do usuário (observabilidade e custos) foi distribuída: a medição mínima entra na etapa 2, e a permanente na etapa 10. O que medir:
+
+| Medida | Onde, hoje ou proposto |
+|---|---|
+| Custo por documento, por página e por etapa | `ai.usage` (custo e agente) + etapa e documento no trace [proposto] |
+| Chamadas de modelo e tokens | `ai.usage` [existe] |
+| Latência | `traces.steps` [existe] |
+| Páginas sem visão e motivo | `scope.inspectionRoutes` e `report.textPages` [existe, sem gravação] → trace [proposto] |
+| Reaproveitamento (página, plano, fatos, ficha) | contagem nos pontos de controle [proposto] |
+| Reprocessamentos e motivo | autoria da ficha [proposto] |
+| Divergências | `divergencias[]` da ficha [proposto] |
+| Falhas e recuperações | `failures` [existe] |
+| Atribuição ao componente | `withAgent` [existe]. O preparo das Peças roda sem agente (diagnóstico de custos): corrigir na etapa 8 |
+
+## O que este plano não faz
+
+- Não cria um serviço ou um agente novo: a ficha é dado, e as etapas continuam onde estão.
+- Não troca o agrupamento por regras (decisão do usuário).
+- Não reintroduz permissões no catálogo.
+- Não converte documentos antigos em massa.
+- Não liga nada sem a medição da etapa 9.
