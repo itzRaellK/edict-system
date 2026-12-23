@@ -44,7 +44,9 @@ export type RecordAttachmentContinuation={change:RecordChange&{attachmentBatch:R
 export type RecordItem=z.infer<typeof RecordItemSchema>;
 export type RecordItemOutcome={key:string;result:'applied'|'failed'|'skipped';error:string|null};
 export type RecordProposal={change:RecordChange;data:Record<string,unknown>};
-export type RecordPreparation=RecordProposal|{clarification:string};
+/** for: who can answer the clarification. person: missing or blocked data, a choice; the agent ends without another model call.
+ * agent (default): the request came in the wrong shape and the agent may correct it in its next round. */
+export type RecordPreparation=RecordProposal|{clarification:string;for?:'person'|'agent'};
 /**
  * The session of a write: queries in one transaction, and tasks to run only after it commits (such as removing files
  * from storage, which a rollback could not bring back).

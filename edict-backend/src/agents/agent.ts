@@ -16,12 +16,18 @@ import {allowDocuments} from '../document-processing/access.js';
 /** Every model call inside an agent is counted for it (ai.usage). */
 const countedFor=<T extends Specialist>(profile:AgentProfile,specialist:T):T=>({...specialist,run:request=>withAgent(profile.id,()=>specialist.run(request))});
 
-/** conclude: the tool result finishes the task (a prepared proposal); the subagent returns it without another model round. */
-export interface AgentTool {effect?:'read'|'write';id:string;description:string;requestSchema?:z.ZodType;run(request:any):Promise<ContextEvidence & {usage?:Usage[];conclude?:true}>}
+/** conclude: the tool result finishes the task without another model round. true: it is the answer (a prepared proposal, final for the
+ * coordinator). 'clarify': it is a question only the person can answer (missing data, a choice); the coordinator still writes the reply. */
+export interface AgentTool {effect?:'read'|'write';id:string;description:string;requestSchema?:z.ZodType;run(request:any):Promise<ContextEvidence & {usage?:Usage[];conclude?:true|'clarify'}>}
+/** A call of this run: tool and request in canonical form, the state of the execution after it and its result in the evidence. */
+interface Call {key:string;state:string;evidence:number}
+const canonical=(value:unknown):string=>Array.isArray(value)?'['+value.map(canonical).join(',')+']'
+ :value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical((value as Record<string,unknown>)[key])).join(',')+'}':JSON.stringify(value)??'null';
+const callKey=(toolId:unknown,request:unknown)=>canonical([toolId,request]);
 const Decision=z.object({kind:z.enum(['tools','result','clarify','unavailable']),text:z.string().describe('Conclusão clara e concisa, com os dados necessários para responder ao objetivo.'),
  toolCalls:z.array(z.object({toolId:z.string(),request:z.unknown()}).strict()).max(3),sourceIds:z.array(z.string()).max(20)}).strict();
 const State=new StateSchema({evidence:z.array(z.custom<ContextEvidence>()).default([]),concluded:z.boolean().default(false),
- decision:Decision.nullable().default(null),usage:z.array(z.custom<Usage>()).default([]),rounds:z.number().default(0)});
+ decision:Decision.nullable().default(null),usage:z.array(z.custom<Usage>()).default([]),rounds:z.number().default(0),calls:z.array(z.custom<Call>()).default([])});
 /** A confirmed rule of the office that applies to whoever works in it; truncated ones continue in memory_read. */
 export interface OfficeMemory {id:string;content:string;truncated?:boolean}
 /**
@@ -30,6 +36,9 @@ export interface OfficeMemory {id:string;content:string;truncated?:boolean}
  */
 export function createAgent(profile:AgentProfile,options:{description:string;instructions:string;requestSchema?:z.ZodType;officeMemory?:readonly OfficeMemory[];model:ModelChoice;
  provider:ModelProvider;tools:readonly AgentTool[];common?:CommonCapabilities;allowedEffects?:readonly ('read'|'write')[];signal:AbortSignal;authorize():Promise<void>;maxToolRounds?:number;maxOutputTokens?:number;toolContext?:()=>unknown;
+ /** Opt-in: asking again for the same tools with the same requests, while state() is unchanged, makes no progress; the run ends with the
+  * last result of those calls as a clarification instead of failing (or calling the tool again). state(): what the agent's own tools change. */
+ repeatGuard?:{state():string};
  prepare?:(request:string)=>Promise<{objective:string;guidance?:AgentGuidance}>}):Specialist&{toolIds:readonly string[]}{
  const available=[...options.tools,...options.common?.tools??[]],ids=new Set<string>();
  for(const tool of available){if(ids.has(tool.id)||tool.effect==='write'&&!options.allowedEffects?.includes('write'))throw new ServiceError('invalid_capability_catalog');ids.add(tool.id);}
@@ -63,16 +72,27 @@ export function createAgent(profile:AgentProfile,options:{description:string;ins
     };
     let parsed:unknown;
     try{parsed=JSON.parse(output.text);}catch{reject('json');}
+    const usage=[...state.usage,{model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens}];
+    // Checked before the contract: a repetition is caught even when it breaks the phase rules (no source cited, no tools left).
+    if(options.repeatGuard&&state.calls.length&&parsed&&typeof parsed==='object'&&(parsed as {kind?:unknown}).kind==='tools'){
+     const calls=(parsed as {toolCalls?:unknown}).toolCalls,now=options.repeatGuard.state();
+     const previous=Array.isArray(calls)&&calls.length?calls.map(call=>state.calls.findLast(item=>item.state===now&&item.key===callKey(call?.toolId,call?.request))):[];
+     if(previous.length&&previous.every(Boolean)){
+      const last=state.evidence[Math.max(...previous.map(item=>item!.evidence))]!;
+      console.info(JSON.stringify({event:'specialist.repeat.stopped',id:profile.id,round:state.rounds,calls:previous.length}));
+      return {decision:{kind:'clarify' as const,text:last.text,toolCalls:[],sourceIds:last.sources.map(source=>source.id)},usage};
+     }
+    }
     const checked=schema.safeParse(parsed);
     if(!checked.success)reject('schema',checked.error.issues);
     decision=checked.data!;
     if((decision.kind==='tools')!==Boolean(decision.toolCalls.length))reject('kind_tools_mismatch:'+decision.kind+':'+decision.toolCalls.length);
     if(decision.kind==='result'&&!state.evidence.length)throw new ServiceError('invalid_model_reference',502);
-    return {decision,usage:[...state.usage,{model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens}]};
+    return {decision,usage};
    })
    .addNode('tools',async state=>{
     if(state.rounds>=(options.maxToolRounds??1))throw new ServiceError('agent_step_limit',429);
-    const evidence=[...state.evidence],toolUsage:Usage[]=[];
+    const evidence=[...state.evidence],toolUsage:Usage[]=[],calls=[...state.calls];
     for(const call of state.decision!.toolCalls){
      await options.authorize();const tool=tools.get(call.toolId);
      if(!tool)throw new ServiceError('tool_unavailable');
@@ -81,19 +101,20 @@ export function createAgent(profile:AgentProfile,options:{description:string;ins
       throw error;
      });
      evidence.push(result);toolUsage.push(...result.usage??[]);allowDocuments(result.sources);
+     if(options.repeatGuard)calls.push({key:callKey(call.toolId,call.request),state:options.repeatGuard.state(),evidence:evidence.length-1});
      if(result.conclude){
-      const decision={kind:'result' as const,text:result.text,toolCalls:[],sourceIds:result.sources.map(source=>source.id)};
-      return {evidence,rounds:state.rounds+1,usage:[...state.usage,...toolUsage],decision,concluded:true};
+      const decision={kind:result.conclude==='clarify'?'clarify' as const:'result' as const,text:result.text,toolCalls:[],sourceIds:result.sources.map(source=>source.id)};
+      return {evidence,rounds:state.rounds+1,usage:[...state.usage,...toolUsage],decision,concluded:true,calls};
      }
     }
-    return {evidence,rounds:state.rounds+1,usage:[...state.usage,...toolUsage]};
+    return {evidence,rounds:state.rounds+1,usage:[...state.usage,...toolUsage],calls};
    })
    .addEdge(START,'reason').addConditionalEdges('reason',state=>state.decision?.kind==='tools'?'tools':END,['tools',END])
    .addConditionalEdges('tools',state=>state.concluded?END:'reason',['reason',END]).compile();
   const state=await graph.invoke({}, {signal:options.signal,recursionLimit:16});
   const decision=state.decision!,sources=new Map([...(guidance?.sources??[]),...state.evidence.flatMap(item=>item.sources)].map(source=>[source.id,source]));
   if(!decision.text.trim()||decision.sourceIds.some(id=>!sources.has(id)))throw new ServiceError('invalid_model_reference',502);
-  const result:SpecialistResult={contractVersion:1,status:decision.kind==='unavailable'?'unavailable':decision.kind==='clarify'?'clarification':'completed',specialistId:profile.id,text:decision.text,sources:decision.sourceIds.map(id=>sources.get(id)!),usage:state.usage,...(state.concluded?{final:true as const}:{})};
+  const result:SpecialistResult={contractVersion:1,status:decision.kind==='unavailable'?'unavailable':decision.kind==='clarify'?'clarification':'completed',specialistId:profile.id,text:decision.text,sources:decision.sourceIds.map(id=>sources.get(id)!),usage:state.usage,...(state.concluded&&decision.kind==='result'?{final:true as const}:{})};
   return result;
  }});
 }

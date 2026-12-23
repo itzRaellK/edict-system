@@ -215,3 +215,47 @@ test('a Sophia encerra com o cartão, sem chamada de resposta final',async()=>{
   assert.equal(result.reply.sources[0].id,'records:lead');
   assert.equal(turn.complete(result).reply.recordChange.items.length,1);
 });
+
+test('lead sem canal: a pergunta volta para a Sophia sem outra chamada do agente, e ela escreve a resposta',async()=>{
+  const {sophiaFlow}=await import('../dist/agents/flows.js');
+  const {ids,db}=database();
+  const scope={actor,conversationId,requestId,signal:AbortSignal.timeout(10000),authorize:async()=>{}};
+  const turn=new RecordManagementTurn({prepare:async(_owner,adapter,request)=>adapter.prepare(db,request)},scope,'cadastra a ana');
+  const request={operation:'create',shared:[f('matter_type','Aposentadoria por idade')],items:[lead('Ana Fictícia','11111111111')]};
+  const calls=[];let delegated=false;
+  const provider={respond:async call=>{
+    calls.push(call.schemaName);
+    const output=call.schemaName==='subagent_result'?{kind:'tools',text:'',toolCalls:[{toolId:'prepare_lead_change',request}],sourceIds:[]}
+      :!delegated?(delegated=true,{kind:'delegate',text:'',delegations:[{specialistId:'record_management',request:'Criar o lead da Ana.'}],sourceIds:[],handoff:null})
+      :{kind:'reply',text:'É do Comercial externo ou do Comercial online?',delegations:[],sourceIds:['records:lead'],handoff:null};
+    return {text:JSON.stringify(output),model:'synthetic',inputTokens:1,outputTokens:1};
+  }};
+  const message={id:randomUUID(),requestId,turn:1,role:'user',text:'cadastra a ana',createdAt:new Date().toISOString(),reply:null};
+  const specialist=turn.agent(provider,[leadRecordAdapter({id:ids.unit,name:'Unidade Fictícia'})]);
+  const alone=await specialist.run('Criar o lead da Ana.');
+  assert.equal(alone.status,'clarification');
+  assert.match(alone.text,/Comercial externo ou Comercial online/);
+  assert.equal(alone.final,undefined);
+  calls.length=0;
+  const result=await sophiaFlow(provider).run({...scope,input:{message:message.text,conversationId,requestId},context:{summary:'',summarizedThroughTurn:0,messages:[message]},
+    specialists:[specialist],saveSummary:async()=>{}});
+  assert.deepEqual(calls,['sophia_response','subagent_result','sophia_response']);
+  assert.equal(result.reply.text,'É do Comercial externo ou do Comercial online?');
+  assert.equal(turn.complete(result).reply.recordChange,undefined);
+});
+
+test('pedido no formato errado é pergunta para o agente: ele tem a rodada de correção, e repetir igual encerra sem falhar',async()=>{
+  const {ids,db}=database();
+  const scope={actor,conversationId,requestId,signal:AbortSignal.timeout(10000),authorize:async()=>{}};
+  let prepared=0;
+  const turn=new RecordManagementTurn({prepare:async(_owner,adapter,request)=>{prepared++;return adapter.prepare(db,request);}},scope,'cadastra a ana');
+  const wrong={operation:'create',shared:[],items:[{target:{by:'id',value:randomUUID()},fields:[f('name','Ana Fictícia')]}]};
+  assert.equal((await leadRecordAdapter({id:ids.unit,name:'Unidade Fictícia'}).prepare(db,wrong)).for,undefined);
+  let models=0;
+  const provider={respond:async()=>{models++;return {text:JSON.stringify({kind:'tools',text:'',toolCalls:[{toolId:'prepare_lead_change',request:wrong}],sourceIds:[]}),model:'synthetic',inputTokens:1,outputTokens:1};}};
+  const result=await turn.agent(provider,[leadRecordAdapter({id:ids.unit,name:'Unidade Fictícia'})]).run('Criar o lead da Ana.');
+  assert.equal(models,2);
+  assert.equal(prepared,1);
+  assert.equal(result.status,'clarification');
+  assert.match(result.text,/cadastro de referência/);
+});

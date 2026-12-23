@@ -75,7 +75,7 @@ export class RecordManagementTurn {
     let selected:BatchContext|null=null;
     const agent=createAgent(AGENTS.record_management,{
       common:office?.common,officeMemory:office?.memory,provider,model:executionSettings.agents.flows.records,signal:this.scope.signal,authorize:this.scope.authorize,
-      maxToolRounds:lookup.length?2:1,toolContext:()=>({originalMessage:selected?.originalMessage??this.message,
+      maxToolRounds:lookup.length?2:1,repeatGuard:{state:()=>JSON.stringify([Boolean(this.proposal),selected?.batch.index??null])},toolContext:()=>({originalMessage:selected?.originalMessage??this.message,
         ...(selected?{currentMessage:this.message,attachmentBatch:{index:selected.batch.index,total:selected.batch.total,
           parts:selected.reading,issues:selected.issues,previousOperation:selected.previous?.operation,previousEntity:selected.previous?.entity}}:{})}),
       description:`Registros do sistema. Delegue para preparar a criação, atualização, inativação, reativação ou exclusão definitiva de registros. Tipos disponíveis neste turno: ${catalog}. Encaminhe o pedido com os dados fornecidos. Cada proposta aceita de 1 a ${RECORD_BATCH_LIMIT} registros e aguarda confirmação da pessoa. Use esta capacidade quando a pessoa pedir o próximo lote de registros de um anexo já revisado. Pedido de guardar um documento na pasta segue a capacidade documental.`,
@@ -90,7 +90,8 @@ export class RecordManagementTurn {
           return {text:'A continuação deve usar o mesmo tipo de cadastro e a mesma operação do lote anterior.',sources};
         }
         const prepared=await this.records.prepare(this.scope.actor,adapter,request,{conversationId:this.scope.conversationId,requestId:this.scope.requestId,documentIds:this.documentIds});
-        if('clarification' in prepared)return {text:'Nenhuma proposta foi preparada. '+prepared.clarification,sources};
+        // Only the person can answer missing or blocked data: the question goes back without another model round.
+        if('clarification' in prepared)return {text:'Nenhuma proposta foi preparada. '+prepared.clarification,sources,...(prepared.for==='person'?{conclude:'clarify' as const}:{})};
         this.proposal=selected?{...prepared,change:{...prepared.change,attachmentBatch:selected.batch}}:prepared;
         this.attachmentIssues=selected?.issues??[];
         this.attachmentRows=selected?.reading.reduce((sum,part)=>sum+(part.firstLine&&part.lastLine?part.lastLine-part.firstLine+1:0),0)??0;

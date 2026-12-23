@@ -32,7 +32,7 @@ const commandSchema=z.object({
   pleadingId:z.uuid().nullable(),attachmentId:z.uuid().nullable(),
 }).strict();
 type Command=z.infer<typeof commandSchema>;
-const clarify=(text:string):RecordPreparation=>({clarification:text});
+const clarify=(text:string,to:'person'|'agent'='person'):RecordPreparation=>({clarification:text,for:to});
 
 async function resolveType(db:RecordDatabase,name:string|null){
   const {rows}=await db.query<{id:string;name:string}>(`SELECT id,name FROM pleadings.pleading_types_overview WHERE status='active' AND has_base ORDER BY name`);
@@ -64,7 +64,7 @@ export function pleadingRecordAdapter(services:{pleadings?:Pick<Pleadings,'creat
       const input=request.parse(raw);
       const {rows:[found]}=await db.query<{id:string;client:string;matter:string;lawsuit_number:string|null;protocol_number:string|null}>(`SELECT c.id,c.client->>'name' AS client,
         c.matter_type->>'name' AS matter,c.lawsuit_number,c.protocol_number FROM matters.cases_overview c WHERE c.id=$1 AND c.status='active'`,[input.caseRef]);
-      if(!found)return clarify('Não encontrei esse processo ativo. Consulte case_search de novo pelo número CNJ, protocolo ou cliente.');
+      if(!found)return clarify('Não encontrei esse processo ativo. Consulte case_search de novo pelo número CNJ, protocolo ou cliente.','agent');
       const {types,type}=await resolveType(db,input.pleadingType);
       const responsible=await resolveResponsible(db,input.responsible);
       if('error' in responsible)return clarify(responsible.error!);

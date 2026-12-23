@@ -118,10 +118,21 @@ Pergunta do usuário: se a ferramenta já produziu um cartão válido, por que c
 - **para a pessoa:** faltam dados, itens bloqueados (duplicado, cliente existente), opções do catálogo para escolher. O modelo não tem o que corrigir: só repassa;
 - **para o agente:** o pedido veio com a forma errada (por exemplo, alvo na criação, ou campos numa inativação). Aqui a segunda rodada serve: o agente corrige e chama de novo.
 
-**Proposta (não implementada):**
+**Proposta (implementada em 23/12/2026, com a ressalva do usuário no item 4; ver abaixo):**
 1. O adaptador marca a pergunta como `para a pessoa` ou `para o agente`.
 2. Pergunta para a pessoa encerra o agente por código, com status `clarification` e o texto da ferramenta, sem a segunda chamada (o mesmo caminho do cartão).
 3. Pergunta para o agente mantém a rodada de correção.
 4. Proteção comum a todos os agentes: a mesma chamada de ferramenta, com o mesmo pedido, repetida no mesmo turno, encerra com o último resultado em vez de falhar.
 
 Efeito esperado: uma chamada de modelo a menos em cada cadastro que termina em pergunta, e o modo de falha do Terra deixa de existir, seja qual for o modelo. Nos 42 pedidos reais com o agente, 24 tiveram 2 chamadas; quantas delas eram perguntas não dá para separar sem os traces (já expirados ou apagados com as conversas). Testável sem custo com provedor falso; o efeito real nos cadastros pede uma rodada paga dos 9 casos.
+
+### Implementação (23/12/2026) [código + testes sem custo]
+
+Decisão do usuário: aprovar os itens 1 a 3; no item 4, não encerrar toda repetição em todos os agentes, porque repetir uma ferramenta pode ser legítimo (estado mudou, dados novos, dependências). Detectar só **repetição sem progresso** e, por enquanto, só no Agente de Registros.
+
+- **Destinatário da pergunta:** `RecordPreparation` ganhou `for:'person'|'agent'` (`src/record-management.ts`). Para a pessoa: dados faltantes ou inválidos (inclusive escolhas do catálogo), itens bloqueados e nenhum item pronto (`record-contract.ts`); nas peças, tipo, anexo, peça em andamento ou mais de uma peça (`pleading-records.ts`). Sem marca vale `agent`: forma errada do pedido e "consulte case_search de novo".
+- **Pergunta para a pessoa encerra por código:** a ferramenta de proposta devolve `conclude:'clarify'`, e o laço (`createAgent`) encerra com status `clarification` e o texto da ferramenta, sem a segunda chamada. Diferente do cartão, não é `final`: a Sophia ainda escreve a resposta à pessoa (o texto do servidor não vai direto para a tela).
+- **Pergunta para o agente:** segue com a rodada de correção, como antes.
+- **Repetição sem progresso (só Registros, `repeatGuard`):** a chamada conta como repetição quando tem a mesma ferramenta e o mesmo pedido (forma canônica, ordem das chaves indiferente) de uma chamada anterior **e** o estado da execução é o mesmo de depois dela (proposta preparada e lote de anexos). O resultado é o da chamada anterior, e o agente encerra com ele como pergunta, em vez de chamar a ferramenta de novo ou falhar. A conferência vem antes do formato da fase, então pega também o caso do Terra (repetir sem citar a fonte ou sem consultas restantes). Os outros agentes não ligam a proteção e seguem como antes.
+- **Testes (sem custo):** `tests/agent-ending.test.mjs` (9: pergunta para a pessoa com 1 chamada e não final; cartão continua final; rodada de correção mantida; repetição do Terra encerrada; repetição sem rodadas restantes; outro pedido e estado mudado não são repetição; ordem das chaves; sem proteção, a recusa continua) e 2 em `tests/record-contract.test.mjs` (lead sem canal: o agente faz 1 chamada e a Sophia escreve a pergunta; pedido no formato errado: rodada de correção e repetição encerrada com a ferramenta chamada uma vez). Suíte: 348 testes, 342 passam, nenhuma falha, 6 pulados.
+- **Não medido:** o efeito em cadastros reais e se o texto do servidor, reescrito pela Sophia, sai tão bom quanto o que o agente redigia (por exemplo, a pergunta "É do Comercial externo ou do Comercial online?"). Isso pede a rodada paga dos 9 casos, suspensa. O Sol continua no agente.

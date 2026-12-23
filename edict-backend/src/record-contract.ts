@@ -291,7 +291,7 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     ...(operation==='create'&&definition.defaults?await pendingDefaults(definition):[]),
   ]);
   const shared=await resolveFields(definition,request.shared,lookup,operation);
-  if(operation==='update'&&shared.problems.size)return {clarification:'Nos dados comuns a todos, '+[...shared.problems.values()].join(' ')};
+  if(operation==='update'&&shared.problems.size)return {clarification:'Nos dados comuns a todos, '+[...shared.problems.values()].join(' '),for:'person'};
   const defaults=operation==='create'&&definition.defaults?await definition.defaults(lookup):{};
   const targets=await findTargets(db,definition,request.items.flatMap((item,index)=>item.target?[{key:String(index+1),...item.target}]:[]));
 
@@ -373,7 +373,7 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     if(reasons.length){item.blocked=reasons.join(' ');item.values=null;}
   }
 
-  if(needsExplicitInput)return {clarification:items.filter(item=>item.blocked).map(item=>`${item.title}: ${item.blocked}`).join('\n')};
+  if(needsExplicitInput)return {clarification:items.filter(item=>item.blocked).map(item=>`${item.title}: ${item.blocked}`).join('\n'),for:'person'};
 
   // Entity rules (blocked or notice), and repeated documents inside the batch.
   const checks=definition.checks?await definition.checks(db,items.filter(item=>item.values).map(item=>({key:item.key,operation,values:item.values!,target:item.target}))):new Map();
@@ -393,7 +393,7 @@ async function prepare(db:RecordDatabase,definition:EntityDefinition,request:Req
     if(item.values&&enriched.has(item.key))item.notice=[definition.enrich.notice,item.notice].filter(Boolean).join(' ');
   }
   const ready=items.filter(item=>item.values);
-  if(!ready.length)return {clarification:`Nenhum item pode ser ${operation==='create'?'criado':'alterado'}: `+items.map(item=>`${item.title}: ${item.blocked}`).join(' | ')};
+  if(!ready.length)return {clarification:`Nenhum item pode ser ${operation==='create'?'criado':'alterado'}: `+items.map(item=>`${item.title}: ${item.blocked}`).join(' | '),for:'person'};
 
   // Details equal in every created item move to the header of the card.
   const header:RecordChange['details']=[...shared.details];

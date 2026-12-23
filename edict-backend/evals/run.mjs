@@ -16,7 +16,11 @@ const flags=Object.fromEntries(process.argv.filter(arg=>arg.startsWith('--')&&ar
 const positional=process.argv.slice(2).filter(arg=>!(arg.startsWith('--')&&arg.includes('=')));
 const cleanup=positional[0]==='--cleanup',[contextPath,rawPath,provider='openai',only]=positional.slice(cleanup?1:0);
 const suite=flags.suite??'geral',label=flags.label??null;
-// --budget=1.70 (USD): stops before a case would pass it. Cost by tokens without the cache discount (on the safe side).
+// --budget=1.70 (USD): each case reserves its estimated cost before it starts and stops if the reservation would pass the cap;
+// at the end of the case the reservation becomes the real cost. Estimate: the most expensive turn seen so far (in the experiment
+// or in this run, at least US$ 0.10) times the turns of the case. Cost by tokens without the cache discount (on the safe side).
+// The model calls run in the worker, so the reservation is per case, not per call: a case can only pass the cap by costing more
+// than its estimate. A run that dies in the middle of a case leaves its reservation counted (on the safe side).
 // --experiment=<id>: the budget is the experiment's, shared by every run that names it (one ledger in Redis, also for
 // runs at the same time); without it, the budget is this run's.
 const budget=flags.budget?Number(flags.budget):Infinity,experiment=flags.experiment??null;
@@ -44,7 +48,8 @@ try{
     if(existsSync(rawPath)){console.error(`O arquivo ${rawPath} já existe: escolha outro nome (cada execução tem o seu). Nada foi executado.`);process.exitCode=2;throw new Error('raw_exists');}
     // The file is created at once: the name is this run's from the start, and a second run with it stops above.
     writeFileSync(rawPath,JSON.stringify({runId,experiment,provider,suite,label,startedAt:context.preparedAt,spentUpperBound:0,cases:[]}),{flag:'wx'});
-    const ledger=experiment?new Redis(config.settings.redisUrl,{maxRetriesPerRequest:2}):null,ledgerKey=`evals:spent:${experiment}`;
+    const ledger=experiment?new Redis(config.settings.redisUrl,{maxRetriesPerRequest:2}):null,ledgerKey=`evals:spent:${experiment}`,maxKey=`evals:max-turn:${experiment}`;
+    let maxTurn=0;
     const spentSoFar=async()=>ledger?Number(await ledger.get(ledgerKey)??0):spent;
     console.log(`execução ${runId}${experiment?`, experimento ${experiment} (já gasto: US$ ${(await spentSoFar()).toFixed(4)})`:''}`);
     const vault=new VaultSecrets(database);
@@ -55,8 +60,12 @@ try{
     const results=[];
     try{
       for(const item of selected){
-        const average=results.length?spent/results.length:0,total=await spentSoFar();
-        if(total+average>budget){console.log(`teto de US$ ${budget} alcançado${experiment?' no experimento':''}: ${results.length} de ${selected.length} casos, US$ ${total.toFixed(4)}`);break;}
+        const perTurn=Math.max(0.10,maxTurn,ledger?Number(await ledger.get(maxKey)??0):0),reserved=perTurn*item.turns.length;
+        const total=ledger?Number(await ledger.incrbyfloat(ledgerKey,reserved)):spent+reserved;
+        if(total>budget){
+          if(ledger)await ledger.incrbyfloat(ledgerKey,-reserved);
+          console.log(`teto de US$ ${budget} alcançado${experiment?' no experimento':''}: ${results.length} de ${selected.length} casos, US$ ${(total-reserved).toFixed(4)} gastos, o próximo reservaria US$ ${reserved.toFixed(4)}`);break;
+        }
         const conversationId=randomUUID(),turns=[];
         for(const raw of item.turns){
           const turn=typeof raw==='string'?{message:raw}:raw;
@@ -80,8 +89,10 @@ try{
           if(view.status!=='completed')break;
         }
         const cost=turns.reduce((sum,turn)=>sum+costOf(turn.usage),0);
+        // The reservation becomes the real cost; the most expensive turn raises the next estimates.
         spent+=cost;
-        if(ledger)await ledger.incrbyfloat(ledgerKey,cost);
+        if(ledger)await ledger.incrbyfloat(ledgerKey,cost-reserved);
+        for(const turn of turns){const value=costOf(turn.usage);if(value>maxTurn){maxTurn=value;if(ledger)await ledger.set(maxKey,String(Math.max(value,Number(await ledger.get(maxKey)??0))));}}
         results.push({id:item.id,conversationId,turns});
         console.log(`${item.id.padEnd(22)} ${turns.map(turn=>`${turn.kind??turn.error} ${(turn.ms/1000).toFixed(1)}s`).join(' | ')}`);
         writeFileSync(rawPath,JSON.stringify({runId,experiment,provider,suite,label,startedAt:context.preparedAt,spentUpperBound:Number(spent.toFixed(4)),cases:results}));
