@@ -80,6 +80,21 @@ Cache pela posição da chamada dentro do pedido:
 
 **Ordem de grandeza (estimativa, não comprovada):** se a persona e o catálogo fixo (cerca de 8 mil dos 11,8 mil tokens) fossem reaproveitados a 10% do preço, a entrada da Sophia cairia perto de 60%, cerca de metade do gasto total. Só um experimento mede isso.
 
+## 7. Experimento de cache (23/12/2026)
+
+`scripts/experiment-cache.mjs`: o prompt real da Sophia (persona, catálogo e a mesma pergunta), modelo `terra`, 6 chamadas seguidas por variante, chamando o provedor direto (fora de `ai.usage`, sem misturar com o uso da aplicação). Custo total: US$ 0,25.
+
+| Variante | Formato da resposta | Partes do turno (id da mensagem e nome) | Cache depois da 1ª | Custo médio por chamada |
+|---|---|---|---|---|
+| A (como hoje) | muda a cada pedido | nas instruções, logo depois da persona | 0% | US$ 0,0126 |
+| B | fixo | nas instruções | 0% | US$ 0,0124 |
+| D | muda | no fim do prompt | 0% | US$ 0,0126 |
+| **C** | **fixo** | **no fim do prompt** | **98%** | **US$ 0,0020** |
+
+**Conclusão:** o cache só funciona com as **duas** condições juntas: o formato da resposta idêntico e as instruções idênticas. A hipótese da seção 6 estava pela metade: fixar só o formato não adianta. As instruções não são reaproveitadas em pedaços (até a primeira diferença); uma linha diferente no meio já zera o cache. Com as duas condições, a chamada custou 84% menos, e a resposta saiu um pouco mais rápida (1,5 s contra 2,0 s em média).
+
+**Para a Sophia real, isso significa** (ainda sem decisão): manter as instruções idênticas entre pedidos (a persona, o modo voz e um catálogo estável), levar para o fim do prompt o que muda por turno (id da mensagem atual, nome da pessoa, capacidades do turno) e tirar do formato da resposta as listas fechadas que mudam por pedido (ids de mensagens e fontes), conferindo as fontes no código, como `flows.ts` já faz depois da resposta. O pedido real tem cerca de 11,8 mil tokens de entrada, contra 5,9 mil no experimento, porque inclui histórico e dados do turno; o ganho real precisa ser medido depois da mudança.
+
 ## Próximos passos possíveis (sem decisão)
 
 1. Experimento barato: a mesma pergunta duas vezes com o formato fixo e com o formato que muda, para medir o cache.
