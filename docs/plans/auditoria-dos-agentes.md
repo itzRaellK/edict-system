@@ -247,6 +247,47 @@ Custos estimados a partir dos valores medidos (pedido de chat com C: US$ 0,038; 
 - **Qualidade:** os serviços determinísticos e os pipelines visuais não devem mudar; o ganho de qualidade provável está no encadeamento (H10) e na seleção de instruções por relevância.
 - **Desempenho:** menos uma chamada por consulta organizacional simples (H1) e, nos serviços determinísticos, latência ligada à distância do banco (a migração para `sa-east-1` já está prevista para a produção).
 
-## 12. Casos de avaliação
+## 12. Resultados dos experimentos gratuitos (23/12/2026)
+
+### H2: Administrador de Contexto e Inspetor de Auditoria como ferramentas [medido]
+
+`scripts/check-tool-equivalence.mjs`, banco real, Usuária de Avaliação, só leitura, 5 repetições com a ordem alternada:
+
+| Consulta | Mesmo texto | Mesmas fontes | Ferramenta | Agente | Diferença |
+|---|---|---|---|---|---|
+| Contexto (CPF) | sim | sim | 957 ms | 947 ms | −10 ms |
+| Contexto (nome, com foco) | sim | sim | 1.209 ms | 1.208 ms | −1 ms |
+| Auditoria (resumo) | sim | sim | 1.611 ms | 1.604 ms | −7 ms |
+| Auditoria (história de um cliente) | sim | sim | 1.187 ms | 1.187 ms | +1 ms |
+
+**Conclusão:** a saída é idêntica byte a byte, e a casca de agente não custa tempo mensurável (diferença dentro do ruído). O que muda ao convertê-los é só o rótulo: como aparecem no catálogo da Sophia (agente ou ferramenta), o tipo do passo no trace e a atribuição em `ai.usage` (sem modelo, nada a atribuir). O desktop não depende desses ids. O único efeito possível é o modelo tratar "ferramenta" de outro jeito que "agente" no catálogo, o que só uma rodada de evals mede (casos de contexto e auditoria, cerca de US$ 0,20, suspensa). **Recomendação:** converter em ferramenta é seguro e reduz abstração, sem ganho de custo ou latência.
+
+### H8: leituras de documento refeitas [medido + código]
+
+- **Dados:** 14 documentos ativos, todos de cliente e já lidos, sem nenhum conteúdo repetido (sha256). Na trilha de auditoria, nenhum dos 276 documentos históricos passou de 4 atualizações; o ciclo normal tem 2 ou 3 (reservar a leitura e concluir).
+- **Código:** documento lido não é lido de novo (`clientContext` e `process` voltam cedo em `ready`); a leitura do anexo vira o contexto do arquivo guardado (`linkClientContext`, `clientContextFromReading`); a inspeção reaproveita páginas já vistas; a ficha de conhecimento só é refeita quando o conjunto muda (hash); a leitura de autos guarda etapas (`TreatmentCheckpoints`).
+- **Conclusão:** nenhum reprocessamento redundante observado. **Duas lacunas:** (1) não há reaproveitamento por conteúdo entre documentos diferentes (o mesmo arquivo enviado duas vezes seria lido duas vezes; possível, não observado); (2) o banco não registra quantas vezes cada documento foi lido (`documents` tem log próprio, sem cópia do registro nem detalhe da mudança), então essa conferência depende do padrão das atualizações.
+
+### H9: triagem sem visão em PDF nativo [medido]
+
+`scripts/bench-triage.mjs` no container (Poppler), 12 PDFs nativos sintéticos com dados fictícios, sem modelo:
+
+| Resultado | Documentos |
+|---|---|
+| Resolvidos sem visão (4) | comprovante de residência, situação cadastral no CPF, notificação de indeferimento, contracheque sem CNPJ |
+| Para a visão, corretamente (6) | contracheque com CNPJ do empregador, certidão com filiação, declaração com declarante, contrato, laudo, procuração |
+| Para a visão sem necessidade aparente (2) | página em branco (o código poderia detectar); conta de energia (título fora da lista fixa) |
+
+- 12 de 12 conforme o esperado; 11 a 50 ms por página na máquina local.
+- **Conclusão:** em PDF nativo, a triagem funciona como desenhada, mas cobre poucos tipos, porque a lista de títulos é fixa e as regras são conservadoras (um único número de documento, sem filiação ou declarante). Em documentos digitalizados, ela já tinha resolvido 0 de 376 páginas (11/12). O ganho real depende da proporção de PDFs nativos nos lotes, que não foi medida.
+- **Oportunidades sem modelo:** detectar página em branco antes da visão e levar a lista de títulos para a configuração do escritório (categoria 2 da seção 7).
+- **Atenção:** a triagem confirma tipo e titular, mas não avalia a qualidade da imagem (devolve `findings` vazio). Em PDF nativo isso é razoável, porque não há digitalização; em imagem, não.
+
+## 13. Próximas investigações pedidas pelo usuário
+
+- **Latência dos serviços determinísticos (0,9 a 1,6 s):** separar o tempo do SQL (`EXPLAIN ANALYZE` e `pg_stat_statements`), da rede (cerca de 230 ms por viagem até us-west-2 e quantas viagens cada consulta faz) e da aplicação. Gratuito.
+- **Capacidades da Sophia:** Planning (planejar e encadear operações), Recovery (perceber resultado insuficiente e buscar alternativa) e Context Engineering (selecionar o conhecimento relevante a cada situação). São as hipóteses H10, H3 e a seleção por relevância da seção 7; vão para um desenho próprio, com casos e custo, antes de qualquer execução.
+
+## 14. Casos de avaliação
 
 Versionados em `edict-backend/evals/cases.mjs`: 35 casos gerais e 23 do A/B organizacional (com o grupo de consultas encadeadas), com dados fictícios. Os conjuntos de H4, H7 e H10 estão descritos acima e serão escritos quando cada experimento for autorizado. Falha de ferramenta, de infraestrutura, cancelamento e execução repetida já têm cobertura nos testes e scripts de idempotência (`check-run-recovery.mjs`, `check-run-attempt.mjs`, `check-database-resilience.mjs`).
