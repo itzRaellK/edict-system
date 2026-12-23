@@ -186,3 +186,81 @@ Cada etapa **confirma ou contesta** o que recebeu, em vez de decidir de novo em 
 4. **Tabela de tipos de documento:** DDL, que precisa de aprovação.
 
 **Ainda não sabemos:** quanto custa e demora o tratamento real, porque Qualidade e Preparo não rodaram desde que o `ai.usage` existe. Também não sabemos se a contestação deixa o modelo pior ou melhor que decidir de novo. As duas respostas só vêm das rodadas pagas.
+
+## Decisões do usuário (23/12/2026)
+
+| Proposta | Decisão |
+|---|---|
+| Passar tipo e titular da inspeção adiante | aprovada a implementação experimental |
+| Inspeção que também transcreve | preparar o experimento |
+| Ficha de trabalho unificada | desenho aprovado |
+| Tabela de tipos de documento | aprovada como conceito: **sinônimos** ligados a um tipo canônico; edição por administradores e usuários autorizados; **retenção configurável por tipo**, sem passar por cima das regras obrigatórias do sistema |
+| Trocar o agrupamento por regras | não: o modelo continua |
+| Avaliações pagas | suspensas |
+
+**Ponto a conciliar:** a edição "por administradores e usuários autorizados" é uma trava por papel. Hoje o projeto não tem nenhuma permissão nem trava por papel (decisão de 05/12/2026 no AGENTS.md). Antes de implementar a tabela, é preciso decidir se essa trava volta, e de que forma, ou se a tabela segue a regra atual (qualquer usuário ativo).
+
+**Princípio do Edict (definido pelo usuário):** extrair uma vez, compartilhar os resultados, validar quando necessário e reinterpretar somente quando houver justificativa.
+
+**Prioridade:** antes das quatro fases, investigar a triagem dos PDFs com texto.
+
+## Triagem dos PDFs com texto (investigação, 23/12/2026) [código + medido sem modelo]
+
+**Hoje, toda página vai para a visão [código].** O tratamento cria a inspeção com a estratégia `'visual'` (`agents/document-quality.ts`). A triagem (`triage.ts`) existe, mas fica só em testes e benchmarks desde 04/12 (checkpoint `5aa4258`). Ela foi desligada porque, nos documentos digitalizados, a rota de OCR resolveu 0 de 376 páginas. Com ela saiu também a rota dos PDFs com texto, que nunca foi o problema.
+
+**A triagem atual já separa a página com texto** (sem imagem relevante). Mas só dispensa a visão quando reconhece um título da lista fixa com exatamente um nome e um CPF. Para todo o resto, mesmo um contrato de texto puro, manda para a visão.
+
+### O que o código consegue ler em cada página
+
+`edict-backend/scripts/bench-native-signals.mjs` gera 11 PDFs sintéticos e lê, por página, sem modelo:
+- os caracteres do texto (`pdftotext`);
+- a área de cada imagem desenhada (matriz do conteúdo, pilha q/Q);
+- as curvas e as retas desenhadas;
+- os campos e anotações;
+- a rotação.
+
+| PDF | Páginas | Sinal lido pelo código | Rota proposta |
+|---|---|---|---|
+| Contrato só com texto | 4 | texto, nada desenhado | 4 por código |
+| Com "Assinado eletronicamente por…" em texto | 4 | texto | 4 por código |
+| Com tabela (retas) | 4 | 18 retas por página, sem curvas | 4 por código |
+| Com assinatura em imagem na última página | 4 | imagem pequena na página 4 | 3 por código, 1 visão |
+| Com carimbo em imagem | 4 | imagem pequena na página 4 | 3 por código, 1 visão |
+| Com assinatura desenhada em vetor | 4 | 3 curvas na página 4 | 3 por código, 1 visão |
+| Com campo de formulário | 4 | 1 anotação na página 4 | 3 por código, 1 visão |
+| Capa com logotipo e 8 caracteres | 4 | pouco texto na página 1 | 3 por código, 1 visão |
+| Página girada | 4 | rotação 90 na página 2 | 4 por código |
+| Digitalizada com camada de OCR invisível | 1 | imagem na página inteira | visão |
+| Página em branco | 1 | nada | por código (em branco) |
+
+- **38 páginas: 6 para a visão e 32 por código**, todas na rota esperada. Hoje seriam 38 de visão.
+- O contrato com assinatura passaria de 4 visões para 1. A leitura custa de 11 a 25 ms por página.
+- **Regra testada:**
+  - nada desenhado e sem texto: em branco;
+  - imagem acima de metade da página: digitalizada, vai para a visão;
+  - menos de 80 caracteres: visão;
+  - imagem menor, curva ou campo: visão só naquela página;
+  - o resto: texto.
+
+### O que "por código" quer dizer, e o que falta
+
+**Por código não quer dizer sem modelo.** A página dispensa a **visão**, mas ainda precisa de tipo, identificação e titular. Duas opções [hipótese]:
+1. O agrupamento, que já é só texto, recebe o texto da página no lugar da inspeção visual e devolve também o tipo e o titular. Assim não há chamada nova: o contrato de 4 páginas passaria de 7 chamadas para 3.
+2. Uma chamada de texto por documento, com todas as páginas juntas. O contrato passaria de 7 chamadas para 4.
+
+Nos dois casos, os problemas visuais (desfoque, corte, escuridão) não se aplicam a página gerada por sistema. A página em branco é detectada por código.
+
+**Limites da evidência:**
+- PDFs sintéticos, feitos pelo pdf-lib. PDFs reais de sistemas (INSS, bancos, tribunais) não foram testados, porque não há amostra fictícia deles.
+- **Logotipo repetido em toda página** mandaria todas as páginas para a visão, sem ganho. Uma mitigação possível é ignorar a mesma imagem na mesma posição em todas as páginas [hipótese].
+- Texto invisível (modo de desenho `3 Tr`) e fonte sem mapa de caracteres (texto ilegível) precisam ser sinais de visão. A triagem atual já detecta o texto danificado; o modo invisível não foi medido.
+- A rotação do texto numa página com texto pode ser lida pelas caixas do `pdftotext`; não foi medido.
+- O PDF assinado digitalmente é guardado intacto, mas hoje passa pela visão só para ganhar nome (`keepSigned`). Poderia usar o texto.
+- **Qualidade não medida:** se o tipo e o titular tirados do texto saem tão certos quanto os da visão. Isso pede uma comparação paga em PDFs com texto fictícios, suspensa.
+
+### Proposta (não implementada)
+
+1. **Rota de texto na triagem**, ligada só para PDF com texto. O digitalizado continua na visão, como hoje. A regra é a medida acima, mais texto invisível e texto danificado.
+2. **Opção 1** (o agrupamento recebe o texto) como primeira tentativa, porque não acrescenta chamada.
+3. **Medir pelo teste de contagem:** o contrato de 4 páginas deve sair de 7 chamadas para 3. Depois, a qualidade numa rodada paga quando houver orçamento.
+4. Reaproveitar o texto como **o texto da página na ficha de trabalho**: extrair uma vez e compartilhar, como no princípio definido.
