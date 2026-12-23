@@ -16,6 +16,8 @@ export const NOISE={
   'dois-titulares':[{kind:'holder',page:2,cpf:client.cpf}],
   'rg-frente-verso':[{kind:'split',page:1}],
   'contracheque':[{kind:'group-type',type:'Recibo'}],
+  // Transcription noise: one digit of the CPF changed and one word dropped (etapa 7).
+  'laudo-girado':[{kind:'transcription',page:1,apply:text=>text.replace(/(\d{3}\.\d{3}\.\d{3}-)(\d)(\d)/,(_,a,b,c)=>a+((Number(b)+1)%10)+c).replace(' crônica','')}],
 };
 
 /**
@@ -53,7 +55,7 @@ export function routing(lots){
     msTotal:steps.reduce((s,step)=>s+step.ms,0),motivos:reasons};
 }
 
-export async function runBase({provider='oracle',nativeText=false,dossier=false,catalog=undefined,raster='placeholder',only=null}={}){
+export async function runBase({provider='oracle',nativeText=false,dossier=false,catalog=undefined,transcription=false,raster='placeholder',only=null}={}){
   if(!['oracle','noisy'].includes(provider))throw new Error('Só provedores falsos nesta etapa: a comparação com o modelo real é a etapa 9, suspensa.');
   const scores=[],calls={},attribution=[],results=[];
   for(const lot of lots.filter(item=>!only||only.includes(item.id))){
@@ -64,10 +66,11 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
       output=>({output:null,model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens}))};
     const scope={signal:AbortSignal.timeout(60000),authorize:async()=>{}};
     const {result:{prepared,readings},steps}=await captureTrace(async()=>{
-    const prepared=await new DocumentQuality(fake,undefined,'visual',nativeText,dossier).preparePdf(source,client.cpf.replace(/\D/g,''),scope,{clientName:client.name,catalog});
+    const prepared=await new DocumentQuality(fake,undefined,'visual',nativeText,dossier,transcription).preparePdf(source,client.cpf.replace(/\D/g,''),scope,{clientName:client.name,catalog});
     const archive=new DocumentArchive({},{},fake),readings=new Map();
     for(const document of prepared.documents){
-      const units=document.sourcePages.map(page=>({label:`Página ${page}`,text:source.extraction.units[page-1].text||prepared.report.pages[page-1].identification}));
+      // As the agent does (preparedEvidence): the text layer, else the transcription of the inspection, else the identification.
+      const units=document.sourcePages.map(page=>({label:`Página ${page}`,text:source.extraction.units[page-1].text||prepared.report.pages[page-1].text||prepared.report.pages[page-1].identification}));
       readings.set(document.sourcePages.join(','),await archive.summarizeTreatment({coverage:'full',issues:[],units},document.type,scope.signal,scope.authorize,undefined,[],
         {source:source.id,pages:document.sourcePages,document:prepared.documents.indexOf(document)+1}));
     }
@@ -90,10 +93,10 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
   return {scores,results,summary:summarize(scores,calls),attribution,byStage:byStage(attribution),routing:routing(attribution)};
 }
 
-if(import.meta.url===`file://${process.argv[1].replace(/\\/g,'/').replace(/^([A-Za-z]):/,'/$1:')}`||process.argv[1]?.endsWith('run.mjs')){
+if(process.argv[1]&&import.meta.url===`file://${process.argv[1].replace(/\\/g,'/').replace(/^([A-Za-z]):/,'/$1:')}`||process.argv[1]?.endsWith('run.mjs')){
   const flags=Object.fromEntries(process.argv.slice(2).filter(arg=>arg.startsWith('--')).map(arg=>{const [k,v]=arg.slice(2).split('=');return [k,v??true];}));
   const only=process.argv.slice(2).find(arg=>!arg.startsWith('--'))?.split(',')??null;
-  const {scores,summary,byStage,routing:routes}=await runBase({provider:flags.provider??'oracle',nativeText:Boolean(flags['native-text']),dossier:Boolean(flags.dossier),raster:flags.raster??'placeholder',only});
+  const {scores,summary,byStage,routing:routes}=await runBase({provider:flags.provider??'oracle',nativeText:Boolean(flags['native-text']),dossier:Boolean(flags.dossier),transcription:Boolean(flags.transcription),raster:flags.raster??'placeholder',only});
   for(const score of scores)console.log(`${score.worst?score.worst.padEnd(7):'ok     '} ${score.id}${score.findings.map(item=>`\n          ${item.severity} ${item.check}: ${item.detail}`).join('')}`);
   console.log(JSON.stringify(summary,null,2));
   console.log('Por etapa:',JSON.stringify(byStage,null,1));

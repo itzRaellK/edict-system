@@ -208,9 +208,12 @@ function preparedEvidence(numbers:readonly number[],pages:readonly SourcePage[],
   const qualityPoints:string[]=[];
   const units=numbers.map((number,index)=>{
     const origin=pages[number-1]!,extraction=native.get(origin.sourceId);
-    const text=extraction?.units[origin.page-1]?.text.trim();
-    if(!text||extraction?.coverage!=='full')complete=false;
     const review=reviews.get(number);
+    // Etapa 7: without a text layer, the transcription made with the inspection is the text of the page (no new vision call).
+    // It counts as complete only when nothing was marked illegible.
+    const nativeText=extraction?.coverage==='full'?extraction.units[origin.page-1]?.text.trim():undefined,visualText=review?.text?.trim();
+    const text=nativeText||visualText||extraction?.units[origin.page-1]?.text.trim();
+    if(!(nativeText||visualText&&!visualText.includes('[ilegível]')))complete=false;
     const label=`Página ${index+1}`;
     for(const finding of review?.findings??[])qualityPoints.push(formatDocumentPoint(finding.detail,label));
     const identification=[review?.identification,review?.holder.name&&`Titular: ${review.holder.name}`,

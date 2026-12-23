@@ -136,6 +136,15 @@ export function resolveDivergence(dossier:Dossier,index:number,resolution:{by:St
 /** Divergences still open: what a person or a rule has to decide. */
 export const openDivergences=(dossier:Dossier)=>dossier.divergences.flatMap((item,index)=>item.resolution?[]:[{index,...item}]);
 
+/**
+ * Fallback of the transcription (etapa 7): a page whose text is missing, uncertain or contested needs the original page seen again
+ * before its text is used as evidence (an illegible passage, a visual problem, a divergence).
+ */
+export function needsVisualCheck(dossier:Dossier,number:number):boolean{
+  const text=dossier.pages[number-1]?.text;
+  return !text||text.confidence==='incerto'||text.confidence==='contestado'||text.value.content.includes('[ilegível]');
+}
+
 export function addPending(dossier:Dossier,item:Dossier['pending'][number]){
   if(!dossier.pending.some(existing=>canonical(existing)===canonical(item)))dossier.pending.push(item);
 }

@@ -24,7 +24,9 @@ test('ruído conhecido: cada erro injetado é encontrado, e trocar o titular é 
   assert.deepEqual(found['dois-titulares'],['critica titular']);
   assert.deepEqual(found['rg-frente-verso'],['grave agrupamento']);
   assert.deepEqual(found['contracheque'],['grave tipo']);
-  assert.equal(Object.keys(NOISE).length,3);
+  // The fourth is noise of the transcription (etapa 7): without a transcription asked, it reaches nothing.
+  assert.equal(Object.keys(NOISE).length,4);
+  assert.deepEqual(found['laudo-girado'],[]);
 });
 
 test('rota de texto: mesmas respostas do oráculo, com menos chamadas de visão',async()=>{

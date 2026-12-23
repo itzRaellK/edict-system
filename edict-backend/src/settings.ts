@@ -85,6 +85,12 @@ export const DOCUMENT_DOSSIER: boolean = false;
  * document whose type the reading contests. With an empty catalog, the treatment is the same as with the key off.
  */
 export const DOCUMENT_SHARING: boolean = false;
+/**
+ * Inspeção e transcrição integradas (etapa 7), experimental and off: the visual inspection of a page also returns its text, exactly
+ * as written ([ilegível] where it cannot be read, never completed). The text goes to the ficha and to the reading of the document,
+ * without a new vision call; a page with [ilegível] or a visual problem stays marked for a new visual check when needed.
+ */
+export const INSPECTION_TRANSCRIPTION: boolean = false;
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
 /** Runs a request with the provider the person chose; every flow inside it resolves tiers there. */
 export const withModelProvider = <T>(provider: ModelProviderName | undefined, work: () => Promise<T>) =>

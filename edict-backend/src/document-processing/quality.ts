@@ -5,7 +5,7 @@ import type {ResponseInputItem} from 'openai/resources/responses/responses';
 import type {ModelProvider} from '../agents/provider.js';
 import type {Usage,ReportRunProgress} from '../contracts.js';
 import {ServiceError} from '../errors.js';
-import {DOCUMENT_DOSSIER,DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,NATIVE_TEXT_TRIAGE,executionSettings,
+import {DOCUMENT_DOSSIER,INSPECTION_TRANSCRIPTION,DOCUMENT_INSPECTION_PROFILE,DOCUMENT_INSPECTION_PROFILES,NATIVE_TEXT_TRIAGE,executionSettings,
   type DocumentInspectionProfile,type DocumentInspectionStrategy} from '../settings.js';
 import type {Extraction} from './extract.js';
 import type {TreatmentCheckpoints} from './archive.js';
@@ -44,6 +44,14 @@ const pageReview=z.object({
 }).strict();
 const visualReview=z.object({pages:z.array(pageReview).max(executionSettings.documents.pdfBatchPages)}).strict();
 const briefVisualReview=visualReview.extend({pages:z.array(pageReview).length(1)});
+// Etapa 7 (INSPECTION_TRANSCRIPTION): the same review with the text of the page, in the same call.
+const transcribedPage=pageReview.extend({text:z.string()}).strict();
+const transcribedReview=z.object({pages:z.array(transcribedPage).max(executionSettings.documents.pdfBatchPages)}).strict();
+const briefTranscribedReview=transcribedReview.extend({pages:z.array(transcribedPage).length(1)});
+/** Rules of the transcription made with the inspection: fidelity first, uncertainty marked, nothing completed. */
+export const transcriptionRules='Em text, transcreva a página inteira, na ordem de leitura, exatamente como aparece: nomes, números, datas, valores, CPF, CNPJ, '
+  +'números de processo e outros identificadores sem corrigir, sem completar e sem reformatar. Não resuma nem acrescente nada que não esteja escrito. '
+  +'Marque com [ilegível] cada trecho que não dá para ler com segurança, no lugar dele, sem tentar adivinhar. Página em branco: text vazio.';
 const grouping=z.object({
   documents:z.array(z.object({type:z.string().trim().min(1),pages:z.array(z.number().int().positive()).min(1)}).strict()),
   reviewPages:z.array(z.number().int().positive()),
@@ -54,7 +62,8 @@ export interface QualityReport {
   version:1;
   source:{id:string;name:string;sha256:string};
   inspection:'visual'|'hybrid'|'extraction_only';
-  pages:z.output<typeof pageReview>[];
+  /** text: the transcription made with the inspection (etapa 7), when it was asked. */
+  pages:(z.output<typeof pageReview>&{text?:string})[];
   limitations:string[];
   /** Pages read from the text of the PDF instead of the vision model (text route of the triage), by page number. */
   textPages?:number[];
@@ -219,6 +228,10 @@ function recordDossier(source:QualityInput,report:QualityReport,groups:readonly 
     putPage(dossier,page.page,'route',byText.has(page.page)?{kind:blank?'blank':'text',reason:blank?'sem texto nem desenho':'texto legível sem nada desenhado'}
       :{kind:'vision',reason:'inspeção visual'},{stage:'triage',confidence:'confirmado'});
     if(texts[page.page-1]?.trim())putPage(dossier,page.page,'text',{content:texts[page.page-1]!,method:'pdf'},{stage:'extraction',confidence:'confirmado'});
+    // Etapa 7: the transcription made with the inspection, when there is no text layer. Uncertain when something was marked
+    // illegible or the page has a visual problem: that page keeps the option of a new visual check (needsVisualCheck).
+    else if(page.text?.trim())putPage(dossier,page.page,'text',{content:page.text,method:'visao'},{stage:'inspection',
+      confidence:page.text.includes('[ilegível]')||page.findings.some(finding=>['unreadable','blurred','dark','cropped'].includes(finding.kind))?'incerto':'inferido'});
     if(!byText.has(page.page))putPage(dossier,page.page,'inspection',{type:page.type,identification:page.identification,findings:page.findings,rotation:page.rotationCorrection},
       {stage:'inspection',confidence:page.findings.some(finding=>finding.kind==='unreadable')?'incerto':'inferido'});
     const holder=pageHolder(page);
@@ -247,7 +260,8 @@ function recordDossier(source:QualityInput,report:QualityReport,groups:readonly 
 export class DocumentQuality {
   constructor(private readonly provider:ModelProvider,private readonly inspectionProfile:DocumentInspectionProfile=DOCUMENT_INSPECTION_PROFILE,
     private readonly inspectionStrategy:DocumentInspectionStrategy='visual',private readonly nativeText:boolean=NATIVE_TEXT_TRIAGE,
-    private readonly dossier:boolean=DOCUMENT_DOSSIER){}
+    private readonly dossier:boolean=DOCUMENT_DOSSIER,
+    private readonly transcription:boolean=INSPECTION_TRANSCRIPTION){}
 
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
@@ -290,9 +304,10 @@ export class DocumentQuality {
 
     const total=pdf?.getPageCount()??1;
     const checkpoints=this.inspectionStrategy==='visual'?scope.checkpoints:undefined;
-    const keyOf=(index:number)=>JSON.stringify(['visual-page-v6',source.pageKeys?.[index]??`${source.sha256}:${index+1}`,flattened]);
+    // A review with the text is another contract: a page reviewed without it is reviewed again when the text is asked.
+    const keyOf=(index:number)=>JSON.stringify([this.transcription?'visual-page-v6+text':'visual-page-v6',source.pageKeys?.[index]??`${source.sha256}:${index+1}`,flattened]);
     const kept=checkpoints?await Promise.all(Array.from({length:total},async(_,index)=>{
-      const saved=pageReview.safeParse(await checkpoints.read(keyOf(index)));
+      const saved=(this.transcription?transcribedPage:pageReview).safeParse(await checkpoints.read(keyOf(index)));
       return saved.success?{...saved.data,page:index+1}:undefined;
     })):[];
     const reused=kept.filter(Boolean).length;
@@ -371,7 +386,7 @@ export class DocumentQuality {
         visual={type:'input_image' as const,image_url:'data:'+source.mimeType+';base64,'+source.bytes!.toString('base64'),detail:'high' as const};
       }
       const originalPages=indices.map(index=>index+1);
-      return this.lanes(concurrentCalls,()=>documentStep('inspection',{source:source.id,pages:originalPages,...(originalPages.length>1?{shared:true}:{})},()=>this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+' '+reviewEvidence+(brief?
+      return this.lanes(concurrentCalls,()=>documentStep('inspection',{source:source.id,pages:originalPages,...(originalPages.length>1?{shared:true}:{})},()=>this.ask(this.transcription?(brief?briefTranscribedReview:transcribedReview):(brief?briefVisualReview:visualReview),brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+' '+reviewEvidence+(this.transcription?' '+transcriptionRules:'')+(brief?
         ' Em identification, registre de forma breve somente os dados legíveis úteis. Preserve a orientação, os campos do titular e a legibilidade das assinaturas identificadas. Descreva os achados de forma objetiva.':''),[{role:'user',content:[
         visual,{type:'input_text',text:JSON.stringify({originalPages,displayedPdfRotations:pdf?indices.map(index=>pdf.getPage(index).getRotation().angle):[],
           task:indices.length===1?'Inspecione esta página e use o número original informado.'

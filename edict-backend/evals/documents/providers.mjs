@@ -15,8 +15,13 @@ export function oracle(lot,{mistakes=[]}={}){
         let holder=holderOf(truth);
         if(wrong('holder')?.page===number)holder={name:lot.pages.find(item=>item.holder)?.holder.name??null,document:wrong('holder').cpf};
         const findings=truth.kind==='blank'?[{kind:'blank',detail:'Página em branco.'}]:truth.quality==='bad'?[{kind:'unreadable',detail:'Texto ilegível.'}]:[];
+        // The text only when the transcription is asked (etapa 7); an unreadable page is marked, never completed.
+        const asked=call.instructions.includes('[ilegível]');
+        const noise=wrong('transcription')?.page===number?wrong('transcription'):null;
+        // 'guess': a model that completes an unreadable page instead of marking it (what the scorer must catch).
+        const text=truth.quality==='bad'&&wrong('guess')?.page!==number?'[ilegível]':noise?noise.apply(truth.text):truth.text;
         return {page:number,type:wrong('type')?.page===number?wrong('type').type:truth.type??'',identification:truth.text.slice(0,300)||'Página em branco.',findings,
-          rotationCorrection:truth.rotate?360-truth.rotate:0,holder};
+          rotationCorrection:truth.rotate?360-truth.rotate:0,holder,...(asked?{text}:{})};
       })});
     }
     if(call.schemaName==='document_quality_grouping'){

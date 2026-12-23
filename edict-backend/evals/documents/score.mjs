@@ -2,6 +2,7 @@
 // Severity: critical = a document attributed to the wrong holder (another person's taken as the client's, or the client's
 // as someone else's); grave = wrong type, wrong grouping, a document that should be retained and was not, a gap the pipeline
 // does not detect (missing page); light = retained without need. Metrics by document type and by extraction method.
+import {scoreTranscription} from './transcription.mjs';
 const plain=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').trim();
 const key=pages=>[...pages].sort((a,b)=>a-b).join(',');
 const words=text=>plain(text).match(/[\p{L}\d]{3,}/gu)??[];
@@ -35,10 +36,17 @@ export function scoreLot(lot,result){
     const points=[...result.readings.values()].flatMap(reading=>reading.analysis?.points??[]);
     if(!points.some(point=>fact.pattern.test(point)&&new RegExp(`PG\\. ${fact.page}\\b`).test(point)))add('grave','fato',`fato ${fact.pattern} da página ${fact.page} sem referência`);
   }
-  // Transcription: share of the words of each page that reached the text the next steps receive (the identification).
+  // Transcription: the text the next steps receive for each page (the text layer, the transcription of the inspection or, without
+  // both, the identification), against the text the page was built with: CER, WER and the critical fields (etapa 7).
   const transcription=lot.pages.map((truth,index)=>{
-    const expected=words(truth.text),got=new Set(words(result.pages[index]?.identification));
-    return {page:index+1,method:textPages.has(index+1)?'texto':truth.kind==='blank'?'em branco':'visão',recall:expected.length?expected.filter(word=>got.has(word)).length/expected.length:1};
+    const page=result.pages[index],method=truth.kind==='blank'?'em branco':textPages.has(index+1)?'texto':page?.text!==undefined?'visão transcrita':'visão';
+    const got=textPages.has(index+1)?page?.identification:page?.text??page?.identification;
+    const expected=words(truth.text),seen=new Set(words(got));
+    const scored=scoreTranscription(truth.text,got,{unreadable:truth.quality==='bad'});
+    // Only a transcription can complete by guess: without one, the identification of the inspection is not a text of the page.
+    if(scored.guessed&&method!=='visão')add('grave','transcricao-completada',`página ${index+1}: ilegível, mas a transcrição não marcou [ilegível]`);
+    for(const field of scored.fields.wrong)if(method!=='visão')add('grave','campo-critico',`página ${index+1}: ${field.kind} ${field.value} não saiu igual`);
+    return {page:index+1,method,recall:expected.length?expected.filter(word=>seen.has(word)).length/expected.length:1,...scored};
   });
   return {id:lot.id,findings,documents,transcription,divergences:result.dossier?.divergences.map(item=>item.path.replace(/\[\d+\]/g,'[]')+': '+item.kept.stage+' × '+item.offered.stage)??[],worst:['critica','grave','leve'].find(severity=>findings.some(item=>item.severity===severity))??null};
 }
@@ -49,10 +57,15 @@ export function summarize(scores,calls){
     return Object.fromEntries([...groups].map(([name,rows])=>[name,{documentos:rows.length,certos:rows.filter(row=>row.group&&row.typeOk&&row.holderOk&&row.retainedOk).length}]));
   };
   const pages=scores.flatMap(score=>score.transcription),recall=method=>{const rows=pages.filter(row=>row.method===method);return rows.length?Number((rows.reduce((s,r)=>s+r.recall,0)/rows.length).toFixed(3)):null;};
+  const rate=(method,key)=>{const rows=pages.filter(row=>row.method===method&&row[key]!==null);return rows.length?Number((rows.reduce((s,r)=>s+r[key],0)/rows.length).toFixed(4)):null;};
+  const fields=method=>{const rows=pages.filter(row=>row.method===method);const total=rows.reduce((s,r)=>s+r.fields.total,0);
+    return {total,exatos:rows.reduce((s,r)=>s+r.fields.exact,0),incertos:rows.reduce((s,r)=>s+r.fields.uncertain,0),errados:rows.reduce((s,r)=>s+r.fields.wrong.length,0)};};
   const correct=all.filter(row=>row.group&&row.typeOk&&row.holderOk&&row.retainedOk).length;
   return {lotes:scores.length,documentos:all.length,precisao:Number((correct/all.length).toFixed(3)),
     falhas:Object.fromEntries(['critica','grave','leve'].map(severity=>[severity,scores.flatMap(score=>score.findings).filter(item=>item.severity===severity).length])),
-    porTipo:by('type'),porMetodo:by('method'),transcricao:{texto:recall('texto'),visao:recall('visão')},
+    porTipo:by('type'),porMetodo:by('method'),
+    transcricao:Object.fromEntries(['texto','visão transcrita','visão'].map(method=>[method,{paginas:pages.filter(row=>row.method===method).length,cobertura:recall(method),
+      cer:rate(method,'cer'),wer:rate(method,'wer'),camposCriticos:fields(method)}])),
     divergencias:scores.flatMap(score=>score.divergences??[]).reduce((all,item)=>({...all,[item]:(all[item]??0)+1}),{}),
-    chamadas:calls,paginasSemVisao:pages.filter(row=>row.method!=='visão').length,paginas:pages.length};
+    chamadas:calls,paginasSemVisao:pages.filter(row=>row.method==='texto'||row.method==='em branco').length,paginas:pages.length};
 }

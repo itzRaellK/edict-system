@@ -24,7 +24,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 4 | Ficha documental unificada | 3 | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`) |
 | 5 | Catálogo de tipos do escritório | 6 | ✅ banco aplicado (catálogo vazio); tela e uso no tratamento na etapa 6 |
 | 6 | Compartilhamento entre agentes | 4 | 🟡 implementado atrás de `DOCUMENT_SHARING` (desligada) e tela do catálogo pronta |
-| 7 | Inspeção e transcrição integradas | 5 | ⚪ pendente (experimento a preparar) |
+| 7 | Inspeção e transcrição integradas | 5 | 🟡 implementada atrás de `INSPECTION_TRANSCRIPTION` (desligada); comparação paga na etapa 9 |
 | 8 | Integração com RAG e Peças | 7 | ⚪ pendente |
 | 9 | Avaliação comparativa paga | 9 (parte paga) | ⏸️ suspensa (sem orçamento) |
 | 10 | Consolidação e ativação | 10 | ⚪ pendente |
@@ -525,6 +525,26 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - saída maior pode truncar. O código já tem a nova tentativa curta (`document_quality_page_brief`);
   - reverter é desligar a chave.
 - **Estado:** pendente (experimento a preparar).
+
+- **Implementado (23/12/2026), atrás de `INSPECTION_TRANSCRIPTION` (desligada), sem gasto.** Os cinco requisitos do usuário:
+  - **Fidelidade:** com a chave, a inspeção visual pede também `text`, na mesma chamada, com regras fixas (`transcriptionRules` em `quality.ts`). Nomes, números, datas, valores, CPF, CNPJ, números de processo e outros identificadores saem exatamente como estão escritos, sem corrigir, completar, reformatar ou resumir.
+  - **Incerteza:** cada trecho que não dá para ler sai como `[ilegível]`, no lugar dele, sem palpite. Na ficha, o texto da visão com `[ilegível]` ou com problema visual (ilegível, desfocado, escuro, cortado) fica com confiança `incerto`.
+  - **Rastreabilidade:** o texto fica na página da ficha com a origem (`method: 'visao'`), a etapa (`inspection`), a versão e a página. O original continua só como referência. O texto do PDF, quando existe, tem precedência (`extraction`).
+  - **Reaproveitamento:**
+    - a leitura do documento (`preparedEvidence`) usa a transcrição da inspeção quando a página não tem texto, sem chamada de visão a mais; o número de chamadas fica igual (testado);
+    - o documento conta como completo quando nada foi marcado ilegível;
+    - a inspeção com texto é guardada à parte da sem texto (`visual-page-v6+text`) e reaproveitada na próxima vez.
+  - **Recuo para a visão:** `needsVisualCheck` (ficha) diz quando a página precisa ser vista de novo antes de o texto servir de prova: sem texto, incerta, contestada ou com `[ilegível]`. Quem usa é a etapa 8 (Peças), no lugar de olhar sempre a imagem.
+- **Métricas nos evals** (`evals/documents/transcription.mjs`, `--transcription`):
+  - **CER e WER** contra o texto com que a página foi montada (Levenshtein por caractere e por palavra);
+  - **campos críticos** (CPF, CNPJ, número de processo, data, valor, CID, CEP): exatos, incertos (faltando onde há `[ilegível]`) e errados;
+  - na página ilegível, a transcrição sem `[ilegível]` é "completada por palpite" (grave), e o campo crítico diferente é grave;
+  - relatório por método: texto do PDF, visão transcrita e visão.
+- **Na base, com o oráculo:** rota de texto com CER 0 e 55 de 55 campos exatos; visão transcrita com CER 0 e 15 de 15. O ruído injetado (um dígito do CPF trocado) sai como grave, e o palpite numa página ilegível também. Os números reais só vêm da etapa 9.
+- **Testes:** `tests/transcription.test.mjs`, 7. Suíte: 398, 392 passam, nenhuma falha, 6 pulados.
+- **Limites:**
+  - a saída da inspeção fica maior (o texto da página), e o custo dessa saída só a etapa 9 mede, comparando com a transcrição separada de hoje (`document_transcription`, do anexo no chat);
+  - a transcrição do anexo no chat (`archive.transcribe`) continua separada: a integração vale para o tratamento.
 
 ## Etapa 8 — Integração com RAG e Peças
 
