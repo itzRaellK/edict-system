@@ -5,6 +5,7 @@ import {createServer,type Server} from 'node:http';
 import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join,resolve,dirname,basename} from 'node:path';
+import {documentTypeWrites} from './document-types-fixture';
 import {resetUsers,serveUsers,userCalls,userRows,uid,userFields,delayUserReads,completedUserReads,delayUserOperation,integrationRows,catalogRows,seedCatalogs,role,profileReadCount} from './users-fixture';
 
 test.describe.configure({timeout:60000});
@@ -553,7 +554,7 @@ test('global tooltips preserve geometry, support hover and keyboard, and stay ab
 
 test('catalog tabs follow the agreed order and reuse fixed forms with local CRUD',async()=>{
  test.setTimeout(120000);await showNativeTestWindow();await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
- await expect(page.getByRole('navigation',{name:'Abas de configurações'}).getByRole('link')).toHaveText(['Usuários','Setores','Unidades','Cargos','Tipos de contratos','Papéis','Origens','Secrets']);
+ await expect(page.getByRole('navigation',{name:'Abas de configurações'}).getByRole('link')).toHaveText(['Usuários','Setores','Unidades','Cargos','Tipos de contratos','Papéis','Origens','Tipos de documento','Secrets']);
  const tabs=[['Setores','sectors','Novo setor','Setor'],['Unidades','units','Nova unidade','Unidade'],['Cargos','job_positions','Novo cargo','Cargo'],['Tipos de contratos','contract_types','Novo tipo de contrato','Tipo de contrato'],['Papéis','roles','Novo papel','Papel']];
  for(const [label,catalog,add,singular]of tabs){
   await page.getByRole('link',{name:label,exact:true}).click();
@@ -662,4 +663,49 @@ test('settings reads views directly and reuses the login profile across all tabs
  expect(result).toEqual([true,true,true]);expect(profileReadCount).toBe(1);
  const reads=userCalls.filter(call=>['list_users','list_catalog','list_secrets','user_options','catalog_options','secret_filter_options','get_user'].includes(call.operation));
  expect(reads.length).toBeGreaterThan(7);expect(reads.every(call=>call.method==='GET'&&!!call.view&&!call.url!.includes('/rpc/'))).toBe(true);
+});
+
+test('document types: create, aliases and phrases saved one by one, conflicts and history',async()=>{
+ test.setTimeout(120000);await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
+ await page.getByRole('link',{name:'Tipos de documento',exact:true}).click();
+ const table=page.getByRole('table',{name:'Tipos de documento',exact:true});await expect(table).toHaveAttribute('aria-busy','false');
+ await expect(table.locator('th')).toHaveText(['Nome','Sinônimos','Pasta','Status','Atualizado em','Ações']);
+ await expect(page.getByText('Nenhum tipo cadastrado. Sem tipos, o tratamento segue as regras do Edict.')).toBeVisible();
+ await page.getByRole('button',{name:'Novo tipo de documento',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Tipo de documento',exact:true});
+ await expect(modal.getByRole('group',{name:'Sinônimos'})).toHaveCount(0);
+ await modal.getByRole('textbox',{name:'Nome',exact:true}).fill('RG');
+ await choose('Pasta padrão','Pessoais');
+ await modal.getByRole('textbox',{name:'Padrão do nome do arquivo',exact:true}).fill('{titular}');
+ await modal.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(page.getByText('Padrão de nome inválido',{exact:false})).toBeVisible();
+ expect(documentTypeWrites.length).toBe(0);
+ await modal.getByRole('textbox',{name:'Padrão do nome do arquivo',exact:true}).fill('{tipo} - {titular}');
+ await modal.getByRole('checkbox',{name:'Reter para conferência quando só chegar um lado'}).check();
+ await modal.getByRole('button',{name:'Salvar',exact:true}).click();
+ // A new type stays open, now with its aliases and phrases.
+ await expect(modal.getByRole('group',{name:'Sinônimos'})).toBeVisible();
+ expect(documentTypeWrites.map(write=>[write.method,write.table])).toEqual([['POST','document_types'],['POST','document_type_settings']]);
+ expect(documentTypeWrites[1].body).toMatchObject({category:'personal',title_pattern:'{tipo} - {titular}',review_back_side:true});
+ await modal.getByRole('textbox',{name:'Novo sinônimo',exact:true}).fill('Carteira de identidade');
+ await modal.getByRole('button',{name:'Acrescentar sinônimo',exact:true}).click();
+ await expect(modal.getByText('Carteira de identidade',{exact:true})).toBeVisible();
+ await expect(modal.getByRole('textbox',{name:'Novo sinônimo',exact:true})).toHaveValue('');
+ // The same name again is refused by the database and the person is told which rule.
+ await modal.getByRole('textbox',{name:'Novo sinônimo',exact:true}).fill('carteira de IDENTIDADE');
+ await modal.getByRole('button',{name:'Acrescentar sinônimo',exact:true}).click();
+ await expect(page.getByText('Esse nome ou sinônimo já é de outro tipo ativo.')).toBeVisible();
+ await expect(modal.getByRole('textbox',{name:'Novo sinônimo',exact:true})).toHaveValue('carteira de IDENTIDADE');
+ await modal.getByRole('textbox',{name:'Frase',exact:true}).fill('RG');
+ await expect(modal.getByRole('button',{name:'Acrescentar frase',exact:true})).toBeDisabled();
+ await modal.getByRole('textbox',{name:'Frase',exact:true}).fill('Carteira de identidade');
+ await modal.getByRole('button',{name:'Acrescentar frase',exact:true}).click();
+ await expect(modal.getByText('Carteira de identidade · No título',{exact:true})).toBeVisible();
+ await modal.getByRole('button',{name:'Cancelar',exact:true}).click();await expect(modal).not.toBeVisible();
+ const row=page.locator('.data-row').filter({hasText:'RG'});
+ await expect(row).toContainText('Carteira de identidade');await expect(row).toContainText('Pessoais');
+ await row.getByRole('button',{name:'Histórico de RG',exact:true}).click();
+ const log=page.getByRole('dialog',{name:'Histórico: RG',exact:true});
+ await expect(log.locator('.document-type-history li')).toHaveCount(4);
+ await expect(log).toContainText('Sinônimo criado · Administração');
 });

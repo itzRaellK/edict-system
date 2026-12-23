@@ -27,3 +27,12 @@ export const catalogTableColumns=[
 ] as const satisfies readonly TableColumnLayout[];
 
 export const rolesTableColumns=catalogTableColumns;
+
+export const documentTypesTableColumns=[
+ {key:'name',title:'Nome',grow:1.2,className:'data-name-column'},
+ {key:'aliases',title:'Sinônimos',grow:1.6},
+ {key:'category',title:'Pasta',grow:0.8},
+ {key:'status',title:'Status',kind:'status',className:'data-status-column'},
+ updatedAtColumn,
+ {key:'actions',title:'Ações',kind:'actions',actions:4,className:'data-actions-column'},
+] as const satisfies readonly TableColumnLayout[];

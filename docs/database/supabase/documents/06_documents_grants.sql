@@ -75,6 +75,6 @@ GRANT SELECT (id), INSERT (type_id,alias), UPDATE (alias,status), DELETE ON docu
 GRANT SELECT (id), INSERT (type_id,phrase,place), UPDATE (phrase,place,status), DELETE ON documents.document_type_markers TO authenticated;
 GRANT SELECT (id), INSERT (type_id,category,title_pattern,review_back_side,review_valid_days),
   UPDATE (category,title_pattern,review_back_side,review_valid_days,status), DELETE ON documents.document_type_settings TO authenticated;
-GRANT SELECT ON documents.document_types_overview TO authenticated;
+GRANT SELECT ON documents.document_types_overview, documents.document_type_history TO authenticated;
 GRANT SELECT ON documents.document_catalog TO edict_backend;
 GRANT EXECUTE ON FUNCTION documents.plain_name(text), documents.valid_title_pattern(text) TO authenticated, edict_backend;

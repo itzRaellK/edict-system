@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import {usersTableColumns,integrationsTableColumns,catalogTableColumns,rolesTableColumns} from './table-layouts';
+import {usersTableColumns,integrationsTableColumns,catalogTableColumns,rolesTableColumns,documentTypesTableColumns} from './table-layouts';
 import {originsTableColumns} from '../clients/table-layouts';
 import {PageSkeleton} from '../data/DataSkeleton';
 import type {CatalogKey} from '../../../shared/catalogs';
@@ -17,6 +17,7 @@ const pages=[
  {id:'contract_types',path:'#/configuracoes/tipos-de-contratos',label:'Tipos de contratos',Page:catalogPage('contract_types'),columns:catalogTableColumns},
  {id:'roles',path:'#/configuracoes/papeis',label:'Papéis',Page:catalogPage('roles'),columns:rolesTableColumns},
  {id:'origins',path:'#/configuracoes/origens',label:'Origens',Page:lazy(()=>import('../clients/OriginsList')),columns:originsTableColumns},
+ {id:'document_types',path:'#/configuracoes/tipos-de-documento',label:'Tipos de documento',Page:lazy(()=>import('./DocumentTypesPage')),columns:documentTypesTableColumns},
  {id:'secrets',path:'#/configuracoes/secrets',label:'Secrets',Page:lazy(()=>import('./IntegrationsPage')),columns:integrationsTableColumns},
 ];
 export function SettingsPage({profile}:{profile:UserProfile}) {

@@ -23,7 +23,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 3 | Triagem determinística de PDFs | 2 | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada |
 | 4 | Ficha documental unificada | 3 | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`) |
 | 5 | Catálogo de tipos do escritório | 6 | ✅ banco aplicado (catálogo vazio); tela e uso no tratamento na etapa 6 |
-| 6 | Compartilhamento entre agentes | 4 | ⚪ pendente |
+| 6 | Compartilhamento entre agentes | 4 | 🟡 implementado atrás de `DOCUMENT_SHARING` (desligada) e tela do catálogo pronta |
 | 7 | Inspeção e transcrição integradas | 5 | ⚪ pendente (experimento a preparar) |
 | 8 | Integração com RAG e Peças | 7 | ⚪ pendente |
 | 9 | Avaliação comparativa paga | 9 (parte paga) | ⏸️ suspensa (sem orçamento) |
@@ -462,6 +462,38 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - o erro da inspeção passa a valer para todas as etapas. Mitigação: contestação e página original disponível;
   - reverter é desligar a chave.
 - **Estado:** pendente.
+
+- **Implementado (23/12/2026), atrás de `DOCUMENT_SHARING` (desligada), sem gasto.** Os cinco requisitos do usuário:
+  - **A ficha como contrato:** cada documento registra o tipo do catálogo (`catalogTypeId`), a versão do catálogo usada (`source.catalogVersion`) e a pendência "tipo fora do catálogo". A inspeção e a leitura confirmam ou contestam o tipo com rastro (etapa 4).
+  - **Sem reinterpretação redundante:**
+    - o agrupamento recebe os tipos e sinônimos do catálogo e as páginas que o código já reconheceu pelos marcadores (`catalogType`);
+    - o sinônimo vira o nome canônico por código (`resolveType`);
+    - a pasta e o padrão de nome vêm da configuração do tipo, sem modelo.
+    
+    O titular continua decidido por código. Não há chamada nova: o tipo dado pela leitura é um campo da mesma chamada de resumo.
+  - **Contestação independente preservada:** a leitura continua dizendo o tipo pelo conteúdo. Quando aponta **outro tipo do catálogo**, o documento fica retido para conferência (`contested`, decisão do usuário: compromete a classificação ou a pasta). Um tipo fora do catálogo fica só como divergência na ficha. A confirmação da pessoa (`acceptHeld`) guarda como está.
+  - **Catálogo vazio:** o tratamento é igual ao de chave desligada, com as mesmas chamadas e os mesmos resultados (testado).
+  - **Editar sem reconstruir o backend:** `CatalogReader` (`src/document-processing/catalog.ts`) lê `documents.document_catalog` com cache de 1 minuto. Numa falha de leitura, fica com o último catálogo bom ou com o vazio. A versão do catálogo entra na chave do plano de agrupamento guardado.
+  - **Também:**
+    - retenção quando só chega um lado (`back_side`), para o tipo configurado;
+    - padrão de nome (`{tipo}`, `{titular}`, `{data}`);
+    - pasta da entrega (`category` no `deliverPrepared`).
+- **Tela** (`#/configuracoes/tipos-de-documento`, antes de Secrets):
+  - tabela com nome, sinônimos, pasta, status, atualizado em e ações (editar, histórico, ativar/inativar, excluir);
+  - modal com nome, descrição, pasta padrão, padrão de nome, validade e "reter quando só chegar um lado";
+  - depois de salvo, sinônimos e frases de reconhecimento (frase e lugar) gravados um a um, com chips para remover.
+  
+  **Validação de conflitos:** o padrão de nome é conferido antes de gravar, com a mesma regra do banco. A frase curta não habilita o botão. Nome, sinônimo ou frase de outro tipo ativo é recusado pelo banco e vira aviso dizendo a regra. O histórico (`documents.document_type_history`, nova view) mostra quem mudou o quê e quando, com o antes e o depois.
+  
+  A view `documents.document_types_overview` passou a devolver os ids dos sinônimos, dos marcadores e da configuração.
+- **Testes:**
+  - backend: `tests/document-catalog.test.mjs`, 8 (sinônimo, marcador mais longo e empate, padrão de nome, cache e falha do leitor, contestação, catálogo vazio igual a desligado, integração com o tratamento). Suíte: 391, 385 passam, nenhuma falha;
+  - desktop: `tests/core/document-types.test.mjs`, 5 (ponte), e um teste de interface em `tests/users.spec.ts` com o caminho completo da tela.
+  
+  O teste antigo "catalog tabs follow the agreed order" **já falhava antes deste trabalho**, com o código de antes, na lista de abas; agora passa dessa lista e falha ao salvar um Setor, um ponto que não foi tocado.
+- **Limites:**
+  - a validade em dias é guardada e mostrada, mas ainda não retém: falta a data do documento, que virá da leitura;
+  - salvar um tipo grava o tipo e depois a configuração. Se a configuração for recusada, o tipo fica salvo e o aviso diz o que corrigir.
 
 ## Etapa 7 — Inspeção e transcrição integradas
 

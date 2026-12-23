@@ -197,6 +197,12 @@ As seções "Catalogo de tipos de documento" nos sete arquivos (`01` a `07`) for
 
 Conferência final: 27 de 27 (`check-document-catalog.mjs`, agora sobre o banco aplicado, sem deixar registro).
 
+### Tela e histórico (23/12/2026, aplicado)
+
+- **`documents.document_types_overview`:** devolve os sinônimos (`[{id,alias}]`), os marcadores (`[{id,phrase,place}]`) e `settings_id`, para a tela editar e remover cada um. Foi recriada (DROP e CREATE) em transação; a definição anterior foi guardada fora do repositório.
+- **`documents.document_type_history`** (nova, sessão): eventos do tipo e dos seus sinônimos, marcadores e configuração, com a foto permanente (antes e depois), o autor (`Edict` quando sem pessoa) e `type_id`. O filho é ligado ao tipo pelo `type_id` da foto.
+- **Para desfazer:** recriar a view anterior a partir do commit `aa15c67` e apagar a de histórico.
+
 ### Fora deste desenho
 
 - Uma configuração global do escritório (padrão de nome geral, pasta padrão geral): continua constante no código até haver pedido.

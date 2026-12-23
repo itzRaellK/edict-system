@@ -45,4 +45,15 @@
 .postal-code-field > .icon-button { position:absolute; right:5px; top:50%; transform:translateY(-50%); }
 }
 
-@layer components { .user-form { min-width:0; } .app-modal:has(.user-form) .modal-body { scrollbar-gutter:stable; } .user-form-skeleton legend { height:calc(var(--font-body) * 1.6); } }
+@layer components { .user-form { min-width:0; } .app-modal:has(.user-form) .modal-body { scrollbar-gutter:stable; } .user-form-skeleton legend { height:calc(var(--font-body) * 1.6); } .document-type-form .document-type-flag { display:flex; align-items:center; gap:8px; font-size:var(--font-body); color:var(--color-text); }
+.document-type-form .document-type-flag input { flex:0 0 14px; width:14px; height:14px; padding:0; accent-color:var(--color-accent); }
+.document-type-group { display:grid; gap:8px; margin:0; padding:0; border:0; min-width:0; }
+.document-type-group legend { padding:0; margin-bottom:4px; font-size:var(--font-small); color:var(--color-text-secondary); }
+.document-type-chips { display:flex; flex-wrap:wrap; gap:6px; }
+.document-type-add { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; }
+.document-type-add-marker { grid-template-columns:minmax(0,1fr) minmax(0,9rem) auto; }
+.document-type-history { display:grid; gap:12px; margin:0; padding:0; list-style:none; }
+.document-type-history-head { margin:0 0 4px; font-size:var(--font-small); color:var(--color-text-secondary); }
+.document-type-history-content { margin:0; padding:10px 12px; border-radius:12px; background:var(--color-surface); font-family:inherit; font-size:var(--font-caption);
+  line-height:1.7; color:var(--color-text); white-space:pre-wrap; overflow-wrap:anywhere; }
+}

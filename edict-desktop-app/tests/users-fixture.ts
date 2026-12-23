@@ -1,4 +1,5 @@
 import {viewRead} from './view-fixture';
+import {serveDocumentTypes,resetDocumentTypes} from './document-types-fixture';
 import {catalogKeys,type CatalogKey,type CatalogRow} from '../shared/catalogs';
 import {randomUUID} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
@@ -26,7 +27,7 @@ export let userRows:ManagedUser[]=[];
 export const userFields=new Map<string,UserFields&{personal_email?:string;phone?:string;birth_date?:string;address?:string;clothing_size?:string}>();
 export let userCalls:{operation:string;args:Record<string,unknown>;view?:string;method?:string;url?:string}[]=[];
 export function resetUsers(count=3){
- resetCatalogs();profileReadCount=0;userCalls=[];integrationRows.length=0;operationDelays.clear();userReadDelay=0;completedUserReads=0;
+ resetCatalogs();resetDocumentTypes();profileReadCount=0;userCalls=[];integrationRows.length=0;operationDelays.clear();userReadDelay=0;completedUserReads=0;
  userRows=Array.from({length:count},(_,n)=>({
   id:uid(n+1),name:'Colaborador '+String(n+1).padStart(3,'0'),corporate_email:'pessoa'+(n+1)+'@example.com',
   status:'active',updated_at:'2026-12-02T12:00:00Z',has_access:false,unit,sector,role,contract_type:null,job_position:null,
@@ -43,6 +44,7 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
  if(request.url?.startsWith('/auth/v1/logout')){response.writeHead(204).end();return;}
  if(request.url?.startsWith('/v1/sophia/conversations')){response.end(JSON.stringify({items:[],nextCursor:null}));return;}
  const url=new URL(request.url??'','http://fixture');
+ if(await serveDocumentTypes(request,response,url))return;
  const rowId=url.searchParams.get('id')?.replace(/^eq\./,'');
  if(request.method==='PATCH'&&url.pathname==='/rest/v1/users'&&rowId){
   let body='';for await(const chunk of request)body+=chunk;

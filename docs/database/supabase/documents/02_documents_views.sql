@@ -31,15 +31,28 @@ JOIN customers.clients_overview c ON c.id=f.client_id
 LEFT JOIN matters.client_cases k ON k.id=f.case_id;
 
 -- ===== Catalogo de tipos de documento (aplicado em 23/12/2026) =====
--- Tela de Configuracoes: tipos com sinonimos, quantidade de marcadores e configuracao. Leitura de qualquer usuario ativo.
+-- Tela de Configuracoes: tipos com sinonimos, marcadores e configuracao (com os ids, para editar e remover cada um).
+-- Leitura de qualquer usuario ativo.
 CREATE VIEW documents.document_types_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT t.id,t.name,t.description,t.status,t.updated_at,
-  coalesce((SELECT array_agg(a.alias ORDER BY a.alias) FROM documents.document_type_aliases a WHERE a.type_id=t.id AND a.status='active'),'{}') AS aliases,
-  (SELECT count(*) FROM documents.document_type_markers m WHERE m.type_id=t.id AND m.status='active')::integer AS markers,
-  s.category,s.title_pattern,s.review_back_side,s.review_valid_days
+  coalesce((SELECT jsonb_agg(jsonb_build_object('id',a.id,'alias',a.alias) ORDER BY a.alias) FROM documents.document_type_aliases a WHERE a.type_id=t.id AND a.status='active'),'[]') AS aliases,
+  coalesce((SELECT jsonb_agg(jsonb_build_object('id',m.id,'phrase',m.phrase,'place',m.place) ORDER BY m.place,m.phrase) FROM documents.document_type_markers m
+    WHERE m.type_id=t.id AND m.status='active'),'[]') AS markers,
+  s.id AS settings_id,s.category,s.title_pattern,s.review_back_side,s.review_valid_days
 FROM documents.document_types t
 LEFT JOIN documents.document_type_settings s ON s.type_id=t.id AND s.status='active'
 WHERE (SELECT allowed FROM users.session_access);
+
+-- Historico de um tipo: os eventos do tipo e dos seus sinonimos, marcadores e configuracao, com a foto (permanente no catalogo,
+-- com o antes e o depois dos campos alterados). O filho e ligado ao tipo pelo type_id da propria foto (ids nao sao mascarados).
+CREATE VIEW documents.document_type_history WITH (security_invoker=false,security_barrier=true) AS
+SELECT e.id,e.occurred_at,e.event_type,e.source_table,e.record_id,
+  CASE WHEN e.source_table='document_types' THEN e.record_id ELSE substring(s.content from 'type_id: ([0-9a-f-]{36})') END AS type_id,
+  CASE WHEN a.id IS NOT NULL THEN a.name ELSE 'Edict' END AS actor,s.content
+FROM audit.events e JOIN audit.event_snapshots s ON s.event_id=e.id
+LEFT JOIN users.users a ON a.id=CASE WHEN e.actor_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN e.actor_id::uuid END
+WHERE e.source_schema='documents' AND e.source_table IN ('document_types','document_type_aliases','document_type_markers','document_type_settings')
+  AND (SELECT allowed FROM users.session_access);
 
 -- Backend: o catalogo ativo inteiro numa leitura, com a versao (md5 do conteudo ativo, ordenado). A versao muda com qualquer
 -- inclusao, alteracao, inativacao ou exclusao e e gravada na ficha de cada documento processado.

@@ -221,6 +221,8 @@ void app.whenReady().then(() => {
   ipcMain.handle('users:lookup-postal-code',(event,input:unknown)=>{assertTrusted(event);return auth.lookupPostalCode(input);});
   ipcMain.handle('clients:removal',(event,input:unknown)=>{assertTrusted(event);return clientFiles.clientRemoval(input);});
   ipcMain.handle('context:timeline',(event,input:unknown)=>{assertTrusted(event);return auth.contextTimeline(input);});
+  for(const operation of ['list','save','setStatus','remove','addAlias','removeAlias','addMarker','removeMarker','history'] as const)
+    ipcMain.handle('documentTypes:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageDocumentTypes(operation,input);});
   for(const operation of ['list','get','options','save','setStatus','remove'] as const) {
     // Deleting a client takes everything that is only theirs (files included), so it goes through the backend.
     ipcMain.handle('clients:'+operation,(event,input:unknown)=>{assertTrusted(event);return operation==='remove'?clientFiles.deleteClient(input):auth.manageClients(operation,input);});

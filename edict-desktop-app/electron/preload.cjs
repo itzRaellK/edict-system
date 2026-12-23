@@ -211,6 +211,17 @@ contextBridge.exposeInMainWorld('edict', {
     setStatus: input => ipcRenderer.invoke('origins:setStatus',input),
     remove: input => ipcRenderer.invoke('origins:remove',input),
   },
+  documentTypes: {
+    list: input => ipcRenderer.invoke('documentTypes:list',input),
+    save: input => ipcRenderer.invoke('documentTypes:save',input),
+    setStatus: input => ipcRenderer.invoke('documentTypes:setStatus',input),
+    remove: input => ipcRenderer.invoke('documentTypes:remove',input),
+    addAlias: input => ipcRenderer.invoke('documentTypes:addAlias',input),
+    removeAlias: input => ipcRenderer.invoke('documentTypes:removeAlias',input),
+    addMarker: input => ipcRenderer.invoke('documentTypes:addMarker',input),
+    removeMarker: input => ipcRenderer.invoke('documentTypes:removeMarker',input),
+    history: input => ipcRenderer.invoke('documentTypes:history',input),
+  },
   context: {
     timeline: input => ipcRenderer.invoke('context:timeline',input),
   },

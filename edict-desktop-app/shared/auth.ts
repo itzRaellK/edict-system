@@ -3,6 +3,7 @@ import type { UsersBridge } from './users.js';
 import type { LeadsBridge } from './leads.js';
 import type { ContextBridge } from './context.js';
 import type { ClientsBridge, OriginsBridge } from './clients.js';
+import type { DocumentTypesBridge } from './document-types.js';
 import type { CasesBridge } from './cases.js';
 import type { AuditBridge } from './audit.js';
 import type { RunPodBridge } from './runpod.js';
@@ -52,6 +53,7 @@ export interface DesktopBridge {
   voice?: VoiceBridge;
   clientDocuments: ClientDocumentsBridge;
   origins: OriginsBridge;
+  documentTypes: DocumentTypesBridge;
   catalogs: CatalogBridge;
   sophia: SophiaBridge;
   messaging: MessagingBridge;

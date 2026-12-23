@@ -1,3 +1,6 @@
+import {documentTypeRequest,documentType as documentTypeRow,documentTypePage,documentTypeHistory,documentTypeFailure,type DocumentTypeOperation,type DocumentTypeResult,type DocumentTypeFailure} from '../shared/document-types.js';
+import {rowQuery as documentTypeRowQueryBase} from '../shared/table-write.js';
+const documentTypeRowQuery=()=>documentTypeRowQueryBase('documents','document_types_overview','id,name,description,status,updated_at,aliases,markers,settings_id,category,title_pattern,review_back_side,review_valid_days');
 import type {TableWrite} from '../shared/table-write.js';
 import {readView} from './read-view.cjs';
 import {catalogRequest,catalogRow,catalogPage,type CatalogOperation,type CatalogFailure,type CatalogResult,type CatalogRow,type CatalogPage,type CatalogOptions} from '../shared/catalogs.js';
@@ -301,6 +304,52 @@ export class DesktopAuth {
       if(operation==='setStatus'&&data===null)return {ok:true,data:null};
       const result=operation==='list'||operation==='options'?originPage(operation,data,input):originRow(data);
       return result?{ok:true,data:result}:{ok:false,code:'failed'};
+    } catch {return {ok:false,code:'unavailable'};}
+  }
+
+  /**
+   * Configurações → Tipos de documento: the office's catalog (etapa 6). Reads by the views; writes straight to the tables, refused
+   * by the database when they break a rule (one name per active type, one marker per active type, the file name pattern). Saving
+   * a type writes the type and then its settings; a refusal of the settings leaves the type saved and says which rule failed.
+   */
+  async manageDocumentTypes(operation:DocumentTypeOperation,input?:unknown):Promise<DocumentTypeResult<unknown>> {
+    const request=documentTypeRequest(operation,input);
+    if(!request)return {ok:false,code:'validation'};
+    const version=this.sessionVersion,client=this.client,account=this.account;
+    if(!account||!client)return {ok:false,code:'denied'};
+    const stale=()=>version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id;
+    const fail=(error:{code?:string;message?:string}):DocumentTypeResult<never>=>({ok:false,code:documentTypeFailure(error)??this.failure(error) as DocumentTypeFailure});
+    const read=async(id:string)=>{
+      const {data,error}=await readView(client,{...documentTypeRowQuery(),filters:[{column:'id',operator:'eq',value:id}]});
+      if(error)return fail(error);
+      const row=documentTypeRow(data);return row?{ok:true as const,data:row}:{ok:false as const,code:'failed' as const};
+    };
+    try {
+      if('read' in request){
+        const {data,error}=await readView(client,request.read);
+        if(stale())return {ok:false,code:'denied'};
+        if(error)return fail(error);
+        const result=operation==='history'?documentTypeHistory(data):documentTypePage(data);
+        return result?{ok:true,data:result}:{ok:false,code:'failed'};
+      }
+      if('save' in request){
+        const written=await writeTable(client,request.save.type);
+        if(stale())return {ok:false,code:'denied'};
+        if(written.error)return fail(written.error);
+        if(!written.data)return {ok:false,code:'not_found'};
+        const id=written.data.id as string,settings=request.save.settings;
+        if(settings){
+          const result=await writeTable(client,settings.id?{write:'update',schema:'documents',table:'document_type_settings',id:settings.id,values:settings.values}
+            :{write:'insert',schema:'documents',table:'document_type_settings',values:{type_id:id,...settings.values}});
+          if(result.error)return fail(result.error);
+        }
+        return await read(id);
+      }
+      const written=await writeTable(client,request.write);
+      if(stale())return {ok:false,code:'denied'};
+      if(written.error)return fail(written.error);
+      if(!written.data)return {ok:false,code:'not_found'};
+      return request.typeId?await read(request.typeId):{ok:true,data:null};
     } catch {return {ok:false,code:'unavailable'};}
   }
 
