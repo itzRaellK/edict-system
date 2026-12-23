@@ -35,6 +35,16 @@ export function resetUsers(count=3){
  userFields.clear();
  for(const row of userRows)userFields.set(row.id,{...emptyUserFields(),name:row.name,corporate_email:row.corporate_email,unit_id:unit.id,sector_id:sector.id,role_id:role.id});
 }
+/** Saves a user as the bridge's direct write does (insert or update of the ten administrative fields) and returns the row. */
+function saveUser(wanted:string|null,data:UserFields){
+ const fields=data;
+  const id=wanted??randomUUID(),old=userRows.find(row=>row.id===id);
+  const row:ManagedUser={id,name:fields.name,corporate_email:fields.corporate_email,status:old?.status??'active',updated_at:new Date().toISOString(),has_access:false,
+   unit:fields.unit_id?{id:fields.unit_id,name:fields.unit_id===uid(904)?'Unidade B':unit.name}:null,
+   sector:fields.sector_id?sector:null,role:fields.role_id?role:null,contract_type:fields.contract_type_id?{id:fields.contract_type_id,name:catalogRows.contract_types.find(row=>row.id===fields.contract_type_id)?.name??'Contrato'}:null,job_position:fields.job_position_id?{id:fields.job_position_id,name:catalogRows.job_positions.find(row=>row.id===fields.job_position_id)?.name??'Cargo'}:null};
+  userFields.set(id,{...userFields.get(id),...fields});userRows=old?userRows.map(current=>current.id===id?row:current):[row,...userRows];
+ return row;
+}
 export async function serveUsers(request:IncomingMessage,response:ServerResponse){
  response.setHeader('content-type','application/json');
  if(request.url?.startsWith('/auth/v1/token')){
@@ -79,7 +89,22 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
    if(row){row.status=values.status;row.updated_at=new Date().toISOString();}
    response.end(JSON.stringify(row?[{id:row.id}]:[]));return;
   }
-  response.writeHead(404).end('{}');return;
+  // The other fields: the save of the user (direct write since 06/12/2026).
+  userCalls.push({operation:'save_user',args:{p_id:rowId,p_data:values},method:request.method,url:request.url});
+  if(!userRows.some(row=>row.id===rowId)){response.end('[]');return;}
+  saveUser(rowId,{...userFields.get(rowId),...values} as UserFields);response.end(JSON.stringify([{id:rowId}]));return;
+ }
+ if(request.method==='DELETE'&&url.pathname==='/rest/v1/users'&&rowId){
+  userCalls.push({operation:'delete_user',args:{p_id:rowId},method:request.method,url:request.url});
+  const found=userRows.some(row=>row.id===rowId);userRows=userRows.filter(row=>row.id!==rowId);userFields.delete(rowId);
+  response.end(JSON.stringify(found?[{id:rowId}]:[]));return;
+ }
+ if(request.method==='POST'&&url.pathname==='/rest/v1/users'){
+  let body='';for await(const chunk of request)body+=chunk;
+  const values=JSON.parse(body),single=String(request.headers.accept??'').includes('vnd.pgrst.object');
+  userCalls.push({operation:'save_user',args:{p_id:null,p_data:values},method:request.method,url:request.url});
+  const delay=operationDelays.get('save_user');if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+  const row=saveUser(null,{...emptyUserFields(),...values});response.end(JSON.stringify(single?{id:row.id}:[{id:row.id}]));return;
  }
  if(request.method==='GET'&&url.pathname==='/rest/v1/user_overview'&&url.searchParams.get('limit')==='1'&&rowId){
   const row=userRows.find(item=>item.id===rowId);
@@ -143,12 +168,7 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
   response.end(JSON.stringify({row,fields:Object.fromEntries([...userTextFields,...userReferenceFields,'is_unit_manager','is_sector_leader'].map(key=>[key,userFields.get(row.id)![key as keyof UserFields]]))}));return;
  }
  if(operation==='save_user'){
-  const fields=args.p_data as UserFields;
-  const id=args.p_id??randomUUID(),old=userRows.find(row=>row.id===id);
-  const row:ManagedUser={id,name:fields.name,corporate_email:fields.corporate_email,status:old?.status??'active',updated_at:new Date().toISOString(),has_access:false,
-   unit:fields.unit_id?{id:fields.unit_id,name:fields.unit_id===uid(904)?'Unidade B':unit.name}:null,
-   sector:fields.sector_id?sector:null,role:fields.role_id?role:null,contract_type:fields.contract_type_id?{id:fields.contract_type_id,name:catalogRows.contract_types.find(row=>row.id===fields.contract_type_id)?.name??'Contrato'}:null,job_position:fields.job_position_id?{id:fields.job_position_id,name:catalogRows.job_positions.find(row=>row.id===fields.job_position_id)?.name??'Cargo'}:null};
-  userFields.set(id,{...userFields.get(id),...fields});userRows=old?userRows.map(current=>current.id===id?row:current):[row,...userRows];
+ const row=saveUser(args.p_id??null,args.p_data as UserFields);
   response.end(JSON.stringify({...row,auth_user_id:'must-not-cross-the-bridge'}));return;
  }
  if(operation==='set_user_status'){

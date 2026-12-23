@@ -6,9 +6,11 @@
 .skeleton-page, .skeleton-page-content { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
 .skeleton-toolbar-action { width:var(--action-size-md); height:var(--action-size-md); }
 .skeleton-checkbox { width:14px; height:14px; border-radius:2px; }
-.skeleton-table-row { --skeleton-row-height:calc(var(--action-size-sm) + var(--table-cell-padding-y)*2 + 1px); --skeleton-row-gap:11px; height:var(--skeleton-row-height); }
+/* The same 1px bottom border as a data cell (transparent): with collapsed borders a row counts half of it, so adding 1px to the
+   height instead made the loading bar half a pixel taller than the row it replaces. */
+.skeleton-table-row { --skeleton-row-height:calc(var(--action-size-sm) + var(--table-cell-padding-y)*2); --skeleton-row-gap:11px; height:var(--skeleton-row-height); }
 /* One bar per row: the whole width, the row height less a margin above and below, the radius of the actions (xl). */
-.skeleton-table-row td, .data-table .skeleton-table-row td { padding:var(--skeleton-row-gap) 0; border-bottom:0; }
+.skeleton-table-row td, .data-table .skeleton-table-row td { padding:var(--skeleton-row-gap) 0; border-bottom:1px solid transparent; }
 .skeleton-row { display:block; width:100%; height:calc(var(--skeleton-row-height) - var(--skeleton-row-gap) * 2); border-radius:var(--radius-action); }
 .skeleton-option { height:var(--filter-option-height); display:flex; align-items:center; padding-inline:10px; }
 :root[data-motion='off'] .skeleton { animation:none; background-image:none; }

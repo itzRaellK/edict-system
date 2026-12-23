@@ -135,14 +135,16 @@ test('only the updating row shows its skeleton and keeps its geometry, including
  await page.emulateMedia({reducedMotion:'no-preference'});
  await viewport.evaluate(element=>{element.scrollTop=80;});
  const readGeometry=async()=>({first:await first.boundingBox(),adjacent:await adjacent.boundingBox(),scroll:await viewport.evaluate(element=>element.scrollTop)});
+ // The action buttons are in the last column: in this narrow window, clicking one scrolls the table sideways first. Measure after it.
+ await first.getByRole('button',{name:'Inativar Colaborador 006'}).scrollIntoViewIfNeeded();
  const initial=await readGeometry();
  const pages=()=>userCalls.filter(call=>call.operation==='list_users').length;
  const initialPages=pages();
  await first.getByRole('button',{name:'Inativar Colaborador 006'}).click();
- const skeleton=first.locator('.data-cell-skeleton');
- await expect(page.locator('.data-row[aria-busy="true"]')).toHaveCount(1);
- await expect(skeleton).toHaveCount(7);
- await expect(skeleton.first()).toHaveCSS('transition-property','opacity');
+ // Since 22/12/2026 the updating row is one loading bar in its place (TableSkeletonRow), not a skeleton per cell.
+ const skeleton=first.locator('.skeleton');
+ await expect(page.locator('.skeleton-table-row[aria-busy="true"]')).toHaveCount(1);
+ await expect(skeleton).toHaveCount(1);
  await expect(adjacent.getByText('Colaborador 007')).toBeVisible();
  await expect(page.getByRole('table',{name:'Usuários'})).toHaveAttribute('aria-busy','false');
  expect(await readGeometry()).toEqual(initial);
@@ -154,8 +156,7 @@ test('only the updating row shows its skeleton and keeps its geometry, including
  await page.emulateMedia({reducedMotion:'reduce'});
  userRows.splice(userRows.findIndex(row=>row.id===uid(7)),1);
  await adjacent.getByRole('button',{name:'Inativar Colaborador 007'}).click();
- await expect(adjacent.locator('.data-cell-skeleton').first()).toHaveCSS('transition-duration','0s');
- await expect(adjacent.locator('.data-cell-skeleton')).toHaveCount(0);
+ await expect(adjacent.locator('.skeleton')).toHaveCount(0);
  await expect(adjacent.getByRole('button',{name:'Inativar Colaborador 007'})).toBeVisible();
  expect(await readGeometry()).toEqual(initial);
  expect(pages()).toBe(initialPages);
@@ -376,8 +377,9 @@ test('global table and option skeletons preserve records while paging and respec
  await expect(page.locator('.data-row')).toHaveCount(100);
  const first=page.locator('[data-row-key="'+uid(1)+'"]');
  await first.evaluate(element=>element.setAttribute('data-preserved','yes'));
+ // Paging shows one loading row at the end (decision of 11/12/2026), the rows already loaded stay.
  await page.locator('.data-viewport').evaluate(element=>element.scrollTop=element.scrollHeight);
- await expect(table.locator('.skeleton-table-row')).toHaveCount(20);
+ await expect(table.locator('.skeleton-table-row')).toHaveCount(1);
  await expect(page.locator('.data-row')).toHaveCount(100);
  await expect(first).toHaveAttribute('data-preserved','yes');
  await expect(page.locator('.data-row')).toHaveCount(104);
@@ -659,7 +661,8 @@ test('settings reads views directly and reuses the login profile across all tabs
  }
  const result=await page.evaluate(async id=>{
   const user=await window.edict!.users.get({id});
-  const filter=await window.edict!.users.options({field:'name',search:'Colaborador',offset:0});
+  // The name is a typed search since 21/12/2026, not a filter option: the options of a filter that exists.
+  const filter=await window.edict!.users.options({field:'status',search:'',offset:0});
   const integration=await window.edict!.integrations.options({field:'name',search:'',offset:0});
   return [user.ok,filter.ok,integration.ok];
  },uid(1));

@@ -16,31 +16,32 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 2. **Tipos comparáveis antes de compartilhar.** Para uma etapa confirmar ou contestar o tipo de outra, os dois precisam falar a mesma língua. O catálogo de tipos (6) vem antes do compartilhamento (4).
 3. **A transcrição na inspeção (5) depende da ficha (3):** o texto transcrito precisa de um lugar comum para ser reaproveitado.
 
-| Nova ordem | Etapa | Origem na lista do usuário | Estado |
-|---|---|---|---|
-| 1 | Diagnóstico documental | 1 | ✅ concluída |
-| 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ✅ concluída (sem gasto) |
-| 3 | Triagem determinística de PDFs | 2 | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada |
-| 4 | Ficha documental unificada | 3 | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`) |
-| 5 | Catálogo de tipos do escritório | 6 | ✅ banco aplicado (catálogo vazio); tela e uso no tratamento na etapa 6 |
-| 6 | Compartilhamento entre agentes | 4 | 🟡 implementado atrás de `DOCUMENT_SHARING` (desligada) e tela do catálogo pronta |
-| 7 | Inspeção e transcrição integradas | 5 | 🟡 implementada atrás de `INSPECTION_TRANSCRIPTION` (desligada); comparação paga na etapa 9 |
-| 8 | Integração com RAG e Peças | 7 | ⚪ pendente |
-| 9 | Avaliação comparativa paga | 9 (parte paga) | ⏸️ suspensa (sem orçamento) |
-| 10 | Consolidação e ativação | 10 | ⚪ pendente |
+| Nova ordem | Etapa                                 | Origem na lista do usuário | Estado                                                                                      |
+| ---------- | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------- |
+| 1          | Diagnóstico documental                | 1                          | ✅ concluída                                                                                |
+| 2          | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita)     | ✅ concluída (sem gasto)                                                                    |
+| 3          | Triagem determinística de PDFs        | 2                          | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada                           |
+| 4          | Ficha documental unificada            | 3                          | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`)                               |
+| 5          | Catálogo de tipos do escritório       | 6                          | ✅ banco aplicado (catálogo vazio); tela e uso no tratamento na etapa 6                     |
+| 6          | Compartilhamento entre agentes        | 4                          | 🟡 implementado atrás de `DOCUMENT_SHARING` (desligada) e tela do catálogo pronta           |
+| 7          | Inspeção e transcrição integradas     | 5                          | 🟡 implementada atrás de `INSPECTION_TRANSCRIPTION` (desligada); comparação paga na etapa 9 |
+| 8          | Integração com RAG e Peças            | 7                          | ⚪ pendente                                                                                 |
+| 9          | Avaliação comparativa paga            | 9 (parte paga)             | ⏸️ suspensa (sem orçamento)                                                                 |
+| 10         | Consolidação e ativação               | 10                         | ⚪ pendente                                                                                 |
 
 **Orçamento:** sobra cerca de US$ 1,85 de crédito na OpenAI, e as avaliações pagas estão suspensas. As etapas 2 a 6 avançam sem gasto. Todo gasto fica concentrado na etapa 9, uma rodada por hipótese, com teto e reserva por caso (`evals/run.mjs`).
 
 ## Decisões do usuário (23/12/2026, depois do plano)
 
-| Pendência | Decisão |
-|---|---|
-| Histórico de alterações do catálogo | permanente, enquanto o catálogo existir |
-| Nome dos arquivos | configurável por tipo, com um padrão global |
-| Pendências e divergências | aparecem na tela; avaliar primeiro se a ficha existente basta, antes de criar tabela |
-| Contestação de tipo | retém para conferência quando compromete a classificação ou o destino (pasta, nome) |
+| Pendência                           | Decisão                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Histórico de alterações do catálogo | permanente, enquanto o catálogo existir                                              |
+| Nome dos arquivos                   | configurável por tipo, com um padrão global                                          |
+| Pendências e divergências           | aparecem na tela; avaliar primeiro se a ficha existente basta, antes de criar tabela |
+| Contestação de tipo                 | retém para conferência quando compromete a classificação ou o destino (pasta, nome)  |
 
 **Ressalvas para a etapa 2:**
+
 - o resultado esperado é definido de antemão, porque a visão também erra;
 - documento atribuído ao titular errado é falha **crítica**;
 - a base precisa ter múltiplos titulares, páginas ausentes, digitalizações ruins e informações contraditórias;
@@ -161,15 +162,17 @@ A ficha é uma estrutura de dados, não um serviço novo. As etapas continuam on
     - laudo girado;
     - contracheque;
     - procuração.
-    
+
     Só pessoas fictícias, conferido em teste.
+
   - **Gerador:** `build.mjs` monta cada lote como PDF. Fora do container, a digitalizada é uma imagem vazia, suficiente para o provedor falso. No container, a página é renderizada pelo `pdftoppm` e degradada pelo `ffmpeg` (ruim, escura, girada), com texto legível de verdade. Um lote leva de 1,3 a 3,6 s; o layout é simples e não imita o documento real.
   - **Avaliador:** `score.mjs` compara campo a campo, com severidade:
     - crítico: titular trocado, nos dois sentidos;
     - grave: tipo, agrupamento, retenção que faltou, página ausente não apontada, fato sem página;
     - leve: retenção sem necessidade.
-    
+
     Mede a precisão contra o esperado, por tipo de documento e por método (texto, misto, visão), e a cobertura da transcrição por método.
+
   - **Provedores falsos:** `providers.mjs` tem o `oracle`, que responde como um modelo perfeito a partir do esperado, e o `noisy`, que injeta 3 erros conhecidos. `run.mjs` roda o código real do tratamento (`preparePdf` e o resumo de cada documento) e recusa o provedor real até a etapa 9.
   - **Testes:** `tests/evals-documents.test.mjs`, 4:
     - o oráculo acerta todos os documentos;
@@ -240,8 +243,9 @@ A ficha é uma estrutura de dados, não um serviço novo. As etapas continuam on
     - o tempo da triagem;
     - o recuo para a visão: "leitura do texto indisponível" ou "número de páginas diferente", que manda todas as páginas para a visão;
     - as chamadas de visão evitadas: uma por página no perfil padrão.
-    
+
     Página já guardada aparece como `kept`; dois ou mais CPFs, como visão. Só números e sinais, sem texto do documento, conferido em teste.
+
   - **Relatório da triagem nos evals** (`run.mjs`): páginas por rota e motivo, visões evitadas, recuos e tempo.
   - **Base no container, com digitalizadas de verdade (`--raster=poppler`) e a rota ligada:**
     - 20 de 29 inspeções visuais evitadas (69%), nenhum recuo;
@@ -254,7 +258,7 @@ A ficha é uma estrutura de dados, não um serviço novo. As etapas continuam on
     - a decisão completa no trace;
     - o recuo sem a leitura do texto, que onde o Poppler está instalado confere a leitura;
     - nenhum registro com a chave desligada.
-    
+
     Suíte: 370, 364 passam, nenhuma falha.
 - **O que falta para ligar:** a qualidade real do tipo e do titular tirados do texto, contra o resultado certo, na etapa 9 (paga, suspensa). Também faltam PDFs reais de sistemas, com dados fictícios: os modelos da base imitam a estrutura, não o arquivo real.
 - **Estado:** parte gratuita concluída; a chave continua desligada em produção.
@@ -266,8 +270,9 @@ A ficha é uma estrutura de dados, não um serviço novo. As etapas continuam on
   - a extração do anexo, presa à conversa;
   - a inspeção e o agrupamento, em pontos de controle temporários limpos diariamente;
   - os fatos e o resumo, no manifesto do Backblaze.
-  
+
   Nenhum desses formatos registra quem produziu cada campo nem se outra etapa discordou.
+
 - **Decisões já tomadas:**
   - o desenho da ficha foi aprovado;
   - a confiança vai em categorias (`confirmado`, `inferido`, `incerto`, `contestado`), não em números;
@@ -331,8 +336,9 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - **Reprocessamento seletivo:** `invalidate` limpa só o que a mudança afeta e devolve o que limpou:
     - página alterada → a página, os documentos dela e o que veio deles;
     - contrato novo de uma etapa → só o que ela escreveu com a versão antiga, e o que depende disso (fatos novos refazem o entendimento).
-    
+
     `staleSlots` lista o que ficou para trás.
+
   - **Integridade:** o original e as páginas são só referência (id, nome, sha256, total). Página fora do arquivo e documento não agrupado são recusados.
 - **Páginas ausentes e numeração inconsistente** (`paginationGaps`):
   - só contam marcas de página nas três primeiras e nas três últimas linhas ("Página 3 de 4", "Pág. 3/4", "3/4" sozinho na linha, "fl. 12" sozinho);
@@ -346,8 +352,9 @@ ficha (chave: sha256 do arquivo + versão do formato)
 - **Testes:**
   - `tests/dossier.test.mjs`, 9: autoria, confirmação, divergência, invalidação por página e por versão, ficha de legado, integridade, páginas ausentes, anexo, numeração inconsistente e números que não são paginação;
   - mais 2 em `tests/evals-documents.test.mjs`.
-  
+
   Suíte: 381, 375 passam, nenhuma falha.
+
 - **Limites:**
   - a ficha ainda não substitui o manifesto do Backblaze (fica nos pontos de controle temporários);
   - a marca de página em cabeçalho é lida pelas linhas do texto, não pela posição na página;
@@ -372,16 +379,17 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - em que página da tela o catálogo fica (Configurações?).
 - **Desenho (primeiro em Markdown, no readme do schema `documents`; SQL só depois):**
 
-| Tabela | Colunas | Observação |
-|---|---|---|
-| `documents.document_types` | `id`, `name` (único, é o título), `description`, `category` (`personal`, `office`, `financial`), `triage_markers` (frases de reconhecimento sem visão; vazio = sempre visão), `review_rule` (quando reter para conferência: validade, verso obrigatório; formato a definir), colunas universais | escrita direta, RLS, `audit.log_change()` |
-| `documents.document_type_aliases` | `id`, `type_id` (FK), `alias` (único), colunas universais | sinônimo → tipo canônico |
+| Tabela                            | Colunas                                                                                                                                                                                                                                                                                         | Observação                                |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `documents.document_types`        | `id`, `name` (único, é o título), `description`, `category` (`personal`, `office`, `financial`), `triage_markers` (frases de reconhecimento sem visão; vazio = sempre visão), `review_rule` (quando reter para conferência: validade, verso obrigatório; formato a definir), colunas universais | escrita direta, RLS, `audit.log_change()` |
+| `documents.document_type_aliases` | `id`, `type_id` (FK), `alias` (único), colunas universais                                                                                                                                                                                                                                       | sinônimo → tipo canônico                  |
 
 - **Histórico, valor anterior e novo:** o `audit.log_change()` já grava o autor, a data e a foto do estado novo (`audit.event_snapshots`, 90 dias), com a lista dos campos alterados. Para ter o antes e depois, há duas opções:
   1. a foto da alteração passa a incluir o valor anterior dos campos alterados, uma mudança no trigger comum que vale para todas as tabelas;
   2. o catálogo ganha a retenção do seu histórico.
-  
+
   A política de retenção é decisão pendente (sugestão: o histórico do catálogo sem expirar, porque é configuração, não dado pessoal).
+
 - **Uso no pipeline:**
   - o agrupamento recebe os nomes do catálogo e escolhe um; tipo novo fica como texto proposto;
   - a pasta vem do tipo, e `preparedCategory` fica como reserva;
@@ -469,8 +477,9 @@ ficha (chave: sha256 do arquivo + versão do formato)
     - o agrupamento recebe os tipos e sinônimos do catálogo e as páginas que o código já reconheceu pelos marcadores (`catalogType`);
     - o sinônimo vira o nome canônico por código (`resolveType`);
     - a pasta e o padrão de nome vêm da configuração do tipo, sem modelo.
-    
+
     O titular continua decidido por código. Não há chamada nova: o tipo dado pela leitura é um campo da mesma chamada de resumo.
+
   - **Contestação independente preservada:** a leitura continua dizendo o tipo pelo conteúdo. Quando aponta **outro tipo do catálogo**, o documento fica retido para conferência (`contested`, decisão do usuário: compromete a classificação ou a pasta). Um tipo fora do catálogo fica só como divergência na ficha. A confirmação da pessoa (`acceptHeld`) guarda como está.
   - **Catálogo vazio:** o tratamento é igual ao de chave desligada, com as mesmas chamadas e os mesmos resultados (testado).
   - **Editar sem reconstruir o backend:** `CatalogReader` (`src/document-processing/catalog.ts`) lê `documents.document_catalog` com cache de 1 minuto. Numa falha de leitura, fica com o último catálogo bom ou com o vazio. A versão do catálogo entra na chave do plano de agrupamento guardado.
@@ -482,16 +491,24 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - tabela com nome, sinônimos, pasta, status, atualizado em e ações (editar, histórico, ativar/inativar, excluir);
   - modal com nome, descrição, pasta padrão, padrão de nome, validade e "reter quando só chegar um lado";
   - depois de salvo, sinônimos e frases de reconhecimento (frase e lugar) gravados um a um, com chips para remover.
-  
+
   **Validação de conflitos:** o padrão de nome é conferido antes de gravar, com a mesma regra do banco. A frase curta não habilita o botão. Nome, sinônimo ou frase de outro tipo ativo é recusado pelo banco e vira aviso dizendo a regra. O histórico (`documents.document_type_history`, nova view) mostra quem mudou o quê e quando, com o antes e o depois.
-  
+
   A view `documents.document_types_overview` passou a devolver os ids dos sinônimos, dos marcadores e da configuração.
+
 - **Testes:**
   - backend: `tests/document-catalog.test.mjs`, 8 (sinônimo, marcador mais longo e empate, padrão de nome, cache e falha do leitor, contestação, catálogo vazio igual a desligado, integração com o tratamento). Suíte: 391, 385 passam, nenhuma falha;
   - desktop: `tests/core/document-types.test.mjs`, 5 (ponte), e um teste de interface em `tests/users.spec.ts` com o caminho completo da tela.
-  
   - **Testes antigos de Configurações (investigados em 23/12/2026):** "catalog tabs follow the agreed order" e "catalog pagination" falhavam antes deste trabalho. O primeiro tinha duas causas: a lista de abas desatualizada e o servidor falso dos testes (`tests/users-fixture.ts`) ainda respondia só às RPCs antigas (`save_catalog`), sem as escritas diretas que os catálogos usam desde 06/12. O segundo esperava 100 linhas depois de limpar os filtros, mas o cache de navegação devolve as 105 já carregadas, sem buscar de novo. Os dois foram corrigidos e passam.
-  - **Outros 5 testes de `users.spec.ts` também falham no código de antes** (`8fa0ea0`), em usuários, esqueletos e leituras da ponte de usuários e de secrets. São anteriores e não foram tocados; o motivo provável é o mesmo desvio do servidor falso.
+  - **Os outros 5 testes antigos de `users.spec.ts` (investigados e corrigidos em 23/12/2026, a pedido do usuário):**
+    - "users reuses settings" e "admin form": o servidor falso não aceitava as escritas diretas de usuários (POST, PATCH com campos, DELETE), usadas desde 06/12. Ganhou essas rotas, com a mesma montagem de linha da RPC antiga (`saveUser`).
+    - "only the updating row": o teste cobrava o esqueleto por célula, que virou uma barra única por linha em 22/12 (`TableSkeletonRow`). Também mediu a geometria antes da rolagem lateral que o clique do teste provoca numa janela estreita. As conferências foram atualizadas para o desenho atual, e as de geometria continuam. **Ele achou um defeito real:** a barra de carregamento ficava 0,5 px mais alta que a linha que substitui. Com bordas recolhidas, a linha conta metade da borda, e a barra somava 1 px inteiro; agora usa a mesma borda, transparente (`skeleton.css`), e a altura bate.
+    - "global table and option skeletons": esperava 20 barras na paginação, mas a decisão de 11/12 é uma barra só no fim.
+    - "settings reads views directly": pedia as opções do filtro por nome, que virou busca digitada em 21/12; a ponte recusava, como deve. Passou a usar um filtro que existe (status).
+
+    Resultado: `users.spec.ts` com 26 de 26 e `test:core` com 113 de 113.
+  - **Os outros arquivos de interface** (clientes, comercial, peças, login e janela): 74 passam e **23 falham, todos também no código sem a mudança do CSS** (conferido rodando os 23 sem ela). São falhas antigas, sobretudo do chat da Sophia, da barra da janela, de Conversas e de Clientes, e ficam para uma revisão à parte.
+
 - **Limites:**
   - a validade em dias é guardada e mostrada, mas ainda não retém: falta a data do documento, que virá da leitura;
   - ~~salvar um tipo grava o tipo e depois a configuração~~ **corrigido em 23/12/2026:** o tipo e a configuração são gravados numa única transação por `documents.save_document_type` (SECURITY INVOKER, com o mesmo RLS, os mesmos grants e o mesmo audit), a única escrita do catálogo por função, a pedido do usuário. Um padrão de nome recusado não deixa o tipo pela metade (conferido no banco e no teste de interface).
@@ -512,8 +529,9 @@ ficha (chave: sha256 do arquivo + versão do formato)
      - (a) inspeção atual mais transcrição separada (`document_transcription`);
      - (b) inspeção com texto;
      - (c) sem transcrição (hoje).
-     
+
      Medir a fidelidade do texto (contra o texto conhecido do documento fictício), as omissões, os tokens, o custo e a latência.
+
   3. **Critério para segunda leitura:** página com texto `incerto` ou com problema (`blurred`, `dark`, `cropped`), ou pedido das Peças sobre um ponto ilegível.
 - **Arquivos:** `quality.ts` (`pageReview`, `reviewInstructions`), `archive.ts` (`transcribe`), `pleadings/evidence.ts`.
 - **Dependências:** etapas 2 e 4.
@@ -595,11 +613,12 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - tipo e titular compartilhados (etapa 6);
   - transcrição na inspeção (etapa 7);
   - Peças (etapa 8).
-  
+
   Cada rodada mede:
   - tipo, titular, agrupamento, páginas retidas, fidelidade dos fatos e referência às páginas;
   - isolamento entre titulares;
   - custo por documento, por página e por etapa, e latência.
+
 - **Critérios de conclusão:** cada hipótese com resultado medido e decisão registrada.
 - **Banco:** nenhuma mudança.
 - **Gasto [estimativa]:** de US$ 4 a 6 para as quatro rodadas, a conferir na primeira.
@@ -616,8 +635,9 @@ ficha (chave: sha256 do arquivo + versão do formato)
      3. compartilhamento;
      4. transcrição;
      5. RAG e Peças.
-     
+
      Cada uma fica alguns dias ligada, com as falhas e o custo acompanhados em `failures` e `ai.usage`.
+
   3. **Rollback:** cada etapa tem a sua chave, e o manifesto antigo continua legível.
   4. Remover os caminhos redundantes **só depois** da validação: as listas fixas, os pontos de controle antigos, a triagem antiga se a nova cobrir os mesmos casos.
   5. Observabilidade permanente:
@@ -634,17 +654,17 @@ ficha (chave: sha256 do arquivo + versão do formato)
 
 A etapa 8 da lista do usuário (observabilidade e custos) foi distribuída: a medição mínima entra na etapa 2, e a permanente na etapa 10. O que medir:
 
-| Medida | Onde, hoje ou proposto |
-|---|---|
-| Custo por documento, por página e por etapa | `ai.usage` (custo e agente) + etapa e documento no trace [proposto] |
-| Chamadas de modelo e tokens | `ai.usage` [existe] |
-| Latência | `traces.steps` [existe] |
-| Páginas sem visão e motivo | `scope.inspectionRoutes` e `report.textPages` [existe, sem gravação] → trace [proposto] |
-| Reaproveitamento (página, plano, fatos, ficha) | contagem nos pontos de controle [proposto] |
-| Reprocessamentos e motivo | autoria da ficha [proposto] |
-| Divergências | `divergencias[]` da ficha [proposto] |
-| Falhas e recuperações | `failures` [existe] |
-| Atribuição ao componente | `withAgent` [existe]. O preparo das Peças roda sem agente (diagnóstico de custos): corrigir na etapa 8 |
+| Medida                                         | Onde, hoje ou proposto                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Custo por documento, por página e por etapa    | `ai.usage` (custo e agente) + etapa e documento no trace [proposto]                                    |
+| Chamadas de modelo e tokens                    | `ai.usage` [existe]                                                                                    |
+| Latência                                       | `traces.steps` [existe]                                                                                |
+| Páginas sem visão e motivo                     | `scope.inspectionRoutes` e `report.textPages` [existe, sem gravação] → trace [proposto]                |
+| Reaproveitamento (página, plano, fatos, ficha) | contagem nos pontos de controle [proposto]                                                             |
+| Reprocessamentos e motivo                      | autoria da ficha [proposto]                                                                            |
+| Divergências                                   | `divergencias[]` da ficha [proposto]                                                                   |
+| Falhas e recuperações                          | `failures` [existe]                                                                                    |
+| Atribuição ao componente                       | `withAgent` [existe]. O preparo das Peças roda sem agente (diagnóstico de custos): corrigir na etapa 8 |
 
 ## O que este plano não faz
 
