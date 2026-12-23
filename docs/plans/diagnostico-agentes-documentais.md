@@ -61,3 +61,128 @@ Não há repetição grande escondida: o que é caro (ver a página) já é guar
 3. Regra de páginas retidas por código, comparada com o agrupamento atual nos casos de teste existentes.
 
 Pagos, depois: inspeção que também transcreve, contra inspeção mais leitura separada, em lotes digitalizados fictícios.
+
+## Resultados dos passos sem custo (23/12/2026)
+
+Aprovados pelo usuário: três passos sem gasto e sem mudar o comportamento, mais o desenho de uma representação compartilhada. Nada do pipeline foi alterado.
+
+### 1. Mapa das chamadas virou teste [medido sem modelo]
+
+`edict-backend/tests/document-call-map.test.mjs` trata lotes com provedor falso e conta as chamadas por contrato. O tratamento usa o `DocumentQuality` real e o resumo real do `DocumentArchive`.
+
+| Lote | Inspeção (por página) | Agrupamento | Fatos | Resumo | Total |
+|---|---|---|---|---|---|
+| Fotos de frente e verso do RG (digitalizado) | 2 | 1 | 1 | 1 | 5 |
+| PDF com texto, 4 páginas | 4 | 1 | 1 | 1 | 7 |
+| Misto: fotos do RG + contrato em PDF com texto | 6 | 1 | 2 | 2 | 11 |
+
+- A inspeção faz uma chamada por página no perfil padrão (`pagesPerCall: 1`).
+- **PDF com texto pronto ainda passa pela visão em todas as páginas**, quando o título não está na lista da triagem (H9). Num contrato de 4 páginas, são 4 das 7 chamadas.
+- O teste também confirma a repetição 1: o agrupamento recebe o tipo da inspeção como texto e devolve um tipo, e o resumo tem o seu próprio `kind`.
+- Qualquer mudança no pipeline muda esses números e quebra o teste de propósito.
+
+### 2. Páginas retidas por código [comparado sem modelo]
+
+**Achado de código:** reter o documento por página em branco, ilegível ou de rotação incerta **já é regra de código** (`preparePdf`, `quality.ts`). O `reviewPages` do modelo só decide as páginas que ficam fora de qualquer documento.
+
+**Regra testada:** fica para conferência a página sem tipo na inspeção. `edict-backend/scripts/compare-review-pages.mjs` compara essa regra com a decisão do modelo nos casos de teste.
+
+- **Nos 3 casos dos testes, a regra deu o mesmo resultado.**
+- **Nos 3 casos de borda escritos para esta comparação, acertou 2.** Ela errou o verso do RG em branco: o agrupamento junta frente e verso, e a regra separa o verso.
+- **Limite da evidência:** os casos dos testes foram escritos à mão, não são saídas reais do modelo. Não há agrupamentos reais guardados: os pontos de controle ficam em arquivos temporários e já foram limpos.
+
+**Leitura:** a regra não substitui o agrupamento, que usa continuidade (verso, página do meio). Ela serviria como **conferência**: avisar quando o modelo retém uma página com tipo ou agrupa uma sem tipo. Isso fica em hipótese.
+
+### 3. Tabela de tipos de documento do escritório [desenho, sem SQL]
+
+Proposta de `documents.document_types`, a ser documentada no readme do schema antes de qualquer SQL:
+
+| Coluna | Para quê |
+|---|---|
+| `id` | identidade |
+| `name` | nome do tipo e título do arquivo (`RG`, `CNH`, `Comprovante de residência`), único |
+| `description` | o que é, para o escritório e para o modelo distinguir tipos parecidos |
+| `category` | pasta padrão: `personal`, `office` ou `financial` (substitui `preparedCategory`) |
+| `triage_markers` | frases que identificam o tipo num PDF com texto, sem visão (substitui a lista fixa da triagem); `null` = sempre precisa de visão |
+| colunas universais | `status`, criação, alteração e inativação |
+
+- **Uso:** o agrupamento recebe a lista de nomes e escolhe um deles. Pode propor um tipo novo, que fica como texto livre e entra na tabela só se o escritório cadastrar.
+  - A pasta vem do tipo.
+  - A triagem usa `triage_markers`.
+  - A regra de palavras de hoje vira reserva para tipo fora do catálogo.
+- **Em aberto (decisão do usuário):**
+  - se precisa de `aliases` (Carteira de identidade = RG) ou se `description` basta;
+  - quem edita (uma aba em Configurações?);
+  - se o tipo também diz quando retém (validade, verso obrigatório).
+- Pela regra do projeto, nenhuma coluna entra por conveniência.
+
+## Desenho: representação compartilhada do documento (proposta, 23/12/2026)
+
+Pergunta do usuário: dá para transformar Qualidade, Preparo e Leitura num **pipeline documental integrado, com responsabilidades especializadas e dados compartilhados**?
+
+**Resposta curta: sim. Metade já existe espalhada.**
+- A inspeção por página fica nos pontos de controle temporários.
+- O agrupamento e os fatos também ficam em pontos de controle.
+- A ficha final do documento (transcrição, localizadores, análise) já é um manifesto por documento no Backblaze (`clients/{cliente}/contexts/{documento}.json`).
+
+O que falta é um formato único que cada etapa leia e enriqueça, em vez de cada uma guardar o seu.
+
+### Estrutura proposta: a ficha de trabalho
+
+```text
+FichaDeTrabalho (por arquivo de origem, chave = sha256 + versão do formato)
+├─ origem: arquivo, sha256, páginas, de onde veio (chat ou pasta)
+├─ paginas[] (chave = hash do conteúdo da página)
+│   ├─ texto: {valor, origem: pdf | visão | transcrição, cobertura}
+│   ├─ inspecao: {tipo, identificação, titular {nome, documento}, problemas[], rotação}
+│   └─ autoria: etapa, modelo, versão do contrato
+├─ documentos[] (agrupamento)
+│   ├─ tipo (id do catálogo, ou texto livre proposto), paginas[]
+│   ├─ titular decidido por código (documentHolder), motivos de retenção
+│   └─ estado: pronto | retido | conferir
+├─ fatos[]: texto, páginas que sustentam, etapa de origem
+├─ entendimento: tipo, resumo, pontos, incertezas
+└─ pendencias[]: página sem texto, titular não identificado, rotação incerta, divergências
+```
+
+**Confiança:** usar categorias (`confirmado`, `inferido`, `incerto`, `contestado`), não números. A confiança numérica que o modelo declara não é calibrada. "Confirmado" exige duas evidências que concordam, por exemplo a inspeção e o texto da página.
+
+### Quem escreve o quê
+
+| Etapa | Escreve | Lê |
+|---|---|---|
+| Extração (código) | `paginas[].texto` quando o PDF tem texto | origem |
+| Inspeção (visão) | `paginas[].inspecao` e, se aprovado, `paginas[].texto` das digitalizadas | texto já extraído |
+| Agrupamento (modelo, só texto) | `documentos[]` (tipo do catálogo, páginas) | inspeção, texto, catálogo |
+| Regras (código) | titular, retenção, pasta, nome do arquivo, pendências | tudo |
+| Leitura (modelo) | `fatos[]`, `entendimento` | texto das páginas do documento, tipo e titular como dados |
+| Contexto do cliente | parte específica do cliente (parentesco, condição) | entendimento geral |
+
+Cada etapa **confirma ou contesta** o que recebeu, em vez de decidir de novo em silêncio. Quando a leitura discorda do tipo da inspeção, ela grava a contestação com o motivo. Isso vira pendência e sinal de qualidade, em vez de três respostas diferentes sem rastro.
+
+### O que resolveria
+
+- **Repetição 1 (tipo e titular três vezes):** o agrupamento e o resumo recebem o tipo e o titular como dados e só contestam.
+- **Repetição 2 (perguntar e depois guardar):** o entendimento geral feito no chat é reaproveitado; o contexto do cliente acrescenta só a parte do cliente.
+- **Repetição 3 (digitalizada vista sem ser transcrita):** se a inspeção também transcrever, o texto da página existe uma vez e serve à leitura, à busca e às Peças. Isso pede a comparação paga já listada.
+- **Reaproveitamento entre fluxos:** a mesma página, no mesmo arquivo, não é vista de novo, porque a chave é o conteúdo.
+
+### Riscos
+
+- **Erro que se propaga:** um engano da inspeção passa a valer para todos. Mitigação: contestação obrigatória quando a evidência diverge, e a página original sempre disponível para conferir, como as Peças já fazem.
+- **Contexto maior:** cada etapa deve receber só os campos de que precisa, não a ficha inteira.
+- **Versões:** mudar um contrato invalida só os campos daquela etapa, pela versão na autoria, como já faz a chave `grouping-v5`.
+- **Privacidade:** a ficha tem texto pessoal. Ela deve seguir a retenção do documento: a da pasta para clientes e a do chat para anexos. O manifesto de hoje já guarda esse texto.
+
+### Onde guardar
+
+**Proposta:** durante o trabalho, como hoje, nos arquivos de ponto de controle, mas no formato único. Ao concluir, a ficha vira o manifesto que já existe no Backblaze, que ganha as páginas e as pendências. Começa sem tabela nova; uma tabela só faria sentido se a tela precisasse consultar pendências, e isso é uma decisão sua.
+
+### Fases, cada uma medida pelo teste de contagem
+
+1. **Sem mudar o armazenamento:** passar o tipo e o titular da inspeção ao resumo como dados, com contestação. Muda prompt e contrato; precisa de aprovação e de uma rodada paga pequena.
+2. **Inspeção que transcreve** contra inspeção mais leitura separada: comparação paga em lotes fictícios.
+3. **Ficha de trabalho** no formato único, primeiro nos pontos de controle e depois no manifesto.
+4. **Tabela de tipos de documento:** DDL, que precisa de aprovação.
+
+**Ainda não sabemos:** quanto custa e demora o tratamento real, porque Qualidade e Preparo não rodaram desde que o `ai.usage` existe. Também não sabemos se a contestação deixa o modelo pior ou melhor que decidir de novo. As duas respostas só vêm das rodadas pagas.
