@@ -43,6 +43,15 @@ export function byStage(lots){
   return stages;
 }
 
+/** Routing of the triage across the lots: pages by route and reason, vision calls avoided, fallbacks and time. */
+export function routing(lots){
+  const steps=lots.flatMap(lot=>lot.steps.filter(step=>step.stage==='triage').map(step=>({lot:lot.id,...step.routing})));
+  const reasons={};
+  for(const decision of steps.flatMap(step=>step.decisions)){const key=decision.route+': '+decision.reason;reasons[key]=(reasons[key]??0)+1;}
+  return {lotes:steps.length,visoesEvitadas:steps.reduce((s,step)=>s+step.visionAvoided,0),recuos:steps.filter(step=>step.fallback).map(step=>step.lot+': '+step.fallback),
+    msTotal:steps.reduce((s,step)=>s+step.ms,0),motivos:reasons};
+}
+
 export async function runBase({provider='oracle',nativeText=false,raster='placeholder',only=null}={}){
   if(!['oracle','noisy'].includes(provider))throw new Error('Só provedores falsos nesta etapa: a comparação com o modelo real é a etapa 9, suspensa.');
   const scores=[],calls={},attribution=[];
@@ -68,14 +77,15 @@ export async function runBase({provider='oracle',nativeText=false,raster='placeh
     scores.push(scoreLot(lot,{documents:prepared.documents,held:prepared.held,holderDifferences:prepared.holderDifferences,textPages:prepared.report.textPages,
       readings,pages:prepared.report.pages}));
   }
-  return {scores,summary:summarize(scores,calls),attribution,byStage:byStage(attribution)};
+  return {scores,summary:summarize(scores,calls),attribution,byStage:byStage(attribution),routing:routing(attribution)};
 }
 
 if(import.meta.url===`file://${process.argv[1].replace(/\\/g,'/').replace(/^([A-Za-z]):/,'/$1:')}`||process.argv[1]?.endsWith('run.mjs')){
   const flags=Object.fromEntries(process.argv.slice(2).filter(arg=>arg.startsWith('--')).map(arg=>{const [k,v]=arg.slice(2).split('=');return [k,v??true];}));
   const only=process.argv.slice(2).find(arg=>!arg.startsWith('--'))?.split(',')??null;
-  const {scores,summary,byStage}=await runBase({provider:flags.provider??'oracle',nativeText:Boolean(flags['native-text']),raster:flags.raster??'placeholder',only});
+  const {scores,summary,byStage,routing:routes}=await runBase({provider:flags.provider??'oracle',nativeText:Boolean(flags['native-text']),raster:flags.raster??'placeholder',only});
   for(const score of scores)console.log(`${score.worst?score.worst.padEnd(7):'ok     '} ${score.id}${score.findings.map(item=>`\n          ${item.severity} ${item.check}: ${item.detail}`).join('')}`);
   console.log(JSON.stringify(summary,null,2));
   console.log('Por etapa:',JSON.stringify(byStage,null,1));
+  if(routes.lotes)console.log('Triagem:',JSON.stringify(routes,null,1));
 }

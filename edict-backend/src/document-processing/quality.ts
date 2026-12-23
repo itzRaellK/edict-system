@@ -16,7 +16,7 @@ import {validCnpj,validCpf} from '../privacy/personal-data.js';
 import {inParallel,sharedLimit} from '../parallel.js';
 import {startTriage,type PageRoute} from './triage.js';
 import {pageSignals,pageTexts,routePages,textHolder} from './native-pages.js';
-import {documentRecord,documentStep} from './attribution.js';
+import {documentRecord,documentStep,type RoutingDecision} from './attribution.js';
 
 export interface QualityInput {
   id:string;
@@ -278,19 +278,27 @@ export class DocumentQuality {
     // page with two or more people, stays with the vision; a failure to read the text leaves every page to the vision.
     const textPages=new Set<number>();
     if(this.nativeText&&pdf&&!flattened&&source.bytes){
+      const started=performance.now(),decisions:RoutingDecision[]=[];
+      let fallback:string|null=null;
       try{
         const texts=source.extraction?.coverage==='full'&&source.extraction.units.length===total?source.extraction.units.map(unit=>unit.text)
           :await pageTexts(source.bytes,total,scope.signal);
+        if(!texts)fallback='leitura do texto com número de páginas diferente';
         if(texts)for(const [index,route] of routePages(texts.map((text,index)=>pageSignals(pdf,index,text))).entries()){
-          if(byPage[index]||route.kind==='vision')continue;
+          if(byPage[index]){decisions.push({page:index+1,route:'kept',reason:'resultado já guardado'});continue;}
+          if(route.kind==='vision'){decisions.push({page:index+1,route:'vision',reason:route.reason,signals:route.signals});continue;}
           const holder=textHolder(texts[index]!);
-          if(holder.people>1)continue;
+          if(holder.people>1){decisions.push({page:index+1,route:'vision',reason:'dois ou mais CPFs na página',signals:route.signals});continue;}
+          decisions.push({page:index+1,route:route.kind,reason:route.reason,signals:route.signals});
           byPage[index]=route.kind==='blank'
             ?{page:index+1,type:'',identification:'Página em branco.',findings:[{kind:'blank',detail:'Página sem texto nem desenho.'}],rotationCorrection:0,holder:{name:null,document:null}}
             :{page:index+1,type:'',identification:texts[index]!.trim().replace(/[ \t]+/g,' ').slice(0,1500),findings:[],rotationCorrection:0,holder:{name:null,document:holder.document}};
           textPages.add(index);
         }
-      }catch{scope.signal.throwIfAborted();}
+      }catch{scope.signal.throwIfAborted();fallback='leitura do texto indisponível';}
+      // Every page decision, the time of the triage and the vision calls it avoided (with one page per call, one per page).
+      await documentRecord('triage',{source:source.id,pages:Array.from({length:total},(_,index)=>index+1),
+        routing:{ms:Math.round(performance.now()-started),visionAvoided:textPages.size,fallback,decisions:fallback?[]:decisions}});
       for(const method of ['text','blank'] as const){
         const pages=[...textPages].filter(index=>(byPage[index]!.findings.some(finding=>finding.kind==='blank'))===(method==='blank')).map(index=>index+1);
         if(pages.length)await documentRecord('inspection',{source:source.id,pages,method});

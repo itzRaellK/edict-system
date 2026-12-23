@@ -110,3 +110,46 @@ test('com a rota de texto: só a página da assinatura vai para a visão',async(
   assert.equal(on.vision,1);
   assert.deepEqual(on.result.report.textPages,[1,2,3]);
 });
+
+test('cada decisão da triagem fica no trace: rota, motivo, sinais, tempo, recuo para a visão e visões evitadas',async()=>{
+  const {captureTrace}=await import('../dist/traces.js');
+  const signature=c=>{text(c);c.page.drawImage(c.image,{x:300,y:720,width:150,height:50});};
+  const {steps}=await captureTrace(()=>inspected(true,[text,text,()=>{},signature]));
+  const triage=steps.filter(step=>step.name==='document.triage');
+  assert.equal(triage.length,1);
+  const {routing}=JSON.parse(triage[0].input);
+  assert.equal(routing.fallback,null);
+  assert.equal(routing.visionAvoided,3);
+  assert.ok(routing.ms>=0);
+  assert.deepEqual(routing.decisions.map(item=>[item.page,item.route,item.reason]),[
+    [1,'text','texto legível sem nada desenhado'],[2,'text','texto legível sem nada desenhado'],[3,'blank','sem texto nem desenho'],
+    [4,'vision','imagem sobre o texto (assinatura, carimbo, foto)']]);
+  assert.deepEqual(Object.keys(routing.decisions[3].signals).sort(),
+    ['annotations','characters','curves','damaged','images','invisibleText','largestImage','letterShare','repeatedImages','rotatedText','rotation','textShown']);
+  assert.equal(routing.decisions[3].signals.images,1);
+  assert.doesNotMatch(triage[0].input,/Cláusula/,'sem texto do documento no trace');
+});
+
+test('sem a leitura do texto, todas as páginas voltam para a visão e o motivo do recuo fica registrado',async()=>{
+  const {captureTrace}=await import('../dist/traces.js');
+  const {bytes}=await routes([text,text]);
+  const calls=[];
+  const provider={respond:async call=>{calls.push(call.schemaName);
+    if(call.schemaName==='document_quality_grouping')return {...usage,text:JSON.stringify({documents:[{type:'Contrato',pages:[1,2]}],reviewPages:[]})};
+    const pages=JSON.parse(call.input[0].content[1].text).originalPages;
+    return {...usage,text:JSON.stringify({pages:pages.map(page=>({page,type:'Contrato',identification:'Contrato',findings:[],rotationCorrection:0,holder:{name:null,document:null}}))})};}};
+  // Partial extraction and a reader that cannot run here: the triage falls back to the vision for every page.
+  const source={id:randomUUID(),name:'c.pdf',mimeType:'application/pdf',sha256:'f'.repeat(64),bytes,extraction:{coverage:'partial',issues:[],units:[]}};
+  const {steps}=await captureTrace(()=>new DocumentQuality(provider,undefined,'visual',true).preparePdf(source,'000.000.000-00',{signal:AbortSignal.timeout(10000),authorize:async()=>{}}));
+  const {routing}=JSON.parse(steps.find(step=>step.name==='document.triage').input);
+  if(routing.fallback){
+    assert.equal(routing.visionAvoided,0);
+    assert.equal(calls.filter(name=>name==='document_quality_pages').length,2);
+  }else assert.equal(routing.visionAvoided,2,'com o Poppler instalado, a leitura funciona: '+JSON.stringify(routing.decisions.map(d=>[d.reason,d.signals?.characters,d.signals?.letterShare])));
+});
+
+test('com a triagem desligada, nenhuma decisão é registrada',async()=>{
+  const {captureTrace}=await import('../dist/traces.js');
+  const {steps}=await captureTrace(()=>inspected(false,[text,text]));
+  assert.equal(steps.some(step=>step.name==='document.triage'),false);
+});

@@ -18,7 +18,11 @@ export interface DocumentWork {
   reused?:boolean;
   /** How the pages were read when no model call happens: text route of the triage, or blank page told by code. */
   method?:'text'|'blank';
+  /** Routing of the triage (text route): one decision per page, the time it took and how many vision calls it avoided. */
+  routing?:{ms:number;visionAvoided:number;fallback:string|null;decisions:readonly RoutingDecision[]};
 }
+/** route: where the page went; reason: why; vision: true when the page stays with the vision (the fallback). */
+export interface RoutingDecision {page:number;route:'text'|'blank'|'vision'|'kept';reason:string;signals?:unknown}
 export function documentStep<T>(stage:string,work:DocumentWork,run:()=>Promise<T>):Promise<T>{
   return traceStep('tool','document.'+stage,JSON.stringify(work),run,()=>({output:null}));
 }

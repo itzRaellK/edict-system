@@ -20,7 +20,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 |---|---|---|---|
 | 1 | Diagnóstico documental | 1 | ✅ concluída |
 | 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ✅ concluída (sem gasto) |
-| 3 | Triagem determinística de PDFs | 2 | 🟡 implementada, desligada |
+| 3 | Triagem determinística de PDFs | 2 | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada |
 | 4 | Ficha documental unificada | 3 | ⚪ pendente (desenho aprovado) |
 | 5 | Catálogo de tipos do escritório | 6 | ⚪ pendente (conceito aprovado) |
 | 6 | Compartilhamento entre agentes | 4 | ⚪ pendente |
@@ -233,7 +233,31 @@ A ficha é uma estrutura de dados, não um serviço novo. As etapas continuam on
 - **Riscos e reversão:**
   - um titular de outra pessoa sem CPF na página passaria despercebido. A visão também falha quando não lê o titular, mas é preciso medir os dois;
   - reverter é desligar a chave.
-- **Estado:** implementada, desligada, aguardando a etapa 2.
+- **Executado sem custo (23/12/2026):**
+  - **Registro de cada decisão** (pedido do usuário): um passo `document.triage` por lote no trace, com:
+    - a rota e o motivo de cada página;
+    - os sinais lidos (caracteres, proporção de letras, imagens, imagens repetidas, maior imagem em fração da página, curvas, anotações, rotação, texto girado, invisível, danificado e desenhado);
+    - o tempo da triagem;
+    - o recuo para a visão: "leitura do texto indisponível" ou "número de páginas diferente", que manda todas as páginas para a visão;
+    - as chamadas de visão evitadas: uma por página no perfil padrão.
+    
+    Página já guardada aparece como `kept`; dois ou mais CPFs, como visão. Só números e sinais, sem texto do documento, conferido em teste.
+  - **Relatório da triagem nos evals** (`run.mjs`): páginas por rota e motivo, visões evitadas, recuos e tempo.
+  - **Base no container, com digitalizadas de verdade (`--raster=poppler`) e a rota ligada:**
+    - 20 de 29 inspeções visuais evitadas (69%), nenhum recuo;
+    - motivos: 19 pelo texto, 1 em branco, 7 digitalizadas, 1 assinatura em imagem, 1 rubrica em traço;
+    - os logotipos do extrato e da sentença não mandaram as páginas para a visão;
+    - com o oráculo, a precisão ficou igual: 19 de 19.
+  - **Tempo:** 6 ms nos 17 lotes com a extração pronta. Com o `pdftotext`, 263 ms nas 29 páginas: mediana de 14 ms e no máximo 23 ms por lote.
+  - **Defeito achado pelos testes e corrigido:** o `pdftotext` não recebia a codificação. No Windows, os acentos viravam `�`, e a página com texto era tomada como "texto danificado" e mandada para a visão. Agora é `-enc UTF-8`, explícito.
+  - **Testes:** 3 novos em `tests/native-pages.test.mjs`:
+    - a decisão completa no trace;
+    - o recuo sem a leitura do texto, que onde o Poppler está instalado confere a leitura;
+    - nenhum registro com a chave desligada.
+    
+    Suíte: 370, 364 passam, nenhuma falha.
+- **O que falta para ligar:** a qualidade real do tipo e do titular tirados do texto, contra o resultado certo, na etapa 9 (paga, suspensa). Também faltam PDFs reais de sistemas, com dados fictícios: os modelos da base imitam a estrutura, não o arquivo real.
+- **Estado:** parte gratuita concluída; a chave continua desligada em produção.
 
 ## Etapa 4 — Ficha documental unificada
 
@@ -280,7 +304,7 @@ ficha (chave: sha256 do arquivo + versão do formato)
   1. Tipos TypeScript e validação (zod) da ficha, num arquivo próprio em `src/document-processing/`.
   2. Leitura das duas versões do manifesto.
   3. Gravação da ficha pelos pontos de controle atuais, sem mudar quem decide o quê. A ficha nasce como registro.
-  4. **Páginas ausentes e numeração inconsistente:** por código, a partir do texto da página ("Página N de M", "fl. N", "N/M"). Uma sequência com buraco, repetição ou total diferente vira pendência na ficha e motivo de retenção. Na página digitalizada, depende do texto vindo da etapa 7, ou da identificação da inspeção enquanto ela não existir.
+  4. **Páginas ausentes e numeração inconsistente** (ressalva do usuário: considerar reinícios de numeração, anexos e números que parecem paginação sem ser, como "Cláusula 3", "art. 4º", datas, valores e números de processo; só conta como paginação o padrão de página com posição de cabeçalho ou rodapé, e um reinício em "1 de N" abre uma nova sequência, como um anexo): por código, a partir do texto da página ("Página N de M", "fl. N", "N/M"). Uma sequência com buraco, repetição ou total diferente vira pendência na ficha e motivo de retenção. Na página digitalizada, depende do texto vindo da etapa 7, ou da identificação da inspeção enquanto ela não existir.
 - **Arquivos:** `src/document-processing/archive.ts` (manifesto, `TreatmentCheckpoints`), `quality.ts`, `agents/document-quality.ts`.
 - **Dependências:** etapa 2, para medir que nada piorou.
 - **Critérios de conclusão:**

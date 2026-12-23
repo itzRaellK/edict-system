@@ -12,7 +12,10 @@ import {validCpf} from '../privacy/personal-data.js';
  * system need the vision model. A page whose text is readable and that has nothing drawn over it (image, curve, field) is
  * read from its text; a blank page is told by code; any doubt goes to vision, as today.
  */
-export type NativeRoute={kind:'text'|'blank'|'vision';reason:string};
+/** signals: what the code saw on the page, compact, for the trace (no text of the page). */
+export interface RouteSignals {characters:number;letterShare:number;images:number;repeatedImages:number;largestImage:number;curves:number;annotations:number;
+  rotation:number;rotatedText:boolean;invisibleText:boolean;damaged:boolean;textShown:number}
+export type NativeRoute={kind:'text'|'blank'|'vision';reason:string;signals:RouteSignals};
 interface Drawn {key:string;area:number}
 export interface PageSignals {characters:number;letters:number;damaged:boolean;invisibleText:boolean;rotatedText:boolean;textShown:number;rotation:number;
   images:Drawn[];curves:number;annotations:number;area:number}
@@ -63,17 +66,21 @@ export function routePages(pages:readonly PageSignals[],minimumCharacters=80):Na
   const repeated=new Set(pages.length>1?pages[0]!.images.map(image=>image.key).filter(key=>pages.every(page=>page.images.some(image=>image.key===key))):[]);
   return pages.map(page=>{
     const images=page.images.filter(image=>!repeated.has(image.key));
-    if(!page.characters&&page.textShown)return {kind:'vision',reason:'texto desenhado que a leitura não extraiu'};
-    if(!page.characters&&!page.images.length&&!page.curves&&!page.annotations)return {kind:'blank',reason:'sem texto nem desenho'};
-    if(images.some(image=>image.area>page.area*.5))return {kind:'vision',reason:'imagem na página inteira (digitalizada)'};
-    if(page.invisibleText)return {kind:'vision',reason:'texto invisível'};
-    if(page.damaged||page.characters&&page.letters/page.characters<.5)return {kind:'vision',reason:'texto danificado'};
-    if(page.rotation||page.rotatedText)return {kind:'vision',reason:'página ou texto girado'};
-    if(page.characters<minimumCharacters)return {kind:'vision',reason:'pouco texto'};
-    if(images.length)return {kind:'vision',reason:'imagem sobre o texto (assinatura, carimbo, foto)'};
-    if(page.curves)return {kind:'vision',reason:'traço desenhado (assinatura, rubrica)'};
-    if(page.annotations)return {kind:'vision',reason:'campo ou anotação'};
-    return {kind:'text',reason:'texto legível sem nada desenhado'};
+    const signals:RouteSignals={characters:page.characters,letterShare:page.characters?Number((page.letters/page.characters).toFixed(2)):0,images:images.length,
+      repeatedImages:page.images.length-images.length,largestImage:Number((Math.max(0,...page.images.map(image=>image.area))/page.area).toFixed(2)),curves:page.curves,
+      annotations:page.annotations,rotation:page.rotation,rotatedText:page.rotatedText,invisibleText:page.invisibleText,damaged:page.damaged,textShown:page.textShown};
+    const route=(kind:NativeRoute['kind'],reason:string):NativeRoute=>({kind,reason,signals});
+    if(!page.characters&&page.textShown)return route('vision','texto desenhado que a leitura não extraiu');
+    if(!page.characters&&!page.images.length&&!page.curves&&!page.annotations)return route('blank','sem texto nem desenho');
+    if(images.some(image=>image.area>page.area*.5))return route('vision','imagem na página inteira (digitalizada)');
+    if(page.invisibleText)return route('vision','texto invisível');
+    if(page.damaged||page.characters&&page.letters/page.characters<.5)return route('vision','texto danificado');
+    if(page.rotation||page.rotatedText)return route('vision','página ou texto girado');
+    if(page.characters<minimumCharacters)return route('vision','pouco texto');
+    if(images.length)return route('vision','imagem sobre o texto (assinatura, carimbo, foto)');
+    if(page.curves)return route('vision','traço desenhado (assinatura, rubrica)');
+    if(page.annotations)return route('vision','campo ou anotação');
+    return route('text','texto legível sem nada desenhado');
   });
 }
 
@@ -90,7 +97,7 @@ export async function pageTexts(bytes:Buffer,total:number,signal:AbortSignal){
   try{
     const source=join(dir,'source.pdf');
     await writeFile(source,bytes,{signal,mode:0o600});
-    const {stdout}=await run('pdftotext',['-layout',source,'-'],{signal,timeout:120000,maxBuffer:32*1024*1024});
+    const {stdout}=await run('pdftotext',['-enc','UTF-8','-layout',source,'-'],{signal,timeout:120000,maxBuffer:32*1024*1024});
     const pages=stdout.split('\f');
     return pages.length>=total?pages.slice(0,total):null;
   }finally{await rm(dir,{recursive:true,force:true});}
