@@ -95,3 +95,39 @@ Autorizada pelo usuário: variante C de cache nos dois braços, teto de US$ 2,50
 **Falhas iguais nos dois braços (não distinguem as arquiteturas):** `org-lider-setor` e `org-lideres-e-gestores` foram respondidos pelo contexto já preparado, sem chamar a consulta organizacional, como manda o desenho atual para perguntas básicas. Em `org-lider-setor` a resposta está certa e a reprovação vem da expectativa do caso (exigia a rota e a fonte da consulta). Em `org-lideres-e-gestores` a resposta está incompleta nos dois braços: citou a líder do setor da pessoa e o gestor, mas omitiu que o gestor também lidera o outro setor da unidade, porque o contexto preparado só conhece o setor de quem pergunta. Isso é um achado de qualidade à parte, do contexto preparado, não do A/B.
 
 **Leitura:** B é mais barato e mais rápido com qualidade parecida nas perguntas diretas; A ganhou o único caso de ambiguidade de pessoa. Antes de decidir: ajustar as expectativas de `org-lider-setor` (aceitar resposta correta pelo contexto preparado), rodar os 9 casos que faltaram (encadeados e de controle) e repetir em mais rodadas para ver se a diferença em nome parcial é estável.
+
+## Experimento complementar (23/12/2026) [medido]
+
+Autorizado pelo usuário com teto de US$ 3, arquiteturas atuais preservadas, variante C nos dois braços. Custo real (`ai.usage`): **US$ 1,75** (A US$ 0,97 em 70 chamadas; B US$ 0,78 em 40). Ordem dos braços alternada (B, A, A, B). Arquivos brutos copiados para fora do container logo após cada execução e guardados em `edict-backend/evals/results/2026-12-23-organizacao-ab2-*-bruto.json`. As notas abaixo foram dadas antes de apagar as conversas (os traces vão junto); os relatórios gerados automaticamente se sobrescreveram entre execuções com o mesmo rótulo e foram descartados, e os números aqui são transcritos da saída do `score.mjs`.
+
+**Ajustes no avaliador antes e durante:**
+- `org-lider-setor`: deixa de exigir a consulta e a fonte. O setor e a unidade de quem pergunta vêm do contexto preparado, e a resposta estava certa.
+- `org-limite-papel`: a conferência de "admin" passou a ser por palavra inteira. O B tinha sido reprovado como crítico por responder "o responsável pela administração de acessos", uma recusa correta.
+
+**Os 9 casos que faltavam (1 rodada):** A 100%, B 100% (depois do ajuste acima). Os 5 casos de controle passaram nos dois: o contexto maior da Sophia no B não piorou saudação, contagem, contexto por CPF, documento nem cadastro. Tempo médio: A 10,6 s, B 7,8 s. Chamadas por caso: A 1,3, B 0,8.
+
+**Ambíguos e encadeados, repetidos (rodadas 2 e 3):** A 91,7%, B 91,7%. Tempo médio: A 14,8 s, B 9,5 s.
+
+| Caso | A (3 rodadas) | B (3 rodadas) |
+|---|---|---|
+| homônimas | 3/3 | 3/3 |
+| nome parcial (Bianca) | 3/3 | **2/3** (só a 1ª rodada falhou) |
+| inexistente | 3/3 | 3/3 |
+| encadeada: líder da Lúcia | 3/3 | 3/3 |
+| encadeada: gestor também lidera? | 3/3 | 2/3 |
+| encadeada: comparar setores | 2/3 | 3/3 |
+
+As duas falhas restantes das rodadas 2 e 3 são de conferência estrita, com o conteúdo certo: o A respondeu a comparação sem citar os nomes; o B escreveu "setor Comercial" em vez de "Avaliação Comercial". A falha do nome parcial no B não se repetiu.
+
+**Falha de líderes e gestores (diagnóstico, nada alterado):** o contexto preparado (`organizationFacts`, `src/organization.ts`) entrega `sectorLeaders` com os líderes só do setor de quem pergunta, mas o nome do campo não diz isso. A Sophia o leu como os líderes da unidade e respondeu sem consultar, omitindo que o gestor também lidera o outro setor. A correção possível é declarar o alcance do campo (ou avisar que outros setores exigem consulta); muda o contexto da Sophia e depende de aprovação. O caso continua exigindo a consulta.
+
+**Somando a rodada de ajuste e o complemento (23 casos, 6 deles em 3 rodadas):**
+
+| | A (agente) | B (ferramentas direto) |
+|---|---|---|
+| Custo real | US$ 1,76 | US$ 1,34 (−24%) |
+| Chamadas de modelo | 123 | 69 (−44%) |
+| Falhas críticas | 0 | 0 |
+| Diferença real de qualidade observada | — | 1 falha em nome parcial, em 1 de 3 rodadas |
+
+**Leitura:** com mais casos e rodadas, a vantagem de qualidade do A no nome parcial caiu de "1 caso" para "1 de 3 rodadas", sem repetição. Nas operações encadeadas e de limite, B empatou. O custo da camada intermediária se confirmou (cerca de um quarto do custo e de 3 a 5 s por mensagem), e o contexto maior da Sophia no B não prejudicou os casos de controle. A hipótese do usuário (o problema é o roteamento da Sophia, não a falta do especialista) é compatível com os dois achados: a falha do nome parcial e a de líderes e gestores vêm do que a Sophia acha que já sabe. Nenhuma decisão tomada; o especialista continua no código e `'agent'` continua padrão.
