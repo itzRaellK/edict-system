@@ -22,7 +22,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ✅ concluída (sem gasto) |
 | 3 | Triagem determinística de PDFs | 2 | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada |
 | 4 | Ficha documental unificada | 3 | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`) |
-| 5 | Catálogo de tipos do escritório | 6 | 🟡 desenho pronto para aprovação, sem SQL |
+| 5 | Catálogo de tipos do escritório | 6 | 🟡 SQL escrito e conferido em transação desfeita; não aplicado |
 | 6 | Compartilhamento entre agentes | 4 | ⚪ pendente |
 | 7 | Inspeção e transcrição integradas | 5 | ⚪ pendente (experimento a preparar) |
 | 8 | Integração com RAG e Peças | 7 | ⚪ pendente |
@@ -415,6 +415,9 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - **Confirmação independente:** a concordância só conta quando nenhuma das duas etapas recebeu a saída da outra (`basis`). Concordar com o que recebeu é reaproveitamento (`reusedBy`) e não sobe a confiança. No tratamento, o agrupamento recebe a inspeção e a leitura recebe o tipo, então a concordância delas é reaproveitamento.
   - **Resolução das divergências:** `resolveDivergence`, por uma regra ou por uma pessoa (com quem decidiu). O histórico guarda os dois valores e a resolução. O campo recebe o valor escolhido (`kept`, `offered` ou outro, como correção), assinado por quem decidiu; resolver duas vezes é recusado. `openDivergences` lista as abertas.
   - **Testes:** 2 novos em `tests/dossier.test.mjs`. Suíte: 383, 377 passam, nenhuma falha.
+
+- **SQL (23/12/2026), aprovado, não aplicado:** escrito nos sete arquivos do schema `documents`, com as ressalvas do usuário: sinônimo ambíguo, conflito de marcadores, versão do catálogo para a ficha e padrão de nome validado. Conferido no banco real numa transação sempre desfeita: 23 de 23 (`edict-backend/scripts/check-document-catalog.mjs`). Detalhes no [readme do schema](../database/supabase/documents/readme.md#sql-escrito-23122026-não-aplicado).
+- **Diagnóstico da auditoria (antes e depois, retenção por tabela):** no [readme do audit](../database/supabase/audit/readme.md#diagnóstico-valor-anterior-e-novo-e-retenção-por-tabela-23122026-nada-alterado). As fotos de alteração são 3% do total, e o acréscimo estimado fica abaixo de 1% do volume. A atomicidade já existe. O ponto de atenção é o valor antigo de dado pessoal: o prazo permanente fica numa lista fechada no SQL, só para configuração. Nada foi alterado.
 
 ## Etapa 6 — Compartilhamento entre agentes
 

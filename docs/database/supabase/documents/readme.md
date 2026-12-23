@@ -154,6 +154,44 @@ As colunas de retenção são poucas e de propósito: cada regra nova de retenç
 - A lista de tipos propostos sai das fichas e serve para o escritório decidir o que cadastrar. Não há tabela de propostas e nada é cadastrado sozinho.
 - Contestação que afeta a classificação ou o destino (pasta, nome) retém para conferência (decisão do usuário), na etapa 6.
 
+### SQL escrito (23/12/2026), **não aplicado**
+
+As seções "Catalogo de tipos de documento" nos sete arquivos (`01` a `07`) foram aprovadas pelo usuário e **não estão no Supabase**.
+
+**Ordem real de criação:**
+1. as funções de `03`: `documents.plain_name` e `documents.valid_title_pattern` (usadas pelos índices e CHECKs);
+2. as tabelas de `01`;
+3. as views de `02`;
+4. os triggers de `04` (dependem de `documents.check_document_type_name`, `documents.check_document_type_marker`, `users.set_record_metadata`, `users.require_active_references` e `audit.log_change`);
+5. RLS (`05`) e grants (`06`).
+
+`07` não carrega nada.
+
+**Ressalvas do usuário atendidas no SQL:**
+- **Sinônimo ambíguo:** um nome leva a um só tipo ativo. O índice único (sem acento nem maiúscula) cobre o nome repetido e o sinônimo repetido; o trigger `check_name` recusa o sinônimo igual ao nome de outro tipo e vice-versa, serializado por trava da transação.
+- **Conflito de marcadores:** a mesma frase no mesmo lugar não reconhece dois tipos ativos. A frase tem no mínimo 6 caracteres. Uma frase contida em outra é resolvida no código: a mais longa vence, e o empate vai para o modelo.
+- **Versão do catálogo na ficha:** a view `documents.document_catalog` entrega o catálogo ativo inteiro e a `version` (md5 do conteúdo ativo, ordenado). A versão muda com qualquer inclusão, alteração, inativação ou exclusão.
+- **Padrão de nome validado antes de salvar:** `documents.valid_title_pattern` aceita só `{tipo}` (obrigatório), `{titular}` e `{data}`, sem caracteres proibidos em nome de arquivo nem chaves soltas, até 200 caracteres.
+
+**Conferência** (`edict-backend/scripts/check-document-catalog.mjs`): o SQL foi executado no banco real numa única transação, **sempre desfeita**. Foram 23 de 23 conferências:
+- a criação na ordem acima;
+- nome normalizado;
+- o mesmo nome com outro acento ou maiúscula recusado;
+- nome igual a sinônimo e sinônimo igual a nome recusados;
+- sinônimo repetido recusado;
+- marcador repetido recusado; a mesma frase em outro lugar aceita;
+- marcador curto recusado;
+- padrões de nome válidos e inválidos;
+- segunda configuração recusada;
+- versão do catálogo, que muda ao inativar;
+- nome de tipo inativo reaproveitado;
+- sinônimo para tipo inativo recusado;
+- eventos de audit na mesma transação;
+- exclusão em cascata;
+- nada restou no banco.
+
+**Limite conhecido:** o marcador ativo de um tipo inativo continua ocupando a frase no índice único. Para reaproveitar a frase em outro tipo, é preciso inativar o marcador também; a tela pode fazer as duas coisas juntas.
+
 ### Fora deste desenho
 
 - Uma configuração global do escritório (padrão de nome geral, pasta padrão geral): continua constante no código até haver pedido.

@@ -482,3 +482,57 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'document_not_found' USING ERRCODE='P0001'; END IF;
 END;
 $$;
+
+-- ===== Catalogo de tipos de documento (PROPOSTA, NAO APLICADA) =====
+-- Criar antes das tabelas do catalogo (indices e CHECKs as usam). Sem extensao: a comparacao sem acento e sem maiuscula e feita
+-- por translate e lower, imutaveis, para servir aos indices unicos.
+CREATE FUNCTION documents.plain_name(p_value text)
+RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path=pg_catalog AS $$
+  SELECT lower(regexp_replace(btrim(translate(p_value,
+    'ÁÀÂÃÄÅáàâãäåÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñ',
+    'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNn')),'\s+',' ','g'))
+$$;
+
+-- Padrao de nome do arquivo: so os marcadores {tipo}, {titular} e {data}, com {tipo} obrigatorio; sem caracteres proibidos em nome
+-- de arquivo nem chaves soltas. O CPF/CNPJ na frente e a limpeza final sao do codigo.
+CREATE FUNCTION documents.valid_title_pattern(p_value text)
+RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path=pg_catalog AS $$
+  SELECT btrim(p_value)<>'' AND position('{tipo}' in p_value)>0
+    AND regexp_replace(p_value,'\{(tipo|titular|data)\}','','g') !~ '[{}<>:"/\\|?*\x01-\x1f]'
+    AND char_length(p_value)<=200
+$$;
+
+-- Um nome leva a um so tipo ativo: o nome de um tipo nao pode ser sinonimo de outro, nem um sinonimo repetir um nome ou outro
+-- sinonimo (o indice unico cobre sinonimo repetido). Serializado por trava da transacao, para inclusoes simultaneas.
+CREATE FUNCTION documents.check_document_type_name()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE wanted text; own uuid;
+BEGIN
+  IF NEW.status<>'active' THEN RETURN NEW; END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('documents.document_type_names'));
+  IF TG_TABLE_NAME='document_types' THEN
+    NEW.name:=btrim(regexp_replace(NEW.name,'\s+',' ','g'));
+    wanted:=documents.plain_name(NEW.name); own:=NEW.id;
+    IF EXISTS(SELECT 1 FROM documents.document_type_aliases a JOIN documents.document_types t ON t.id=a.type_id
+      WHERE a.status='active' AND t.status='active' AND documents.plain_name(a.alias)=wanted AND a.type_id<>own) THEN
+      RAISE EXCEPTION 'document_type_name_ambiguous' USING ERRCODE='23505';
+    END IF;
+  ELSE
+    NEW.alias:=btrim(regexp_replace(NEW.alias,'\s+',' ','g'));
+    wanted:=documents.plain_name(NEW.alias);
+    IF EXISTS(SELECT 1 FROM documents.document_types t WHERE t.status='active' AND documents.plain_name(t.name)=wanted) THEN
+      RAISE EXCEPTION 'document_type_name_ambiguous' USING ERRCODE='23505';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Marcador: frase normalizada (espacos) antes do indice unico (mesma frase e lugar em dois tipos ativos e recusado por ele).
+CREATE FUNCTION documents.check_document_type_marker()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+  NEW.phrase:=btrim(regexp_replace(NEW.phrase,'\s+',' ','g'));
+  RETURN NEW;
+END;
+$$;

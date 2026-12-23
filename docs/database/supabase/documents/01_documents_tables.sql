@@ -162,3 +162,89 @@ CREATE TABLE documents.knowledge_documents (
 );
 CREATE INDEX knowledge_documents_training_idx ON documents.knowledge_documents(training_id,created_at,id) WHERE training_id IS NOT NULL AND status='active';
 CREATE INDEX knowledge_documents_instruction_idx ON documents.knowledge_documents(instruction_id,created_at,id) WHERE instruction_id IS NOT NULL AND status='active';
+
+-- ===== Catalogo de tipos de documento (etapa 5 do pipeline documental) =====
+-- PROPOSTA APROVADA EM 23/12/2026, AINDA NAO APLICADA NO SUPABASE. Ver readme.md (Proposta: catalogo de tipos de documento).
+-- Pre-requisito: documents.plain_name e documents.valid_title_pattern (03_documents_functions.sql) antes destes indices e CHECKs.
+-- Tipo de documento: o que o documento e. O id e o identificador estavel; nome e sinonimos podem mudar.
+CREATE TABLE documents.document_types (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name varchar(120) NOT NULL CHECK (btrim(name) <> ''),
+  description varchar(3000),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);
+CREATE UNIQUE INDEX document_types_name_key ON documents.document_types (documents.plain_name(name)) WHERE status = 'active';
+
+-- Sinonimos: outro nome do mesmo tipo. Um nome leva a um so tipo ativo (check_document_type_name).
+CREATE TABLE documents.document_type_aliases (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  type_id uuid NOT NULL REFERENCES documents.document_types (id) ON DELETE CASCADE,
+  alias varchar(120) NOT NULL CHECK (btrim(alias) <> ''),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);
+CREATE UNIQUE INDEX document_type_aliases_alias_key ON documents.document_type_aliases (documents.plain_name(alias)) WHERE status = 'active';
+CREATE INDEX document_type_aliases_type_idx ON documents.document_type_aliases (type_id);
+
+-- Reconhecimento pelo texto, sem modelo: frase e lugar (title: titulo da pagina; anywhere: qualquer linha).
+-- A mesma frase no mesmo lugar nao reconhece dois tipos ativos; frase contida em outra e resolvida no codigo (a mais longa vence,
+-- empate vai para o modelo).
+CREATE TABLE documents.document_type_markers (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  type_id uuid NOT NULL REFERENCES documents.document_types (id) ON DELETE CASCADE,
+  phrase varchar(200) NOT NULL CHECK (char_length(btrim(phrase)) >= 6),
+  place text NOT NULL CHECK (place IN ('title', 'anywhere')),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);
+CREATE UNIQUE INDEX document_type_markers_phrase_key ON documents.document_type_markers (documents.plain_name(phrase), place) WHERE status = 'active';
+CREATE INDEX document_type_markers_type_idx ON documents.document_type_markers (type_id);
+
+-- Configuracao do escritorio por tipo (opcional; sem linha, vale o padrao do codigo). Regras de processamento ficam no codigo.
+CREATE TABLE documents.document_type_settings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  type_id uuid NOT NULL UNIQUE REFERENCES documents.document_types (id) ON DELETE CASCADE,
+  category text CHECK (category IN ('personal', 'office', 'financial')),
+  title_pattern varchar(200) CHECK (title_pattern IS NULL OR documents.valid_title_pattern(title_pattern)),
+  review_back_side boolean NOT NULL DEFAULT false,
+  review_valid_days integer CHECK (review_valid_days BETWEEN 1 AND 3650),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid,
+  inactivated_at timestamptz,
+  inactivated_by uuid,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);

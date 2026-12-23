@@ -67,3 +67,14 @@ REVOKE ALL ON FUNCTION documents.knowledge_in_use(uuid),documents.knowledge_hash
 GRANT EXECUTE ON FUNCTION documents.knowledge_hash(uuid,uuid),
   documents.save_knowledge_upload(uuid,uuid,uuid,uuid,uuid,text,text,bigint,text,text,text,uuid),
   documents.remove_knowledge_document(uuid,uuid,uuid,uuid,uuid) TO edict_backend;
+
+-- ===== Catalogo de tipos de documento (PROPOSTA, NAO APLICADA) =====
+-- Escrita direta por coluna na sessao de quem edita; o backend so le o catalogo ativo com a versao.
+GRANT SELECT (id), INSERT (name,description), UPDATE (name,description,status), DELETE ON documents.document_types TO authenticated;
+GRANT SELECT (id), INSERT (type_id,alias), UPDATE (alias,status), DELETE ON documents.document_type_aliases TO authenticated;
+GRANT SELECT (id), INSERT (type_id,phrase,place), UPDATE (phrase,place,status), DELETE ON documents.document_type_markers TO authenticated;
+GRANT SELECT (id), INSERT (type_id,category,title_pattern,review_back_side,review_valid_days),
+  UPDATE (category,title_pattern,review_back_side,review_valid_days,status), DELETE ON documents.document_type_settings TO authenticated;
+GRANT SELECT ON documents.document_types_overview TO authenticated;
+GRANT SELECT ON documents.document_catalog TO edict_backend;
+GRANT EXECUTE ON FUNCTION documents.plain_name(text), documents.valid_title_pattern(text) TO authenticated, edict_backend;

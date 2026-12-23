@@ -29,3 +29,30 @@ SELECT f.id,f.client_id,f.case_id,coalesce(f.name,k.label) AS label,f.status,f.u
 FROM documents.folders f
 JOIN customers.clients_overview c ON c.id=f.client_id
 LEFT JOIN matters.client_cases k ON k.id=f.case_id;
+
+-- ===== Catalogo de tipos de documento (PROPOSTA, NAO APLICADA) =====
+-- Tela de Configuracoes: tipos com sinonimos, quantidade de marcadores e configuracao. Leitura de qualquer usuario ativo.
+CREATE VIEW documents.document_types_overview WITH (security_invoker=false,security_barrier=true) AS
+SELECT t.id,t.name,t.description,t.status,t.updated_at,
+  coalesce((SELECT array_agg(a.alias ORDER BY a.alias) FROM documents.document_type_aliases a WHERE a.type_id=t.id AND a.status='active'),'{}') AS aliases,
+  (SELECT count(*) FROM documents.document_type_markers m WHERE m.type_id=t.id AND m.status='active')::integer AS markers,
+  s.category,s.title_pattern,s.review_back_side,s.review_valid_days
+FROM documents.document_types t
+LEFT JOIN documents.document_type_settings s ON s.type_id=t.id AND s.status='active'
+WHERE (SELECT allowed FROM users.session_access);
+
+-- Backend: o catalogo ativo inteiro numa leitura, com a versao (md5 do conteudo ativo, ordenado). A versao muda com qualquer
+-- inclusao, alteracao, inativacao ou exclusao e e gravada na ficha de cada documento processado.
+CREATE VIEW documents.document_catalog WITH (security_barrier=true) AS
+WITH types AS (
+  SELECT t.id,t.name,t.description,
+    coalesce((SELECT jsonb_agg(a.alias ORDER BY a.alias) FROM documents.document_type_aliases a WHERE a.type_id=t.id AND a.status='active'),'[]') AS aliases,
+    coalesce((SELECT jsonb_agg(jsonb_build_object('phrase',m.phrase,'place',m.place) ORDER BY m.place,m.phrase) FROM documents.document_type_markers m
+      WHERE m.type_id=t.id AND m.status='active'),'[]') AS markers,
+    (SELECT jsonb_build_object('category',s.category,'titlePattern',s.title_pattern,'reviewBackSide',s.review_back_side,'reviewValidDays',s.review_valid_days)
+      FROM documents.document_type_settings s WHERE s.type_id=t.id AND s.status='active') AS settings
+  FROM documents.document_types t WHERE t.status='active'
+)
+SELECT md5(coalesce(string_agg(jsonb_build_array(id,name,description,aliases,markers,settings)::text,'|' ORDER BY id),'')) AS version,
+  coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'description',description,'aliases',aliases,'markers',markers,'settings',settings) ORDER BY name),'[]') AS types
+FROM types;

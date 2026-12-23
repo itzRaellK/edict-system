@@ -97,3 +97,47 @@ Aplicado e conferido com autorização do usuário.
 - **Atualização de 11/12/2026:** as falhas saíram da trilha de auditoria para o schema `failures` (ver `../failures/readme.md`). A política `edict_backend_insert` voltou a aceitar do backend só `sophia_runs`, `document_uploads` e o ligar/desligar de pods. Os `*.failed` gravados antes continuam aqui, imutáveis, e a aba Movimentações os deixa de fora. O trigger único `audit.log_change()` grava autor `edict` quando não há pessoa.
 - A análise da Sophia em Conversas grava `messaging.briefing_generated` na origem `backend.messaging_briefings`. A política de inserção é exclusiva desse evento e da conexão técnica. O evento registra o autor, a referência da requisição, o modelo e os tokens, sem o conteúdo da conversa, dos registros ou da análise.
 - Falhas dentro de um pedido da Sophia (11/12/2026), em `backend.sophia_runs`, sem texto da conversa: `sophia.failed` traz o código do erro nas notas; `sophia.tool.failed` registra a ferramenta ou o subagente que falhou (só a falha mais profunda, com o caminho de nomes, o código e a resposta do serviço externo), gravado junto com o rastro do pedido e mesmo se o rastro falhar; `sophia.record.failed` registra o item recusado ao confirmar um cadastro, com o motivo (números longos removidos). Valem igual para voz e chat escrito e não somem quando a conversa de voz é apagada.
+
+## Diagnóstico: valor anterior e novo, e retenção por tabela (23/12/2026, **nada alterado**)
+
+Pedido do usuário: registrar o antes e o depois dos campos alterados, configurar a retenção por tabela (permanente no catálogo de tipos de documento e 90 dias nas demais) e avaliar armazenamento, desempenho, exposição de dados sensíveis e atomicidade antes de mudar o sistema todo. Só leitura no banco.
+
+**Como é hoje [código, `03_audit_functions.sql`]:**
+- `audit.log_change()` é um trigger `AFTER ... FOR EACH ROW` em **67 tabelas**. Ele grava o evento (`audit.events`) e a foto (`audit.event_snapshots`).
+- A foto (`audit.snapshot_text`) é o registro novo inteiro em texto, um campo por linha, sem os vazios. Numa alteração, a primeira linha lista **só o nome** dos campos que mudaram. O valor anterior não é guardado.
+- A limpeza diária (`audit.purge_snapshots`) apaga toda foto com mais de 90 dias, de qualquer tabela.
+
+**Volume medido [banco, 23/12/2026]:**
+
+| Medida | Valor |
+|---|---|
+| Eventos | 12.562 (3,9 MB) |
+| Fotos | 4.728 (3,4 MB), a mais antiga de 11/12 |
+| Tamanho médio de uma foto | 536 caracteres (máximo de 10.788) |
+| Ritmo | de 28 a 4.136 eventos por dia; nos últimos três dias, entre 2.166 e 4.136 (desenvolvimento) |
+| Fotos dos últimos 30 dias por tipo | 4.171 criados, 366 excluídos, **143 alterados (3%)**, 47 inativados, 1 reativado |
+| Tabelas com mais alterações | `users.users` (29), `pleadings.pending_items` (28), `agents.agents` (20), `customers.leads` (18) |
+
+Há eventos sem foto: os schemas com trigger próprio (`documents.log_movement`, `sophia`, `integrations`) não usam a foto.
+
+**Avaliação:**
+- **Armazenamento:** o antes só existe nas alterações (3% das fotos) e só dos campos que mudaram, em geral um ou dois. Estimativa: de 50 a 200 caracteres a mais por foto de alteração, **menos de 1% do volume das fotos** [estimativa a partir das médias medidas]. A retenção permanente vale só para o catálogo, que muda pouco.
+- **Desempenho:** o trigger já compara o registro novo com o anterior campo a campo para listar os alterados. Escrever o antes reaproveita essa mesma comparação; não há consulta nova nem escrita nova (a foto já é uma linha). O custo é desprezível perto da ida e volta ao banco (228 ms, auditoria dos agentes, seção 13).
+- **Exposição de dados sensíveis:** é o ponto de atenção.
+  - A foto de hoje já guarda o registro novo inteiro, com CPF, telefone e endereço, por 90 dias.
+  - O antes acrescenta o **valor antigo** dos campos alterados (o telefone anterior, por exemplo) pelos mesmos 90 dias.
+  - A retenção permanente **não pode** valer para tabela com dado pessoal, só para configuração.
+  - **Proposta:** a regra de retenção fica numa função do SQL versionado, `audit.snapshot_keep(schema, tabela)`, com a lista fechada das tabelas permanentes. Assim, uma tela nunca tornaria permanente uma tabela de clientes. Mudar a lista é DDL, aprovado.
+- **Atomicidade:** já existe e continua.
+  - O trigger roda na mesma transação da alteração: se a alteração for desfeita, o evento e a foto também são; se a gravação do audit falhar, a alteração falha.
+  - A conferência do catálogo (`edict-backend/scripts/check-document-catalog.mjs`) viu 8 eventos criados na própria transação e desfeitos com ela.
+
+**Proposta (não aplicada):**
+1. `audit.snapshot_text` acrescenta, numa alteração, uma linha por campo alterado: `campo: antes → depois`. O valor do registro inteiro continua abaixo, como hoje. Fora de alteração, nada muda.
+2. `audit.snapshot_keep(schema, tabela)` devolve quanto a foto dura. São `90 days` por padrão e sem prazo para as quatro tabelas do catálogo de tipos de documento. `audit.purge_snapshots` passa a consultá-la e não apaga as permanentes.
+3. Nenhuma outra tabela muda de prazo. Os eventos (`audit.events`) continuam imutáveis e sem prazo, como hoje.
+4. **Conferência antes de aplicar:** uma transação desfeita que altera um registro de teste de três tabelas (uma do catálogo, uma com dado pessoal fictício e uma técnica) confere a foto, a limpeza e a atomicidade.
+
+**Decisões do usuário pendentes:**
+- aprovar a mudança no trigger comum, que vale para as 67 tabelas;
+- se o antes de campos com dado pessoal deve aparecer como está ou mascarado. Hoje a foto não mascara nada, por decisão de 10/12/2026.
