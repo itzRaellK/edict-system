@@ -65,3 +65,16 @@ No Git Bash, use `MSYS_NO_PATHCONV=1` antes do `docker`. Os cartões nunca são 
 - `fixtures.mjs`: os dados fictícios.
 - `prepare.mjs`, `upload-fixtures.mjs`, `run.mjs`, `score.mjs`: o fluxo acima.
 - `results/`: um `.json` e um `.md` por execução, versionados para comparar. A primeira execução com a OpenAI é a referência (baseline).
+
+## Base documental (etapa 2 do pipeline documental, 23/12/2026)
+
+`evals/documents/`: 17 lotes fictícios com o resultado definido de antemão. O avaliador mede tipo, titular (troca é crítica), agrupamento, retenção, página ausente e fatos com página, separados por tipo de documento e por método (texto ou visão). Por enquanto, só com provedores falsos:
+
+```
+npm run build
+node evals/documents/run.mjs                    # oráculo: um modelo perfeito
+node evals/documents/run.mjs --provider=noisy   # erros conhecidos, para conferir o avaliador
+node evals/documents/run.mjs --native-text      # com a rota de texto da triagem
+```
+
+`--raster=poppler` (só no container) gera as digitalizadas com texto legível, para a comparação paga da etapa 9. Consulte `docs/plans/pipeline-documental-integrado.md`.

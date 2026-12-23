@@ -19,7 +19,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | Nova ordem | Etapa | Origem na lista do usuário | Estado |
 |---|---|---|---|
 | 1 | Diagnóstico documental | 1 | ✅ concluída |
-| 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ⚪ pendente |
+| 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | 🟡 base e avaliador prontos; falta ligar a chamada ao documento |
 | 3 | Triagem determinística de PDFs | 2 | 🟡 implementada, desligada |
 | 4 | Ficha documental unificada | 3 | ⚪ pendente (desenho aprovado) |
 | 5 | Catálogo de tipos do escritório | 6 | ⚪ pendente (conceito aprovado) |
@@ -30,6 +30,22 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 10 | Consolidação e ativação | 10 | ⚪ pendente |
 
 **Orçamento:** sobra cerca de US$ 1,85 de crédito na OpenAI, e as avaliações pagas estão suspensas. As etapas 2 a 6 avançam sem gasto. Todo gasto fica concentrado na etapa 9, uma rodada por hipótese, com teto e reserva por caso (`evals/run.mjs`).
+
+## Decisões do usuário (23/12/2026, depois do plano)
+
+| Pendência | Decisão |
+|---|---|
+| Histórico de alterações do catálogo | permanente, enquanto o catálogo existir |
+| Nome dos arquivos | configurável por tipo, com um padrão global |
+| Pendências e divergências | aparecem na tela; avaliar primeiro se a ficha existente basta, antes de criar tabela |
+| Contestação de tipo | retém para conferência quando compromete a classificação ou o destino (pasta, nome) |
+
+**Ressalvas para a etapa 2:**
+- o resultado esperado é definido de antemão, porque a visão também erra;
+- documento atribuído ao titular errado é falha **crítica**;
+- a base precisa ter múltiplos titulares, páginas ausentes, digitalizações ruins e informações contraditórias;
+- as métricas saem separadas por tipo de documento e por método de extração;
+- **o critério de 95% mede a precisão contra o resultado correto conhecido**, e a concordância com a visão é uma métrica complementar.
 
 ## Arquitetura atual [código]
 
@@ -128,7 +144,43 @@ A ficha é uma estrutura de dados, não um serviço novo. As etapas continuam on
 - **Banco:** nenhuma mudança. Uma coluna de etapa no `ai.usage`, se for decidida, entra na etapa 10.
 - **Gasto:** zero.
 - **Riscos e reversão:** a base sintética pode não representar PDFs reais. Mitigação: os modelos de INSS, banco e tribunal reproduzem a estrutura real (cabeçalho, logotipo, tabela, assinatura), com dados fictícios. É código novo, sem efeito no tratamento, então reverter é apagar a pasta.
-- **Estado:** pendente.
+- **Executado (23/12/2026), sem gasto e sem mudança no banco:**
+  - **Base:** `edict-backend/evals/documents/cases.mjs` tem 17 lotes, 19 documentos e 29 páginas, com o resultado definido pela construção de cada documento, nunca pela resposta de um modelo. Os lotes:
+    - contrato nativo, assinado em imagem e rubricado em traço;
+    - RG frente e verso digitalizado;
+    - lote misto;
+    - comprovante em nome do cônjuge;
+    - dois titulares no mesmo lote;
+    - certidão do filho com a cliente só na filiação;
+    - página em branco no meio;
+    - digitalização ruim;
+    - página ausente;
+    - CPF contraditório: nome da cliente com o CPF de outra pessoa;
+    - extrato de banco e sentença com logotipo em todas as páginas;
+    - indeferimento do INSS;
+    - laudo girado;
+    - contracheque;
+    - procuração.
+    
+    Só pessoas fictícias, conferido em teste.
+  - **Gerador:** `build.mjs` monta cada lote como PDF. Fora do container, a digitalizada é uma imagem vazia, suficiente para o provedor falso. No container, a página é renderizada pelo `pdftoppm` e degradada pelo `ffmpeg` (ruim, escura, girada), com texto legível de verdade. Um lote leva de 1,3 a 3,6 s; o layout é simples e não imita o documento real.
+  - **Avaliador:** `score.mjs` compara campo a campo, com severidade:
+    - crítico: titular trocado, nos dois sentidos;
+    - grave: tipo, agrupamento, retenção que faltou, página ausente não apontada, fato sem página;
+    - leve: retenção sem necessidade.
+    
+    Mede a precisão contra o esperado, por tipo de documento e por método (texto, misto, visão), e a cobertura da transcrição por método.
+  - **Provedores falsos:** `providers.mjs` tem o `oracle`, que responde como um modelo perfeito a partir do esperado, e o `noisy`, que injeta 3 erros conhecidos. `run.mjs` roda o código real do tratamento (`preparePdf` e o resumo de cada documento) e recusa o provedor real até a etapa 9.
+  - **Testes:** `tests/evals-documents.test.mjs`, 4:
+    - o oráculo acerta todos os documentos;
+    - o ruído é achado com a severidade certa, e a troca de titular sai crítica;
+    - a rota de texto dá as mesmas respostas com menos visão.
+- **Resultado com o oráculo:** precisão de 19 de 19 documentos.
+  - A única falha é a **página ausente (grave): o tratamento não procura páginas faltando** ("Página 3 de 4" sem a 3). É uma lacuna real, que entra na ficha (etapa 4) como pendência.
+  - Chamadas: 29 de inspeção (uma por página), 17 agrupamentos, 17 fatos e 17 resumos.
+- **Com a rota de texto ligada (oráculo):** as **inspeções visuais caem de 29 para 9**; 20 páginas sem visão. Por método: 11 documentos pelo texto, 1 misto e 7 pela visão, todos certos. O oráculo não mede a qualidade do tipo tirado do texto, porque responde certo de qualquer jeito. Isso só a etapa 9 mede.
+- **Medição por etapa:** já existe em produção. Cada chamada de modelo entra em `traces.steps` com o nome do contrato (`document_quality_pages`, `document_quality_grouping`, `document_treatment_facts`, `document_treatment_summary`), o modelo e os tokens (`ModelRouter`). **Falta** ligar cada chamada ao documento, que hoje fica implícito no pedido. Isso continua pendente, sem banco (nome do passo ou entrada do trace).
+- **Estado:** base, avaliador e provedores falsos prontos; falta a ligação da chamada ao documento.
 
 ## Etapa 3 — Triagem determinística de PDFs
 
