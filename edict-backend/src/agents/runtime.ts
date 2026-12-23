@@ -31,12 +31,15 @@ import type {OrganizationReader} from '../organization-directory.js';
 import type {PreparedDocuments} from '../document-processing/prepared.js';
 import type {ModelProvider} from './provider.js';
 import type {ClientDocuments} from '../client-documents.js';
+import type {CatalogReader} from '../document-processing/catalog.js';
 import {recordAdapters} from '../record-adapters.js';
 import type {RecordManagement} from '../record-management.js';
 import {RecordManagementTurn} from './record-management.js';
 
 export interface RuntimeServices {
  documentWindow?:(signal:AbortSignal)=>Promise<void>;
+ /** Etapa 6 (DOCUMENT_SHARING): the office's document type catalog, with a short cache. */
+ documentCatalog?:Pick<CatalogReader,'get'>;
  documents?:Pick<DocumentArchive,'context'|'tools'|'sources'|'discardProcessed'|'qualityInput'> & Partial<Pick<DocumentArchive,'listByCpf'|'openOriginal'|'discardOriginal'|'get'|'linkClientContext'|'clientContext'|'clientContextFromReading'|'recordAttachments'|'summarizeTreatment'|'treatmentCheckpoints'|'names'|'readCase'|'archive'>>;
  preparedDocuments?:Pick<PreparedDocuments,'stage'>;
  /** Destination of documents prepared for a client: the client's folder. */
@@ -187,7 +190,8 @@ export class AgentRuntime {
    const agentShared=new CommonCapabilities(agentScope,[...(storeOriginals?[]:documentCapabilities(documentTools())),...officeTools]);
    const archive=this.services.documents;
    const checkpoints=archive?.treatmentCheckpoints?.(actor);
-   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision,checkpoints};
+   const documentScope={actor,requestId:task.input.requestId,conversationId:task.input.conversationId,signal,authorize,background:task.background,beforeVision,checkpoints,
+    ...(this.services.documentCatalog?{documentCatalog:()=>this.services.documentCatalog!.get()}:{})};
    // Record Management loads the selected attachments only for a proposal that uses them.
    const recordsService=this.services.records;
    const personContext=this.services.personContext?.(actor,authorize),auditQuery=this.services.auditQuery?.(actor,authorize);
@@ -255,7 +259,7 @@ export class AgentRuntime {
       (...args)=>preparedDocuments.stage(...args),userMessages,progress,
       {retain:id=>retainedOriginals.add(id),prepared:id=>preparedOriginals.add(id)},
       this.services.clientDocuments?async(owner,cpf,files,target)=>{
-       const delivered=await this.services.clientDocuments!.deliverPrepared(owner,cpf,files.map((file,index)=>({name:file.name,bytes:file.bytes,ref:String(index)})),target);
+       const delivered=await this.services.clientDocuments!.deliverPrepared(owner,cpf,files.map((file,index)=>({name:file.name,bytes:file.bytes,ref:String(index),...(file.category?{category:file.category}:{})})),target);
        // The reading of the attachments becomes the context of each prepared document, only with its own pages.
        const contextStatus=await linkContexts(delivered,ref=>files[Number(ref)]);
        return {...delivered,...contextStatus};

@@ -149,8 +149,8 @@ export class ClientDocuments {
   return {client,items:rows.slice(0,50),hasMore:rows.length>50};
  }
  /** PDFs prepared by the Sophia, named "{CPF} - {type}.pdf"; the folder follows the document type. */
- async deliverPrepared(actor:Actor,cpf:string,files:readonly {name:string;bytes:Buffer;ref?:string}[],target?:FolderTarget|null):Promise<DeliveredDocuments>{
-  return this.deliver(actor,cpf,files.map(file=>({fileName:file.name,ref:file.ref,
+ async deliverPrepared(actor:Actor,cpf:string,files:readonly {name:string;bytes:Buffer;ref?:string;category?:'personal'|'office'|'financial'}[],target?:FolderTarget|null):Promise<DeliveredDocuments>{
+  return this.deliver(actor,cpf,files.map(file=>({fileName:file.name,ref:file.ref,...(file.category?{category:file.category}:{}),
    title:file.name.replace(/\.[^.]+$/,'').split(' - ').slice(1).join(' - ').trim()||file.name.replace(/\.[^.]+$/,''),
    open:async()=>(async function*(){yield file.bytes;})()})),target);
  }

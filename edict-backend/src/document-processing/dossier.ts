@@ -41,6 +41,8 @@ const documentSchema=z.object({
   position:z.number().int().positive(),
   pages:z.array(z.number().int().positive()).min(1),
   type:slot(z.string()),
+  /** The catalog type the document was given (id of documents.document_types), null for a type the catalog does not know. */
+  catalogTypeId:z.string().nullable().default(null),
   holder:slot(z.enum(['client','other','unknown'])).nullable(),
   retention:slot(z.array(z.string())).nullable(),
   facts:slot(z.array(z.object({text:z.string(),pages:z.array(z.number().int().positive())}).strict())).nullable(),
@@ -51,7 +53,9 @@ const divergence=z.object({path:z.string(),kept:z.object({value:z.unknown(),stag
 const pending=z.object({what:z.string(),pages:z.array(z.number().int().positive()),reason:z.string(),stage}).strict();
 export const dossierSchema=z.object({
   version:z.literal(DOSSIER_VERSION),
-  source:z.object({id:z.string().nullable(),name:z.string(),sha256:z.string(),pages:z.number().int().nonnegative(),area:z.enum(['chat','client','unknown'])}).strict(),
+  source:z.object({id:z.string().nullable(),name:z.string(),sha256:z.string(),pages:z.number().int().nonnegative(),area:z.enum(['chat','client','unknown']),
+    /** Version of the office's catalog used in the processing (documents.document_catalog), null without catalog. */
+    catalogVersion:z.string().nullable().default(null)}).strict(),
   pages:z.array(pageSchema),
   documents:z.array(documentSchema),
   pending:z.array(pending),
@@ -66,8 +70,8 @@ const canonical=(value:unknown):string=>Array.isArray(value)?'['+value.map(canon
   :value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical((value as Record<string,unknown>)[key])).join(',')+'}':JSON.stringify(value)??'null';
 const now=()=>new Date().toISOString();
 
-export function createDossier(source:Dossier['source']):Dossier{
-  return {version:DOSSIER_VERSION,source,pages:Array.from({length:source.pages},(_,index)=>({number:index+1,route:null,text:null,inspection:null,people:null})),
+export function createDossier(source:Omit<Dossier['source'],'catalogVersion'>&{catalogVersion?:string|null}):Dossier{
+  return {version:DOSSIER_VERSION,source:{...source,catalogVersion:source.catalogVersion??null},pages:Array.from({length:source.pages},(_,index)=>({number:index+1,route:null,text:null,inspection:null,people:null})),
     documents:[],pending:[],divergences:[]};
 }
 
@@ -102,7 +106,7 @@ export function putDocument(dossier:Dossier,pages:readonly number[],field:'type'
   let document=dossier.documents.find(item=>item.pages.join(',')===key);
   if(!document){
     if(field!=='type')throw new Error('document_not_grouped');
-    document={position:dossier.documents.length+1,pages:key.split(',').map(Number),type:null as never,holder:null,retention:null,facts:null,understanding:null};
+    document={position:dossier.documents.length+1,pages:key.split(',').map(Number),type:null as never,catalogTypeId:null,holder:null,retention:null,facts:null,understanding:null};
     dossier.documents.push(document);
   }
   (document as Record<string,unknown>)[field]=put(dossier,`documents[${document.position}].${field}`,(document[field] as Slot<unknown>|null)??null,value,{...write,pages:write.pages??document.pages});

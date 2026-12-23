@@ -79,6 +79,12 @@ export const NATIVE_TEXT_TRIAGE: boolean = false;
  * checkpoints. It only records: no decision of the treatment reads it yet.
  */
 export const DOCUMENT_DOSSIER: boolean = false;
+/**
+ * Compartilhamento documental (etapa 6), experimental and off: the treatment uses the office's document type catalog (names and
+ * aliases offered to the grouping, markers read by code, folder, file name pattern, back side retention) and holds for review a
+ * document whose type the reading contests. With an empty catalog, the treatment is the same as with the key off.
+ */
+export const DOCUMENT_SHARING: boolean = false;
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
 /** Runs a request with the provider the person chose; every flow inside it resolves tiers there. */
 export const withModelProvider = <T>(provider: ModelProviderName | undefined, work: () => Promise<T>) =>

@@ -7,6 +7,8 @@ import {extract,formatDocumentPoint,type Extraction} from '../document-processin
 import type {TreatmentCheckpoints,TreatmentReading} from '../document-processing/archive.js';
 import type {DocumentWork} from '../document-processing/attribution.js';
 import {putDocument,type Dossier} from '../document-processing/dossier.js';
+import {resolveType,type DocumentCatalog} from '../document-processing/catalog.js';
+import {DOCUMENT_SHARING} from '../settings.js';
 import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-folder.js';
 import {fileTypeOf,type FileType} from '../file-types.js';
 import {imageToPng} from '../document-processing/convert.js';
@@ -122,7 +124,8 @@ function holderReviewMessage(differences:readonly HolderDifference[],clientName:
 }
 
 /** One file sent to the client folder, with the attachments and pages it was made from, to link their reading as its context. */
-export interface PreparedDelivery {name:string;bytes:Buffer;type:string;parts:{sourceId:string;pages:number[]}[];reading?:TreatmentReading}
+/** category: the folder the office's catalog gives the type (etapa 6); without it, the folder follows the title (preparedCategory). */
+export interface PreparedDelivery {name:string;bytes:Buffer;type:string;parts:{sourceId:string;pages:number[]}[];reading?:TreatmentReading;category?:'personal'|'office'|'financial'}
 
 /** Title of a file kept as it is when the model gave none: its name without extension and separators. */
 const titleFromName=(name:string)=>name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ').replace(/\s+/g,' ').trim().slice(0,120)||'Documento';
@@ -148,6 +151,21 @@ async function recordReadings(dossier:Dossier,documents:readonly {sourcePages:nu
     putDocument(dossier,pages,'understanding',{kind,summary,points,uncertainties},{stage:'reading',confidence:reading.summaryPending?'incerto':'inferido'});
   }
   await checkpoints?.write(JSON.stringify(['dossier-v1',dossier.source.sha256]),dossier);
+}
+
+/**
+ * Etapa 6: the documents whose reading names another type of the office's catalog (by name or alias) than the grouping gave.
+ * A reading kind the catalog does not know is only a divergence in the ficha: it does not change the class nor the folder.
+ */
+export function contestedDocuments(documents:readonly {type:string}[],readings:ReadonlyMap<number,TreatmentReading>,catalog:DocumentCatalog){
+  const contested=new Set<number>();
+  documents.forEach((document,index)=>{
+    const reading=readings.get(index);
+    if(!reading||reading.summaryPending)return;
+    const given=resolveType(catalog,document.type),read=resolveType(catalog,reading.analysis.kind);
+    if(read&&read.id!==given?.id)contested.add(index);
+  });
+  return contested;
 }
 
 async function mergeSources(inputs:(QualityInput&{bytes:Buffer})[]){
@@ -205,7 +223,8 @@ function preparedEvidence(numbers:readonly number[],pages:readonly SourcePage[],
 }
 
 export function documentPreparationAgent(
-  provider:ModelProvider,scope:AgentExecutionScope&{background?:true;beforeVision?():Promise<void>;checkpoints?:TreatmentCheckpoints;holderReviewShown?(requestId:string):boolean},references:readonly SourceReference[],
+  provider:ModelProvider,scope:AgentExecutionScope&{background?:true;beforeVision?():Promise<void>;checkpoints?:TreatmentCheckpoints;holderReviewShown?(requestId:string):boolean;
+    /** Etapa 6 (DOCUMENT_SHARING): the office's document type catalog, read with a short cache. */documentCatalog?():Promise<DocumentCatalog>},references:readonly SourceReference[],
   read:(id:string)=>Promise<QualityInput>,stage:PreparedDocuments['stage'],
   userMessages:readonly string[],progress?:ReportRunProgress,
   originals?:{retain(id:string):void;prepared(id:string):void},
@@ -355,13 +374,14 @@ export function documentPreparationAgent(
           const closed=(input:QualityInput)=>loaded.signed.has(input.id)||cases.has(input.id);
           const rest=loaded.inputs.filter(input=>!closed(input)),kept=loaded.inputs.filter(closed);
           let pages:SourcePage[]=[];
+          const catalog=DOCUMENT_SHARING&&scope.documentCatalog?await scope.documentCatalog():undefined;
           const result:Pick<Awaited<ReturnType<DocumentQuality['preparePdf']>>,'documents'|'held'|'holderDifferences'|'reviewPages'|'usage'|'dossier'>&
             {report:Pick<QualityReport,'pages'|'limitations'>}={
               documents:[],held:[],holderDifferences:[],reviewPages:[],usage:[],report:{pages:[],limitations:[]},
             };
           const [,signedFiles]=await Promise.all([rest.length?(async()=>{
             const merged=await mergeSources(rest);pages=merged.pages;
-            Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress:partial()},{acceptHeld,clientName,keepTogether}));
+            Object.assign(result,await quality.preparePdf(merged.input,cpf!,{...scope,progress:partial()},{acceptHeld,clientName,keepTogether,catalog}));
           })():null,Promise.all(kept.map(async input=>{
             const caseReading=await cases.get(input.id)?.();
             if(caseReading)caseReadings.set(input.id,caseReading);
@@ -411,6 +431,20 @@ export function documentPreparationAgent(
             readings.set(index,await summarize(extraction,document.type,qualityPoints,{source:pages[0]?.sourceId??null,pages:document.sourcePages,document:index+1}));
           });
           for(const reading of readings.values())result.usage.push(...reading.usage);
+          // Etapa 6: a type the reading contests with another type of the catalog changes the classification or the folder:
+          // the document is held for review (decision of the user), unless the person already confirmed what was held.
+          if(catalog&&!acceptHeld){
+            const contested=contestedDocuments(result.documents,readings,catalog);
+            if(contested.size){
+              const kept:typeof result.documents=[],moved=new Map(readings);
+              readings.clear();
+              result.documents.forEach((document,index)=>{
+                if(contested.has(index)){result.held.push({type:document.type,pages:document.sourcePages,reasons:['contested']});return;}
+                const reading=moved.get(index);if(reading)readings.set(kept.length,reading);kept.push(document);
+              });
+              result.documents=kept;
+            }
+          }
           if(result.dossier)await recordReadings(result.dossier,result.documents,readings,scope.checkpoints);
           // Keep the whole selection available until the client confirms the destination for divergent holders.
           let keptAsIs:Awaited<ReturnType<NonNullable<typeof keepOriginals>>>|undefined;
@@ -435,7 +469,8 @@ export function documentPreparationAgent(
             delivery=await deliver(scope.actor,cpf!,result.documents.map((document,index)=>{
               const parts=new Map<string,number[]>();
               for(const number of document.sourcePages){const page=pages[number-1]!;parts.set(page.sourceId,[...parts.get(page.sourceId)??[],page.page]);}
-              return {name:document.name,bytes:document.bytes,type:document.type,parts:[...parts].map(([sourceId,pages])=>({sourceId,pages})),reading:readings.get(index)};
+              return {name:document.name,bytes:document.bytes,type:document.type,parts:[...parts].map(([sourceId,pages])=>({sourceId,pages})),reading:readings.get(index),
+                ...('category' in document&&document.category?{category:document.category}:{})};
             }),folder);
           }
           const clientFolder=delivery&&(delivery.client
@@ -444,7 +479,8 @@ export function documentPreparationAgent(
               ...(delivery.indexPending?.length?{indexPending:delivery.indexPending,indexNote:'Os PDFs e resumos desta lista estão disponíveis. A busca por conteúdo ainda está pendente.'}:{})}
             :{client:null,note:'Nenhum cliente cadastrado com este CPF; os PDFs ficaram disponíveis para download. Cadastre o cliente para guardá-los na pasta dele.'});
           // Documents held for confirmation: what they are, why, and the attachments to send again if the person confirms.
-          const reasonText={rotation:'não deu para ter certeza do lado certo da página',blank:'página em branco',unreadable:'trecho ilegível'} as const;
+          const reasonText={rotation:'não deu para ter certeza do lado certo da página',blank:'página em branco',unreadable:'trecho ilegível',
+            back_side:'só chegou um lado do documento',contested:'a leitura indicou outro tipo de documento'} as const;
           const heldDocuments=result.held.map(item=>({type:item.type,pages:describePages(item.pages,pages,single),reasons:item.reasons.map(reason=>reasonText[reason]),
             documentIds:[...new Set(item.pages.map(number=>pages[number-1]!.sourceId))]}));
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,

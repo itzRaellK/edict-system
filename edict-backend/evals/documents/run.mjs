@@ -53,9 +53,9 @@ export function routing(lots){
     msTotal:steps.reduce((s,step)=>s+step.ms,0),motivos:reasons};
 }
 
-export async function runBase({provider='oracle',nativeText=false,dossier=false,raster='placeholder',only=null}={}){
+export async function runBase({provider='oracle',nativeText=false,dossier=false,catalog=undefined,raster='placeholder',only=null}={}){
   if(!['oracle','noisy'].includes(provider))throw new Error('Só provedores falsos nesta etapa: a comparação com o modelo real é a etapa 9, suspensa.');
-  const scores=[],calls={},attribution=[];
+  const scores=[],calls={},attribution=[],results=[];
   for(const lot of lots.filter(item=>!only||only.includes(item.id))){
     const {source}=await buildLot(lot,{raster});
     const raw=oracle(lot,{mistakes:provider==='noisy'?NOISE[lot.id]??[]:[]});
@@ -64,7 +64,7 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
       output=>({output:null,model:output.model,inputTokens:output.inputTokens,outputTokens:output.outputTokens}))};
     const scope={signal:AbortSignal.timeout(60000),authorize:async()=>{}};
     const {result:{prepared,readings},steps}=await captureTrace(async()=>{
-    const prepared=await new DocumentQuality(fake,undefined,'visual',nativeText,dossier).preparePdf(source,client.cpf.replace(/\D/g,''),scope,{clientName:client.name});
+    const prepared=await new DocumentQuality(fake,undefined,'visual',nativeText,dossier).preparePdf(source,client.cpf.replace(/\D/g,''),scope,{clientName:client.name,catalog});
     const archive=new DocumentArchive({},{},fake),readings=new Map();
     for(const document of prepared.documents){
       const units=document.sourcePages.map(page=>({label:`Página ${page}`,text:source.extraction.units[page-1].text||prepared.report.pages[page-1].identification}));
@@ -83,10 +83,11 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
     });
     attribution.push({id:lot.id,...attribute(steps)});
     for(const name of fake.calls)calls[name]=(calls[name]??0)+1;
+    results.push({id:lot.id,prepared});
     scores.push(scoreLot(lot,{documents:prepared.documents,held:prepared.held,holderDifferences:prepared.holderDifferences,textPages:prepared.report.textPages,
       readings,pages:prepared.report.pages,dossier:prepared.dossier}));
   }
-  return {scores,summary:summarize(scores,calls),attribution,byStage:byStage(attribution),routing:routing(attribution)};
+  return {scores,results,summary:summarize(scores,calls),attribution,byStage:byStage(attribution),routing:routing(attribution)};
 }
 
 if(import.meta.url===`file://${process.argv[1].replace(/\\/g,'/').replace(/^([A-Za-z]):/,'/$1:')}`||process.argv[1]?.endsWith('run.mjs')){

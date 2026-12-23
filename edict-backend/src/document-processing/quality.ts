@@ -18,6 +18,7 @@ import {startTriage,type PageRoute} from './triage.js';
 import {pageSignals,pageTexts,routePages,textHolder} from './native-pages.js';
 import {documentRecord,documentStep,type RoutingDecision} from './attribution.js';
 import {addPending,createDossier,paginationGaps,putDocument,putPage,type Dossier} from './dossier.js';
+import {recognize,resolveType,titleByPattern,type CatalogType,type DocumentCatalog} from './catalog.js';
 
 export interface QualityInput {
   id:string;
@@ -127,7 +128,8 @@ export function documentType(value:string){
   return type.charAt(0).toLocaleUpperCase('pt-BR')+type.slice(1);
 }
 
-export type HeldReason='rotation'|'blank'|'unreadable';
+/** back_side: the catalog asks for both sides and only one arrived; contested: the reading contests the type of the grouping. */
+export type HeldReason='rotation'|'blank'|'unreadable'|'back_side'|'contested';
 export interface HolderDifference {type:string;pages:number[];holder:string|null}
 const plain=(value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase().replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean);
 function fiscalIdentifier(raw:string|null){
@@ -208,8 +210,8 @@ export function documentHolder(holders:readonly {name:string|null;document:strin
  * type confirms or contests the grouping's type of the document (the repetition the diagnosis found): a contest is a divergence.
  */
 function recordDossier(source:QualityInput,report:QualityReport,groups:readonly {type:string;pages:number[]}[],held:readonly {pages:number[];reasons:readonly string[]}[],
-  differences:readonly HolderDifference[],reviewPages:readonly number[]):Dossier{
-  const dossier=createDossier({id:source.id??null,name:source.name,sha256:source.sha256,pages:report.pages.length,area:'unknown'});
+  differences:readonly HolderDifference[],reviewPages:readonly number[],catalog?:DocumentCatalog):Dossier{
+  const dossier=createDossier({id:source.id??null,name:source.name,sha256:source.sha256,pages:report.pages.length,area:'unknown',catalogVersion:catalog?.version??null});
   const texts=source.extraction?.units.length===report.pages.length?source.extraction.units.map(unit=>unit.text):[];
   const byText=new Set(report.textPages??[]);
   for(const page of report.pages){
@@ -226,9 +228,12 @@ function recordDossier(source:QualityInput,report:QualityReport,groups:readonly 
   const other=new Set(differences.flatMap(item=>item.pages));
   for(const group of groups){
     // The grouping receives the inspection of every page: agreeing with it is reuse, not an independent confirmation.
-    putDocument(dossier,group.pages,'type',documentType(group.type)||'Documento',{stage:'grouping',basis:['inspection','triage']});
+    const catalogType:CatalogType|null=catalog?resolveType(catalog,group.type):null;
+    const document=putDocument(dossier,group.pages,'type',catalogType?.name??(documentType(group.type)||'Documento'),{stage:'grouping',basis:['inspection','triage']});
+    if(catalogType)document.catalogTypeId=catalogType.id;
+    else if(catalog)addPending(dossier,{what:'tipo fora do catálogo',pages:[...group.pages],reason:`"${documentType(group.type)||'Documento'}" não está no catálogo do escritório`,stage:'grouping'});
     const seen=[...new Set(group.pages.map(number=>report.pages[number-1]!.type.trim()).filter(Boolean))];
-    if(seen.length===1)putDocument(dossier,group.pages,'type',documentType(seen[0]!),{stage:'inspection'});
+    if(seen.length===1)putDocument(dossier,group.pages,'type',(catalog?resolveType(catalog,seen[0])?.name:undefined)??documentType(seen[0]!),{stage:'inspection'});
     const known=group.pages.some(number=>{const holder=pageHolder(report.pages[number-1]!);return holder.name||holder.document;});
     putDocument(dossier,group.pages,'holder',group.pages.some(page=>other.has(page))?'other':known?'client':'unknown',{stage:'rules',confidence:'confirmado'});
     const retained=held.find(item=>item.pages.join(',')===[...group.pages].sort((a,b)=>a-b).join(','));
@@ -453,7 +458,8 @@ export class DocumentQuality {
     return {document:{name:formattedCpf+' - '+documentTitle(type,subjectOf(report.pages))+'.pdf',type,bytes:Buffer.from(source.bytes)},pageCount:pdf.getPageCount(),usage,report};
   }
 
-  async preparePdf(source:QualityInput&{bytes:Buffer},cpf:string,scope:QualityScope,{acceptHeld=false,clientName=null,keepTogether=false}:{acceptHeld?:boolean;clientName?:string|null;keepTogether?:boolean}={}){
+  async preparePdf(source:QualityInput&{bytes:Buffer},cpf:string,scope:QualityScope,{acceptHeld=false,clientName=null,keepTogether=false,catalog}:{acceptHeld?:boolean;clientName?:string|null;keepTogether?:boolean;
+    /** Etapa 6 (DOCUMENT_SHARING): the office's catalog; absent or empty, the treatment is the same as before. */catalog?:DocumentCatalog}={}){
     const formattedCpf=formatCpf(cpf);
     if(source.mimeType!=='application/pdf'||!formattedCpf)throw new ServiceError('invalid_request',400);
     scope.signal.throwIfAborted();
@@ -464,14 +470,19 @@ export class DocumentQuality {
 
     const {report,usage}=await this.inspect(source,pdf,scope,hadForm);
     await scope.progress?.({stage:'consolidating'});
-    const planKey=JSON.stringify(['grouping-v5',source.inspectionKey??source.sha256]);
+    const shared=catalog?.types.length?catalog:undefined;
+    // The catalog in the prompt changes the plan: the version of the catalog is part of the key of the saved plan.
+    const planKey=JSON.stringify(['grouping-v5',source.inspectionKey??source.sha256,...(shared?[shared.version]:[])]);
+    const texts=source.extraction?.units.length===report.pages.length?source.extraction.units.map(unit=>unit.text):[];
+    const markers=shared?report.pages.map((page,index)=>recognize(shared,texts[index]||page.identification)):[];
     const cachedPlan=grouping.safeParse(await scope.checkpoints?.read(planKey));
     const lot={source:source.id,pages:report.pages.map(page=>page.page),shared:true};
     if(cachedPlan.success)await documentRecord('grouping',{...lot,reused:true});
     const plan=cachedPlan.success?cachedPlan.data:await documentStep('grouping',lot,()=>this.ask(grouping,'document_quality_grouping',
       'Agrupe páginas pelo documento de que fazem parte. Use continuidade, paginação, título, datas e o papel de cada pessoa. Mantenha frente e verso juntos. Uma carta, contrato ou conversa pode citar várias pessoas e continuar sendo um documento só. Separe exemplares independentes do mesmo tipo quando a identificação mostra pessoas diferentes. Uma mudança de nome por si só não divide um documento contínuo. Use reviewPages se não puder agrupar. Cada página deve aparecer uma única vez. Use tipos curtos em português, sem nomes ou números.'+
-      (report.textPages?.length?' Páginas com readFrom pdf_text não passaram pela inspeção visual: type está vazio e identification traz o texto da própria página; deduza o tipo pelo texto e agrupe normalmente.':''),
-      [{role:'user',content:JSON.stringify(report.pages.map(({holder:_holder,...page},index)=>({...page,subject:pageHolder(report.pages[index]!).name,...(report.textPages?.includes(page.page)?{readFrom:'pdf_text'}:{})})))}],scope,usage,executionSettings.agents.flows.documentAnalysis));
+      (report.textPages?.length?' Páginas com readFrom pdf_text não passaram pela inspeção visual: type está vazio e identification traz o texto da própria página; deduza o tipo pelo texto e agrupe normalmente.':'')+
+      (shared?' Tipos do catálogo do escritório: '+JSON.stringify(shared.types.map(type=>({name:type.name,...(type.aliases.length?{aliases:type.aliases}:{}),...(type.description?{description:type.description}:{})})))+'. Quando o documento for de um desses tipos, use em type o name exato do catálogo. catalogType numa página é o tipo que o código reconheceu pelo título; confirme pelo conteúdo. Se nenhum tipo do catálogo servir, proponha um nome curto.':''),
+      [{role:'user',content:JSON.stringify(report.pages.map(({holder:_holder,...page},index)=>({...page,subject:pageHolder(report.pages[index]!).name,...(report.textPages?.includes(page.page)?{readFrom:'pdf_text'}:{}),...(markers[index]?{catalogType:markers[index]!.type.name}:{})})))}],scope,usage,executionSettings.agents.flows.documentAnalysis));
     const review=new Set(plan.reviewPages);
     const all=[...plan.documents.flatMap(item=>item.pages),...plan.reviewPages];
     if(all.length!==report.pages.length||new Set(all).size!==all.length||all.some(page=>page>report.pages.length)){
@@ -507,8 +518,11 @@ export class DocumentQuality {
     for(const group of groups){
       scope.signal.throwIfAborted();
       const pages=[...group.pages].sort((a,b)=>a-b);
-      const type=documentType(group.type)||'Documento';
+      // An alias of the catalog becomes the canonical name; a name the catalog does not know stays as proposed.
+      const known=shared?resolveType(shared,group.type):null;
+      const type=known?.name??(documentType(group.type)||'Documento');
       const reasons=new Set<HeldReason>();
+      if(known?.settings?.reviewBackSide&&pages.length===1)reasons.add('back_side');
       for(const number of pages){
         const page=report.pages[number-1]!;
         if(page.rotationCorrection===null)reasons.add('rotation');
@@ -525,7 +539,9 @@ export class DocumentQuality {
         if(correction)page.setRotation(degrees((page.getRotation().angle+correction)%360));
         result.addPage(page);
       }
-      const title=documentTitle(type,subjectOf(pages.map(number=>report.pages[number-1]!)));
+      const subject=subjectOf(pages.map(number=>report.pages[number-1]!));
+      const patterned=titleByPattern(known?.settings?.titlePattern,{type,holder:subject,date:null});
+      const title=patterned?patterned.slice(0,112).trimEnd():documentTitle(type,subject);
       const key=title.toLocaleLowerCase('pt-BR'),count=(names.get(key)??0)+1;
       names.set(key,count);
       const name=formattedCpf+' - '+title+(count>1?' ('+count+')':'')+'.pdf';
@@ -533,11 +549,11 @@ export class DocumentQuality {
       preparedBytes+=bytes.length;
       if(bytes.length>executionSettings.documents.maxFileBytes||preparedBytes>executionSettings.documents.maxExpandedBytes)
         throw new ServiceError('document_too_large',413);
-      documents.push({name,type,sourcePages:pages,bytes});
+      documents.push({name,type,sourcePages:pages,bytes,...(known?{catalogTypeId:known.id,category:known.settings?.category??null}:{})});
     }
     await scope.authorize();
     const reviewPages=[...review].sort((a,b)=>a-b);
-    const dossier=this.dossier?recordDossier(source,report,plan.documents,held,holderDifferences,reviewPages):undefined;
+    const dossier=this.dossier?recordDossier(source,report,plan.documents,held,holderDifferences,reviewPages,shared):undefined;
     if(dossier)await scope.checkpoints?.write(JSON.stringify(['dossier-v1',source.sha256]),dossier);
     return {report,documents,held,holderDifferences,reviewPages,usage,...(dossier?{dossier}:{})};
   }

@@ -26,7 +26,8 @@ import { publicAddress } from './integrations/tunnel.js';
 import type { DocumentProcessingTask,RunTask,RunResult,ReportRunProgress } from './contracts.js';
 import { RunProgressSchema } from './contracts.js';
 import { billingNotice, documentRunNotice, publicError } from './errors.js';
-import { LOCAL_DOCUMENTS, executionSettings } from './settings.js';
+import { DOCUMENT_SHARING, LOCAL_DOCUMENTS, executionSettings } from './settings.js';
+import {CatalogReader} from './document-processing/catalog.js';
 import { TraceWriter } from './traces.js';
 import {ClientDocuments} from './client-documents.js';
 import {Pleadings,type PleadingTask} from './pleadings/service.js';
@@ -60,7 +61,10 @@ async function main() {
   const preparedDocuments=new PreparedDocuments(database,preparedFiles);
   const conversations=new Conversations(database),traces=new TraceWriter(database);
   const flow=sophiaFlow(provider);
+  // Etapa 6: the catalog is read only with the sharing key on (a short cache: an edit reaches the treatment within a minute).
+  const documentCatalog=DOCUMENT_SHARING?new CatalogReader(database):undefined;
   const runtime=new AgentRuntime(flow,{
+    documentCatalog,
     documentWindow:LOCAL_DOCUMENTS?signal=>provider.reservePod(()=>pod.requireDocumentWindow(signal),signal):undefined,
     profile:id=>identity.profile(id),documents:archive,preparedDocuments,clientDocuments:new ClientDocuments(database,storage,config.settings.documentsDirectory),trainings:new Trainings(database,provider),instructions:new Instructions(database,storage),conversations,workspace:new Workspace(database),organization:new OrganizationDirectory(database),
     traces,records:new RecordManagement(database),recordSearch:(actor,authorize)=>recordSearchTool(database,actor,authorize),recordStatistics:(actor,authorize)=>recordStatisticsTool(database,actor,authorize),clientContext:(actor,authorize)=>clientContextTool(database,actor,authorize),personContext:(actor,authorize)=>personContextTool(database,actor,authorize),auditQuery:(actor,authorize)=>auditQueryTool(database,actor,authorize),caseSearch:(actor,authorize)=>caseSearchTool(database,actor,authorize),pleadingStatus:(actor,authorize,conversationId)=>pleadingStatusTool(database,actor,authorize,conversationId),
