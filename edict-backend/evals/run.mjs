@@ -10,11 +10,17 @@ import {VaultSecrets} from '/app/dist/integrations/vault.js';import {Backblaze} 
 import {createModelProvider} from '/app/dist/agents/model-router.js';import {RunPodControl,podSchedules} from '/app/dist/integrations/runpod.js';
 import {DocumentArchive} from '/app/dist/document-processing/archive.js';import {TemporaryDocuments} from '/app/dist/document-processing/temporary.js';
 import {suiteCases} from './cases.mjs';
+import {MODEL_PRICES} from '/app/dist/settings.js';
 // --suite=organizacao picks the A/B cases; --label=A names the arm of an experiment. Both stay in the raw file.
 const flags=Object.fromEntries(process.argv.filter(arg=>arg.startsWith('--')&&arg.includes('=')).map(arg=>arg.slice(2).split('=')));
 const positional=process.argv.slice(2).filter(arg=>!(arg.startsWith('--')&&arg.includes('=')));
 const cleanup=positional[0]==='--cleanup',[contextPath,rawPath,provider='openai',only]=positional.slice(cleanup?1:0);
 const suite=flags.suite??'geral',label=flags.label??null;
+// --budget=1.70 (USD): stops before a case would pass it. Cost by tokens without the cache discount (on the safe side).
+const budget=flags.budget?Number(flags.budget):Infinity;
+const priceOf=model=>MODEL_PRICES.filter(item=>model.startsWith(item.model)).sort((a,b)=>b.model.length-a.model.length)[0];
+const costOf=usage=>usage.reduce((sum,use)=>{const p=priceOf(use.model??'');return sum+(p?(use.inputTokens*p.input+use.outputTokens*p.output)/1e6:0);},0);
+let spent=0;
 const context=JSON.parse(readFileSync(contextPath,'utf8')),actor=context.actor;
 const config=readConfig(),database=createDatabase(config),conversations=new Conversations(database);
 try{
@@ -32,6 +38,8 @@ try{
     const results=[];
     try{
       for(const item of selected){
+        const average=results.length?spent/results.length:0;
+        if(spent+average>budget){console.log(`teto de US$ ${budget} alcançado: ${results.length} de ${selected.length} casos, US$ ${spent.toFixed(4)}`);break;}
         const conversationId=randomUUID(),turns=[];
         for(const raw of item.turns){
           const turn=typeof raw==='string'?{message:raw}:raw;
@@ -54,9 +62,10 @@ try{
             usage:result.usage??[]});
           if(view.status!=='completed')break;
         }
+        spent+=turns.reduce((sum,turn)=>sum+costOf(turn.usage),0);
         results.push({id:item.id,conversationId,turns});
         console.log(`${item.id.padEnd(22)} ${turns.map(turn=>`${turn.kind??turn.error} ${(turn.ms/1000).toFixed(1)}s`).join(' | ')}`);
-        writeFileSync(rawPath,JSON.stringify({provider,suite,label,startedAt:context.preparedAt,cases:results}));
+        writeFileSync(rawPath,JSON.stringify({provider,suite,label,startedAt:context.preparedAt,spentUpperBound:Number(spent.toFixed(4)),cases:results}));
       }
     }finally{await runs.close();}
   }

@@ -105,7 +105,24 @@ Com a aprovação do usuário, a variante C está no código atrás de `SOPHIA_P
 - O código confere, antes de aceitar a decisão, o que o formato deixou de garantir: fonte só entre as válidas, delegação só a capacidade deste turno e pedido no esquema dela. Uma falha usa a correção única que já existia, posta no fim da entrada para não mudar as instruções. A conferência final das fontes continua igual. Permissões e regras continuam nas ferramentas e no banco.
 - `tests/prompt-layout.test.mjs` confere as instruções e o formato idênticos entre pedidos e as três correções.
 
-Falta medir com a Sophia real: cache, custo e se a qualidade se mantém (os evals). Depende de crédito.
+**Medição com a Sophia real (23/12/2026, evals gerais, 1 rodada, teto de US$ 1,70):** a rodada parou no teto com 29 dos 35 casos (ficaram de fora 2 de cadastro, 3 de ambiguidade e 1 de memória). Comparação com a última rodada completa do layout atual (22/12, 102 pedidos):
+
+| Métrica | Layout atual | Variante C |
+|---|---|---|
+| Acerto nos 26 casos em comum | 92,3% | 96,2% |
+| Cobertura | 100% | 100% |
+| Cache (todas as chamadas) | 9,8% | 40,1% |
+| Cache da 1ª chamada da Sophia | 0% | 38,8% |
+| Custo real por pedido | US$ 0,0466 | **US$ 0,0384 (−17,6%)** |
+| Entrada média da Sophia | 11,97 mil tokens | 13,16 mil tokens (+10%: esquemas dos pedidos no fim) |
+| Tempo médio por mensagem | 10,4 s | 9,1 s |
+| Respostas recusadas e corrigidas | cerca de 2% das chamadas no histórico | 0 |
+| Violações de fontes, capacidades ou esquema | não se aplica | 0 |
+
+- As diferenças de acerto não vêm da variante C: dois casos melhoraram pela mudança da persona sobre o número dos processos, e "colegas" piorou um pouco (3 chamadas) porque a Usuária de Avaliação agora tem colegas fictícios.
+- O ganho real (−17,6%) é menor que o do experimento (−84%): só as instruções (cerca de 5 mil tokens) entram no cache; o resto da entrada (histórico, dados e o catálogo do turno com os esquemas, cerca de 8 mil tokens) muda a cada pedido. Os esquemas dos pedidos no fim aumentaram a entrada em 10%.
+- O valor do relatório (US$ 1,72) é o teto calculado sem o desconto do cache; o custo real foi US$ 1,27.
+- Depois da medição, a constante voltou para `'current'`, até a decisão do usuário.
 
 ## Próximos passos possíveis (sem decisão)
 

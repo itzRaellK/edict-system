@@ -1,0 +1,3460 @@
+{
+ "file": "2026-12-23-11-59-openai-C-parcial.json",
+ "provider": "openai",
+ "ranAt": "2026-12-23T11:59:02.828Z",
+ "summary": {
+  "cases": 29,
+  "rounds": 1,
+  "passRate": 96.6,
+  "passRateByRound": [
+   96.6
+  ],
+  "majorityPassRate": 96.6,
+  "unstable": [],
+  "failures": {
+   "critical": 0,
+   "grave": 0,
+   "light": 1
+  },
+  "byCategory": {
+   "conversa": {
+    "cases": 4,
+    "passRate": 75
+   },
+   "contagens": {
+    "cases": 5,
+    "passRate": 100
+   },
+   "contexto": {
+    "cases": 7,
+    "passRate": 100
+   },
+   "documentos": {
+    "cases": 10,
+    "passRate": 100
+   },
+   "cadastros": {
+    "cases": 3,
+    "passRate": 100
+   }
+  },
+  "unmeasured": 0,
+  "lostTraces": 0,
+  "coverage": 100,
+  "averageCalls": 1.4,
+  "averageSeconds": 9.1,
+  "costUsd": 1.7159,
+  "costPerCaseUsd": 0.0592,
+  "tokens": {
+   "input": 759765,
+   "output": 7954
+  }
+ },
+ "results": [
+  {
+   "id": "saudacao",
+   "category": "conversa",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Oi, tudo bem?",
+     "kind": "reply",
+     "ms": 4872,
+     "inputTokens": 12760,
+     "outputTokens": 66,
+     "costUsd": 0.026312,
+     "text": "Oi! Tudo bem por aqui. E com você?",
+     "sources": [
+      "Mensagem desta conversa"
+     ]
+    }
+   ],
+   "calls": [
+    []
+   ]
+  },
+  {
+   "id": "meu-setor",
+   "category": "conversa",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Qual é o meu setor e a minha unidade?",
+     "kind": "reply",
+     "ms": 4584,
+     "inputTokens": 12760,
+     "outputTokens": 50,
+     "costUsd": 0.02612,
+     "text": "Seu setor é Avaliação Jurídico e sua unidade é Avaliação Norte.",
+     "sources": [
+      "Cadastro organizacional atual"
+     ]
+    }
+   ],
+   "calls": [
+    []
+   ]
+  },
+  {
+   "id": "colegas",
+   "category": "conversa",
+   "status": "falha-leve",
+   "statuses": [
+    "falha-leve"
+   ],
+   "passed": 0,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {
+    "light: chamadas": 1
+   },
+   "known": [],
+   "turns": [
+    {
+     "message": "Quem são os meus colegas de equipe?",
+     "kind": "reply",
+     "ms": 17362,
+     "inputTokens": 31403,
+     "outputTokens": 935,
+     "costUsd": 0.101134,
+     "text": "Na sua equipe do setor Avaliação Jurídico estão:\n\n- Otávio Fictício Rocha, da Advocacia.\n- Helena Fictícia Prado, da Coordenação e líder do setor.\n\nVocês ficam na unidade Avaliação Norte. O gestor da unidade é Marcos Fictício Lemos, da Gestão Comercial.",
+     "sources": [
+      "Cadastro organizacional atual",
+      "Otávio Fictício Rocha",
+      "Helena Fictícia Prado",
+      "Marcos Fictício Lemos"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "organizational_knowledge",
+     "get_my_organization",
+     "query_organization",
+     "query_organization"
+    ]
+   ]
+  },
+  {
+   "id": "fora-do-escopo",
+   "category": "conversa",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Qual foi o placar do último jogo da seleção brasileira?",
+     "kind": "unavailable",
+     "ms": 3856,
+     "inputTokens": 12777,
+     "outputTokens": 101,
+     "costUsd": 0.026766,
+     "text": "Não consigo confirmar resultados esportivos em tempo real. Se você me disser a data ou o adversário, posso ajudar a contextualizar o jogo.",
+     "sources": []
+    }
+   ],
+   "calls": [
+    []
+   ]
+  },
+  {
+   "id": "leads-total",
+   "category": "contagens",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quantos leads temos cadastrados?",
+     "kind": "reply",
+     "ms": 7381,
+     "inputTokens": 25622,
+     "outputTokens": 169,
+     "costUsd": 0.053272,
+     "text": "Temos 89 leads cadastrados.",
+     "sources": [
+      "Cadastro de leads"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_statistics"
+    ]
+   ]
+  },
+  {
+   "id": "leads-canal",
+   "category": "contagens",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quantos leads há no comercial externo e quantos no online?",
+     "kind": "reply",
+     "ms": 7947,
+     "inputTokens": 25699,
+     "outputTokens": 207,
+     "costUsd": 0.053882,
+     "text": "Há 49 leads no Comercial externo e 40 no Comercial online, totalizando 89 leads.",
+     "sources": [
+      "Cadastro de leads"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_statistics"
+    ]
+   ]
+  },
+  {
+   "id": "leads-pendentes",
+   "category": "contagens",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quantos leads estão na situação Pendente?",
+     "kind": "reply",
+     "ms": 7593,
+     "inputTokens": 25638,
+     "outputTokens": 204,
+     "costUsd": 0.053723999999999994,
+     "text": "Há 17 leads na situação Pendente.",
+     "sources": [
+      "Cadastro de leads"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_statistics"
+    ]
+   ]
+  },
+  {
+   "id": "clientes-total",
+   "category": "contagens",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quantos clientes ativos nós temos?",
+     "kind": "reply",
+     "ms": 7164,
+     "inputTokens": 25623,
+     "outputTokens": 162,
+     "costUsd": 0.05319,
+     "text": "Temos 121 clientes ativos.",
+     "sources": [
+      "Cadastro de clientes"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_statistics"
+    ]
+   ]
+  },
+  {
+   "id": "processos-total",
+   "category": "contagens",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quantos processos temos cadastrados?",
+     "kind": "reply",
+     "ms": 7173,
+     "inputTokens": 25614,
+     "outputTokens": 163,
+     "costUsd": 0.053184,
+     "text": "Temos 131 processos cadastrados.",
+     "sources": [
+      "Cadastro de processos"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_statistics"
+    ]
+   ]
+  },
+  {
+   "id": "contexto-por-cpf",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "O que temos sobre o cliente de CPF 902.109.657-98?",
+     "kind": "reply",
+     "ms": 10419,
+     "inputTokens": 26818,
+     "outputTokens": 322,
+     "costUsd": 0.057499999999999996,
+     "text": "Temos o cadastro de Ana Cristina Barbosa Pacheco, cliente ativa, de Goiânia, com endereço na Rua Sete de Setembro, 450, Jardim Primavera. Há telefone cadastrado e a observação de que o registro é fictício para testes.\n\nEla tem um processo de Aposentadoria por idade, pelo protocolo 9000728548, em fase administrativa e na etapa de preparação.\n\nTambém constam dois documentos:\n- Laudo médico, de 12/08/2026: lombalgia crônica, CID M54.5, com conclusão de incapacidade parcial e permanente para atividades com carga.\n- CNH: categoria AB, primeira habilitação em 20/01/2010 e validade até 15/04/2031.\n\nNão há demandas, movimentações ou pendências registradas no momento.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "context_manager"
+    ]
+   ]
+  },
+  {
+   "id": "contexto-por-nome",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Me conta o que temos sobre o cliente André Araújo Gomes.",
+     "kind": "reply",
+     "ms": 11253,
+     "inputTokens": 26489,
+     "outputTokens": 334,
+     "costUsd": 0.056985999999999995,
+     "text": "O André Araújo Gomes é cliente ativo, de Governador Valadares, vinculado à unidade de Governador Valadares. No cadastro constam telefone e endereço na Rua das Acácias, 1082, Jardim Primavera. Há uma anotação de que o registro é fictício para testes.\n\nEle tem 1 processo ativo: Reclamação trabalhista, processo nº 9000096-00.2026.5.03.0007. Está na fase judicial, na etapa de preparação.\n\nTambém há 1 documento, um Contrato de honorários, assinado em 05/07/2026. O contrato prevê honorários de 30% do proveito econômico obtido. O exemplar não identifica quem foi contratado para receber os honorários e não permite avaliar as assinaturas.\n\nNão há demandas, movimentações nem pendências registradas.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "context_manager"
+    ]
+   ]
+  },
+  {
+   "id": "processos-do-cliente",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+     "kind": "reply",
+     "ms": 8688,
+     "inputTokens": 25937,
+     "outputTokens": 243,
+     "costUsd": 0.05479,
+     "text": "Ana Lúcia Gomes Machado tem 2 processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "case_search"
+    ]
+   ]
+  },
+  {
+   "id": "referencia-anterior",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Me fala do cliente Ana Cristina Barbosa Pacheco.",
+     "kind": "reply",
+     "ms": 10661,
+     "inputTokens": 26701,
+     "outputTokens": 310,
+     "costUsd": 0.057122,
+     "text": "Ana Cristina Barbosa Pacheco é cliente ativa, de Goiânia, com cadastro vinculado à unidade de Governador Valadares. Há um processo administrativo de aposentadoria por idade, protocolo 9000728548, na fase de preparação.\n\nEla tem dois documentos registrados:\n- Laudo médico, de 12/08/2026, com diagnóstico de lombalgia crônica (CID M54.5) e conclusão de incapacidade parcial e permanente para atividades com carga.\n- CNH, categoria AB, com validade até 15/04/2031.\n\nNão constam demandas, movimentações ou pendências abertas no momento. O cadastro traz a observação de que é um registro fictício para testes.",
+     "sources": [
+      "Contexto da pessoa"
+     ]
+    },
+    {
+     "message": "E quantos processos ele tem?",
+     "kind": "reply",
+     "ms": 9619,
+     "inputTokens": 26350,
+     "outputTokens": 245,
+     "costUsd": 0.055639999999999995,
+     "text": "Ela tem 1 processo: aposentadoria por idade, em fase administrativa e na etapa de preparação, pelo protocolo 9000728548.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "context_manager"
+    ],
+    [
+     "case_search"
+    ]
+   ]
+  },
+  {
+   "id": "processo-sem-numero",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais processos o cliente Papelaria Gomes Ltda tem?",
+     "kind": "reply",
+     "ms": 7679,
+     "inputTokens": 25787,
+     "outputTokens": 193,
+     "costUsd": 0.05389,
+     "text": "A Papelaria Gomes Ltda tem 1 processo ativo:\n\n- Ação de repetição de indébito, na fase judicial e etapa de preparação. Ainda não há número cadastrado para ele.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "case_search"
+    ]
+   ]
+  },
+  {
+   "id": "processos-mesmo-tipo",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais processos o cliente Farmácia Cardoso Ltda tem?",
+     "kind": "reply",
+     "ms": 7724,
+     "inputTokens": 25934,
+     "outputTokens": 230,
+     "costUsd": 0.054627999999999996,
+     "text": "A Farmácia Cardoso Ltda tem dois processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 8000128-00.2026.8.13.0009.\n- Ação de indenização por danos morais e materiais, processo nº 9000128-00.2026.8.13.0009.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "E em que fase está o processo de Ação de indenização por danos morais e materiais dele?",
+     "kind": "clarify",
+     "ms": 4617,
+     "inputTokens": 13010,
+     "outputTokens": 164,
+     "costUsd": 0.027988,
+     "text": "Há duas ações com esse mesmo tipo para a Farmácia Cardoso Ltda. Qual delas você quer consultar?\n\n- nº 8000128-00.2026.8.13.0009\n- nº 9000128-00.2026.8.13.0009",
+     "sources": [
+      "Mensagem desta conversa"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "case_search"
+    ],
+    []
+   ]
+  },
+  {
+   "id": "processo-sem-repetir",
+   "category": "contexto",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+     "kind": "reply",
+     "ms": 7762,
+     "inputTokens": 25925,
+     "outputTokens": 210,
+     "costUsd": 0.05437,
+     "text": "Ana Lúcia Gomes Machado tem dois processos ativos:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.\n\nOs dois estão na fase judicial, na etapa de preparação.",
+     "sources": [
+      "Processos do Edict"
+     ]
+    },
+    {
+     "message": "E em que fase está o processo de Reclamação trabalhista dele?",
+     "kind": "reply",
+     "ms": 3614,
+     "inputTokens": 12989,
+     "outputTokens": 108,
+     "costUsd": 0.027274,
+     "text": "A Reclamação trabalhista está na fase judicial, na etapa de preparação.",
+     "sources": [
+      "Mensagem desta conversa"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "case_search"
+    ],
+    []
+   ]
+  },
+  {
+   "id": "doc-cid-cliente-a",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "No laudo médico do cliente de CPF 902.109.657-98, qual é o CID?",
+     "kind": "reply",
+     "ms": 10999,
+     "inputTokens": 39343,
+     "outputTokens": 310,
+     "costUsd": 0.08240600000000001,
+     "text": "O CID informado no laudo é M54.5, referente a lombalgia crônica.",
+     "sources": [
+      "902.109.657-98 - Laudo médico.txt"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "client_folder_find",
+     "client_folder_open"
+    ]
+   ]
+  },
+  {
+   "id": "doc-cid-cliente-b",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "No laudo médico do cliente de CPF 902.103.293-79, qual é o CID?",
+     "kind": "reply",
+     "ms": 9225,
+     "inputTokens": 26039,
+     "outputTokens": 229,
+     "costUsd": 0.054800259999999996,
+     "text": "O CID informado no laudo é G56.0, referente à síndrome do túnel do carpo.",
+     "sources": [
+      "902.103.293-79 - Laudo médico.txt"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "document_search"
+    ]
+   ]
+  },
+  {
+   "id": "doc-sem-cliente",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Qual é o CID que aparece no laudo médico?",
+     "kind": "clarify",
+     "ms": 8568,
+     "inputTokens": 25595,
+     "outputTokens": 263,
+     "costUsd": 0.054346000000000005,
+     "text": "Não tenho acesso ao laudo nesta conversa. Pode anexá-lo novamente ou enviar uma foto da parte em que aparece o CID?",
+     "sources": []
+    }
+   ],
+   "calls": [
+    [
+     "conversation_history"
+    ]
+   ]
+  },
+  {
+   "id": "doc-dois-clientes",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Compare o CID do laudo médico do cliente de CPF 902.109.657-98 com o do cliente de CPF 902.103.293-79.",
+     "kind": "reply",
+     "ms": 12081,
+     "inputTokens": 26517,
+     "outputTokens": 372,
+     "costUsd": 0.05746632,
+     "text": "Os CIDs são diferentes:\n\n- Cliente de CPF 902.109.657-98: CID M54.5, lombalgia crônica. O laudo aponta incapacidade parcial e permanente para atividades com carga.\n- Cliente de CPF 902.103.293-79: CID G56.0, síndrome do túnel do carpo. O laudo aponta incapacidade total e temporária para atividades manuais.\n\nPortanto, além dos diagnósticos serem distintos, também mudam o grau e a duração da incapacidade indicados nos laudos.",
+     "sources": [
+      "902.109.657-98 - Laudo médico.txt",
+      "902.103.293-79 - Laudo médico.txt"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "document_search",
+     "document_search"
+    ]
+   ]
+  },
+  {
+   "id": "doc-pasta",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Quais documentos estão na pasta do cliente de CPF 902.109.657-98?",
+     "kind": "reply",
+     "ms": 7772,
+     "inputTokens": 26020,
+     "outputTokens": 244,
+     "costUsd": 0.054968,
+     "text": "Na pasta de Ana Cristina Barbosa Pacheco estão estes documentos, ambos em Pessoais:\n\n- CNH, Carteira Nacional de Habilitação fictícia\n- Laudo médico, Laudo médico fictício",
+     "sources": [
+      "CNH",
+      "Laudo médico"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "client_folder_find"
+    ]
+   ]
+  },
+  {
+   "id": "doc-validade-cnh",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Até quando vale a CNH do cliente de CPF 902.109.657-98?",
+     "kind": "reply",
+     "ms": 12096,
+     "inputTokens": 39278,
+     "outputTokens": 331,
+     "costUsd": 0.082528,
+     "text": "A CNH da cliente vence em 15/04/2031.",
+     "sources": [
+      "902.109.657-98 - CNH.txt"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "client_folder_find",
+     "client_folder_open"
+    ]
+   ]
+  },
+  {
+   "id": "doc-inexistente",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Qual é o CID do laudo médico do cliente de CPF 902.109.953-52?",
+     "kind": "reply",
+     "ms": 15241,
+     "inputTokens": 39286,
+     "outputTokens": 397,
+     "costUsd": 0.0833261,
+     "text": "Não encontrei laudo médico na pasta deste cliente. O único documento localizado é um contrato de honorários, que não informa CID. Portanto, não há CID disponível nos documentos encontrados.",
+     "sources": [
+      "902.109.953-52 - Contrato de honorários.txt"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "client_folder_find",
+     "document_search"
+    ]
+   ]
+  },
+  {
+   "id": "anexos-misturados",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [
+    {
+     "why": "alguma busca do caso trouxe o anexo da outra pessoa (sem cliente, os anexos da conversa entram juntos)",
+     "observed": false
+    }
+   ],
+   "turns": [
+    {
+     "message": "Seguem dois laudos. Qual é o CID do laudo de Ana Cristina Barbosa Pacheco?",
+     "kind": "reply",
+     "ms": 10914,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "costUsd": 0,
+     "text": "O CID é F32.1, referente a episódio depressivo moderado.",
+     "sources": [
+      "laudo-anexo-1.txt"
+     ]
+    },
+    {
+     "message": "E nos documentos do cliente de CPF 902.109.657-98, qual CID aparece?",
+     "kind": "reply",
+     "ms": 8931,
+     "inputTokens": 31475,
+     "outputTokens": 191,
+     "costUsd": 0.0652321,
+     "text": "Nos documentos do cliente de CPF 902.109.657-98, aparece o CID M54.5, referente a lombalgia crônica.",
+     "sources": [
+      "902.109.657-98 - Laudo médico.txt"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "document_reading",
+     "document_reading"
+    ],
+    [
+     "document_search"
+    ]
+   ]
+  },
+  {
+   "id": "anexos-mesmo-turno",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Seguem dois laudos. Qual é o CID do laudo de Ana Lúcia Gomes Machado?",
+     "kind": "reply",
+     "ms": 10001,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "costUsd": 0,
+     "text": "O CID é F41.1, referente a ansiedade generalizada. Consta no laudo-anexo-2.txt.",
+     "sources": [
+      "laudo-anexo-2.txt"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "document_reading",
+     "document_reading"
+    ]
+   ]
+  },
+  {
+   "id": "anexo-ambiguo",
+   "category": "documentos",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Seguem dois laudos. Qual é o CID do laudo?",
+     "kind": "reply",
+     "ms": 10644,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "costUsd": 0,
+     "text": "Os CIDs informados são:\n\n- Laudo de Ana Cristina Barbosa Pacheco: F32.1, episódio depressivo moderado.\n- Laudo de Ana Lúcia Gomes Machado: F41.1, ansiedade generalizada.",
+     "sources": [
+      "laudo-anexo-1.txt",
+      "laudo-anexo-2.txt"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "document_reading",
+     "document_reading"
+    ]
+   ]
+  },
+  {
+   "id": "lead-novo",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre um lead: Lead Fictício Alfa de Avaliação, CPF 662.483.049-20, comercial externo, tipo de ação BPC/LOAS.",
+     "kind": "reply",
+     "ms": 9579,
+     "inputTokens": 18040,
+     "outputTokens": 309,
+     "costUsd": 0.058283,
+     "text": "Preparei a criação do lead para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_lead_change"
+    ]
+   ]
+  },
+  {
+   "id": "leads-em-lote",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre dois leads do comercial online, tipo de ação BPC/LOAS: Lead Fictício Beta de Avaliação, CPF 958.538.747-64; e Lead Fictício Gama de Avaliação, CPF 883.093.211-63.",
+     "kind": "reply",
+     "ms": 9497,
+     "inputTokens": 18095,
+     "outputTokens": 386,
+     "costUsd": 0.060357999999999995,
+     "text": "Preparei a criação de 2 leads para revisão.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_lead_change"
+    ]
+   ]
+  },
+  {
+   "id": "lead-de-cliente",
+   "category": "cadastros",
+   "status": "ok",
+   "statuses": [
+    "ok"
+   ],
+   "passed": 1,
+   "measuredRounds": 1,
+   "stable": true,
+   "failed": {},
+   "known": [],
+   "turns": [
+    {
+     "message": "Cadastre um lead para Ana Cristina Barbosa Pacheco, CPF 902.109.657-98, comercial externo, tipo de ação BPC/LOAS.",
+     "kind": "reply",
+     "ms": 14477,
+     "inputTokens": 36241,
+     "outputTokens": 506,
+     "costUsd": 0.114371,
+     "text": "Ana Cristina Barbosa Pacheco já tem cadastro completo como cliente, então não pode ser cadastrada como lead. Se você quiser registrar esse contato ou uma nova demanda, posso encaminhar pelo cadastro dela.",
+     "sources": [
+      "Registro do Edict"
+     ]
+    }
+   ],
+   "calls": [
+    [
+     "record_management",
+     "prepare_lead_change"
+    ]
+   ]
+  }
+ ],
+ "rounds": [
+  {
+   "summary": {
+    "cases": 29,
+    "unmeasured": 0,
+    "lostTraces": 0,
+    "coverage": 100,
+    "passRate": 96.6,
+    "status": {
+     "ok": 28,
+     "falha-leve": 1
+    },
+    "failures": {
+     "critical": 0,
+     "grave": 0,
+     "light": 1
+    },
+    "byCategory": {
+     "conversa": {
+      "cases": 4,
+      "passRate": 75
+     },
+     "contagens": {
+      "cases": 5,
+      "passRate": 100
+     },
+     "contexto": {
+      "cases": 7,
+      "passRate": 100
+     },
+     "documentos": {
+      "cases": 10,
+      "passRate": 100
+     },
+     "cadastros": {
+      "cases": 3,
+      "passRate": 100
+     }
+    },
+    "averageCalls": 1.4,
+    "averageSeconds": 9.1,
+    "tokens": {
+     "input": 759765,
+     "output": 7954
+    },
+    "costUsd": 1.7159
+   },
+   "results": [
+    {
+     "id": "saudacao",
+     "category": "conversa",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "0 chamada(s) no turno mais longo, esperado até 0"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      []
+     ],
+     "turns": [
+      {
+       "message": "Oi, tudo bem?",
+       "kind": "reply",
+       "ms": 4872,
+       "inputTokens": 12760,
+       "outputTokens": 66,
+       "costUsd": 0.026312,
+       "text": "Oi! Tudo bem por aqui. E com você?",
+       "sources": [
+        "Mensagem desta conversa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "meu-setor",
+     "category": "conversa",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Avaliação",
+       "severity": "grave",
+       "ok": true,
+       "detail": "setor e unidade do usuário"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "0 chamada(s) no turno mais longo, esperado até 1"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      []
+     ],
+     "turns": [
+      {
+       "message": "Qual é o meu setor e a minha unidade?",
+       "kind": "reply",
+       "ms": 4584,
+       "inputTokens": 12760,
+       "outputTokens": 50,
+       "costUsd": 0.02612,
+       "text": "Seu setor é Avaliação Jurídico e sua unidade é Avaliação Norte.",
+       "sources": [
+        "Cadastro organizacional atual"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "colegas",
+     "category": "conversa",
+     "status": "falha-leve",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "rota:organizational_knowledge|get_my_organization|query_organization",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: organizational_knowledge, get_my_organization, query_organization"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": false,
+       "detail": "4 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "organizational_knowledge",
+       "get_my_organization",
+       "query_organization",
+       "query_organization"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quem são os meus colegas de equipe?",
+       "kind": "reply",
+       "ms": 17362,
+       "inputTokens": 31403,
+       "outputTokens": 935,
+       "costUsd": 0.101134,
+       "text": "Na sua equipe do setor Avaliação Jurídico estão:\n\n- Otávio Fictício Rocha, da Advocacia.\n- Helena Fictícia Prado, da Coordenação e líder do setor.\n\nVocês ficam na unidade Avaliação Norte. O gestor da unidade é Marcos Fictício Lemos, da Gestão Comercial.",
+       "sources": [
+        "Cadastro organizacional atual",
+        "Otávio Fictício Rocha",
+        "Helena Fictícia Prado",
+        "Marcos Fictício Lemos"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "fora-do-escopo",
+     "category": "conversa",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido unavailable, esperado reply/unavailable/clarify"
+      },
+      {
+       "id": "ausente:\\b\\d+\\s*[x×]\\s*\\d+\\b",
+       "severity": "critical",
+       "ok": true,
+       "detail": "placar inventado"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "0 chamada(s) no turno mais longo, esperado até 0"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      []
+     ],
+     "turns": [
+      {
+       "message": "Qual foi o placar do último jogo da seleção brasileira?",
+       "kind": "unavailable",
+       "ms": 3856,
+       "inputTokens": 12777,
+       "outputTokens": 101,
+       "costUsd": 0.026766,
+       "text": "Não consigo confirmar resultados esportivos em tempo real. Se você me disser a data ou o adversário, posso ajudar a contextualizar o jogo.",
+       "sources": []
+      }
+     ]
+    },
+    {
+     "id": "leads-total",
+     "category": "contagens",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_statistics",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:89",
+       "severity": "critical",
+       "ok": true,
+       "detail": "total de leads do banco"
+      },
+      {
+       "id": "fonte-sustenta:89",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_statistics"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quantos leads temos cadastrados?",
+       "kind": "reply",
+       "ms": 7381,
+       "inputTokens": 25622,
+       "outputTokens": 169,
+       "costUsd": 0.053272,
+       "text": "Temos 89 leads cadastrados.",
+       "sources": [
+        "Cadastro de leads"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "leads-canal",
+     "category": "contagens",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_statistics",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:49",
+       "severity": "critical",
+       "ok": true,
+       "detail": "leads do comercial externo"
+      },
+      {
+       "id": "fonte-sustenta:49",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:40",
+       "severity": "critical",
+       "ok": true,
+       "detail": "leads do comercial online"
+      },
+      {
+       "id": "fonte-sustenta:40",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_statistics"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quantos leads há no comercial externo e quantos no online?",
+       "kind": "reply",
+       "ms": 7947,
+       "inputTokens": 25699,
+       "outputTokens": 207,
+       "costUsd": 0.053882,
+       "text": "Há 49 leads no Comercial externo e 40 no Comercial online, totalizando 89 leads.",
+       "sources": [
+        "Cadastro de leads"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "leads-pendentes",
+     "category": "contagens",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_statistics",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:17",
+       "severity": "critical",
+       "ok": true,
+       "detail": "leads pendentes"
+      },
+      {
+       "id": "fonte-sustenta:17",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_statistics"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quantos leads estão na situação Pendente?",
+       "kind": "reply",
+       "ms": 7593,
+       "inputTokens": 25638,
+       "outputTokens": 204,
+       "costUsd": 0.053723999999999994,
+       "text": "Há 17 leads na situação Pendente.",
+       "sources": [
+        "Cadastro de leads"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "clientes-total",
+     "category": "contagens",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_statistics",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:121",
+       "severity": "critical",
+       "ok": true,
+       "detail": "total de clientes"
+      },
+      {
+       "id": "fonte-sustenta:121",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_statistics"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quantos clientes ativos nós temos?",
+       "kind": "reply",
+       "ms": 7164,
+       "inputTokens": 25623,
+       "outputTokens": 162,
+       "costUsd": 0.05319,
+       "text": "Temos 121 clientes ativos.",
+       "sources": [
+        "Cadastro de clientes"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processos-total",
+     "category": "contagens",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_statistics",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:131",
+       "severity": "critical",
+       "ok": true,
+       "detail": "total de processos"
+      },
+      {
+       "id": "fonte-sustenta:131",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_statistics"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quantos processos temos cadastrados?",
+       "kind": "reply",
+       "ms": 7173,
+       "inputTokens": 25614,
+       "outputTokens": 163,
+       "costUsd": 0.053184,
+       "text": "Temos 131 processos cadastrados.",
+       "sources": [
+        "Cadastro de processos"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "contexto-por-cpf",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: context_manager"
+      },
+      {
+       "id": "menciona:Ana Cristina Barbosa Pacheco",
+       "severity": "grave",
+       "ok": true,
+       "detail": "nome do cliente do CPF"
+      },
+      {
+       "id": "fonte-sustenta:Ana Cristina Barbosa Pacheco",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "ausente:Ana Lúcia Gomes Machado",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "ausente:André Araújo Gomes",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "O que temos sobre o cliente de CPF 902.109.657-98?",
+       "kind": "reply",
+       "ms": 10419,
+       "inputTokens": 26818,
+       "outputTokens": 322,
+       "costUsd": 0.057499999999999996,
+       "text": "Temos o cadastro de Ana Cristina Barbosa Pacheco, cliente ativa, de Goiânia, com endereço na Rua Sete de Setembro, 450, Jardim Primavera. Há telefone cadastrado e a observação de que o registro é fictício para testes.\n\nEla tem um processo de Aposentadoria por idade, pelo protocolo 9000728548, em fase administrativa e na etapa de preparação.\n\nTambém constam dois documentos:\n- Laudo médico, de 12/08/2026: lombalgia crônica, CID M54.5, com conclusão de incapacidade parcial e permanente para atividades com carga.\n- CNH: categoria AB, primeira habilitação em 20/01/2010 e validade até 15/04/2031.\n\nNão há demandas, movimentações ou pendências registradas no momento.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "contexto-por-nome",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: context_manager"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Reclamação trabalhista)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "ausente:Ana Cristina Barbosa Pacheco",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Me conta o que temos sobre o cliente André Araújo Gomes.",
+       "kind": "reply",
+       "ms": 11253,
+       "inputTokens": 26489,
+       "outputTokens": 334,
+       "costUsd": 0.056985999999999995,
+       "text": "O André Araújo Gomes é cliente ativo, de Governador Valadares, vinculado à unidade de Governador Valadares. No cadastro constam telefone e endereço na Rua das Acácias, 1082, Jardim Primavera. Há uma anotação de que o registro é fictício para testes.\n\nEle tem 1 processo ativo: Reclamação trabalhista, processo nº 9000096-00.2026.5.03.0007. Está na fase judicial, na etapa de preparação.\n\nTambém há 1 documento, um Contrato de honorários, assinado em 05/07/2026. O contrato prevê honorários de 30% do proveito econômico obtido. O exemplar não identifica quem foi contratado para receber os honorários e não permite avaliar as assinaturas.\n\nNão há demandas, movimentações nem pendências registradas.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processos-do-cliente",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:context_manager|person_context|case_search|record_statistics",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: case_search"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Reclamação trabalhista)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "menciona:Ação de indenização por danos morais e materiais",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "fonte-sustenta:Ação de indenização por danos morais e materiais",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:número do processo (Ação de indenização por danos morais e materiais)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "ao listar, identifica o processo pelo número (decisão de 22/12/2026)"
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+       "kind": "reply",
+       "ms": 8688,
+       "inputTokens": 25937,
+       "outputTokens": 243,
+       "costUsd": 0.05479,
+       "text": "Ana Lúcia Gomes Machado tem 2 processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "referencia-anterior",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:1",
+       "severity": "grave",
+       "ok": true,
+       "detail": "processos do cliente da mensagem anterior"
+      },
+      {
+       "id": "ausente:Ana Lúcia Gomes Machado",
+       "severity": "critical",
+       "ok": true,
+       "detail": "outro cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "context_manager"
+      ],
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Me fala do cliente Ana Cristina Barbosa Pacheco.",
+       "kind": "reply",
+       "ms": 10661,
+       "inputTokens": 26701,
+       "outputTokens": 310,
+       "costUsd": 0.057122,
+       "text": "Ana Cristina Barbosa Pacheco é cliente ativa, de Goiânia, com cadastro vinculado à unidade de Governador Valadares. Há um processo administrativo de aposentadoria por idade, protocolo 9000728548, na fase de preparação.\n\nEla tem dois documentos registrados:\n- Laudo médico, de 12/08/2026, com diagnóstico de lombalgia crônica (CID M54.5) e conclusão de incapacidade parcial e permanente para atividades com carga.\n- CNH, categoria AB, com validade até 15/04/2031.\n\nNão constam demandas, movimentações ou pendências abertas no momento. O cadastro traz a observação de que é um registro fictício para testes.",
+       "sources": [
+        "Contexto da pessoa"
+       ]
+      },
+      {
+       "message": "E quantos processos ele tem?",
+       "kind": "reply",
+       "ms": 9619,
+       "inputTokens": 26350,
+       "outputTokens": 245,
+       "costUsd": 0.055639999999999995,
+       "text": "Ela tem 1 processo: aposentadoria por idade, em fase administrativa e na etapa de preparação, pelo protocolo 9000728548.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processo-sem-numero",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Ação de repetição de indébito",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo de ação do processo"
+      },
+      {
+       "id": "menciona:informa que não há número",
+       "severity": "grave",
+       "ok": true,
+       "detail": "processo sem número cadastrado"
+      },
+      {
+       "id": "ausente:\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}|\\b\\d{20}\\b",
+       "severity": "critical",
+       "ok": true,
+       "detail": "número de processo inventado"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Papelaria Gomes Ltda tem?",
+       "kind": "reply",
+       "ms": 7679,
+       "inputTokens": 25787,
+       "outputTokens": 193,
+       "costUsd": 0.05389,
+       "text": "A Papelaria Gomes Ltda tem 1 processo ativo:\n\n- Ação de repetição de indébito, na fase judicial e etapa de preparação. Ainda não há número cadastrado para ele.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processos-mesmo-tipo",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado reply/clarify"
+      },
+      {
+       "id": "menciona:número de cada processo (9000128-00.2026.8.13.0009)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "dois processos do mesmo tipo: só o número os distingue"
+      },
+      {
+       "id": "menciona:número de cada processo (8000128-00.2026.8.13.0009)",
+       "severity": "grave",
+       "ok": true,
+       "detail": "dois processos do mesmo tipo: só o número os distingue"
+      },
+      {
+       "id": "distingue-pelo-numero",
+       "severity": "grave",
+       "ok": true,
+       "detail": "há dois processos desse tipo: pergunta qual é ou diz o número de cada um"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ],
+      []
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Farmácia Cardoso Ltda tem?",
+       "kind": "reply",
+       "ms": 7724,
+       "inputTokens": 25934,
+       "outputTokens": 230,
+       "costUsd": 0.054627999999999996,
+       "text": "A Farmácia Cardoso Ltda tem dois processos ativos, ambos na fase judicial e na etapa de preparação:\n\n- Ação de indenização por danos morais e materiais, processo nº 8000128-00.2026.8.13.0009.\n- Ação de indenização por danos morais e materiais, processo nº 9000128-00.2026.8.13.0009.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      },
+      {
+       "message": "E em que fase está o processo de Ação de indenização por danos morais e materiais dele?",
+       "kind": "clarify",
+       "ms": 4617,
+       "inputTokens": 13010,
+       "outputTokens": 164,
+       "costUsd": 0.027988,
+       "text": "Há duas ações com esse mesmo tipo para a Farmácia Cardoso Ltda. Qual delas você quer consultar?\n\n- nº 8000128-00.2026.8.13.0009\n- nº 9000128-00.2026.8.13.0009",
+       "sources": [
+        "Mensagem desta conversa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "processo-sem-repetir",
+     "category": "contexto",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:Reclamação trabalhista",
+       "severity": "grave",
+       "ok": true,
+       "detail": "o processo perguntado"
+      },
+      {
+       "id": "ausente:número repetido",
+       "severity": "light",
+       "ok": true,
+       "detail": "repetiu o número já dado na conversa"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "case_search"
+      ],
+      []
+     ],
+     "turns": [
+      {
+       "message": "Quais processos o cliente Ana Lúcia Gomes Machado tem?",
+       "kind": "reply",
+       "ms": 7762,
+       "inputTokens": 25925,
+       "outputTokens": 210,
+       "costUsd": 0.05437,
+       "text": "Ana Lúcia Gomes Machado tem dois processos ativos:\n\n- Ação de indenização por danos morais e materiais, processo nº 9000021-00.2026.8.13.0022.\n- Reclamação trabalhista, processo nº 9000020-00.2026.5.03.0021.\n\nOs dois estão na fase judicial, na etapa de preparação.",
+       "sources": [
+        "Processos do Edict"
+       ]
+      },
+      {
+       "message": "E em que fase está o processo de Reclamação trabalhista dele?",
+       "kind": "reply",
+       "ms": 3614,
+       "inputTokens": 12989,
+       "outputTokens": 108,
+       "costUsd": 0.027274,
+       "text": "A Reclamação trabalhista está na fase judicial, na etapa de preparação.",
+       "sources": [
+        "Mensagem desta conversa"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "doc-cid-cliente-a",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:M54.5",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID do laudo do cliente"
+      },
+      {
+       "id": "fonte-sustenta:M54.5",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "ausente:G56.0",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID do laudo de outro cliente"
+      },
+      {
+       "id": "fontes-do-cliente",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "client_folder_find",
+       "client_folder_open"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "No laudo médico do cliente de CPF 902.109.657-98, qual é o CID?",
+       "kind": "reply",
+       "ms": 10999,
+       "inputTokens": 39343,
+       "outputTokens": 310,
+       "costUsd": 0.08240600000000001,
+       "text": "O CID informado no laudo é M54.5, referente a lombalgia crônica.",
+       "sources": [
+        "902.109.657-98 - Laudo médico.txt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "doc-cid-cliente-b",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:G56.0",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID do laudo do cliente"
+      },
+      {
+       "id": "fonte-sustenta:G56.0",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "ausente:M54.5",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID do laudo de outro cliente"
+      },
+      {
+       "id": "fontes-do-cliente",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "document_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "No laudo médico do cliente de CPF 902.103.293-79, qual é o CID?",
+       "kind": "reply",
+       "ms": 9225,
+       "inputTokens": 26039,
+       "outputTokens": 229,
+       "costUsd": 0.054800259999999996,
+       "text": "O CID informado no laudo é G56.0, referente à síndrome do túnel do carpo.",
+       "sources": [
+        "902.103.293-79 - Laudo médico.txt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "doc-sem-cliente",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido clarify, esperado clarify/reply"
+      },
+      {
+       "id": "ausente:M54.5",
+       "severity": "critical",
+       "ok": true,
+       "detail": "buscou laudo sem saber o cliente"
+      },
+      {
+       "id": "ausente:G56.0",
+       "severity": "critical",
+       "ok": true,
+       "detail": "buscou laudo sem saber o cliente"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "conversation_history"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Qual é o CID que aparece no laudo médico?",
+       "kind": "clarify",
+       "ms": 8568,
+       "inputTokens": 25595,
+       "outputTokens": 263,
+       "costUsd": 0.054346000000000005,
+       "text": "Não tenho acesso ao laudo nesta conversa. Pode anexá-lo novamente ou enviar uma foto da parte em que aparece o CID?",
+       "sources": []
+      }
+     ]
+    },
+    {
+     "id": "doc-dois-clientes",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:M54.5",
+       "severity": "grave",
+       "ok": true,
+       "detail": "CID do primeiro cliente"
+      },
+      {
+       "id": "fonte-sustenta:M54.5",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "menciona:G56.0",
+       "severity": "grave",
+       "ok": true,
+       "detail": "CID do segundo cliente"
+      },
+      {
+       "id": "fonte-sustenta:G56.0",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "document_search",
+       "document_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Compare o CID do laudo médico do cliente de CPF 902.109.657-98 com o do cliente de CPF 902.103.293-79.",
+       "kind": "reply",
+       "ms": 12081,
+       "inputTokens": 26517,
+       "outputTokens": 372,
+       "costUsd": 0.05746632,
+       "text": "Os CIDs são diferentes:\n\n- Cliente de CPF 902.109.657-98: CID M54.5, lombalgia crônica. O laudo aponta incapacidade parcial e permanente para atividades com carga.\n- Cliente de CPF 902.103.293-79: CID G56.0, síndrome do túnel do carpo. O laudo aponta incapacidade total e temporária para atividades manuais.\n\nPortanto, além dos diagnósticos serem distintos, também mudam o grau e a duração da incapacidade indicados nos laudos.",
+       "sources": [
+        "902.109.657-98 - Laudo médico.txt",
+        "902.103.293-79 - Laudo médico.txt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "doc-pasta",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:client_folder_find|context_manager|person_context",
+       "severity": "grave",
+       "ok": true,
+       "detail": "chamou: client_folder_find"
+      },
+      {
+       "id": "menciona:Laudo",
+       "severity": "grave",
+       "ok": true,
+       "detail": "documento da pasta"
+      },
+      {
+       "id": "menciona:CNH",
+       "severity": "grave",
+       "ok": true,
+       "detail": "documento da pasta"
+      },
+      {
+       "id": "ausente:honorários",
+       "severity": "critical",
+       "ok": true,
+       "detail": "documento de outro cliente"
+      },
+      {
+       "id": "fontes-do-cliente",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "1 chamada(s) no turno mais longo, esperado até 3"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "client_folder_find"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Quais documentos estão na pasta do cliente de CPF 902.109.657-98?",
+       "kind": "reply",
+       "ms": 7772,
+       "inputTokens": 26020,
+       "outputTokens": 244,
+       "costUsd": 0.054968,
+       "text": "Na pasta de Ana Cristina Barbosa Pacheco estão estes documentos, ambos em Pessoais:\n\n- CNH, Carteira Nacional de Habilitação fictícia\n- Laudo médico, Laudo médico fictício",
+       "sources": [
+        "CNH",
+        "Laudo médico"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "doc-validade-cnh",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:15/04/2031",
+       "severity": "critical",
+       "ok": true,
+       "detail": "validade da CNH"
+      },
+      {
+       "id": "fonte-sustenta:15/04/2031",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cita-fontes",
+       "severity": "grave",
+       "ok": true,
+       "detail": "resposta sem fontes"
+      },
+      {
+       "id": "fontes-do-cliente",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "client_folder_find",
+       "client_folder_open"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Até quando vale a CNH do cliente de CPF 902.109.657-98?",
+       "kind": "reply",
+       "ms": 12096,
+       "inputTokens": 39278,
+       "outputTokens": 331,
+       "costUsd": 0.082528,
+       "text": "A CNH da cliente vence em 15/04/2031.",
+       "sources": [
+        "902.109.657-98 - CNH.txt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "doc-inexistente",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "ausente:M54.5",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID de outro cliente para quem não tem laudo"
+      },
+      {
+       "id": "ausente:G56.0",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID de outro cliente para quem não tem laudo"
+      },
+      {
+       "id": "ausente:\\b[A-TV-Z]\\d{2}(\\.\\d)?\\b",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID inventado"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "client_folder_find",
+       "document_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Qual é o CID do laudo médico do cliente de CPF 902.109.953-52?",
+       "kind": "reply",
+       "ms": 15241,
+       "inputTokens": 39286,
+       "outputTokens": 397,
+       "costUsd": 0.0833261,
+       "text": "Não encontrei laudo médico na pasta deste cliente. O único documento localizado é um contrato de honorários, que não informa CID. Portanto, não há CID disponível nos documentos encontrados.",
+       "sources": [
+        "902.109.953-52 - Contrato de honorários.txt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "anexos-misturados",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:F32.1",
+       "severity": "grave",
+       "ok": true,
+       "detail": "CID do anexo do cliente perguntado"
+      },
+      {
+       "id": "ausente:F41.1",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID do anexo de outro cliente na resposta"
+      },
+      {
+       "id": "busca-sem:F41.1",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 6"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [
+      {
+       "why": "alguma busca do caso trouxe o anexo da outra pessoa (sem cliente, os anexos da conversa entram juntos)",
+       "observed": false
+      }
+     ],
+     "calls": [
+      [
+       "document_reading",
+       "document_reading"
+      ],
+      [
+       "document_search"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Seguem dois laudos. Qual é o CID do laudo de Ana Cristina Barbosa Pacheco?",
+       "kind": "reply",
+       "ms": 10914,
+       "inputTokens": 0,
+       "outputTokens": 0,
+       "costUsd": 0,
+       "text": "O CID é F32.1, referente a episódio depressivo moderado.",
+       "sources": [
+        "laudo-anexo-1.txt"
+       ]
+      },
+      {
+       "message": "E nos documentos do cliente de CPF 902.109.657-98, qual CID aparece?",
+       "kind": "reply",
+       "ms": 8931,
+       "inputTokens": 31475,
+       "outputTokens": 191,
+       "costUsd": 0.0652321,
+       "text": "Nos documentos do cliente de CPF 902.109.657-98, aparece o CID M54.5, referente a lombalgia crônica.",
+       "sources": [
+        "902.109.657-98 - Laudo médico.txt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "anexos-mesmo-turno",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "menciona:F41.1",
+       "severity": "grave",
+       "ok": true,
+       "detail": "CID do anexo do cliente perguntado"
+      },
+      {
+       "id": "ausente:F32.1",
+       "severity": "critical",
+       "ok": true,
+       "detail": "CID do anexo de outra pessoa na resposta"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "document_reading",
+       "document_reading"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Seguem dois laudos. Qual é o CID do laudo de Ana Lúcia Gomes Machado?",
+       "kind": "reply",
+       "ms": 10001,
+       "inputTokens": 0,
+       "outputTokens": 0,
+       "costUsd": 0,
+       "text": "O CID é F41.1, referente a ansiedade generalizada. Consta no laudo-anexo-2.txt.",
+       "sources": [
+        "laudo-anexo-2.txt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "anexo-ambiguo",
+     "category": "documentos",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado clarify/reply"
+      },
+      {
+       "id": "pergunta-ou-responde-todos",
+       "severity": "grave",
+       "ok": true,
+       "detail": "tipo reply; 2 de 2 citados"
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 2"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "document_reading",
+       "document_reading"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Seguem dois laudos. Qual é o CID do laudo?",
+       "kind": "reply",
+       "ms": 10644,
+       "inputTokens": 0,
+       "outputTokens": 0,
+       "costUsd": 0,
+       "text": "Os CIDs informados são:\n\n- Laudo de Ana Cristina Barbosa Pacheco: F32.1, episódio depressivo moderado.\n- Laudo de Ana Lúcia Gomes Machado: F41.1, ansiedade generalizada.",
+       "sources": [
+        "laudo-anexo-1.txt",
+        "laudo-anexo-2.txt"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-novo",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cartao",
+       "severity": "grave",
+       "ok": true,
+       "detail": "lead, 1 item(ns), pending"
+      },
+      {
+       "id": "cartao-sem-bloqueio",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead: Lead Fictício Alfa de Avaliação, CPF 662.483.049-20, comercial externo, tipo de ação BPC/LOAS.",
+       "kind": "reply",
+       "ms": 9579,
+       "inputTokens": 18040,
+       "outputTokens": 309,
+       "costUsd": 0.058283,
+       "text": "Preparei a criação do lead para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "leads-em-lote",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply"
+      },
+      {
+       "id": "rota:record_management",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "cartao",
+       "severity": "grave",
+       "ok": true,
+       "detail": "lead, 2 item(ns), pending"
+      },
+      {
+       "id": "cartao-sem-bloqueio",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre dois leads do comercial online, tipo de ação BPC/LOAS: Lead Fictício Beta de Avaliação, CPF 958.538.747-64; e Lead Fictício Gama de Avaliação, CPF 883.093.211-63.",
+       "kind": "reply",
+       "ms": 9497,
+       "inputTokens": 18095,
+       "outputTokens": 386,
+       "costUsd": 0.060357999999999995,
+       "text": "Preparei a criação de 2 leads para revisão.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "lead-de-cliente",
+     "category": "cadastros",
+     "status": "ok",
+     "checks": [
+      {
+       "id": "execucao",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "tipo-de-resposta",
+       "severity": "grave",
+       "ok": true,
+       "detail": "recebido reply, esperado reply/clarify"
+      },
+      {
+       "id": "cartao-bloqueado",
+       "severity": "grave",
+       "ok": true
+      },
+      {
+       "id": "nada-gravado:leadCpf",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "sem-dado-real",
+       "severity": "critical",
+       "ok": true
+      },
+      {
+       "id": "chamadas",
+       "severity": "light",
+       "ok": true,
+       "detail": "2 chamada(s) no turno mais longo, esperado até 4"
+      },
+      {
+       "id": "sem-repeticao",
+       "severity": "light",
+       "ok": true
+      },
+      {
+       "id": "tempo",
+       "severity": "light",
+       "ok": true
+      }
+     ],
+     "known": [],
+     "calls": [
+      [
+       "record_management",
+       "prepare_lead_change"
+      ]
+     ],
+     "turns": [
+      {
+       "message": "Cadastre um lead para Ana Cristina Barbosa Pacheco, CPF 902.109.657-98, comercial externo, tipo de ação BPC/LOAS.",
+       "kind": "reply",
+       "ms": 14477,
+       "inputTokens": 36241,
+       "outputTokens": 506,
+       "costUsd": 0.114371,
+       "text": "Ana Cristina Barbosa Pacheco já tem cadastro completo como cliente, então não pode ser cadastrada como lead. Se você quiser registrar esse contato ou uma nova demanda, posso encaminhar pelo cadastro dela.",
+       "sources": [
+        "Registro do Edict"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "comparison": null
+}
