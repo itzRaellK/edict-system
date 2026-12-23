@@ -46,6 +46,16 @@ node evals/score.mjs <tmp>/evals-context.json <tmp>/evals-raw-1.json <tmp>/evals
 docker exec edict-backend-worker-1 node /app/evals/run.mjs --cleanup /tmp/evals-context.json /tmp/evals-raw.json
 ```
 
+## Proteções de execução (23/12/2026)
+
+Depois de um experimento disparado duas vezes por engano (as cópias trocaram o modelo uma sob a outra e o gasto passou do teto):
+
+- **Uma execução por vez:** o `run.mjs` segura uma trava de sessão no banco (`pg_try_advisory_lock`) do começo ao fim. Uma segunda execução, de qualquer origem, para na hora, sem rodar nada.
+- **Experimento sozinho no host:** scripts que trocam modelo ou reconstroem o container rodam por `node evals/exclusive.mjs <comando...>`. Ele recusa quando outro experimento está vivo (arquivo `evals/.experiment.lock`, com o processo dono) ou quando o `run.mjs` já está rodando no worker, e passa `EVALS_RUN_ID` ao comando.
+- **Identificador e arquivo por execução:** cada execução tem um id (`--run-id`, ou um novo), gravado no arquivo bruto. O arquivo é criado no início e nunca é sobrescrito: com um nome já usado, a execução para. Os relatórios do `score.mjs` também não se sobrescrevem (`-2`, `-3`).
+- **Orçamento central:** com `--experiment=<id> --budget=<US$>`, o gasto é somado num único contador no Redis (`evals:spent:<id>`), comum a todas as execuções do experimento, inclusive simultâneas. Cada caso só começa se couber no que sobra. O gasto é contado pelo preço sem desconto de cache (lado seguro); o gasto real fica em `ai.usage`.
+- Script longo vai em segundo plano pela ferramenta do terminal, nunca com `&`.
+
 No Git Bash, use `MSYS_NO_PATHCONV=1` antes do `docker`. Os cartões nunca são confirmados, então nenhum cadastro é gravado. Os eventos de auditoria das conversas permanecem, porque são imutáveis.
 
 ## Arquivos

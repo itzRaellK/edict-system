@@ -3,7 +3,7 @@
 // because the traces go with them. Runs inside the worker container:
 //   docker exec edict-backend-worker-1 node /app/evals/run.mjs /tmp/evals-context.json /tmp/evals-raw.json [openai] [casos]
 //   docker exec edict-backend-worker-1 node /app/evals/run.mjs --cleanup /tmp/evals-context.json /tmp/evals-raw.json
-import {randomUUID} from 'node:crypto';import {readFileSync,writeFileSync} from 'node:fs';import {Readable} from 'node:stream';
+import {randomUUID} from 'node:crypto';import {readFileSync,writeFileSync,existsSync} from 'node:fs';import {Redis} from 'ioredis';import {Readable} from 'node:stream';
 import {readConfig} from '/app/dist/config.js';import {createDatabase} from '/app/dist/database.js';
 import {Conversations} from '/app/dist/conversations.js';import {RunQueue} from '/app/dist/jobs.js';
 import {VaultSecrets} from '/app/dist/integrations/vault.js';import {Backblaze} from '/app/dist/integrations/backblaze.js';
@@ -17,12 +17,23 @@ const positional=process.argv.slice(2).filter(arg=>!(arg.startsWith('--')&&arg.i
 const cleanup=positional[0]==='--cleanup',[contextPath,rawPath,provider='openai',only]=positional.slice(cleanup?1:0);
 const suite=flags.suite??'geral',label=flags.label??null;
 // --budget=1.70 (USD): stops before a case would pass it. Cost by tokens without the cache discount (on the safe side).
-const budget=flags.budget?Number(flags.budget):Infinity;
+// --experiment=<id>: the budget is the experiment's, shared by every run that names it (one ledger in Redis, also for
+// runs at the same time); without it, the budget is this run's.
+const budget=flags.budget?Number(flags.budget):Infinity,experiment=flags.experiment??null;
+// Every run has an id (--run-id, or a new one): it goes into the raw file, and the raw file is never overwritten.
+const runId=flags['run-id']??randomUUID().slice(0,8);
+// One run at a time, whoever starts it (two copies of a script, two terminals): a session lock in the database, held to the end.
+const RUN_LOCK=7302417301;
 const priceOf=model=>MODEL_PRICES.filter(item=>model.startsWith(item.model)).sort((a,b)=>b.model.length-a.model.length)[0];
 const costOf=usage=>usage.reduce((sum,use)=>{const p=priceOf(use.model??'');return sum+(p?(use.inputTokens*p.input+use.outputTokens*p.output)/1e6:0);},0);
 let spent=0;
 const context=JSON.parse(readFileSync(contextPath,'utf8')),actor=context.actor;
 const config=readConfig(),database=createDatabase(config),conversations=new Conversations(database);
+const lock=await database.connect();
+if(!(await lock.query('SELECT pg_try_advisory_lock($1) AS ok',[RUN_LOCK])).rows[0].ok){
+  lock.release();await database.end();
+  console.error('Outra execução dos evals está em andamento. Espere terminar; nada foi executado.');process.exit(2);
+}
 try{
   if(cleanup){
     const raw=JSON.parse(readFileSync(rawPath,'utf8'));
@@ -30,6 +41,12 @@ try{
     if(ids.length)await conversations.inactivateMany(actor,ids);
     console.log(`${ids.length} conversas de avaliação excluídas`);
   }else{
+    if(existsSync(rawPath)){console.error(`O arquivo ${rawPath} já existe: escolha outro nome (cada execução tem o seu). Nada foi executado.`);process.exitCode=2;throw new Error('raw_exists');}
+    // The file is created at once: the name is this run's from the start, and a second run with it stops above.
+    writeFileSync(rawPath,JSON.stringify({runId,experiment,provider,suite,label,startedAt:context.preparedAt,spentUpperBound:0,cases:[]}),{flag:'wx'});
+    const ledger=experiment?new Redis(config.settings.redisUrl,{maxRetriesPerRequest:2}):null,ledgerKey=`evals:spent:${experiment}`;
+    const spentSoFar=async()=>ledger?Number(await ledger.get(ledgerKey)??0):spent;
+    console.log(`execução ${runId}${experiment?`, experimento ${experiment} (já gasto: US$ ${(await spentSoFar()).toFixed(4)})`:''}`);
     const vault=new VaultSecrets(database);
     const archive=new DocumentArchive(database,new Backblaze(vault),createModelProvider(vault,new RunPodControl(vault,podSchedules(database))),
       new TemporaryDocuments(config.settings.documentsDirectory),new TemporaryDocuments(config.settings.documentsDirectory,'analysis'));
@@ -38,8 +55,8 @@ try{
     const results=[];
     try{
       for(const item of selected){
-        const average=results.length?spent/results.length:0;
-        if(spent+average>budget){console.log(`teto de US$ ${budget} alcançado: ${results.length} de ${selected.length} casos, US$ ${spent.toFixed(4)}`);break;}
+        const average=results.length?spent/results.length:0,total=await spentSoFar();
+        if(total+average>budget){console.log(`teto de US$ ${budget} alcançado${experiment?' no experimento':''}: ${results.length} de ${selected.length} casos, US$ ${total.toFixed(4)}`);break;}
         const conversationId=randomUUID(),turns=[];
         for(const raw of item.turns){
           const turn=typeof raw==='string'?{message:raw}:raw;
@@ -62,11 +79,14 @@ try{
             usage:result.usage??[]});
           if(view.status!=='completed')break;
         }
-        spent+=turns.reduce((sum,turn)=>sum+costOf(turn.usage),0);
+        const cost=turns.reduce((sum,turn)=>sum+costOf(turn.usage),0);
+        spent+=cost;
+        if(ledger)await ledger.incrbyfloat(ledgerKey,cost);
         results.push({id:item.id,conversationId,turns});
         console.log(`${item.id.padEnd(22)} ${turns.map(turn=>`${turn.kind??turn.error} ${(turn.ms/1000).toFixed(1)}s`).join(' | ')}`);
-        writeFileSync(rawPath,JSON.stringify({provider,suite,label,startedAt:context.preparedAt,spentUpperBound:Number(spent.toFixed(4)),cases:results}));
+        writeFileSync(rawPath,JSON.stringify({runId,experiment,provider,suite,label,startedAt:context.preparedAt,spentUpperBound:Number(spent.toFixed(4)),cases:results}));
       }
-    }finally{await runs.close();}
+    }finally{await runs.close();await ledger?.quit();}
   }
-}finally{await database.end();}
+}catch(error){if(error.message!=='raw_exists')throw error;
+}finally{await lock.query('SELECT pg_advisory_unlock($1)',[RUN_LOCK]).catch(()=>{});lock.release();await database.end();}

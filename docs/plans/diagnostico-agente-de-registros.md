@@ -105,3 +105,23 @@ Autorizado pelo usuário: troca só no Agente de Registros (`FLOW_MODELS.records
 **Causa das falhas do Terra [medido nos traces]:** depois de receber o resultado da ferramenta de proposta, o Terra pede a mesma ferramenta de novo, em vez de concluir. Nessa fase, o formato da resposta do agente não aceita nova chamada, e o agente recusa a decisão (`invalid_model_response`), o que vira "Não consegui concluir esta resposta" para a pessoa. O Sol conclui corretamente em todos os casos. [hipótese: o formato do agente não é estrito no provedor (o pedido de cada ferramenta é livre), por isso o Terra consegue devolver uma decisão que o formato daquela fase não permite.]
 
 **Leitura:** quando o Terra termina, os cartões saem tão corretos quanto os do Sol, campo a campo. Mas ele falha em 69% das execuções no ciclo de ferramentas do agente e é mais lento nos que terminam. A economia por token não compensa. **Recomendação: manter o Sol no Agente de Registros.** Se a troca voltar a ser considerada, o caminho é primeiro tornar o ciclo do agente tolerante a essa repetição (por exemplo, encerrar quando a ferramenta de proposta já respondeu), o que é mudança de código, e repetir o teste.
+
+## Encerramento determinístico do agente (investigação, 23/12/2026) [código + medido sem modelo]
+
+Pergunta do usuário: se a ferramenta já produziu um cartão válido, por que consultar o modelo de novo para encerrar?
+
+**Com cartão válido, o modelo já não é consultado [código + reprodução].** A ferramenta de proposta devolve `conclude:true` e o laço do agente (`createAgent`, nó `tools` em `src/agents/agent.ts`) encerra na hora, com o cartão como resultado. `scripts/repro-agent-repeat.mjs` (provedor falso) confirma: com cartão, 1 chamada ao modelo, tanto para um modelo que conclui quanto para um que repete a chamada.
+
+**A chamada extra acontece quando a ferramenta não prepara proposta** e devolve uma pergunta (`Nenhuma proposta foi preparada. …`). Aí o laço volta ao modelo para redigir o resultado (2 chamadas). Foi nesse ponto que o Terra falhou: repetiu a mesma chamada da ferramenta com `sourceIds` vazio. O formato daquela fase exige citar a fonte recebida e, sem consultas disponíveis, nem aceita nova chamada; o agente recusa (`invalid_model_response`). A reprodução mostra o mesmo, com e sem consultas.
+
+**As perguntas da ferramenta são de dois tipos [código, `record-contract.ts`]:**
+- **para a pessoa:** faltam dados, itens bloqueados (duplicado, cliente existente), opções do catálogo para escolher. O modelo não tem o que corrigir: só repassa;
+- **para o agente:** o pedido veio com a forma errada (por exemplo, alvo na criação, ou campos numa inativação). Aqui a segunda rodada serve: o agente corrige e chama de novo.
+
+**Proposta (não implementada):**
+1. O adaptador marca a pergunta como `para a pessoa` ou `para o agente`.
+2. Pergunta para a pessoa encerra o agente por código, com status `clarification` e o texto da ferramenta, sem a segunda chamada (o mesmo caminho do cartão).
+3. Pergunta para o agente mantém a rodada de correção.
+4. Proteção comum a todos os agentes: a mesma chamada de ferramenta, com o mesmo pedido, repetida no mesmo turno, encerra com o último resultado em vez de falhar.
+
+Efeito esperado: uma chamada de modelo a menos em cada cadastro que termina em pergunta, e o modo de falha do Terra deixa de existir, seja qual for o modelo. Nos 42 pedidos reais com o agente, 24 tiveram 2 chamadas; quantas delas eram perguntas não dá para separar sem os traces (já expirados ou apagados com as conversas). Testável sem custo com provedor falso; o efeito real nos cadastros pede uma rodada paga dos 9 casos.
