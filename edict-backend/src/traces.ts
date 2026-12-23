@@ -57,6 +57,13 @@ export async function traceStep<T>(kind:StepKind,name:string,input:string|null,w
   }
 }
 
+/** Runs work in a trace that is kept in memory and returned, never written (evaluation runs and tests). */
+export async function captureTrace<T>(work:()=>Promise<T>):Promise<{result:T;steps:readonly Readonly<Step>[]}>{
+  const trace=new Trace();
+  const result=await scope.run({trace,parent:null},work);
+  return {result,steps:trace.steps};
+}
+
 export interface TraceRun {requestId:string;conversationId:string;actorId:string;provider:string;question:string}
 /** Writes the trace of a request; failures only reach the log. */
 export class TraceWriter {

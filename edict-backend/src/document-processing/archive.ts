@@ -14,6 +14,7 @@ import type {ContextEvidence,Specialist} from '../agents/sophia-contract.js';
 import {currentModelProvider,executionSettings,LOCAL_DOCUMENTS,type ModelChoice} from '../settings.js';
 import {withSession} from '../record-management.js';
 import {ServiceError,publicError} from '../errors.js';
+import {documentRecord,documentStep,type DocumentWork} from './attribution.js';
 import {extract,fileTypes,formatDocumentPoint,inspectAttachment,inspectFile,sections,type Extraction} from './extract.js';
 import type {QualityInput} from './quality.js';
 import {runAgent} from '../agents/agent.js';
@@ -538,7 +539,8 @@ export class DocumentArchive {
    progress:async(completed,total)=>{await progress?.({stage:'reading_document',pages:{completed,total}});}}),usage});
  }
  /** Extracts referenced facts per block and writes one summary from the completed evidence. */
- async summarizeTreatment(extraction:Extraction,kind:string|null,signal:AbortSignal,authorize:()=>Promise<void>,checkpoints?:TreatmentCheckpoints,qualityPoints:readonly string[]=[]):Promise<TreatmentReading>{
+ async summarizeTreatment(extraction:Extraction,kind:string|null,signal:AbortSignal,authorize:()=>Promise<void>,checkpoints?:TreatmentCheckpoints,qualityPoints:readonly string[]=[],
+  work:DocumentWork={source:null,pages:[]}):Promise<TreatmentReading>{
   const usage:Usage[]=[],ask=this.asker(treatmentSummaryRules,usage,signal,authorize);
   const findings=[...new Set(qualityPoints)];
   const limit=executionSettings.documents.analysisBatchCharacters;
@@ -560,9 +562,9 @@ export class DocumentArchive {
    const key='facts-v5:'+currentModelProvider()+':'+content;
    const refs=new Set(units.map(unit=>unit.ref));
    const cached=evidenceBlock.safeParse(await checkpoints?.read(key));
-   if(cached.success&&cached.data.facts.every(fact=>refs.has(fact.ref)))return cached.data;
+   if(cached.success&&cached.data.facts.every(fact=>refs.has(fact.ref))){await documentRecord('facts',{...work,reused:true});return cached.data;}
    try{
-    const facts=await ask([{role:'user',content}],evidenceBlock,treatmentFactRules,undefined,'document_treatment_facts');
+    const facts=await documentStep('facts',work,()=>ask([{role:'user',content}],evidenceBlock,treatmentFactRules,undefined,'document_treatment_facts'));
     if(facts.facts.some(fact=>!refs.has(fact.ref)))throw new ServiceError('invalid_model_response',502);
     signal.throwIfAborted();
     await checkpoints?.write(key,facts);
@@ -576,7 +578,7 @@ export class DocumentArchive {
   if(!facts.length)return {extraction,usage,analysis:{kind:kind??'Documento',
    summary:'A leitura não forneceu fatos suficientes para resumir o documento.',points:findings,uncertainties:limits}};
   try{
-   const answer=await ask([{role:'user',content:JSON.stringify({kind,facts,limits})}],treatmentSummary,undefined,undefined,'document_treatment_summary');
+   const answer=await documentStep('summary',work,()=>ask([{role:'user',content:JSON.stringify({kind,facts,limits})}],treatmentSummary,undefined,undefined,'document_treatment_summary'));
    const summary=answer.summary.replace(/\s+/gu,' ');
    const points=[...new Set(answer.points.flatMap(({ref,text})=>{
     const fact=facts[ref-1];

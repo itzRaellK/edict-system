@@ -19,7 +19,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | Nova ordem | Etapa | Origem na lista do usuário | Estado |
 |---|---|---|---|
 | 1 | Diagnóstico documental | 1 | ✅ concluída |
-| 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | 🟡 base e avaliador prontos; falta ligar a chamada ao documento |
+| 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ✅ concluída (sem gasto) |
 | 3 | Triagem determinística de PDFs | 2 | 🟡 implementada, desligada |
 | 4 | Ficha documental unificada | 3 | ⚪ pendente (desenho aprovado) |
 | 5 | Catálogo de tipos do escritório | 6 | ⚪ pendente (conceito aprovado) |
@@ -180,7 +180,20 @@ A ficha é uma estrutura de dados, não um serviço novo. As etapas continuam on
   - Chamadas: 29 de inspeção (uma por página), 17 agrupamentos, 17 fatos e 17 resumos.
 - **Com a rota de texto ligada (oráculo):** as **inspeções visuais caem de 29 para 9**; 20 páginas sem visão. Por método: 11 documentos pelo texto, 1 misto e 7 pela visão, todos certos. O oráculo não mede a qualidade do tipo tirado do texto, porque responde certo de qualquer jeito. Isso só a etapa 9 mede.
 - **Medição por etapa:** já existe em produção. Cada chamada de modelo entra em `traces.steps` com o nome do contrato (`document_quality_pages`, `document_quality_grouping`, `document_treatment_facts`, `document_treatment_summary`), o modelo e os tokens (`ModelRouter`). **Falta** ligar cada chamada ao documento, que hoje fica implícito no pedido. Isso continua pendente, sem banco (nome do passo ou entrada do trace).
-- **Estado:** base, avaliador e provedores falsos prontos; falta a ligação da chamada ao documento.
+- **Atribuição das chamadas (23/12/2026, pedido do usuário):** `src/document-processing/attribution.ts`.
+  - Cada etapa do tratamento vira um passo do trace (`document.inspection`, `document.grouping`, `document.holder_check`, `document.facts`, `document.summary`), com o lote (`source`), as páginas e, quando é de um documento só, a posição dele no lote (`document`).
+  - As chamadas de modelo ficam dentro do passo, com o modelo, os tokens e a duração, como o `ModelRouter` já grava.
+  - **O custo fica só na chamada**, então uma chamada de vários documentos (lote de inspeção, agrupamento) é contada uma vez e marcada `shared`. Repartir por documento é decisão do relatório, nunca um segundo registro.
+  - O resultado **reaproveitado** dos pontos de controle vira um passo `reused` sem chamada. As páginas lidas por código (rota de texto, em branco) viram um passo com `method`.
+  - Só ids e números de página, sem texto do documento.
+  - Sem mudança no banco: fica em `traces.steps`, que já existe. `captureTrace` (`traces.ts`) roda um trabalho num trace em memória, para os evals e os testes.
+- **Relatório por etapa** (`run.mjs`): passos, chamadas, tokens, custo, duração, reaproveitados, compartilhados e páginas sem modelo. O custo vem do `MODEL_PRICES`, sem o desconto de cache, porque o trace não guarda os tokens em cache: é o limite superior. Fica `null` quando o modelo não tem preço, como nos provedores falsos, nunca estimado.
+  - Com a rota de texto e o oráculo: 9 chamadas de visão e 20 páginas sem modelo na inspeção; 17 agrupamentos compartilhados; 17 fatos e 17 resumos, um por documento entregue.
+- **Testes:** mais 2 em `tests/evals-documents.test.mjs`:
+  - toda chamada pertence a uma só etapa, cada página é inspecionada exatamente uma vez e o agrupamento é compartilhado;
+  - na segunda execução com pontos de controle, a inspeção e o agrupamento saem como reaproveitados, sem chamada e com custo zero.
+- **Limite:** a duração dos passos com provedor falso é perto de zero. A latência real só aparece com o modelo real (etapa 9) ou em produção.
+- **Estado:** concluída.
 
 ## Etapa 3 — Triagem determinística de PDFs
 
@@ -262,10 +275,12 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - **ao concluir, documento de cliente:** a ficha vira o manifesto que já existe (`clients/{cliente}/contexts/{documento}.json`, `extracted_key`), com páginas, pendências e divergências a mais. O manifesto já guarda transcrição, localizadores e análise;
   - **anexo do chat:** a ficha segue a retenção da conversa, como a extração de hoje.
 - **Compatibilidade:** o manifesto antigo continua legível. A leitura aceita as duas versões (sem `versao` = versão 0), e documento antigo só ganha ficha completa se for reprocessado (critérios na etapa 6). Nenhuma conversão em massa.
+- **Pedido do usuário (23/12/2026):** incluir a detecção de páginas ausentes e de numeração inconsistente ("Página 3 de 4" sem a 3, "1 de 3" seguida de "1 de 2"). Medida pela base da etapa 2, em que o lote `pagina-ausente` hoje falha como grave.
 - **Tarefas:**
   1. Tipos TypeScript e validação (zod) da ficha, num arquivo próprio em `src/document-processing/`.
   2. Leitura das duas versões do manifesto.
   3. Gravação da ficha pelos pontos de controle atuais, sem mudar quem decide o quê. A ficha nasce como registro.
+  4. **Páginas ausentes e numeração inconsistente:** por código, a partir do texto da página ("Página N de M", "fl. N", "N/M"). Uma sequência com buraco, repetição ou total diferente vira pendência na ficha e motivo de retenção. Na página digitalizada, depende do texto vindo da etapa 7, ou da identificação da inspeção enquanto ela não existir.
 - **Arquivos:** `src/document-processing/archive.ts` (manifesto, `TreatmentCheckpoints`), `quality.ts`, `agents/document-quality.ts`.
 - **Dependências:** etapa 2, para medir que nada piorou.
 - **Critérios de conclusão:**

@@ -268,7 +268,7 @@ export class AgentRuntime {
        return {client:result.client,saved:result.saved,failed:result.failed,unavailable};
       }:undefined,
       this.services.clientDocuments?.clientByDocument?(owner,cpf)=>this.services.clientDocuments!.clientByDocument!(owner,cpf):undefined,
-      archive.summarizeTreatment?(extraction,kind,qualityPoints)=>archive.summarizeTreatment!(extraction,kind,signal,authorize,checkpoints,qualityPoints):undefined,
+      archive.summarizeTreatment?(extraction,kind,qualityPoints,work)=>archive.summarizeTreatment!(extraction,kind,signal,authorize,checkpoints,qualityPoints,work):undefined,
       this.services.clientDocuments?(owner,cpf,target)=>this.services.clientDocuments!.place(owner,cpf,target):undefined,
       archive.readCase?(bytes,extraction,report)=>archive.readCase!(bytes,extraction,signal,authorize,checkpoints,report):undefined):null;
    // Other requests of this conversation still being worked on, in parallel with this one.

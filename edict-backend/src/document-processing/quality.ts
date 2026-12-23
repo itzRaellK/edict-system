@@ -16,6 +16,7 @@ import {validCnpj,validCpf} from '../privacy/personal-data.js';
 import {inParallel,sharedLimit} from '../parallel.js';
 import {startTriage,type PageRoute} from './triage.js';
 import {pageSignals,pageTexts,routePages,textHolder} from './native-pages.js';
+import {documentRecord,documentStep} from './attribution.js';
 
 export interface QualityInput {
   id:string;
@@ -252,6 +253,7 @@ export class DocumentQuality {
       return saved.success?{...saved.data,page:index+1}:undefined;
     })):[];
     const reused=kept.filter(Boolean).length;
+    if(reused)await documentRecord('inspection',{source:source.id,pages:kept.flatMap((page,index)=>page?[index+1]:[]),reused:true});
     if(reused===total){
       await scope.authorize();
       await scope.progress?.({stage:'checking_document',...(pdf?{pages:{completed:total,total}}:{})});
@@ -289,6 +291,10 @@ export class DocumentQuality {
           textPages.add(index);
         }
       }catch{scope.signal.throwIfAborted();}
+      for(const method of ['text','blank'] as const){
+        const pages=[...textPages].filter(index=>(byPage[index]!.findings.some(finding=>finding.kind==='blank'))===(method==='blank')).map(index=>index+1);
+        if(pages.length)await documentRecord('inspection',{source:source.id,pages,method});
+      }
     }
     // Knowing first whether the pod answers decides how many pages go at once (only when some page still needs vision).
     if(byPage.filter(Boolean).length<total)await scope.beforeVision?.();
@@ -314,12 +320,12 @@ export class DocumentQuality {
         visual={type:'input_image' as const,image_url:'data:'+source.mimeType+';base64,'+source.bytes!.toString('base64'),detail:'high' as const};
       }
       const originalPages=indices.map(index=>index+1);
-      return this.lanes(concurrentCalls,()=>this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+' '+reviewEvidence+(brief?
+      return this.lanes(concurrentCalls,()=>documentStep('inspection',{source:source.id,pages:originalPages,...(originalPages.length>1?{shared:true}:{})},()=>this.ask(brief?briefVisualReview:visualReview,brief?'document_quality_page_brief':'document_quality_pages',reviewInstructions+' '+reviewEvidence+(brief?
         ' Em identification, registre de forma breve somente os dados legíveis úteis. Preserve a orientação, os campos do titular e a legibilidade das assinaturas identificadas. Descreva os achados de forma objetiva.':''),[{role:'user',content:[
         visual,{type:'input_text',text:JSON.stringify({originalPages,displayedPdfRotations:pdf?indices.map(index=>pdf.getPage(index).getRotation().angle):[],
           task:indices.length===1?'Inspecione esta página e use o número original informado.'
             :'As imagens correspondem, na ordem, a originalPages. Inspecione cada imagem separadamente. Retorne exatamente um item por página, com seu número original no campo page. Não misture os titulares, os tipos nem os achados das páginas.'})},
-      ]}],scope,usage));
+      ]}],scope,usage)));
     };
     const inspectPage=async(index:number)=>{
       const answer=await inspectPages([index]).catch(error=>{
@@ -414,10 +420,12 @@ export class DocumentQuality {
     await scope.progress?.({stage:'consolidating'});
     const planKey=JSON.stringify(['grouping-v5',source.inspectionKey??source.sha256]);
     const cachedPlan=grouping.safeParse(await scope.checkpoints?.read(planKey));
-    const plan=cachedPlan.success?cachedPlan.data:await this.ask(grouping,'document_quality_grouping',
+    const lot={source:source.id,pages:report.pages.map(page=>page.page),shared:true};
+    if(cachedPlan.success)await documentRecord('grouping',{...lot,reused:true});
+    const plan=cachedPlan.success?cachedPlan.data:await documentStep('grouping',lot,()=>this.ask(grouping,'document_quality_grouping',
       'Agrupe páginas pelo documento de que fazem parte. Use continuidade, paginação, título, datas e o papel de cada pessoa. Mantenha frente e verso juntos. Uma carta, contrato ou conversa pode citar várias pessoas e continuar sendo um documento só. Separe exemplares independentes do mesmo tipo quando a identificação mostra pessoas diferentes. Uma mudança de nome por si só não divide um documento contínuo. Use reviewPages se não puder agrupar. Cada página deve aparecer uma única vez. Use tipos curtos em português, sem nomes ou números.'+
       (report.textPages?.length?' Páginas com readFrom pdf_text não passaram pela inspeção visual: type está vazio e identification traz o texto da própria página; deduza o tipo pelo texto e agrupe normalmente.':''),
-      [{role:'user',content:JSON.stringify(report.pages.map(({holder:_holder,...page},index)=>({...page,subject:pageHolder(report.pages[index]!).name,...(report.textPages?.includes(page.page)?{readFrom:'pdf_text'}:{})})))}],scope,usage,executionSettings.agents.flows.documentAnalysis);
+      [{role:'user',content:JSON.stringify(report.pages.map(({holder:_holder,...page},index)=>({...page,subject:pageHolder(report.pages[index]!).name,...(report.textPages?.includes(page.page)?{readFrom:'pdf_text'}:{})})))}],scope,usage,executionSettings.agents.flows.documentAnalysis));
     const review=new Set(plan.reviewPages);
     const all=[...plan.documents.flatMap(item=>item.pages),...plan.reviewPages];
     if(all.length!==report.pages.length||new Set(all).size!==all.length||all.some(page=>page>report.pages.length)){
@@ -432,7 +440,7 @@ export class DocumentQuality {
         const disputed=group.pages.filter((_,index)=>!holderMatches(holders[index]!,cpf,clientName));
         await inParallel(disputed,2,async number=>{
           try{
-            const fields=await this.readPassportHolder(pdf,number,scope,usage);
+            const fields=await documentStep('holder_check',{source:source.id,pages:[number]},()=>this.readPassportHolder(pdf,number,scope,usage));
             const name=fields.givenNames&&fields.surname?`${fields.givenNames} ${fields.surname}`:null;
             const document=fields.printedCpf&&validCpf(fields.printedCpf)?fields.printedCpf:null;
             report.pages[number-1]!.holder={name,document};

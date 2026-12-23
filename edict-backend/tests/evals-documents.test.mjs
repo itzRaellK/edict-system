@@ -34,3 +34,32 @@ test('rota de texto: mesmas respostas do oráculo, com menos chamadas de visão'
   assert.ok(text.summary.chamadas.document_quality_pages<visual.summary.chamadas.document_quality_pages);
   assert.ok(text.summary.porMetodo.texto.documentos>0);
 });
+
+test('atribuição: cada chamada de modelo pertence a uma só etapa de documento, e cada página é inspecionada uma vez',async()=>{
+  const {attribution}=await runBase({provider:'oracle',nativeText:true});
+  for(const lot of attribution){
+    assert.equal(lot.orphans,0,lot.id+': chamada sem etapa');
+    const inspected=lot.steps.filter(step=>step.stage==='inspection').flatMap(step=>step.pages);
+    assert.equal(new Set(inspected).size,inspected.length,lot.id+': página contada duas vezes');
+    const total=lots.find(item=>item.id===lot.id).pages.length;
+    assert.deepEqual([...inspected].sort((a,b)=>a-b),Array.from({length:total},(_,i)=>i+1),lot.id);
+    assert.ok(lot.steps.filter(step=>step.stage==='grouping').every(step=>step.shared&&step.calls===1));
+    assert.ok(lot.steps.filter(step=>step.stage==='facts'||step.stage==='summary').every(step=>step.document>=1&&step.pages.length));
+  }
+});
+
+test('atribuição: o resultado reaproveitado vira passo sem chamada, e o custo só existe quando o modelo tem preço',async()=>{
+  const {DocumentQuality}=await import('../dist/document-processing/quality.js');
+  const {captureTrace}=await import('../dist/traces.js');
+  const {buildLot}=await import('../evals/documents/build.mjs');
+  const {oracle}=await import('../evals/documents/providers.mjs');
+  const {attribute}=await import('../evals/documents/run.mjs');
+  const lot=lots.find(item=>item.id==='rg-frente-verso'),{source}=await buildLot(lot),saved=new Map();
+  const checkpoints={read:async key=>saved.get(key),write:async(key,value)=>{saved.set(key,value);}};
+  const scope={signal:AbortSignal.timeout(10000),authorize:async()=>{},checkpoints};
+  const run=()=>captureTrace(()=>new DocumentQuality(oracle(lot),undefined,'visual',false).preparePdf(source,'12345678909',scope,{clientName:'Maria Fictícia Avaliação'}));
+  await run();
+  const second=attribute((await run()).steps);
+  assert.deepEqual(second.steps.map(step=>[step.stage,step.reused??false,step.calls]),[['inspection',true,0],['grouping',true,0]]);
+  assert.equal(second.steps[0].cost,0,'passo sem chamada custa zero');
+});

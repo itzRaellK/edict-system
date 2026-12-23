@@ -5,6 +5,7 @@ import {findCpfs,formatCpf} from '../cpf.js';
 import {inParallel} from '../parallel.js';
 import {extract,formatDocumentPoint,type Extraction} from '../document-processing/extract.js';
 import type {TreatmentCheckpoints,TreatmentReading} from '../document-processing/archive.js';
+import type {DocumentWork} from '../document-processing/attribution.js';
 import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-folder.js';
 import {fileTypeOf,type FileType} from '../file-types.js';
 import {imageToPng} from '../document-processing/convert.js';
@@ -198,7 +199,7 @@ export function documentPreparationAgent(
   keepOriginals?:(actor:AgentExecutionScope['actor'],cpf:string,files:OriginalFile[],target?:FolderTarget|null)=>Promise<{client:{name:string}|null;saved:{name:string;category:string}[];failed:string[];unavailable:string[]}>,
   /** The client with this CPF, to check whose each treated document is before saving it in the client's folder. */
   clientOf?:(actor:AgentExecutionScope['actor'],cpf:string)=>Promise<{name:string}|null>,
-  summarize?:(extraction:Extraction,kind:string|null,qualityPoints?:readonly string[])=>Promise<TreatmentReading>,
+  summarize?:(extraction:Extraction,kind:string|null,qualityPoints?:readonly string[],work?:DocumentWork)=>Promise<TreatmentReading>,
   /** The place asked in the client's folder, checked before any page is read. */
   folderFor?:(actor:AgentExecutionScope['actor'],cpf:string,target:FolderTarget)=>Promise<FolderAnswer|null>,
   /** The records of a process, read for what was decided and why; ready to start; null when the file is something else. */
@@ -389,7 +390,7 @@ export function documentPreparationAgent(
           if(summarize&&saveClientContext)await inParallel(result.documents,executionSettings.documents.parallelAnalysis,async(document,index)=>{
             if(readings.has(index))return;
             const {extraction,qualityPoints}=preparedEvidence(document.sourcePages,pages,native,reviews);
-            readings.set(index,await summarize(extraction,document.type,qualityPoints));
+            readings.set(index,await summarize(extraction,document.type,qualityPoints,{source:pages[0]?.sourceId??null,pages:document.sourcePages,document:index+1}));
           });
           for(const reading of readings.values())result.usage.push(...reading.usage);
           // Keep the whole selection available until the client confirms the destination for divergent holders.
