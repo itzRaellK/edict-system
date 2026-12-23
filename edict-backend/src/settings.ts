@@ -186,6 +186,8 @@ export const executionSettings = {
     // The one new attempt of a request (docs/plans/idempotencia-dos-pedidos.md, fase 3): wait before sending it again, how
     // often requests past their deadline are swept and how many per sweep.
     retryDelayMs: 2000,
+    // A stalled job is shown as waiting this long, while the worker decides to send it again or to fail it.
+    stalledGraceMs: 15000,
     sweepEveryMs: 60000,
     sweepBatch: 20,
     processingConcurrency: 1,

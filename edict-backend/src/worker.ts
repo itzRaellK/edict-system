@@ -81,8 +81,18 @@ async function main() {
   const worker=new Worker<RunTask,RunResult,'sophia'>(queueNames.sophia,async job=>{
     // Time between the API queueing the request and this worker picking it up.
     console.info(JSON.stringify({event:'run.picked',requestId:job.data.input.requestId,queuedMs:Date.now()-job.timestamp}));
-    try{return await runtime.run(job.data,progressOf(job));}
-    catch(error){throw new Error(publicError(error).code);}
+    const report=progressOf(job),actor={id:job.data.actorId,authId:job.data.authId};
+    try{return await runtime.run(job.data,report);}
+    catch(error){
+      // The one new attempt (fase 3), inside the same job, so the client never sees it failed in between: the runtime
+      // claimed it (run_retry) or the opening failed passing; the database refuses a second one or a request with a model call.
+      const code=publicError(error).code;
+      if(code!=='run_retry'&&!(RETRYABLE_RUN_FAILURES.has(code)&&await conversations.claimRetry(actor,job.data.input).catch(()=>false)))throw new Error(code);
+      await report({stage:'retrying',extraSince:new Date(job.processedOn??job.timestamp).toISOString()});
+      await new Promise(resolve=>setTimeout(resolve,config.settings.workers.retryDelayMs));
+      console.info(JSON.stringify({event:'sophia.retried',requestId:job.data.input.requestId}));
+      try{return await runtime.run(job.data,report);}catch(retryError){throw new Error(publicError(retryError).code);}
+    }
   },{connection,concurrency:config.settings.workers.concurrency,maxStalledCount:0});
   const knowledgeContext=new KnowledgeContext(database,archive,provider);
   const processing=new Worker<DocumentProcessingTask|KnowledgeContextTask,void,string>(queueNames.processing,async job=>{
@@ -192,13 +202,11 @@ async function main() {
   // Maintenance and schedules (cleanup, GPU opening): each failed attempt is recorded with the job's own reason.
   maintenance.on('failed',(job,error)=>{void reportFailure({origin:'job',where:`Worker · ${job?.name??'manutenção'}`,code:/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:'other',
     detail:error?String(error.message).slice(0,200):null,correlationId:job?.id?`job-${job.id}`:null});});
-  // The one new attempt of a request (fase 3): the runtime already claimed it (run_retry), or the request failed opening
-  // (a passing database failure) or its process died (stalled). It goes back to the queue once, after a short wait, telling
-  // the client it is being retried; the database refuses a second one, a request with a model call or one already ended.
+  // A job whose process died (stalled) or one left behind by the sweep goes back to the queue once (fase 3), right away
+  // (the stall was already detected after a while), telling the client it is being retried.
   const sendAgain=async(job:Job<RunTask,RunResult,'sophia'>)=>{
     const previous=RunProgressSchema.safeParse(job.progress);
     await job.updateProgress({stage:'retrying',extraSince:new Date(job.processedOn??job.timestamp).toISOString(),sequence:(previous.success?previous.data.sequence:0)+1}).catch(()=>{});
-    await new Promise(resolve=>setTimeout(resolve,config.settings.workers.retryDelayMs));
     await job.retry('failed');
     console.info(JSON.stringify({event:'sophia.retried',requestId:job.data.input.requestId}));
   };
@@ -208,7 +216,8 @@ async function main() {
     const reason=job.failedReason&&/^[a-z_]{3,60}$/.test(job.failedReason)?job.failedReason:/stalled/i.test(job.failedReason??'')?'run_stalled':'other';
     const actor={id:job.data.actorId,authId:job.data.authId};
     void (async()=>{
-      const retry=reason==='run_retry'||(RETRYABLE_RUN_FAILURES.has(reason)||reason==='run_stalled')&&await conversations.claimRetry(actor,job.data.input).catch(()=>false);
+      // Passing failures were already retried inside the job; here only a process that died.
+      const retry=reason==='run_stalled'&&await conversations.claimRetry(actor,job.data.input).catch(()=>false);
       if(retry){
         try{await sendAgain(job);return;}
         catch{

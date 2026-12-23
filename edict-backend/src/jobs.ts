@@ -100,6 +100,9 @@ export class RunQueue implements Runs {
     const background=job.name===documentProcessingJob?{background:true as const}:{};
     const state=await job.getState();
     if(state==='completed')return {requestId:id,status:'completed',...(job.returnvalue?{result:job.returnvalue}:{}),...background};
+    // A job whose process died is sent again by the worker within moments (fase 3): until then it is not failed for the client.
+    if(state==='failed'&&/stalled/i.test(job.failedReason??'')&&Date.now()-(job.finishedOn??0)<executionSettings.workers.stalledGraceMs)
+      return {requestId:id,status:'waiting',...background};
     if(state==='failed')return {requestId:id,status:'failed',error:'run_failed',...background};
     const progress=RunProgressSchema.safeParse(job.progress);
     // A request waiting for its one new attempt still tells it is being retried, for the notice in the client.

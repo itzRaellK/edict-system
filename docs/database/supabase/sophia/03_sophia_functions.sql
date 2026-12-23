@@ -629,8 +629,8 @@ END;
 $$;
 
 -- A única nova tentativa de um pedido: só sem resposta (concluído, falho ou cancelado nunca volta), sem chamada de modelo
--- iniciada e sem reenvio anterior. Libera o prazo e o token para a próxima tentativa abrir o pedido. Repetida depois de
--- concedida, responde true de novo (a confirmação pode ter se perdido); a trava da conversa ordena chamadas simultâneas.
+-- iniciada e sem reenvio anterior. Libera o prazo e o token para a próxima tentativa abrir o pedido. Só quem concede
+-- recebe true: a trava da conversa ordena chamadas simultâneas, e a segunda (ou uma repetição) recebe false.
 CREATE FUNCTION sophia.claim_retry(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid)
 RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE row_id uuid; model_at timestamptz; retried timestamptz; lease timestamptz;
@@ -642,8 +642,9 @@ BEGIN
     WHERE u.conversation_id=p_conversation_id AND u.request_id=p_request_id AND u.role='user' AND u.status='active'
       AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant');
   IF row_id IS NULL OR model_at IS NOT NULL THEN RETURN false; END IF;
-  IF retried IS NOT NULL THEN RETURN lease IS NULL; END IF;
-  UPDATE sophia.messages SET run_until=NULL,run_attempt=NULL,retried_at=clock_timestamp() WHERE id=row_id;
+  IF retried IS NOT NULL THEN RETURN false; END IF;
+  -- A espera extra conta desde a primeira tentativa; se ela falhou ao abrir, desde o registro do pedido.
+  UPDATE sophia.messages SET run_until=NULL,run_attempt=NULL,retried_at=clock_timestamp(),run_started_at=coalesce(run_started_at,created_at) WHERE id=row_id;
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
     VALUES('sophia.retried',p_actor_id::text,'backend','sophia_runs',p_request_id::text,'');
   RETURN true;
@@ -667,7 +668,7 @@ BEGIN
     ORDER BY u.run_until LIMIT p_limit FOR UPDATE OF u SKIP LOCKED LOOP
     conversation_id:=r.conversation;request_id:=r.request;actor_id:=r.owner_id;auth_id:=r.auth_user_id;
     IF r.retryable THEN
-      UPDATE sophia.messages SET run_until=NULL,run_attempt=NULL,retried_at=clock_timestamp() WHERE id=r.id;
+      UPDATE sophia.messages SET run_until=NULL,run_attempt=NULL,retried_at=clock_timestamp(),run_started_at=coalesce(run_started_at,created_at) WHERE id=r.id;
       INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
         VALUES('sophia.retried',r.owner_id::text,'backend','sophia_runs',r.request::text,'');
       action:='retry';

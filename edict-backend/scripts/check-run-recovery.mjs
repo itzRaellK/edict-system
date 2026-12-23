@@ -57,8 +57,8 @@ try{
   check((await new Conversations(pool).sweepExpired(20)).filter(row=>r5.some(input=>input.requestId===row.request_id)).length,0,'R5: a próxima varredura não os pega de novo');
   // R6: two concurrent claims (runtime and handler, or sweep and handler): one reenvio event.
   const r6=await request();await conversations.prepare(task(r6),randomUUID());
-  await Promise.all([new Conversations(pool).claimRetry(actor,r6),new Conversations(pool).claimRetry(actor,r6)]);
-  check(await events(r6,'sophia.retried'),1,'R6: um único reenvio');
+  const claims=await Promise.all([new Conversations(pool).claimRetry(actor,r6),new Conversations(pool).claimRetry(actor,r6)]);
+  check(claims.filter(Boolean).length,1,'R6: só um dos dois recebe a nova tentativa');check(await events(r6,'sophia.retried'),1,'R6: um único reenvio');
   console.log(JSON.stringify({status:'ok',checks}));
 }catch(error){console.error(JSON.stringify({status:'failed',message:error.message?.slice(0,300)}));process.exitCode=1;}
 finally{
