@@ -225,8 +225,8 @@ Custos estimados a partir dos valores medidos (pedido de chat com C: US$ 0,038; 
 | H2 | Contexto e Auditoria como ferramentas mantêm o mesmo resultado | Teste de equivalência sem modelo (mesma saída) + 4 casos dos evals | gratuito + cerca de US$ 0,20 |
 | H3 | Um catálogo estável no começo do prompt aumenta o cache da Sophia além dos 40% | Variante C2 (catálogo fixo e ordenado, esquemas fora do fim) nos evals gerais | cerca de US$ 1,20 por rodada |
 | H4 | A Sophia preenchendo os contratos de cadastro direto piora a precisão ou pesa no contexto | A/B/C dos Registros, cerca de 14 casos (simples, lote, incompleto, contraditório, duplicado, de documento) | cerca de US$ 1,50 (desenvolvimento) |
-| H5 | A escolha de guias por regra do tipo de peça dá o mesmo resultado que o modelo | Comparar `chooseKnowledge` com a regra nas peças já geradas (escolhas registradas em `pleadings.generation_instructions`) | gratuito |
-| H6 | A revisão das peças corrige mais do que introduz | Diferença antes e depois nas peças já geradas (mudanças com motivo, já gravadas) + leitura humana de uma amostra | gratuito (tempo humano) |
+| H5 | A escolha de guias por regra do tipo de peça dá o mesmo resultado que o modelo | Comparar `chooseKnowledge` com a regra. **[medido]** Só há 1 geração gravada, e `pleadings.generation_instructions` guarda as instruções escolhidas, não os guias. Rodar só a etapa de escolha, que é barata, em casos fictícios | cerca de US$ 0,20 (10 casos, só a escolha) |
+| H6 | A revisão das peças corrige mais do que introduz | Diferença antes e depois da revisão + leitura humana de uma amostra. **[medido]** As mudanças da revisão não são gravadas (`pleadings.generations` não tem esse campo), então é preciso gerar peças de teste guardando a minuta antes e depois | cerca de US$ 2 por peça; 3 peças fictícias: cerca de US$ 6 |
 | H7 | Parte do Resumo de Conversa é composição determinística | A/B/C com cerca de 10 conversas fictícias | cerca de US$ 0,10 |
 | H8 | Há leituras de documento refeitas sem necessidade | Consulta de leitura em `documents.documents` (hash, contagem de processamentos) | gratuito |
 | H9 | Em PDF nativo, parte da qualidade documental dispensa a visão | Benchmark local com PDFs sintéticos nativos | gratuito (pod só se comparar com a visão) |
@@ -234,12 +234,12 @@ Custos estimados a partir dos valores medidos (pedido de chat com C: US$ 0,038; 
 
 ## 10. Ordem recomendada
 
-1. **Gratuitos:** H2 (equivalência), H5, H6, H8 e H9. Não gastam crédito e já decidem parte dos componentes.
+1. **Gratuitos:** H2 (equivalência), H8 e H9. Não gastam crédito e já decidem parte dos componentes.
 2. **H1** (A/B do Conhecimento Organizacional, cerca de US$ 2): já autorizado e pronto; com C nos dois braços, se o usuário decidir ligar C.
 3. **H3** (catálogo estável, cerca de US$ 1,20): pode aumentar a economia de todos os testes seguintes.
 4. **H4** (Registros, cerca de US$ 1,50).
 5. **H7 e H10** (cerca de US$ 1,10 juntos).
-6. **Peças com chamadas pagas** (A/B/C completos custam cerca de US$ 2 por peça e variante): só depois de H5 e H6.
+6. **Peças:** H5 primeiro (só a etapa de escolha, cerca de US$ 0,20); H6 e os A/B/C completos (cerca de US$ 2 por peça e variante) depois, quando houver crédito.
 
 ## 11. Impacto esperado (estimativas, a confirmar)
 
