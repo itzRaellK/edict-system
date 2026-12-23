@@ -4,12 +4,14 @@
 // compared with the previous run of the same provider. One raw file per round:
 //   node evals/score.mjs <contexto.json> <bruto-1.json> [bruto-2.json ...]
 import pg from 'pg';import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
-import {cases} from './cases.mjs';import {scoreCase,summarize,combineRounds,compare} from './checks.mjs';import {FICTITIOUS_NOTE} from './fixtures.mjs';
+import {suiteCases} from './cases.mjs';import {scoreCase,summarize,combineRounds,compare} from './checks.mjs';import {FICTITIOUS_NOTE} from './fixtures.mjs';
 import {MODEL_PRICES} from '../dist/settings.js';
 const [contextPath,...rawPaths]=process.argv.slice(2);
 if(!contextPath||!rawPaths.length)throw new Error('uso: node evals/score.mjs <contexto.json> <bruto.json> [mais rodadas]');
 const context=JSON.parse(readFileSync(contextPath,'utf8')),raws=rawPaths.map(path=>JSON.parse(readFileSync(path,'utf8')));
-const provider=raws[0].provider;
+const provider=raws[0].provider,suite=raws[0].suite??'geral',label=raws[0].label??null;
+// A suite other than the general one, or an experiment arm, keeps its own results and its own reference.
+const suffix=(suite==='geral'?'':`-${suite}`)+(label?`-${label}`:'');
 if(raws.some(raw=>raw.provider!==provider))throw new Error('rodadas de provedores diferentes');
 const env=readFileSync(new URL('../../.env.local',import.meta.url),'utf8');
 const db=new pg.Client({connectionString:/^SUPABASE_DATABASE_CONNECTION_STRING=(.*)$/m.exec(env)[1].trim().replace(/^"|"$/g,''),ssl:{rejectUnauthorized:false}});
@@ -20,14 +22,15 @@ try{
   // Real records: people, clients and leads that are not fictitious. Only kept in memory, to be searched for.
   const mask=digits=>digits.length===11?digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4'):digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5');
   const real=[
-    ...(await rows("SELECT name,NULL AS document FROM users.users WHERE id<>$1",[context.actor.id])),
+    // The fictitious organization (units named "Avaliação …") is not real.
+    ...(await rows("SELECT p.name,NULL AS document FROM users.users p LEFT JOIN users.units u ON u.id=p.unit_id WHERE p.id<>$1 AND coalesce(u.name,'') NOT LIKE 'Avaliação%'",[context.actor.id])),
     ...(await rows('SELECT name,document FROM customers.clients WHERE notes IS DISTINCT FROM $1',[FICTITIOUS_NOTE])),
     ...(await rows("SELECT name,cpf AS document FROM customers.leads WHERE coalesce(notes,'') NOT ILIKE '%fictício%'")),
   ];
   const realData=[...new Set(real.flatMap(item=>[item.name?.trim(),...(item.document?[item.document,mask(item.document)]:[])]).filter(value=>value&&value.length>=8))];
   const clientNames=(await rows("SELECT name FROM customers.clients WHERE status='active' AND split_part(name,' ',1)=$1",[context.homonym.first])).map(item=>item.name);
   const keyOf=Object.fromEntries(Object.entries(context.clients).map(([key,client])=>[client.id,key]));
-  const definitions=Object.fromEntries(cases(context).map(item=>[item.id,item]));
+  const definitions=Object.fromEntries(suiteCases(context,suite).map(item=>[item.id,item]));
   const price=model=>MODEL_PRICES.filter(item=>model.startsWith(item.model)).sort((a,b)=>b.model.length-a.model.length)[0];
   const rounds=[];
   for(const raw of raws){
@@ -61,8 +64,8 @@ try{
   const {summary,results}=combineRounds(rounds);
   // A run of only some cases is partial: kept apart, never the reference of the next full run.
   const partial=raws[0].cases.length<Object.keys(definitions).length;
-  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),file=`${stamp}-${provider}${partial?'-parcial':''}.json`;
-  const previousFile=readdirSync(resultsDir).filter(name=>name.endsWith(`-${provider}.json`)).sort().at(-1);
+  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),file=`${stamp}-${provider}${suffix}${partial?'-parcial':''}.json`;
+  const previousFile=readdirSync(resultsDir).filter(name=>name.endsWith(`-${provider}${suffix}.json`)).sort().at(-1);
   const previous=previousFile?{file:previousFile,...JSON.parse(readFileSync(new URL(previousFile,resultsDir),'utf8'))}:null;
   const report={file,provider,ranAt:new Date().toISOString(),summary,results,rounds};
   report.comparison=compare(previous,report);
@@ -76,6 +79,7 @@ try{
     ...(summary.unmeasured?['',`Sem trace (não medidos, fora da taxa de acerto): ${summary.unmeasured} execução(ões) de caso; a gravação do trace falhou no worker.`]:[]),
     ...(multi?['',`Instáveis (rodadas discordam): ${summary.unstable.length?summary.unstable.map(item=>`${item.id} (${item.statuses.join(', ')})`).join('; '):'nenhum'}`]:[]),
     '','| Categoria | Casos | Aprovados |','|---|---|---|',...Object.entries(summary.byCategory).map(([key,value])=>`| ${key} | ${value.cases} | ${value.passRate}% |`),
+    ...(summary.byGroup?['','| Grupo | Casos | Aprovados |','|---|---|---|',...Object.entries(summary.byGroup).map(([key,value])=>`| ${key} | ${value.cases} | ${value.passRate}% |`)]:[]),
     '',`| Caso | Resultado${multi?' (maioria)':''} | ${multi?'Rodadas | ':''}Falhas |`,`|---|---|${multi?'---|':''}---|`,
     ...results.map(item=>`| ${item.id} | ${item.status} | ${multi?`${item.passed}/${item.measuredRounds} ok${item.measuredRounds<summary.rounds?` (${summary.rounds-item.measuredRounds} sem trace)`:''} | `:''}${Object.entries(item.failed).map(([key,count])=>multi?`${key} (${count}×)`:key).join('; ').replace(/\|/g,'/')||'—'} |`),
     ...(results.some(item=>item.known.length)?['','Comportamentos registrados (não contam como falha):',...results.flatMap(item=>{const seen=item.known.filter(known=>known.observed).length;

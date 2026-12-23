@@ -110,7 +110,7 @@ export function scoreCase(definition,raw,evidence){
   // A request whose trace was not written cannot have its routes and sources checked: not measured, not a failure.
   if(evidence.untraced?.length)return {id:definition.id,category:definition.category,status:'sem-trace',checks,known,calls:calls.map(list=>list.map(step=>step.name)),
     untraced:evidence.untraced.map(index=>index+1)};
-  return {id:definition.id,category:definition.category,status:worst?`falha-${worst==='critical'?'critica':worst==='grave'?'grave':'leve'}`:'ok',checks,known,
+  return {id:definition.id,category:definition.category,...(definition.group?{group:definition.group}:{}),status:worst?`falha-${worst==='critical'?'critica':worst==='grave'?'grave':'leve'}`:'ok',checks,known,
     calls:calls.map(list=>list.map(step=>step.name))};
 }
 
@@ -142,7 +142,7 @@ export function combineRounds(rounds){
     const measured=statuses.filter(value=>value!=='sem-trace');
     const votes=order.map(status=>measured.filter(value=>value===status).length),top=Math.max(...votes);
     const failed={};for(const item of all.filter(item=>item.status!=='sem-trace'))for(const check of item.checks.filter(check=>!check.ok)){const key=`${check.severity}: ${check.id}`;failed[key]=(failed[key]??0)+1;}
-    return {id:first.id,category:first.category,status:measured.length?order[votes.lastIndexOf(top)]:'sem-trace',statuses,passed:statuses.filter(value=>value==='ok').length,
+    return {id:first.id,category:first.category,...(first.group?{group:first.group}:{}),status:measured.length?order[votes.lastIndexOf(top)]:'sem-trace',statuses,passed:statuses.filter(value=>value==='ok').length,
       measuredRounds:measured.length,stable:new Set(measured).size<=1,failed,
       known:all.flatMap(item=>item.known),turns:all.flatMap(item=>item.turns),calls:all.flatMap(item=>item.calls)};
   });
@@ -153,6 +153,9 @@ export function combineRounds(rounds){
     failures:Object.fromEntries(SEVERITIES.map(severity=>[severity,summaries.reduce((sum,item)=>sum+item.failures[severity],0)])),
     byCategory:Object.fromEntries([...new Set(results.map(item=>item.category))].map(category=>{const list=results.filter(item=>item.category===category);
       return [category,{cases:list.length,passRate:Math.round(list.reduce((sum,item)=>sum+item.passed,0)/Math.max(1,list.reduce((sum,item)=>sum+item.measuredRounds,0))*1000)/10}];})),
+    // Groups of an experiment suite (simple, chained…), when the cases have them.
+    ...(results.some(item=>item.group)?{byGroup:Object.fromEntries([...new Set(results.filter(item=>item.group).map(item=>item.group))].map(group=>{const list=results.filter(item=>item.group===group);
+      return [group,{cases:list.length,passRate:Math.round(list.reduce((sum,item)=>sum+item.passed,0)/Math.max(1,list.reduce((sum,item)=>sum+item.measuredRounds,0))*1000)/10}];}))}:{}),
     unmeasured:summaries.reduce((sum,item)=>sum+item.unmeasured,0),lostTraces:summaries.reduce((sum,item)=>sum+(item.lostTraces??0),0),
     coverage:Math.round((1-summaries.reduce((sum,item)=>sum+item.unmeasured,0)/(results.length*rounds.length))*1000)/10,
     averageCalls:mean('averageCalls'),averageSeconds:mean('averageSeconds'),costUsd:Math.round(summaries.reduce((sum,item)=>sum+item.costUsd,0)*10000)/10000,

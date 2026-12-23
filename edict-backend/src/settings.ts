@@ -49,6 +49,17 @@ export const DOCUMENT_INSPECTION_PROFILE: DocumentInspectionProfile = 'single-4'
 export type DocumentInspectionStrategy = 'visual' | 'triage';
 /** Default provider of the tiers; a request may name another one (the provider chosen in the chat). */
 export const MODEL_PROVIDER: ModelProviderName = 'openai';
+/**
+ * Experiment A/B (docs/plans/experimento-conhecimento-organizacional.md): 'agent' (A, default) delegates to the Agente de
+ * Conhecimento Organizacional; 'tools' (B) gives its tools to the Sophia directly. Nothing is removed in either.
+ */
+export const ORGANIZATION_ARCHITECTURE: 'agent' | 'tools' = 'agent';
+/**
+ * Prompt layout of the Sophia (docs/plans/diagnostico-de-custos-de-ia.md): 'current' (default) as it was; 'cached' keeps the
+ * instructions and the response format identical between requests (the provider reuses them, 98% in the experiment) and
+ * sends what changes per turn at the end of the input, checked in code before a decision is accepted.
+ */
+export const SOPHIA_PROMPT_LAYOUT: 'current' | 'cached' = 'current';
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
 /** Runs a request with the provider the person chose; every flow inside it resolves tiers there. */
 export const withModelProvider = <T>(provider: ModelProviderName | undefined, work: () => Promise<T>) =>

@@ -95,6 +95,18 @@ Cache pela posição da chamada dentro do pedido:
 
 **Para a Sophia real, isso significa** (ainda sem decisão): manter as instruções idênticas entre pedidos (a persona, o modo voz e um catálogo estável), levar para o fim do prompt o que muda por turno (id da mensagem atual, nome da pessoa, capacidades do turno) e tirar do formato da resposta as listas fechadas que mudam por pedido (ids de mensagens e fontes), conferindo as fontes no código, como `flows.ts` já faz depois da resposta. O pedido real tem cerca de 11,8 mil tokens de entrada, contra 5,9 mil no experimento, porque inclui histórico e dados do turno; o ganho real precisa ser medido depois da mudança.
 
+## 8. Variante C implementada, desligada (23/12/2026)
+
+Com a aprovação do usuário, a variante C está no código atrás de `SOPHIA_PROMPT_LAYOUT` (`settings.ts`), com `'current'` como padrão; nada muda em produção até ligar. Em `'cached'`:
+
+- As instruções da Sophia ficam idênticas entre pedidos: persona, modo voz (quando é voz) e uma linha fixa dizendo que os dados do turno vêm no fim. A hierarquia continua: persona e regras nas instruções; dados do turno no fim, marcados como dados.
+- O formato da resposta fica fixo: `sourceIds` e o pedido de cada delegação viram texto, sem listas que mudam por pedido.
+- No fim da entrada vão o id do pedido atual, o nome da pessoa, as fontes válidas e as capacidades deste turno, com o esquema JSON de cada pedido.
+- O código confere, antes de aceitar a decisão, o que o formato deixou de garantir: fonte só entre as válidas, delegação só a capacidade deste turno e pedido no esquema dela. Uma falha usa a correção única que já existia, posta no fim da entrada para não mudar as instruções. A conferência final das fontes continua igual. Permissões e regras continuam nas ferramentas e no banco.
+- `tests/prompt-layout.test.mjs` confere as instruções e o formato idênticos entre pedidos e as três correções.
+
+Falta medir com a Sophia real: cache, custo e se a qualidade se mantém (os evals). Depende de crédito.
+
 ## Próximos passos possíveis (sem decisão)
 
 1. Experimento barato: a mesma pergunta duas vezes com o formato fixo e com o formato que muda, para medir o cache.

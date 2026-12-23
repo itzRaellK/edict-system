@@ -9,8 +9,12 @@ import {Conversations} from '/app/dist/conversations.js';import {RunQueue} from 
 import {VaultSecrets} from '/app/dist/integrations/vault.js';import {Backblaze} from '/app/dist/integrations/backblaze.js';
 import {createModelProvider} from '/app/dist/agents/model-router.js';import {RunPodControl,podSchedules} from '/app/dist/integrations/runpod.js';
 import {DocumentArchive} from '/app/dist/document-processing/archive.js';import {TemporaryDocuments} from '/app/dist/document-processing/temporary.js';
-import {cases} from './cases.mjs';
-const cleanup=process.argv[2]==='--cleanup',[contextPath,rawPath,provider='openai',only]=process.argv.slice(cleanup?3:2);
+import {suiteCases} from './cases.mjs';
+// --suite=organizacao picks the A/B cases; --label=A names the arm of an experiment. Both stay in the raw file.
+const flags=Object.fromEntries(process.argv.filter(arg=>arg.startsWith('--')&&arg.includes('=')).map(arg=>arg.slice(2).split('=')));
+const positional=process.argv.slice(2).filter(arg=>!(arg.startsWith('--')&&arg.includes('=')));
+const cleanup=positional[0]==='--cleanup',[contextPath,rawPath,provider='openai',only]=positional.slice(cleanup?1:0);
+const suite=flags.suite??'geral',label=flags.label??null;
 const context=JSON.parse(readFileSync(contextPath,'utf8')),actor=context.actor;
 const config=readConfig(),database=createDatabase(config),conversations=new Conversations(database);
 try{
@@ -24,7 +28,7 @@ try{
     const archive=new DocumentArchive(database,new Backblaze(vault),createModelProvider(vault,new RunPodControl(vault,podSchedules(database))),
       new TemporaryDocuments(config.settings.documentsDirectory),new TemporaryDocuments(config.settings.documentsDirectory,'analysis'));
     const runs=new RunQueue({redisUrl:config.settings.redisUrl,...config.settings.workers});await runs.ready();
-    const selected=cases(context).filter(item=>!only||only.split(',').includes(item.id));
+    const selected=suiteCases(context,suite).filter(item=>!only||only.split(',').includes(item.id));
     const results=[];
     try{
       for(const item of selected){
@@ -52,7 +56,7 @@ try{
         }
         results.push({id:item.id,conversationId,turns});
         console.log(`${item.id.padEnd(22)} ${turns.map(turn=>`${turn.kind??turn.error} ${(turn.ms/1000).toFixed(1)}s`).join(' | ')}`);
-        writeFileSync(rawPath,JSON.stringify({provider,startedAt:context.preparedAt,cases:results}));
+        writeFileSync(rawPath,JSON.stringify({provider,suite,label,startedAt:context.preparedAt,cases:results}));
       }
     }finally{await runs.close();}
   }

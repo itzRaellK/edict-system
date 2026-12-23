@@ -4,6 +4,28 @@ export const EVAL_NAME='Usuária de Avaliação';
 export const EVAL_PLACE='Avaliação';
 export const FICTITIOUS_NOTE='Registro fictício para testes.';
 
+/**
+ * A fictitious organization for the organizational evals (docs/plans/experimento-conhecimento-organizacional.md): units and
+ * sectors named "Avaliação …" and people without Auth accounts. Every name starting with EVAL_PLACE is fictitious.
+ */
+export const FICTITIOUS_ORGANIZATION={
+  units:['Avaliação Norte','Avaliação Sul'],
+  sectors:['Avaliação Jurídico','Avaliação Comercial'],
+  positions:['Avaliação · Coordenação','Avaliação · Advocacia','Avaliação · Análise comercial','Avaliação · Gestão'],
+  // The eval user works in Avaliação Norte, Avaliação Jurídico (her team).
+  evalUser:{unit:'Avaliação Norte',sector:'Avaliação Jurídico',position:'Avaliação · Advocacia'},
+  people:[
+    {name:'Helena Fictícia Prado',unit:'Avaliação Norte',sector:'Avaliação Jurídico',position:'Avaliação · Coordenação',leader:true,manager:false},
+    {name:'Otávio Fictício Rocha',unit:'Avaliação Norte',sector:'Avaliação Jurídico',position:'Avaliação · Advocacia',leader:false,manager:false},
+    {name:'Bianca Fictícia Teles',unit:'Avaliação Norte',sector:'Avaliação Comercial',position:'Avaliação · Análise comercial',leader:false,manager:false},
+    {name:'Marcos Fictício Lemos',unit:'Avaliação Norte',sector:'Avaliação Comercial',position:'Avaliação · Gestão',leader:true,manager:true},
+    {name:'Renata Fictícia Duarte',unit:'Avaliação Sul',sector:'Avaliação Jurídico',position:'Avaliação · Advocacia',leader:true,manager:false},
+    {name:'Renata Fictícia Dias',unit:'Avaliação Sul',sector:'Avaliação Comercial',position:'Avaliação · Análise comercial',leader:false,manager:false},
+    {name:'Caio Fictício Moura',unit:'Avaliação Sul',sector:'Avaliação Comercial',position:'Avaliação · Gestão',leader:false,manager:true},
+    {name:'Lúcia Fictícia Barros',unit:'Avaliação Sul',sector:'Avaliação Jurídico',position:'Avaliação · Advocacia',leader:false,manager:false},
+  ],
+};
+
 /** Documents stored in the folders of three fictitious clients (A, B, C); the same report for A and B, other CIDs. */
 export const folderDocuments=client=>({
   A:[

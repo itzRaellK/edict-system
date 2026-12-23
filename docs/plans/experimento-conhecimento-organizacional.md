@@ -1,6 +1,6 @@
 # Experimento A/B: Agente de Conhecimento Organizacional
 
-Proposta de 23/12/2026, a pedido do usuário. **Nada foi implementado nem executado.** Objetivo: descobrir se o agente justifica a própria existência (uma segunda interpretação por LLM) ou se a Sophia, chamando as ferramentas organizacionais diretamente, responde igual ou melhor, com menos custo e latência. É o primeiro de uma avaliação agente a agente (`docs/plans/diagnostico-de-custos-de-ia.md`, memória da arquitetura).
+Proposta de 23/12/2026, a pedido do usuário. **Implementado em 23/12/2026, ainda sem nenhuma execução paga** (ver o fim). As rodadas completas não foram autorizadas. Objetivo: descobrir se o agente justifica a própria existência (uma segunda interpretação por LLM) ou se a Sophia, chamando as ferramentas organizacionais diretamente, responde igual ou melhor, com menos custo e latência. É o primeiro de uma avaliação agente a agente (`docs/plans/diagnostico-de-custos-de-ia.md`, memória da arquitetura).
 
 ## As duas arquiteturas
 
@@ -65,3 +65,11 @@ Uma rodada única dos dois braços, para ajustar os casos antes das 3 rodadas, c
 1. Aprovar a criação da organização fictícia (unidades, setores e 8 colaboradores sem conta no Auth).
 2. Aprovar a constante de alternância e a implementação da arquitetura B, mantendo A como padrão.
 3. Aprovar o custo estimado (cerca de US$ 10, até US$ 15), começando por uma rodada de ajuste (cerca de US$ 3).
+
+## Implementado (23/12/2026)
+
+- **Organização fictícia** (`evals/fixtures.mjs`, `FICTITIOUS_ORGANIZATION`, criada pelo `prepare.mjs` de forma idempotente): unidades Avaliação Norte e Avaliação Sul, setores Avaliação Jurídico e Avaliação Comercial, quatro cargos "Avaliação · …" e 8 pessoas sem conta no Auth, com líderes, gestores, um gestor que também é líder e as homônimas Renata Fictícia Duarte e Renata Fictícia Dias. A Usuária de Avaliação passou para Avaliação Norte/Jurídico, para ter equipe. O detector de dados reais ignora quem está em unidade "Avaliação …".
+- **Arquitetura B** atrás de `ORGANIZATION_ARCHITECTURE` (`settings.ts`), com `'agent'` (A) como padrão: em `'tools'`, a Sophia recebe `get_my_organization` e `query_organization` direto (`organizationalTools`), com a mesma pesquisa na sessão de quem pergunta, o mesmo esquema e as regras do agente (`ORGANIZATION_RULES`) na descrição da ferramenta. O agente continua no código e na ficha.
+- **Casos** (`organizationCases` e `suiteCases` em `evals/cases.mjs`): 18 organizacionais em seis grupos (simples, complexa, ambígua, referências, **encadeada**, limites) e 5 de controle do conjunto geral. A métrica pedida pelo usuário, a de consultas encadeadas, é o grupo `encadeada` (achar a pessoa e depois a liderança ou o setor dela). `run.mjs --suite=organizacao --label=A|B` e o `score.mjs` gravam os resultados por braço, separados dos evals gerais, com a nota por grupo.
+- Testes: `tests/organization-architecture.test.mjs`.
+- **Execução:** nenhuma ainda. A rodada de ajuste (cerca de US$ 3) está autorizada pelo usuário, mas o crédito da OpenAI está baixo (menos de US$ 10).

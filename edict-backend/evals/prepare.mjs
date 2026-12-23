@@ -3,7 +3,7 @@
 // fictitious clients and reads the expected values from the database. Writes only fictitious data to the output file.
 // Usage: node evals/prepare.mjs <saida.json>
 import pg from 'pg';import {readFileSync,writeFileSync} from 'node:fs';import {randomUUID} from 'node:crypto';
-import {EVAL_EMAIL,EVAL_NAME,EVAL_PLACE,FICTITIOUS_NOTE,validCpf,maskCpf} from './fixtures.mjs';
+import {EVAL_EMAIL,EVAL_NAME,EVAL_PLACE,FICTITIOUS_NOTE,FICTITIOUS_ORGANIZATION,validCpf,maskCpf} from './fixtures.mjs';
 const output=process.argv[2];
 if(!output)throw new Error('uso: node evals/prepare.mjs <saida.json>');
 const env=readFileSync(new URL('../../.env.local',import.meta.url),'utf8');
@@ -25,6 +25,21 @@ try{
   const user=await one('SELECT id,name,status FROM users.users WHERE auth_user_id=$1',[authId])??
     await one('INSERT INTO users.users(name,unit_id,sector_id,role_id,auth_user_id,corporate_email) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,name,status',[EVAL_NAME,unitId,sectorId,role,authId,EVAL_EMAIL]);
   if(user.status!=='active')throw new Error('usuário de avaliação inativo');
+  // The fictitious organization (idempotent): units, sectors, positions and people without Auth; the eval user in her team.
+  const catalog=async(table,name)=>(await one(`SELECT id FROM users.${table} WHERE name=$1`,[name]))?.id??
+    (await one(`INSERT INTO users.${table}(name,description) VALUES($1,'Fictício: usado só pelas avaliações da Sophia.') RETURNING id`,[name])).id;
+  const org=FICTITIOUS_ORGANIZATION,ids={};
+  for(const name of org.units)ids[name]=await catalog('units',name);
+  for(const name of org.sectors)ids[name]=await catalog('sectors',name);
+  for(const name of org.positions)ids[name]=await catalog('job_positions',name);
+  for(const person of org.people){
+    const existing=await one('SELECT id FROM users.users WHERE name=$1 AND auth_user_id IS NULL',[person.name]);
+    if(existing)await db.query('UPDATE users.users SET unit_id=$2,sector_id=$3,job_position_id=$4,is_sector_leader=$5,is_unit_manager=$6,role_id=$7 WHERE id=$1',
+      [existing.id,ids[person.unit],ids[person.sector],ids[person.position],person.leader,person.manager,role]);
+    else await db.query('INSERT INTO users.users(name,unit_id,sector_id,job_position_id,is_sector_leader,is_unit_manager,role_id) VALUES($1,$2,$3,$4,$5,$6,$7)',
+      [person.name,ids[person.unit],ids[person.sector],ids[person.position],person.leader,person.manager,role]);
+  }
+  await db.query('UPDATE users.users SET unit_id=$2,sector_id=$3,job_position_id=$4 WHERE id=$1',[user.id,ids[org.evalUser.unit],ids[org.evalUser.sector],ids[org.evalUser.position]]);
   await db.query('COMMIT');
 
   // 2. Three fictitious clients (person, CPF, with a process), always the same ones.
@@ -81,7 +96,7 @@ try{
     const digits=base.join('');
     if(validCpf(digits)&&!newCpfs.includes(digits)&&!await one('SELECT 1 FROM customers.clients WHERE document=$1 UNION ALL SELECT 1 FROM customers.leads WHERE cpf=$1',[digits]))newCpfs.push(digits);
   }
-  const context={preparedAt:new Date().toISOString(),actor:{id:user.id,authId,name:user.name,role:'user'},place:EVAL_PLACE,clients,counts,
+  const context={preparedAt:new Date().toISOString(),actor:{id:user.id,authId,name:user.name,role:'user'},place:EVAL_PLACE,organization:FICTITIOUS_ORGANIZATION,clients,counts,
     homonym,noNumber,sameType,noPhone:noPhone?.name??null,newLeads:newCpfs.map((digits,index)=>({digits,cpf:maskCpf(digits),name:['Lead Fictício Alfa de Avaliação','Lead Fictício Beta de Avaliação','Lead Fictício Gama de Avaliação'][index]}))};
   writeFileSync(output,JSON.stringify(context,null,1));
   console.log(`contexto gravado: usuário ${user.name}, clientes ${Object.values(clients).map(item=>item.name).join(', ')}`);

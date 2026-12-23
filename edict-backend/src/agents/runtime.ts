@@ -15,12 +15,12 @@ import type {Specialist} from './sophia-contract.js';
 import {ServiceError,billingNotice,documentRunNotice,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
 import type {Conversations} from '../conversations.js';
-import {currentModelProvider,executionSettings,withModelProvider} from '../settings.js';
+import {ORGANIZATION_ARCHITECTURE,currentModelProvider,executionSettings,withModelProvider} from '../settings.js';
 import {traceStep,type TraceWriter} from '../traces.js';
 import {withUsage,type AiFeature} from '../ai-usage.js';
 import {backgroundDocumentRun} from '../contracts.js';
 import {organizationFacts} from '../organization.js';
-import {organizationalKnowledgeAgent} from './organizational-knowledge.js';
+import {organizationalKnowledgeAgent,organizationalTools} from './organizational-knowledge.js';
 import {contextManagerAgent} from '../context-manager.js';
 import {auditInspectorAgent} from '../audit-inspector.js';
 import {clientDocumentScope,clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
@@ -298,7 +298,9 @@ export class AgentRuntime {
      ...consult,
      ...(folderSave?[longRun(folderSave)]:[]),
      ...shared.forSophia(),
-     ...(this.provider?[organizationalKnowledgeAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,agentShared,officeMemory)]:[]),
+     // Experiment A/B (ORGANIZATION_ARCHITECTURE): the agent (A, default) or its tools straight to the Sophia (B).
+     ...(ORGANIZATION_ARCHITECTURE==='tools'?organizationalTools(organization,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined)
+      :this.provider?[organizationalKnowledgeAgent(this.provider,organization,signal,authorize,this.services.organization?{reader:this.services.organization,authId:task.authId,history:context}:undefined,agentShared,officeMemory)]:[]),
      {id:'conversation_history',kind:'tool',description:'Buscar uma expressao no historico desta conversa. E uma ferramenta de consulta, nao um agente.',
       run:async query=>{
        const records=await this.services.conversations.search(actor,task.input.conversationId,query);
