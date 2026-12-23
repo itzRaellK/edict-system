@@ -18,7 +18,7 @@ test('organizational context is actor-bound and sends only professional names/fl
  assert.throws(()=>parseOrganization({...source,cpf:'private'},source.userId),/organizational_context_unavailable/);
  const facts=organizationFacts(source);assert.equal(facts.sources[0].id,'organization:current_user');
  assert.equal(JSON.stringify(facts).includes(source.userId),false);assert.equal('role' in JSON.parse(facts.text),false);assert.equal('permissions' in JSON.parse(facts.text),false);assert.equal(JSON.parse(facts.text).jobPosition,'Analista');
- assert.deepEqual(JSON.parse(facts.text).sectorLeaders,['Lider A','Lider B']);assert.deepEqual(JSON.parse(facts.text).unitManagers,[]);
+ assert.deepEqual(JSON.parse(facts.text).leadersOfMySectorInMyUnit,['Lider A','Lider B']);assert.deepEqual(JSON.parse(facts.text).managersOfMyUnit,[]);assert.match(JSON.parse(facts.text).scope,/consulte/);
 });
 
 test('Sophia answers a basic organizational question in one model call with confirmed source',async()=>{

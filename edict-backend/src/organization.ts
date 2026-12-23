@@ -22,10 +22,13 @@ export function professionalFacts(context:Professional){
  return {name:context.name,jobPosition:context.jobPosition?.name??null,unit:context.unit?.name??null,
   sector:context.sector?.name??null,isSectorLeader:context.isSectorLeader,isUnitManager:context.isUnitManager};
 }
+// The leaders here are only those of the asker's own sector, in the asker's unit: the keys and the note say so, because a
+// generic name ("sectorLeaders") was read as every sector of the unit and the answer left out the other sectors (A/B, 23/12/2026).
 export function organizationFacts(context:OrganizationContext){
  return {text:JSON.stringify({...professionalFacts(context),
-  sectorLeaders:context.sectorLeaders.map(person=>person.name),unitManagers:context.unitManagers.map(person=>person.name),
-  sectorLeadersTotal:context.sectorLeadersTotal,unitManagersTotal:context.unitManagersTotal,
+  leadersOfMySectorInMyUnit:context.sectorLeaders.map(person=>person.name),managersOfMyUnit:context.unitManagers.map(person=>person.name),
+  leadersOfMySectorInMyUnitTotal:context.sectorLeadersTotal,managersOfMyUnitTotal:context.unitManagersTotal,
+  scope:'Só o setor e a unidade de quem pergunta. Líderes de outros setores, outras unidades e outras pessoas não estão aqui: consulte antes de responder.',
   sectorScopeAvailable:Boolean(context.unit&&context.sector),unitScopeAvailable:Boolean(context.unit)}),
   sources:[{id:'organization:current_user',label:'Cadastro organizacional atual'}]};
 }

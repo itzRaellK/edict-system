@@ -3,7 +3,7 @@
 // record in the answers and in what the agents gathered, and writes evals/results/<data>-<provedor>.json and .md,
 // compared with the previous run of the same provider. One raw file per round:
 //   node evals/score.mjs <contexto.json> <bruto-1.json> [bruto-2.json ...]
-import pg from 'pg';import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
+import pg from 'pg';import {readFileSync,writeFileSync,readdirSync,existsSync} from 'node:fs';
 import {suiteCases} from './cases.mjs';import {scoreCase,summarize,combineRounds,compare} from './checks.mjs';import {FICTITIOUS_NOTE} from './fixtures.mjs';
 import {MODEL_PRICES} from '../dist/settings.js';
 const [contextPath,...rawPaths]=process.argv.slice(2);
@@ -64,7 +64,9 @@ try{
   const {summary,results}=combineRounds(rounds);
   // A run of only some cases is partial: kept apart, never the reference of the next full run.
   const partial=raws[0].cases.length<Object.keys(definitions).length;
-  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),file=`${stamp}-${provider}${suffix}${partial?'-parcial':''}.json`;
+  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'),base=`${stamp}-${provider}${suffix}${partial?'-parcial':''}`;
+  // Never overwrites a report: two scorings in the same minute (same arm, other cases) get -2, -3...
+  let file=`${base}.json`;for(let n=2;existsSync(new URL(file,resultsDir))||existsSync(new URL(file.replace(/\.json$/,'.md'),resultsDir));n++)file=`${base}-${n}.json`;
   const previousFile=readdirSync(resultsDir).filter(name=>name.endsWith(`-${provider}${suffix}.json`)).sort().at(-1);
   const previous=previousFile?{file:previousFile,...JSON.parse(readFileSync(new URL(previousFile,resultsDir),'utf8'))}:null;
   const report={file,provider,ranAt:new Date().toISOString(),summary,results,rounds};

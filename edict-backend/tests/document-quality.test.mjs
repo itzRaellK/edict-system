@@ -179,7 +179,7 @@ test('document quality in the chat uses only the selected authorized source and 
   const agent=documentQualityAgent(provider,execution,[ref],async id=>{assert.equal(id,source.id);reads++;return source;});
   await assert.rejects(agent.run(JSON.stringify({documentId:foreign})));
   assert.equal(reads,0);
-  const result=await sophiaFlow(provider).run({
+  const result=await sophiaFlow(provider,{layout:'current'}).run({
     ...execution,input,context:{summary:'',summarizedThroughTurn:0,messages:[{id:randomUUID(),requestId:input.requestId,turn:1,role:'user',text:input.message,createdAt:new Date().toISOString(),reply:null}]},
     specialists:[agent],saveSummary:async()=>{},
   });
@@ -215,7 +215,7 @@ test('Sophia prepares imperfect readable PDFs, withholds review pages and return
   const declined=await agent.run(JSON.stringify({documentIds:[source.id],cpf:'11111111111',destination:'client_documents'}));
   assert.equal(declined.status,'clarification');
   assert.equal(staged.length,0);
-  const result=await sophiaFlow(provider).run({...execution,input,context:{summary:'',summarizedThroughTurn:0,
+  const result=await sophiaFlow(provider,{layout:'current'}).run({...execution,input,context:{summary:'',summarizedThroughTurn:0,
     messages:[{id:randomUUID(),requestId:input.requestId,turn:1,role:'user',text:input.message,createdAt:new Date().toISOString(),reply:null}]},
     specialists:[agent],saveSummary:async()=>{}});
   assert.deepEqual(result.reply.preparedDocuments.map(file=>file.sourcePages),[[1,2],[3]]);

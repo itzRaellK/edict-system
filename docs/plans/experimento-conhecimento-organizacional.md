@@ -131,3 +131,12 @@ As duas falhas restantes das rodadas 2 e 3 são de conferência estrita, com o c
 | Diferença real de qualidade observada | — | 1 falha em nome parcial, em 1 de 3 rodadas |
 
 **Leitura:** com mais casos e rodadas, a vantagem de qualidade do A no nome parcial caiu de "1 caso" para "1 de 3 rodadas", sem repetição. Nas operações encadeadas e de limite, B empatou. O custo da camada intermediária se confirmou (cerca de um quarto do custo e de 3 a 5 s por mensagem), e o contexto maior da Sophia no B não prejudicou os casos de controle. A hipótese do usuário (o problema é o roteamento da Sophia, não a falta do especialista) é compatível com os dois achados: a falha do nome parcial e a de líderes e gestores vêm do que a Sophia acha que já sabe. Nenhuma decisão tomada; o especialista continua no código e `'agent'` continua padrão.
+
+## Decisão (23/12/2026, usuário)
+
+- **Arquitetura B é o padrão** (`ORGANIZATION_ARCHITECTURE='tools'`). O Agente de Conhecimento Organizacional continua no código e na ficha; `'agent'` reverte.
+- **Variante C de cache é o padrão** (`SOPHIA_PROMPT_LAYOUT='cached'`).
+- **Variante usada no A/B: C nos dois braços**, nas duas etapas. Evidências: o `settings.ts` foi trocado para `'cached'` antes do braço A da rodada de ajuste e mantido no B; o log do complemento mostra `'cached'` antes de cada braço; e o cache medido ficou em 39 a 41% nos dois braços, o patamar da variante C (o layout anterior ficava em 9,8%).
+- **Alcance do contexto organizacional corrigido** (`organizationFacts`, `src/organization.ts`): as chaves passaram a `leadersOfMySectorInMyUnit` e `managersOfMyUnit`, com uma nota de alcance (só o setor e a unidade de quem pergunta; o resto exige consulta). Ainda não medido em avaliação paga.
+- **Relatórios do avaliador não se sobrescrevem mais**: duas notas no mesmo minuto ganham `-2`, `-3`.
+- Testes escritos para o layout anterior passaram a declarar `layout:'current'`; o layout `'cached'` continua coberto em `prompt-layout.test.mjs`.

@@ -73,7 +73,7 @@ test('Sophia refuses unknown tools, invented references and malformed structured
 test('parallel graph executions never share messages or actor context',async()=>{
  const seen=[];
  const provider={respond:async call=>{seen.push(call);await new Promise(resolve=>setTimeout(resolve,5));return output(decision(call.input.at(-1).content));}};
- const flow=sophiaFlow(provider);
+ const flow=sophiaFlow(provider,{layout:'current'});
  const [a,b]=await Promise.all([flow.run(context('Pessoa A','Contexto A')),flow.run(context('Pessoa B','Contexto B'))]);
  assert.equal(a.text,'Contexto A');assert.equal(b.text,'Contexto B');
  for(const call of seen) assert.equal(JSON.stringify(call.input).includes('Contexto A')&&JSON.stringify(call.input).includes('Contexto B'),false);
@@ -109,7 +109,7 @@ test('an independent question recovers from an invalid decision while a document
   if(documentDecisions===2)return output(decision('  '));
   assert.match(JSON.stringify(call.input),/Documento guardado/);
   return output(decision('Documento guardado.'));
- }});
+ }},{layout:'current'});
  const ongoing=flow.run(document);
  try{
   await saving.promise;

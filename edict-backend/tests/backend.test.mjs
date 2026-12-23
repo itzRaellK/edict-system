@@ -208,7 +208,7 @@ test('direct storage by voice or chat delivers the original batch with the docum
   }};
   const organization={userId:actor.id,name:actor.name,jobPosition:null,unit:null,sector:null,isSectorLeader:false,isUnitManager:false,sectorLeaders:[],unitManagers:[],sectorLeadersTotal:0,unitManagersTotal:0};
   let finished;
-  const runtime=new AgentRuntime(sophiaFlow(provider),{
+  const runtime=new AgentRuntime(sophiaFlow(provider,{layout:'current'}),{
    profile:async()=>actor,documents:archive,clientDocuments:folders,
    documentWindow:async()=>{throw new ServiceError('document_model_unavailable',503);},
    conversations:{prepare:async()=>({actor,organization,context:{summary:'',summarizedThroughTurn:0,messages:[]}}),

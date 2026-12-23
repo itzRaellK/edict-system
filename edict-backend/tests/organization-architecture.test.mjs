@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 const {organizationalTools,ORGANIZATION_RULES}=await import('../dist/agents/organizational-knowledge.js');
 const {ORGANIZATION_ARCHITECTURE,SOPHIA_PROMPT_LAYOUT}=await import('../dist/settings.js');
 
-test('architecture B gives the Sophia the organizational tools with the same schema and the agent rules; A stays the default',()=>{
-  assert.equal(ORGANIZATION_ARCHITECTURE,'agent');assert.equal(SOPHIA_PROMPT_LAYOUT,'current');
+test('architecture B gives the Sophia the organizational tools with the same schema and the agent rules; B and the cached layout are the default',()=>{
+  assert.equal(ORGANIZATION_ARCHITECTURE,'tools');assert.equal(SOPHIA_PROMPT_LAYOUT,'cached');
   const context={actor:{name:'x'},profile:null,leaders:[]};
   const reader={query:async()=>({version:1,operation:'units',totalCount:0,complete:true,nextCursor:null,rows:[],profile:null})};
   const tools=organizationalTools(context,async()=>{},{reader,authId:'00000000-0000-4000-8000-000000000000',history:{summary:'',summarizedThroughTurn:0,messages:[]}});
