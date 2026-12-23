@@ -1624,10 +1624,10 @@ test('usa a mesma superfície e fonte, mantém a esfera visível e modal compact
       const css=getComputedStyle(document.documentElement),bar=getComputedStyle(document.querySelector('.window-bar')!),pageStyle=getComputedStyle(document.querySelector('main[aria-label="Início"]')!);
       return {background:pageStyle.backgroundColor,bar:bar.backgroundColor,font:pageStyle.fontFamily,style:pageStyle.fontStyle,opacity:getComputedStyle(document.querySelector('.orb-backdrop-sphere')!).opacity,success:css.getPropertyValue('--color-success').trim(),normal:css.getPropertyValue('--color-text').trim()};
     });
-    expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeCloseTo(theme==='light'?.175:.63,2);
+    expect(styles.background).toBe(styles.bar);expect(styles.font).not.toContain('Variable');expect(styles.style).toBe('normal');expect(styles.success).toBe(styles.normal);expect(Number(styles.opacity)).toBeCloseTo(theme==='light'?.4:.63,2); // Light attenuated since 08/12/2026 (.4), below the dark themes
     await expect(page.locator('.orb-backdrop-sphere canvas')).toBeVisible();
     await expect(page.locator('.orb-backdrop-sphere canvas')).toHaveAttribute('data-renderer','neural-orb');
-    await expect(page.locator('.orb-backdrop-sphere')).toHaveCSS('filter','blur(6px)');
+    await expect(page.locator('.orb-backdrop-sphere')).toHaveCSS('filter',theme==='light'?'blur(4px)':'blur(6px)'); // Light 4px since 09/12/2026
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     const rect=await page.locator('.orb-backdrop-sphere').boundingBox();
     const pixels=await electronApp.evaluate(async({BrowserWindow},area)=>{
@@ -1915,6 +1915,8 @@ test('filtra por integração com opções distintas e encontra secrets sem vín
   test.setTimeout(60_000);seedIntegrationRows(4);
   for(const index of [0,1])Object.assign(secrets[index],{integration_id:'10000000-0000-4000-8000-000000000001',integration_name:'Backblaze'});
   Object.assign(secrets[2],{integration_id:'10000000-0000-4000-8000-000000000002',integration_name:'OpenAI'});
+  // The seed gives every secret an integration (for the paging test): the fourth one is the secret without integration (Vazio).
+  Object.assign(secrets[3],{integration_id:null,integration_name:null});
   await enterSophia();await page.getByRole('button',{name:'Configurações',exact:true}).click();
   await page.getByRole('link',{name:'Secrets',exact:true}).click();
   const table=page.getByRole('table');await expect(table.locator('tbody tr')).toHaveCount(4);
@@ -2073,7 +2075,10 @@ test('apresenta mensagens em lados distintos, fontes internas ocultas e espera a
  const history=page.getByRole('region',{name:'Histórico da conversa'});
  await history.focus();await expect(history).toBeFocused();await expect(history).toHaveCSS('outline-style','none');
  const composer=page.getByLabel('Mensagem para a Sophia');await composer.focus();await page.keyboard.press('ArrowLeft');
- await expect(composer).toBeFocused();await expect(composer).toHaveCSS('outline-style','solid');
+ await expect(composer).toBeFocused();
+ // The focus of the composer is shown on the border of its group (in the focus color of the theme), not as an outline of the field.
+ expect(await page.locator('.sophia-composer').evaluate(element=>{const probe=document.createElement('span');probe.style.color='var(--color-focus)';document.body.append(probe);
+  const focus=getComputedStyle(probe).color;probe.remove();return getComputedStyle(element).borderTopColor===focus;})).toBe(true);
  await history.focus();
  for(const theme of ['light','dark-gray','dark-blue']){
   await page.evaluate(value=>document.documentElement.dataset.theme=value,theme);
@@ -2081,7 +2086,7 @@ test('apresenta mensagens em lados distintos, fontes internas ocultas e espera a
   expect(user!.x).toBeGreaterThan(assistant!.x+100);expect(Math.abs(user!.x+user!.width-list!.x-list!.width)).toBeLessThanOrEqual(4);
   expect(Math.abs(assistant!.x-list!.x)).toBeLessThanOrEqual(4);
   await expect(page.locator('.sophia-message-text').first()).toHaveCSS('font-size','10px');
-  await expect(page.locator('.orb-backdrop-sphere')).toHaveCSS('opacity',theme==='light'?'0.175':'0.63');
+  await expect(page.locator('.orb-backdrop-sphere')).toHaveCSS('opacity',theme==='light'?'0.4':'0.63');
   await page.screenshot({path:join(appDirectory,`.cache/screenshots/sophia-chat-aligned-${theme}.png`)});
  }
  await electronApp.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setMinimumSize(280,300));
