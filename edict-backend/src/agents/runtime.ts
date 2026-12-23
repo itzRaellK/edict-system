@@ -15,14 +15,14 @@ import type {Specialist} from './sophia-contract.js';
 import {ServiceError,billingNotice,documentRunNotice,publicError} from '../errors.js';
 import type {AgentFlow} from './flows.js';
 import type {Conversations} from '../conversations.js';
-import {ORGANIZATION_ARCHITECTURE,currentModelProvider,executionSettings,withModelProvider} from '../settings.js';
+import {DETERMINISTIC_SERVICES,ORGANIZATION_ARCHITECTURE,currentModelProvider,executionSettings,withModelProvider} from '../settings.js';
 import {traceStep,type TraceWriter} from '../traces.js';
 import {withUsage,type AiFeature} from '../ai-usage.js';
 import {backgroundDocumentRun} from '../contracts.js';
 import {organizationFacts} from '../organization.js';
 import {organizationalKnowledgeAgent,organizationalTools} from './organizational-knowledge.js';
-import {contextManagerAgent} from '../context-manager.js';
-import {auditInspectorAgent} from '../audit-inspector.js';
+import {contextManagerAgent,contextManagerTool} from '../context-manager.js';
+import {auditInspectorAgent,auditInspectorTool} from '../audit-inspector.js';
 import {clientDocumentScope,clientFolderConsult,clientFolderSave,saveOriginals} from './client-folder.js';
 import type {DeliveredDocuments} from '../client-documents.js';
 
@@ -192,8 +192,10 @@ export class AgentRuntime {
    const recordsService=this.services.records;
    const personContext=this.services.personContext?.(actor,authorize),auditQuery=this.services.auditQuery?.(actor,authorize);
    const caseSearch=this.services.caseSearch?.(actor,authorize);
-   const contextManager=personContext?contextManagerAgent(personContext):undefined;
-   const auditInspector=auditQuery?auditInspectorAgent(auditQuery):undefined;
+   // H2 (DETERMINISTIC_SERVICES): the Context Manager and the Audit Inspector as agents (default) or as tools; same id and output.
+   const asTools=DETERMINISTIC_SERVICES==='tools';
+   const contextManager=personContext?(asTools?contextManagerTool:contextManagerAgent)(personContext):undefined;
+   const auditInspector=auditQuery?(asTools?auditInspectorTool:auditInspectorAgent)(auditQuery):undefined;
    const attachmentIds=task.input.documentIds?.length?task.input.documentIds:documents.facts.flatMap(fact=>fact.sources).filter(source=>source.id.startsWith('document:')).map(source=>source.id.slice(9));
    const readRecordAttachments=archive?.recordAttachments?.bind(archive);
    const recordAttachmentInput=!storeOriginals&&recordsService&&readRecordAttachments?{

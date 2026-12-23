@@ -4,6 +4,10 @@ import {randomUUID} from 'node:crypto';
 import {sophiaFlow} from '../dist/agents/flows.js';
 import {compactContext} from '../dist/agents/memory.js';
 
+// Both prompt layouts: 'cached' (default) takes the request of a delegation as a JSON string and appends the turn data and
+// the corrections at the end of the input; 'current' takes the request as an object.
+const asRequest=(layout,value)=>layout==='cached'?JSON.stringify(value):value;
+const inputText=call=>call.input.map(item=>typeof item.content==='string'?item.content:JSON.stringify(item.content)).join('\n');
 const decision=(text,extra={})=>({kind:'reply',text,delegations:[],sourceIds:[],handoff:null,...extra});
 const output=value=>({text:JSON.stringify(value),model:'fixture',inputTokens:2,outputTokens:1});
 function context(name='Colaborador',text='Olá') {
@@ -70,15 +74,15 @@ test('Sophia refuses unknown tools, invented references and malformed structured
   {text:'Missing required fields'},
  ]) await assert.rejects(sophiaFlow({respond:async()=>output(value)}).run(context()));
 });
-test('parallel graph executions never share messages or actor context',async()=>{
+for(const layout of ['current','cached'])test(`parallel graph executions never share messages or actor context (${layout})`,async()=>{
  const seen=[];
- const provider={respond:async call=>{seen.push(call);await new Promise(resolve=>setTimeout(resolve,5));return output(decision(call.input.at(-1).content));}};
- const flow=sophiaFlow(provider,{layout:'current'});
+ const provider={respond:async call=>{seen.push(call);await new Promise(resolve=>setTimeout(resolve,5));return output(decision(/Contexto [AB]/.exec(inputText(call))[0]));}};
+ const flow=sophiaFlow(provider,{layout});
  const [a,b]=await Promise.all([flow.run(context('Pessoa A','Contexto A')),flow.run(context('Pessoa B','Contexto B'))]);
  assert.equal(a.text,'Contexto A');assert.equal(b.text,'Contexto B');
  for(const call of seen) assert.equal(JSON.stringify(call.input).includes('Contexto A')&&JSON.stringify(call.input).includes('Contexto B'),false);
 });
-test('an independent question recovers from an invalid decision while a document is being saved', {timeout:5000}, async()=>{
+for(const layout of ['current','cached'])test(`an independent question recovers from an invalid decision while a document is being saved (${layout})`, {timeout:5000}, async()=>{
  const document=context('Colaborador','Trate e guarde o documento fictício.');
  const question=context('Colaborador','O que é um treinamento?');
  const questionMessage={...question.context.messages[0],turn:2};
@@ -96,12 +100,13 @@ test('an independent question recovers from an invalid decision while a document
   waits++;return {specialistId:'request_wait',text:'Concluído.',sources:[]};
  }}];
  const flow=sophiaFlow({respond:async call=>{
-  if(call.instructions.includes(questionMessage.id)){
+  // The message ids go to the instructions ('current') or to the turn data at the end of the input ('cached').
+  if((call.instructions+inputText(call)).includes(questionMessage.id)){
    questionDecisions++;
    if(questionDecisions===1)return output(decision('Um treinamento registra como o escritório faz algo.',{
     delegations:[{specialistId:'request_wait',request:document.input.requestId}],
    }));
-   assert.match(call.instructions,/A decisão anterior foi rejeitada/);
+   assert.match(call.instructions+inputText(call),/A decisão anterior foi rejeitada/);
    return output(decision('Um treinamento registra como o escritório faz algo.'));
   }
   documentDecisions++;
@@ -109,7 +114,7 @@ test('an independent question recovers from an invalid decision while a document
   if(documentDecisions===2)return output(decision('  '));
   assert.match(JSON.stringify(call.input),/Documento guardado/);
   return output(decision('Documento guardado.'));
- }},{layout:'current'});
+ }},{layout});
  const ongoing=flow.run(document);
  try{
   await saving.promise;

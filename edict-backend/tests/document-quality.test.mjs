@@ -8,6 +8,10 @@ import {documentPreparationAgent,documentQualityAgent} from '../dist/agents/docu
 import {ServiceError} from '../dist/errors.js';
 import {sophiaFlow} from '../dist/agents/flows.js';
 
+// Both prompt layouts: 'cached' (default) takes the request of a delegation as a JSON string and appends the turn data and
+// the corrections at the end of the input; 'current' takes the request as an object.
+const asRequest=(layout,value)=>layout==='cached'?JSON.stringify(value):value;
+const inputText=call=>call.input.map(item=>typeof item.content==='string'?item.content:JSON.stringify(item.content)).join('\n');
 const usage={model:'fixture',inputTokens:2,outputTokens:1};
 async function pdfInput(){
   const pdf=await PDFDocument.create();
@@ -150,7 +154,7 @@ test('preparation rejects an inconsistent split and withholds uncertain or expir
   assert.equal(expired.usage.length,0);
 });
 
-test('document quality in the chat uses only the selected authorized source and returns page findings',async()=>{
+for(const layout of ['current','cached'])test(`document quality in the chat uses only the selected authorized source and returns page findings (${layout})`,async()=>{
   const source=await pdfInput(),input={requestId:randomUUID(),conversationId:randomUUID(),message:'Confira a qualidade do PDF.'};
   const actor={id:randomUUID(),authId:randomUUID(),name:'Exemplo'};
   const execution={...scope(),actor,requestId:input.requestId,conversationId:input.conversationId};
@@ -168,8 +172,8 @@ test('document quality in the chat uses only the selected authorized source and 
         ...reviewed.pages.slice(1),
       ]});
     }
-    if(calls++===0)return output({kind:'delegate',text:'',delegations:[{specialistId:'document_quality',request:{documentId:source.id}}],sourceIds:[],handoff:null});
-    const evidence=call.input.at(-1).content;
+    if(calls++===0)return output({kind:'delegate',text:'',delegations:[{specialistId:'document_quality',request:asRequest(layout,{documentId:source.id})}],sourceIds:[],handoff:null});
+    const evidence=inputText(call);
     assert.match(evidence,/Página 1 \(CNH\).*Foco suave no número, ainda legível/);
     assert.doesNotMatch(evidence,/girar|rotação/i);
     assert.match(evidence,/Página 4.*Texto ilegível no canto inferior/);
@@ -179,7 +183,7 @@ test('document quality in the chat uses only the selected authorized source and 
   const agent=documentQualityAgent(provider,execution,[ref],async id=>{assert.equal(id,source.id);reads++;return source;});
   await assert.rejects(agent.run(JSON.stringify({documentId:foreign})));
   assert.equal(reads,0);
-  const result=await sophiaFlow(provider,{layout:'current'}).run({
+  const result=await sophiaFlow(provider,{layout}).run({
     ...execution,input,context:{summary:'',summarizedThroughTurn:0,messages:[{id:randomUUID(),requestId:input.requestId,turn:1,role:'user',text:input.message,createdAt:new Date().toISOString(),reply:null}]},
     specialists:[agent],saveSummary:async()=>{},
   });
@@ -189,7 +193,7 @@ test('document quality in the chat uses only the selected authorized source and 
 });
 
 
-test('Sophia prepares imperfect readable PDFs, withholds review pages and returns files outside model context', async()=>{
+for(const layout of ['current','cached'])test(`Sophia prepares imperfect readable PDFs, withholds review pages and returns files outside model context (${layout})`, async()=>{
   const source=await pdfInput();
   const actor={id:randomUUID(),authId:randomUUID(),name:'Exemplo'};
   const input={requestId:randomUUID(),conversationId:randomUUID(),message:'Prepare para envio. CPF 000.000.000-00.'};
@@ -200,8 +204,8 @@ test('Sophia prepares imperfect readable PDFs, withholds review pages and return
     if(call.schemaName==='document_quality_pages')return output(reviewed);
     if(call.schemaName==='document_quality_grouping')return output(grouping);
     if(calls++===0)return output({kind:'delegate',text:'',sourceIds:[],handoff:null,
-      delegations:[{specialistId:'document_prepare',request:{documentIds:[source.id],cpf:fakeCpf,destination:'client_documents'}}]});
-    const evidence=call.input.at(-1).content;
+      delegations:[{specialistId:'document_prepare',request:asRequest(layout,{documentIds:[source.id],cpf:fakeCpf,destination:'client_documents'})}]});
+    const evidence=inputText(call);
     assert.match(evidence,/reviewPages.{0,6}\[4\]/);
     assert.match(evidence,/rotatedPages.{0,6}\[1\]/);
     assert.doesNotMatch(evidence,/preparedDocuments|sha256|00000000000/);
@@ -215,7 +219,7 @@ test('Sophia prepares imperfect readable PDFs, withholds review pages and return
   const declined=await agent.run(JSON.stringify({documentIds:[source.id],cpf:'11111111111',destination:'client_documents'}));
   assert.equal(declined.status,'clarification');
   assert.equal(staged.length,0);
-  const result=await sophiaFlow(provider,{layout:'current'}).run({...execution,input,context:{summary:'',summarizedThroughTurn:0,
+  const result=await sophiaFlow(provider,{layout}).run({...execution,input,context:{summary:'',summarizedThroughTurn:0,
     messages:[{id:randomUUID(),requestId:input.requestId,turn:1,role:'user',text:input.message,createdAt:new Date().toISOString(),reply:null}]},
     specialists:[agent],saveSummary:async()=>{}});
   assert.deepEqual(result.reply.preparedDocuments.map(file=>file.sourcePages),[[1,2],[3]]);

@@ -150,7 +150,11 @@ test('worker writes started/completed events with usage and no message content',
  // Model and tokens are use (ai.usage), not audit: the event notes stay empty.
  assert.equal(args[3],'');assert.match(query,/INSERT INTO audit.events/);
 });
-test('direct storage by voice or chat delivers the original batch with the document model unavailable',async()=>{
+// Both prompt layouts: 'cached' (default) takes the request of a delegation as a JSON string and appends the turn data and
+// the corrections at the end of the input; 'current' takes the request as an object.
+const asRequest=(layout,value)=>layout==='cached'?JSON.stringify(value):value;
+const inputText=call=>call.input.map(item=>typeof item.content==='string'?item.content:JSON.stringify(item.content)).join('\n');
+for(const layout of ['current','cached'])test(`direct storage by voice or chat delivers the original batch with the document model unavailable (${layout})`,async()=>{
  for(const purpose of ['voice',undefined]){
   const client={id:randomUUID(),name:'Cliente de Teste',document:'12345678900'};
   const request={...input(),message:'Guarde como estão na pasta de Cliente de Teste.',purpose,documentAction:'store',documentIds:[randomUUID(),randomUUID()]};
@@ -204,11 +208,11 @@ test('direct storage by voice or chat delivers the original batch with the docum
    return {model:'fixture',inputTokens:1,outputTokens:1,text:JSON.stringify({kind:first?'delegate':'reply',
     text:first?'':'Guardei os dois arquivos na pasta do cliente.',sourceIds:[],handoff:null,
     ...(purpose?{requestFiles:null,endConversation:false}:{}),
-    delegations:first?[{specialistId:'client_folder_save',request:{client:client.name,cpf:null,files}}]:[]})};
+    delegations:first?[{specialistId:'client_folder_save',request:asRequest(layout,{client:client.name,cpf:null,files})}]:[]})};
   }};
   const organization={userId:actor.id,name:actor.name,jobPosition:null,unit:null,sector:null,isSectorLeader:false,isUnitManager:false,sectorLeaders:[],unitManagers:[],sectorLeadersTotal:0,unitManagersTotal:0};
   let finished;
-  const runtime=new AgentRuntime(sophiaFlow(provider,{layout:'current'}),{
+  const runtime=new AgentRuntime(sophiaFlow(provider,{layout}),{
    profile:async()=>actor,documents:archive,clientDocuments:folders,
    documentWindow:async()=>{throw new ServiceError('document_model_unavailable',503);},
    conversations:{prepare:async()=>({actor,organization,context:{summary:'',summarizedThroughTurn:0,messages:[]}}),

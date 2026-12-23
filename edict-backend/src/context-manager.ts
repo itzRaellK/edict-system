@@ -121,8 +121,15 @@ export function personContextTool(database:Pick<pg.Pool,'connect'>,actor:Actor,a
     }};
 }
 
+const CONTEXT_MANAGER_DESCRIPTION='Agente Administrador de Contexto: use para qualquer pergunta sobre uma pessoa (cliente ou lead): quem é, cadastro, situação, demandas, processos, movimentações, documentos e o estado de cada um, pendências. Recebe o nome (completo ou parte) ou o CPF/CNPJ e, se o pedido for sobre um assunto, o foco. Devolve tudo organizado num formato fixo, com resumo em números; com homônimos, devolve as opções para a pessoa escolher. Só lê. Para listas e contagens de vários cadastros, use record_search.';
 export function contextManagerAgent(person:Specialist){
   return createFlowAgent(AGENTS.context_manager,{requestSchema:ContextManagerRequest,
-    description:'Agente Administrador de Contexto: use para qualquer pergunta sobre uma pessoa (cliente ou lead): quem é, cadastro, situação, demandas, processos, movimentações, documentos e o estado de cada um, pendências. Recebe o nome (completo ou parte) ou o CPF/CNPJ e, se o pedido for sobre um assunto, o foco. Devolve tudo organizado num formato fixo, com resumo em números; com homônimos, devolve as opções para a pessoa escolher. Só lê. Para listas e contagens de vários cadastros, use record_search.',
+    description:CONTEXT_MANAGER_DESCRIPTION,
     async run(request){const {text,sources}=await person.run(request);return {status:'completed',text,sources};}});
+}
+/** H2 (docs/plans/auditoria-dos-agentes.md, DETERMINISTIC_SERVICES='tools'): the same reading, with the same id, schema and description,
+ * offered to the Sophia as a tool. No agent envelope: no second authorization per call and the step is traced as a tool. */
+export function contextManagerTool(person:Specialist):Specialist{
+  return {id:AGENTS.context_manager.id,kind:'tool',requestSchema:ContextManagerRequest,description:CONTEXT_MANAGER_DESCRIPTION,
+    async run(request){const {text,sources}=await person.run(request);return {specialistId:AGENTS.context_manager.id,text,sources};}};
 }

@@ -60,6 +60,12 @@ export const ORGANIZATION_ARCHITECTURE: 'agent' | 'tools' = 'tools';
  * instructions and the response format identical between requests (the provider reuses them, 98% in the experiment) and
  * sends what changes per turn at the end of the input, checked in code before a decision is accepted.
  */
+/**
+ * H2 (docs/plans/auditoria-dos-agentes.md): 'agent' (default) offers the Administrador de Contexto and the Inspetor de Auditoria
+ * to the Sophia as agents; 'tools' offers the same services, with the same id, schema, description and output, as tools
+ * (no agent envelope, one authorization per call instead of two). Neither has a model.
+ */
+export const DETERMINISTIC_SERVICES: 'agent' | 'tools' = 'agent';
 export const SOPHIA_PROMPT_LAYOUT: 'current' | 'cached' = 'cached';
 const requestProvider = new AsyncLocalStorage<ModelProviderName>();
 /** Runs a request with the provider the person chose; every flow inside it resolves tiers there. */

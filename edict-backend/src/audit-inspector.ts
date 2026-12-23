@@ -133,8 +133,15 @@ export function auditQueryTool(database:Pick<pg.Pool,'connect'>,actor:Actor,auth
     }};
 }
 
+const AUDIT_INSPECTOR_DESCRIPTION='Agente Inspetor de Auditoria: use para perguntas sobre o que aconteceu no Edict, quem fez o quê e quando, a história de um registro (o que estava escrito antes, quem alterou) e o que deu errado (falhas, erros, por que algo não funcionou). Movimentações vêm da trilha de auditoria; falhas, do registro de falhas, agrupadas e com estado. Período padrão: o mês atual, horário de Brasília. Só lê. Para dados atuais de uma pessoa, use context_manager.';
 export function auditInspectorAgent(query:Specialist){
   return createFlowAgent(AGENTS.audit_inspector,{requestSchema:AuditInspectorRequest,
-    description:'Agente Inspetor de Auditoria: use para perguntas sobre o que aconteceu no Edict, quem fez o quê e quando, a história de um registro (o que estava escrito antes, quem alterou) e o que deu errado (falhas, erros, por que algo não funcionou). Movimentações vêm da trilha de auditoria; falhas, do registro de falhas, agrupadas e com estado. Período padrão: o mês atual, horário de Brasília. Só lê. Para dados atuais de uma pessoa, use context_manager.',
+    description:AUDIT_INSPECTOR_DESCRIPTION,
     async run(request){const {text,sources}=await query.run(request);return {status:'completed',text,sources};}});
+}
+/** H2 (docs/plans/auditoria-dos-agentes.md, DETERMINISTIC_SERVICES='tools'): the same query, with the same id, schema and description,
+ * offered to the Sophia as a tool. No agent envelope: no second authorization per call and the step is traced as a tool. */
+export function auditInspectorTool(query:Specialist):Specialist{
+  return {id:AGENTS.audit_inspector.id,kind:'tool',requestSchema:AuditInspectorRequest,description:AUDIT_INSPECTOR_DESCRIPTION,
+    async run(request){const {text,sources}=await query.run(request);return {specialistId:AGENTS.audit_inspector.id,text,sources};}};
 }
