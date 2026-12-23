@@ -164,7 +164,7 @@ CREATE INDEX knowledge_documents_training_idx ON documents.knowledge_documents(t
 CREATE INDEX knowledge_documents_instruction_idx ON documents.knowledge_documents(instruction_id,created_at,id) WHERE instruction_id IS NOT NULL AND status='active';
 
 -- ===== Catalogo de tipos de documento (etapa 5 do pipeline documental) =====
--- PROPOSTA APROVADA EM 23/12/2026, AINDA NAO APLICADA NO SUPABASE. Ver readme.md (Proposta: catalogo de tipos de documento).
+-- Aprovado e aplicado no Supabase em 23/12/2026. Ver readme.md (Catalogo de tipos de documento).
 -- Pre-requisito: documents.plain_name e documents.valid_title_pattern (03_documents_functions.sql) antes destes indices e CHECKs.
 -- Tipo de documento: o que o documento e. O id e o identificador estavel; nome e sinonimos podem mudar.
 CREATE TABLE documents.document_types (
@@ -202,12 +202,13 @@ CREATE TABLE documents.document_type_aliases (
     OR (status = 'inactive' AND inactivated_at IS NOT NULL)
   )
 );
-CREATE UNIQUE INDEX document_type_aliases_alias_key ON documents.document_type_aliases (documents.plain_name(alias)) WHERE status = 'active';
+-- Unicidade entre tipos ATIVOS no trigger check_name (um indice nao enxerga o estado do tipo: o sinonimo de um tipo inativo nao trava o nome).
+CREATE INDEX document_type_aliases_alias_idx ON documents.document_type_aliases (documents.plain_name(alias)) WHERE status = 'active';
 CREATE INDEX document_type_aliases_type_idx ON documents.document_type_aliases (type_id);
 
 -- Reconhecimento pelo texto, sem modelo: frase e lugar (title: titulo da pagina; anywhere: qualquer linha).
--- A mesma frase no mesmo lugar nao reconhece dois tipos ativos; frase contida em outra e resolvida no codigo (a mais longa vence,
--- empate vai para o modelo).
+-- A mesma frase no mesmo lugar nao reconhece dois tipos ativos (trigger check_marker, que so olha tipos ativos: marcador de tipo
+-- inativo nao trava a frase); frase contida em outra e resolvida no codigo (a mais longa vence, empate vai para o modelo).
 CREATE TABLE documents.document_type_markers (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   type_id uuid NOT NULL REFERENCES documents.document_types (id) ON DELETE CASCADE,
@@ -225,7 +226,7 @@ CREATE TABLE documents.document_type_markers (
     OR (status = 'inactive' AND inactivated_at IS NOT NULL)
   )
 );
-CREATE UNIQUE INDEX document_type_markers_phrase_key ON documents.document_type_markers (documents.plain_name(phrase), place) WHERE status = 'active';
+CREATE INDEX document_type_markers_phrase_idx ON documents.document_type_markers (documents.plain_name(phrase), place) WHERE status = 'active';
 CREATE INDEX document_type_markers_type_idx ON documents.document_type_markers (type_id);
 
 -- Configuracao do escritorio por tipo (opcional; sem linha, vale o padrao do codigo). Regras de processamento ficam no codigo.

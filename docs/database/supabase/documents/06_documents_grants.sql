@@ -68,7 +68,7 @@ GRANT EXECUTE ON FUNCTION documents.knowledge_hash(uuid,uuid),
   documents.save_knowledge_upload(uuid,uuid,uuid,uuid,uuid,text,text,bigint,text,text,text,uuid),
   documents.remove_knowledge_document(uuid,uuid,uuid,uuid,uuid) TO edict_backend;
 
--- ===== Catalogo de tipos de documento (PROPOSTA, NAO APLICADA) =====
+-- ===== Catalogo de tipos de documento (aplicado em 23/12/2026) =====
 -- Escrita direta por coluna na sessao de quem edita; o backend so le o catalogo ativo com a versao.
 GRANT SELECT (id), INSERT (name,description), UPDATE (name,description,status), DELETE ON documents.document_types TO authenticated;
 GRANT SELECT (id), INSERT (type_id,alias), UPDATE (alias,status), DELETE ON documents.document_type_aliases TO authenticated;

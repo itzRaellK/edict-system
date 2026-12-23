@@ -58,16 +58,59 @@ BEGIN
 END;
 $$;
 
--- Registro em texto puro: um campo por linha ("campo: valor"), sem os vazios; numa alteracao, a primeira linha diz
--- quais campos mudaram (fora a data e o autor da alteracao).
+-- Valor de um campo na foto (decisao do usuario em 23/12/2026): credenciais e segredos ficam fora (NULL: a linha nao entra);
+-- colunas de dado pessoal sao mascaradas, mantendo so os dois ultimos caracteres; nos demais textos, CPF, CNPJ, e-mail, telefone e
+-- CEP escritos no meio do texto viram marcadores (ids, chaves e hashes ficam como estao). Nomes de pessoas ficam como estao
+-- (identificam o registro na tela de Auditoria). Sem SET search_path e com as funcoes qualificadas (pg_catalog.): assim o
+-- PostgreSQL a embute na consulta da foto, sem trocar a configuracao a cada campo (custava 10 vezes mais).
+CREATE FUNCTION audit.snapshot_value(p_key text, p_value text)
+RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT CASE
+    WHEN p_key ~* '(password|senha|secret|token|api_?key|private_?key|credential|authtoken)' THEN NULL
+    WHEN p_key IN ('cpf','document','identity_number','address','address_number','address_complement','neighborhood','postal_code','birth_date',
+      'phone','personal_email','corporate_email','account_number','branch_number','key_value','oab')
+      THEN CASE WHEN pg_catalog.char_length(p_value)<=4 THEN '***' ELSE pg_catalog.repeat('*',pg_catalog.char_length(p_value)-2)||pg_catalog.right(p_value,2) END
+    -- Ids, chaves e hashes: os padroes de texto casariam com pedacos de um uuid ("1234-5678").
+    WHEN p_key ~ '(^id$|_id$|_key$|_sid$|sha256|fingerprint)' THEN p_value
+    -- Fast path: datas e textos sem digito nem arroba nao tem o que mascarar (evita as expressoes em quase todo campo).
+    WHEN p_key ~ '(_at|_on|_date)$' OR p_value !~ '[0-9@]' THEN p_value
+    ELSE pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.regexp_replace(pg_catalog.regexp_replace(p_value,
+      '\m\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\M','[CNPJ]','g'),
+      '\m\d{3}\.?\d{3}\.?\d{3}-?\d{2}\M','[CPF]','g'),
+      '[[:alnum:]._%+-]+@[[:alnum:].-]+\.[[:alpha:]]{2,}','[E-MAIL]','g'),
+      '(\(?\m\d{2}\)?[ ]?)?\m9?\d{4}-?\d{4}\M','[TELEFONE]','g'),
+      '\m\d{5}-\d{3}\M','[CEP]','g')
+  END
+$$;
+
+-- Registro em texto puro: um campo por linha ("campo: valor"), sem os vazios, com os valores pela audit.snapshot_value. Numa
+-- alteracao, a primeira linha diz quais campos mudaram (fora a data e o autor da alteracao) e cada um ganha uma linha com o valor
+-- anterior e o novo ("campo: antes -> depois"); os outros campos so aparecem com o valor atual. Credencial nao entra nem no antes.
 CREATE FUNCTION audit.snapshot_text(p_row jsonb, p_previous jsonb DEFAULT NULL)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
+  WITH changed AS (
+    SELECT n.key,n.value AS now_value,p_previous->n.key AS before_value FROM jsonb_each(p_row) n
+    WHERE p_previous IS NOT NULL AND n.key NOT IN ('updated_at','updated_by') AND n.value IS DISTINCT FROM p_previous->n.key
+  ),
+  shown AS (
+    SELECT key,audit.snapshot_value(key,CASE jsonb_typeof(value) WHEN 'string' THEN value#>>'{}' ELSE value::text END) AS text
+    FROM jsonb_each(p_row) WHERE jsonb_typeof(value)<>'null'
+  )
   SELECT left(concat_ws(E'\n',
-    CASE WHEN p_previous IS NOT NULL THEN 'Campos alterados: '||coalesce((
-      SELECT string_agg(key,', ' ORDER BY key) FROM jsonb_each(p_row) n
-      WHERE key NOT IN ('updated_at','updated_by') AND n.value IS DISTINCT FROM p_previous->key),'nenhum') END,
-    (SELECT string_agg(key||': '||CASE jsonb_typeof(value) WHEN 'string' THEN value#>>'{}' ELSE value::text END,E'\n' ORDER BY key)
-     FROM jsonb_each(p_row) WHERE jsonb_typeof(value)<>'null')),50000);
+    CASE WHEN p_previous IS NOT NULL THEN 'Campos alterados: '||coalesce((SELECT string_agg(key,', ' ORDER BY key) FROM changed),'nenhum') END,
+    (SELECT string_agg(key||': '||coalesce(audit.snapshot_value(key,CASE jsonb_typeof(before_value) WHEN 'string' THEN before_value#>>'{}' ELSE before_value::text END),'(vazio)')
+       ||' -> '||coalesce(audit.snapshot_value(key,CASE jsonb_typeof(now_value) WHEN 'string' THEN now_value#>>'{}' ELSE now_value::text END),'(vazio)'),E'\n' ORDER BY key)
+     FROM changed WHERE key !~* '(password|senha|secret|token|api_?key|private_?key|credential|authtoken)'),
+    (SELECT string_agg(key||': '||text,E'\n' ORDER BY key) FROM shown WHERE text IS NOT NULL)),50000);
+$$;
+
+-- Quanto dura a foto de cada tabela (decisao do usuario em 23/12/2026): sem prazo (NULL) so para a configuracao do catalogo de
+-- tipos de documento, que nao tem dado pessoal; 90 dias para todas as outras. Lista fechada no SQL: nenhuma tela torna uma tabela
+-- de clientes permanente. Mudar a lista e DDL aprovado.
+CREATE FUNCTION audit.snapshot_keep(p_schema text, p_table text)
+RETURNS interval LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path=pg_catalog AS $$
+  SELECT CASE WHEN p_schema='documents' AND p_table IN ('document_types','document_type_aliases','document_type_markers','document_type_settings')
+    THEN NULL ELSE interval '90 days' END
 $$;
 
 -- Trigger unico de auditoria para qualquer tabela de qualquer schema: grava o evento (criado, alterado, inativado,
@@ -95,16 +138,19 @@ BEGIN
 END;
 $$;
 
--- Escada de 90 dias: apaga so as fotos vencidas, da limpeza diaria do backend; registra quantas apagou.
+-- Limpeza diaria do backend: apaga so as fotos vencidas pelo prazo da tabela de origem (audit.snapshot_keep); as do catalogo de
+-- tipos de documento ficam. Registra quantas apagou.
 CREATE FUNCTION audit.purge_snapshots()
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE removed integer;
 BEGIN
-  DELETE FROM audit.event_snapshots WHERE created_at < clock_timestamp() - interval '90 days';
+  DELETE FROM audit.event_snapshots s USING audit.events e
+  WHERE e.id=s.event_id AND audit.snapshot_keep(e.source_schema,e.source_table) IS NOT NULL
+    AND s.created_at < clock_timestamp() - audit.snapshot_keep(e.source_schema,e.source_table);
   GET DIAGNOSTICS removed = ROW_COUNT;
   IF removed > 0 THEN
     INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-      VALUES('audit.snapshots_purged','backend','audit','event_snapshots','retention',removed::text||' fotos com mais de 90 dias');
+      VALUES('audit.snapshots_purged','backend','audit','event_snapshots','retention',removed::text||' fotos vencidas');
   END IF;
   RETURN removed;
 END;

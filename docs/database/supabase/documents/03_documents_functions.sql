@@ -483,7 +483,7 @@ BEGIN
 END;
 $$;
 
--- ===== Catalogo de tipos de documento (PROPOSTA, NAO APLICADA) =====
+-- ===== Catalogo de tipos de documento (aplicado em 23/12/2026) =====
 -- Criar antes das tabelas do catalogo (indices e CHECKs as usam). Sem extensao: a comparacao sem acento e sem maiuscula e feita
 -- por translate e lower, imutaveis, para servir aos indices unicos.
 CREATE FUNCTION documents.plain_name(p_value text)
@@ -502,37 +502,64 @@ RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path=pg_catalog 
     AND char_length(p_value)<=200
 $$;
 
--- Um nome leva a um so tipo ativo: o nome de um tipo nao pode ser sinonimo de outro, nem um sinonimo repetir um nome ou outro
--- sinonimo (o indice unico cobre sinonimo repetido). Serializado por trava da transacao, para inclusoes simultaneas.
+-- Um nome leva a um so tipo ATIVO: nome, sinonimo e o nome de outro tipo nao se repetem entre tipos ativos (sem acento e sem
+-- maiuscula). Um tipo inativo nao trava nada; ao reativar um tipo, seus sinonimos e marcadores ativos sao conferidos de novo.
+-- Serializado por trava da transacao, para inclusoes simultaneas. Em plpgsql: o corpo so e conferido na execucao, entao estas
+-- funcoes podem ser criadas antes das tabelas (ordem de 03 antes de 01).
+CREATE FUNCTION documents.document_type_name_taken(p_name text, p_type uuid, p_alias uuid)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  RETURN EXISTS(SELECT 1 FROM documents.document_types t WHERE t.status='active' AND t.id<>p_type AND documents.plain_name(t.name)=documents.plain_name(p_name))
+    OR EXISTS(SELECT 1 FROM documents.document_type_aliases a JOIN documents.document_types t ON t.id=a.type_id
+      WHERE a.status='active' AND t.status='active' AND a.id IS DISTINCT FROM p_alias AND documents.plain_name(a.alias)=documents.plain_name(p_name)
+        AND (p_alias IS NOT NULL OR a.type_id<>p_type));
+END;
+$$;
+CREATE FUNCTION documents.document_type_marker_taken(p_phrase text, p_place text, p_type uuid, p_marker uuid)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  RETURN EXISTS(SELECT 1 FROM documents.document_type_markers m JOIN documents.document_types t ON t.id=m.type_id
+    WHERE m.status='active' AND t.status='active' AND m.id IS DISTINCT FROM p_marker AND m.type_id<>p_type AND m.place=p_place
+      AND documents.plain_name(m.phrase)=documents.plain_name(p_phrase));
+END;
+$$;
+
 CREATE FUNCTION documents.check_document_type_name()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE wanted text; own uuid;
+DECLARE item record;
 BEGIN
+  IF TG_TABLE_NAME='document_types' THEN NEW.name:=btrim(regexp_replace(NEW.name,'\s+',' ','g'));
+  ELSE NEW.alias:=btrim(regexp_replace(NEW.alias,'\s+',' ','g')); END IF;
   IF NEW.status<>'active' THEN RETURN NEW; END IF;
   PERFORM pg_advisory_xact_lock(hashtext('documents.document_type_names'));
   IF TG_TABLE_NAME='document_types' THEN
-    NEW.name:=btrim(regexp_replace(NEW.name,'\s+',' ','g'));
-    wanted:=documents.plain_name(NEW.name); own:=NEW.id;
-    IF EXISTS(SELECT 1 FROM documents.document_type_aliases a JOIN documents.document_types t ON t.id=a.type_id
-      WHERE a.status='active' AND t.status='active' AND documents.plain_name(a.alias)=wanted AND a.type_id<>own) THEN
-      RAISE EXCEPTION 'document_type_name_ambiguous' USING ERRCODE='23505';
+    IF documents.document_type_name_taken(NEW.name,NEW.id,NULL) THEN RAISE EXCEPTION 'document_type_name_ambiguous' USING ERRCODE='23505'; END IF;
+    -- Reactivation: the type's own active aliases and markers must not collide with the types active now.
+    IF TG_OP='UPDATE' AND OLD.status<>'active' THEN
+      FOR item IN SELECT a.id,a.alias FROM documents.document_type_aliases a WHERE a.type_id=NEW.id AND a.status='active' LOOP
+        IF documents.document_type_name_taken(item.alias,NEW.id,item.id) THEN RAISE EXCEPTION 'document_type_name_ambiguous' USING ERRCODE='23505'; END IF;
+      END LOOP;
+      FOR item IN SELECT m.id,m.phrase,m.place FROM documents.document_type_markers m WHERE m.type_id=NEW.id AND m.status='active' LOOP
+        IF documents.document_type_marker_taken(item.phrase,item.place,NEW.id,item.id) THEN RAISE EXCEPTION 'document_type_marker_ambiguous' USING ERRCODE='23505'; END IF;
+      END LOOP;
     END IF;
-  ELSE
-    NEW.alias:=btrim(regexp_replace(NEW.alias,'\s+',' ','g'));
-    wanted:=documents.plain_name(NEW.alias);
-    IF EXISTS(SELECT 1 FROM documents.document_types t WHERE t.status='active' AND documents.plain_name(t.name)=wanted) THEN
-      RAISE EXCEPTION 'document_type_name_ambiguous' USING ERRCODE='23505';
-    END IF;
+  ELSIF documents.document_type_name_taken(NEW.alias,NEW.type_id,NEW.id) THEN
+    RAISE EXCEPTION 'document_type_name_ambiguous' USING ERRCODE='23505';
   END IF;
   RETURN NEW;
 END;
 $$;
 
--- Marcador: frase normalizada (espacos) antes do indice unico (mesma frase e lugar em dois tipos ativos e recusado por ele).
+-- Marcador: frase normalizada (espacos); a mesma frase no mesmo lugar nao reconhece dois tipos ativos.
 CREATE FUNCTION documents.check_document_type_marker()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
   NEW.phrase:=btrim(regexp_replace(NEW.phrase,'\s+',' ','g'));
+  IF NEW.status<>'active' THEN RETURN NEW; END IF;
+  PERFORM pg_advisory_xact_lock(hashtext('documents.document_type_names'));
+  IF documents.document_type_marker_taken(NEW.phrase,NEW.place,NEW.type_id,NEW.id) THEN
+    RAISE EXCEPTION 'document_type_marker_ambiguous' USING ERRCODE='23505';
+  END IF;
   RETURN NEW;
 END;
 $$;

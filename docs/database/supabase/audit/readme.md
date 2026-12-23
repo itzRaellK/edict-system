@@ -141,3 +141,43 @@ Há eventos sem foto: os schemas com trigger próprio (`documents.log_movement`,
 **Decisões do usuário pendentes:**
 - aprovar a mudança no trigger comum, que vale para as 67 tabelas;
 - se o antes de campos com dado pessoal deve aparecer como está ou mascarado. Hoje a foto não mascara nada, por decisão de 10/12/2026.
+
+### Aplicado em 23/12/2026 (decisão do usuário: banco de testes, mudança versionada e reversível)
+
+**Decisões:**
+- valor anterior só dos campos alterados;
+- dados pessoais mascarados no antes e no depois;
+- credenciais e segredos fora da foto;
+- foto permanente para o catálogo de tipos de documento e 90 dias para as demais.
+
+**O que mudou** (`03_audit_functions.sql`; `audit.log_change()` e os triggers das 67 tabelas não mudaram):
+- **`audit.snapshot_value(campo, valor)`** (nova), em ordem:
+  1. campo de credencial (`password`, `senha`, `secret`, `token`, `api_key`, `private_key`, `credential`, `authtoken`) → fora da foto;
+  2. coluna de dado pessoal (`cpf`, `document`, `identity_number`, endereço, `neighborhood`, `postal_code`, `birth_date`, `phone`, e-mails, conta, agência, chave PIX `key_value`, `oab`) → mascarada, com só os dois últimos caracteres;
+  3. id, chave e hash → como estão (o padrão de telefone casaria com pedaços de um uuid);
+  4. data, ou texto sem dígito nem `@` → como está;
+  5. o resto → CPF, CNPJ, e-mail, telefone e CEP escritos no texto viram `[CPF]`, `[CNPJ]`, `[E-MAIL]`, `[TELEFONE]` e `[CEP]`.
+  
+  **Nomes de pessoas ficam como estão**, porque identificam o registro na tela de Auditoria. Isso pede a sua confirmação. A função não tem `SET search_path` e qualifica as chamadas (`pg_catalog.`), para o PostgreSQL embuti-la na consulta da foto: com o `SET`, a foto ficava 10 vezes mais lenta.
+- **`audit.snapshot_text`:** numa alteração, a linha "Campos alterados" e uma linha `campo: antes -> depois` só para cada campo alterado. A credencial alterada aparece só pelo nome. O resto do registro vem com o valor atual, tudo pela `snapshot_value`.
+- **`audit.snapshot_keep(schema, tabela)`** (nova): `NULL` (sem prazo) para as quatro tabelas do catálogo e `90 days` para as outras. É uma lista fechada no SQL.
+- **`audit.purge_snapshots`:** apaga pelo prazo da tabela de origem.
+
+**Conferência** (`edict-backend/scripts/check-audit-snapshots.mjs`, transação sempre desfeita): 14 de 14.
+- mascaramento nas colunas e no texto;
+- credencial fora da foto, também na alteração;
+- ids, chaves e valores intactos;
+- antes e depois só dos campos alterados;
+- regressão dos cinco tipos de evento pelo trigger real;
+- atomicidade: desfazer a alteração desfaz o evento e a foto;
+- retenção: a foto antiga do catálogo fica e a de outra tabela sai;
+- as fotos antigas continuam legíveis no mesmo formato;
+- desempenho.
+
+**Desempenho:** 5.000 fotos de alteração com texto pessoal levavam de 546 a 575 ms antes e de 1.763 a 1.795 ms agora, contando a ida e volta ao banco (cerca de 230 ms). Isso dá **cerca de 0,25 ms a mais por gravação auditada**, perto de 1/900 de uma ida e volta ao banco. Campos sem dígito nem `@` não passam pelas expressões.
+
+**Limites:**
+- as 4.728 fotos anteriores **continuam sem máscara**, porque as fotos são imutáveis, e somem pela limpeza de 90 dias, até 11/03/2027;
+- o mascaramento é por nome de coluna e por padrão de texto: um dado pessoal num campo de nome inesperado, e fora dos padrões, passa. Coluna nova com dado pessoal entra na lista do `snapshot_value`.
+
+**Para voltar atrás:** reaplicar `audit.snapshot_text` e `audit.purge_snapshots` como estão em `03_audit_functions.sql` no commit `6297965` e remover `audit.snapshot_value` e `audit.snapshot_keep`. Os triggers não mudam.

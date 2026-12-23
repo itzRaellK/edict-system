@@ -22,7 +22,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ✅ concluída (sem gasto) |
 | 3 | Triagem determinística de PDFs | 2 | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada |
 | 4 | Ficha documental unificada | 3 | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`) |
-| 5 | Catálogo de tipos do escritório | 6 | 🟡 SQL escrito e conferido em transação desfeita; não aplicado |
+| 5 | Catálogo de tipos do escritório | 6 | ✅ banco aplicado (catálogo vazio); tela e uso no tratamento na etapa 6 |
 | 6 | Compartilhamento entre agentes | 4 | ⚪ pendente |
 | 7 | Inspeção e transcrição integradas | 5 | ⚪ pendente (experimento a preparar) |
 | 8 | Integração com RAG e Peças | 7 | ⚪ pendente |
@@ -418,6 +418,11 @@ ficha (chave: sha256 do arquivo + versão do formato)
 
 - **SQL (23/12/2026), aprovado, não aplicado:** escrito nos sete arquivos do schema `documents`, com as ressalvas do usuário: sinônimo ambíguo, conflito de marcadores, versão do catálogo para a ficha e padrão de nome validado. Conferido no banco real numa transação sempre desfeita: 23 de 23 (`edict-backend/scripts/check-document-catalog.mjs`). Detalhes no [readme do schema](../database/supabase/documents/readme.md#sql-escrito-23122026-não-aplicado).
 - **Diagnóstico da auditoria (antes e depois, retenção por tabela):** no [readme do audit](../database/supabase/audit/readme.md#diagnóstico-valor-anterior-e-novo-e-retenção-por-tabela-23122026-nada-alterado). As fotos de alteração são 3% do total, e o acréscimo estimado fica abaixo de 1% do volume. A atomicidade já existe. O ponto de atenção é o valor antigo de dado pessoal: o prazo permanente fica numa lista fechada no SQL, só para configuração. Nada foi alterado.
+
+- **Aplicado em 23/12/2026** (decisão do usuário: banco de testes, mudança versionada e reversível):
+  - **Catálogo:** as quatro tabelas, as views, os triggers, o RLS e os grants. Os tipos inativos deixaram de travar sinônimos e marcadores, e a reativação confere os conflitos. Conferência: 27 de 27.
+  - **Auditoria:** valor anterior só dos campos alterados; dado pessoal mascarado no antes e no depois; credenciais fora; foto permanente só para o catálogo e 90 dias para o resto. Conferência: 14 de 14, com regressão, atomicidade, retenção, compatibilidade e desempenho (cerca de 0,25 ms a mais por gravação auditada). As fotos anteriores, sem máscara, somem em até 90 dias. Os nomes de pessoas ficam sem máscara, à espera da confirmação do usuário.
+  - **Falta da etapa 5:** a tela do catálogo em Configurações e o uso do catálogo no tratamento (agrupamento, pasta, marcadores), que entra com a etapa 6.
 
 ## Etapa 6 — Compartilhamento entre agentes
 

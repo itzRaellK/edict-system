@@ -54,9 +54,9 @@ A escrita é direta, com validação em `check_folder` e audit por trigger. A vi
 
 A pedido do usuário, conferir depois o que exatamente essa coluna guarda e para que serve. O que se sabe até agora: é jsonb, está vazia nos registros atuais e guarda a extração dos anexos do chat (`retention='chat'`), que saem quando o chat é excluído. A busca dentro da conversa (`edict-backend/src/document-processing/archive.ts`, consulta com `jsonb_array_elements(v.extraction->'units')`) e a leitura do anexo dependem dela. Nos demais documentos, a extração fica no Backblaze (`extracted_key`). Para retirar o jsonb do banco, seria preciso levar também a extração dos anexos do chat ao Backblaze e mudar a busca.
 
-## Proposta: catálogo de tipos de documento (etapa 5 do pipeline documental, 23/12/2026, **não aplicada**)
+## Catálogo de tipos de documento (etapa 5 do pipeline documental, 23/12/2026, **aplicado**)
 
-Desenho para aprovação. Nenhuma tabela foi criada. Plano: [pipeline documental integrado](../../../plans/pipeline-documental-integrado.md#etapa-5--catálogo-de-tipos-do-escritório).
+Desenho aprovado e **aplicado no Supabase em 23/12/2026** (banco de testes, decisão do usuário). O catálogo começa vazio. Plano: [pipeline documental integrado](../../../plans/pipeline-documental-integrado.md#etapa-5--catálogo-de-tipos-do-escritório).
 
 ### Três responsabilidades, em lugares diferentes
 
@@ -154,9 +154,9 @@ As colunas de retenção são poucas e de propósito: cada regra nova de retenç
 - A lista de tipos propostos sai das fichas e serve para o escritório decidir o que cadastrar. Não há tabela de propostas e nada é cadastrado sozinho.
 - Contestação que afeta a classificação ou o destino (pasta, nome) retém para conferência (decisão do usuário), na etapa 6.
 
-### SQL escrito (23/12/2026), **não aplicado**
+### SQL (23/12/2026), **aplicado**
 
-As seções "Catalogo de tipos de documento" nos sete arquivos (`01` a `07`) foram aprovadas pelo usuário e **não estão no Supabase**.
+As seções "Catalogo de tipos de documento" nos sete arquivos (`01` a `07`) foram aprovadas pelo usuário e aplicadas no Supabase, cada uma em transação. O papel `edict_backend` lê só a view `documents.document_catalog`, sem acesso às tabelas.
 
 **Ordem real de criação:**
 1. as funções de `03`: `documents.plain_name` e `documents.valid_title_pattern` (usadas pelos índices e CHECKs);
@@ -190,7 +190,12 @@ As seções "Catalogo de tipos de documento" nos sete arquivos (`01` a `07`) for
 - exclusão em cascata;
 - nada restou no banco.
 
-**Limite conhecido:** o marcador ativo de um tipo inativo continua ocupando a frase no índice único. Para reaproveitar a frase em outro tipo, é preciso inativar o marcador também; a tela pode fazer as duas coisas juntas.
+**Tipos inativos (correção pedida pelo usuário):** a unicidade de sinônimos e marcadores saiu dos índices únicos (um índice não enxerga se o tipo está ativo) e foi para os triggers `check_name` e `check_marker`, que só olham tipos ativos (`documents.document_type_name_taken`, `documents.document_type_marker_taken`, em plpgsql para poderem ser criadas antes das tabelas).
+- O sinônimo e o marcador de um tipo inativo não travam outro tipo.
+- **Reativar um tipo** confere de novo os sinônimos e marcadores ativos dele contra os tipos ativos e recusa o conflito (`document_type_name_ambiguous`, `document_type_marker_ambiguous`). Para reativar, é preciso inativar antes o que conflita.
+- O nome do tipo continua com índice único entre os ativos.
+
+Conferência final: 27 de 27 (`check-document-catalog.mjs`, agora sobre o banco aplicado, sem deixar registro).
 
 ### Fora deste desenho
 

@@ -30,7 +30,7 @@ FROM documents.folders f
 JOIN customers.clients_overview c ON c.id=f.client_id
 LEFT JOIN matters.client_cases k ON k.id=f.case_id;
 
--- ===== Catalogo de tipos de documento (PROPOSTA, NAO APLICADA) =====
+-- ===== Catalogo de tipos de documento (aplicado em 23/12/2026) =====
 -- Tela de Configuracoes: tipos com sinonimos, quantidade de marcadores e configuracao. Leitura de qualquer usuario ativo.
 CREATE VIEW documents.document_types_overview WITH (security_invoker=false,security_barrier=true) AS
 SELECT t.id,t.name,t.description,t.status,t.updated_at,

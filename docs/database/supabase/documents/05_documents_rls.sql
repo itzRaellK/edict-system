@@ -20,7 +20,7 @@ CREATE POLICY session_access ON documents.folders FOR ALL TO authenticated, edic
 ALTER TABLE documents.knowledge_documents ENABLE ROW LEVEL SECURITY;
 CREATE POLICY backend_read ON documents.knowledge_documents FOR SELECT TO edict_backend USING(true);
 
--- ===== Catalogo de tipos de documento (PROPOSTA, NAO APLICADA) =====
+-- ===== Catalogo de tipos de documento (aplicado em 23/12/2026) =====
 -- Qualquer usuario ativo le e edita (decisao do usuario, sem permissoes); exclusoes geram audit pelo trigger.
 ALTER TABLE documents.document_types ENABLE ROW LEVEL SECURITY;
 ALTER TABLE documents.document_type_aliases ENABLE ROW LEVEL SECURITY;

@@ -1,5 +1,6 @@
-// Free check of the document type catalog SQL (docs/database/supabase/documents, etapa 5) against the real database, inside ONE
-// transaction that is always rolled back: nothing stays in the database. Uses the admin connection of the root .env.local.
+// Free check of the document type catalog (docs/database/supabase/documents, etapa 5) against the real database, inside ONE
+// transaction that is always rolled back: no test row stays. When the catalog is not applied yet, it also creates the structure
+// in the same transaction (undone too). Uses the admin connection of the root .env.local.
 //   node scripts/check-document-catalog.mjs
 import pg from 'pg';import {readFileSync} from 'node:fs';
 const root=new URL('../../',import.meta.url),read=name=>readFileSync(new URL('docs/database/supabase/documents/'+name,root),'utf8');
@@ -14,10 +15,13 @@ async function refused(name,sql,args,code){
 }
 const one=async(sql,args)=>(await client.query(sql,args)).rows[0];
 try{
+  const applied=(await one(`SELECT to_regclass('documents.document_types') IS NOT NULL AS ok`)).ok;
+  var rowsBefore=applied?Number((await one('SELECT count(*) AS n FROM documents.document_types')).n):0;
   await client.query('BEGIN');
-  for(const file of ['03_documents_functions.sql','01_documents_tables.sql','02_documents_views.sql','04_documents_triggers.sql','05_documents_rls.sql','06_documents_grants.sql'])
+  if(!applied){for(const file of ['03_documents_functions.sql','01_documents_tables.sql','02_documents_views.sql','04_documents_triggers.sql','05_documents_rls.sql','06_documents_grants.sql'])
     await client.query(section(file));
-  check('estrutura criada na ordem declarada (funções, tabelas, views, triggers, RLS, grants)',true);
+  check('estrutura criada na ordem declarada (funções, tabelas, views, triggers, RLS, grants)',true);}
+  else check('catálogo já aplicado: testes sobre a estrutura do banco',true);
   const rg=(await one(`INSERT INTO documents.document_types(name,description) VALUES(' Carteira  de identidade ','Identidade civil') RETURNING id`)).id;
   check('nome normalizado (espaços)',(await one('SELECT name FROM documents.document_types WHERE id=$1',[rg])).name==='Carteira de identidade');
   await client.query(`INSERT INTO documents.document_type_aliases(type_id,alias) VALUES($1,'RG')`,[rg]);
@@ -26,6 +30,21 @@ try{
   const cnh=(await one(`INSERT INTO documents.document_types(name) VALUES('CNH') RETURNING id`)).id;
   await refused('sinônimo igual ao nome de outro tipo',`INSERT INTO documents.document_type_aliases(type_id,alias) VALUES($1,'carteira de identidade')`,[cnh],'document_type_name_ambiguous');
   await refused('sinônimo repetido em outro tipo',`INSERT INTO documents.document_type_aliases(type_id,alias) VALUES($1,'Rg')`,[cnh],'23505');
+  // Inactive type: its alias and its marker no longer hold the name or the phrase; reactivating it with a conflict is refused.
+  const old=(await one(`INSERT INTO documents.document_types(name) VALUES('Certidão antiga') RETURNING id`)).id;
+  await client.query(`INSERT INTO documents.document_type_aliases(type_id,alias) VALUES($1,'Certidão velha')`,[old]);
+  await client.query(`INSERT INTO documents.document_type_markers(type_id,phrase,place) VALUES($1,'Certidão de inteiro teor','title')`,[old]);
+  await client.query(`UPDATE documents.document_types SET status='inactive' WHERE id=$1`,[old]);
+  const fresh=(await one(`INSERT INTO documents.document_types(name) VALUES('Certidão de inteiro teor') RETURNING id`)).id;
+  await client.query(`INSERT INTO documents.document_type_aliases(type_id,alias) VALUES($1,'Certidão velha')`,[fresh]);
+  await client.query(`INSERT INTO documents.document_type_markers(type_id,phrase,place) VALUES($1,'Certidão de inteiro teor','title')`,[fresh]);
+  check('sinônimo e marcador de tipo inativo não travam outro tipo',true);
+  await refused('reativar tipo cujo sinônimo agora é de outro tipo ativo',`UPDATE documents.document_types SET status='active' WHERE id=$1`,[old],'document_type_name_ambiguous');
+  await client.query(`UPDATE documents.document_type_aliases SET status='inactive' WHERE type_id=$1`,[old]);
+  await refused('reativar tipo cujo marcador agora é de outro tipo ativo',`UPDATE documents.document_types SET status='active' WHERE id=$1`,[old],'document_type_marker_ambiguous');
+  await client.query(`UPDATE documents.document_type_markers SET status='inactive' WHERE type_id=$1`,[old]);
+  await client.query(`UPDATE documents.document_types SET status='active' WHERE id=$1`,[old]);
+  check('reativar depois de inativar o que conflitava é aceito',true);
   await client.query(`INSERT INTO documents.document_type_markers(type_id,phrase,place) VALUES($1,'Carteira de  Identidade','title')`,[rg]);
   await refused('marcador igual (mesma frase e lugar) em outro tipo',`INSERT INTO documents.document_type_markers(type_id,phrase,place) VALUES($1,'carteira de identidade','title')`,[cnh],'23505');
   await client.query(`INSERT INTO documents.document_type_markers(type_id,phrase,place) VALUES($1,'carteira de identidade','anywhere')`,[cnh]);
@@ -38,10 +57,10 @@ try{
   await client.query(`INSERT INTO documents.document_type_settings(type_id,category,review_back_side) VALUES($1,'personal',true)`,[rg]);
   await refused('segunda configuração para o mesmo tipo',`INSERT INTO documents.document_type_settings(type_id) VALUES($1)`,[rg],'23505');
   const before=await one('SELECT version,types FROM documents.document_catalog');
-  check('catálogo com versão e os dois tipos',before.types.length===2&&/^[0-9a-f]{32}$/.test(before.version),before.version);
+  check('catálogo com versão e os tipos ativos',before.types.length===rowsBefore+4&&/^[0-9a-f]{32}$/.test(before.version),before.version);
   await client.query(`UPDATE documents.document_types SET status='inactive' WHERE id=$1`,[cnh]);
   const after=await one('SELECT version,types FROM documents.document_catalog');
-  check('inativar muda a versão e tira o tipo do catálogo',after.version!==before.version&&after.types.length===1);
+  check('inativar muda a versão e tira o tipo do catálogo',after.version!==before.version&&after.types.length===before.types.length-1);
   await client.query(`INSERT INTO documents.document_types(name) VALUES('cnh')`);
   check('nome de tipo inativo pode ser reusado',true);
   await refused('sinônimo para tipo inativo',`INSERT INTO documents.document_type_aliases(type_id,alias) VALUES($1,'Habilitação')`,[cnh]);
@@ -52,5 +71,8 @@ try{
   check('excluir o tipo leva sinônimos, marcadores e configuração',Number(left.n)===0);
 }catch(error){check('execução',false,error.message);}
 finally{await client.query('ROLLBACK');
-  const gone=await one(`SELECT to_regclass('documents.document_types') IS NULL AS ok`);check('desfeito: nada ficou no banco',gone.ok);await client.end();}
+  const now=await one(`SELECT to_regclass('documents.document_types') IS NOT NULL AS applied`);
+  if(now.applied)check('desfeito: nenhum registro de teste ficou',Number((await one('SELECT count(*) AS n FROM documents.document_types')).n)===(rowsBefore??0));
+  else check('desfeito: nada ficou no banco',true);
+  await client.end();}
 console.log(`${results.filter(Boolean).length} de ${results.length} conferências ok`);
