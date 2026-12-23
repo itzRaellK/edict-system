@@ -34,7 +34,9 @@ export interface RunResult {
 const WorkCount=z.object({completed:z.number().int().nonnegative(),total:z.number().int().positive()}).strict()
   .refine(count=>count.completed<=count.total);
 const ProgressFields={
-  stage:z.enum(['preparing','opening_document','reading_document','checking_document','consolidating','saving_documents','consulting','responding','finishing']),
+  stage:z.enum(['preparing','opening_document','reading_document','checking_document','consolidating','saving_documents','consulting','responding','finishing','retrying']),
+  // Retrying (fase 3): since when the person waits beyond the usual, the failed attempt included, for the notice after 5 s.
+  extraSince:z.iso.datetime({offset:true}).optional(),
   pages:WorkCount.optional(),
   // The capability running now (tool or agent id), so clients tell what is really being done.
   activity:z.string().regex(/^[a-z_]{2,40}$/).optional(),

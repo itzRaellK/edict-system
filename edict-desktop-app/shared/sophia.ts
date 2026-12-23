@@ -58,7 +58,9 @@ export interface SophiaFolderRecord {id:string;name:string;updatedAt:string}
 export interface ConversationDetail {folderId?:string|null;memoryStates?:{id:string;status:string;confirmed:boolean}[];id:string;title:string;updatedAt:string;activeRequestId:string|null;activeRequestIds?:string[];messages:StoredSophiaMessage[];beforeTurn:number|null}
 export interface SophiaProgress {
   sequence:number;
-  stage:'preparing'|'opening_document'|'reading_document'|'checking_document'|'consolidating'|'saving_documents'|'consulting'|'responding'|'finishing';
+  stage:'preparing'|'opening_document'|'reading_document'|'checking_document'|'consolidating'|'saving_documents'|'consulting'|'responding'|'finishing'|'retrying';
+  /** Retrying: since when the person waits beyond the usual, the failed attempt included (the notice comes after 5 s). */
+  extraSince?:string;
   pages?:{completed:number;total:number};
   /** The capability running now (tool or agent id). */
   activity?:string;

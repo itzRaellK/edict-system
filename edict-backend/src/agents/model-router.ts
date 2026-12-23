@@ -1,3 +1,4 @@
+import {passModelGate} from '../run-gate.js';
 import type {RunResult} from '../contracts.js';
 import {currentModelProvider,executionSettings,resolveModel,type ModelProviderName,type ModelTier} from '../settings.js';
 import {ServiceError} from '../errors.js';
@@ -34,6 +35,8 @@ export class ModelRouter implements ModelProvider {
   private podDownUntil=0;
   constructor(private readonly providers:{openai:ModelProvider&Pick<OpenAIProvider,'embed'>}&Partial<Record<Exclude<ModelProviderName,'openai'>,ModelProvider>>){}
   async respond(call:ModelCall):Promise<RunResult>{
+    // A request records that a model is about to be called before anything is sent (run-gate.ts).
+    await passModelGate();
     const model=resolveModel(call.model);
     if(!model)throw new ServiceError('model_not_configured');
     return traceStep('model_call',call.schemaName??'text',callText(call),()=>model.provider==='local'?this.ownModel(call,model.tier):this.served(model.provider,call,model.tier),
@@ -70,6 +73,7 @@ export class ModelRouter implements ModelProvider {
     console.warn(JSON.stringify({event:'provider.fallback',from:'local',to:currentModelProvider(),reason:error instanceof ServiceError?error.code:'unknown'}));
   }
   async embed(input:string[],signal:AbortSignal){
+    await passModelGate();
     const result=await this.providers.openai.embed(input,signal);
     recordModelUsage({provider:'openai',model:result.model,tier:null,kind:'embedding',inputTokens:result.inputTokens});
     return result;

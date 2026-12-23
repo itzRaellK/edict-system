@@ -183,6 +183,11 @@ export const executionSettings = {
     retainedJobs: 500,
     retentionSeconds: 86400,
     maintenanceConcurrency: 1,
+    // The one new attempt of a request (docs/plans/idempotencia-dos-pedidos.md, fase 3): wait before sending it again, how
+    // often requests past their deadline are swept and how many per sweep.
+    retryDelayMs: 2000,
+    sweepEveryMs: 60000,
+    sweepBatch: 20,
     processingConcurrency: 1,
   },
   documents: {

@@ -1,3 +1,4 @@
+import {setModelGate,withModelGate} from '../run-gate.js';
 import type {Instructions} from '../instructions.js';
 import {z} from 'zod';
 import {randomUUID} from 'node:crypto';
@@ -62,20 +63,22 @@ export interface RuntimeServices {
  organization?:OrganizationReader;
  /** Execution traces (schema traces); absent in tests and tools that do not record them. */
  traces?:Pick<TraceWriter,'record'>;
- conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'|'sourceMessages'>&Partial<Pick<Conversations,'cancel'|'running'|'waitFor'|'extend'>>;
+ conversations:Pick<Conversations,'prepare'|'saveSummary'|'finish'|'fail'|'search'|'sourceMessages'>&Partial<Pick<Conversations,'cancel'|'running'|'waitFor'|'extend'|'markModelStarted'|'claimRetry'>>;
 }
+/** Failures of the database that may pass: worth the one new attempt of a request, before any model call (fase 3). */
+export const RETRYABLE_RUN_FAILURES=new Set(['unavailable','database_statement_timeout','database_session_capacity']);
 export class AgentRuntime {
  constructor(private readonly flow:AgentFlow,private readonly services:RuntimeServices,
   private readonly timeout=executionSettings.workers.runTimeoutMs,private readonly provider?:ModelProvider){}
  /** One Sophia request: every model call in it shares the same markers for personal numbers. */
  run(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
   const feature:AiFeature=task.input.purpose==='voice'?'voice':task.input.purpose==='training'?'trainings':backgroundDocumentRun(task.input)?'documents':'chat';
-  return withUsage(feature,{actorId:task.actorId,requestId:task.input.requestId,agent:'sophia'},()=>withPersonalData(()=>withDocumentAccess(()=>withModelProvider(task.input.provider,()=>{
+  return withUsage(feature,{actorId:task.actorId,requestId:task.input.requestId,agent:'sophia'},()=>withPersonalData(()=>withDocumentAccess(()=>withModelGate(()=>withModelProvider(task.input.provider,()=>{
    const traces=this.services.traces;
    if(!traces)return this.execute(task,progress);
    return traces.record({requestId:task.input.requestId,conversationId:task.input.conversationId,actorId:task.actorId,
     provider:currentModelProvider(),question:task.input.message},()=>this.execute(task,progress));
-  }))));
+  })))));
  }
  private async execute(task:RunTask,progress?:ReportRunProgress):Promise<RunResult>{
   // Time of each phase of the run (ms since it started), in the log at the end: no content, only where the time goes.
@@ -96,6 +99,12 @@ export class AgentRuntime {
   // request instead of being refused, and only this execution can finish it.
   const attempt=randomUUID();
   const prepared=await this.services.conversations.prepare(task,attempt),{actor,context,organization}=prepared;
+  // Before the first model call, the mark in the database (fase 3); one write, shared by concurrent calls.
+  let marking:Promise<void>|undefined;
+  const conversationsService=this.services.conversations;
+  if(conversationsService.markModelStarted)setModelGate(()=>marking??=conversationsService.markModelStarted!(actor,task.input,attempt));
+  // A new attempt: the person has waited beyond the usual since the first one began; the client warns after 5 s.
+  if(prepared.retry?.extraSince)await progress?.({stage:'retrying',extraSince:new Date(prepared.retry.extraSince).toISOString()});
   mark('prepare');
   if(actor.id!==task.actorId||actor.authId!==task.authId)throw new ServiceError('access_denied',403);
   let firstBoundary=true;
@@ -326,7 +335,13 @@ export class AgentRuntime {
     return declined;
    }
   }catch(error){
-   try{const code=publicError(error).code;await this.services.conversations.fail(actor,task.input,task.background?documentRunNotice(code):billingNotice(code),code);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
+   // A passing failure before any model call: the one new attempt, silent, instead of the failure (fase 3). The database
+   // refuses it when a model was already called, the request already ended (cancelled included) or it was tried again.
+   const code=publicError(error).code;
+   if(!task.background&&RETRYABLE_RUN_FAILURES.has(code)&&!signal.aborted&&await this.services.conversations.claimRetry?.(actor,task.input).catch(()=>false))
+    throw new ServiceError('run_retry',503);
+   // With the token: an attempt that lost the request to another never writes its failure over it.
+   try{await this.services.conversations.fail(actor,task.input,task.background?documentRunNotice(code):billingNotice(code),code,attempt);}catch{ /* Refusal or a concurrent completion must not mask the original failure. */ }
    throw signal.aborted?new ServiceError('run_timeout',504):publicError(error);
   }finally{
    clearTimeout(timer);

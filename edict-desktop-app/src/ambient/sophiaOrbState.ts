@@ -11,4 +11,5 @@ export const orbStateByProgress = {
   consulting: 'searching',
   responding: 'responding',
   finishing: 'responding',
+  retrying: 'thinking',
 } as const satisfies Record<SophiaProgress['stage'], NeuralState>;

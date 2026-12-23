@@ -83,10 +83,10 @@ export class Conversations {
    * repeat: registering returns the stored request, failing and cancelling do nothing twice (unique reply per request),
    * and a finish that finds its own reply already written is recognised in finish().
    */
-  private static readonly RETRIED=new Set(['register_run','register_document_run','register_processing_run','prepare_run','finish_run','finish_knowledge_run','fail_run','get_run_result']);
+  private static readonly RETRIED=new Set(['register_run','register_document_run','register_processing_run','prepare_run','finish_run','finish_knowledge_run','fail_run','get_run_result','mark_model_started','claim_retry']);
   private async rpc<T>(name:string,args:unknown[],onAttempt?:(attempt:number)=>void):Promise<T>{
     const calls:Record<string,string>={register_processing_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_document_run:'$1,$2,$3,$4,$5,$6::uuid[]',register_run:'$1,$2,$3,$4,$5',prepare_run:'$1,$2,$3,$4,$5,$6',
-      finish_run:'$1,$2,$3,$4,$5,$6',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6,$7',fail_run:'$1,$2,$3,$4,$5,$6',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
+      finish_run:'$1,$2,$3,$4,$5,$6',cancel_run:'$1,$2,$3,$4',finish_knowledge_run:'$1,$2,$3,$4,$5,$6,$7',fail_run:'$1,$2,$3,$4,$5,$6,$7',mark_model_started:'$1,$2,$3,$4,$5',claim_retry:'$1,$2,$3,$4',get_run_result:'$1,$2,$3,$4',save_run_summary:'$1,$2,$3,$4,$5,$6'};
     if(!Object.hasOwn(calls,name))throw new ServiceError('invalid_request',400);
     const call=async(attempt:number)=>{onAttempt?.(attempt);return (await this.database.query(`SELECT sophia.${name}(${calls[name]}) AS data`,args)).rows[0].data as T;};
     try{
@@ -147,7 +147,7 @@ export class Conversations {
   }
   /** attempt: the token of this execution (fase 2); the same token reopens a request it already opened. */
   async prepare(task:RunTask,attempt:string|null=null){
-    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;pendingRequests?:PendingRequest[];pendingKnowledge?:KnowledgeProposal|null;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
+    const data=await this.rpc<{actor:Actor;context:ConversationContext;organization:OrganizationContext;pendingRequests?:PendingRequest[];pendingKnowledge?:KnowledgeProposal|null;retry?:{retriedAt:string;extraSince:string|null}|null;memories?:{id:string;content:string;scope?:'personal'|'organization';truncated?:boolean}[]}>('prepare_run',
       [task.authId,task.actorId,task.input.conversationId,task.input.requestId,task.input.documentIds?.length||task.input.purpose==='training'?executionSettings.documents.processingTimeoutMs:executionSettings.workers.runTimeoutMs,attempt]);
     if(data.actor.id!==task.actorId||data.actor.authId!==task.authId)throw new ServiceError('access_denied',403);
     return {...data,organization:parseOrganization(data.organization,data.actor.id)};
@@ -175,8 +175,20 @@ export class Conversations {
    * note: a specific notice (such as a provider without credit); null keeps the generic failure text.
    * code: the error code that goes to the audit event of the failure (never the conversation's content).
    */
-  async fail(actor:Pick<Actor,'id'|'authId'>,input:RunInput,note:string|null=null,code:string|null=null){
-    await this.rpc('fail_run',[actor.authId,actor.id,input.conversationId,input.requestId,note,code&&/^[a-z_]{3,60}$/.test(code)?code:null]);
+  async fail(actor:Pick<Actor,'id'|'authId'>,input:Pick<RunInput,'conversationId'|'requestId'>&Partial<RunInput>,note:string|null=null,code:string|null=null,attempt:string|null=null){
+    await this.rpc('fail_run',[actor.authId,actor.id,input.conversationId,input.requestId,note,code&&/^[a-z_]{3,60}$/.test(code)?code:null,attempt]);
+  }
+  /** The persistent mark before the first model call of a request (fase 3); refused when this attempt no longer owns it. */
+  async markModelStarted(actor:Pick<Actor,'id'|'authId'>,input:Pick<RunInput,'conversationId'|'requestId'>,attempt:string){
+    await this.rpc('mark_model_started',[actor.authId,actor.id,input.conversationId,input.requestId,attempt]);
+  }
+  /** The one new attempt of a request: only without a reply, without a model call started and without an earlier one. */
+  async claimRetry(actor:Pick<Actor,'id'|'authId'>,input:Pick<RunInput,'conversationId'|'requestId'>){
+    return this.rpc<boolean>('claim_retry',[actor.authId,actor.id,input.conversationId,input.requestId]);
+  }
+  /** Requests past their deadline without a reply: claimed for a new attempt or failed, never twice by two sweeps. */
+  async sweepExpired(limit:number){
+    return (await this.database.query<{conversation_id:string;request_id:string;actor_id:string;auth_id:string;action:'retry'|'failed'}>('SELECT * FROM sophia.sweep_expired_runs($1)',[limit])).rows;
   }
   /**
    * Cancels a request of the conversation still without a reply, at the person's request: its reply becomes the notice

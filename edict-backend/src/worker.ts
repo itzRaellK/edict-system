@@ -18,12 +18,13 @@ import { sophiaFlow } from './agents/flows.js';
 import {Workspace} from './workspace.js';
 import {Conversations} from './conversations.js';
 import {OrganizationDirectory} from './organization-directory.js';
-import { AgentRuntime } from './agents/runtime.js';
+import { AgentRuntime,RETRYABLE_RUN_FAILURES } from './agents/runtime.js';
 import {KnowledgeContext,type KnowledgeContextTask} from './knowledge-files.js';
 import { documentProcessingJob,knowledgeContextJob,messagingSendJob,pleadingJob,queueNames,redisConnection,twilioInboundJob,twilioSyncJob } from './jobs.js';
 import { Twilio } from './integrations/twilio.js';
 import { publicAddress } from './integrations/tunnel.js';
 import type { DocumentProcessingTask,RunTask,RunResult,ReportRunProgress } from './contracts.js';
+import { RunProgressSchema } from './contracts.js';
 import { billingNotice, documentRunNotice, publicError } from './errors.js';
 import { LOCAL_DOCUMENTS, executionSettings } from './settings.js';
 import { TraceWriter } from './traces.js';
@@ -66,8 +67,10 @@ async function main() {
   },config.settings.workers.runTimeoutMs,provider);
   const twilio=new Twilio(vault,database,publicAddress(vault));
   const connection=redisConnection(config.settings.redisUrl,true);
-  const progressOf=(job:Pick<Job,'updateProgress'>):ReportRunProgress=>{
-    let sequence=0,last='';
+  const progressOf=(job:Pick<Job,'updateProgress'|'progress'>):ReportRunProgress=>{
+    // A new attempt continues the numbering of its job, so the client does not take its progress for an old one (fase 3).
+    const earlier=RunProgressSchema.safeParse(job.progress);
+    let sequence=earlier.success?earlier.data.sequence:0,last='';
     return async update=>{
       const signature=JSON.stringify(update);
       if(signature===last)return;
@@ -116,6 +119,8 @@ async function main() {
   },{connection,concurrency:executionSettings.pleadings.concurrency,maxStalledCount:0});
   const messagingQueue=new Queue(queueNames.messaging,{connection});
   const operations=new Queue(queueNames.operations,{connection});
+  // The Sophia queue itself, to send a swept request back (fase 3).
+  const sophiaQueue=new Queue<RunTask,RunResult,'sophia'>(queueNames.sophia,{connection});
   const maintenance=new Worker(queueNames.operations,async job=>{
     if(job.name==='pleadings.cleanup')return {removed:await pleadingFiles.purgeExpired(database),orphans:await pleadingFiles.cleanup(database)};
     // Start of the working hours: the GPU pod of our own model is up before the first document arrives.
@@ -141,6 +146,19 @@ async function main() {
       }
       if(removed!==rows.length)throw new Error('knowledge_cleanup_incomplete');
       return {removed};
+    }
+    // Requests past their deadline without a reply (fase 3): claimed for the one new attempt or failed in the database,
+    // never twice by two sweeps; a claimed one goes back to the queue if its job failed, or fails if its job is gone.
+    if(job.name==='sophia.sweep'){
+      const swept=await conversations.sweepExpired(config.settings.workers.sweepBatch);
+      let retried=0,failed=0;
+      for(const row of swept.filter(item=>item.action==='retry')){
+        const runJob=await sophiaQueue.getJob(`${row.actor_id}-${row.request_id}`);
+        // Only a failed job goes back; one waiting or running was already sent by its handler.
+        if(runJob&&await runJob.isFailed()){await sendAgain(runJob as Job<RunTask,RunResult,'sophia'>).then(()=>retried++,()=>{});continue;}
+        if(!runJob){await conversations.fail({id:row.actor_id,authId:row.auth_id},{conversationId:row.conversation_id,requestId:row.request_id},null,'run_expired').catch(()=>{});failed++;}
+      }
+      return {expired:swept.length,retried,failed:failed+swept.filter(item=>item.action==='failed').length};
     }
     if(job.name!=='documents.cleanup')throw new Error('unknown_operation');
     const protectedKeys=await conversations.pendingDocumentKeys();
@@ -174,16 +192,41 @@ async function main() {
   // Maintenance and schedules (cleanup, GPU opening): each failed attempt is recorded with the job's own reason.
   maintenance.on('failed',(job,error)=>{void reportFailure({origin:'job',where:`Worker · ${job?.name??'manutenção'}`,code:/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:'other',
     detail:error?String(error.message).slice(0,200):null,correlationId:job?.id?`job-${job.id}`:null});});
+  // The one new attempt of a request (fase 3): the runtime already claimed it (run_retry), or the request failed opening
+  // (a passing database failure) or its process died (stalled). It goes back to the queue once, after a short wait, telling
+  // the client it is being retried; the database refuses a second one, a request with a model call or one already ended.
+  const sendAgain=async(job:Job<RunTask,RunResult,'sophia'>)=>{
+    const previous=RunProgressSchema.safeParse(job.progress);
+    await job.updateProgress({stage:'retrying',extraSince:new Date(job.processedOn??job.timestamp).toISOString(),sequence:(previous.success?previous.data.sequence:0)+1}).catch(()=>{});
+    await new Promise(resolve=>setTimeout(resolve,config.settings.workers.retryDelayMs));
+    await job.retry('failed');
+    console.info(JSON.stringify({event:'sophia.retried',requestId:job.data.input.requestId}));
+  };
   worker.on('failed',job=>{
+    if(!job)return;
     // Only internal codes (like agent_step_limit) are logged; other messages may carry data and stay out.
-    const reason=job?.failedReason&&/^[a-z_]{3,60}$/.test(job.failedReason)?job.failedReason:'other';
-    console.warn(JSON.stringify({event:'sophia.failed',requestId:job?.data.input.requestId,reason}));
-    if(job)void conversations.fail({id:job.data.actorId,authId:job.data.authId},job.data.input,billingNotice(reason),reason).catch(()=>{});
-    if(job)void reportFailure({origin:'job',where:'Worker · pedido da Sophia',code:reason,actorId:job.data.actorId,correlationId:job.data.input.requestId});
+    const reason=job.failedReason&&/^[a-z_]{3,60}$/.test(job.failedReason)?job.failedReason:/stalled/i.test(job.failedReason??'')?'run_stalled':'other';
+    const actor={id:job.data.actorId,authId:job.data.authId};
+    void (async()=>{
+      const retry=reason==='run_retry'||(RETRYABLE_RUN_FAILURES.has(reason)||reason==='run_stalled')&&await conversations.claimRetry(actor,job.data.input).catch(()=>false);
+      if(retry){
+        try{await sendAgain(job);return;}
+        catch{
+          // Someone else (the sweep, or another handler) already sent it back: the new attempt is on its way, no failure.
+          if(['waiting','active','delayed','prioritized','waiting-children'].includes(await job.getState().catch(()=>'unknown')))return;
+        }
+      }
+      console.warn(JSON.stringify({event:'sophia.failed',requestId:job.data.input.requestId,reason}));
+      await conversations.fail(actor,job.data.input,billingNotice(reason),reason).catch(()=>{});
+      await reportFailure({origin:'job',where:'Worker · pedido da Sophia',code:reason,actorId:job.data.actorId,correlationId:job.data.input.requestId});
+    })();
   });
   await operations.upsertJobScheduler('documents.cleanup',{pattern:config.settings.documents.cleanupCron,tz:config.settings.documents.cleanupTimezone},{
     name:'documents.cleanup',data:{},
     opts:{attempts:3,backoff:{type:'exponential',delay:5000},removeOnComplete:24,removeOnFail:24},
+  });
+  await operations.upsertJobScheduler('sophia.sweep',{every:config.settings.workers.sweepEveryMs},{
+    name:'sophia.sweep',data:{},opts:{attempts:1,removeOnComplete:12,removeOnFail:12},
   });
   await operations.upsertJobScheduler('pleadings.cleanup',{every:60*1000},{
     name:'pleadings.cleanup',data:{},opts:{attempts:3,backoff:{type:'exponential',delay:5000},removeOnComplete:12,removeOnFail:12},
@@ -210,7 +253,7 @@ async function main() {
   const close=async()=>{
     if(closing)return;closing=true;
     await Promise.all([worker.close(),processing.close(),maintenance.close(),messaging.close(),pleadingWorker.close()]);
-    await operations.close();await messagingQueue.close();await flushUsage();await database.end();
+    await operations.close();await messagingQueue.close();await sophiaQueue.close();await flushUsage();await database.end();
   };
   for(const signal of ['SIGTERM','SIGINT'] as const)process.once(signal,()=>{void close();});
   console.info(JSON.stringify({event:'worker.ready',concurrency:config.settings.workers.concurrency}));

@@ -49,7 +49,10 @@ const progressLabels:Record<SophiaProgress['stage'],string>={
   consulting:'Consultando informações…',
   responding:'Preparando a resposta…',
   finishing:'Finalizando a resposta…',
+  retrying:'Tentando de novo…',
 };
+/** The new attempt of a request is silent at first; past 5 s of extra wait in all (fase 3), the person is told once. */
+const RETRY_NOTICE_MS=5000;
 
 function SophiaPendingStatus({phase,progress}:{phase?:RunPhase;progress?:SophiaProgress}){
   const label=(progress?.stage==='consulting'&&progress.activity==='record_management'?'Registros do sistema · preparando proposta…':progress&&progressLabels[progress.stage])||
@@ -183,6 +186,9 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
   useEffect(()=>{let current=true;void sophia.providers().then(result=>{if(current&&result.ok)setProviders(result.data);}).catch(()=>{});return()=>{current=false;};},[sophia]);
   const provider=providers?(providers.providers.some(item=>item.id===providerChoice)?providerChoice!:providers.default):null;
   const providerRef=useRef(provider);providerRef.current=provider;
+  // Requests already told about their new attempt, and the notices still waiting for the 5 s.
+  const retryNotices=useRef(new Map<string,number|undefined>());
+  useEffect(()=>()=>{for(const timer of retryNotices.current.values())window.clearTimeout(timer);},[]);
   const chooseProvider=(id:string)=>{setProviderChoice(id);localStorage.setItem('edict.sophia.provider',id);};
   type PendingDocument={id:string;file:File;stored?:SophiaDocument};
   const outgoing=useRef(new Map<string,{files:PendingDocument[];submitted:boolean}>());
@@ -321,6 +327,11 @@ export function SophiaWorkspace({ profile, visible, children }: { profile: UserP
     if(!chat||chat.status!=='active'||!(chat.running??[]).includes(run.requestId))return;
     const acknowledged=chat.messages.some(message=>message.role==='user'&&message.requestId===run.requestId&&message.backgroundProcessing);
     if(run.background&&!acknowledged)dispatch({type:'background-accepted',id,requestId:run.requestId});
+    if(run.status==='completed'||run.status==='failed'){const timer=retryNotices.current.get(run.requestId);if(timer)window.clearTimeout(timer);}
+    if(run.status!=='completed'&&run.status!=='failed'&&run.progress?.stage==='retrying'&&run.progress.extraSince&&!retryNotices.current.has(run.requestId)){
+      const extra=Date.now()-Date.parse(run.progress.extraSince),requestId=run.requestId;
+      retryNotices.current.set(requestId,window.setTimeout(()=>{retryNotices.current.set(requestId,undefined);toast.info('Está demorando mais que o normal. Já estou tentando de novo.');},Math.max(0,RETRY_NOTICE_MS-extra)));
+    }
     if(run.status!=='completed'&&run.status!=='failed'){
       // Phases are kept per request: several requests of one conversation may run at once.
       if(run.status==='waiting'||run.status==='active')setPhases(previous=>{

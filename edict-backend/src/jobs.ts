@@ -102,7 +102,8 @@ export class RunQueue implements Runs {
     if(state==='completed')return {requestId:id,status:'completed',...(job.returnvalue?{result:job.returnvalue}:{}),...background};
     if(state==='failed')return {requestId:id,status:'failed',error:'run_failed',...background};
     const progress=RunProgressSchema.safeParse(job.progress);
-    return {requestId:id,status:state==='active'?'active':'waiting',...background,...(state==='active'&&progress.success?{progress:progress.data}:{})};
+    // A request waiting for its one new attempt still tells it is being retried, for the notice in the client.
+    return {requestId:id,status:state==='active'?'active':'waiting',...background,...((state==='active'||progress.success&&progress.data.stage==='retrying')&&progress.success?{progress:progress.data}:{})};
   }
 
   async wait(actor:Actor,id:string,conversationId:string,after?:number):Promise<RunView>{

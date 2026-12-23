@@ -34,7 +34,9 @@ $$;
 
 -- p_note: aviso específico do backend (por exemplo, provedor sem crédito); vazio mantém o texto genérico.
 -- 11/12/2026: p_code (codigo do erro) vai para as notas de sophia.failed; vencido por prazo grava run_expired.
-CREATE FUNCTION sophia.fail_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_note text DEFAULT NULL,p_code text DEFAULT NULL)
+-- p_attempt (fase 3, 23/12/2026): com token, só a tentativa dona registra a falha; uma tentativa que perdeu o pedido
+-- para outra não grava erro por cima dela. Sem token (varredura, job travado), como antes.
+CREATE FUNCTION sophia.fail_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_note text DEFAULT NULL,p_code text DEFAULT NULL,p_attempt uuid DEFAULT NULL)
 RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE failure jsonb; note text:=coalesce(left(nullif(btrim(p_note),''),300),'Não consegui concluir esta resposta. Você pode tentar novamente.');
   code text:=CASE WHEN p_code ~ '^[a-z_]{3,60}$' THEN p_code ELSE NULL END;
@@ -46,6 +48,8 @@ BEGIN
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
   PERFORM 1 FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
+  IF p_attempt IS NOT NULL AND NOT EXISTS(SELECT 1 FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id
+      AND role='user' AND run_attempt=p_attempt) THEN RETURN; END IF;
   -- Só um pedido ainda sem resposta recebe a falha; concluído ou cancelado permanece como está.
   failure:=jsonb_build_object('text',note,'model','','inputTokens',0,'outputTokens',0,'reply',
     jsonb_build_object('version',1,'conversationId',p_conversation_id,'requestId',p_request_id,'kind','error','text',note,'sources','[]'::jsonb,'handoff',NULL));
@@ -150,14 +154,14 @@ $$;
 -- (a confirmação se perdeu no caminho), sem novo evento; outra tentativa é recusada.
 CREATE FUNCTION sophia.prepare_run(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_timeout_ms integer,p_attempt uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-DECLARE actor jsonb; conversation sophia.conversations; position integer; records jsonb; lease timestamptz; owner uuid;
+DECLARE actor jsonb; conversation sophia.conversations; position integer; records jsonb; lease timestamptz; owner uuid; retried timestamptz;
 BEGIN
   actor:=users.resolve_sophia_actor(p_auth_id,p_actor_id);
   PERFORM set_config('request.jwt.claim.sub',p_auth_id::text,true);
   IF p_timeout_ms IS NULL OR p_timeout_ms NOT BETWEEN 1 AND 1800000 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
   SELECT * INTO conversation FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'conversation_not_found' USING ERRCODE='P0001'; END IF;
-  SELECT turn_index,run_until,run_attempt INTO position,lease,owner FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user' AND status='active';
+  SELECT turn_index,run_until,run_attempt,retried_at INTO position,lease,owner,retried FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user' AND status='active';
   IF NOT FOUND THEN RAISE EXCEPTION 'run_not_found' USING ERRCODE='P0001'; END IF;
   IF EXISTS(SELECT 1 FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='assistant') THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
   IF lease IS NOT NULL AND NOT (p_attempt IS NOT NULL AND owner=p_attempt AND lease>clock_timestamp()) THEN RAISE EXCEPTION 'run_already_started' USING ERRCODE='P0001'; END IF;
@@ -168,7 +172,8 @@ BEGIN
   IF jsonb_array_length(records)>200 THEN RAISE EXCEPTION 'context_too_large' USING ERRCODE='P0001'; END IF;
   -- Reaberto pela mesma tentativa: prazo e evento já estão gravados.
   IF lease IS NULL THEN
-    UPDATE sophia.messages SET run_until=clock_timestamp()+((p_timeout_ms+30000)*interval '1 millisecond'),run_attempt=p_attempt
+    UPDATE sophia.messages SET run_until=clock_timestamp()+((p_timeout_ms+30000)*interval '1 millisecond'),run_attempt=p_attempt,
+      run_started_at=coalesce(run_started_at,clock_timestamp())
       WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user';
     INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
       VALUES('sophia.started',p_actor_id::text,'backend','sophia_runs',p_request_id::text,'');
@@ -195,7 +200,10 @@ BEGIN
     'pendingRequests',(SELECT coalesce(jsonb_agg(jsonb_build_object('requestId',u.request_id,'turn',u.turn_index,'text',left(u.content,500)) ORDER BY u.turn_index),'[]'::jsonb)
       FROM sophia.messages u WHERE u.conversation_id=p_conversation_id AND u.role='user' AND u.status='active' AND u.request_id<>p_request_id
         AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant')),
-    'context',jsonb_build_object('summary',conversation.summary,'summarizedThroughTurn',conversation.summarized_through_turn,'messages',records));
+    'context',jsonb_build_object('summary',conversation.summary,'summarizedThroughTurn',conversation.summarized_through_turn,'messages',records),
+    -- Reenvio (fase 3): desde quando a pessoa espera além do normal, para o aviso depois de 5 s.
+    'retry',CASE WHEN retried IS NULL THEN NULL ELSE jsonb_build_object('retriedAt',retried,'extraSince',
+      (SELECT run_started_at FROM sophia.messages WHERE conversation_id=p_conversation_id AND request_id=p_request_id AND role='user')) END);
 END;
 $$;
 
@@ -600,5 +608,74 @@ BEGIN
     UPDATE sophia.instructions SET context=cleaned,context_hash=p_hash WHERE id=p_instruction AND status='active';
   END IF;
   RETURN FOUND;
+END;
+$$;
+
+-- Fase 3 de docs/plans/idempotencia-dos-pedidos.md (23/12/2026). Gravada antes da primeira chamada ao modelo de um pedido,
+-- pela tentativa dona: sem a marca, nenhum modelo foi chamado e o pedido pode ser reenviado sem cobrança em dobro.
+CREATE FUNCTION sophia.mark_model_started(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid,p_attempt uuid)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+  PERFORM users.resolve_sophia_actor(p_auth_id,p_actor_id);
+  UPDATE sophia.messages u SET model_started_at=coalesce(u.model_started_at,clock_timestamp())
+    FROM sophia.conversations c
+    WHERE c.id=u.conversation_id AND c.owner_id=p_actor_id AND c.status='active'
+      AND u.conversation_id=p_conversation_id AND u.request_id=p_request_id AND u.role='user' AND u.status='active'
+      AND u.run_attempt IS NOT DISTINCT FROM p_attempt AND u.run_until>clock_timestamp()
+      AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant');
+  -- Outra tentativa assumiu, o prazo venceu ou o pedido terminou (inclusive cancelado): o modelo não é chamado.
+  IF NOT FOUND THEN RAISE EXCEPTION 'run_not_pending' USING ERRCODE='P0001'; END IF;
+END;
+$$;
+
+-- A única nova tentativa de um pedido: só sem resposta (concluído, falho ou cancelado nunca volta), sem chamada de modelo
+-- iniciada e sem reenvio anterior. Libera o prazo e o token para a próxima tentativa abrir o pedido. Repetida depois de
+-- concedida, responde true de novo (a confirmação pode ter se perdido); a trava da conversa ordena chamadas simultâneas.
+CREATE FUNCTION sophia.claim_retry(p_auth_id uuid,p_actor_id uuid,p_conversation_id uuid,p_request_id uuid)
+RETURNS boolean LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE row_id uuid; model_at timestamptz; retried timestamptz; lease timestamptz;
+BEGIN
+  PERFORM users.resolve_sophia_actor(p_auth_id,p_actor_id);
+  PERFORM 1 FROM sophia.conversations WHERE id=p_conversation_id AND owner_id=p_actor_id AND status='active' FOR UPDATE;
+  IF NOT FOUND THEN RETURN false; END IF;
+  SELECT u.id,u.model_started_at,u.retried_at,u.run_until INTO row_id,model_at,retried,lease FROM sophia.messages u
+    WHERE u.conversation_id=p_conversation_id AND u.request_id=p_request_id AND u.role='user' AND u.status='active'
+      AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant');
+  IF row_id IS NULL OR model_at IS NOT NULL THEN RETURN false; END IF;
+  IF retried IS NOT NULL THEN RETURN lease IS NULL; END IF;
+  UPDATE sophia.messages SET run_until=NULL,run_attempt=NULL,retried_at=clock_timestamp() WHERE id=row_id;
+  INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
+    VALUES('sophia.retried',p_actor_id::text,'backend','sophia_runs',p_request_id::text,'');
+  RETURN true;
+END;
+$$;
+
+-- Varredura dos pedidos com prazo vencido e sem resposta. SKIP LOCKED: duas varreduras simultâneas nunca pegam o mesmo
+-- pedido, e o estado muda na mesma transação (prazo liberado ou resposta de falha), então não volta na próxima.
+-- Reenviável (sem modelo iniciado e sem reenvio anterior): libera para a nova tentativa. Senão: falha por prazo vencido.
+CREATE FUNCTION sophia.sweep_expired_runs(p_limit integer)
+RETURNS TABLE(conversation_id uuid,request_id uuid,actor_id uuid,auth_id uuid,action text) LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+DECLARE r record;
+BEGIN
+  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'invalid_request' USING ERRCODE='22023'; END IF;
+  FOR r IN SELECT u.id,u.conversation_id AS conversation,u.request_id AS request,c.owner_id,p.auth_user_id,
+      (u.model_started_at IS NULL AND u.retried_at IS NULL) AS retryable
+    FROM sophia.messages u JOIN sophia.conversations c ON c.id=u.conversation_id AND c.status='active'
+    JOIN users.users p ON p.id=c.owner_id
+    WHERE u.role='user' AND u.status='active' AND u.run_until<=clock_timestamp()
+      AND NOT EXISTS(SELECT 1 FROM sophia.messages a WHERE a.conversation_id=u.conversation_id AND a.request_id=u.request_id AND a.role='assistant')
+    ORDER BY u.run_until LIMIT p_limit FOR UPDATE OF u SKIP LOCKED LOOP
+    conversation_id:=r.conversation;request_id:=r.request;actor_id:=r.owner_id;auth_id:=r.auth_user_id;
+    IF r.retryable THEN
+      UPDATE sophia.messages SET run_until=NULL,run_attempt=NULL,retried_at=clock_timestamp() WHERE id=r.id;
+      INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
+        VALUES('sophia.retried',r.owner_id::text,'backend','sophia_runs',r.request::text,'');
+      action:='retry';
+    ELSE
+      PERFORM sophia.fail_run(r.auth_user_id,r.owner_id,r.conversation,r.request,NULL,'run_expired');
+      action:='failed';
+    END IF;
+    RETURN NEXT;
+  END LOOP;
 END;
 $$;
