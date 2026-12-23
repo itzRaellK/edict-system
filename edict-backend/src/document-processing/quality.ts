@@ -225,7 +225,8 @@ function recordDossier(source:QualityInput,report:QualityReport,groups:readonly 
   }
   const other=new Set(differences.flatMap(item=>item.pages));
   for(const group of groups){
-    putDocument(dossier,group.pages,'type',documentType(group.type)||'Documento',{stage:'grouping'});
+    // The grouping receives the inspection of every page: agreeing with it is reuse, not an independent confirmation.
+    putDocument(dossier,group.pages,'type',documentType(group.type)||'Documento',{stage:'grouping',basis:['inspection','triage']});
     const seen=[...new Set(group.pages.map(number=>report.pages[number-1]!.type.trim()).filter(Boolean))];
     if(seen.length===1)putDocument(dossier,group.pages,'type',documentType(seen[0]!),{stage:'inspection'});
     const known=group.pages.some(number=>{const holder=pageHolder(report.pages[number-1]!);return holder.name||holder.document;});

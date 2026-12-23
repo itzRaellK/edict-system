@@ -142,7 +142,8 @@ async function recordReadings(dossier:Dossier,documents:readonly {sourcePages:nu
     const pages=documents[index]?.sourcePages;
     if(!pages||!dossier.documents.some(item=>item.pages.join(',')===[...pages].sort((a,b)=>a-b).join(',')))continue;
     const {kind,summary,points,uncertainties}=reading.analysis;
-    putDocument(dossier,pages,'type',documentType(kind)||'Documento',{stage:'reading'});
+    // The reading receives the document type as input (kind): its agreement is reuse.
+    putDocument(dossier,pages,'type',documentType(kind)||'Documento',{stage:'reading',basis:['grouping']});
     putDocument(dossier,pages,'facts',points.map(point=>({text:point,pages:[...point.matchAll(/PG\. (\d+)/g)].map(match=>Number(match[1]))})),{stage:'reading'});
     putDocument(dossier,pages,'understanding',{kind,summary,points,uncertainties},{stage:'reading',confidence:reading.summaryPending?'incerto':'inferido'});
   }

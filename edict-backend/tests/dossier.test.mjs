@@ -2,7 +2,7 @@
 // divergences instead of overwrites, selective invalidation, legacy manifests and missing pages. No model is called.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DOSSIER_VERSION,STAGE_VERSIONS,createDossier,invalidate,paginationGaps,putDocument,putPage,readDossier,staleSlots} from '../dist/document-processing/dossier.js';
+import {DOSSIER_VERSION,STAGE_VERSIONS,createDossier,invalidate,openDivergences,paginationGaps,putDocument,putPage,readDossier,resolveDivergence,staleSlots} from '../dist/document-processing/dossier.js';
 
 const fresh=(pages=3)=>createDossier({id:'doc-1',name:'lote.pdf',sha256:'a'.repeat(64),pages,area:'client'});
 
@@ -106,4 +106,42 @@ test('números que parecem paginação e não são: cláusula, artigo, data, val
     ['Processo 0000000-00.2026.4.01.0000','Conforme a página 3 de 4 do laudo anterior'],['Item 2/5 da tabela de valores','Folha de pagamento de novembro'],
   ].map(([a,b])=>[a,'texto','mais texto',b,'linha','linha','fim do texto','linha','linha'].join('\n'));
   assert.deepEqual(paginationGaps(noise),[]);
+});
+
+test('concordar com o que recebeu não é confirmação: reaproveitamento fica à parte e não sobe a confiança',()=>{
+  const dossier=fresh();
+  putDocument(dossier,[1],'type','RG',{stage:'grouping',basis:['inspection']});
+  putDocument(dossier,[1],'type','RG',{stage:'inspection'});
+  putDocument(dossier,[1],'type','RG',{stage:'reading',basis:['grouping']});
+  const type=dossier.documents[0].type;
+  assert.equal(type.confidence,'inferido');
+  assert.deepEqual(type.confirmedBy,[]);
+  assert.deepEqual(type.reusedBy,['inspection','reading']);
+  // A stage that saw nothing of the others is an independent confirmation.
+  putDocument(dossier,[1],'type','RG',{stage:'extraction'});
+  assert.equal(dossier.documents[0].type.confidence,'confirmado');
+  assert.deepEqual(dossier.documents[0].type.confirmedBy,['extraction']);
+});
+
+test('divergência resolvida por uma pessoa: o histórico fica, o valor escolhido entra com quem decidiu, e não se resolve duas vezes',()=>{
+  const dossier=fresh();
+  putDocument(dossier,[1],'type','Recibo',{stage:'grouping'});
+  putDocument(dossier,[1],'type','Demonstrativo de pagamento',{stage:'inspection'});
+  assert.equal(openDivergences(dossier).length,1);
+  assert.throws(()=>resolveDivergence(dossier,0,{by:'person',choice:'offered'}),/divergence_actor_required/);
+  resolveDivergence(dossier,0,{by:'person',actor:'usuario-ficticio',choice:'offered',note:'É contracheque.'});
+  const type=dossier.documents[0].type;
+  assert.equal(type.value,'Demonstrativo de pagamento');
+  assert.equal(type.confidence,'confirmado');
+  assert.equal(type.author.stage,'person');
+  assert.deepEqual(type.author.basis,['grouping','inspection']);
+  assert.equal(dossier.divergences[0].kept.value,'Recibo','o histórico preserva os dois valores');
+  assert.equal(dossier.divergences[0].resolution.actor,'usuario-ficticio');
+  assert.deepEqual(openDivergences(dossier),[]);
+  assert.throws(()=>resolveDivergence(dossier,0,{by:'person',actor:'outro',choice:'kept'}),/divergence_already_resolved/);
+  // A correction that is neither value.
+  putDocument(dossier,[1],'type','Holerite',{stage:'reading'});
+  resolveDivergence(dossier,1,{by:'person',actor:'usuario-ficticio',choice:'other',value:'Contracheque'});
+  assert.equal(dossier.documents[0].type.value,'Contracheque');
+  assert.deepEqual(readDossier(JSON.parse(JSON.stringify(dossier))),dossier);
 });

@@ -75,7 +75,7 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
     if(prepared.dossier)for(const document of prepared.documents){
       const reading=readings.get(document.sourcePages.join(','));
       if(!reading)continue;
-      putDocument(prepared.dossier,document.sourcePages,'type',reading.analysis.kind,{stage:'reading'});
+      putDocument(prepared.dossier,document.sourcePages,'type',reading.analysis.kind,{stage:'reading',basis:['grouping']});
       putDocument(prepared.dossier,document.sourcePages,'understanding',{kind:reading.analysis.kind,summary:reading.analysis.summary,points:reading.analysis.points,uncertainties:reading.analysis.uncertainties},{stage:'reading'});
     }
     if(prepared.dossier)readDossier(JSON.parse(JSON.stringify(prepared.dossier)));

@@ -22,7 +22,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 2 | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita) | ✅ concluída (sem gasto) |
 | 3 | Triagem determinística de PDFs | 2 | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada |
 | 4 | Ficha documental unificada | 3 | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`) |
-| 5 | Catálogo de tipos do escritório | 6 | ⚪ pendente (conceito aprovado) |
+| 5 | Catálogo de tipos do escritório | 6 | 🟡 desenho pronto para aprovação, sem SQL |
 | 6 | Compartilhamento entre agentes | 4 | ⚪ pendente |
 | 7 | Inspeção e transcrição integradas | 5 | ⚪ pendente (experimento a preparar) |
 | 8 | Integração com RAG e Peças | 7 | ⚪ pendente |
@@ -404,6 +404,17 @@ ficha (chave: sha256 do arquivo + versão do formato)
   - um catálogo mal preenchido muda as pastas. Mitigação: a reserva do código e o histórico;
   - reverter é voltar a ler as listas do código, que continuam até a etapa 10.
 - **Estado:** pendente (conceito aprovado).
+
+- **Desenho (23/12/2026), para aprovação, sem SQL:** [readme do schema `documents`](../database/supabase/documents/readme.md#proposta-catálogo-de-tipos-de-documento-etapa-5-do-pipeline-documental-23122026-não-aplicada).
+  - **Separação pedida pelo usuário:**
+    - **tipo de documento**: o que ele é (`document_types`, `document_type_aliases`, `document_type_markers`);
+    - **configuração do escritório**: o que fazer com cada tipo (`document_type_settings`, opcional: pasta, padrão de nome, retenção por frente e verso e por validade);
+    - **regras de processamento**: só no código, como titular, isolamento, retenção mínima, CPF/CNPJ e nome limpo.
+  - Também ficaram definidos: o identificador estável (uuid, sem `code`), o histórico permanente (proposta de antes → depois na foto do audit, com retenção por tabela), a ativação e inativação, a compatibilidade sem conversão em massa (ligação na ficha e busca por nome e sinônimo) e os tipos desconhecidos (tipo proposto na ficha, com pendência e a regra do código para a pasta).
+- **Ressalvas do usuário sobre a ficha, já implementadas (`dossier.ts`, sem banco):**
+  - **Confirmação independente:** a concordância só conta quando nenhuma das duas etapas recebeu a saída da outra (`basis`). Concordar com o que recebeu é reaproveitamento (`reusedBy`) e não sobe a confiança. No tratamento, o agrupamento recebe a inspeção e a leitura recebe o tipo, então a concordância delas é reaproveitamento.
+  - **Resolução das divergências:** `resolveDivergence`, por uma regra ou por uma pessoa (com quem decidiu). O histórico guarda os dois valores e a resolução. O campo recebe o valor escolhido (`kept`, `offered` ou outro, como correção), assinado por quem decidiu; resolver duas vezes é recusado. `openDivergences` lista as abertas.
+  - **Testes:** 2 novos em `tests/dossier.test.mjs`. Suíte: 383, 377 passam, nenhuma falha.
 
 ## Etapa 6 — Compartilhamento entre agentes
 

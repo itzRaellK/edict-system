@@ -8,21 +8,25 @@ import {z} from 'zod';
  * - another stage confirms (same value) or contests (different value): a contest is a divergence, never an overwrite;
  * - the owner itself cannot replace a valid value with a different one either: that is a divergence too, until the slot is
  *   invalidated (the file changed, or the owner's contract version changed) and produced again.
+ * Confirmation is counted only when it is independent: a stage that received the other's output as input (its basis) agrees by
+ * reuse, not by evidence, and is recorded apart (reusedBy) without raising the confidence. A divergence keeps its history and can
+ * be resolved, by a stage or by a person: the resolution is recorded next to it and the chosen value is authored by who resolved.
  * The original file and the page numbers are references only: the ficha never changes the original.
  */
 export const DOSSIER_VERSION=1;
 
 /** Version of each stage's contract. A slot written by an older version is stale and can be produced again. */
-export const STAGE_VERSIONS={legacy:0,triage:1,extraction:1,inspection:6,grouping:5,rules:1,reading:5} as const;
+export const STAGE_VERSIONS={legacy:0,triage:1,extraction:1,inspection:6,grouping:5,rules:1,reading:5,person:1} as const;
 export type Stage=keyof typeof STAGE_VERSIONS;
 export type Confidence='confirmado'|'inferido'|'incerto'|'contestado';
 
 const stage=z.enum(Object.keys(STAGE_VERSIONS) as [Stage,...Stage[]]);
 const slot=<T extends z.ZodType>(value:T)=>z.object({
   value,confidence:z.enum(['confirmado','inferido','incerto','contestado']),
-  author:z.object({stage,version:z.number().int(),at:z.string()}).strict(),
+  author:z.object({stage,version:z.number().int(),at:z.string(),basis:z.array(stage)}).strict(),
   evidence:z.object({pages:z.array(z.number().int().positive())}).strict(),
   confirmedBy:z.array(stage),
+  reusedBy:z.array(stage),
 }).strict();
 const person=z.object({name:z.string().nullable(),document:z.string().nullable(),role:z.enum(['titular','filiacao','parte','outra'])}).strict();
 const pageSchema=z.object({
@@ -42,7 +46,8 @@ const documentSchema=z.object({
   facts:slot(z.array(z.object({text:z.string(),pages:z.array(z.number().int().positive())}).strict())).nullable(),
   understanding:slot(z.object({kind:z.string(),summary:z.string(),points:z.array(z.string()),uncertainties:z.array(z.string())}).strict()).nullable(),
 }).strict();
-const divergence=z.object({path:z.string(),kept:z.object({value:z.unknown(),stage}).strict(),offered:z.object({value:z.unknown(),stage}).strict(),at:z.string()}).strict();
+const divergence=z.object({path:z.string(),kept:z.object({value:z.unknown(),stage}).strict(),offered:z.object({value:z.unknown(),stage}).strict(),at:z.string(),
+  resolution:z.object({by:stage,actor:z.string().nullable(),choice:z.enum(['kept','offered','other']),value:z.unknown(),note:z.string().nullable(),at:z.string()}).strict().nullable()}).strict();
 const pending=z.object({what:z.string(),pages:z.array(z.number().int().positive()),reason:z.string(),stage}).strict();
 export const dossierSchema=z.object({
   version:z.literal(DOSSIER_VERSION),
@@ -53,8 +58,9 @@ export const dossierSchema=z.object({
   divergences:z.array(divergence),
 }).strict();
 export type Dossier=z.infer<typeof dossierSchema>;
-type Slot<T>={value:T;confidence:Confidence;author:{stage:Stage;version:number;at:string};evidence:{pages:number[]};confirmedBy:Stage[]};
-export interface Write {stage:Stage;confidence?:Confidence;pages?:readonly number[]}
+type Slot<T>={value:T;confidence:Confidence;author:{stage:Stage;version:number;at:string;basis:Stage[]};evidence:{pages:number[]};confirmedBy:Stage[];reusedBy:Stage[]};
+/** basis: the stages whose output this stage received as input (the grouping receives the inspection, the reading the type). */
+export interface Write {stage:Stage;confidence?:Confidence;pages?:readonly number[];basis?:readonly Stage[]}
 
 const canonical=(value:unknown):string=>Array.isArray(value)?'['+value.map(canonical).join(',')+']'
   :value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical((value as Record<string,unknown>)[key])).join(',')+'}':JSON.stringify(value)??'null';
@@ -70,13 +76,16 @@ export function createDossier(source:Dossier['source']):Dossier{
  * agreement makes it 'confirmado'). Different value: a divergence is recorded and the slot keeps its value, marked 'contestado'.
  */
 export function put<T>(dossier:Dossier,path:string,current:Slot<T>|null,value:T,write:Write):Slot<T>{
-  const author={stage:write.stage,version:STAGE_VERSIONS[write.stage],at:now()},evidence={pages:[...write.pages??[]]};
-  if(!current)return {value,confidence:write.confidence??'inferido',author,evidence,confirmedBy:[]};
+  const author={stage:write.stage,version:STAGE_VERSIONS[write.stage],at:now(),basis:[...write.basis??[]]},evidence={pages:[...write.pages??[]]};
+  if(!current)return {value,confidence:write.confidence??'inferido',author,evidence,confirmedBy:[],reusedBy:[]};
   if(canonical(current.value)===canonical(value)){
-    const confirmedBy=current.author.stage===write.stage||current.confirmedBy.includes(write.stage)?current.confirmedBy:[...current.confirmedBy,write.stage];
-    return {...current,confirmedBy,confidence:current.confidence==='contestado'?'contestado':confirmedBy.length?'confirmado':current.confidence};
+    if(current.author.stage===write.stage||current.confirmedBy.includes(write.stage)||current.reusedBy.includes(write.stage))return current;
+    // Independent only when neither saw the other's output: agreeing with what you were given is reuse, not confirmation.
+    const reused=author.basis.includes(current.author.stage)||current.author.basis.includes(write.stage);
+    if(reused)return {...current,reusedBy:[...current.reusedBy,write.stage]};
+    return {...current,confirmedBy:[...current.confirmedBy,write.stage],confidence:current.confidence==='contestado'?'contestado':'confirmado'};
   }
-  dossier.divergences.push({path,kept:{value:current.value,stage:current.author.stage},offered:{value,stage:write.stage},at:author.at});
+  dossier.divergences.push({path,kept:{value:current.value,stage:current.author.stage},offered:{value,stage:write.stage},at:author.at,resolution:null});
   return {...current,confidence:'contestado'};
 }
 
@@ -99,6 +108,30 @@ export function putDocument(dossier:Dossier,pages:readonly number[],field:'type'
   (document as Record<string,unknown>)[field]=put(dossier,`documents[${document.position}].${field}`,(document[field] as Slot<unknown>|null)??null,value,{...write,pages:write.pages??document.pages});
   return document;
 }
+/**
+ * Resolves a divergence, by a stage (a rule of code) or by a person (actor: who). The divergence stays in the history with its
+ * resolution; the slot takes the chosen value, authored by who resolved, 'confirmado' when a person decided. A value that is
+ * neither of the two ('other') is a correction. Resolving again is refused: a new disagreement is a new divergence.
+ */
+export function resolveDivergence(dossier:Dossier,index:number,resolution:{by:Stage;actor?:string|null;choice:'kept'|'offered'|'other';value?:unknown;note?:string|null}){
+  const divergence=dossier.divergences[index];
+  if(!divergence)throw new Error('divergence_not_found');
+  if(divergence.resolution)throw new Error('divergence_already_resolved');
+  if(resolution.by==='person'&&!resolution.actor)throw new Error('divergence_actor_required');
+  const value=resolution.choice==='kept'?divergence.kept.value:resolution.choice==='offered'?divergence.offered.value:resolution.value;
+  if(value===undefined)throw new Error('divergence_value_required');
+  const at=now();
+  divergence.resolution={by:resolution.by,actor:resolution.actor??null,choice:resolution.choice,value,note:resolution.note??null,at};
+  const match=/^(pages|documents)\[(\d+)\]\.(\w+)$/.exec(divergence.path);
+  const owner=match?(match[1]==='pages'?dossier.pages[Number(match[2])-1]:dossier.documents.find(item=>item.position===Number(match[2]))):undefined;
+  const current=owner?(owner as Record<string,unknown>)[match![3]!] as Slot<unknown>|null:null;
+  if(!owner||!current)return;
+  (owner as Record<string,unknown>)[match![3]!]={...current,value,confidence:resolution.by==='person'?'confirmado':'inferido',
+    author:{stage:resolution.by,version:STAGE_VERSIONS[resolution.by],at,basis:[divergence.kept.stage,divergence.offered.stage]},confirmedBy:[],reusedBy:[]};
+}
+/** Divergences still open: what a person or a rule has to decide. */
+export const openDivergences=(dossier:Dossier)=>dossier.divergences.flatMap((item,index)=>item.resolution?[]:[{index,...item}]);
+
 export function addPending(dossier:Dossier,item:Dossier['pending'][number]){
   if(!dossier.pending.some(existing=>canonical(existing)===canonical(item)))dossier.pending.push(item);
 }

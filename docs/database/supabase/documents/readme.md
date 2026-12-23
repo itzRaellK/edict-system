@@ -53,3 +53,109 @@ A escrita é direta, com validação em `check_folder` e audit por trigger. A vi
 ## A conferir: `documents.documents.extraction` (anotado em 22/12/2026)
 
 A pedido do usuário, conferir depois o que exatamente essa coluna guarda e para que serve. O que se sabe até agora: é jsonb, está vazia nos registros atuais e guarda a extração dos anexos do chat (`retention='chat'`), que saem quando o chat é excluído. A busca dentro da conversa (`edict-backend/src/document-processing/archive.ts`, consulta com `jsonb_array_elements(v.extraction->'units')`) e a leitura do anexo dependem dela. Nos demais documentos, a extração fica no Backblaze (`extracted_key`). Para retirar o jsonb do banco, seria preciso levar também a extração dos anexos do chat ao Backblaze e mudar a busca.
+
+## Proposta: catálogo de tipos de documento (etapa 5 do pipeline documental, 23/12/2026, **não aplicada**)
+
+Desenho para aprovação. Nenhuma tabela foi criada. Plano: [pipeline documental integrado](../../../plans/pipeline-documental-integrado.md#etapa-5--catálogo-de-tipos-do-escritório).
+
+### Três responsabilidades, em lugares diferentes
+
+| | O que é | Onde fica | Quem muda |
+|---|---|---|---|
+| **Tipo de documento** | o que o documento é: nome canônico, descrição, sinônimos e como reconhecê-lo pelo texto | `documents.document_types`, `document_type_aliases`, `document_type_markers` | qualquer usuário ativo |
+| **Configuração do escritório** | o que o escritório faz com cada tipo: pasta padrão, padrão de nome, quando reter para conferência | `documents.document_type_settings` (uma linha por tipo, opcional) | qualquer usuário ativo |
+| **Regra de processamento** | o que vale sempre, para segurança e integridade | só no código (`edict-backend/src`) | só por mudança de código |
+
+**Regras de processamento que nunca vão para o catálogo:**
+- validação de CPF/CNPJ;
+- decisão do titular (`documentHolder`);
+- isolamento por cliente e processo;
+- retenção mínima: página em branco, ilegível ou de rotação incerta;
+- tipos de arquivo fora de propósito;
+- limpeza do nome do arquivo (caracteres proibidos, tamanho);
+- o formato `{CPF/CNPJ} - {título}`, como padrão global;
+- o tratamento de tipos desconhecidos.
+
+O catálogo pode acrescentar retenção, mas não tirar a retenção obrigatória.
+
+### Tabelas propostas
+
+Todas com as colunas universais (`status`, criação, alteração e inativação), escrita direta com validação em CHECK/FK/trigger, RLS pela sessão (`users.current_actor_id()`) e audit pelo `audit.log_change()`.
+
+**`documents.document_types`**: o tipo.
+
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `id` | uuid | identificador estável. Nome e sinônimos podem mudar; o id não. Sem coluna `code` (os catálogos não têm código desde 05/12/2026) |
+| `name` | text | nome canônico e título do arquivo (`RG`, `CNH`, `Comprovante de residência`). Único entre os ativos, sem diferenciar maiúsculas e acentos |
+| `description` | text, opcional | o que é, para o escritório e para o modelo distinguir tipos parecidos |
+
+**`documents.document_type_aliases`**: os sinônimos.
+
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `id` | uuid | |
+| `type_id` | uuid, FK `document_types` | |
+| `alias` | text | outro nome do mesmo tipo (`Carteira de identidade` → `RG`). Único entre os ativos, sem diferenciar maiúsculas e acentos, e diferente de qualquer `name` ativo: um nome leva a um só tipo |
+
+**`documents.document_type_markers`**: reconhecimento pelo texto, sem modelo.
+
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `id` | uuid | |
+| `type_id` | uuid, FK | |
+| `phrase` | text | frase que identifica o tipo (`Notificação do indeferimento`), comparada sem maiúsculas e acentos |
+| `place` | text: `title` ou `anywhere` | `title`: a frase é o título da página (as primeiras linhas, como a triagem já faz); `anywhere`: em qualquer linha |
+
+O critério é deliberadamente simples (frase e lugar). Um tipo sem marcadores é sempre decidido pelo modelo. Expressões regulares ficam no código, se um dia forem necessárias, porque um padrão mal escrito por uma tela trava a triagem.
+
+**`documents.document_type_settings`**: a configuração do escritório por tipo (opcional; sem linha, vale o padrão do código).
+
+| Coluna | Tipo | Regra |
+|---|---|---|
+| `type_id` | uuid, PK e FK | uma configuração por tipo |
+| `category` | text: `personal`, `office` ou `financial`, opcional | pasta padrão. Os mesmos valores de `documents.documents.category`; `process` não entra, porque vai pelo processo pedido. Sem valor, vale a regra do código (`preparedCategory`) |
+| `title_pattern` | text, opcional | padrão de nome com marcadores fixos: `{tipo}`, `{titular}`, `{data}`. O código monta `{CPF/CNPJ} - {título}` e limpa o resultado; sem valor, vale o padrão global |
+| `review_back_side` | boolean, padrão false | reter quando só uma face chegar (documento de frente e verso) |
+| `review_valid_days` | integer, opcional | reter quando o documento for mais antigo que isso (comprovante de residência de até 90 dias, por exemplo). A data vem da leitura; sem data legível, vira pendência, não retenção |
+
+As colunas de retenção são poucas e de propósito: cada regra nova de retenção é uma coluna nova, discutida antes. Isso evita um campo livre que vire uma linguagem de regras.
+
+### Versionamento e histórico
+
+- **Decisão do usuário:** histórico permanente, com autor, data, valor anterior e valor novo, enquanto o catálogo existir.
+- O `audit.log_change()` já grava o autor, a data e a foto do estado novo, mas a foto (`audit.event_snapshots`) dura 90 dias e não guarda o valor anterior.
+- **Proposta:**
+  - a foto da alteração passa a incluir o valor anterior dos campos alterados (`campo: antes → depois`), no próprio trigger comum;
+  - a retenção da foto vira por tabela: as quatro do catálogo ficam permanentes e as outras seguem com 90 dias;
+  - as duas mudanças são no `audit`, valem para qualquer tabela e precisam de aprovação própria.
+- **A ficha guarda a versão do catálogo que usou:** o id do tipo e a data da alteração mais recente do catálogo. Um documento processado antes de uma mudança continua com o tipo que recebeu. A mudança não reprocessa nada sozinha; reprocessar é pedido explícito (invalidação seletiva da ficha).
+
+### Ativação e inativação
+
+- Tipo inativo não é oferecido ao agrupamento e não reconhece documento pelos marcadores.
+- Documentos que já têm o tipo continuam com ele, e a consulta mostra o nome mesmo inativo.
+- Inativar um tipo não inativa os documentos.
+- Reativar devolve o tipo, os sinônimos e os marcadores ativos.
+- Hard delete só sem referência; com referência, a FK recusa.
+
+### Compatibilidade com os documentos existentes
+
+- Os documentos de hoje têm o tipo em texto livre (`analysis.kind`, no manifesto e na coluna `analysis`) e nenhuma ligação com o catálogo.
+- **Proposta mínima:** não mudar `documents.documents` agora. A ligação fica na ficha (o id do tipo no campo `type`). A consulta acha o tipo de um documento antigo pelo nome ou pelo sinônimo, sem diferenciar maiúsculas e acentos, na hora da leitura, sem gravar.
+- Uma coluna `document_type_id` em `documents.documents` só entra se a tela precisar filtrar por tipo. Seria uma decisão separada, com preenchimento só para quem for reprocessado.
+- Nada é convertido em massa.
+
+### Tipos desconhecidos
+
+- O agrupamento recebe os nomes e sinônimos ativos e escolhe um.
+- Quando nenhum serve, ele propõe um nome. O documento segue com esse nome, como hoje, mas com o tipo **proposto** na ficha (sem id e com confiança `inferido`) e uma pendência "tipo fora do catálogo".
+- A pasta vem da regra do código, e o nome do arquivo, do padrão global.
+- A lista de tipos propostos sai das fichas e serve para o escritório decidir o que cadastrar. Não há tabela de propostas e nada é cadastrado sozinho.
+- Contestação que afeta a classificação ou o destino (pasta, nome) retém para conferência (decisão do usuário), na etapa 6.
+
+### Fora deste desenho
+
+- Uma configuração global do escritório (padrão de nome geral, pasta padrão geral): continua constante no código até haver pedido.
+- Permissões de edição: nenhuma, por decisão do usuário.
+- Tela: aba em Configurações com o `CatalogPage`, a desenhar depois da aprovação das tabelas.
