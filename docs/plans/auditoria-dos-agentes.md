@@ -215,6 +215,13 @@ flowchart TD
 4. **[medido]** Os serviços determinísticos gastam quase todo o tempo em ida e volta ao banco (us-west-2, cerca de 230 ms por viagem).
 5. **[medido]** O nível `balanced` custa mais por token que o `strong`.
 
+## Decisões do usuário (23/12/2026)
+
+- **H2:** conversão em ferramentas aprovada conceitualmente, aguardando a validação da Sophia.
+- **H8:** manter a implementação atual e considerar métricas de releitura.
+- **H9:** investigar a detecção de página em branco e os títulos configuráveis, mantendo a visão como alternativa.
+- Experimentos pagos suspensos; nenhuma mudança definitiva na arquitetura.
+
 ## 9. Hipóteses, experimentos e custo estimado
 
 Custos estimados a partir dos valores medidos (pedido de chat com C: US$ 0,038; chamada do Conhecimento Organizacional: cerca de US$ 0,02; peça completa: cerca de US$ 2,12). São estimativas, não medidas.
@@ -283,11 +290,40 @@ Custos estimados a partir dos valores medidos (pedido de chat com C: US$ 0,038; 
 - **Oportunidades sem modelo:** detectar página em branco antes da visão e levar a lista de títulos para a configuração do escritório (categoria 2 da seção 7).
 - **Atenção:** a triagem confirma tipo e titular, mas não avalia a qualidade da imagem (devolve `findings` vazio). Em PDF nativo isso é razoável, porque não há digitalização; em imagem, não.
 
-## 13. Próximas investigações pedidas pelo usuário
+## 13. Latência dos serviços determinísticos (23/12/2026) [medido]
 
-- **Latência dos serviços determinísticos (0,9 a 1,6 s):** separar o tempo do SQL (`EXPLAIN ANALYZE` e `pg_stat_statements`), da rede (cerca de 230 ms por viagem até us-west-2 e quantas viagens cada consulta faz) e da aplicação. Gratuito.
+`scripts/bench-latency.mjs`, dentro do container do worker (mesmo caminho de rede da produção), Usuária de Avaliação, só leitura; medianas de 5 execuções. O tempo do servidor vem de `EXPLAIN ANALYZE` repetido na mesma identidade, em sessão desfeita.
+
+| Medida | Valor |
+|---|---|
+| Ida e volta ao banco (`SELECT 1` numa conexão aberta) | 228 ms |
+| Obter conexão já aberta do pool | 0 ms |
+| Abrir uma conexão nova (TLS + autenticação no pooler) | 1.331 ms |
+| Autorização da Sophia a cada etapa (perfil + pedido ainda ativo, em paralelo) | 236 ms |
+
+| Operação | Total | Obter conexão | Abrir sessão (autorização do serviço) | Comandos | SQL no servidor | Rede e protocolo | Aplicação e serialização |
+|---|---|---|---|---|---|---|---|
+| Contexto (CPF) | 973 ms | 0 | 465 ms | 3 | 33 ms | cerca de 940 ms | 0,8 ms |
+| Contexto (nome, com foco) | 1.236 ms | 0 | 469 ms | 4 | 61 ms | cerca de 1.170 ms | 1,0 ms |
+| Auditoria (resumo) | 1.631 ms | 0 | 468 ms | 4 | 467 ms | cerca de 1.160 ms | 0,3 ms |
+| Auditoria (história de um registro) | 1.212 ms | 0 | 466 ms | 3 | 301 ms | cerca de 910 ms | 0,3 ms |
+
+Sequencial e concorrente (leitura de contexto, pool de 4 por processo): 8 em sequência levaram 7.543 ms (943 ms cada); 8 ao mesmo tempo, 3.180 ms, com espera mediana de 1.517 ms (maior: 2.244 ms) para obter a conexão. As que não acharam conexão aberta tiveram de abrir uma nova (cerca de 1,3 s).
+
+**Onde está o tempo:**
+1. **Rede, de longe:** cada comando custa cerca de 228 ms de ida e volta até us-west-2. A leitura de contexto faz de 3 a 4 comandos, e só cerca de 3% a 5% do tempo é SQL.
+2. **Abertura da sessão (autorização do serviço):** cerca de 465 ms, quase o dobro de uma ida e volta, embora seja um único envio (`BEGIN`, identidade e `current_actor_id`). Vale investigar por que custa duas viagens.
+3. **SQL relevante só na auditoria:** 467 ms no resumo e 301 ms na história de um registro. Ali há espaço de otimização (índices ou contagens).
+4. **Aplicação e serialização:** cerca de 1 ms; desprezível.
+5. **Conexões novas:** 1,3 s cada. Com mais de uma operação ao mesmo tempo, o pool de 4 (com uma só aquecida) força aberturas.
+6. **Autorização da Sophia a cada etapa:** 236 ms em cada passo de modelo ou ferramenta (a primeira etapa é dispensada e as simultâneas são compartilhadas). Num pedido com 4 a 6 etapas, isso soma cerca de 1 a 1,4 s, só de autorização. **[inferência]** É o custo determinístico mais repetido por pedido.
+
+**Hipóteses de otimização (não implementadas):** juntar os comandos de cada serviço numa ida e volta só; entender as duas viagens da abertura da sessão; reaproveitar a autorização por alguns segundos dentro do mesmo pedido; ajustar o pool (mais conexões aquecidas); otimizar as consultas da auditoria; e, a mais efetiva, a migração do banco para `sa-east-1`, já prevista para a produção (a ida e volta deve cair para dezenas de milissegundos; estimativa, não medida).
+
+## 14. Próximas investigações pedidas pelo usuário
+
 - **Capacidades da Sophia:** Planning (planejar e encadear operações), Recovery (perceber resultado insuficiente e buscar alternativa) e Context Engineering (selecionar o conhecimento relevante a cada situação). São as hipóteses H10, H3 e a seleção por relevância da seção 7; vão para um desenho próprio, com casos e custo, antes de qualquer execução.
 
-## 14. Casos de avaliação
+## 15. Casos de avaliação
 
 Versionados em `edict-backend/evals/cases.mjs`: 35 casos gerais e 23 do A/B organizacional (com o grupo de consultas encadeadas), com dados fictícios. Os conjuntos de H4, H7 e H10 estão descritos acima e serão escritos quando cada experimento for autorizado. Falha de ferramenta, de infraestrutura, cancelamento e execução repetida já têm cobertura nos testes e scripts de idempotência (`check-run-recovery.mjs`, `check-run-attempt.mjs`, `check-database-resilience.mjs`).
