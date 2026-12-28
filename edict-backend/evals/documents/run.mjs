@@ -67,6 +67,9 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
     const {source}=await buildLot(lot,{raster});
     if(provider==='real'&&await real.beforeLot?.(lot)===false)break;
     const started=performance.now();
+    // With the real models, a lot that fails (a refused model response, a timeout) is recorded by the executor and the run goes on:
+    // one bad answer must not lose the lots already paid for.
+    try{
     // As the ModelRouter does in production: every model call is a step of the trace, with model, tokens and duration. The real
     // provider is the router itself, which traces its own calls.
     const raw=provider==='real'?null:oracle(lot,{mistakes:provider==='noisy'?NOISE[lot.id]??[]:[]});
@@ -101,6 +104,10 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
     scores.push(scoreLot(lot,{documents:prepared.documents,held:prepared.held,holderDifferences:prepared.holderDifferences,textPages:prepared.report.textPages,
       readings,pages:prepared.report.pages,dossier:prepared.dossier}));
     if(provider==='real'&&await real.afterLot?.(lot,usage,ms)===false)break;
+    }catch(error){
+      if(provider!=='real'||!real.onError)throw error;
+      if(await real.onError(lot,error,Math.round(performance.now()-started))===false)break;
+    }
   }
   return {scores,results,summary:summarize(scores,calls),attribution,byStage:byStage(attribution),routing:routing(attribution)};
 }

@@ -1,0 +1,73 @@
+OK
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":8944,"inputTokens":919,"outputTokens":31}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":5110,"inputTokens":1186,"outputTokens":568}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":2766,"inputTokens":1901,"outputTokens":260}
+contrato-nativo          US$ 0.0458  18.8 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":10379,"inputTokens":3338,"outputTokens":1134}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1144,"inputTokens":948,"outputTokens":30}
+contrato-assinado        FALHOU (invalid_model_response)  US$ 0.0563  2 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":4283,"inputTokens":4125,"outputTokens":284}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":5192,"inputTokens":4125,"outputTokens":344}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1700,"inputTokens":680,"outputTokens":29}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":3967,"inputTokens":899,"outputTokens":387}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":4110,"inputTokens":1710,"outputTokens":284}
+rg-frente-verso          US$ 0.0975  17.2 s  5 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":4697,"inputTokens":4125,"outputTokens":241}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1448,"inputTokens":706,"outputTokens":40}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1628,"inputTokens":902,"outputTokens":165}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1704,"inputTokens":1667,"outputTokens":192}
+misto-cnh-residencia     US$ 0.0561  10.3 s  4 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1434,"inputTokens":583,"outputTokens":31}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1836,"inputTokens":902,"outputTokens":165}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1724,"inputTokens":1667,"outputTokens":182}
+residencia-do-conjuge    US$ 0.0271  5.6 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":4665,"inputTokens":4125,"outputTokens":256}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":5307,"inputTokens":4125,"outputTokens":308}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":945,"inputTokens":679,"outputTokens":36}
+dois-titulares           US$ 0.0626  8.0 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1041,"inputTokens":537,"outputTokens":30}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1289,"inputTokens":864,"outputTokens":125}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1841,"inputTokens":1620,"outputTokens":152}
+certidao-do-filho        US$ 0.0243  4.8 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":2220,"inputTokens":807,"outputTokens":159}
+contrato-com-branco      US$ 0.0088  2.4 s  1 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":5710,"inputTokens":4125,"outputTokens":311}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1021,"inputTokens":466,"outputTokens":53}
+digitalizacao-ruim       US$ 0.0339  7.2 s  2 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1808,"inputTokens":919,"outputTokens":132}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":3662,"inputTokens":1186,"outputTokens":538}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":5386,"inputTokens":1983,"outputTokens":549}
+pagina-ausente           US$ 0.0570  11.5 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":949,"inputTokens":583,"outputTokens":31}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1782,"inputTokens":902,"outputTokens":165}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":3887,"inputTokens":1667,"outputTokens":176}
+cpf-contraditorio        US$ 0.0269  7.3 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":869,"inputTokens":709,"outputTokens":32}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1783,"inputTokens":1013,"outputTokens":235}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1910,"inputTokens":1748,"outputTokens":199}
+extrato-banco            US$ 0.0313  5.2 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1336,"inputTokens":556,"outputTokens":32}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1428,"inputTokens":885,"outputTokens":148}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":2107,"inputTokens":1651,"outputTokens":174}
+indeferimento-inss       US$ 0.0261  5.5 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":953,"inputTokens":605,"outputTokens":30}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1501,"inputTokens":909,"outputTokens":162}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1558,"inputTokens":1596,"outputTokens":153}
+decisao-tribunal         US$ 0.0259  4.7 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":8410,"inputTokens":4125,"outputTokens":676}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1506,"inputTokens":613,"outputTokens":89}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1654,"inputTokens":879,"outputTokens":162}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1970,"inputTokens":1668,"outputTokens":181}
+laudo-girado             US$ 0.0697  14.4 s  4 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":964,"inputTokens":567,"outputTokens":31}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1501,"inputTokens":895,"outputTokens":161}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1785,"inputTokens":1663,"outputTokens":191}
+contracheque             US$ 0.0271  4.9 s  3 chamadas
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":6233,"inputTokens":1239,"outputTokens":530}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":858,"inputTokens":647,"outputTokens":28}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":1614,"inputTokens":892,"outputTokens":206}
+{"event":"provider.completed","model":"gpt-5.6-sol","ms":2111,"inputTokens":1705,"outputTokens":225}
+procuracao-rubricada     US$ 0.0521  11.7 s  4 chamadas
+Concluído. 1 lote(s) com falha. Gasto nesta execução: US$ 0.7285; no experimento: US$ 0.8485.
+
+[exited with code 0]

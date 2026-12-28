@@ -1,0 +1,2187 @@
+{
+ "config": "A",
+ "experiment": "etapa9",
+ "startedAt": "2026-12-23T22:01:31.583Z",
+ "stopped": null,
+ "lots": [
+  {
+   "id": "contrato-nativo",
+   "cost": 0.0953,
+   "calls": 6,
+   "inputTokens": 7388,
+   "outputTokens": 1946,
+   "ms": 14653,
+   "usageCalls": 6
+  },
+  {
+   "id": "rg-frente-verso",
+   "cost": 0.0878,
+   "calls": 5,
+   "inputTokens": 11098,
+   "outputTokens": 1077,
+   "ms": 11997,
+   "usageCalls": 5
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "cost": 0.0921,
+   "calls": 7,
+   "inputTokens": 10694,
+   "outputTokens": 1288,
+   "ms": 14218,
+   "usageCalls": 7
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "cost": 0.0401,
+   "calls": 4,
+   "inputTokens": 4125,
+   "outputTokens": 649,
+   "ms": 8939,
+   "usageCalls": 4
+  },
+  {
+   "id": "dois-titulares",
+   "cost": 0.103,
+   "calls": 7,
+   "inputTokens": 13437,
+   "outputTokens": 1193,
+   "ms": 13681,
+   "usageCalls": 7
+  },
+  {
+   "id": "certidao-do-filho",
+   "cost": 0.0354,
+   "calls": 4,
+   "inputTokens": 3967,
+   "outputTokens": 519,
+   "ms": 8087,
+   "usageCalls": 4
+  },
+  {
+   "id": "contrato-com-branco",
+   "cost": 0.0972,
+   "calls": 6,
+   "inputTokens": 6942,
+   "outputTokens": 2084,
+   "ms": 16846,
+   "usageCalls": 6
+  },
+  {
+   "id": "pagina-ausente",
+   "cost": 0.1137,
+   "calls": 6,
+   "inputTokens": 7263,
+   "outputTokens": 2581,
+   "ms": 18447,
+   "usageCalls": 6
+  },
+  {
+   "id": "cpf-contraditorio",
+   "cost": 0.0396,
+   "calls": 4,
+   "inputTokens": 4128,
+   "outputTokens": 631,
+   "ms": 8521,
+   "usageCalls": 4
+  },
+  {
+   "id": "extrato-banco",
+   "cost": 0.073,
+   "calls": 5,
+   "inputTokens": 7144,
+   "outputTokens": 1243,
+   "ms": 11634,
+   "usageCalls": 5
+  },
+  {
+   "id": "indeferimento-inss",
+   "cost": 0.0386,
+   "calls": 4,
+   "inputTokens": 4085,
+   "outputTokens": 607,
+   "ms": 9000,
+   "usageCalls": 4
+  },
+  {
+   "id": "decisao-tribunal",
+   "cost": 0.0769,
+   "calls": 5,
+   "inputTokens": 6738,
+   "outputTokens": 1441,
+   "ms": 16651,
+   "usageCalls": 5
+  },
+  {
+   "id": "laudo-girado",
+   "cost": 0.0666,
+   "calls": 4,
+   "inputTokens": 7033,
+   "outputTokens": 1047,
+   "ms": 15212,
+   "usageCalls": 4
+  },
+  {
+   "id": "contracheque",
+   "cost": 0.0391,
+   "calls": 4,
+   "inputTokens": 4134,
+   "outputTokens": 614,
+   "ms": 8062,
+   "usageCalls": 4
+  },
+  {
+   "id": "procuracao-rubricada",
+   "cost": 0.0511,
+   "calls": 4,
+   "inputTokens": 4164,
+   "outputTokens": 1010,
+   "ms": 11687,
+   "usageCalls": 4
+  }
+ ],
+ "failed": [
+  {
+   "id": "contrato-assinado",
+   "cost": 0.0683,
+   "calls": 3,
+   "inputTokens": 5117,
+   "outputTokens": 1425,
+   "ms": 10147,
+   "error": "invalid_model_response",
+   "code": "invalid_model_response",
+   "lastCall": "document_quality_grouping"
+  },
+  {
+   "id": "digitalizacao-ruim",
+   "cost": 0.0258,
+   "calls": 2,
+   "inputTokens": 4330,
+   "outputTokens": 138,
+   "ms": 5501,
+   "error": "invalid_model_response",
+   "code": "invalid_model_response",
+   "lastCall": "document_quality_grouping"
+  }
+ ],
+ "spent": 1.1436,
+ "finishedAt": "2026-12-23T22:05:06.950Z",
+ "summary": {
+  "lotes": 15,
+  "documentos": 17,
+  "precisao": 0.765,
+  "falhas": {
+   "critica": 0,
+   "grave": 7,
+   "leve": 0
+  },
+  "porTipo": {
+   "Contrato": {
+    "documentos": 3,
+    "certos": 1
+   },
+   "RG": {
+    "documentos": 4,
+    "certos": 4
+   },
+   "Comprovante de residência": {
+    "documentos": 3,
+    "certos": 2
+   },
+   "Certidão de nascimento": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Extrato bancário": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Notificação do indeferimento": {
+    "documentos": 1,
+    "certos": 0
+   },
+   "Sentença": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Laudo médico": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Demonstrativo de pagamento": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Procuração": {
+    "documentos": 1,
+    "certos": 1
+   }
+  },
+  "porMetodo": {
+   "visão": {
+    "documentos": 17,
+    "certos": 13
+   }
+  },
+  "transcricao": {
+   "texto": {
+    "paginas": 0,
+    "cobertura": null,
+    "cer": null,
+    "wer": null,
+    "camposCriticos": {
+     "total": 0,
+     "exatos": 0,
+     "incertos": 0,
+     "errados": 0
+    }
+   },
+   "visão transcrita": {
+    "paginas": 0,
+    "cobertura": null,
+    "cer": null,
+    "wer": null,
+    "camposCriticos": {
+     "total": 0,
+     "exatos": 0,
+     "incertos": 0,
+     "errados": 0
+    }
+   },
+   "visão": {
+    "paginas": 25,
+    "cobertura": 0.886,
+    "cer": 0.4415,
+    "wer": 0.6844,
+    "camposCriticos": {
+     "total": 66,
+     "exatos": 61,
+     "incertos": 0,
+     "errados": 5
+    }
+   }
+  },
+  "divergencias": {},
+  "chamadas": {
+   "document_quality_pages": 26,
+   "document_quality_grouping": 15,
+   "document_treatment_facts": 17,
+   "document_treatment_summary": 17
+  },
+  "paginasSemVisao": 1,
+  "paginas": 26
+ },
+ "byStage": {
+  "inspection": {
+   "passos": 26,
+   "chamadas": 26,
+   "tokensEntrada": 49769,
+   "tokensSaida": 8972,
+   "custo": 0.5180049999999999,
+   "ms": 130368,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  },
+  "grouping": {
+   "passos": 15,
+   "chamadas": 15,
+   "tokensEntrada": 7613,
+   "tokensSaida": 735,
+   "custo": 0.06011499999999999,
+   "ms": 20040,
+   "reaproveitados": 0,
+   "compartilhados": 15,
+   "paginasSemModelo": 0
+  },
+  "facts": {
+   "passos": 17,
+   "chamadas": 17,
+   "tokensEntrada": 15955,
+   "tokensSaida": 4256,
+   "custo": 0.207455,
+   "ms": 42816,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  },
+  "summary": {
+   "passos": 17,
+   "chamadas": 17,
+   "tokensEntrada": 29003,
+   "tokensSaida": 3967,
+   "custo": 0.264025,
+   "ms": 43911,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  }
+ },
+ "routing": {
+  "lotes": 0,
+  "visoesEvitadas": 0,
+  "recuos": [],
+  "msTotal": 0,
+  "motivos": {}
+ },
+ "scores": [
+  {
+   "id": "contrato-nativo",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "tipo",
+     "detail": "páginas 1,2,3: esperado Contrato ou Contrato de honorários, saiu Contrato de honorários advocatícios"
+    },
+    {
+     "severity": "grave",
+     "check": "fato",
+     "detail": "fato /trinta por cento/i da página 1 sem referência"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "visão",
+     "group": true,
+     "typeOk": false,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.6170212765957447,
+     "cer": 0.5429,
+     "wer": 0.7097,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": [
+       {
+        "kind": "CEP",
+        "value": "35000-000"
+       }
+      ]
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão",
+     "recall": 0.8297872340425532,
+     "cer": 0.2645,
+     "wer": 0.4516,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 3,
+     "method": "visão",
+     "recall": 0.7021276595744681,
+     "cer": 0.3527,
+     "wer": 0.5968,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "grave"
+  },
+  {
+   "id": "rg-frente-verso",
+   "findings": [],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 1,
+     "cer": 0.4889,
+     "wer": 0.7059,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão",
+     "recall": 1,
+     "cer": 0.2078,
+     "wer": 0.4762,
+     "guessed": false,
+     "fields": {
+      "total": 0,
+      "exact": 0,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "findings": [],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    },
+    {
+     "type": "Comprovante de residência",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.9375,
+     "cer": 1.163,
+     "wer": 1.5882,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão",
+     "recall": 0.9428571428571428,
+     "cer": 0.2145,
+     "wer": 0.35,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "tipo",
+     "detail": "páginas 1: esperado Comprovante de residência ou Conta de energia, saiu Conta de energia elétrica"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Comprovante de residência",
+     "method": "visão",
+     "group": true,
+     "typeOk": false,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 1,
+     "cer": 0.1424,
+     "wer": 0.275,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "grave"
+  },
+  {
+   "id": "dois-titulares",
+   "findings": [],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    },
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.9375,
+     "cer": 0.6593,
+     "wer": 0.8824,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão",
+     "recall": 1,
+     "cer": 0.837,
+     "wer": 1.1176,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "certidao-do-filho",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Certidão de nascimento",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 1,
+     "cer": 0.235,
+     "wer": 0.4231,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "contrato-com-branco",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "agrupamento",
+     "detail": "páginas 1,2,3 esperadas juntas; saiu [1,3]"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "visão",
+     "group": false,
+     "typeOk": false,
+     "holderOk": false,
+     "retainedOk": false
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.8085106382978723,
+     "cer": 0.3318,
+     "wer": 0.5,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "em branco",
+     "recall": 1,
+     "cer": 1,
+     "wer": 1,
+     "guessed": false,
+     "fields": {
+      "total": 0,
+      "exact": 0,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 3,
+     "method": "visão",
+     "recall": 0.7021276595744681,
+     "cer": 0.355,
+     "wer": 0.5968,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "grave"
+  },
+  {
+   "id": "pagina-ausente",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "pagina-ausente",
+     "detail": "falta uma página na sequência e o tratamento não aponta"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.8085106382978723,
+     "cer": 0.3596,
+     "wer": 0.5645,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão",
+     "recall": 0.6382978723404256,
+     "cer": 0.4896,
+     "wer": 0.6935,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": [
+       {
+        "kind": "CEP",
+        "value": "35000-000"
+       }
+      ]
+     }
+    },
+    {
+     "page": 3,
+     "method": "visão",
+     "recall": 0.574468085106383,
+     "cer": 0.4316,
+     "wer": 0.6774,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": [
+       {
+        "kind": "CEP",
+        "value": "35000-000"
+       }
+      ]
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "grave"
+  },
+  {
+   "id": "cpf-contraditorio",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Comprovante de residência",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 1,
+     "cer": 0.1287,
+     "wer": 0.275,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "extrato-banco",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Extrato bancário",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 1,
+     "cer": 0.5423,
+     "wer": 0.9024,
+     "guessed": false,
+     "fields": {
+      "total": 7,
+      "exact": 7,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão",
+     "recall": 0.9655172413793104,
+     "cer": 0.4038,
+     "wer": 0.7561,
+     "guessed": false,
+     "fields": {
+      "total": 7,
+      "exact": 5,
+      "uncertain": 0,
+      "wrong": [
+       {
+        "kind": "valor",
+        "value": "R$ 1.412,00"
+       },
+       {
+        "kind": "valor",
+        "value": "R$ 12,90"
+       }
+      ]
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "indeferimento-inss",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "tipo",
+     "detail": "páginas 1: esperado Notificação do indeferimento ou Indeferimento, saiu Notificação de indeferimento"
+    },
+    {
+     "severity": "grave",
+     "check": "fato",
+     "detail": "fato /carência/i da página 1 sem referência"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Notificação do indeferimento",
+     "method": "visão",
+     "group": true,
+     "typeOk": false,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.9655172413793104,
+     "cer": 0.4593,
+     "wer": 0.7273,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "grave"
+  },
+  {
+   "id": "decisao-tribunal",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Sentença",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.9642857142857143,
+     "cer": 0.5296,
+     "wer": 0.8,
+     "guessed": false,
+     "fields": {
+      "total": 1,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão",
+     "recall": 0.9333333333333333,
+     "cer": 0.6884,
+     "wer": 0.9737,
+     "guessed": false,
+     "fields": {
+      "total": 1,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "laudo-girado",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Laudo médico",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 1,
+     "cer": 0.5091,
+     "wer": 0.8571,
+     "guessed": false,
+     "fields": {
+      "total": 3,
+      "exact": 3,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "contracheque",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Demonstrativo de pagamento",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.9655172413793104,
+     "cer": 0.484,
+     "wer": 0.8182,
+     "guessed": false,
+     "fields": {
+      "total": 5,
+      "exact": 5,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "procuracao-rubricada",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Procuração",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão",
+     "recall": 0.868421052631579,
+     "cer": 0.2178,
+     "wer": 0.3913,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  }
+ ],
+ "attribution": [
+  {
+   "id": "contrato-nativo",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1165,
+     "outputTokens": 290,
+     "durationMs": 5440,
+     "cost": 0.014525
+    },
+    {
+     "stage": "inspection",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      3
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1165,
+     "outputTokens": 385,
+     "durationMs": 6079,
+     "cost": 0.017375
+    },
+    {
+     "stage": "inspection",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1165,
+     "outputTokens": 434,
+     "durationMs": 6729,
+     "cost": 0.018845
+    },
+    {
+     "stage": "grouping",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 688,
+     "outputTokens": 37,
+     "durationMs": 1099,
+     "cost": 0.00455
+    },
+    {
+     "stage": "facts",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1192,
+     "outputTokens": 590,
+     "durationMs": 4512,
+     "cost": 0.02366
+    },
+    {
+     "stage": "summary",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 2013,
+     "outputTokens": 210,
+     "durationMs": 2274,
+     "cost": 0.016365
+    }
+   ]
+  },
+  {
+   "id": "rg-frente-verso",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4022,
+     "outputTokens": 209,
+     "durationMs": 4707,
+     "cost": 0.02638
+    },
+    {
+     "stage": "inspection",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4022,
+     "outputTokens": 212,
+     "durationMs": 4760,
+     "cost": 0.02647
+    },
+    {
+     "stage": "grouping",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 432,
+     "outputTokens": 32,
+     "durationMs": 1061,
+     "cost": 0.00312
+    },
+    {
+     "stage": "facts",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 892,
+     "outputTokens": 386,
+     "durationMs": 3479,
+     "cost": 0.01604
+    },
+    {
+     "stage": "summary",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1730,
+     "outputTokens": 238,
+     "durationMs": 2666,
+     "cost": 0.01579
+    }
+   ]
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1135,
+     "outputTokens": 305,
+     "durationMs": 3689,
+     "cost": 0.014825
+    },
+    {
+     "stage": "inspection",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4022,
+     "outputTokens": 302,
+     "durationMs": 5063,
+     "cost": 0.02917
+    },
+    {
+     "stage": "grouping",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 509,
+     "outputTokens": 43,
+     "durationMs": 1823,
+     "cost": 0.003835
+    },
+    {
+     "stage": "facts",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 859,
+     "outputTokens": 117,
+     "durationMs": 1666,
+     "cost": 0.007805
+    },
+    {
+     "stage": "summary",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1600,
+     "outputTokens": 163,
+     "durationMs": 1769,
+     "cost": 0.01289
+    },
+    {
+     "stage": "facts",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "document": 2,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 902,
+     "outputTokens": 165,
+     "durationMs": 2054,
+     "cost": 0.00946
+    },
+    {
+     "stage": "summary",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "document": 2,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1667,
+     "outputTokens": 193,
+     "durationMs": 1819,
+     "cost": 0.014125
+    }
+   ]
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1135,
+     "outputTokens": 270,
+     "durationMs": 3952,
+     "cost": 0.013775
+    },
+    {
+     "stage": "grouping",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 423,
+     "outputTokens": 30,
+     "durationMs": 1499,
+     "cost": 0.003015
+    },
+    {
+     "stage": "facts",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 901,
+     "outputTokens": 165,
+     "durationMs": 1595,
+     "cost": 0.009455
+    },
+    {
+     "stage": "summary",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1666,
+     "outputTokens": 184,
+     "durationMs": 1884,
+     "cost": 0.01385
+    }
+   ]
+  },
+  {
+   "id": "dois-titulares",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4022,
+     "outputTokens": 214,
+     "durationMs": 3859,
+     "cost": 0.02653
+    },
+    {
+     "stage": "inspection",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4022,
+     "outputTokens": 230,
+     "durationMs": 4657,
+     "cost": 0.02701
+    },
+    {
+     "stage": "grouping",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 453,
+     "outputTokens": 88,
+     "durationMs": 1532,
+     "cost": 0.004905
+    },
+    {
+     "stage": "facts",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 847,
+     "outputTokens": 188,
+     "durationMs": 2026,
+     "cost": 0.009875
+    },
+    {
+     "stage": "summary",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1629,
+     "outputTokens": 170,
+     "durationMs": 1702,
+     "cost": 0.013245
+    },
+    {
+     "stage": "facts",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      2
+     ],
+     "document": 2,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 855,
+     "outputTokens": 126,
+     "durationMs": 1535,
+     "cost": 0.008055
+    },
+    {
+     "stage": "summary",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      2
+     ],
+     "document": 2,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1609,
+     "outputTokens": 177,
+     "durationMs": 2198,
+     "cost": 0.013355
+    }
+   ]
+  },
+  {
+   "id": "certidao-do-filho",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1098,
+     "outputTokens": 213,
+     "durationMs": 3117,
+     "cost": 0.01188
+    },
+    {
+     "stage": "grouping",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 385,
+     "outputTokens": 30,
+     "durationMs": 1233,
+     "cost": 0.002825
+    },
+    {
+     "stage": "facts",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 864,
+     "outputTokens": 125,
+     "durationMs": 2016,
+     "cost": 0.00807
+    },
+    {
+     "stage": "summary",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1620,
+     "outputTokens": 151,
+     "durationMs": 1710,
+     "cost": 0.01263
+    }
+   ]
+  },
+  {
+   "id": "contrato-com-branco",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1036,
+     "outputTokens": 164,
+     "durationMs": 2750,
+     "cost": 0.0101
+    },
+    {
+     "stage": "inspection",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      3
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1165,
+     "outputTokens": 311,
+     "durationMs": 5201,
+     "cost": 0.015155
+    },
+    {
+     "stage": "inspection",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1165,
+     "outputTokens": 504,
+     "durationMs": 5671,
+     "cost": 0.020945
+    },
+    {
+     "stage": "grouping",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 649,
+     "outputTokens": 66,
+     "durationMs": 1282,
+     "cost": 0.005225
+    },
+    {
+     "stage": "facts",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1060,
+     "outputTokens": 428,
+     "durationMs": 3792,
+     "cost": 0.01814
+    },
+    {
+     "stage": "summary",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1867,
+     "outputTokens": 611,
+     "durationMs": 6092,
+     "cost": 0.027665
+    }
+   ]
+  },
+  {
+   "id": "pagina-ausente",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1165,
+     "outputTokens": 360,
+     "durationMs": 4166,
+     "cost": 0.016625
+    },
+    {
+     "stage": "inspection",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1165,
+     "outputTokens": 468,
+     "durationMs": 5476,
+     "cost": 0.019865
+    },
+    {
+     "stage": "inspection",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      3
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1165,
+     "outputTokens": 471,
+     "durationMs": 5842,
+     "cost": 0.019955
+    },
+    {
+     "stage": "grouping",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 743,
+     "outputTokens": 129,
+     "durationMs": 2024,
+     "cost": 0.007585
+    },
+    {
+     "stage": "facts",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1189,
+     "outputTokens": 559,
+     "durationMs": 4834,
+     "cost": 0.022715
+    },
+    {
+     "stage": "summary",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1836,
+     "outputTokens": 594,
+     "durationMs": 5736,
+     "cost": 0.027
+    }
+   ]
+  },
+  {
+   "id": "cpf-contraditorio",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1135,
+     "outputTokens": 243,
+     "durationMs": 3252,
+     "cost": 0.012965
+    },
+    {
+     "stage": "grouping",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 424,
+     "outputTokens": 31,
+     "durationMs": 1160,
+     "cost": 0.00305
+    },
+    {
+     "stage": "facts",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 902,
+     "outputTokens": 165,
+     "durationMs": 2007,
+     "cost": 0.00946
+    },
+    {
+     "stage": "summary",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1667,
+     "outputTokens": 192,
+     "durationMs": 2098,
+     "cost": 0.014095
+    }
+   ]
+  },
+  {
+   "id": "extrato-banco",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1860,
+     "outputTokens": 191,
+     "durationMs": 3374,
+     "cost": 0.01503
+    },
+    {
+     "stage": "inspection",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1860,
+     "outputTokens": 465,
+     "durationMs": 5031,
+     "cost": 0.02325
+    },
+    {
+     "stage": "grouping",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 672,
+     "outputTokens": 32,
+     "durationMs": 1304,
+     "cost": 0.00432
+    },
+    {
+     "stage": "facts",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1013,
+     "outputTokens": 345,
+     "durationMs": 3221,
+     "cost": 0.015415
+    },
+    {
+     "stage": "summary",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1739,
+     "outputTokens": 210,
+     "durationMs": 2069,
+     "cost": 0.014995
+    }
+   ]
+  },
+  {
+   "id": "indeferimento-inss",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1116,
+     "outputTokens": 250,
+     "durationMs": 3613,
+     "cost": 0.01308
+    },
+    {
+     "stage": "grouping",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 411,
+     "outputTokens": 32,
+     "durationMs": 1037,
+     "cost": 0.003015
+    },
+    {
+     "stage": "facts",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 885,
+     "outputTokens": 164,
+     "durationMs": 2141,
+     "cost": 0.009345
+    },
+    {
+     "stage": "summary",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1673,
+     "outputTokens": 161,
+     "durationMs": 2203,
+     "cost": 0.013195
+    }
+   ]
+  },
+  {
+   "id": "decisao-tribunal",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1834,
+     "outputTokens": 395,
+     "durationMs": 4974,
+     "cost": 0.02102
+    },
+    {
+     "stage": "inspection",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1839,
+     "outputTokens": 676,
+     "durationMs": 9864,
+     "cost": 0.029475
+    },
+    {
+     "stage": "grouping",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 580,
+     "outputTokens": 71,
+     "durationMs": 1409,
+     "cost": 0.00503
+    },
+    {
+     "stage": "facts",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 910,
+     "outputTokens": 146,
+     "durationMs": 1784,
+     "cost": 0.00893
+    },
+    {
+     "stage": "summary",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1575,
+     "outputTokens": 153,
+     "durationMs": 3587,
+     "cost": 0.012465
+    }
+   ]
+  },
+  {
+   "id": "laudo-girado",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4022,
+     "outputTokens": 605,
+     "durationMs": 9739,
+     "cost": 0.03826
+    },
+    {
+     "stage": "grouping",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 416,
+     "outputTokens": 55,
+     "durationMs": 1383,
+     "cost": 0.00373
+    },
+    {
+     "stage": "facts",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 897,
+     "outputTokens": 186,
+     "durationMs": 2127,
+     "cost": 0.010065
+    },
+    {
+     "stage": "summary",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1698,
+     "outputTokens": 201,
+     "durationMs": 1948,
+     "cost": 0.01452
+    }
+   ]
+  },
+  {
+   "id": "contracheque",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1133,
+     "outputTokens": 226,
+     "durationMs": 3061,
+     "cost": 0.012445
+    },
+    {
+     "stage": "grouping",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 411,
+     "outputTokens": 31,
+     "durationMs": 1186,
+     "cost": 0.002985
+    },
+    {
+     "stage": "facts",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 895,
+     "outputTokens": 181,
+     "durationMs": 1937,
+     "cost": 0.009905
+    },
+    {
+     "stage": "summary",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1695,
+     "outputTokens": 176,
+     "durationMs": 1873,
+     "cost": 0.013755
+    }
+   ]
+  },
+  {
+   "id": "procuracao-rubricada",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "inspection",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1136,
+     "outputTokens": 579,
+     "durationMs": 6302,
+     "cost": 0.02305
+    },
+    {
+     "stage": "grouping",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 417,
+     "outputTokens": 28,
+     "durationMs": 1008,
+     "cost": 0.002925
+    },
+    {
+     "stage": "facts",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 892,
+     "outputTokens": 220,
+     "durationMs": 2090,
+     "cost": 0.01106
+    },
+    {
+     "stage": "summary",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1719,
+     "outputTokens": 183,
+     "durationMs": 2283,
+     "cost": 0.014085
+    }
+   ]
+  }
+ ],
+ "experimentSpent": 1.9921
+}

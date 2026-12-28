@@ -1,6 +1,6 @@
-# Etapa 9: avaliação comparativa com modelos reais (aprovada em 23/12/2026; execução paga aguardando autorização)
+# Etapa 9: avaliação comparativa com modelos reais (executada em 23/12/2026)
 
-Proposta definitiva da medição paga do [pipeline documental integrado](pipeline-documental-integrado.md): o pipeline atual contra o experimental, com modelos reais. **Nada foi executado e nenhuma funcionalidade nova foi implementada.** Escopo congelado (decisão do usuário): esta etapa só mede; ligar ou descartar fica para a etapa 10.
+Medição paga do [pipeline documental integrado](pipeline-documental-integrado.md): o pipeline atual contra o experimental, com modelos reais. Executada com autorização do usuário; os [resultados](#resultados-23122026) estão no fim. Nenhuma funcionalidade nova foi implementada e o comportamento de produção não mudou. Escopo congelado (decisão do usuário): esta etapa só mede; ligar ou descartar fica para a etapa 10.
 
 ## O que se compara
 
@@ -135,3 +135,65 @@ docker exec -w /app edict-backend-worker-1 node /app/evals/documents/real.mjs --
 
 1. Gravar os brutos fora do container logo depois de cada rodada (lição dos experimentos anteriores).
 2. Ordem: B completa, A completa, B nos 6 lotes críticos.
+
+## Resultados (23/12/2026)
+
+Execução autorizada pelo usuário: OpenAI exclusiva, teto de US$ 5,00 com as investigações incluídas, A e B como no plano, produção sem mudança e brutos preservados. A imagem local do backend foi reconstruída a partir da `main` (a anterior era de 20/12, sem o código das etapas 3 a 8), com as chaves desligadas como em produção; B liga as chaves só no processo da avaliação.
+
+**Brutos** em `edict-backend/evals/results/documents/`: relatório (`.json`, regravado a cada lote), todas as chamadas com a resposta do modelo (`.calls.jsonl`) e o console (`.console.txt`).
+
+| Execução | Lotes | Falhas | Gasto |
+|---|---|---|---|
+| `etapa9-B-1` (outra máquina; só o cabeçalho foi gravado) | 1 de 17 | parou no 2º lote | ~US$ 0,12 |
+| `etapa9-B-2`, B completa | 17 | 1 (`contrato-assinado`) | US$ 0,7285 |
+| `etapa9-A-1`, A completa | 17 | 2 (`contrato-assinado`, `digitalizacao-ruim`) | US$ 1,1436 |
+| `etapa9-B-3`, B nos 6 lotes críticos | 6 | 0 | US$ 0,2801 |
+| **Total do experimento** | | | **US$ 2,27 de 5,00** |
+
+O executor foi corrigido antes da rodada válida: só gravava no fim e uma exceção perdia tudo (foi o que aconteceu em `B-1`). Agora grava cada lote, registra cada chamada com a resposta bruta e segue para o próximo lote quando um falha, contando o custo da falha.
+
+### Defeito real encontrado: agrupamento recusado
+
+Nos três lotes que falharam, o modelo pôs a mesma página num documento **e** em `reviewPages` (por exemplo, `{"documents":[{"pages":[1,2]}],"reviewPages":[2]}` no contrato com a página assinada). A conferência de `preparePdf` (`quality.ts`) exige cada página uma única vez e recusa o lote inteiro com `invalid_model_response`. Em produção, o tratamento todo falharia. Acontece em A e em B, sempre em lotes com página ilegível ou assinada. **Precisa de correção antes da ativação** (etapa 10): a página em dúvida deveria ficar para conferência, não derrubar o lote.
+
+### Comparação
+
+| Critério | A (atual) | B (experimental) | Regra | Resultado |
+|---|---|---|---|---|
+| Falhas críticas (titular trocado) | 0 | 0 | B = 0 | ✅ |
+| Precisão contra o certo, pelo avaliador | 13 de 19 (68,4%) | 13 de 19 (68,4%) | B ≥ 95% (19/19) e B ≥ A − 1 | ❌ 95%; ✅ B ≥ A − 1 |
+| Estabilidade dos 6 lotes críticos | — | mesmo resultado nas duas rodadas | igual | ✅ |
+| Transcrição (páginas pelo texto) | — | CER 0, WER 0, 53/53 campos exatos | | ✅ |
+| Transcrição (visão) | sem transcrição (CER 44%, WER 68% da identificação) | CER 3,2%, WER 3,4%, 13/13 campos exatos | CER ≤ 5%, WER ≤ 10%, ≥ 98% exatos | ✅ |
+| Ilegível completado por palpite | — | 0 (as duas páginas ruins saíram com `[ilegível]`) | 0 | ✅ |
+| Custo por documento | US$ 0,060 | US$ 0,038 (−36%) | B ≤ A | ✅ |
+| Chamadas | 80 | 52 (−35%) | | |
+| Chamadas de visão | 26 | 8 (−69%; 19 de 27 páginas sem visão) | −30% | ✅ |
+| Mediana por lote | 11,7 s | 7,3 s (−38%) | B ≤ A + 20% | ✅ |
+| Atribuição | 0 chamadas órfãs | 0 chamadas órfãs | todas | ✅ |
+
+**Os erros não são do mesmo tipo.** Dos 6 erros de B, 4 vêm do avaliador ou da configuração, não do modelo:
+- **3 RG retidos "sem necessidade"**: o catálogo fictício tem `reviewBackSide:true` no RG, e o código retém de propósito o RG de uma página só (motivo `back_side`). A base esperava sem retenção. É o comportamento configurado.
+- **1 tipo por grafia**: "Notificação **de** indeferimento" contra "Notificação **do** indeferimento" esperado. A também erra assim.
+- Restam o `contrato-assinado` (defeito do agrupamento) e a `digitalizacao-ruim`, que foi para `reviewPages` (conferência) em vez de documento retido. O avaliador conta como agrupamento errado.
+
+Os erros de A são do modelo: a página em branco sumiu do contrato (agrupou [1,3] e não reteve), a página ausente não foi apontada, dois tipos com nomes variados ("Contrato de honorários advocatícios", "Conta de energia elétrica"; em B o catálogo normaliza) e os dois lotes recusados.
+
+Com as equivalências acima, B fica com 17 de 19 e A com 14 de 19. Nenhum chega a 19/19 enquanto o agrupamento puder ser recusado.
+
+### Decisão por chave
+
+| Chave | Situação | Motivo |
+|---|---|---|
+| Triagem (`NATIVE_TEXT_TRIAGE`) | pronta, se a grafia "de/do" for aceita | tipo pelo texto: 10 de 11 (90,9%); o único erro é a grafia, que A também comete |
+| Transcrição (`INSPECTION_TRANSCRIPTION`) | **pronta** | cumpriu todos os critérios |
+| Compartilhamento e catálogo (`DOCUMENT_SHARING`) | **pronta** | nenhuma retenção por contestação; as retenções vieram do `reviewBackSide` configurado; 6 divergências entre agrupamento e leitura registradas, sem reter |
+| Ficha (`DOCUMENT_DOSSIER`) | pronta como registro | apontou a página ausente que A perdeu; as divergências ficam registradas |
+| Evidência (`DOCUMENT_EVIDENCE`) | sem medição real | Peças com modelo real ficaram fora por custo; vale o teste sem custo da etapa 8 |
+| **Agrupamento (todas)** | **bloqueia a ativação** | página em documento e em `reviewPages` derruba o lote, em A e em B |
+
+### Pendências para a etapa 10
+
+1. Corrigir o agrupamento (página repetida em `reviewPages` vai para conferência) e repetir só os 3 lotes que falharam (~US$ 0,15).
+2. Decisões do usuário sobre o avaliador: aceitar variações de grafia do tipo, contar `reviewPages` como retenção e esperar a retenção do RG quando o catálogo pede o verso.
+3. Sobram US$ 2,73 do teto para a nova medição depois da correção.

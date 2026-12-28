@@ -26,7 +26,7 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 6          | Compartilhamento entre agentes        | 4                          | 🟡 implementado atrás de `DOCUMENT_SHARING` (desligada) e tela do catálogo pronta           |
 | 7          | Inspeção e transcrição integradas     | 5                          | 🟡 implementada atrás de `INSPECTION_TRANSCRIPTION` (desligada); comparação paga na etapa 9 |
 | 8          | Integração com RAG e Peças            | 7                          | 🟡 implementada atrás de `DOCUMENT_EVIDENCE` (desligada) |
-| 9          | Avaliação comparativa paga            | 9 (parte paga)             | ⏸️ suspensa (sem orçamento)                                                                 |
+| 9          | Avaliação comparativa paga            | 9 (parte paga)             | ✅ executada (US$ 2,27); agrupamento recusado bloqueia a ativação                           |
 | 10         | Consolidação e ativação               | 10                         | ⚪ pendente                                                                                 |
 
 **Orçamento:** sobra cerca de US$ 1,85 de crédito na OpenAI, e as avaliações pagas estão suspensas. As etapas 2 a 6 avançam sem gasto. Todo gasto fica concentrado na etapa 9, uma rodada por hipótese, com teto e reserva por caso (`evals/run.mjs`).
@@ -647,7 +647,7 @@ ficha (chave: sha256 do arquivo + versão do formato)
 - **Critérios de conclusão:** cada hipótese com resultado medido e decisão registrada.
 - **Banco:** nenhuma mudança.
 - **Gasto [estimativa]:** de US$ 4 a 6 para as quatro rodadas, a conferir na primeira.
-- **Estado:** suspensa.
+- **Estado:** executada em 23/12/2026, com US$ 2,27 de US$ 5,00. Resultados e decisão por chave em [avaliacao-etapa-9.md](avaliacao-etapa-9.md#resultados-23122026).
 
 ## Etapa 10 — Consolidação e ativação
 

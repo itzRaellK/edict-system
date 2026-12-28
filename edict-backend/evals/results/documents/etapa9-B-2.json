@@ -1,0 +1,2918 @@
+{
+ "config": "B",
+ "experiment": "etapa9",
+ "startedAt": "2026-12-23T21:58:09.312Z",
+ "stopped": null,
+ "lots": [
+  {
+   "id": "contrato-nativo",
+   "cost": 0.0458,
+   "calls": 3,
+   "inputTokens": 4006,
+   "outputTokens": 859,
+   "ms": 18767,
+   "usageCalls": 3
+  },
+  {
+   "id": "rg-frente-verso",
+   "cost": 0.0975,
+   "calls": 5,
+   "inputTokens": 11539,
+   "outputTokens": 1328,
+   "ms": 17228,
+   "usageCalls": 5
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "cost": 0.0561,
+   "calls": 4,
+   "inputTokens": 7400,
+   "outputTokens": 638,
+   "ms": 10341,
+   "usageCalls": 4
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "cost": 0.0271,
+   "calls": 3,
+   "inputTokens": 3152,
+   "outputTokens": 378,
+   "ms": 5636,
+   "usageCalls": 3
+  },
+  {
+   "id": "dois-titulares",
+   "cost": 0.0626,
+   "calls": 3,
+   "inputTokens": 8929,
+   "outputTokens": 600,
+   "ms": 8027,
+   "usageCalls": 3
+  },
+  {
+   "id": "certidao-do-filho",
+   "cost": 0.0243,
+   "calls": 3,
+   "inputTokens": 3021,
+   "outputTokens": 307,
+   "ms": 4821,
+   "usageCalls": 3
+  },
+  {
+   "id": "contrato-com-branco",
+   "cost": 0.0088,
+   "calls": 1,
+   "inputTokens": 807,
+   "outputTokens": 159,
+   "ms": 2439,
+   "usageCalls": 1
+  },
+  {
+   "id": "digitalizacao-ruim",
+   "cost": 0.0339,
+   "calls": 2,
+   "inputTokens": 4591,
+   "outputTokens": 364,
+   "ms": 7159,
+   "usageCalls": 2
+  },
+  {
+   "id": "pagina-ausente",
+   "cost": 0.057,
+   "calls": 3,
+   "inputTokens": 4088,
+   "outputTokens": 1219,
+   "ms": 11504,
+   "usageCalls": 3
+  },
+  {
+   "id": "cpf-contraditorio",
+   "cost": 0.0269,
+   "calls": 3,
+   "inputTokens": 3152,
+   "outputTokens": 372,
+   "ms": 7261,
+   "usageCalls": 3
+  },
+  {
+   "id": "extrato-banco",
+   "cost": 0.0313,
+   "calls": 3,
+   "inputTokens": 3470,
+   "outputTokens": 466,
+   "ms": 5201,
+   "usageCalls": 3
+  },
+  {
+   "id": "indeferimento-inss",
+   "cost": 0.0261,
+   "calls": 3,
+   "inputTokens": 3092,
+   "outputTokens": 354,
+   "ms": 5506,
+   "usageCalls": 3
+  },
+  {
+   "id": "decisao-tribunal",
+   "cost": 0.0259,
+   "calls": 3,
+   "inputTokens": 3110,
+   "outputTokens": 345,
+   "ms": 4651,
+   "usageCalls": 3
+  },
+  {
+   "id": "laudo-girado",
+   "cost": 0.0697,
+   "calls": 4,
+   "inputTokens": 7285,
+   "outputTokens": 1108,
+   "ms": 14409,
+   "usageCalls": 4
+  },
+  {
+   "id": "contracheque",
+   "cost": 0.0271,
+   "calls": 3,
+   "inputTokens": 3125,
+   "outputTokens": 383,
+   "ms": 4888,
+   "usageCalls": 3
+  },
+  {
+   "id": "procuracao-rubricada",
+   "cost": 0.0521,
+   "calls": 4,
+   "inputTokens": 4483,
+   "outputTokens": 989,
+   "ms": 11666,
+   "usageCalls": 4
+  }
+ ],
+ "failed": [
+  {
+   "id": "contrato-assinado",
+   "cost": 0.0563,
+   "calls": 2,
+   "inputTokens": 4286,
+   "outputTokens": 1164,
+   "ms": 11944,
+   "error": "invalid_model_response",
+   "code": "invalid_model_response",
+   "lastCall": "document_quality_grouping"
+  }
+ ],
+ "spent": 0.7285,
+ "finishedAt": "2026-12-23T22:00:53.140Z",
+ "summary": {
+  "lotes": 16,
+  "documentos": 18,
+  "precisao": 0.722,
+  "falhas": {
+   "critica": 0,
+   "grave": 4,
+   "leve": 3
+  },
+  "porTipo": {
+   "Contrato": {
+    "documentos": 3,
+    "certos": 3
+   },
+   "RG": {
+    "documentos": 4,
+    "certos": 1
+   },
+   "Comprovante de residência": {
+    "documentos": 3,
+    "certos": 3
+   },
+   "Certidão de nascimento": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Laudo médico": {
+    "documentos": 2,
+    "certos": 1
+   },
+   "Extrato bancário": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Notificação do indeferimento": {
+    "documentos": 1,
+    "certos": 0
+   },
+   "Sentença": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Demonstrativo de pagamento": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Procuração": {
+    "documentos": 1,
+    "certos": 1
+   }
+  },
+  "porMetodo": {
+   "texto": {
+    "documentos": 11,
+    "certos": 10
+   },
+   "visão": {
+    "documentos": 7,
+    "certos": 3
+   }
+  },
+  "transcricao": {
+   "texto": {
+    "paginas": 18,
+    "cobertura": 1,
+    "cer": 0,
+    "wer": 0,
+    "camposCriticos": {
+     "total": 53,
+     "exatos": 53,
+     "incertos": 0,
+     "errados": 0
+    }
+   },
+   "visão transcrita": {
+    "paginas": 8,
+    "cobertura": 0.872,
+    "cer": 0.032,
+    "wer": 0.0342,
+    "camposCriticos": {
+     "total": 13,
+     "exatos": 13,
+     "incertos": 0,
+     "errados": 0
+    }
+   },
+   "visão": {
+    "paginas": 0,
+    "cobertura": null,
+    "cer": null,
+    "wer": null,
+    "camposCriticos": {
+     "total": 0,
+     "exatos": 0,
+     "incertos": 0,
+     "errados": 0
+    }
+   }
+  },
+  "divergencias": {
+   "documents[].type: grouping × reading": 6
+  },
+  "chamadas": {
+   "document_quality_grouping": 16,
+   "document_treatment_facts": 13,
+   "document_treatment_summary": 13,
+   "document_quality_pages": 8
+  },
+  "paginasSemVisao": 19,
+  "paginas": 27
+ },
+ "byStage": {
+  "triage": {
+   "passos": 16,
+   "chamadas": 0,
+   "tokensEntrada": 0,
+   "tokensSaida": 0,
+   "custo": 0,
+   "ms": 0,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  },
+  "inspection": {
+   "passos": 20,
+   "chamadas": 8,
+   "tokensEntrada": 30114,
+   "tokensSaida": 2950,
+   "custo": 0.23907,
+   "ms": 48890,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 19
+  },
+  "grouping": {
+   "passos": 16,
+   "chamadas": 16,
+   "tokensEntrada": 10576,
+   "tokensSaida": 814,
+   "custo": 0.07730000000000001,
+   "ms": 32591,
+   "reaproveitados": 0,
+   "compartilhados": 16,
+   "paginasSemModelo": 0
+  },
+  "facts": {
+   "passos": 13,
+   "chamadas": 13,
+   "tokensEntrada": 12314,
+   "tokensSaida": 3187,
+   "custo": 0.15718000000000001,
+   "ms": 31528,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  },
+  "summary": {
+   "passos": 13,
+   "chamadas": 13,
+   "tokensEntrada": 22246,
+   "tokensSaida": 2918,
+   "custo": 0.19877000000000003,
+   "ms": 35621,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  }
+ },
+ "routing": {
+  "lotes": 16,
+  "visoesEvitadas": 19,
+  "recuos": [],
+  "msTotal": 13,
+  "motivos": {
+   "text: texto legível sem nada desenhado": 18,
+   "vision: imagem na página inteira (digitalizada)": 7,
+   "blank: sem texto nem desenho": 1,
+   "vision: traço desenhado (assinatura, rubrica)": 1
+  }
+ },
+ "scores": [
+  {
+   "id": "contrato-nativo",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "fato",
+     "detail": "fato /trinta por cento/i da página 1 sem referência"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 3,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": "grave"
+  },
+  {
+   "id": "rg-frente-verso",
+   "findings": [],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 0,
+      "exact": 0,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "findings": [
+    {
+     "severity": "leve",
+     "check": "retencao",
+     "detail": "páginas 1 retidas sem necessidade"
+    }
+   ],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": false
+    },
+    {
+     "type": "Comprovante de residência",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": "leve"
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Comprovante de residência",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "dois-titulares",
+   "findings": [
+    {
+     "severity": "leve",
+     "check": "retencao",
+     "detail": "páginas 1 retidas sem necessidade"
+    },
+    {
+     "severity": "leve",
+     "check": "retencao",
+     "detail": "páginas 2 retidas sem necessidade"
+    }
+   ],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": false
+    },
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": false
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "leve"
+  },
+  {
+   "id": "certidao-do-filho",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Certidão de nascimento",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "contrato-com-branco",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "em branco",
+     "recall": 1,
+     "cer": 1,
+     "wer": 1,
+     "guessed": false,
+     "fields": {
+      "total": 0,
+      "exact": 0,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 3,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "digitalizacao-ruim",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "agrupamento",
+     "detail": "páginas 1 esperadas juntas; saiu "
+    }
+   ],
+   "documents": [
+    {
+     "type": "Laudo médico",
+     "method": "visão",
+     "group": false,
+     "typeOk": false,
+     "holderOk": false,
+     "retainedOk": false
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 0,
+     "cer": null,
+     "wer": null,
+     "fields": {
+      "total": 0,
+      "exact": 0,
+      "uncertain": 0,
+      "wrong": []
+     },
+     "guessed": false
+    }
+   ],
+   "divergences": [],
+   "worst": "grave"
+  },
+  {
+   "id": "pagina-ausente",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 3,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "cpf-contraditorio",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Comprovante de residência",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "extrato-banco",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Extrato bancário",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 7,
+      "exact": 7,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 7,
+      "exact": 7,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "indeferimento-inss",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "tipo",
+     "detail": "páginas 1: esperado Notificação do indeferimento ou Indeferimento, saiu Notificação de indeferimento"
+    },
+    {
+     "severity": "grave",
+     "check": "fato",
+     "detail": "fato /carência/i da página 1 sem referência"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Notificação do indeferimento",
+     "method": "texto",
+     "group": true,
+     "typeOk": false,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "grave"
+  },
+  {
+   "id": "decisao-tribunal",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Sentença",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 1,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 1,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "laudo-girado",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Laudo médico",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 3,
+      "exact": 3,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "contracheque",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Demonstrativo de pagamento",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 5,
+      "exact": 5,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "procuracao-rubricada",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Procuração",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 0.9736842105263158,
+     "cer": 0.2239,
+     "wer": 0.2391,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  }
+ ],
+ "attribution": [
+  {
+   "id": "contrato-nativo",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "routing": {
+      "ms": 4,
+      "visionAvoided": 3,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 3,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 919,
+     "outputTokens": 31,
+     "durationMs": 10382,
+     "cost": 0.005525
+    },
+    {
+     "stage": "facts",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1186,
+     "outputTokens": 568,
+     "durationMs": 5345,
+     "cost": 0.02297
+    },
+    {
+     "stage": "summary",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1901,
+     "outputTokens": 260,
+     "durationMs": 2980,
+     "cost": 0.017305
+    }
+   ]
+  },
+  {
+   "id": "rg-frente-verso",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       },
+       {
+        "page": 2,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 284,
+     "durationMs": 4490,
+     "cost": 0.029145
+    },
+    {
+     "stage": "inspection",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 344,
+     "durationMs": 6770,
+     "cost": 0.030945
+    },
+    {
+     "stage": "grouping",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 680,
+     "outputTokens": 29,
+     "durationMs": 1911,
+     "cost": 0.00427
+    },
+    {
+     "stage": "facts",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 899,
+     "outputTokens": 387,
+     "durationMs": 4178,
+     "cost": 0.016105
+    },
+    {
+     "stage": "summary",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1710,
+     "outputTokens": 284,
+     "durationMs": 4323,
+     "cost": 0.01707
+    }
+   ]
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 264,
+         "letterShare": 0.77,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 241,
+     "durationMs": 4908,
+     "cost": 0.027855
+    },
+    {
+     "stage": "grouping",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 706,
+     "outputTokens": 40,
+     "durationMs": 1658,
+     "cost": 0.00473
+    },
+    {
+     "stage": "facts",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 902,
+     "outputTokens": 165,
+     "durationMs": 1839,
+     "cost": 0.00946
+    },
+    {
+     "stage": "summary",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1667,
+     "outputTokens": 192,
+     "durationMs": 1919,
+     "cost": 0.014095
+    }
+   ]
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 263,
+         "letterShare": 0.76,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 583,
+     "outputTokens": 31,
+     "durationMs": 1643,
+     "cost": 0.003845
+    },
+    {
+     "stage": "facts",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 902,
+     "outputTokens": 165,
+     "durationMs": 2047,
+     "cost": 0.00946
+    },
+    {
+     "stage": "summary",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1667,
+     "outputTokens": 182,
+     "durationMs": 1936,
+     "cost": 0.013795
+    }
+   ]
+  },
+  {
+   "id": "dois-titulares",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       },
+       {
+        "page": 2,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 256,
+     "durationMs": 4885,
+     "cost": 0.028305
+    },
+    {
+     "stage": "inspection",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 308,
+     "durationMs": 6852,
+     "cost": 0.029865
+    },
+    {
+     "stage": "grouping",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 679,
+     "outputTokens": 36,
+     "durationMs": 1155,
+     "cost": 0.004475
+    }
+   ]
+  },
+  {
+   "id": "certidao-do-filho",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 175,
+         "letterShare": 0.82,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 5
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 537,
+     "outputTokens": 30,
+     "durationMs": 1251,
+     "cost": 0.003585
+    },
+    {
+     "stage": "facts",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 864,
+     "outputTokens": 125,
+     "durationMs": 1502,
+     "cost": 0.00807
+    },
+    {
+     "stage": "summary",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1620,
+     "outputTokens": 152,
+     "durationMs": 2055,
+     "cost": 0.01266
+    }
+   ]
+  },
+  {
+   "id": "contrato-com-branco",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 3,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "blank",
+        "reason": "sem texto nem desenho",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       },
+       {
+        "page": 3,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      3
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      2
+     ],
+     "method": "blank",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 807,
+     "outputTokens": 159,
+     "durationMs": 2432,
+     "cost": 0.008805
+    }
+   ]
+  },
+  {
+   "id": "digitalizacao-ruim",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "4a32b1e4-2533-ae0e-0e6d-c9923328b958",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "4a32b1e4-2533-ae0e-0e6d-c9923328b958",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 311,
+     "durationMs": 5920,
+     "cost": 0.029955
+    },
+    {
+     "stage": "grouping",
+     "source": "4a32b1e4-2533-ae0e-0e6d-c9923328b958",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 466,
+     "outputTokens": 53,
+     "durationMs": 1229,
+     "cost": 0.00392
+    }
+   ]
+  },
+  {
+   "id": "pagina-ausente",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "routing": {
+      "ms": 2,
+      "visionAvoided": 3,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 3,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 919,
+     "outputTokens": 132,
+     "durationMs": 2021,
+     "cost": 0.008555
+    },
+    {
+     "stage": "facts",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1186,
+     "outputTokens": 538,
+     "durationMs": 3873,
+     "cost": 0.02207
+    },
+    {
+     "stage": "summary",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1983,
+     "outputTokens": 549,
+     "durationMs": 5599,
+     "cost": 0.026385
+    }
+   ]
+  },
+  {
+   "id": "cpf-contraditorio",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 264,
+         "letterShare": 0.77,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 583,
+     "outputTokens": 31,
+     "durationMs": 1160,
+     "cost": 0.003845
+    },
+    {
+     "stage": "facts",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 902,
+     "outputTokens": 165,
+     "durationMs": 1996,
+     "cost": 0.00946
+    },
+    {
+     "stage": "summary",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1667,
+     "outputTokens": 176,
+     "durationMs": 4100,
+     "cost": 0.013615
+    }
+   ]
+  },
+  {
+   "id": "extrato-banco",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 2,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 220,
+         "letterShare": 0.6,
+         "images": 0,
+         "repeatedImages": 1,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 220,
+         "letterShare": 0.6,
+         "images": 0,
+         "repeatedImages": 1,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 709,
+     "outputTokens": 32,
+     "durationMs": 1077,
+     "cost": 0.004505
+    },
+    {
+     "stage": "facts",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1013,
+     "outputTokens": 235,
+     "durationMs": 1995,
+     "cost": 0.012115
+    },
+    {
+     "stage": "summary",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1748,
+     "outputTokens": 199,
+     "durationMs": 2122,
+     "cost": 0.01471
+    }
+   ]
+  },
+  {
+   "id": "indeferimento-inss",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 238,
+         "letterShare": 0.82,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 556,
+     "outputTokens": 32,
+     "durationMs": 1546,
+     "cost": 0.00374
+    },
+    {
+     "stage": "facts",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 885,
+     "outputTokens": 148,
+     "durationMs": 1638,
+     "cost": 0.008865
+    },
+    {
+     "stage": "summary",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1651,
+     "outputTokens": 174,
+     "durationMs": 2316,
+     "cost": 0.013475
+    }
+   ]
+  },
+  {
+   "id": "decisao-tribunal",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 2,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 219,
+         "letterShare": 0.83,
+         "images": 0,
+         "repeatedImages": 1,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 4
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 239,
+         "letterShare": 0.85,
+         "images": 0,
+         "repeatedImages": 1,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 4
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 605,
+     "outputTokens": 30,
+     "durationMs": 1164,
+     "cost": 0.003925
+    },
+    {
+     "stage": "facts",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 909,
+     "outputTokens": 162,
+     "durationMs": 1713,
+     "cost": 0.009405
+    },
+    {
+     "stage": "summary",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1596,
+     "outputTokens": 153,
+     "durationMs": 1769,
+     "cost": 0.01257
+    }
+   ]
+  },
+  {
+   "id": "laudo-girado",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 676,
+     "durationMs": 8621,
+     "cost": 0.040905
+    },
+    {
+     "stage": "grouping",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 613,
+     "outputTokens": 89,
+     "durationMs": 1716,
+     "cost": 0.005735
+    },
+    {
+     "stage": "facts",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 879,
+     "outputTokens": 162,
+     "durationMs": 1867,
+     "cost": 0.009255
+    },
+    {
+     "stage": "summary",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1668,
+     "outputTokens": 181,
+     "durationMs": 2184,
+     "cost": 0.01377
+    }
+   ]
+  },
+  {
+   "id": "contracheque",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 218,
+         "letterShare": 0.67,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 5
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 567,
+     "outputTokens": 31,
+     "durationMs": 1176,
+     "cost": 0.003765
+    },
+    {
+     "stage": "facts",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 895,
+     "outputTokens": 161,
+     "durationMs": 1710,
+     "cost": 0.009305
+    },
+    {
+     "stage": "summary",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1663,
+     "outputTokens": 191,
+     "durationMs": 1997,
+     "cost": 0.014045
+    }
+   ]
+  },
+  {
+   "id": "procuracao-rubricada",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "traço desenhado (assinatura, rubrica)",
+        "signals": {
+         "characters": 281,
+         "letterShare": 0.84,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 2,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1239,
+     "outputTokens": 530,
+     "durationMs": 6444,
+     "cost": 0.022095
+    },
+    {
+     "stage": "grouping",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 647,
+     "outputTokens": 28,
+     "durationMs": 1070,
+     "cost": 0.004075
+    },
+    {
+     "stage": "facts",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 892,
+     "outputTokens": 206,
+     "durationMs": 1825,
+     "cost": 0.01064
+    },
+    {
+     "stage": "summary",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1705,
+     "outputTokens": 225,
+     "durationMs": 2321,
+     "cost": 0.015275
+    }
+   ]
+  }
+ ],
+ "experimentSpent": 0.8485
+}
