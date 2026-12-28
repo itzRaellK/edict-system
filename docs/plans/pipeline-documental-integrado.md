@@ -23,11 +23,11 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | 3          | Triagem determinística de PDFs        | 2                          | ✅ ligada em 28/12 (bloco 1)                                                                |
 | 4          | Ficha documental unificada            | 3                          | ✅ ligada em 28/12 como registro (bloco 1)                                                  |
 | 5          | Catálogo de tipos do escritório       | 6                          | ✅ banco aplicado (catálogo vazio); tela e uso no tratamento na etapa 6                     |
-| 6          | Compartilhamento entre agentes        | 4                          | 🟡 implementado atrás de `DOCUMENT_SHARING` (desligada) e tela do catálogo pronta           |
+| 6          | Compartilhamento entre agentes        | 4                          | ✅ ligado em 28/12 com os 13 tipos do escritório (bloco 2)                                  |
 | 7          | Inspeção e transcrição integradas     | 5                          | ✅ ligada em 28/12 (bloco 1)                                                                |
 | 8          | Integração com RAG e Peças            | 7                          | 🟡 implementada atrás de `DOCUMENT_EVIDENCE` (desligada) |
 | 9          | Avaliação comparativa paga            | 9 (parte paga)             | ✅ executada (US$ 2,96 com a rodada da etapa 10)                                            |
-| 10         | Consolidação e ativação               | 10                         | 🟡 bloco 1 ligado; bloco 2 depende do catálogo                                              |
+| 10         | Consolidação e ativação               | 10                         | 🟡 blocos 1 e 2 ligados, menos `DOCUMENT_EVIDENCE`                                          |
 
 **Orçamento:** sobra cerca de US$ 1,85 de crédito na OpenAI, e as avaliações pagas estão suspensas. As etapas 2 a 6 avançam sem gasto. Todo gasto fica concentrado na etapa 9, uma rodada por hipótese, com teto e reserva por caso (`evals/run.mjs`).
 
@@ -673,9 +673,9 @@ ficha (chave: sha256 do arquivo + versão do formato)
 - **Banco:** só o que as etapas 5 e 10 aprovarem.
 - **Ativação em dois blocos (decisão do usuário em 28/12/2026),** no lugar de uma chave por vez: com cerca de 14 documentos por mês, alguns dias por chave quase não geram dados.
   - **Bloco 1, ligado em 28/12:** triagem, transcrição e ficha, depois da correção do agrupamento (`settleGrouping`) e da [rodada de conferência](avaliacao-etapa-9.md#rodada-depois-da-correção-28122026).
-  - **Bloco 2, pendente:** cadastrar os tipos reais do escritório em Configurações → Tipos de documento, decidindo quais pedem o verso; depois ligar `DOCUMENT_SHARING` (sem catálogo ele não muda nada) e, por último, `DOCUMENT_EVIDENCE`, acompanhado no uso real das Peças.
-- **Remoção dos caminhos antigos:** só depois do bloco 2.
-- **Estado:** bloco 1 ligado; bloco 2 pendente.
+  - **Bloco 2, ligado em 28/12 (menos a evidência):** os 13 tipos do escritório cadastrados (pastas decididas pelo usuário, nenhum retém por falta do verso, "Processo" aceito como pasta padrão no banco) e `DOCUMENT_SHARING` ligado. Junto, duas correções da retenção: o que já foi guardado não é salvo de novo na confirmação, e a outra parte de um documento retido espera com ele. Falta `DOCUMENT_EVIDENCE`, acompanhado no uso real das Peças.
+- **Remoção dos caminhos antigos:** depois de `DOCUMENT_EVIDENCE`.
+- **Estado:** falta só `DOCUMENT_EVIDENCE`.
 
 ---
 

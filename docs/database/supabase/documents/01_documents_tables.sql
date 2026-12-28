@@ -236,7 +236,8 @@ CREATE INDEX document_type_markers_type_idx ON documents.document_type_markers (
 CREATE TABLE documents.document_type_settings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   type_id uuid NOT NULL UNIQUE REFERENCES documents.document_types (id) ON DELETE CASCADE,
-  category text CHECK (category IN ('personal', 'office', 'financial')),
+  -- process: a pasta do processo; o codigo identifica o processo (tipo de acao, protocolo ou CNJ) ou pergunta em qual guardar.
+  category text CHECK (category IN ('personal', 'office', 'process', 'financial')),
   title_pattern varchar(200) CHECK (title_pattern IS NULL OR documents.valid_title_pattern(title_pattern)),
   review_back_side boolean NOT NULL DEFAULT false,
   review_valid_days integer CHECK (review_valid_days BETWEEN 1 AND 3650),

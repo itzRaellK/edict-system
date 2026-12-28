@@ -138,7 +138,11 @@ export function documentType(value:string){
 }
 
 /** back_side: the catalog asks for both sides and only one arrived; contested: the reading contests the type of the grouping. */
-export type HeldReason='rotation'|'blank'|'unreadable'|'back_side'|'contested'|'grouping_doubt';
+export type HeldReason='rotation'|'blank'|'unreadable'|'back_side'|'contested'|'grouping_doubt'
+  /** The type goes to the folder of a process, and which process is still to be chosen by the person. */
+  |'process_choice'
+  /** In the same attachment as a held document, or its other side (same type and holder): held with it, saved once. */
+  |'linked';
 
 /**
  * The grouping answer as the treatment uses it. An odd structure never fails the lot: what is in doubt goes to the person's

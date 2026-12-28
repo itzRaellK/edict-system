@@ -84,8 +84,9 @@ export const DOCUMENT_DOSSIER: boolean = true;
  * Compartilhamento documental (etapa 6), experimental and off: the treatment uses the office's document type catalog (names and
  * aliases offered to the grouping, markers read by code, folder, file name pattern, back side retention) and holds for review a
  * document whose type the reading contests. With an empty catalog, the treatment is the same as with the key off.
+ * On since 28/12/2026 (etapa 10, bloco 2), with the office's types registered; a type may send its documents to the process folder.
  */
-export const DOCUMENT_SHARING: boolean = false;
+export const DOCUMENT_SHARING: boolean = true;
 /**
  * Inspeção e transcrição integradas (etapa 7), experimental and off: the visual inspection of a page also returns its text, exactly
  * as written ([ilegível] where it cannot be read, never completed). The text goes to the ficha and to the reading of the document,

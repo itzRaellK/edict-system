@@ -8,7 +8,7 @@ import type pg from 'pg';
  */
 export interface CatalogType {
   id:string;name:string;description:string|null;aliases:string[];markers:{phrase:string;place:'title'|'anywhere'}[];
-  settings:{category:'personal'|'office'|'financial'|null;titlePattern:string|null;reviewBackSide:boolean;reviewValidDays:number|null}|null;
+  settings:{category:'personal'|'office'|'process'|'financial'|null;titlePattern:string|null;reviewBackSide:boolean;reviewValidDays:number|null}|null;
 }
 export interface DocumentCatalog {version:string|null;types:CatalogType[]}
 export const EMPTY_CATALOG:DocumentCatalog={version:null,types:[]};

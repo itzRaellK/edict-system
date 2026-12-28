@@ -13,7 +13,7 @@ import {resolveClientByName,type ClientLookup,type OriginalFile} from './client-
 import {fileTypeOf,type FileType} from '../file-types.js';
 import {imageToPng} from '../document-processing/convert.js';
 import {readingUnavailable} from '../document-processing/reading.js';
-import {DocumentQuality,documentHolder,documentSubject,documentTitle,documentType,flattenForm,isSigned,pageHolder,type HolderDifference,type QualityInput,type QualityReport} from '../document-processing/quality.js';
+import {DocumentQuality,documentHolder,documentSubject,documentTitle,documentType,flattenForm,isSigned,pageHolder,type HeldReason,type HolderDifference,type QualityInput,type QualityReport} from '../document-processing/quality.js';
 import type {AgentExecutionScope} from './execution-contract.js';
 import type {ModelProvider} from './provider.js';
 import {createFlowAgent} from './agent.js';
@@ -261,6 +261,7 @@ export function documentPreparationAgent(
     acceptHeld:z.boolean().nullable().optional().describe('true só quando a pessoa confirmou, depois de um preparo anterior, salvar assim mesmo os documentos retidos para conferência; envie então apenas os anexos desses documentos.'),
     holderApproval:holderApprovalSchema,
     destination:PreparedDestinationSchema,
+    process:z.string().trim().min(2).max(160).nullable().optional().describe('Processo que a pessoa apontou para os documentos cujo tipo vai para a pasta do processo (laudo, indeferimento, extrato, contracheque e afins): número CNJ, protocolo ou tipo de ação, como ela disse. Null quando ela não disse; o sistema usa o único processo do cliente ou pergunta, mostrando os processos dele. Os demais documentos do lote seguem a pasta do próprio tipo.'),
     folder:FolderTarget.nullable().optional().describe('Pasta que a pessoa pediu para o lote inteiro, com destination=client_documents: a do processo, Financeiro (com pasta própria ou a do processo), Pessoais ou Escritório. Null quando ela não disse; aí o sistema escolhe Pessoais, Escritório ou Financeiro pelo tipo de cada documento.'),
   }).strict();
   const quality=new DocumentQuality(provider);
@@ -436,17 +437,57 @@ export function documentPreparationAgent(
           for(const reading of readings.values())result.usage.push(...reading.usage);
           // Etapa 6: a type the reading contests with another type of the catalog changes the classification or the folder:
           // the document is held for review (decision of the user), unless the person already confirmed what was held.
-          if(catalog&&!acceptHeld){
-            const contested=contestedDocuments(result.documents,readings,catalog);
-            if(contested.size){
-              const kept:typeof result.documents=[],moved=new Map(readings);
-              readings.clear();
-              result.documents.forEach((document,index)=>{
-                if(contested.has(index)){result.held.push({type:document.type,pages:document.sourcePages,reasons:['contested']});return;}
-                const reading=moved.get(index);if(reading)readings.set(kept.length,reading);kept.push(document);
-              });
-              result.documents=kept;
-            }
+          // Moves the documents at these positions to the held ones, keeping each reading with its document.
+          const hold=(indexes:ReadonlySet<number>,reason:HeldReason)=>{
+            if(!indexes.size)return;
+            const kept:typeof result.documents=[],moved=new Map(readings);
+            readings.clear();
+            result.documents.forEach((document,index)=>{
+              if(indexes.has(index)){result.held.push({type:document.type,pages:document.sourcePages,reasons:[reason]});return;}
+              const reading=moved.get(index);if(reading)readings.set(kept.length,reading);kept.push(document);
+            });
+            result.documents=kept;
+          };
+          if(catalog&&!acceptHeld)hold(contestedDocuments(result.documents,readings,catalog),'contested');
+          // A type whose folder is the process (decision of the user in 28/12/2026): the process the person named, the client's only
+          // process or, without it, a question with the client's processes; until the answer, those documents wait.
+          let processPlace:FolderTarget|null=null,processChoice:Record<string,unknown>|null=null;
+          const forProcess=new Set(result.documents.flatMap((document,index)=>'category' in document&&document.category==='process'?[index]:[]));
+          if(destination==='client_documents'&&!folder&&forProcess.size&&folderFor){
+            const found=await folderFor(scope.actor,cpf!,{section:'process',process:parsed.process??null,folder:null});
+            if(found&&'place' in found&&found.place.caseId)processPlace={section:'process',process:found.place.caseId,folder:null};
+            else if(found&&'note' in found){processChoice=found.note;hold(forProcess,'process_choice');}
+          }
+          // The other side of a waiting document waits with it (same type and holder, decision of the user in 28/12/2026): the
+          // confirmation saves the whole document once, never a second PDF of the same RG.
+          const holderOf=(numbers:readonly number[])=>numbers.map(number=>result.report.pages[number-1]?.holder?.name).find(Boolean)??null;
+          const plain=(text:string|null)=>(text??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').trim();
+          const documentKey=(type:string,numbers:readonly number[])=>{const holder=holderOf(numbers);return holder?plain(type)+'|'+plain(holder):null;};
+          for(let changed=true;changed&&result.held.length;){
+            const waiting=new Set(result.held.flatMap(item=>{const key=documentKey(item.type,item.pages);return key?[key]:[];}));
+            const linked=new Set(result.documents.flatMap((document,index)=>{const key=documentKey(document.type,document.sourcePages);return key&&waiting.has(key)?[index]:[];}));
+            changed=linked.size>0;hold(linked,'linked');
+          }
+          // What a previous preparation of these attachments already saved is not saved again when this one confirms what was held
+          // (acceptHeld, or the process the person pointed to): the confirmation prepares the whole attachment again, and its ready
+          // documents are already in the folder. A new request on the same files (one single PDF, another folder) saves again.
+          const origin=(number:number)=>pages[number-1]!.sourceId+':'+pages[number-1]!.page;
+          const savedKey=(sourceId:string)=>JSON.stringify(['saved-pages-v1',sourceId,cpf]);
+          const savedBefore=new Set<string>(),confirming=(acceptHeld||Boolean(parsed.process))&&!folder&&!keepTogether;
+          if(scope.checkpoints&&destination==='client_documents'&&confirming)for(const sourceId of new Set(pages.map(page=>page.sourceId))){
+            const value=await scope.checkpoints.read(savedKey(sourceId));
+            if(Array.isArray(value))for(const page of value)if(typeof page==='number')savedBefore.add(sourceId+':'+page);
+          }
+          const skipped:string[]=[];
+          if(savedBefore.size){
+            const done=new Set(result.documents.flatMap((document,index)=>document.sourcePages.every(number=>savedBefore.has(origin(number)))?[index]:[]));
+            const kept:typeof result.documents=[],moved=new Map(readings);
+            readings.clear();
+            result.documents.forEach((document,index)=>{
+              if(done.has(index)){skipped.push(document.name);return;}
+              const reading=moved.get(index);if(reading)readings.set(kept.length,reading);kept.push(document);
+            });
+            result.documents=kept;
           }
           if(result.dossier)await recordReadings(result.dossier,result.documents,readings,scope.checkpoints);
           // Keep the whole selection available until the client confirms the destination for divergent holders.
@@ -457,7 +498,8 @@ export function documentPreparationAgent(
               ??{documentId:item.id,title:titleFromName(item.name),category:defaultCategory(item.type)}),folder);
           }
           const prepared=result.documents.length?await stage(scope.actor,result.documents,scope.signal):[];
-          const used=new Set(result.documents.flatMap(document=>document.sourcePages.map(page=>pages[page-1]!.sourceId)));
+          const used=new Set([...result.documents.flatMap(document=>document.sourcePages.map(page=>pages[page-1]!.sourceId)),
+            ...pages.filter(page=>savedBefore.has(page.sourceId+':'+page.page)).map(page=>page.sourceId)]);
           // An attachment with a page held for confirmation keeps its original, to be prepared again if the person confirms.
           const heldSources=new Set([...result.reviewPages,...result.held.flatMap(item=>item.pages)].map(page=>pages[page-1]!.sourceId));
           batch.forEach(id=>keepIds.has(id)?undefined:used.has(id)&&!heldSources.has(id)?originals?.prepared(id):originals?.retain(id));
@@ -469,12 +511,27 @@ export function documentPreparationAgent(
           if(destination==='client_documents'&&deliver&&result.documents.length){
             await scope.authorize();
             await progress?.({stage:'saving_documents'});
-            delivery=await deliver(scope.actor,cpf!,result.documents.map((document,index)=>{
+            const files=result.documents.map((document,index)=>{
               const parts=new Map<string,number[]>();
               for(const number of document.sourcePages){const page=pages[number-1]!;parts.set(page.sourceId,[...parts.get(page.sourceId)??[],page.page]);}
+              const category='category' in document?document.category:null;
               return {name:document.name,bytes:document.bytes,type:document.type,parts:[...parts].map(([sourceId,pages])=>({sourceId,pages})),reading:readings.get(index),
-                ...('category' in document&&document.category?{category:document.category}:{})};
-            }),folder);
+                ...(category&&category!=='process'?{category}:{}),toProcess:category==='process'&&!folder};
+            });
+            const toFolder=files.filter(file=>!file.toProcess||!processPlace),toProcess=processPlace?files.filter(file=>file.toProcess):[];
+            const sent=[toFolder.length?await deliver(scope.actor,cpf!,toFolder.map(({toProcess:_,...file})=>file),folder):null,
+              toProcess.length?await deliver(scope.actor,cpf!,toProcess.map(({toProcess:_,...file})=>file),processPlace):null].filter(item=>item!==null);
+            delivery=sent.reduce((all,item)=>({...all,client:all.client??item.client,saved:[...all.saved,...item.saved],failed:[...all.failed,...item.failed],
+              contextPending:[...all.contextPending??[],...item.contextPending??[]],indexPending:[...all.indexPending??[],...item.indexPending??[]]}));
+            // The pages saved, by attachment, for a later confirmation of what was held in it.
+            if(scope.checkpoints&&delivery.client){
+              const sentNames=new Set(delivery.saved.map(item=>item.name)),byName=new Map(result.documents.map(document=>[document.name,document]));
+              const bySource=new Map<string,Set<number>>();
+              for(const key of savedBefore){const [sourceId,page]=key.split(':');bySource.set(sourceId!,new Set([...bySource.get(sourceId!)??[],Number(page)]));}
+              for(const file of [...toFolder,...toProcess])if(sentNames.has(file.name))for(const part of file.parts)
+                bySource.set(part.sourceId,new Set([...bySource.get(part.sourceId)??[],...part.pages]));
+              for(const [sourceId,numbers] of bySource)if(byName.size)await scope.checkpoints.write(savedKey(sourceId),[...numbers].sort((a,b)=>a-b));
+            }
           }
           const clientFolder=delivery&&(delivery.client
             ?{client:delivery.client.name,saved:delivery.saved.map(item=>({name:item.name,folder:item.folder??item.category})),failed:delivery.failed,
@@ -483,7 +540,8 @@ export function documentPreparationAgent(
             :{client:null,note:'Nenhum cliente cadastrado com este CPF; os PDFs ficaram disponíveis para download. Cadastre o cliente para guardá-los na pasta dele.'});
           // Documents held for confirmation: what they are, why, and the attachments to send again if the person confirms.
           const reasonText={rotation:'não deu para ter certeza do lado certo da página',blank:'página em branco',unreadable:'trecho ilegível',
-            back_side:'só chegou um lado do documento',contested:'a leitura indicou outro tipo de documento',grouping_doubt:'uma página ficou em dúvida ao separar os documentos'} as const;
+            back_side:'só chegou um lado do documento',contested:'a leitura indicou outro tipo de documento',grouping_doubt:'uma página ficou em dúvida ao separar os documentos',
+            process_choice:'falta saber em qual processo guardar',linked:'é a outra parte de um documento pendente'} as const;
           const heldDocuments=result.held.map(item=>({type:item.type,pages:describePages(item.pages,pages,single),reasons:item.reasons.map(reason=>reasonText[reason]),
             documentIds:[...new Set(item.pages.map(number=>pages[number-1]!.sourceId))]}));
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,
@@ -494,7 +552,9 @@ export function documentPreparationAgent(
               ...(unconverted.length?{unconverted,unconvertedNote:'Estas imagens não puderam ser convertidas para tratamento e foram guardadas como estão.'}:{}),
               ...(cases.size?{caseFiles:kept.flatMap(input=>{const reading=caseReadings.get(input.id);return reading?[{file:input.name,kind:reading.analysis.kind,summary:reading.analysis.summary,points:reading.analysis.points.slice(0,8)}]:[];}),caseNote:'Processos ficam inteiros, exatamente como vieram, sem separar, girar ou converter. Conte em poucas frases o resultado e o motivo, com as páginas.'}:{}),
               ...(kept.some(input=>loaded.signed.has(input.id))?{keptSigned:kept.filter(input=>loaded.signed.has(input.id)).map(input=>input.name),signedNote:'PDFs assinados digitalmente foram guardados sem alteração, para a assinatura continuar válida; só receberam o nome padrão.'}:{}),
-              ...(heldDocuments.length?{heldDocuments,note:'Informe objetivamente quais páginas ficaram pendentes por qualidade. Se a pessoa pedir para guardar assim mesmo, use acceptHeld=true para o material correspondente.'}:{})})};
+              ...(skipped.length?{alreadySaved:skipped,alreadySavedNote:'Estes documentos já tinham sido guardados num preparo anterior destes anexos e não foram salvos de novo.'}:{}),
+              ...(processChoice?{processChoice,processNote:'Os documentos com o motivo "falta saber em qual processo guardar" vão para a pasta de um processo. Mostre os processos de processChoice (tipo de ação e número) e pergunte em qual guardar. Com a resposta, prepare de novo só os anexos desses documentos, com process igual ao que a pessoa apontou.'}:{}),
+              ...(heldDocuments.length?{heldDocuments,note:'Informe objetivamente quais documentos ficaram pendentes e o motivo de cada um; a outra parte de um documento pendente espera com ele e é guardada junto. Se a pessoa pedir para guardar assim mesmo os pendentes por qualidade, use acceptHeld=true para os anexos correspondentes.'}:{})})};
         } catch(error) {
           if(error instanceof ServiceError&&error.code==='document_requires_review')
             return clarify('Não consegui fixar os campos de formulário de '+(loaded.inputs.length===1?loaded.inputs[0]!.name:'um dos PDFs')+'. Trate os demais anexos sem ele e guarde esse PDF como está, sem tratamento.');

@@ -8,7 +8,7 @@ import {rowQuery,type TableWrite} from './table-write.js';
  * settings is the one function, documents.save_document_type, so both are one transaction), checked by the database
  * (one name per active type, one marker per active type, the file name pattern) and audited by its trigger, with permanent history.
  */
-export type DocumentFolder='personal'|'office'|'financial';
+export type DocumentFolder='personal'|'office'|'process'|'financial';
 export type MarkerPlace='title'|'anywhere';
 export type RecordStatus='active'|'inactive';
 export interface DocumentTypeAlias {id:string;alias:string}
@@ -35,7 +35,7 @@ export interface DocumentTypesBridge {
   history(input:{typeId:string}):Promise<DocumentTypeResult<DocumentTypeHistoryItem[]>>;
 }
 
-export const folderLabels:Record<DocumentFolder,string>={personal:'Pessoais',office:'Escritório',financial:'Financeiro'};
+export const folderLabels:Record<DocumentFolder,string>={personal:'Pessoais',office:'Escritório',process:'Processo',financial:'Financeiro'};
 export const placeLabels:Record<MarkerPlace,string>={title:'No título',anywhere:'Em qualquer linha'};
 const select='id,name,description,status,updated_at,aliases,markers,settings_id,category,title_pattern,review_back_side,review_valid_days';
 const statuses=['active','inactive'];
@@ -81,7 +81,7 @@ export function documentTypeRequest(operation:DocumentTypeOperation,input:unknow
     const fields=input.fields;
     if(Object.keys(fields).some(key=>!['name','description','category','title_pattern','review_back_side','review_valid_days'].includes(key)))return null;
     if(!filled(fields.name,120)||fields.description!==null&&!text(fields.description,3000)
-      ||fields.category!==null&&!['personal','office','financial'].includes(fields.category as string)
+      ||fields.category!==null&&!['personal','office','process','financial'].includes(fields.category as string)
       ||fields.title_pattern!==null&&!(text(fields.title_pattern,200)&&(!fields.title_pattern.trim()||validTitlePattern(fields.title_pattern)))
       ||typeof fields.review_back_side!=='boolean'
       ||fields.review_valid_days!==null&&!(Number.isInteger(fields.review_valid_days)&&(fields.review_valid_days as number)>=1&&(fields.review_valid_days as number)<=3650))return null;
@@ -119,7 +119,7 @@ export function documentType(value:unknown):DocumentType|null{
   const markers=value.markers.filter((item):item is DocumentTypeMarker=>object(item)&&uuid(item.id)&&text(item.phrase,200)&&['title','anywhere'].includes(item.place as string));
   if(aliases.length!==value.aliases.length||markers.length!==value.markers.length)return null;
   return {id:value.id,name:value.name,description:value.description as string|null,status:value.status as RecordStatus,updated_at:value.updated_at,aliases,markers,
-    settings_id:uuid(value.settings_id)?value.settings_id:null,category:['personal','office','financial'].includes(value.category as string)?value.category as DocumentFolder:null,
+    settings_id:uuid(value.settings_id)?value.settings_id:null,category:['personal','office','process','financial'].includes(value.category as string)?value.category as DocumentFolder:null,
     title_pattern:typeof value.title_pattern==='string'?value.title_pattern:null,review_back_side:typeof value.review_back_side==='boolean'?value.review_back_side:null,
     review_valid_days:Number.isInteger(value.review_valid_days)?value.review_valid_days as number:null};
 }

@@ -162,6 +162,18 @@ O preparo recebe os originais do lote (PDFs e imagens JPG ou PNG, até 20) e o C
 
 O compartilhamento com o catálogo de tipos (`DOCUMENT_SHARING`) e a evidência na busca e nas Peças (`DOCUMENT_EVIDENCE`) continuam desligados (bloco 2): o primeiro depende de cadastrar os tipos do escritório em Configurações → Tipos de documento.
 
+**Tipos do escritório (decisão do usuário em 28/12/2026, cadastrados).** Pessoais: RG, CIN, CPF, CNH, certidão de nascimento, certidão de casamento e comprovante de residência. Escritório: contrato de honorários e procuração. Processo: notificação do indeferimento, laudo médico, extrato bancário e contracheque. Nenhum tipo retém por falta do verso: frente e verso que chegam juntos sempre viram um PDF só, e um documento de várias páginas também. O compartilhamento (`DOCUMENT_SHARING`) está ligado desde então; a evidência na busca e nas Peças (`DOCUMENT_EVIDENCE`) continua desligada e é a última chave.
+
+**Documento retido (28/12/2026).** Retido é o documento que não vai para a pasta até a pessoa confirmar. Os prontos do lote são guardados na hora, e o original do retido fica na conversa. Na confirmação ("pode guardar assim mesmo", `acceptHeld`, ou a resposta sobre o processo, `process`), o anexo é preparado de novo, e o que já tinha sido guardado dele não é salvo outra vez: as páginas guardadas por anexo ficam nos checkpoints do tratamento. Um pedido novo sobre os mesmos arquivos (PDF único, outra pasta) guarda de novo. A outra parte de um documento retido (mesmo tipo e mesmo titular, como o verso separado de um RG) espera com ele, para o documento sair inteiro num PDF só.
+
+| Motivo | Quando |
+| --- | --- |
+| Trecho ilegível, página em branco, rotação incerta | a inspeção apontou |
+| Dúvida no agrupamento | o modelo pôs a página num documento e também em conferência |
+| Tipo contestado | a leitura indicou outro tipo do catálogo |
+| Falta saber em qual processo guardar | o tipo vai para a pasta do processo e o processo não foi identificado |
+| Outra parte de um documento pendente | mesmo tipo e mesmo titular de um retido |
+
 **Agrupamento sem recusa (28/12/2026).** Uma resposta do agrupamento com estrutura estranha nunca derruba o lote (`settleGrouping`, em `quality.ts`). Página num documento e também em conferência fica no documento, que é retido com o motivo "uma página ficou em dúvida ao separar os documentos". Página esquecida na resposta vai para conferência. Página em dois documentos, ou que não existe, manda o lote inteiro para conferência. O ajuste fica no trace (`document.grouping_settled`). Na tela, documento retido e página em conferência têm o mesmo efeito: a Sophia diz o que ficou pendente e pergunta se pode guardar assim mesmo.
 
 Os PDFs preparados ficam temporariamente em volume privado por até 24 horas, com nome final e páginas de origem. A resposta lista os arquivos para conferência. Excluir o chat ou a pasta remove os arquivos preparados temporários.
@@ -277,7 +289,8 @@ Decisão do usuário: guardar no processo e no Financeiro funciona por código, 
 | Cliente sem processo | Devolve a orientação de oferecer o cadastro. Depois do cartão confirmado, os mesmos anexos são guardados |
 | Financeiro com nome | Usa a pasta com esse nome ou cria na hora de guardar |
 | Financeiro de um processo | Usa ou cria a pasta ligada ao processo. Há uma por processo, com o nome dele |
-| Sem pedido de pasta | Pessoais, Escritório ou Financeiro, pelo tipo de cada documento |
+| Sem pedido de pasta | A pasta padrão do tipo no catálogo (Configurações → Tipos de documento); sem tipo cadastrado, Pessoais, Escritório ou Financeiro pela regra do código |
+| Tipo com pasta padrão Processo (28/12/2026) | O processo apontado pela pessoa (tipo de ação, protocolo ou CNJ, no campo `process`), ou o único processo do cliente. Sem identificação, esses documentos esperam e a Sophia mostra os processos do cliente para a pessoa escolher; os outros documentos do lote seguem a pasta do próprio tipo |
 
 O destino é conferido antes de ler qualquer página e vale para o lote inteiro. O preparo (`document_prepare`) e o envio sem tratamento (`client_folder_save`) recebem o mesmo campo `folder`. A resposta informa a pasta em que cada arquivo ficou.
 

@@ -114,7 +114,7 @@ O critério é deliberadamente simples (frase e lugar). Um tipo sem marcadores �
 | Coluna | Tipo | Regra |
 |---|---|---|
 | `type_id` | uuid, PK e FK | uma configuração por tipo |
-| `category` | text: `personal`, `office` ou `financial`, opcional | pasta padrão. Os mesmos valores de `documents.documents.category`; `process` não entra, porque vai pelo processo pedido. Sem valor, vale a regra do código (`preparedCategory`) |
+| `category` | text: `personal`, `office`, `process` ou `financial`, opcional | pasta padrão. Os mesmos valores de `documents.documents.category`. `process` (decisão do usuário em 28/12/2026, aplicado) leva à pasta do processo: o código identifica o processo pelo tipo de ação, protocolo ou CNJ que a pessoa disse, usa o único processo do cliente ou, sem identificação, mostra os processos dele para a pessoa escolher. Sem valor, vale a regra do código (`preparedCategory`) |
 | `title_pattern` | text, opcional | padrão de nome com marcadores fixos: `{tipo}`, `{titular}`, `{data}`. O código monta `{CPF/CNPJ} - {título}` e limpa o resultado; sem valor, vale o padrão global |
 | `review_back_side` | boolean, padrão false | reter quando só uma face chegar (documento de frente e verso) |
 | `review_valid_days` | integer, opcional | reter quando o documento for mais antigo que isso (comprovante de residência de até 90 dias, por exemplo). A data vem da leitura; sem data legível, vira pendência, não retenção |
@@ -165,7 +165,7 @@ As seções "Catalogo de tipos de documento" nos sete arquivos (`01` a `07`) for
 4. os triggers de `04` (dependem de `documents.check_document_type_name`, `documents.check_document_type_marker`, `users.set_record_metadata`, `users.require_active_references` e `audit.log_change`);
 5. RLS (`05`) e grants (`06`).
 
-`07` não carrega nada.
+`07` carrega os 13 tipos aprovados pelo usuário em 28/12/2026 (Pessoais, Escritório e Processo), com sinônimos e duas frases de título. Foram cadastrados no Supabase na mesma data, pela função `documents.save_document_type`.
 
 **Ressalvas do usuário atendidas no SQL:**
 - **Sinônimo ambíguo:** um nome leva a um só tipo ativo. O índice único (sem acento nem maiúscula) cobre o nome repetido e o sinônimo repetido; o trigger `check_name` recusa o sinônimo igual ao nome de outro tipo e vice-versa, serializado por trava da transação.

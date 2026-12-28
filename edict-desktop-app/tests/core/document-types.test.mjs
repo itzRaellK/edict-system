@@ -34,7 +34,9 @@ test('salvar recusa o que o banco recusaria: padrão de nome, validade, pasta, c
   for(const pattern of ['{titular}','{tipo} {cpf}','{tipo}/x','{tipo} }'])assert.equal(documentTypeRequest('save',{id:null,settingsId:null,fields:{...fields,title_pattern:pattern}}),null,pattern);
   for(const pattern of ['{tipo}','{tipo} - {titular} - {data}'])assert.ok(validTitlePattern(pattern),pattern);
   assert.equal(documentTypeRequest('save',{id:null,settingsId:null,fields:{...fields,review_valid_days:0}}),null);
-  assert.equal(documentTypeRequest('save',{id:null,settingsId:null,fields:{...fields,category:'process'}}),null);
+  // Processo é pasta padrão aceita desde 28/12/2026 (o código identifica o processo ou pergunta em qual guardar).
+  assert.notEqual(documentTypeRequest('save',{id:null,settingsId:null,fields:{...fields,category:'process'}}),null);
+  assert.equal(documentTypeRequest('save',{id:null,settingsId:null,fields:{...fields,category:'lawsuits'}}),null);
   assert.equal(documentTypeRequest('save',{id:null,settingsId:null,fields:{...fields,code:'x'}}),null);
   assert.equal(documentTypeRequest('save',{id:null,settingsId:null,fields:{...fields,name:'  '}}),null);
 });
