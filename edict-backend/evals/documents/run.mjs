@@ -60,6 +60,11 @@ export function routing(lots){
  * `real.beforeLot(lot)` may stop the run before a lot (false: budget), `real.afterLot(lot,usage,ms)` receives the real use of the
  * lot and may stop the run after it (false: the cost rule). Without it, only the fake providers.
  */
+/** What the scorer receives, in JSON: the report keeps it per lot so a change of the scorer is recomputed without new calls (rescore.mjs). */
+export function scoreInput({documents,readings,catalog:_catalog,...rest}){
+  return {...rest,documents:documents.map(({type,sourcePages})=>({type,sourcePages})),
+    readings:[...readings].map(([pages,reading])=>[pages,{analysis:{points:reading.analysis?.points??[]}}])};
+}
 export async function runBase({provider='oracle',nativeText=false,dossier=false,catalog=undefined,transcription=false,raster='placeholder',only=null,real=null}={}){
   if(!['oracle','noisy','real'].includes(provider)||provider==='real'&&!real?.provider)throw new Error('Provedor de avaliação desconhecido.');
   const scores=[],calls={},attribution=[],results=[];
@@ -101,9 +106,10 @@ export async function runBase({provider='oracle',nativeText=false,dossier=false,
     for(const name of fake.calls)calls[name]=(calls[name]??0)+1;
     const usage=[...prepared.usage,...[...readings.values()].flatMap(reading=>reading.usage??[])],ms=Math.round(performance.now()-started);
     results.push({id:lot.id,prepared,usage,ms});
-    scores.push(scoreLot(lot,{documents:prepared.documents,held:prepared.held,holderDifferences:prepared.holderDifferences,textPages:prepared.report.textPages,
-      readings,pages:prepared.report.pages,dossier:prepared.dossier}));
-    if(provider==='real'&&await real.afterLot?.(lot,usage,ms)===false)break;
+    const input={documents:prepared.documents,held:prepared.held,reviewPages:prepared.reviewPages,holderDifferences:prepared.holderDifferences,
+      textPages:prepared.report.textPages,readings,pages:prepared.report.pages,dossier:prepared.dossier,catalog};
+    scores.push(scoreLot(lot,input));
+    if(provider==='real'&&await real.afterLot?.(lot,usage,ms,scoreInput(input))===false)break;
     }catch(error){
       if(provider!=='real'||!real.onError)throw error;
       if(await real.onError(lot,error,Math.round(performance.now()-started))===false)break;

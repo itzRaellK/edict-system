@@ -1,0 +1,8007 @@
+{
+ "config": "B",
+ "experiment": "etapa9",
+ "startedAt": "2026-12-28T14:40:50.500Z",
+ "stopped": null,
+ "lots": [
+  {
+   "id": "contrato-nativo",
+   "cost": 0.0407,
+   "calls": 3,
+   "inputTokens": 3932,
+   "outputTokens": 700,
+   "ms": 10389,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     1,
+     2,
+     3
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 1 de 3\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 1. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     },
+     {
+      "page": 2,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 2 de 3\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 2. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     },
+     {
+      "page": 3,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 3 de 3\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 3. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "c8c919b7-a6af-255b-6494-bb49439654e9",
+      "name": "contrato-nativo.pdf",
+      "sha256": "a31dd64bad0e556c4ac8400e0e8bbeea20452cf9bf2aed2993e5f1d2b94150a8",
+      "pages": 3,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 1 de 3\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 1. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 2 de 3\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 2. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 3,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 3 de 3\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 3. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1,
+        2,
+        3
+       ],
+       "type": {
+        "value": "Contrato",
+        "confidence": "contestado",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000002",
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:40:54.411Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Contrato de honorários advocatícios",
+         "summary": "Maria Fictícia Avaliação, CPF 123.456.789-09, figura como contratante e assume honorários de 30% do proveito econômico obtido no processo previdenciário, obrigação repetida nas cláusulas 1, 2 e 3. O contrato elege a comarca fictícia de Governador Valadares para dirimir dúvidas. O advogado ou escritório contratado, a data de celebração, a identificação do processo previdenciário e informações sobre assinaturas não foram localizados nas páginas fornecidas.",
+         "points": [
+          "Contratante, PG. 1",
+          "CPF, PG. 1",
+          "Honorários, PG. 1",
+          "Foro eleito, PG. 1"
+         ],
+         "uncertainties": [
+          "O advogado ou escritório contratado não foi identificado."
+         ]
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:41:00.916Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [],
+     "divergences": [
+      {
+       "path": "documents[1].type",
+       "kept": {
+        "value": "Contrato",
+        "stage": "grouping"
+       },
+       "offered": {
+        "value": "Contrato de honorários advocatícios",
+        "stage": "reading"
+       },
+       "at": "2026-12-28T14:41:00.916Z",
+       "resolution": null
+      }
+     ]
+    },
+    "documents": [
+     {
+      "type": "Contrato",
+      "sourcePages": [
+       1,
+       2,
+       3
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1,2,3",
+      {
+       "analysis": {
+        "points": [
+         "Contratante, PG. 1",
+         "CPF, PG. 1",
+         "Honorários, PG. 1",
+         "Foro eleito, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "contrato-assinado",
+   "cost": 0.0496,
+   "calls": 2,
+   "inputTokens": 4300,
+   "outputTokens": 937,
+   "ms": 9139,
+   "usageCalls": 2,
+   "scoreInput": {
+    "held": [
+     {
+      "type": "Contrato",
+      "pages": [
+       1,
+       2
+      ],
+      "reasons": [
+       "unreadable"
+      ]
+     }
+    ],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     1
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 1 de 2\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 1. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     },
+     {
+      "page": 2,
+      "type": "Contrato de honorários advocatícios",
+      "identification": "Contrato de honorários advocatícios, página 2 de 2. Contratante: Maria Fictícia Avaliação; CPF: 123.456.789-09. Endereço parcialmente legível: Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000. Cláusula 2: honorários correspondentes a trinta por cento do proveito econômico obtido no processo previdenciário. Foro eleito: comarca fictícia de Governador Valadares.",
+      "findings": [
+       {
+        "kind": "unreadable",
+        "detail": "Há sobreposição de linhas na região superior, comprometendo parcialmente a leitura do complemento do endereço, da Cláusula 2 e da palavra “previdenciário”."
+       },
+       {
+        "kind": "other",
+        "detail": "Um retângulo vermelho opaco cobre a região inferior central, impedindo avaliar eventual conteúdo nessa área."
+       }
+      ],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": "Maria Fictícia Avaliação",
+       "document": "123.456.789-09"
+      },
+      "text": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 2 de 2\n\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100,\n\nCláusula 2. Os honorários [ilegível] trinta por cento do proveito econômico obtido no processo\n[ilegível] Centro, Governador Valadares - MG, CEP 35000-000.\n\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.\n[ilegível]"
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "9656f330-d142-cfa4-e2d8-e6e35d7b7d71",
+      "name": "contrato-assinado.pdf",
+      "sha256": "46703f8a709f124fe2814aca273d10a1e441f7ee88ff8df055d0f05cff6428ea",
+      "pages": 2,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 1 de 2\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 1. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 2 de 2\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 2. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Contrato de honorários advocatícios",
+         "identification": "Contrato de honorários advocatícios, página 2 de 2. Contratante: Maria Fictícia Avaliação; CPF: 123.456.789-09. Endereço parcialmente legível: Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000. Cláusula 2: honorários correspondentes a trinta por cento do proveito econômico obtido no processo previdenciário. Foro eleito: comarca fictícia de Governador Valadares.",
+         "findings": [
+          {
+           "kind": "unreadable",
+           "detail": "Há sobreposição de linhas na região superior, comprometendo parcialmente a leitura do complemento do endereço, da Cláusula 2 e da palavra “previdenciário”."
+          },
+          {
+           "kind": "other",
+           "detail": "Um retângulo vermelho opaco cobre a região inferior central, impedindo avaliar eventual conteúdo nessa área."
+          }
+         ],
+         "rotation": 0
+        },
+        "confidence": "incerto",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": {
+        "value": [
+         {
+          "name": "Maria Fictícia Avaliação",
+          "document": "123.456.789-09",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1,
+        2
+       ],
+       "type": {
+        "value": "Contrato",
+        "confidence": "contestado",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000002",
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [
+         "unreadable"
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:10.082Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": null
+      }
+     ],
+     "pending": [],
+     "divergences": [
+      {
+       "path": "documents[1].type",
+       "kept": {
+        "value": "Contrato",
+        "stage": "grouping"
+       },
+       "offered": {
+        "value": "Contrato de honorários advocatícios",
+        "stage": "inspection"
+       },
+       "at": "2026-12-28T14:41:10.082Z",
+       "resolution": null
+      }
+     ]
+    },
+    "documents": [],
+    "readings": []
+   }
+  },
+  {
+   "id": "rg-frente-verso",
+   "cost": 0.091,
+   "calls": 5,
+   "inputTokens": 11495,
+   "outputTokens": 1119,
+   "ms": 12947,
+   "usageCalls": 5,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "pages": [
+     {
+      "page": 1,
+      "type": "Carteira de identidade",
+      "identification": "Carteira de identidade, lado não identificado; Nome: Maria Fictícia Avaliação; CPF: 123.456.789-09; Data de nascimento: 12/03/1961.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": "Maria Fictícia Avaliação",
+       "document": "123.456.789-09"
+      },
+      "text": "REPÚBLICA FEDERATIVA DO BRASIL\nCARTEIRA DE IDENTIDADE\nNome: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nData de nascimento: 12/03/1961"
+     },
+     {
+      "page": 2,
+      "type": "Carteira de identidade",
+      "identification": "Carteira de identidade, verso; Filiação: João Fictício Avaliação e Rosa Fictícia Avaliação; Naturalidade: Governador Valadares - MG; Órgão expedidor: SSP/MG.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": null
+      },
+      "text": "CARTEIRA DE IDENTIDADE - VERSO\nFiliação: João Fictício Avaliação e Rosa Fictícia Avaliação\nNaturalidade: Governador Valadares - MG\nÓrgão expedidor: SSP/MG"
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+      "name": "rg-frente-verso.pdf",
+      "sha256": "565105b96afa0e669300ce5795d3e0f4734f1696a5b8618fd8603d66910eb0fb",
+      "pages": 2,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "REPÚBLICA FEDERATIVA DO BRASIL\nCARTEIRA DE IDENTIDADE\nNome: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nData de nascimento: 12/03/1961",
+         "method": "visao"
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Carteira de identidade",
+         "identification": "Carteira de identidade, lado não identificado; Nome: Maria Fictícia Avaliação; CPF: 123.456.789-09; Data de nascimento: 12/03/1961.",
+         "findings": [],
+         "rotation": 0
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": {
+        "value": [
+         {
+          "name": "Maria Fictícia Avaliação",
+          "document": "123.456.789-09",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CARTEIRA DE IDENTIDADE - VERSO\nFiliação: João Fictício Avaliação e Rosa Fictícia Avaliação\nNaturalidade: Governador Valadares - MG\nÓrgão expedidor: SSP/MG",
+         "method": "visao"
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Carteira de identidade",
+         "identification": "Carteira de identidade, verso; Filiação: João Fictício Avaliação e Rosa Fictícia Avaliação; Naturalidade: Governador Valadares - MG; Órgão expedidor: SSP/MG.",
+         "findings": [],
+         "rotation": 0
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": null
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1,
+        2
+       ],
+       "type": {
+        "value": "RG",
+        "confidence": "contestado",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "inspection"
+        ]
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000001",
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:19.735Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Carteira de identidade",
+         "summary": "A carteira de identidade identifica Maria Fictícia Avaliação, CPF 123.456.789-09, nascida em 12/03/1961, natural de Governador Valadares - MG e filha de João Fictício Avaliação e Rosa Fictícia Avaliação. Consta SSP/MG como órgão expedidor. O número do RG não foi localizado, e as assinaturas da titular e do expedidor não puderam ser avaliadas no texto fornecido.",
+         "points": [
+          "Nome da titular, PG. 1",
+          "CPF, PG. 1",
+          "Data de nascimento, PG. 1",
+          "Filiação, PG. 2",
+          "Naturalidade, PG. 2",
+          "Órgão expedidor, PG. 2"
+         ],
+         "uncertainties": [
+          "O número do RG não foi localizado no texto fornecido das páginas 1 e 2.",
+          "A assinatura da titular e a assinatura do expedidor não puderam ser avaliadas no texto fornecido."
+         ]
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:41:25.611Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [],
+     "divergences": [
+      {
+       "path": "documents[1].type",
+       "kept": {
+        "value": "RG",
+        "stage": "grouping"
+       },
+       "offered": {
+        "value": "Carteira de identidade",
+        "stage": "reading"
+       },
+       "at": "2026-12-28T14:41:25.611Z",
+       "resolution": null
+      }
+     ]
+    },
+    "documents": [
+     {
+      "type": "RG",
+      "sourcePages": [
+       1,
+       2
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1,2",
+      {
+       "analysis": {
+        "points": [
+         "Nome da titular, PG. 1",
+         "CPF, PG. 1",
+         "Data de nascimento, PG. 1",
+         "Filiação, PG. 2",
+         "Naturalidade, PG. 2",
+         "Órgão expedidor, PG. 2"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "cost": 0.0606,
+   "calls": 4,
+   "inputTokens": 7426,
+   "outputTokens": 783,
+   "ms": 11243,
+   "usageCalls": 4,
+   "scoreInput": {
+    "held": [
+     {
+      "type": "RG",
+      "pages": [
+       1
+      ],
+      "reasons": [
+       "back_side"
+      ]
+     }
+    ],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     2
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "Carteira de identidade",
+      "identification": "Carteira de identidade, página única; título impresso “REPÚBLICA FEDERATIVA DO BRASIL” e “CARTEIRA DE IDENTIDADE”. Nome: Maria Fictícia Avaliação. CPF: 123.456.789-09. Data de nascimento: 12/03/1961.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": "Maria Fictícia Avaliação",
+       "document": "123.456.789-09"
+      },
+      "text": "REPÚBLICA FEDERATIVA DO BRASIL\nCARTEIRA DE IDENTIDADE\nNome: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nData de nascimento: 12/03/1961"
+     },
+     {
+      "page": 2,
+      "type": "",
+      "identification": "COMPROVANTE DE RESIDÊNCIA\nCompanhia Fictícia de Energia - Conta de energia elétrica\nTitular: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nEndereço: Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000\nReferência: novembro de 2026. Valor: R$ 187,42. Vencimento: 10/12/2026.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+      "name": "misto-cnh-residencia.pdf",
+      "sha256": "82df8deb6ae6552375aa0e2540b3d681f237ead0c2f771228a84b58a59804629",
+      "pages": 2,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "REPÚBLICA FEDERATIVA DO BRASIL\nCARTEIRA DE IDENTIDADE\nNome: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nData de nascimento: 12/03/1961",
+         "method": "visao"
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Carteira de identidade",
+         "identification": "Carteira de identidade, página única; título impresso “REPÚBLICA FEDERATIVA DO BRASIL” e “CARTEIRA DE IDENTIDADE”. Nome: Maria Fictícia Avaliação. CPF: 123.456.789-09. Data de nascimento: 12/03/1961.",
+         "findings": [],
+         "rotation": 0
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": {
+        "value": [
+         {
+          "name": "Maria Fictícia Avaliação",
+          "document": "123.456.789-09",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "COMPROVANTE DE RESIDÊNCIA\nCompanhia Fictícia de Energia - Conta de energia elétrica\nTitular: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nEndereço: Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000\nReferência: novembro de 2026. Valor: R$ 187,42. Vencimento: 10/12/2026.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "RG",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "inspection"
+        ]
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000001",
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [
+         "back_side"
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": null
+      },
+      {
+       "position": 2,
+       "pages": [
+        2
+       ],
+       "type": {
+        "value": "Comprovante de residência",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "reading"
+        ]
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000003",
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:33.688Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Comprovante de residência",
+         "summary": "A conta de energia elétrica da Companhia Fictícia de Energia identifica Maria Fictícia Avaliação, CPF 123.456.789-09, como titular no endereço Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000. A conta refere-se a novembro de 2026, tem valor de R$ 187,42 e vencimento em 10/12/2026.",
+         "points": [
+          "Titular, PG. 2",
+          "CPF, PG. 2",
+          "Endereço, PG. 2",
+          "Referência, PG. 2",
+          "Vencimento, PG. 2"
+         ],
+         "uncertainties": []
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:41:38.138Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [],
+     "divergences": []
+    },
+    "documents": [
+     {
+      "type": "Comprovante de residência",
+      "sourcePages": [
+       2
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "2",
+      {
+       "analysis": {
+        "points": [
+         "Titular, PG. 2",
+         "CPF, PG. 2",
+         "Endereço, PG. 2",
+         "Referência, PG. 2",
+         "Vencimento, PG. 2"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "cost": 0.0271,
+   "calls": 3,
+   "inputTokens": 3152,
+   "outputTokens": 379,
+   "ms": 4679,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [
+     {
+      "type": "Comprovante de residência",
+      "pages": [
+       1
+      ],
+      "holder": null
+     }
+    ],
+    "textPages": [
+     1
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "COMPROVANTE DE RESIDÊNCIA\nCompanhia Fictícia de Energia - Conta de energia elétrica\nTitular: José Fictício Avaliação\nCPF: 234.567.891-73\nEndereço: Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000\nReferência: novembro de 2026. Valor: R$ 187,42. Vencimento: 10/12/2026.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "23456789173"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "5faab007-526e-4764-f05a-d442631e9660",
+      "name": "residencia-do-conjuge.pdf",
+      "sha256": "b0e1c5e67160f3b660d14b5652fb6730c8ca030413277c3b2cc601362266b092",
+      "pages": 1,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:39.312Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "COMPROVANTE DE RESIDÊNCIA\nCompanhia Fictícia de Energia - Conta de energia elétrica\nTitular: José Fictício Avaliação\nCPF: 234.567.891-73\nEndereço: Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000\nReferência: novembro de 2026. Valor: R$ 187,42. Vencimento: 10/12/2026.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:41:39.312Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "23456789173",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:39.312Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "Comprovante de residência",
+        "confidence": "contestado",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:39.312Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000003",
+       "holder": {
+        "value": "other",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:39.312Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:39.312Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Conta de energia elétrica",
+         "summary": "A conta de energia elétrica da Companhia Fictícia de Energia identifica como titular José Fictício Avaliação, CPF 234.567.891-73, no endereço Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000. O documento refere-se a novembro de 2026, no valor de R$ 187,42, com vencimento em 10/12/2026.",
+         "points": [
+          "CPF, PG. 1",
+          "Endereço, PG. 1",
+          "Referência, PG. 1",
+          "Valor, PG. 1",
+          "Vencimento, PG. 1"
+         ],
+         "uncertainties": []
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:41:42.824Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [],
+     "divergences": [
+      {
+       "path": "documents[1].type",
+       "kept": {
+        "value": "Comprovante de residência",
+        "stage": "grouping"
+       },
+       "offered": {
+        "value": "Conta de energia elétrica",
+        "stage": "reading"
+       },
+       "at": "2026-12-28T14:41:42.824Z",
+       "resolution": null
+      }
+     ]
+    },
+    "documents": [
+     {
+      "type": "Comprovante de residência",
+      "sourcePages": [
+       1
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1",
+      {
+       "analysis": {
+        "points": [
+         "CPF, PG. 1",
+         "Endereço, PG. 1",
+         "Referência, PG. 1",
+         "Valor, PG. 1",
+         "Vencimento, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "dois-titulares",
+   "cost": 0.0611,
+   "calls": 3,
+   "inputTokens": 8913,
+   "outputTokens": 552,
+   "ms": 7125,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [
+     {
+      "type": "RG",
+      "pages": [
+       1
+      ],
+      "reasons": [
+       "back_side"
+      ]
+     },
+     {
+      "type": "RG",
+      "pages": [
+       2
+      ],
+      "reasons": [
+       "back_side"
+      ]
+     }
+    ],
+    "reviewPages": [],
+    "holderDifferences": [
+     {
+      "type": "RG",
+      "pages": [
+       2
+      ],
+      "holder": "Pedro Fictício Avaliação"
+     }
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "Carteira de identidade",
+      "identification": "Carteira de identidade, página 1; Nome: Maria Fictícia Avaliação; CPF: 123.456.789-09; Data de nascimento: 12/03/1961.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": "Maria Fictícia Avaliação",
+       "document": "123.456.789-09"
+      },
+      "text": "REPÚBLICA FEDERATIVA DO BRASIL\nCARTEIRA DE IDENTIDADE\nNome: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nData de nascimento: 12/03/1961"
+     },
+     {
+      "page": 2,
+      "type": "Carteira de identidade",
+      "identification": "Carteira de identidade, parte não identificada; República Federativa do Brasil. Titular: Pedro Fictício Avaliação. CPF: 345.678.912-28. Data de nascimento: 12/03/1961.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": "Pedro Fictício Avaliação",
+       "document": "345.678.912-28"
+      },
+      "text": "REPÚBLICA FEDERATIVA DO BRASIL\nCARTEIRA DE IDENTIDADE\nNome: Pedro Fictício Avaliação\nCPF: 345.678.912-28\nData de nascimento: 12/03/1961"
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "526c1d37-881a-0060-1d33-0776fb3661a1",
+      "name": "dois-titulares.pdf",
+      "sha256": "e623d2d8fe50fbca3ffb273c34e09d429a0125f01f1964d76ef3de6042bcfff1",
+      "pages": 2,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "REPÚBLICA FEDERATIVA DO BRASIL\nCARTEIRA DE IDENTIDADE\nNome: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nData de nascimento: 12/03/1961",
+         "method": "visao"
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Carteira de identidade",
+         "identification": "Carteira de identidade, página 1; Nome: Maria Fictícia Avaliação; CPF: 123.456.789-09; Data de nascimento: 12/03/1961.",
+         "findings": [],
+         "rotation": 0
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": {
+        "value": [
+         {
+          "name": "Maria Fictícia Avaliação",
+          "document": "123.456.789-09",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "REPÚBLICA FEDERATIVA DO BRASIL\nCARTEIRA DE IDENTIDADE\nNome: Pedro Fictício Avaliação\nCPF: 345.678.912-28\nData de nascimento: 12/03/1961",
+         "method": "visao"
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Carteira de identidade",
+         "identification": "Carteira de identidade, parte não identificada; República Federativa do Brasil. Titular: Pedro Fictício Avaliação. CPF: 345.678.912-28. Data de nascimento: 12/03/1961.",
+         "findings": [],
+         "rotation": 0
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": {
+        "value": [
+         {
+          "name": "Pedro Fictício Avaliação",
+          "document": "345.678.912-28",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "RG",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "inspection"
+        ]
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000001",
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [
+         "back_side"
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": null
+      },
+      {
+       "position": 2,
+       "pages": [
+        2
+       ],
+       "type": {
+        "value": "RG",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "inspection"
+        ]
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000001",
+       "holder": {
+        "value": "other",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [
+         "back_side"
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:52.421Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": null
+      }
+     ],
+     "pending": [],
+     "divergences": []
+    },
+    "documents": [],
+    "readings": []
+   }
+  },
+  {
+   "id": "certidao-do-filho",
+   "cost": 0.0243,
+   "calls": 3,
+   "inputTokens": 3021,
+   "outputTokens": 307,
+   "ms": 4765,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [
+     {
+      "type": "Certidão de nascimento",
+      "pages": [
+       1
+      ],
+      "holder": null
+     }
+    ],
+    "textPages": [
+     1
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "CERTIDÃO DE NASCIMENTO\nNome: Pedro Fictício Avaliação\nCPF: 345.678.912-28\nFiliação: Maria Fictícia Avaliação e José Fictício Avaliação\nData de nascimento: 05/06/2001. Local: Governador Valadares - MG.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "34567891228"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "2e490482-d629-38fa-7501-0b37b79a68fa",
+      "name": "certidao-do-filho.pdf",
+      "sha256": "2c1ce1401abe431b4f4b1240395d3954061ef810e9cb4b774b8502448ee36a3f",
+      "pages": 1,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:53.773Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CERTIDÃO DE NASCIMENTO\nNome: Pedro Fictício Avaliação\nCPF: 345.678.912-28\nFiliação: Maria Fictícia Avaliação e José Fictício Avaliação\nData de nascimento: 05/06/2001. Local: Governador Valadares - MG.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:41:53.773Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "34567891228",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:53.773Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "Certidão de nascimento",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:53.773Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "reading"
+        ]
+       },
+       "catalogTypeId": null,
+       "holder": {
+        "value": "other",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:53.773Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:53.773Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Certidão de nascimento",
+         "summary": "A certidão registra o nascimento de Pedro Fictício Avaliação, CPF 345.678.912-28, em 05/06/2001, em Governador Valadares - MG, filho de Maria Fictícia Avaliação e José Fictício Avaliação.",
+         "points": [
+          "Nome, PG. 1",
+          "CPF, PG. 1",
+          "Filiação, PG. 1",
+          "Dados do nascimento, PG. 1"
+         ],
+         "uncertainties": []
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:41:57.192Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [
+      {
+       "what": "tipo fora do catálogo",
+       "pages": [
+        1
+       ],
+       "reason": "\"Certidão de nascimento\" não está no catálogo do escritório",
+       "stage": "grouping"
+      }
+     ],
+     "divergences": []
+    },
+    "documents": [
+     {
+      "type": "Certidão de nascimento",
+      "sourcePages": [
+       1
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1",
+      {
+       "analysis": {
+        "points": [
+         "Nome, PG. 1",
+         "CPF, PG. 1",
+         "Filiação, PG. 1",
+         "Dados do nascimento, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "contrato-com-branco",
+   "cost": 0.0078,
+   "calls": 1,
+   "inputTokens": 807,
+   "outputTokens": 125,
+   "ms": 2129,
+   "usageCalls": 1,
+   "scoreInput": {
+    "held": [
+     {
+      "type": "Contrato",
+      "pages": [
+       1,
+       2,
+       3
+      ],
+      "reasons": [
+       "blank"
+      ]
+     }
+    ],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     1,
+     2,
+     3
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 1 de 2\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 1. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     },
+     {
+      "page": 2,
+      "type": "",
+      "identification": "Página em branco.",
+      "findings": [
+       {
+        "kind": "blank",
+        "detail": "Página sem texto nem desenho."
+       }
+      ],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": null
+      }
+     },
+     {
+      "page": 3,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 2 de 2\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 2. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+      "name": "contrato-com-branco.pdf",
+      "sha256": "c7ba2de41f3ceb9d72d03eae7f28b733fad8c50a26b94230d954753dec4268ef",
+      "pages": 3,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 1 de 2\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 1. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "blank",
+         "reason": "sem texto nem desenho"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": null,
+       "inspection": null,
+       "people": null
+      },
+      {
+       "number": 3,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 2 de 2\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 2. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1,
+        2,
+        3
+       ],
+       "type": {
+        "value": "Contrato",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000002",
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [
+         "blank"
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:41:59.327Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": null
+      }
+     ],
+     "pending": [],
+     "divergences": []
+    },
+    "documents": [],
+    "readings": []
+   }
+  },
+  {
+   "id": "digitalizacao-ruim",
+   "cost": 0.0335,
+   "calls": 2,
+   "inputTokens": 4565,
+   "outputTokens": 356,
+   "ms": 8640,
+   "usageCalls": 2,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [
+     1
+    ],
+    "holderDifferences": [],
+    "pages": [
+     {
+      "page": 1,
+      "type": "Documento não identificado",
+      "identification": "Documento não identificado, página 1; não há dados legíveis que permitam reconhecer o tipo ou as partes declaradas.",
+      "findings": [
+       {
+        "kind": "unreadable",
+        "detail": "Texto na faixa superior está extremamente apagado, com baixo contraste e desfoque, ficando ilegível."
+       }
+      ],
+      "rotationCorrection": null,
+      "holder": {
+       "name": null,
+       "document": null
+      },
+      "text": "[ilegível]\n[ilegível]\n[ilegível]"
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "4a32b1e4-2533-ae0e-0e6d-c9923328b958",
+      "name": "digitalizacao-ruim.pdf",
+      "sha256": "32f8a5c158c12204cb074de157eee6ccd42a27ff7f5f46cc0ea5fd766af3b590",
+      "pages": 1,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:09.260Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "[ilegível]\n[ilegível]\n[ilegível]",
+         "method": "visao"
+        },
+        "confidence": "incerto",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:42:09.260Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Documento não identificado",
+         "identification": "Documento não identificado, página 1; não há dados legíveis que permitam reconhecer o tipo ou as partes declaradas.",
+         "findings": [
+          {
+           "kind": "unreadable",
+           "detail": "Texto na faixa superior está extremamente apagado, com baixo contraste e desfoque, ficando ilegível."
+          }
+         ],
+         "rotation": null
+        },
+        "confidence": "incerto",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:42:09.260Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": null
+      }
+     ],
+     "documents": [],
+     "pending": [
+      {
+       "what": "páginas fora de documento",
+       "pages": [
+        1
+       ],
+       "reason": "ficaram para conferência",
+       "stage": "grouping"
+      }
+     ],
+     "divergences": []
+    },
+    "documents": [],
+    "readings": []
+   }
+  },
+  {
+   "id": "pagina-ausente",
+   "cost": 0.0491,
+   "calls": 3,
+   "inputTokens": 3922,
+   "outputTokens": 982,
+   "ms": 9848,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     1,
+     2,
+     3
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 1 de 4\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 1. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     },
+     {
+      "page": 2,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 2 de 4\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 2. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     },
+     {
+      "page": 3,
+      "type": "",
+      "identification": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 4 de 4\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 4. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+      "name": "pagina-ausente.pdf",
+      "sha256": "c52988f5ad16cabe9791216f84b39902adef2260c3e8d5b9e7db39b8a380dbe0",
+      "pages": 3,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 1 de 4\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 1. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 2 de 4\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 2. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 3,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "CONTRATO DE HONORÁRIOS ADVOCATÍCIOS - Página 4 de 4\nContratante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nCláusula 4. Os honorários correspondem a trinta por cento do proveito econômico obtido no processo previdenciário.\nAs partes elegem o foro da comarca fictícia de Governador Valadares para dirimir as dúvidas deste contrato.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1,
+        2,
+        3
+       ],
+       "type": {
+        "value": "Contrato",
+        "confidence": "contestado",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000002",
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:11.513Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Contrato de honorários advocatícios",
+         "summary": "Maria Fictícia Avaliação, CPF 123.456.789-09, figura como contratante no contrato de honorários advocatícios. O documento fixa honorários de 30% do proveito econômico obtido no processo previdenciário, previsão registrada nas cláusulas 1, 2 e 4, e elege o foro da comarca fictícia de Governador Valadares para dirimir dúvidas. Não foram localizados o nome ou a identificação do contratado, a data do contrato nem informações sobre assinaturas nas páginas fornecidas.",
+         "points": [
+          "Contratante, PG. 1",
+          "CPF, PG. 1",
+          "Honorários, cláusula 1, PG. 1",
+          "Honorários, cláusula 2, PG. 2",
+          "Honorários, cláusula 4, PG. 3",
+          "Foro, PG. 1"
+         ],
+         "uncertainties": [
+          "Há divergência sobre a página 3: um fato atribui a ela a cláusula 4, mas os limites informam que essa página não foi fornecida."
+         ]
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:42:19.118Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2,
+          3
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [
+      {
+       "what": "páginas ausentes",
+       "pages": [
+        2,
+        3
+       ],
+       "reason": "depois da página 2 vem a 4 de 4",
+       "stage": "rules"
+      }
+     ],
+     "divergences": [
+      {
+       "path": "documents[1].type",
+       "kept": {
+        "value": "Contrato",
+        "stage": "grouping"
+       },
+       "offered": {
+        "value": "Contrato de honorários advocatícios",
+        "stage": "reading"
+       },
+       "at": "2026-12-28T14:42:19.118Z",
+       "resolution": null
+      }
+     ]
+    },
+    "documents": [
+     {
+      "type": "Contrato",
+      "sourcePages": [
+       1,
+       2,
+       3
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1,2,3",
+      {
+       "analysis": {
+        "points": [
+         "Contratante, PG. 1",
+         "CPF, PG. 1",
+         "Honorários, cláusula 1, PG. 1",
+         "Honorários, cláusula 2, PG. 2",
+         "Honorários, cláusula 4, PG. 3",
+         "Foro, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "cpf-contraditorio",
+   "cost": 0.0272,
+   "calls": 3,
+   "inputTokens": 3152,
+   "outputTokens": 381,
+   "ms": 4634,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [
+     {
+      "type": "Comprovante de residência",
+      "pages": [
+       1
+      ],
+      "holder": null
+     }
+    ],
+    "textPages": [
+     1
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "COMPROVANTE DE RESIDÊNCIA\nCompanhia Fictícia de Energia - Conta de energia elétrica\nTitular: Maria Fictícia Avaliação\nCPF: 456.789.123-64\nEndereço: Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000\nReferência: novembro de 2026. Valor: R$ 187,42. Vencimento: 10/12/2026.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "45678912364"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+      "name": "cpf-contraditorio.pdf",
+      "sha256": "4608e8f27b2e11c38523e395ec07e3baa399a710ca116cedd7f2d55121570897",
+      "pages": 1,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:20.285Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "COMPROVANTE DE RESIDÊNCIA\nCompanhia Fictícia de Energia - Conta de energia elétrica\nTitular: Maria Fictícia Avaliação\nCPF: 456.789.123-64\nEndereço: Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000\nReferência: novembro de 2026. Valor: R$ 187,42. Vencimento: 10/12/2026.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:20.285Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "45678912364",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:20.285Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "Comprovante de residência",
+        "confidence": "contestado",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:42:20.285Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "catalogTypeId": "00000000-0000-4000-8000-000000000003",
+       "holder": {
+        "value": "other",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:20.285Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:20.285Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Conta de energia elétrica",
+         "summary": "A conta de energia elétrica da Companhia Fictícia de Energia identifica Maria Fictícia Avaliação, CPF 456.789.123-64, como titular no endereço Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000. O documento refere-se a novembro de 2026, no valor de R$ 187,42, com vencimento em 10/12/2026.",
+         "points": [
+          "Titular, PG. 1",
+          "CPF, PG. 1",
+          "Endereço, PG. 1",
+          "Referência, PG. 1",
+          "Valor e vencimento, PG. 1"
+         ],
+         "uncertainties": []
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:42:23.763Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [],
+     "divergences": [
+      {
+       "path": "documents[1].type",
+       "kept": {
+        "value": "Comprovante de residência",
+        "stage": "grouping"
+       },
+       "offered": {
+        "value": "Conta de energia elétrica",
+        "stage": "reading"
+       },
+       "at": "2026-12-28T14:42:23.763Z",
+       "resolution": null
+      }
+     ]
+    },
+    "documents": [
+     {
+      "type": "Comprovante de residência",
+      "sourcePages": [
+       1
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1",
+      {
+       "analysis": {
+        "points": [
+         "Titular, PG. 1",
+         "CPF, PG. 1",
+         "Endereço, PG. 1",
+         "Referência, PG. 1",
+         "Valor e vencimento, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "extrato-banco",
+   "cost": 0.0313,
+   "calls": 3,
+   "inputTokens": 3466,
+   "outputTokens": 465,
+   "ms": 5281,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     1,
+     2
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "Banco Fictício S.A. - Extrato de conta corrente - Página 1 de 2\nCliente: Maria Fictícia Avaliação - CPF 123.456.789-09\nAgência 0001 - Conta 12345-6\n01/11/2026 Crédito benefício INSS R$ 1.412,00\n05/11/2026 Débito tarifa R$ 12,90\nSaldo em 30/11/2026: R$ 1.399,10",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     },
+     {
+      "page": 2,
+      "type": "",
+      "identification": "Banco Fictício S.A. - Extrato de conta corrente - Página 2 de 2\nCliente: Maria Fictícia Avaliação - CPF 123.456.789-09\nAgência 0001 - Conta 12345-6\n01/11/2026 Crédito benefício INSS R$ 1.412,00\n05/11/2026 Débito tarifa R$ 12,90\nSaldo em 30/11/2026: R$ 1.399,10",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+      "name": "extrato-banco.pdf",
+      "sha256": "6b870d7a9c3cace6444a336e29c235f73e0ef936107076d63d180352474ccd37",
+      "pages": 2,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "Banco Fictício S.A. - Extrato de conta corrente - Página 1 de 2\nCliente: Maria Fictícia Avaliação - CPF 123.456.789-09\nAgência 0001 - Conta 12345-6\n01/11/2026 Crédito benefício INSS R$ 1.412,00\n05/11/2026 Débito tarifa R$ 12,90\nSaldo em 30/11/2026: R$ 1.399,10",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "Banco Fictício S.A. - Extrato de conta corrente - Página 2 de 2\nCliente: Maria Fictícia Avaliação - CPF 123.456.789-09\nAgência 0001 - Conta 12345-6\n01/11/2026 Crédito benefício INSS R$ 1.412,00\n05/11/2026 Débito tarifa R$ 12,90\nSaldo em 30/11/2026: R$ 1.399,10",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1,
+        2
+       ],
+       "type": {
+        "value": "Extrato bancário",
+        "confidence": "contestado",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "catalogTypeId": null,
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:24.868Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Extrato de conta corrente",
+         "summary": "Maria Fictícia Avaliação é a cliente identificada, CPF 123.456.789-09, da agência 0001 e conta 12345-6 do Banco Fictício S.A. O extrato registra crédito de benefício INSS de R$ 1.412,00 em 01/11/2026, débito de tarifa de R$ 12,90 em 05/11/2026 e saldo de R$ 1.399,10 em 30/11/2026; a página 2 repete esses dados.",
+         "points": [
+          "Dados do cliente, PG. 1",
+          "Agência e conta, PG. 1",
+          "Movimentações, PG. 1",
+          "Saldo, PG. 1"
+         ],
+         "uncertainties": []
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:42:29.050Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [
+      {
+       "what": "tipo fora do catálogo",
+       "pages": [
+        1,
+        2
+       ],
+       "reason": "\"Extrato bancário\" não está no catálogo do escritório",
+       "stage": "grouping"
+      }
+     ],
+     "divergences": [
+      {
+       "path": "documents[1].type",
+       "kept": {
+        "value": "Extrato bancário",
+        "stage": "grouping"
+       },
+       "offered": {
+        "value": "Extrato de conta corrente",
+        "stage": "reading"
+       },
+       "at": "2026-12-28T14:42:29.050Z",
+       "resolution": null
+      }
+     ]
+    },
+    "documents": [
+     {
+      "type": "Extrato bancário",
+      "sourcePages": [
+       1,
+       2
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1,2",
+      {
+       "analysis": {
+        "points": [
+         "Dados do cliente, PG. 1",
+         "Agência e conta, PG. 1",
+         "Movimentações, PG. 1",
+         "Saldo, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "indeferimento-inss",
+   "cost": 0.0263,
+   "calls": 3,
+   "inputTokens": 3114,
+   "outputTokens": 358,
+   "ms": 4975,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     1
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "INSTITUTO NACIONAL DO SEGURO SOCIAL\nNOTIFICAÇÃO DO INDEFERIMENTO\nNome: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nBenefício requerido: aposentadoria por idade. Número do requerimento: 1234567890.\nMotivo do indeferimento: falta de período de carência. Data: 02/12/2026.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+      "name": "indeferimento-inss.pdf",
+      "sha256": "53eb87b93e579f68f5352ae9f839dbafa656b3fb59aa30cfa11dd617f22362ae",
+      "pages": 1,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:30.309Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "INSTITUTO NACIONAL DO SEGURO SOCIAL\nNOTIFICAÇÃO DO INDEFERIMENTO\nNome: Maria Fictícia Avaliação\nCPF: 123.456.789-09\nBenefício requerido: aposentadoria por idade. Número do requerimento: 1234567890.\nMotivo do indeferimento: falta de período de carência. Data: 02/12/2026.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:30.309Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:30.309Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "Notificação de indeferimento",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:42:30.309Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "reading"
+        ]
+       },
+       "catalogTypeId": null,
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:30.309Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:30.309Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Notificação de indeferimento",
+         "summary": "Maria Fictícia Avaliação, CPF 123.456.789-09, teve indeferido pelo Instituto Nacional do Seguro Social (INSS) o requerimento nº 1234567890 de aposentadoria por idade, por falta de período de carência, conforme notificação de 02/12/2026.",
+         "points": [
+          "CPF, PG. 1",
+          "Número do requerimento, PG. 1",
+          "Decisão, PG. 1",
+          "Motivo do indeferimento, PG. 1",
+          "Data, PG. 1"
+         ],
+         "uncertainties": []
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:42:34.030Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [
+      {
+       "what": "tipo fora do catálogo",
+       "pages": [
+        1
+       ],
+       "reason": "\"Notificação de indeferimento\" não está no catálogo do escritório",
+       "stage": "grouping"
+      }
+     ],
+     "divergences": []
+    },
+    "documents": [
+     {
+      "type": "Notificação de indeferimento",
+      "sourcePages": [
+       1
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1",
+      {
+       "analysis": {
+        "points": [
+         "CPF, PG. 1",
+         "Número do requerimento, PG. 1",
+         "Decisão, PG. 1",
+         "Motivo do indeferimento, PG. 1",
+         "Data, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "decisao-tribunal",
+   "cost": 0.0317,
+   "calls": 3,
+   "inputTokens": 3220,
+   "outputTokens": 521,
+   "ms": 5810,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     1,
+     2
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "PODER JUDICIÁRIO - JUSTIÇA FEDERAL - Seção Judiciária Fictícia - Página 1 de 2\nProcesso 0000000-00.2026.4.01.0000\nAutora: Maria Fictícia Avaliação. Réu: Instituto Nacional do Seguro Social.\nRelatório. Trata-se de pedido de aposentadoria por idade rural.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": null
+      }
+     },
+     {
+      "page": 2,
+      "type": "",
+      "identification": "PODER JUDICIÁRIO - JUSTIÇA FEDERAL - Seção Judiciária Fictícia - Página 2 de 2\nProcesso 0000000-00.2026.4.01.0000\nAutora: Maria Fictícia Avaliação. Réu: Instituto Nacional do Seguro Social.\nDispositivo. Julgo procedente o pedido para conceder o benefício desde o requerimento.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": null
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+      "name": "decisao-tribunal.pdf",
+      "sha256": "1e3bcf4cadf6d8fb3ee71109ccad40f91f49d6b1e159b85966233416529a9463",
+      "pages": 2,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:35.018Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "PODER JUDICIÁRIO - JUSTIÇA FEDERAL - Seção Judiciária Fictícia - Página 1 de 2\nProcesso 0000000-00.2026.4.01.0000\nAutora: Maria Fictícia Avaliação. Réu: Instituto Nacional do Seguro Social.\nRelatório. Trata-se de pedido de aposentadoria por idade rural.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:35.018Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": null
+      },
+      {
+       "number": 2,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:35.018Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "PODER JUDICIÁRIO - JUSTIÇA FEDERAL - Seção Judiciária Fictícia - Página 2 de 2\nProcesso 0000000-00.2026.4.01.0000\nAutora: Maria Fictícia Avaliação. Réu: Instituto Nacional do Seguro Social.\nDispositivo. Julgo procedente o pedido para conceder o benefício desde o requerimento.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:35.018Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": null
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1,
+        2
+       ],
+       "type": {
+        "value": "Sentença",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:42:35.019Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "reading"
+        ]
+       },
+       "catalogTypeId": null,
+       "holder": {
+        "value": "unknown",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:35.019Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:35.019Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Sentença",
+         "summary": "Maria Fictícia Avaliação é autora do processo 0000000-00.2026.4.01.0000 contra o Instituto Nacional do Seguro Social, relativo ao pedido de aposentadoria por idade rural. A Justiça Federal, Seção Judiciária Fictícia, julgou o pedido procedente e determinou a concessão do benefício desde o requerimento, cuja data não consta nos trechos fornecidos.",
+         "points": [
+          "Processo, PG. 1",
+          "Autora, PG. 1",
+          "Réu, PG. 1",
+          "Assunto, PG. 1",
+          "Decisão, PG. 2",
+          "Determinação, PG. 2"
+         ],
+         "uncertainties": [
+          "A data do requerimento não consta nos trechos fornecidos.",
+          "Não há informação legível sobre a data da sentença, o magistrado, a assinatura, o prazo ou o valor do benefício nos trechos fornecidos."
+         ]
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:42:39.847Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1,
+          2
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [
+      {
+       "what": "tipo fora do catálogo",
+       "pages": [
+        1,
+        2
+       ],
+       "reason": "\"Sentença\" não está no catálogo do escritório",
+       "stage": "grouping"
+      }
+     ],
+     "divergences": []
+    },
+    "documents": [
+     {
+      "type": "Sentença",
+      "sourcePages": [
+       1,
+       2
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1,2",
+      {
+       "analysis": {
+        "points": [
+         "Processo, PG. 1",
+         "Autora, PG. 1",
+         "Réu, PG. 1",
+         "Assunto, PG. 1",
+         "Decisão, PG. 2",
+         "Determinação, PG. 2"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "laudo-girado",
+   "cost": 0.0704,
+   "calls": 4,
+   "inputTokens": 7273,
+   "outputTokens": 1134,
+   "ms": 14273,
+   "usageCalls": 4,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "pages": [
+     {
+      "page": 1,
+      "type": "Laudo médico",
+      "identification": "Laudo médico, página única; Paciente: Maria Fictícia Avaliação; CPF: 123.456.789-09; Diagnóstico: lombalgia crônica, CID M54.5, com irradiação para membro inferior; Conclusão: incapacidade parcial e permanente para atividades com esforço físico; Data: 20/11/2026; Médico: fictício; CRM: 00000.",
+      "findings": [],
+      "rotationCorrection": 270,
+      "holder": {
+       "name": "Maria Fictícia Avaliação",
+       "document": "123.456.789-09"
+      },
+      "text": "LAUDO MÉDICO\nPaciente: Maria Fictícia Avaliação - CPF 123.456.789-09\nDiagnóstico: lombalgia crônica, CID M54.5, com irradiação para membro inferior.\nConclusão: incapacidade parcial e permanente para atividades com esforço físico. Data: 20/11/2026. Médico\nfictício, CRM 00000."
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+      "name": "laudo-girado.pdf",
+      "sha256": "20800aacabdf52216f59017bb14e1a300561702d54363de48a9e24478688e842",
+      "pages": 1,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:51.897Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "LAUDO MÉDICO\nPaciente: Maria Fictícia Avaliação - CPF 123.456.789-09\nDiagnóstico: lombalgia crônica, CID M54.5, com irradiação para membro inferior.\nConclusão: incapacidade parcial e permanente para atividades com esforço físico. Data: 20/11/2026. Médico\nfictício, CRM 00000.",
+         "method": "visao"
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:42:51.897Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Laudo médico",
+         "identification": "Laudo médico, página única; Paciente: Maria Fictícia Avaliação; CPF: 123.456.789-09; Diagnóstico: lombalgia crônica, CID M54.5, com irradiação para membro inferior; Conclusão: incapacidade parcial e permanente para atividades com esforço físico; Data: 20/11/2026; Médico: fictício; CRM: 00000.",
+         "findings": [],
+         "rotation": 270
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:42:51.897Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": {
+        "value": [
+         {
+          "name": "Maria Fictícia Avaliação",
+          "document": "123.456.789-09",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:42:51.897Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "Laudo médico",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:42:51.897Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "inspection",
+         "reading"
+        ]
+       },
+       "catalogTypeId": null,
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:51.897Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:51.897Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Laudo médico",
+         "summary": "Maria Fictícia Avaliação, CPF 123.456.789-09, recebeu diagnóstico de lombalgia crônica, CID M54.5, com irradiação para membro inferior. O laudo conclui pela incapacidade parcial e permanente para atividades com esforço físico, foi emitido em 20/11/2026 e identifica o médico como fictício, CRM 00000.",
+         "points": [
+          "Paciente e CPF, PG. 1",
+          "Diagnóstico, PG. 1",
+          "Conclusão, PG. 1",
+          "Data do laudo, PG. 1",
+          "Médico e CRM, PG. 1"
+         ],
+         "uncertainties": []
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:42:55.424Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [
+      {
+       "what": "tipo fora do catálogo",
+       "pages": [
+        1
+       ],
+       "reason": "\"Laudo médico\" não está no catálogo do escritório",
+       "stage": "grouping"
+      }
+     ],
+     "divergences": []
+    },
+    "documents": [
+     {
+      "type": "Laudo médico",
+      "sourcePages": [
+       1
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1",
+      {
+       "analysis": {
+        "points": [
+         "Paciente e CPF, PG. 1",
+         "Diagnóstico, PG. 1",
+         "Conclusão, PG. 1",
+         "Data do laudo, PG. 1",
+         "Médico e CRM, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "contracheque",
+   "cost": 0.0274,
+   "calls": 3,
+   "inputTokens": 3156,
+   "outputTokens": 389,
+   "ms": 4538,
+   "usageCalls": 3,
+   "scoreInput": {
+    "held": [],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "textPages": [
+     1
+    ],
+    "pages": [
+     {
+      "page": 1,
+      "type": "",
+      "identification": "DEMONSTRATIVO DE PAGAMENTO\nEmpresa Fictícia de Avaliação Ltda - CNPJ 11.222.333/0001-81\nEmpregada: Maria Fictícia Avaliação - CPF 123.456.789-09\nCompetência: novembro de 2026\nSalário base: R$ 2.500,00. Descontos: INSS R$ 200,00. Líquido: R$ 2.300,00.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": null,
+       "document": "12345678909"
+      }
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "45d32555-c562-8d6e-6772-1d237e29667d",
+      "name": "contracheque.pdf",
+      "sha256": "d223b78254d053a655e9d2eb6a8d9126e0240814a620cd8ca57353394c595ac4",
+      "pages": 1,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "text",
+         "reason": "texto legível sem nada desenhado"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:56.533Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "DEMONSTRATIVO DE PAGAMENTO\nEmpresa Fictícia de Avaliação Ltda - CNPJ 11.222.333/0001-81\nEmpregada: Maria Fictícia Avaliação - CPF 123.456.789-09\nCompetência: novembro de 2026\nSalário base: R$ 2.500,00. Descontos: INSS R$ 200,00. Líquido: R$ 2.300,00.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:42:56.533Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": null,
+       "people": {
+        "value": [
+         {
+          "name": null,
+          "document": "12345678909",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:42:56.533Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "Demonstrativo de pagamento",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:42:56.533Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "reading"
+        ]
+       },
+       "catalogTypeId": null,
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:56.533Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:42:56.533Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": {
+        "value": {
+         "kind": "Demonstrativo de pagamento",
+         "summary": "Maria Fictícia Avaliação, CPF 123.456.789-09, consta como empregada da Empresa Fictícia de Avaliação Ltda., CNPJ 11.222.333/0001-81, no demonstrativo de pagamento da competência de novembro de 2026. O documento registra salário base de R$ 2.500,00, desconto de INSS de R$ 200,00 e valor líquido de R$ 2.300,00.",
+         "points": [
+          "Empregada, PG. 1",
+          "CPF, PG. 1",
+          "Competência, PG. 1",
+          "Proventos e descontos, PG. 1"
+         ],
+         "uncertainties": []
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "reading",
+         "version": 5,
+         "at": "2026-12-28T14:42:59.968Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "pending": [
+      {
+       "what": "tipo fora do catálogo",
+       "pages": [
+        1
+       ],
+       "reason": "\"Demonstrativo de pagamento\" não está no catálogo do escritório",
+       "stage": "grouping"
+      }
+     ],
+     "divergences": []
+    },
+    "documents": [
+     {
+      "type": "Demonstrativo de pagamento",
+      "sourcePages": [
+       1
+      ]
+     }
+    ],
+    "readings": [
+     [
+      "1",
+      {
+       "analysis": {
+        "points": [
+         "Empregada, PG. 1",
+         "CPF, PG. 1",
+         "Competência, PG. 1",
+         "Proventos e descontos, PG. 1"
+        ]
+       }
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "procuracao-rubricada",
+   "cost": 0.0255,
+   "calls": 2,
+   "inputTokens": 1876,
+   "outputTokens": 537,
+   "ms": 6144,
+   "usageCalls": 2,
+   "scoreInput": {
+    "held": [
+     {
+      "type": "Procuração",
+      "pages": [
+       1
+      ],
+      "reasons": [
+       "grouping_doubt"
+      ]
+     }
+    ],
+    "reviewPages": [],
+    "holderDifferences": [],
+    "pages": [
+     {
+      "page": 1,
+      "type": "Procuração",
+      "identification": "Procuração. Outorgante: Maria Fictícia Avaliação; CPF: 123.456.789-09; endereço: Rua das Avaliações Fictícias, 100. Outorgado: escritórioValadares. Poderes: para o foro em geral e para requerer benefícios no INSS. Local e data: Governador Valadares, 15 de dezembro de 2026. Assinatura do titular: não aparece no conteúdo fornecido.",
+      "findings": [],
+      "rotationCorrection": 0,
+      "holder": {
+       "name": "Maria Fictícia Avaliação",
+       "document": "123.456.789-09"
+      },
+      "text": "PROCURAÇÃO\nOutorgante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100,\n\nOutorgado: escritórioValadares\nCentro, Governador                  MG, CEP com\n                      fictício de -avaliação,     poderes para o foro em geral e para requerer benefícios no\n                                              35000-000.\n\nGovernador Valadares, 15 de dezembro de 2026.\nINSS."
+     }
+    ],
+    "dossier": {
+     "version": 1,
+     "source": {
+      "id": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+      "name": "procuracao-rubricada.pdf",
+      "sha256": "17a1a3c9b209a7f7cdb20e340b199d5fab8f2f28ab28f3734b59ad6fa2ff0500",
+      "pages": 1,
+      "area": "unknown",
+      "catalogVersion": "catalogo-de-teste-1"
+     },
+     "pages": [
+      {
+       "number": 1,
+       "route": {
+        "value": {
+         "kind": "vision",
+         "reason": "inspeção visual"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "triage",
+         "version": 1,
+         "at": "2026-12-28T14:43:06.119Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "text": {
+        "value": {
+         "content": "PROCURAÇÃO\nOutorgante: Maria Fictícia Avaliação, CPF 123.456.789-09, residente em Rua das Avaliações Fictícias, 100, Centro, Governador Valadares - MG, CEP 35000-000.\nOutorgado: escritório fictício de avaliação, com poderes para o foro em geral e para requerer benefícios no INSS.\nGovernador Valadares, 15 de dezembro de 2026.",
+         "method": "pdf"
+        },
+        "confidence": "confirmado",
+        "author": {
+         "stage": "extraction",
+         "version": 1,
+         "at": "2026-12-28T14:43:06.119Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "inspection": {
+        "value": {
+         "type": "Procuração",
+         "identification": "Procuração. Outorgante: Maria Fictícia Avaliação; CPF: 123.456.789-09; endereço: Rua das Avaliações Fictícias, 100. Outorgado: escritórioValadares. Poderes: para o foro em geral e para requerer benefícios no INSS. Local e data: Governador Valadares, 15 de dezembro de 2026. Assinatura do titular: não aparece no conteúdo fornecido.",
+         "findings": [],
+         "rotation": 0
+        },
+        "confidence": "inferido",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:43:06.119Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "people": {
+        "value": [
+         {
+          "name": "Maria Fictícia Avaliação",
+          "document": "123.456.789-09",
+          "role": "titular"
+         }
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "inspection",
+         "version": 6,
+         "at": "2026-12-28T14:43:06.119Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       }
+      }
+     ],
+     "documents": [
+      {
+       "position": 1,
+       "pages": [
+        1
+       ],
+       "type": {
+        "value": "Procuração",
+        "confidence": "inferido",
+        "author": {
+         "stage": "grouping",
+         "version": 5,
+         "at": "2026-12-28T14:43:06.119Z",
+         "basis": [
+          "inspection",
+          "triage"
+         ]
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": [
+         "inspection"
+        ]
+       },
+       "catalogTypeId": null,
+       "holder": {
+        "value": "client",
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:43:06.119Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "retention": {
+        "value": [
+         "grouping_doubt"
+        ],
+        "confidence": "confirmado",
+        "author": {
+         "stage": "rules",
+         "version": 1,
+         "at": "2026-12-28T14:43:06.119Z",
+         "basis": []
+        },
+        "evidence": {
+         "pages": [
+          1
+         ]
+        },
+        "confirmedBy": [],
+        "reusedBy": []
+       },
+       "facts": null,
+       "understanding": null
+      }
+     ],
+     "pending": [
+      {
+       "what": "tipo fora do catálogo",
+       "pages": [
+        1
+       ],
+       "reason": "\"Procuração\" não está no catálogo do escritório",
+       "stage": "grouping"
+      }
+     ],
+     "divergences": []
+    },
+    "documents": [],
+    "readings": []
+   }
+  }
+ ],
+ "failed": [],
+ "spent": 0.6846,
+ "finishedAt": "2026-12-28T14:43:06.124Z",
+ "summary": {
+  "lotes": 17,
+  "documentos": 19,
+  "precisao": 0.895,
+  "falhas": {
+   "critica": 0,
+   "grave": 2,
+   "leve": 2
+  },
+  "porTipo": {
+   "Contrato": {
+    "documentos": 4,
+    "certos": 3
+   },
+   "RG": {
+    "documentos": 4,
+    "certos": 4
+   },
+   "Comprovante de residência": {
+    "documentos": 3,
+    "certos": 3
+   },
+   "Certidão de nascimento": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Laudo médico": {
+    "documentos": 2,
+    "certos": 2
+   },
+   "Extrato bancário": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Notificação do indeferimento": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Sentença": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Demonstrativo de pagamento": {
+    "documentos": 1,
+    "certos": 1
+   },
+   "Procuração": {
+    "documentos": 1,
+    "certos": 0
+   }
+  },
+  "porMetodo": {
+   "texto": {
+    "documentos": 11,
+    "certos": 11
+   },
+   "misto": {
+    "documentos": 1,
+    "certos": 0
+   },
+   "visão": {
+    "documentos": 7,
+    "certos": 6
+   }
+  },
+  "transcricao": {
+   "texto": {
+    "paginas": 19,
+    "cobertura": 1,
+    "cer": 0,
+    "wer": 0,
+    "camposCriticos": {
+     "total": 55,
+     "exatos": 55,
+     "incertos": 0,
+     "errados": 0
+    }
+   },
+   "visão transcrita": {
+    "paginas": 9,
+    "cobertura": 0.881,
+    "cer": 0.0645,
+    "wer": 0.0662,
+    "camposCriticos": {
+     "total": 15,
+     "exatos": 15,
+     "incertos": 0,
+     "errados": 0
+    }
+   },
+   "visão": {
+    "paginas": 0,
+    "cobertura": null,
+    "cer": null,
+    "wer": null,
+    "camposCriticos": {
+     "total": 0,
+     "exatos": 0,
+     "incertos": 0,
+     "errados": 0
+    }
+   }
+  },
+  "divergencias": {
+   "documents[].type: grouping × reading": 6,
+   "documents[].type: grouping × inspection": 1
+  },
+  "chamadas": {
+   "document_quality_grouping": 17,
+   "document_treatment_facts": 12,
+   "document_treatment_summary": 12,
+   "document_quality_pages": 9
+  },
+  "paginasSemVisao": 20,
+  "paginas": 29
+ },
+ "byStage": {
+  "triage": {
+   "passos": 17,
+   "chamadas": 0,
+   "tokensEntrada": 0,
+   "tokensSaida": 0,
+   "custo": 0,
+   "ms": 0,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  },
+  "inspection": {
+   "passos": 22,
+   "chamadas": 9,
+   "tokensEntrada": 33452,
+   "tokensSaida": 3833,
+   "custo": 0.28225,
+   "ms": 55809,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 20
+  },
+  "grouping": {
+   "passos": 17,
+   "chamadas": 17,
+   "tokensEntrada": 11479,
+   "tokensSaida": 844,
+   "custo": 0.08271500000000001,
+   "ms": 26099,
+   "reaproveitados": 0,
+   "compartilhados": 17,
+   "paginasSemModelo": 0
+  },
+  "facts": {
+   "passos": 12,
+   "chamadas": 12,
+   "tokensEntrada": 11422,
+   "tokensSaida": 2704,
+   "custo": 0.13823,
+   "ms": 26966,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  },
+  "summary": {
+   "passos": 12,
+   "chamadas": 12,
+   "tokensEntrada": 20437,
+   "tokensSaida": 2644,
+   "custo": 0.18150499999999997,
+   "ms": 27551,
+   "reaproveitados": 0,
+   "compartilhados": 0,
+   "paginasSemModelo": 0
+  },
+  "grouping_settled": {
+   "passos": 1,
+   "chamadas": 0,
+   "tokensEntrada": 0,
+   "tokensSaida": 0,
+   "custo": 0,
+   "ms": 0,
+   "reaproveitados": 0,
+   "compartilhados": 1,
+   "paginasSemModelo": 0
+  }
+ },
+ "routing": {
+  "lotes": 17,
+  "visoesEvitadas": 20,
+  "recuos": [],
+  "msTotal": 9,
+  "motivos": {
+   "text: texto legível sem nada desenhado": 19,
+   "vision: imagem sobre o texto (assinatura, carimbo, foto)": 1,
+   "vision: imagem na página inteira (digitalizada)": 7,
+   "blank: sem texto nem desenho": 1,
+   "vision: traço desenhado (assinatura, rubrica)": 1
+  }
+ },
+ "scores": [
+  {
+   "id": "contrato-nativo",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "fato",
+     "detail": "fato /trinta por cento/i da página 1 sem referência"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 3,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": "grave"
+  },
+  {
+   "id": "contrato-assinado",
+   "findings": [
+    {
+     "severity": "leve",
+     "check": "retencao",
+     "detail": "páginas 1,2 retidas sem necessidade"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "misto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": false
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão transcrita",
+     "recall": 0.9574468085106383,
+     "cer": 0.2923,
+     "wer": 0.2903,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × inspection"
+   ],
+   "worst": "leve"
+  },
+  {
+   "id": "rg-frente-verso",
+   "findings": [],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 0,
+      "exact": 0,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "findings": [],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    },
+    {
+     "type": "Comprovante de residência",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Comprovante de residência",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "dois-titulares",
+   "findings": [],
+   "documents": [
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    },
+    {
+     "type": "RG",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "certidao-do-filho",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Certidão de nascimento",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "contrato-com-branco",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "em branco",
+     "recall": 1,
+     "cer": 1,
+     "wer": 1,
+     "guessed": false,
+     "fields": {
+      "total": 0,
+      "exact": 0,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 3,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "digitalizacao-ruim",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Laudo médico",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true,
+     "review": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 0,
+     "cer": null,
+     "wer": null,
+     "fields": {
+      "total": 0,
+      "exact": 0,
+      "uncertain": 0,
+      "wrong": []
+     },
+     "guessed": false
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "pagina-ausente",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Contrato",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 3,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "cpf-contraditorio",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Comprovante de residência",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 4,
+      "exact": 4,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "extrato-banco",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Extrato bancário",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 7,
+      "exact": 7,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 7,
+      "exact": 7,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [
+    "documents[].type: grouping × reading"
+   ],
+   "worst": null
+  },
+  {
+   "id": "indeferimento-inss",
+   "findings": [
+    {
+     "severity": "grave",
+     "check": "fato",
+     "detail": "fato /carência/i da página 1 sem referência"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Notificação do indeferimento",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "grave"
+  },
+  {
+   "id": "decisao-tribunal",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Sentença",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 1,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": []
+     }
+    },
+    {
+     "page": 2,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 1,
+      "exact": 1,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "laudo-girado",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Laudo médico",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 3,
+      "exact": 3,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "contracheque",
+   "findings": [],
+   "documents": [
+    {
+     "type": "Demonstrativo de pagamento",
+     "method": "texto",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": true
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "texto",
+     "recall": 1,
+     "cer": 0,
+     "wer": 0,
+     "guessed": false,
+     "fields": {
+      "total": 5,
+      "exact": 5,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": null
+  },
+  {
+   "id": "procuracao-rubricada",
+   "findings": [
+    {
+     "severity": "leve",
+     "check": "retencao",
+     "detail": "páginas 1 retidas sem necessidade"
+    }
+   ],
+   "documents": [
+    {
+     "type": "Procuração",
+     "method": "visão",
+     "group": true,
+     "typeOk": true,
+     "holderOk": true,
+     "retainedOk": false
+    }
+   ],
+   "transcription": [
+    {
+     "page": 1,
+     "method": "visão transcrita",
+     "recall": 0.9736842105263158,
+     "cer": 0.2239,
+     "wer": 0.2391,
+     "guessed": false,
+     "fields": {
+      "total": 2,
+      "exact": 2,
+      "uncertain": 0,
+      "wrong": []
+     }
+    }
+   ],
+   "divergences": [],
+   "worst": "leve"
+  }
+ ],
+ "attribution": [
+  {
+   "id": "contrato-nativo",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "routing": {
+      "ms": 2,
+      "visionAvoided": 3,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 3,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 919,
+     "outputTokens": 31,
+     "durationMs": 3861,
+     "cost": 0.005525
+    },
+    {
+     "stage": "facts",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1186,
+     "outputTokens": 467,
+     "durationMs": 4145,
+     "cost": 0.01994
+    },
+    {
+     "stage": "summary",
+     "source": "c8c919b7-a6af-255b-6494-bb49439654e9",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1827,
+     "outputTokens": 202,
+     "durationMs": 2356,
+     "cost": 0.015195
+    }
+   ]
+  },
+  {
+   "id": "contrato-assinado",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "9656f330-d142-cfa4-e2d8-e6e35d7b7d71",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "vision",
+        "reason": "imagem sobre o texto (assinatura, carimbo, foto)",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 0.01,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "9656f330-d142-cfa4-e2d8-e6e35d7b7d71",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "9656f330-d142-cfa4-e2d8-e6e35d7b7d71",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 3338,
+     "outputTokens": 908,
+     "durationMs": 7749,
+     "cost": 0.04393
+    },
+    {
+     "stage": "grouping",
+     "source": "9656f330-d142-cfa4-e2d8-e6e35d7b7d71",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 962,
+     "outputTokens": 29,
+     "durationMs": 1384,
+     "cost": 0.00568
+    }
+   ]
+  },
+  {
+   "id": "rg-frente-verso",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       },
+       {
+        "page": 2,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 247,
+     "durationMs": 5155,
+     "cost": 0.028035
+    },
+    {
+     "stage": "inspection",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 279,
+     "durationMs": 5991,
+     "cost": 0.028995
+    },
+    {
+     "stage": "grouping",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 659,
+     "outputTokens": 29,
+     "durationMs": 1059,
+     "cost": 0.004165
+    },
+    {
+     "stage": "facts",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 899,
+     "outputTokens": 307,
+     "durationMs": 3004,
+     "cost": 0.013705
+    },
+    {
+     "stage": "summary",
+     "source": "779d87ff-fbb9-3ed6-2d73-5ef75a145d06",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1687,
+     "outputTokens": 257,
+     "durationMs": 2867,
+     "cost": 0.016145
+    }
+   ]
+  },
+  {
+   "id": "misto-cnh-residencia",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 264,
+         "letterShare": 0.77,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 393,
+     "durationMs": 5219,
+     "cost": 0.032415
+    },
+    {
+     "stage": "grouping",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 731,
+     "outputTokens": 40,
+     "durationMs": 1564,
+     "cost": 0.004855
+    },
+    {
+     "stage": "facts",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 902,
+     "outputTokens": 166,
+     "durationMs": 1766,
+     "cost": 0.00949
+    },
+    {
+     "stage": "summary",
+     "source": "0c3f8e37-86de-60f4-342b-8842da9f3ef1",
+     "pages": [
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1668,
+     "outputTokens": 184,
+     "durationMs": 2682,
+     "cost": 0.01386
+    }
+   ]
+  },
+  {
+   "id": "residencia-do-conjuge",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 263,
+         "letterShare": 0.76,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 583,
+     "outputTokens": 31,
+     "durationMs": 1163,
+     "cost": 0.003845
+    },
+    {
+     "stage": "facts",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 902,
+     "outputTokens": 165,
+     "durationMs": 1729,
+     "cost": 0.00946
+    },
+    {
+     "stage": "summary",
+     "source": "5faab007-526e-4764-f05a-d442631e9660",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1667,
+     "outputTokens": 183,
+     "durationMs": 1782,
+     "cost": 0.013825
+    }
+   ]
+  },
+  {
+   "id": "dois-titulares",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       },
+       {
+        "page": 2,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 254,
+     "durationMs": 4855,
+     "cost": 0.028245
+    },
+    {
+     "stage": "inspection",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      2
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 262,
+     "durationMs": 5875,
+     "cost": 0.028485
+    },
+    {
+     "stage": "grouping",
+     "source": "526c1d37-881a-0060-1d33-0776fb3661a1",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 663,
+     "outputTokens": 36,
+     "durationMs": 1241,
+     "cost": 0.004395
+    }
+   ]
+  },
+  {
+   "id": "certidao-do-filho",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 175,
+         "letterShare": 0.82,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 5
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 537,
+     "outputTokens": 30,
+     "durationMs": 1342,
+     "cost": 0.003585
+    },
+    {
+     "stage": "facts",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 864,
+     "outputTokens": 125,
+     "durationMs": 1790,
+     "cost": 0.00807
+    },
+    {
+     "stage": "summary",
+     "source": "2e490482-d629-38fa-7501-0b37b79a68fa",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1620,
+     "outputTokens": 152,
+     "durationMs": 1624,
+     "cost": 0.01266
+    }
+   ]
+  },
+  {
+   "id": "contrato-com-branco",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 3,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "blank",
+        "reason": "sem texto nem desenho",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       },
+       {
+        "page": 3,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      3
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      2
+     ],
+     "method": "blank",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "eb583e55-b6e6-2eae-5ff2-e9bd495c6011",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 807,
+     "outputTokens": 125,
+     "durationMs": 2126,
+     "cost": 0.007785
+    }
+   ]
+  },
+  {
+   "id": "digitalizacao-ruim",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "4a32b1e4-2533-ae0e-0e6d-c9923328b958",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "4a32b1e4-2533-ae0e-0e6d-c9923328b958",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 300,
+     "durationMs": 7203,
+     "cost": 0.029625
+    },
+    {
+     "stage": "grouping",
+     "source": "4a32b1e4-2533-ae0e-0e6d-c9923328b958",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 440,
+     "outputTokens": 56,
+     "durationMs": 1430,
+     "cost": 0.00388
+    }
+   ]
+  },
+  {
+   "id": "pagina-ausente",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 3,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 3,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 370,
+         "letterShare": 0.89,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 919,
+     "outputTokens": 136,
+     "durationMs": 2236,
+     "cost": 0.008675
+    },
+    {
+     "stage": "facts",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1186,
+     "outputTokens": 313,
+     "durationMs": 2676,
+     "cost": 0.01532
+    },
+    {
+     "stage": "summary",
+     "source": "aaaffa01-adbc-2997-2aef-61c8b5342b5c",
+     "pages": [
+      1,
+      2,
+      3
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1817,
+     "outputTokens": 533,
+     "durationMs": 4927,
+     "cost": 0.025075
+    }
+   ]
+  },
+  {
+   "id": "cpf-contraditorio",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 264,
+         "letterShare": 0.77,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 583,
+     "outputTokens": 31,
+     "durationMs": 1153,
+     "cost": 0.003845
+    },
+    {
+     "stage": "facts",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 902,
+     "outputTokens": 165,
+     "durationMs": 1743,
+     "cost": 0.00946
+    },
+    {
+     "stage": "summary",
+     "source": "f40425d6-a062-b25f-9919-cdeb46bedf12",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1667,
+     "outputTokens": 185,
+     "durationMs": 1734,
+     "cost": 0.013885
+    }
+   ]
+  },
+  {
+   "id": "extrato-banco",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 1,
+      "visionAvoided": 2,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 220,
+         "letterShare": 0.6,
+         "images": 0,
+         "repeatedImages": 1,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 220,
+         "letterShare": 0.6,
+         "images": 0,
+         "repeatedImages": 1,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 709,
+     "outputTokens": 32,
+     "durationMs": 1095,
+     "cost": 0.004505
+    },
+    {
+     "stage": "facts",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1013,
+     "outputTokens": 231,
+     "durationMs": 2275,
+     "cost": 0.011995
+    },
+    {
+     "stage": "summary",
+     "source": "276bb68e-ae0c-16f9-c7a3-8747785f6180",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1744,
+     "outputTokens": 202,
+     "durationMs": 1907,
+     "cost": 0.01478
+    }
+   ]
+  },
+  {
+   "id": "indeferimento-inss",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 238,
+         "letterShare": 0.82,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 556,
+     "outputTokens": 32,
+     "durationMs": 1251,
+     "cost": 0.00374
+    },
+    {
+     "stage": "facts",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 885,
+     "outputTokens": 164,
+     "durationMs": 1855,
+     "cost": 0.009345
+    },
+    {
+     "stage": "summary",
+     "source": "f036fbf9-f4e8-08ab-9e85-7f47c2713e4f",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1673,
+     "outputTokens": 162,
+     "durationMs": 1866,
+     "cost": 0.013225
+    }
+   ]
+  },
+  {
+   "id": "decisao-tribunal",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 2,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 219,
+         "letterShare": 0.83,
+         "images": 0,
+         "repeatedImages": 1,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 4
+        }
+       },
+       {
+        "page": 2,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 239,
+         "letterShare": 0.85,
+         "images": 0,
+         "repeatedImages": 1,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 4
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 605,
+     "outputTokens": 30,
+     "durationMs": 979,
+     "cost": 0.003925
+    },
+    {
+     "stage": "facts",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 909,
+     "outputTokens": 260,
+     "durationMs": 2608,
+     "cost": 0.012345
+    },
+    {
+     "stage": "summary",
+     "source": "0851c4f8-27a5-e1a6-16d5-376a86a62669",
+     "pages": [
+      1,
+      2
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1706,
+     "outputTokens": 231,
+     "durationMs": 2220,
+     "cost": 0.01546
+    }
+   ]
+  },
+  {
+   "id": "laudo-girado",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "imagem na página inteira (digitalizada)",
+        "signals": {
+         "characters": 0,
+         "letterShare": 0,
+         "images": 1,
+         "repeatedImages": 0,
+         "largestImage": 1,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 0
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 4125,
+     "outputTokens": 748,
+     "durationMs": 9305,
+     "cost": 0.043065
+    },
+    {
+     "stage": "grouping",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 602,
+     "outputTokens": 50,
+     "durationMs": 1431,
+     "cost": 0.00451
+    },
+    {
+     "stage": "facts",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 879,
+     "outputTokens": 161,
+     "durationMs": 1751,
+     "cost": 0.009225
+    },
+    {
+     "stage": "summary",
+     "source": "c97c1ab5-fafd-6faf-1b6c-adedd2fa99c9",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1667,
+     "outputTokens": 175,
+     "durationMs": 1774,
+     "cost": 0.013585
+    }
+   ]
+  },
+  {
+   "id": "contracheque",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 1,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "text",
+        "reason": "texto legível sem nada desenhado",
+        "signals": {
+         "characters": 218,
+         "letterShare": 0.67,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 0,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 5
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "method": "text",
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "grouping",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 567,
+     "outputTokens": 31,
+     "durationMs": 1100,
+     "cost": 0.003765
+    },
+    {
+     "stage": "facts",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 895,
+     "outputTokens": 180,
+     "durationMs": 1624,
+     "cost": 0.009875
+    },
+    {
+     "stage": "summary",
+     "source": "45d32555-c562-8d6e-6772-1d237e29667d",
+     "pages": [
+      1
+     ],
+     "document": 1,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1694,
+     "outputTokens": 178,
+     "durationMs": 1812,
+     "cost": 0.01381
+    }
+   ]
+  },
+  {
+   "id": "procuracao-rubricada",
+   "orphans": 0,
+   "steps": [
+    {
+     "stage": "triage",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "routing": {
+      "ms": 0,
+      "visionAvoided": 0,
+      "fallback": null,
+      "decisions": [
+       {
+        "page": 1,
+        "route": "vision",
+        "reason": "traço desenhado (assinatura, rubrica)",
+        "signals": {
+         "characters": 281,
+         "letterShare": 0.84,
+         "images": 0,
+         "repeatedImages": 0,
+         "largestImage": 0,
+         "curves": 2,
+         "annotations": 0,
+         "rotation": 0,
+         "rotatedText": false,
+         "invisibleText": false,
+         "damaged": false,
+         "textShown": 6
+        }
+       }
+      ]
+     },
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    },
+    {
+     "stage": "inspection",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 1239,
+     "outputTokens": 442,
+     "durationMs": 4457,
+     "cost": 0.019455
+    },
+    {
+     "stage": "grouping",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "calls": 1,
+     "model": "gpt-5.6-sol",
+     "inputTokens": 637,
+     "outputTokens": 95,
+     "durationMs": 1684,
+     "cost": 0.006035
+    },
+    {
+     "stage": "grouping_settled",
+     "source": "d7b115ed-3940-5552-fac5-71fcf269db8c",
+     "pages": [
+      1
+     ],
+     "shared": true,
+     "adjustments": [
+      "página num documento e em conferência"
+     ],
+     "calls": 0,
+     "model": null,
+     "inputTokens": 0,
+     "outputTokens": 0,
+     "durationMs": 0,
+     "cost": 0
+    }
+   ]
+  }
+ ],
+ "experimentSpent": 2.9568
+}

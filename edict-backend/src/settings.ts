@@ -71,14 +71,15 @@ export const SOPHIA_PROMPT_LAYOUT: 'current' | 'cached' = 'cached';
  * Text route of the triage (docs/plans/diagnostico-agentes-documentais.md), experimental and off: in a PDF made by a system,
  * a page with readable text and nothing drawn over it is read from its text instead of the vision model; a blank page is
  * told by code. Any doubt (image, stroke, field, rotation, invisible or damaged text) keeps the vision. Scans are unchanged.
+ * On since 28/12/2026 (etapa 10, bloco 1): type by the text 11 of 11 in the etapa 9, 19 of 28 pages without vision.
  */
-export const NATIVE_TEXT_TRIAGE: boolean = false;
+export const NATIVE_TEXT_TRIAGE: boolean = true;
 /**
  * Ficha documental (docs/plans/pipeline-documental-integrado.md, etapa 4), experimental and off: the treatment also records what
  * each stage produced in one versioned ficha (pages, documents, holder, retention, facts, pending, divergences) and keeps it with the
- * checkpoints. It only records: no decision of the treatment reads it yet.
+ * checkpoints. It only records: no decision of the treatment reads it yet. On since 28/12/2026 (etapa 10, bloco 1).
  */
-export const DOCUMENT_DOSSIER: boolean = false;
+export const DOCUMENT_DOSSIER: boolean = true;
 /**
  * Compartilhamento documental (etapa 6), experimental and off: the treatment uses the office's document type catalog (names and
  * aliases offered to the grouping, markers read by code, folder, file name pattern, back side retention) and holds for review a
@@ -89,8 +90,9 @@ export const DOCUMENT_SHARING: boolean = false;
  * Inspeção e transcrição integradas (etapa 7), experimental and off: the visual inspection of a page also returns its text, exactly
  * as written ([ilegível] where it cannot be read, never completed). The text goes to the ficha and to the reading of the document,
  * without a new vision call; a page with [ilegível] or a visual problem stays marked for a new visual check when needed.
+ * On since 28/12/2026 (etapa 10, bloco 1): measured with the OpenAI; with the pod back, measure the local model again.
  */
-export const INSPECTION_TRANSCRIPTION: boolean = false;
+export const INSPECTION_TRANSCRIPTION: boolean = true;
 /**
  * Busca e Peças sobre a ficha (etapa 8), experimental and off: a section whose text did not change keeps the embedding already stored
  * (selective indexing); a passage with an illegible part comes back marked uncertain in the search; in the pleadings, a page marked

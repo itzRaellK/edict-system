@@ -20,14 +20,14 @@ A ordem proposta pelo usuário foi mantida no conteúdo, mas três dependências
 | ---------- | ------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------- |
 | 1          | Diagnóstico documental                | 1                          | ✅ concluída                                                                                |
 | 2          | Base de avaliação e medição por etapa | 8 e 9 (parte gratuita)     | ✅ concluída (sem gasto)                                                                    |
-| 3          | Triagem determinística de PDFs        | 2                          | 🟡 parte gratuita concluída; qualidade real na etapa 9; desligada                           |
-| 4          | Ficha documental unificada            | 3                          | 🟡 implementada como registro, desligada (`DOCUMENT_DOSSIER`)                               |
+| 3          | Triagem determinística de PDFs        | 2                          | ✅ ligada em 28/12 (bloco 1)                                                                |
+| 4          | Ficha documental unificada            | 3                          | ✅ ligada em 28/12 como registro (bloco 1)                                                  |
 | 5          | Catálogo de tipos do escritório       | 6                          | ✅ banco aplicado (catálogo vazio); tela e uso no tratamento na etapa 6                     |
 | 6          | Compartilhamento entre agentes        | 4                          | 🟡 implementado atrás de `DOCUMENT_SHARING` (desligada) e tela do catálogo pronta           |
-| 7          | Inspeção e transcrição integradas     | 5                          | 🟡 implementada atrás de `INSPECTION_TRANSCRIPTION` (desligada); comparação paga na etapa 9 |
+| 7          | Inspeção e transcrição integradas     | 5                          | ✅ ligada em 28/12 (bloco 1)                                                                |
 | 8          | Integração com RAG e Peças            | 7                          | 🟡 implementada atrás de `DOCUMENT_EVIDENCE` (desligada) |
-| 9          | Avaliação comparativa paga            | 9 (parte paga)             | ✅ executada (US$ 2,27); agrupamento recusado bloqueia a ativação                           |
-| 10         | Consolidação e ativação               | 10                         | ⚪ pendente                                                                                 |
+| 9          | Avaliação comparativa paga            | 9 (parte paga)             | ✅ executada (US$ 2,96 com a rodada da etapa 10)                                            |
+| 10         | Consolidação e ativação               | 10                         | 🟡 bloco 1 ligado; bloco 2 depende do catálogo                                              |
 
 **Orçamento:** sobra cerca de US$ 1,85 de crédito na OpenAI, e as avaliações pagas estão suspensas. As etapas 2 a 6 avançam sem gasto. Todo gasto fica concentrado na etapa 9, uma rodada por hipótese, com teto e reserva por caso (`evals/run.mjs`).
 
@@ -671,7 +671,11 @@ ficha (chave: sha256 do arquivo + versão do formato)
   6. Atualizar o doc 19, o readme do schema `documents`, o AGENTS.md e as fichas dos agentes.
 - **Critérios de conclusão:** todas as chaves ligadas ou descartadas com motivo; documentos antigos funcionando; a documentação atualizada.
 - **Banco:** só o que as etapas 5 e 10 aprovarem.
-- **Estado:** pendente.
+- **Ativação em dois blocos (decisão do usuário em 28/12/2026),** no lugar de uma chave por vez: com cerca de 14 documentos por mês, alguns dias por chave quase não geram dados.
+  - **Bloco 1, ligado em 28/12:** triagem, transcrição e ficha, depois da correção do agrupamento (`settleGrouping`) e da [rodada de conferência](avaliacao-etapa-9.md#rodada-depois-da-correção-28122026).
+  - **Bloco 2, pendente:** cadastrar os tipos reais do escritório em Configurações → Tipos de documento, decidindo quais pedem o verso; depois ligar `DOCUMENT_SHARING` (sem catálogo ele não muda nada) e, por último, `DOCUMENT_EVIDENCE`, acompanhado no uso real das Peças.
+- **Remoção dos caminhos antigos:** só depois do bloco 2.
+- **Estado:** bloco 1 ligado; bloco 2 pendente.
 
 ---
 

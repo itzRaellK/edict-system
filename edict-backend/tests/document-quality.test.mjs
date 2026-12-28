@@ -7,6 +7,9 @@ import {DocumentArchive} from '../dist/document-processing/archive.js';
 import {documentPreparationAgent,documentQualityAgent} from '../dist/agents/document-quality.js';
 import {ServiceError} from '../dist/errors.js';
 import {sophiaFlow} from '../dist/agents/flows.js';
+import {documentPipeline} from '../dist/document-processing/quality.js';
+// The vision path, as before the etapa 10: these synthetic PDFs have a text layer the triage would read instead of the vision.
+Object.assign(documentPipeline,{nativeText:false,dossier:false,transcription:false});
 
 // Both prompt layouts: 'cached' (default) takes the request of a delegation as a JSON string and appends the turn data and
 // the corrections at the end of the input; 'current' takes the request as an object.
@@ -132,11 +135,13 @@ test('prepares a compound PDF, corrects rotation, and retains the source-page ma
   assert.equal((await PDFDocument.load(source.bytes)).getPage(0).getRotation().angle,90);
 });
 
-test('preparation rejects an inconsistent split and withholds uncertain or expired pages',async()=>{
+test('preparation sends an inconsistent split to conferência and withholds uncertain or expired pages',async()=>{
   const source=await pdfInput();
   const quality=new DocumentQuality({respond:async call=>output(call.schemaName==='document_quality_grouping'?
     {documents:[{type:'CNH',pages:[1,2,3,3]}],reviewPages:[]}:reviewed)});
-  await assert.rejects(quality.preparePdf(source,fakeCpf,scope()),/invalid_model_response/);
+  const inconsistent=await quality.preparePdf(source,fakeCpf,scope());
+  assert.deepEqual(inconsistent.documents,[]);
+  assert.deepEqual(inconsistent.reviewPages,[1,2,3,4]);
 
   const uncertain=new DocumentQuality({respond:async call=>output(call.schemaName==='document_quality_grouping'?
     {documents:[{type:'CNH',pages:[1,2]},{type:'Conta de luz',pages:[3,4]}],reviewPages:[]}:reviewed)});
@@ -560,4 +565,25 @@ test('a name the page lists as filiation is not taken as the holder', async () =
   const {pageHolder}=await import('../dist/document-processing/quality.js');
   assert.deepEqual(pageHolder({identification:'Carteira de identidade, verso. Filiação: ROSALINA ALVES RAMOS; EDSON ALLAN KARDEC RAMOS',holder:{name:'EDSON ALLAN KARDEC RAMOS',document:null}}),{name:null,document:null});
   assert.deepEqual(pageHolder({identification:'Carteira de identidade, frente. Nome: ISRAEL KESSLER RAMOS',holder:{name:'ISRAEL KESSLER RAMOS',document:null}}),{name:'ISRAEL KESSLER RAMOS',document:null});
+});
+
+test('agrupamento: resposta estranha nunca derruba o lote; o que fica em dúvida vai para conferência',async()=>{
+  const {settleGrouping}=await import('../dist/document-processing/quality.js');
+  // A página assinada no documento e em reviewPages (etapa 9): fica no documento, que é retido.
+  const doubt=settleGrouping({documents:[{type:'Contrato',pages:[1,2]}],reviewPages:[2]},2);
+  assert.deepEqual(doubt.documents,[{type:'Contrato',pages:[1,2]}]);
+  assert.deepEqual(doubt.reviewPages,[]);
+  assert.deepEqual([...doubt.doubt],[2]);
+  // A página que a resposta esqueceu vai para conferência.
+  const missing=settleGrouping({documents:[{type:'RG',pages:[1]}],reviewPages:[]},2);
+  assert.deepEqual(missing.reviewPages,[2]);
+  assert.equal(missing.adjustments[0],'página fora da resposta');
+  // Página em dois documentos ou inexistente: o lote inteiro fica para conferência.
+  for(const plan of [{documents:[{type:'RG',pages:[1]},{type:'RG',pages:[1,2]}],reviewPages:[]},{documents:[{type:'RG',pages:[1,3]}],reviewPages:[]}]){
+    const all=settleGrouping(plan,2);
+    assert.deepEqual(all.documents,[]);
+    assert.deepEqual(all.reviewPages,[1,2]);
+  }
+  // A resposta certa passa sem ajuste.
+  assert.deepEqual(settleGrouping({documents:[{type:'RG',pages:[1,2]}],reviewPages:[]},2).adjustments,[]);
 });

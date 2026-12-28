@@ -63,9 +63,9 @@ try{
       reserved=estimate;current=lot.id;lotCalls=[];return true;
     },
     // The reservation becomes the real cost; a first lot above 1.5 times the estimate stops the run for the proposal to be revised.
-    async afterLot(lot,usage,ms){
+    async afterLot(lot,usage,ms,scoreInput){
       const measured=measure();await settle(measured.cost);
-      lots.push({id:lot.id,...measured,ms,usageCalls:usage.length});save();
+      lots.push({id:lot.id,...measured,ms,usageCalls:usage.length,scoreInput});save();
       console.log(`${lot.id.padEnd(24)} US$ ${measured.cost.toFixed(4)}  ${(ms/1000).toFixed(1)} s  ${measured.calls} chamadas`);
       if(lots.length+failed.length===1&&measured.cost>estimate*1.5){stopped=`o primeiro lote custou US$ ${measured.cost.toFixed(4)}, mais de 1,5 vez a estimativa (US$ ${estimate}): revisar antes de continuar`;return false;}
       return true;

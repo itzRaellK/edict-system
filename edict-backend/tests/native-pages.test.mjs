@@ -6,6 +6,9 @@ import {randomUUID} from 'node:crypto';
 import {PDFDocument,StandardFonts,degrees,rgb,setTextRenderingMode,TextRenderingMode} from 'pdf-lib';
 import {pageSignals,routePages,textHolder} from '../dist/document-processing/native-pages.js';
 import {DocumentQuality} from '../dist/document-processing/quality.js';
+import {documentPipeline} from '../dist/document-processing/quality.js';
+// The vision path, as before the etapa 10: these synthetic PDFs have a text layer the triage would read instead of the vision.
+Object.assign(documentPipeline,{nativeText:false,dossier:false,transcription:false});
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==','base64');
 const line='Cláusula fictícia de avaliação: o contratante contrata os serviços do escritório fictício conforme as condições.';

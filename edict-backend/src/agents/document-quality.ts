@@ -483,7 +483,7 @@ export function documentPreparationAgent(
             :{client:null,note:'Nenhum cliente cadastrado com este CPF; os PDFs ficaram disponíveis para download. Cadastre o cliente para guardá-los na pasta dele.'});
           // Documents held for confirmation: what they are, why, and the attachments to send again if the person confirms.
           const reasonText={rotation:'não deu para ter certeza do lado certo da página',blank:'página em branco',unreadable:'trecho ilegível',
-            back_side:'só chegou um lado do documento',contested:'a leitura indicou outro tipo de documento'} as const;
+            back_side:'só chegou um lado do documento',contested:'a leitura indicou outro tipo de documento',grouping_doubt:'uma página ficou em dúvida ao separar os documentos'} as const;
           const heldDocuments=result.held.map(item=>({type:item.type,pages:describePages(item.pages,pages,single),reasons:item.reasons.map(reason=>reasonText[reason]),
             documentIds:[...new Set(item.pages.map(number=>pages[number-1]!.sourceId))]}));
           return {...base,status:'completed' as const,preparedDocuments:prepared,preparedDestination:destination,usage:result.usage,

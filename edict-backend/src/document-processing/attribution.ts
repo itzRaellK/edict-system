@@ -20,6 +20,8 @@ export interface DocumentWork {
   method?:'text'|'blank';
   /** Routing of the triage (text route): one decision per page, the time it took and how many vision calls it avoided. */
   routing?:{ms:number;visionAvoided:number;fallback:string|null;decisions:readonly RoutingDecision[]};
+  /** What the code fixed in the model's grouping before using it (a page in a document and in reviewPages, a missing page). */
+  adjustments?:readonly string[];
 }
 /** route: where the page went; reason: why; vision: true when the page stays with the vision (the fallback). */
 export interface RoutingDecision {page:number;route:'text'|'blank'|'vision'|'kept';reason:string;signals?:unknown}

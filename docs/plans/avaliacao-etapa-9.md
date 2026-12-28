@@ -197,3 +197,38 @@ Com as equivalências acima, B fica com 17 de 19 e A com 14 de 19. Nenhum chega 
 1. Corrigir o agrupamento (página repetida em `reviewPages` vai para conferência) e repetir só os 3 lotes que falharam (~US$ 0,15).
 2. Decisões do usuário sobre o avaliador: aceitar variações de grafia do tipo, contar `reviewPages` como retenção e esperar a retenção do RG quando o catálogo pede o verso.
 3. Sobram US$ 2,73 do teto para a nova medição depois da correção.
+
+## Rodada depois da correção (28/12/2026, etapa 10)
+
+Feita com a decisão do usuário de corrigir o agrupamento, ajustar o avaliador e rodar B uma vez.
+
+**Mudanças:**
+- **Agrupamento sem recusa** (`settleGrouping` em `quality.ts`): página num documento e em `reviewPages` fica no documento, retido com `grouping_doubt`; página esquecida vai para conferência; página em dois documentos ou inexistente manda o lote todo para conferência.
+- **Avaliador** (`score.mjs`), medindo o que a pessoa vê:
+  - página em `reviewPages` conta como documento retido, sem tipo a julgar;
+  - a retenção esperada segue o catálogo (tipo com `reviewBackSide` retém o documento de uma página);
+  - tipo comparado sem acento, maiúsculas e "de/do/da/dos/das/e"; outra palavra continua sendo outro tipo.
+- **Relatório** guarda, por lote, o que o avaliador recebeu (`scoreInput`); `evals/documents/rescore.mjs` recalcula a nota sem chamar modelo.
+
+**Resultado (`etapa9-B-4`, US$ 0,6846; experimento em US$ 2,96 de 5,00):**
+
+| Critério | B-2 (23/12) | B-4 (28/12) |
+|---|---|---|
+| Lotes recusados | 1 | **0** |
+| Precisão | 13 de 19 | **17 de 19** (89,5%) |
+| Falhas críticas | 0 | 0 |
+| Tipo pelo texto (triagem) | 10 de 11 | **11 de 11** |
+| Campos críticos | 66/66 | 70/70 exatos, nenhum palpite |
+| Custo por documento | US$ 0,038 | US$ 0,036 |
+| Mediana por lote | 7,3 s | 6,1 s |
+
+**O que ainda erra:**
+- 2 retenções sem necessidade (leves, do lado seguro): o contrato com a página assinada e a procuração rubricada. O modelo põe a página com traço desenhado em conferência, e o documento fica retido para a pessoa confirmar.
+- 2 fatos sem a página certa (graves, na etapa de fatos, iguais em A): "trinta por cento" no contrato e "carência" no indeferimento. Não entram na precisão e não dependem das chaves.
+- **CER da visão transcrita em 6,45%** (limite 5%): vem só das duas páginas com assinatura ou rubrica sobre o texto (29% e 22%, por ordem de linhas; campos exatos). Essas páginas têm camada de texto, e o tratamento usa a camada antes da transcrição (`preparedEvidence`), então o CER delas não chega às etapas seguintes. Nas digitalizações, CER 0.
+
+**Decisão (etapa 10):** bloco 1 ligado (triagem, transcrição e ficha). A precisão geral fica abaixo dos 95%, mas os dois erros restantes são retenções do lado seguro, vindas do agrupamento, e não das chaves ligadas.
+
+**Riscos que ficam:**
+- digitalização de papel assinado (sem camada de texto) não está na base: lá a transcrição seria o texto usado;
+- a transcrição foi medida na OpenAI; com o pod de volta, medir o modelo local.

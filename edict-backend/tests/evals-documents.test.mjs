@@ -77,3 +77,18 @@ test('ficha ligada: o tipo errado do agrupamento é contestado pela inspeção e
   const {scores}=await runBase({provider:'noisy',dossier:true});
   assert.deepEqual(scores.find(score=>score.id==='contracheque').divergences,['documents[].type: grouping × inspection']);
 });
+
+test('avaliador: página em conferência conta como retida, grafia de/do é o mesmo tipo e o RG de um lado só segue o catálogo',async()=>{
+  const {scoreLot}=await import('../evals/documents/score.mjs');
+  const {catalog}=await import('../evals/documents/catalog.mjs');
+  const base={held:[],holderDifferences:[],textPages:[],readings:new Map(),pages:[]};
+  const bad=lots.find(lot=>lot.id==='digitalizacao-ruim');
+  assert.equal(scoreLot(bad,{...base,documents:[],reviewPages:[1]}).worst,null);
+  const denial=lots.find(lot=>lot.id==='indeferimento-inss');
+  assert.ok(!scoreLot(denial,{...base,documents:[{type:'Notificação de indeferimento',sourcePages:[1]}]}).findings.some(item=>item.check==='tipo'));
+  assert.ok(scoreLot(denial,{...base,documents:[{type:'Notificação de exigência',sourcePages:[1]}]}).findings.some(item=>item.check==='tipo'));
+  const two=lots.find(lot=>lot.id==='dois-titulares');
+  const held={...base,documents:[],held:[{type:'RG',pages:[1]},{type:'RG',pages:[2]}],holderDifferences:[{pages:[2]}]};
+  assert.equal(scoreLot(two,{...held,catalog}).worst,null);
+  assert.ok(scoreLot(two,held).findings.some(item=>item.check==='retencao'));
+});

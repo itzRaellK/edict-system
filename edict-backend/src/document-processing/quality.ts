@@ -138,7 +138,33 @@ export function documentType(value:string){
 }
 
 /** back_side: the catalog asks for both sides and only one arrived; contested: the reading contests the type of the grouping. */
-export type HeldReason='rotation'|'blank'|'unreadable'|'back_side'|'contested';
+export type HeldReason='rotation'|'blank'|'unreadable'|'back_side'|'contested'|'grouping_doubt';
+
+/**
+ * The grouping answer as the treatment uses it. An odd structure never fails the lot: what is in doubt goes to the person's
+ * conferência (etapa 9: the model put a signed or unreadable page in a document and in reviewPages, and the whole lot failed).
+ * - a page in a document and in reviewPages stays in the document, and the document is held (`grouping_doubt`);
+ * - a page the answer left out goes to reviewPages;
+ * - a page in two documents, or a page that does not exist, sends the whole lot to reviewPages.
+ */
+export function settleGrouping(plan:{documents:readonly {type:string;pages:readonly number[]}[];reviewPages:readonly number[]},pageCount:number){
+  const adjustments:string[]=[],doubt=new Set<number>();
+  const valid=(page:number)=>Number.isInteger(page)&&page>=1&&page<=pageCount;
+  const placed=plan.documents.flatMap(item=>item.pages);
+  if(placed.some(page=>!valid(page))||plan.reviewPages.some(page=>!valid(page))||new Set(placed).size!==placed.length){
+    adjustments.push(placed.some(page=>!valid(page))||plan.reviewPages.some(page=>!valid(page))?'página inexistente na resposta':'página em mais de um documento');
+    return {documents:[] as {type:string;pages:number[]}[],reviewPages:Array.from({length:pageCount},(_,index)=>index+1),doubt,adjustments};
+  }
+  const inDocuments=new Set(placed),review=new Set<number>();
+  for(const page of plan.reviewPages){
+    if(inDocuments.has(page))doubt.add(page);
+    else review.add(page);
+  }
+  if(doubt.size)adjustments.push('página num documento e em conferência');
+  const missing=Array.from({length:pageCount},(_,index)=>index+1).filter(page=>!inDocuments.has(page)&&!review.has(page));
+  if(missing.length){adjustments.push('página fora da resposta');for(const page of missing)review.add(page);}
+  return {documents:plan.documents.map(item=>({type:item.type,pages:[...item.pages]})),reviewPages:[...review].sort((a,b)=>a-b),doubt,adjustments};
+}
 export interface HolderDifference {type:string;pages:number[];holder:string|null}
 const plain=(value:string)=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toUpperCase().replace(/[^A-Z ]/g,' ').split(/\s+/).filter(Boolean);
 function fiscalIdentifier(raw:string|null){
@@ -257,11 +283,17 @@ function recordDossier(source:QualityInput,report:QualityReport,groups:readonly 
   return dossier;
 }
 
+/**
+ * The keys of the treatment as every DocumentQuality without explicit ones reads them: the values of settings.ts. Production never
+ * changes this object; the tests of the vision path (synthetic PDFs with a text layer) set the keys off here before they run.
+ */
+export const documentPipeline={nativeText:NATIVE_TEXT_TRIAGE,dossier:DOCUMENT_DOSSIER,transcription:INSPECTION_TRANSCRIPTION};
+
 export class DocumentQuality {
   constructor(private readonly provider:ModelProvider,private readonly inspectionProfile:DocumentInspectionProfile=DOCUMENT_INSPECTION_PROFILE,
-    private readonly inspectionStrategy:DocumentInspectionStrategy='visual',private readonly nativeText:boolean=NATIVE_TEXT_TRIAGE,
-    private readonly dossier:boolean=DOCUMENT_DOSSIER,
-    private readonly transcription:boolean=INSPECTION_TRANSCRIPTION){}
+    private readonly inspectionStrategy:DocumentInspectionStrategy='visual',private readonly nativeText:boolean=documentPipeline.nativeText,
+    private readonly dossier:boolean=documentPipeline.dossier,
+    private readonly transcription:boolean=documentPipeline.transcription){}
 
   private async ask<T extends z.ZodType>(schema:T,schemaName:string,instructions:string,input:ResponseInputItem[],scope:QualityScope,usage:Usage[],model=executionSettings.agents.flows.documentQuality):Promise<z.output<T>>{
     scope.signal.throwIfAborted();
@@ -498,12 +530,11 @@ export class DocumentQuality {
       (report.textPages?.length?' Páginas com readFrom pdf_text não passaram pela inspeção visual: type está vazio e identification traz o texto da própria página; deduza o tipo pelo texto e agrupe normalmente.':'')+
       (shared?' Tipos do catálogo do escritório: '+JSON.stringify(shared.types.map(type=>({name:type.name,...(type.aliases.length?{aliases:type.aliases}:{}),...(type.description?{description:type.description}:{})})))+'. Quando o documento for de um desses tipos, use em type o name exato do catálogo. catalogType numa página é o tipo que o código reconheceu pelo título; confirme pelo conteúdo. Se nenhum tipo do catálogo servir, proponha um nome curto.':''),
       [{role:'user',content:JSON.stringify(report.pages.map(({holder:_holder,...page},index)=>({...page,subject:pageHolder(report.pages[index]!).name,...(report.textPages?.includes(page.page)?{readFrom:'pdf_text'}:{}),...(markers[index]?{catalogType:markers[index]!.type.name}:{})})))}],scope,usage,executionSettings.agents.flows.documentAnalysis));
-    const review=new Set(plan.reviewPages);
-    const all=[...plan.documents.flatMap(item=>item.pages),...plan.reviewPages];
-    if(all.length!==report.pages.length||new Set(all).size!==all.length||all.some(page=>page>report.pages.length)){
-      throw new ServiceError('invalid_model_response',502);
-    }
     if(!cachedPlan.success)await scope.checkpoints?.write(planKey,plan);
+    const settled=settleGrouping(plan,report.pages.length);
+    if(settled.adjustments.length)await documentRecord('grouping_settled',{...lot,adjustments:settled.adjustments});
+    plan.documents=settled.documents;plan.reviewPages=settled.reviewPages;
+    const review=new Set(plan.reviewPages),all=[...plan.documents.flatMap(item=>item.pages),...plan.reviewPages];
 
     const holderDifferences:HolderDifference[]=[];
     for(const group of plan.documents){
@@ -542,6 +573,7 @@ export class DocumentQuality {
         const page=report.pages[number-1]!;
         if(page.rotationCorrection===null)reasons.add('rotation');
         for(const finding of page.findings)if(finding.kind==='blank'||finding.kind==='unreadable')reasons.add(finding.kind);
+        if(settled.doubt.has(number))reasons.add('grouping_doubt');
       }
       if(reasons.size&&!acceptHeld&&!keepTogether){
         held.push({type,pages,reasons:[...reasons]});

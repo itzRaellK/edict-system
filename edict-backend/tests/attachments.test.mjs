@@ -10,6 +10,9 @@ import {readWithRetry} from '../dist/document-processing/reading.js';
 import {ServiceError} from '../dist/errors.js';
 import {sharedLimit} from '../dist/parallel.js';
 import {STATISTICS,RecordStatisticsRequest,recordStatistics} from '../dist/record-statistics.js';
+import {documentPipeline} from '../dist/document-processing/quality.js';
+// The vision path, as before the etapa 10: these synthetic PDFs have a text layer the triage would read instead of the vision.
+Object.assign(documentPipeline,{nativeText:false,dossier:false,transcription:false});
 
 const signal=new AbortController().signal,answer=value=>({text:JSON.stringify(value),model:'fake',inputTokens:1,outputTokens:1});
 const files=[{id:'a',name:'01 - PROCURAÇÃO.pdf'},{id:'b',name:'10 - PA.pdf'}];

@@ -7,6 +7,9 @@ import {randomUUID} from 'node:crypto';
 import {PDFDocument} from 'pdf-lib';
 import {DocumentArchive} from '../dist/document-processing/archive.js';
 import {documentPreparationAgent} from '../dist/agents/document-quality.js';
+import {documentPipeline} from '../dist/document-processing/quality.js';
+// The vision path, as before the etapa 10: these synthetic PDFs have a text layer the triage would read instead of the vision.
+Object.assign(documentPipeline,{nativeText:false,dossier:false,transcription:false});
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==','base64');
 const image=(name,mark)=>({id:randomUUID(),name,mimeType:'image/png',sha256:mark.repeat(64),bytes:png});

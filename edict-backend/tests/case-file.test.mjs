@@ -5,6 +5,9 @@ import {PDFDocument} from 'pdf-lib';
 import {zodTextFormat} from 'openai/helpers/zod';
 import {isCaseFile,mayBeCaseFile,readCaseFile} from '../dist/document-processing/case-file.js';
 import {documentPreparationAgent} from '../dist/agents/document-quality.js';
+import {documentPipeline} from '../dist/document-processing/quality.js';
+// The vision path, as before the etapa 10: these synthetic PDFs have a text layer the triage would read instead of the vision.
+Object.assign(documentPipeline,{nativeText:false,dossier:false,transcription:false});
 
 const signal=new AbortController().signal,long='Texto do despacho do requerimento. '.repeat(20),pdf=async pages=>{const file=await PDFDocument.create();for(let n=0;n<pages;n++)file.addPage();return Buffer.from(await file.save());};
 const extraction=texts=>({units:texts.map((text,index)=>({label:`Página ${index+1}`,text})),coverage:'partial',issues:['Há páginas sem texto']});

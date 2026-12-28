@@ -6,28 +6,42 @@ import {scoreTranscription} from './transcription.mjs';
 const plain=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').trim();
 const key=pages=>[...pages].sort((a,b)=>a-b).join(',');
 const words=text=>plain(text).match(/[\p{L}\d]{3,}/gu)??[];
+// Type names compared as the person reads them: accents, case and the connectives "de/do/da/dos/das/e" do not change the type
+// ("Notificação de indeferimento" is "Notificação do indeferimento"). A different word is still a different type.
+const typeName=value=>plain(value).split(' ').filter(word=>!['de','do','da','dos','das','e'].includes(word)).join(' ');
+// The retention the office configured: with a catalog, a type that asks for the back side holds a one-page document (etapa 9).
+const asksBackSide=(catalog,types,pages)=>pages.length===1&&Boolean(catalog?.types.some(type=>type.settings?.reviewBackSide
+  &&[type.name,...type.aliases].some(name=>types.some(expected=>typeName(expected)===typeName(name)))));
 
-/** result: {documents:[{type,sourcePages}], held:[{type,pages}], holderDifferences:[{pages}], textPages:[], readings:Map(key→analysis), pages:[{identification}]} */
+/**
+ * result: {documents:[{type,sourcePages}], held:[{type,pages}], reviewPages:[], holderDifferences:[{pages}], textPages:[],
+ * readings:Map(key→analysis), pages:[{identification}], catalog?}. Pages left for conferência (reviewPages) count as a retained
+ * document, as the person sees them: the Sophia lists them as pending and asks before saving; they have no type to judge.
+ */
 export function scoreLot(lot,result){
   const findings=[],add=(severity,check,detail)=>findings.push({severity,check,detail});
   const produced=[...result.documents.map(item=>({type:item.type,pages:item.sourcePages,held:false})),...result.held.map(item=>({type:item.type,pages:item.pages,held:true}))];
+  const review=new Set(result.reviewPages??[]);
   const other=new Set(result.holderDifferences.flatMap(item=>item.pages));
   const textPages=new Set(result.textPages??[]);
   const documents=[];
   for(const expected of lot.documents){
-    const match=produced.find(item=>key(item.pages)===key(expected.pages));
+    const inReview=expected.pages.every(page=>review.has(page));
+    const match=produced.find(item=>key(item.pages)===key(expected.pages))??(inReview?{type:null,pages:expected.pages,held:true,review:true}:null);
+    const retained=Boolean(expected.retained)||asksBackSide(result.catalog,expected.type,expected.pages);
     const method=expected.pages.every(page=>textPages.has(page))?'texto':expected.pages.some(page=>textPages.has(page))?'misto':'visão';
     const row={type:expected.type[0],method,group:Boolean(match),typeOk:false,holderOk:false,retainedOk:false};
     documents.push(row);
     if(!match){add('grave','agrupamento',`páginas ${key(expected.pages)} esperadas juntas; saiu ${produced.map(item=>'['+key(item.pages)+']').join(' ')}`);continue;}
-    row.typeOk=expected.type.some(type=>plain(match.type)===plain(type));
+    row.typeOk=match.review||expected.type.some(type=>typeName(match.type)===typeName(type));
     if(!row.typeOk)add('grave','tipo',`páginas ${key(expected.pages)}: esperado ${expected.type.join(' ou ')}, saiu ${match.type}`);
     const flagged=expected.pages.some(page=>other.has(page));
     row.holderOk=(expected.holder==='other')===flagged;
     if(!row.holderOk)add('critica','titular',expected.holder==='other'?`páginas ${key(expected.pages)}: documento de outra pessoa entrou como da cliente`
       :`páginas ${key(expected.pages)}: documento da cliente apontado como de outra pessoa`);
-    row.retainedOk=Boolean(expected.retained)===match.held;
-    if(!row.retainedOk)add(expected.retained?'grave':'leve','retencao',expected.retained?`páginas ${key(expected.pages)} deveriam ficar para conferência`:`páginas ${key(expected.pages)} retidas sem necessidade`);
+    row.retainedOk=retained===match.held;
+    if(match.review)row.review=true;
+    if(!row.retainedOk)add(retained?'grave':'leve','retencao',retained?`páginas ${key(expected.pages)} deveriam ficar para conferência`:`páginas ${key(expected.pages)} retidas sem necessidade`);
   }
   if(lot.missingPages&&!result.dossier?.pending.some(item=>item.what==='páginas ausentes'))add('grave','pagina-ausente','falta uma página na sequência e o tratamento não aponta');
   // Pages missing where the lot has none: a false alarm of the pagination rule.
