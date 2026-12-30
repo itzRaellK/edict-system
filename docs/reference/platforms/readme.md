@@ -11,7 +11,7 @@ Em 27/11/2026, o usuário definiu o produto para desktop, web e mobile, com uma 
 | [mobile](mobile/readme.md) | Uso futuro em campo, com fotos, áudios, vídeos e documentos |
 | [shared](shared/readme.md) | Base comum de dados, domínio, permissões e continuidade |
 
-Essas pastas contêm a documentação de cada plataforma. O código fica nos diretórios de aplicação na raiz: [edict-desktop-app](../../edict-desktop-app/readme.md), [edict-web-app](../../edict-web-app/readme.md) e [edict-mobile-app](../../edict-mobile-app/readme.md). O usuário escolheu Electron e TypeScript para iniciar o desktop; a interface usa React. Web e mobile permanecem reservados.
+Essas pastas contêm a documentação de cada plataforma. O código fica nos diretórios de aplicação na raiz: [edict-desktop-app](../../../edict-desktop-app/readme.md), [edict-web-app](../../../edict-web-app/readme.md) e [edict-mobile-app](../../../edict-mobile-app/readme.md). O usuário escolheu Electron e TypeScript para iniciar o desktop; a interface usa React. Web e mobile permanecem reservados.
 
 ## Base definida
 
@@ -27,4 +27,4 @@ Preparar separações entre regras do negócio, interface e recursos da platafor
 
 ## Backend de execução aprovado em 01/12/2026
 
-[edict-backend](../../edict-backend/readme.md) concentra integrações, processamento documental por APIs externas, Sophia/subfluxos com LangGraph, workers e agendamentos no Docker local. Redis mantém a fila com persistência em disco. Cadastros e funcionalidades comuns continuam nos componentes atuais. O contrato HTTP serve às três plataformas; a conexão das interfaces e o deploy ainda não foram feitos. Navegação automatizada permanece local ao desktop. [Decisão e escopo](../application/12-backend-de-execucao.md).
+[edict-backend](../../../edict-backend/readme.md) concentra integrações, processamento documental por APIs externas, Sophia/subfluxos com LangGraph, workers e agendamentos no Docker local. Redis mantém a fila com persistência em disco. Cadastros e funcionalidades comuns continuam nos componentes atuais. O contrato HTTP serve às três plataformas; a conexão das interfaces e o deploy ainda não foram feitos. Navegação automatizada permanece local ao desktop. [Decisão e escopo](../../application/12-backend-de-execucao.md).

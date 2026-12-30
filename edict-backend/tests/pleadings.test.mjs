@@ -6,7 +6,7 @@ import {PleadingBlock,fixedTexts,inlineRuns,resolveFixed} from '../dist/pleading
 import {checkBase,readPleading,renderPleading} from '../dist/pleadings/docx.js';
 import {consumer,loas,prompt} from './fixtures/pleadings.mjs';
 
-const base=await readFile(new URL('../../docs/pleadings/peticao-inicial/base.docx',import.meta.url));
+const base=await readFile(new URL('./fixtures/pleadings/base.docx',import.meta.url));
 const content=source=>({...source,body:resolveFixed(source.body.map(block=>PleadingBlock.parse(block)),fixedTexts(prompt)),
   attachments:resolveFixed(source.attachments.map(block=>PleadingBlock.parse(block)),fixedTexts(prompt))});
 const part=async(bytes,path)=>(await JSZip.loadAsync(bytes)).file(path).async('string');

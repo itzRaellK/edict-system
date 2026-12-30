@@ -6,7 +6,7 @@ Criar um ambiente de trabalho para ajudar colaboradores de diferentes setores e 
 
 O produto deve apoiar o ecossistema de prospecção, atendimento, análise, reanálise, monitoramento, finalização e recebimento, com cada setor responsável por sua parte. O usuário deseja agentes especializados nas etapas, integrados para dar continuidade ao trabalho. A divisão técnica desses agentes permanece em definição.
 
-O usuário detalhou a fila presencial com participação do financeiro, conferência documental, análises por ramo, requerimentos previdenciários, reanálise, distribuição, acompanhamento judicial, controladoria e recebimentos. A visão integrada está na [esteira completa](../flows/readme.md), com [contexto por cliente, demanda e processo](../flows/contexto-e-encaminhamentos.md).
+O usuário detalhou a fila presencial com participação do financeiro, conferência documental, análises por ramo, requerimentos previdenciários, reanálise, distribuição, acompanhamento judicial, controladoria e recebimentos. A visão integrada está na [esteira completa](../reference/flows/readme.md), com [contexto por cliente, demanda e processo](../reference/flows/contexto-e-encaminhamentos.md).
 
 ## Requisitos confirmados
 
@@ -29,7 +29,7 @@ O usuário detalhou a fila presencial com participação do financeiro, conferê
 
 ## Direção proposta para os dados
 
-O usuário definiu a tríade Supabase para dados centrais, SQLite local e Backblaze B2 para arquivos. Vault permanece na proposta para informações de acesso e tokens. A divisão exata dos dados locais, sua sincronização e recuperação serão detalhadas por plataforma. Ver [Supabase e SQLite](../database/readme.md) e [base compartilhada](../platforms/shared/readme.md).
+O usuário definiu a tríade Supabase para dados centrais, SQLite local e Backblaze B2 para arquivos. Vault permanece na proposta para informações de acesso e tokens. A divisão exata dos dados locais, sua sincronização e recuperação serão detalhadas por plataforma. Ver [Supabase e SQLite](../database/readme.md) e [base compartilhada](../reference/platforms/shared/readme.md).
 
 ## Capacidades a explorar
 
@@ -46,7 +46,7 @@ Os exemplos são possibilidades. Os setores informados incluem as divisões admi
 
 Centralizar a experiência pode significar consultar sistemas e abrir documentos a partir do app. Não exige migrar todos os arquivos nem substituir os sistemas atuais.
 
-Para as etapas posteriores ao comercial, ver [atendimento e qualidade](../flows/atendimento-e-qualidade.md), [previdenciário](../flows/previdenciario.md), [consumidor e trabalhista](../flows/consumidor-e-trabalhista.md), [controladoria](../flows/controladoria-e-protocolo.md) e [financeiro](../flows/financeiro-e-cobranca.md).
+Para as etapas posteriores ao comercial, ver [atendimento e qualidade](../reference/flows/atendimento-e-qualidade.md), [previdenciário](../reference/flows/previdenciario.md), [consumidor e trabalhista](../reference/flows/consumidor-e-trabalhista.md), [controladoria](../reference/flows/controladoria-e-protocolo.md) e [financeiro](../reference/flows/financeiro-e-cobranca.md).
 
 ## Conhecimento que permanece útil
 
@@ -54,7 +54,7 @@ Guardar conversas permite retomar o trabalho, mas uma conversa não vira conheci
 
 O assistente deve citar a fonte usada e indicar quando não encontra base suficiente. Informações conflitantes ou vencidas precisam ser encaminhadas ao responsável pelo conteúdo. Correções dos colaboradores podem gerar sugestões para revisão, sem alterar silenciosamente um procedimento publicado.
 
-A [base jurídica](../knowledge/readme.md) acrescenta fontes oficiais, legislação, entendimentos e abrangência por órgão ou jurisdição, com versão e data de verificação. Sua manutenção deve preservar as referências usadas nas análises, sem prometer atualização instantânea ou cobertura integral antes de definir as fontes e a operação.
+A [base jurídica](../reference/knowledge/readme.md) acrescenta fontes oficiais, legislação, entendimentos e abrangência por órgão ou jurisdição, com versão e data de verificação. Sua manutenção deve preservar as referências usadas nas análises, sem prometer atualização instantânea ou cobertura integral antes de definir as fontes e a operação.
 
 ## Ponto de partida no comercial externo
 

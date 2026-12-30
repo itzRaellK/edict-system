@@ -123,7 +123,7 @@ O painel de conversas inicia recolhido em todas as resoluções. Abertura/fecham
 
 O corpo usa 13–14 px; o compositor cresce até `min(160px, 24dvh)` e depois rola. O histórico tem área independente. Sophia / Visão geral preserva conversa e rascunho; Visão geral mantém apenas a saudação. Não há calendário, timeline ou tarefas fictícios.
 
-`src/components/sophia` e `shared/sophia-workspace.ts` mantêm conversas/pastas apenas em memória por sessão. Enviar registra o texto do usuário e informa que a Sophia ainda não está conectado. Recarregar/sair descarta esse estado. Não há persistência de chats ou provedor de IA conectado. Perfil ausente/inativo continua impedindo acesso. Veja [navegação atual](../docs/application/04-inicio-e-navegacao.md).
+`src/components/sophia` e `shared/sophia-workspace.ts` mantêm conversas/pastas apenas em memória por sessão. Enviar registra o texto do usuário e informa que a Sophia ainda não está conectado. Recarregar/sair descarta esse estado. Não há persistência de chats ou provedor de IA conectado. Perfil ausente/inativo continua impedindo acesso. Veja [navegação atual](../docs/application/32-inicio-e-navegacao.md).
 
 ## Verificar
 
@@ -177,7 +177,7 @@ O fluxo de CEP usará ViaCEP sob demanda e localizará a cidade pelo código IBG
 
 ## Próximas partes
 
-Administração de perfis/permissões, sincronização de conteúdo, acesso aos arquivos Backblaze e ferramentas de automação continuam como incrementos separados. O histórico da Sophia já persiste no Supabase; a integração atual está descrita abaixo. A base de fluxos e agentes reutilizáveis continua documentada em [fluxos](../docs/flows/readme.md) e [harness](../docs/harness/readme.md).
+Administração de perfis/permissões, sincronização de conteúdo, acesso aos arquivos Backblaze e ferramentas de automação continuam como incrementos separados. O histórico da Sophia já persiste no Supabase; a integração atual está descrita abaixo. A base de fluxos e agentes reutilizáveis continua documentada em [fluxos](../docs/reference/flows/readme.md) e harness.
 
 
 ## Tabelas e filtros por demanda

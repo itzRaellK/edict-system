@@ -18,9 +18,9 @@ playwright-report/
 *.db-shm
 
 # Documentos pessoais reais usados só para medir o OCR local; nunca versionar.
-docs/archives/DOCUMENTOS PESSOAIS.pdf
+docs/reference/archives/DOCUMENTOS PESSOAIS.pdf
 # Petições de casos reais (CPF, NB, saúde) que originaram os modelos; nunca versionar.
-docs/archives/pleadings/loas-originais/
+docs/reference/archives/pleadings/loas-originais/
 
 # Trava de experimentos dos evals (evals/exclusive.mjs)
 edict-backend/evals/.experiment.lock

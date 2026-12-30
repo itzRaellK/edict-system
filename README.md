@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/edict-mark.svg" width="72" height="72" alt="Símbolo do Edict" />
+  <img src="docs/reference/assets/edict-mark.svg" width="72" height="72" alt="Símbolo do Edict" />
   <h1>Edict</h1>
   <p><strong>Um ambiente de trabalho para escritórios de advocacia, coordenado por uma assistente de IA.</strong></p>
   <p>Clientes, processos, documentos, peças e atendimento num só lugar, com a Sophia e seus agentes trabalhando sobre o contexto real de cada caso.</p>
@@ -21,7 +21,7 @@
 <br />
 
 <div align="center">
-  <img src="docs/assets/readme/sophia.gif" width="880" alt="A Sophia recebe uma pergunta sobre os processos de uma cliente, a esfera reage enquanto ela consulta os registros e a resposta aparece com fase, etapa e data da perícia" />
+  <img src="docs/reference/assets/readme/sophia.gif" width="880" alt="A Sophia recebe uma pergunta sobre os processos de uma cliente, a esfera reage enquanto ela consulta os registros e a resposta aparece com fase, etapa e data da perícia" />
   <p><sub>Pergunta em linguagem natural, consulta aos registros e resposta com a situação de cada processo. Todos os dados das imagens são fictícios.</sub></p>
 </div>
 
@@ -53,7 +53,7 @@ A Sophia é a assistente do escritório. Ela conversa por texto ou por voz, ente
 </table>
 
 <div align="center">
-  <img src="docs/assets/readme/inicio-sophia.png" width="880" alt="Tela inicial com a conversa da Sophia, a sidebar de ícones à esquerda e o compositor na base" />
+  <img src="docs/reference/assets/readme/inicio-sophia.png" width="880" alt="Tela inicial com a conversa da Sophia, a sidebar de ícones à esquerda e o compositor na base" />
 </div>
 
 ## O que o Edict faz
@@ -93,12 +93,12 @@ A Sophia é a assistente do escritório. Ela conversa por texto ou por voz, ente
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/readme/processos.png" alt="Tabela de processos com cliente, número, tipo de ação, responsável, fase e etapa" /></td>
-    <td width="50%"><img src="docs/assets/readme/conversas.png" alt="Conversas por WhatsApp com a lista de contatos à esquerda e o histórico à direita" /></td>
+    <td width="50%"><img src="docs/reference/assets/readme/processos.png" alt="Tabela de processos com cliente, número, tipo de ação, responsável, fase e etapa" /></td>
+    <td width="50%"><img src="docs/reference/assets/readme/conversas.png" alt="Conversas por WhatsApp com a lista de contatos à esquerda e o histórico à direita" /></td>
   </tr>
   <tr>
-    <td><img src="docs/assets/readme/clientes.png" alt="Tabela de clientes com documento, bairro, cidade e origem" /></td>
-    <td><img src="docs/assets/readme/auditoria.png" alt="Auditoria com resumo do mês, gráfico de eventos por dia e tabela de movimentações" /></td>
+    <td><img src="docs/reference/assets/readme/clientes.png" alt="Tabela de clientes com documento, bairro, cidade e origem" /></td>
+    <td><img src="docs/reference/assets/readme/auditoria.png" alt="Auditoria com resumo do mês, gráfico de eventos por dia e tabela de movimentações" /></td>
   </tr>
 </table>
 
@@ -106,15 +106,15 @@ A Sophia é a assistente do escritório. Ela conversa por texto ou por voz, ente
   <summary><strong>Temas e identidade visual</strong></summary>
   <br />
   <p>Três temas (Dark Gray, Dark Blue e Light) com troca por um clique e transição de tinta, tokens semânticos, densidade que se ajusta à janela e respeito a movimento reduzido. A esfera neural reage aos estados reais da Sophia: ouvindo, lendo, consultando, respondendo.</p>
-  <div align="center"><img src="docs/assets/readme/themes.gif" width="880" alt="Troca entre os temas Dark Gray, Dark Blue e Light com transição de tinta" /></div>
+  <div align="center"><img src="docs/reference/assets/readme/themes.gif" width="880" alt="Troca entre os temas Dark Gray, Dark Blue e Light com transição de tinta" /></div>
   <br />
   <table>
     <tr>
-      <td width="50%"><img src="docs/assets/readme/login-dark-gray.png" alt="Login no tema Dark Gray com a esfera neural" /></td>
-      <td width="50%"><img src="docs/assets/readme/login-light.png" alt="Login no tema Light" /></td>
+      <td width="50%"><img src="docs/reference/assets/readme/login-dark-gray.png" alt="Login no tema Dark Gray com a esfera neural" /></td>
+      <td width="50%"><img src="docs/reference/assets/readme/login-light.png" alt="Login no tema Light" /></td>
     </tr>
     <tr>
-      <td colspan="2"><img src="docs/assets/readme/processos-light.png" alt="Processos no tema Light" /></td>
+      <td colspan="2"><img src="docs/reference/assets/readme/processos-light.png" alt="Processos no tema Light" /></td>
     </tr>
   </table>
 </details>

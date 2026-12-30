@@ -42,4 +42,4 @@ Uma tarefa de envio deve distinguir preparado, em execução, aguardando interve
 
 Se houver falha ou timeout, consultar o estado antes de repetir para evitar envio duplicado. O lote, seus arquivos e o resultado precisam permanecer relacionados ao processo e ao contexto do cliente.
 
-Ver [eventos e automações](../harness/eventos-e-automacoes.md) e [base jurídica](../knowledge/readme.md). Integrações de e-mail, regras de prazo, divisão de responsabilidades e critérios de liberação continuam em descoberta.
+Ver eventos e automações e [base jurídica](../knowledge/readme.md). Integrações de e-mail, regras de prazo, divisão de responsabilidades e critérios de liberação continuam em descoberta.

@@ -34,7 +34,7 @@ O arquivo tem timbre, cabeçalho, rodapé, margens e os estilos nomeados do Word
 
 As assinaturas são configuráveis por tipo de peça: quais nomes, em que linha e em que posição. A configuração inicial segue os modelos do escritório: os dois sócios lado a lado e o responsável centralizado abaixo, todos com OAB. O nome e a OAB de colaboradores vêm do cadastro.
 
-Só `{{corpo}}` é obrigatório. O base da petição inicial está em `docs/pleadings/peticao-inicial/base.docx`, com o timbre do M01 em papel A4; o modelo original usava papel Carta.
+Só `{{corpo}}` é obrigatório. Na aplicação, o base de cada tipo fica em `pleadings.pleading_bases` (vale a versão ativa mais recente). A cópia usada pelos testes, sem timbre do escritório, está em `edict-backend/tests/fixtures/pleadings/base.docx`, com o layout do M01 em papel A4; o modelo original usava papel Carta.
 
 ## Como o visual fica padronizado
 
@@ -203,7 +203,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 ## Dados pessoais
 
 - A [pseudonimização](27-pseudonimizacao.md) troca CPF, RG, telefone e outros números antes do envio ao modelo. Nome, CID e conteúdo de laudos seguem em texto, porque a peça depende deles.
-- Os DOCX de `docs/archives/pleadings/loas-originais` contêm dados de casos reais e ficam fora do Git.
+- Os DOCX de `docs/reference/archives/pleadings/loas-originais` contêm dados de casos reais e ficam fora do Git.
 
 ## Etapas
 
@@ -211,7 +211,7 @@ O envio do DOCX base confere os marcadores e os estilos, e recusa o arquivo se f
 2. **Guias e agentes (feitos em 18/12/2026):** no backend, `node scripts/check-pleading.mjs` gera um caso LOAS fictício com o modelo real. `--choose` testa a escolha, `--missing` a falta de documentos e `--correct` a correção de erros plantados. Nada é gravado no banco.
 3. **Estrutura:** schema `pleadings` e OAB em Meu perfil aplicados em 18/12/2026.
 4. **Geração no sistema (feita em 18/12/2026):** serviço `Pleadings` (`src/pleadings/service.ts`), fila, worker e rotas.
-5. **Tela Peças (feita em 18/12/2026):** criação, acompanhamento, conferência, download e envio da versão editada. Depois, o editor com o [ONLYOFFICE](22-editor-de-documentos.md).
+5. **Tela Peças (feita em 18/12/2026):** criação, acompanhamento, conferência, download e envio da versão editada. Depois, o editor com o [ONLYOFFICE](33-editor-de-documentos.md).
 6. **Correção** e início pela Sophia.
 
 ## Decisões pendentes

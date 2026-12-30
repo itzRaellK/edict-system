@@ -1,49 +1,73 @@
-# Edict
+# Documentação do Edict
 
-A aplicação reúne o trabalho dos colaboradores e o apoio de agentes de IA em desktop, web e mobile, com uma base compartilhada. O desenvolvimento começou pelo desktop. Harness e integrações, incluindo MCP onde fizer sentido, permitirão acessar as ferramentas e informações autorizadas para cada usuário. A [apresentação do projeto](../README.md) fica na raiz do repositório.
+A [apresentação do projeto](../README.md) e as [regras vigentes](../AGENTS.md) ficam na raiz. A documentação técnica de cada aplicação fica junto do código: [desktop](../edict-desktop-app/readme.md) e [backend](../edict-backend/readme.md).
 
-## Descoberta do produto
+| Pasta | O que guarda |
+| :--- | :--- |
+| [application](#application) | Como cada parte da aplicação funciona e as decisões que a sustentam |
+| [database](database/readme.md) | Espelhos SQL e readmes de cada banco e schema |
+| [plans](#plans) | Planos, diagnósticos e experimentos, executados ou em aberto |
+| [skills](skills/readme.md) | Procedimentos do repositório para pessoas e agentes |
+| [reference](#reference) | Material de apoio: imagens, modelos, esteira do escritório, base jurídica, MCP e plataformas |
 
-Em 30/11/2026, o [schema users](database/supabase/users/readme.md) foi recriado no Supabase após autorização do usuário, com onze tabelas, cinco funções, 22 triggers e sete SQLs de criação conferidos. A conta Auth foi preservada e o perfil administrador solicitado foi configurado; permissões operacionais de usuários e audit permanecem em desenvolvimento. Geo foi implantado com 27 UFs e 5.571 cidades oficiais do IBGE, sem base global de CEPs. A função legada `public.count_records` foi mantida, mas precisa de revisão por depender de views antigas removidas. O checkpoint anterior está registrado; a interface abre Início na Sophia após validar o próprio perfil, com a base visual aprovada e conversas somente na sessão, sem provedor de IA conectado.
+Os documentos distinguem o que está implementado, o que foi decidido e o que ainda é proposta. Quando uma decisão mudar, atualize o documento do assunto e o [AGENTS.md](../AGENTS.md); o registro antigo fica no [histórico de decisões](application/31-historico-de-decisoes.md).
 
-Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas abaixo ainda dependem da rotina, da infraestrutura e das prioridades do escritório.
+## application
 
-| Documento | Conteúdo |
-| --- | --- |
-| [Visão e possibilidades](application/00-visao-e-possibilidades.md) | Problema, capacidades possíveis e proposta de primeiro piloto |
-| [Arquitetura e tecnologias](application/01-arquitetura-e-tecnologias.md) | Desktop, serviço central, linguagens e opções de integração com IA |
-| [Plataformas e prioridade](platforms/readme.md) | Desktop primeiro, web e mobile futuros, com base compartilhada |
-| [Perguntas e decisões](application/02-perguntas-e-decisoes.md) | Informações que precisamos levantar e decisões em aberto |
-| [Esteira completa do escritório](flows/readme.md) | Mapa de atendimento, qualidade, setores, controladoria e financeiro |
-| [Base jurídica](knowledge/readme.md) | Fontes, vigência, jurisdição, atualização e orientação dos colaboradores |
-| [Eventos e automações](harness/eventos-e-automacoes.md) | Gatilhos de trabalho, execução de ferramentas e navegador desktop |
-| [Comercial externo e captação](application/03-comercial-externo-e-captacao.md) | Leads, clientes, origem comercial, documentos e possíveis demandas |
-| [Documentação do cliente e Drive](application/04-documentacao-do-cliente-e-drive.md) | Recebimento de arquivos, identificação e estrutura do Drive compartilhado |
-| [Comercial online e externo](application/05-comercial-online-e-integracao-com-externo.md) | Continuidade do atendimento, agendamentos e possibilidade de escuta no 3C |
-| [Transcrição e síntese das chamadas](application/06-transcricao-e-resumo-de-chamadas.md) | ElevenLabs, registro breve da conversa e feedback ao colaborador |
-| [Visita externa e contexto para análise](application/07-visita-externa-documentos-e-contexto.md) | Coleta, organização por unidade, transcrições e preparação de possíveis demandas |
-| [Supabase e SQLite](database/readme.md) | Dados centrais, segredos e conteúdo local |
-| [Arquivos e Backblaze B2](plans/armazenamento-de-arquivos.md) | Separação entre arquivos e cadastros, regiões e relação com o Drive |
-| [Ramos e acessos](plans/organizacao-e-acessos.md) | Organização configurável e contexto do colaborador |
-| [Sistema de tarefas](plans/tarefas.md) | Demanda, processo e tarefa; pessoas, datas e tarefas que movem o processo (em discussão) |
-| [Etapas dos processos](plans/etapas-dos-processos.md) | Página Etapas, protocolos e resultados, análise e nova tabela de Peças (em espera) |
-| [Usuários e permissões](database/supabase/users/readme.md) | Proposta de tabelas e colunas para revisão antes dos SQLs |
-| [Início e navegação](application/04-inicio-e-navegacao.md) | Sidebar de ícones, barra da janela, temas, feedbacks e evolução do pós-login |
-| [Secrets em conjunto](application/11-secrets-em-conjunto.md) | Cadastro atômico de várias credenciais por integração e exemplo Backblaze |
-| [Componentes visuais e acesso](application/10-componentes-visuais-e-acesso.md) | Superfície única, texto neutro, modal compacto, filtros e login memorizado |
-| [Tabelas e filtros](application/09-tabelas-e-filtros.md) | Componentes reutilizáveis, lotes 100/50 e páginas de configurações por demanda |
-| [Sophia e conversas](application/08-sophia-e-conversas.md) | Agente coordenador, duas visualizações do Início e alternativas para histórico de chats |
-| [Exclusão e auditoria](plans/exclusao-e-log-de-movimentacoes.md) | Soft delete nas tabelas de negócio e hard delete por admin com registro em audit |
-| [Geografia e CEP](database/supabase/geo/readme.md) | Estados/cidades oficiais, identificação por código IBGE e consulta de CEP sob demanda |
-| [Integrações e secrets](database/supabase/integrations/readme.md) | Cadastro mínimo de secrets no Vault e metadados de estado/autoria |
-| [Schema audit](database/supabase/audit/readme.md) | Eventos automáticos imutáveis de movimentações, erros e gastos por aplicação/funcionalidade |
-| [Integrações e MCP](mcp/readme.md) | Quando usar MCP e como conectar sistemas |
-| [Skills e procedimentos](skills/readme.md) | Procedimentos reutilizáveis e conhecimento aprovado |
+| Documento | Assunto |
+| :--- | :--- |
+| [00 · Visão e possibilidades](application/00-visao-e-possibilidades.md) | Problema, capacidades e primeiro piloto |
+| [01 · Arquitetura e tecnologias](application/01-arquitetura-e-tecnologias.md) | Desktop, serviço central e integração com IA |
+| [02 · Perguntas e decisões](application/02-perguntas-e-decisoes.md) | Levantamentos e decisões do projeto |
+| [03 · Comercial externo](application/03-comercial-externo-e-captacao.md) | Leads, clientes e origem comercial |
+| [04 · Documentação do cliente](application/04-documentacao-do-cliente-e-drive.md) | Recebimento e organização de arquivos |
+| [05 · Comercial online](application/05-comercial-online-e-integracao-com-externo.md) | Continuidade entre online e externo |
+| [06 · Transcrição de chamadas](application/06-transcricao-e-resumo-de-chamadas.md) | Síntese das chamadas comerciais |
+| [07 · Visita externa](application/07-visita-externa-documentos-e-contexto.md) | Coleta de documentos e contexto para análise |
+| [08 · Sophia e conversas](application/08-sophia-e-conversas.md) | O Início com a Sophia |
+| [09 · Tabelas e filtros](application/09-tabelas-e-filtros.md) | Componentes de tabela, filtros e paginação |
+| [10 · Componentes visuais](application/10-componentes-visuais-e-acesso.md) | Superfície, modais, botões, cache e acesso |
+| [11 · Secrets em conjunto](application/11-secrets-em-conjunto.md) | Cadastro de credenciais por integração |
+| [12 · Backend de execução](application/12-backend-de-execucao.md) | API, worker e fila para as três plataformas |
+| [13 · Persona e contexto da Sophia](application/13-sophia-persona-e-contexto.md) | Tom, entradas, respostas e contexto |
+| [14 · Backend local](application/14-ambiente-backend-local.md) | Docker, conexões e capacidade |
+| [15 · Pesquisa organizacional](application/15-pesquisa-organizacional-sophia.md) | Quem é quem no escritório |
+| [16 · Runtime e feedback](application/16-runtime-catalogo-e-feedback.md) | Catálogo de capacidades e feedback visual |
+| [17 · Persistência e memória](application/17-persistencia-e-memoria-sophia.md) | Conversas, pastas e memórias no banco |
+| [18 · Memórias pessoais e do escritório](application/18-memorias-pessoais-e-do-escritorio.md) | Alcance e gestão das memórias |
+| [19 · Documentos e acervo](application/19-documentos-e-acervo.md) | Pasta do cliente, leitura e busca |
+| [20 · Memórias e treinamentos](application/20-memorias-e-treinamentos.md) | Os quatro tipos de conhecimento |
+| [21 · Contrato dos agentes](application/21-contrato-de-subagentes.md) | Execução comum dos agentes |
+| [22 · Diagnóstico de organização](application/22-diagnostico-de-organizacao.md) | Revisão da organização do Edict |
+| [23 · Voz da Sophia](application/23-voz-da-sophia.md) | Ativação, transcrição e fala |
+| [24 · Pedidos em paralelo](application/24-pedidos-em-paralelo.md) | Até três pedidos por conversa |
+| [25 · Contrato de cadastros](application/25-contrato-universal-de-cadastros.md) | Escritas da Sophia com proposta e confirmação |
+| [26 · Administrador de Contexto](application/26-administrador-de-contexto.md) | Retrato de uma pessoa para a Sophia |
+| [27 · Pseudonimização](application/27-pseudonimizacao.md) | Números pessoais fora dos provedores |
+| [28 · Privacidade e LGPD](application/28-privacidade-e-lgpd.md) | Aviso de privacidade e histórico de acessos |
+| [29 · Peças](application/29-pecas.md) | Criação e correção de petições |
+| [30 · Agentes](application/30-agentes.md) | Catálogo e estrutura dos agentes |
+| [31 · Histórico de decisões](application/31-historico-de-decisoes.md) | Decisões anotadas até 30/12/2026 |
+| [32 · Início e navegação](application/32-inicio-e-navegacao.md) | Sidebar, barra da janela e temas |
+| [33 · Editor de documentos](application/33-editor-de-documentos.md) | ONLYOFFICE e presença |
 
-Os documentos distinguem requisitos confirmados, hipóteses e propostas. As referências técnicas ficam próximas dos assuntos que sustentam. Nas próximas conversas, atualizar o tópico correspondente e registrar decisões em [Perguntas e decisões](application/02-perguntas-e-decisoes.md).
+## plans
 
-Conduzir a descoberta com um assunto de cada vez e perguntas apenas sobre o tópico em discussão, conforme preferência do usuário. A lista de pendências serve como registro interno, sem apresentar vários temas simultaneamente na conversa.
+| Assunto | Documentos |
+| :--- | :--- |
+| Sophia e agentes | [Avaliação da arquitetura de IA](plans/avaliacao-da-arquitetura-de-ia.md) · [Auditoria dos agentes](plans/auditoria-dos-agentes.md) · [Diagnóstico do Agente de Registros](plans/diagnostico-agente-de-registros.md) · [Experimento de conhecimento organizacional](plans/experimento-conhecimento-organizacional.md) · [Enriquecimento de contexto](plans/enriquecimento-de-contexto-do-modelo.md) · [Desempenho dos pedidos](plans/desempenho-dos-pedidos-da-sophia.md) · [Idempotência dos pedidos](plans/idempotencia-dos-pedidos.md) · [Leitura de links](plans/leitura-de-links.md) · [Subagente de auditoria](plans/subagente-de-auditoria.md) |
+| Documentos | [Pipeline documental integrado](plans/pipeline-documental-integrado.md) · [Avaliação da etapa 9](plans/avaliacao-etapa-9.md) · [Diagnóstico dos agentes documentais](plans/diagnostico-agentes-documentais.md) · [Diagnóstico do armazenamento documental](plans/diagnostico-armazenamento-documental.md) · [Limites do contexto documental](plans/limites-e-persistencia-do-contexto-documental.md) · [Armazenamento de arquivos](plans/armazenamento-de-arquivos.md) · [OCR local e tarjas](plans/ocr-local-tarjas.md) |
+| Modelos e custos | [Modelo local em GPU](plans/modelo-local-em-gpu.md) · [Controle dos pods](plans/controle-dos-pods.md) · [Diagnóstico de custos de IA](plans/diagnostico-de-custos-de-ia.md) · [Custo e tempo por ação](plans/custo-e-tempo-por-acao.md) |
+| Processos e trabalho | [Tarefas](plans/tarefas.md) · [Etapas dos processos](plans/etapas-dos-processos.md) · [Peças pela Sophia](plans/pecas-pela-sophia.md) · [Conversas](plans/central-de-contatos.md) |
+| Plataforma | [Padrão de falhas e observabilidade](plans/padrao-de-falhas-e-observabilidade.md) · [Exclusão e auditoria](plans/exclusao-e-log-de-movimentacoes.md) · [Fila de processamento](plans/fila-de-processamento.md) · [Organização e acessos](plans/organizacao-e-acessos.md) |
 
-Após a descoberta, em 27/11/2026 o usuário autorizou iniciar a aplicação desktop e escolheu Electron e TypeScript. O código e a documentação técnica estão em [edict-desktop-app](../edict-desktop-app/readme.md). O checkpoint atual inclui autenticação Supabase, interface própria, três temas por clique, esfera adaptada diretamente do Friday, efeitos sonoros, rascunhos SQLite por conta e o contrato inicial do harness. Os espelhos estruturais seguem pastas por schema e sete SQLs numerados, sem dados pessoais ou migrations permanentes.
+## reference
 
-Web e mobile permanecem reservados em seus diretórios. Provedores reais, permissões corporativas, integrações MCP, arquivos Backblaze e automações da esteira continuam pendentes. A base atual não executa rotinas jurídicas ou financeiras nem gera respostas de IA para os usuários.
+| Pasta | O que guarda |
+| :--- | :--- |
+| [assets](reference/assets/) | Marca e imagens do README (refeitas por `edict-desktop-app/scripts/readme-media`) |
+| [archives](reference/archives/) | Modelos LOAS em Word e os prompts de criação e revisão que originaram os guias de peças |
+| [flows](reference/flows/readme.md) | Esteira do escritório: atendimento, previdenciário, consumidor e trabalhista, controladoria e financeiro |
+| [knowledge](reference/knowledge/readme.md) | Proposta da base jurídica: fontes, vigência e jurisdição |
+| [mcp](reference/mcp/readme.md) | Quando usar MCP e a configuração do MCP do Supabase |
+| [platforms](reference/platforms/readme.md) | Escopo de desktop, web, mobile e da base compartilhada |

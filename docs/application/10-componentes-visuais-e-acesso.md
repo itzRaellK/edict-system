@@ -227,7 +227,7 @@ Padrão da aplicação (decisão do usuário): onde mais de uma pessoa pode abri
 - `useRecordPresence(kind, id, canEdit)` e `PresencePeople` (`src/components/presence`) atendem qualquer tela. Uma tela nova acrescenta o seu tipo em `presenceKinds`, no backend (`src/presence.ts`) e em `shared/presence.ts`.
 - `DocumentEditor` (`src/components/editor`) é a moldura do editor Word. Cada tela informa como abrir o documento. Não criar outra moldura nem carregar scripts do editor na página do Edict.
 
-Consulte [o editor de documentos](22-editor-de-documentos.md).
+Consulte [o editor de documentos](33-editor-de-documentos.md).
 
 ## Campo de data · 21/12/2026
 

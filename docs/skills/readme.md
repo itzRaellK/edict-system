@@ -42,7 +42,7 @@ Começar com poucas skills ligadas ao piloto. A divisão por setor deve refletir
 
 O usuário descreveu possibilidades de auxílio e treinamento dos colaboradores em atendimento, conferência documental, análise, requerimentos, reanálise, controladoria e financeiro. Esses procedimentos podem ser organizados por etapa e tipo de demanda, reutilizando o conhecimento comum e as diferenças de cada ramo.
 
-A [base jurídica](../knowledge/readme.md) preserva as fontes externas e suas versões. Uma skill pode orientar como consultar e usar esse material em uma tarefa, sem copiar uma orientação desatualizada para vários setores. Ver [esteira completa](../flows/readme.md) para os escopos operacionais já informados.
+A [base jurídica](../reference/knowledge/readme.md) preserva as fontes externas e suas versões. Uma skill pode orientar como consultar e usar esse material em uma tarefa, sem copiar uma orientação desatualizada para vários setores. Ver [esteira completa](../reference/flows/readme.md) para os escopos operacionais já informados.
 
 ## Catálogo no runtime — direção de 03/12/2026
 

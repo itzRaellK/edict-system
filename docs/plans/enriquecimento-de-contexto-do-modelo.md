@@ -15,7 +15,7 @@ O backend vai selecionar trechos de memórias, treinamentos e skills pertinentes
 | Agente de Conhecimento Organizacional | Já recebe o catálogo comum. Serve como exemplo de uma futura adoção com escopo próprio e consultas profissionais. |
 | `document_quality` e `document_prepare` | Usam contratos próprios de inspeção e tratamento. Servem para verificar que os fluxos objetivos mantêm seu comportamento durante o piloto. |
 
-O piloto parte do chat e dos catálogos existentes. Atendimento presencial, com fila, responsáveis e histórico operacional, está documentado como proposta de outro módulo. [Início e catálogos](../../edict-desktop-app/src/components/sophia/SophiaMemories.tsx) · [Catálogo comum](../../edict-backend/src/agents/capabilities.ts) · [Contrato de subagentes](../application/21-contrato-de-subagentes.md) · [Proposta de atendimento](../flows/atendimento-e-qualidade.md)
+O piloto parte do chat e dos catálogos existentes. Atendimento presencial, com fila, responsáveis e histórico operacional, está documentado como proposta de outro módulo. [Início e catálogos](../../edict-desktop-app/src/components/sophia/SophiaMemories.tsx) · [Catálogo comum](../../edict-backend/src/agents/capabilities.ts) · [Contrato de subagentes](../application/21-contrato-de-subagentes.md) · [Proposta de atendimento](../reference/flows/atendimento-e-qualidade.md)
 
 ## O que entra no contexto
 
@@ -59,7 +59,7 @@ O módulo fica no backend, junto ao catálogo comum e aos contratos de execuçã
 
 ## Primeiro piloto
 
-Usar o **chat escrito da Sophia para revisar uma minuta de comunicado interno fictício**. O colaborador anexa a minuta e pede a revisão conforme o procedimento publicado. A Sophia delega a análise ao `trained_task`, que recebe o contexto dos anexos e usa `document_read` com o ID do documento e a posição de leitura. [Minuta em PDF](../archives/minuta-ficticia-comunicado-interno.pdf) · [Runtime e delegação](../../edict-backend/src/agents/runtime.ts) · [Contrato de leitura](../../edict-backend/src/document-processing/archive.ts)
+Usar o **chat escrito da Sophia para revisar uma minuta de comunicado interno fictício**. O colaborador anexa a minuta e pede a revisão conforme o procedimento publicado. A Sophia delega a análise ao `trained_task`, que recebe o contexto dos anexos e usa `document_read` com o ID do documento e a posição de leitura. Minuta em PDF · [Runtime e delegação](../../edict-backend/src/agents/runtime.ts) · [Contrato de leitura](../../edict-backend/src/document-processing/archive.ts)
 
 - **Treinamento publicado.** Descreve como revisar um comunicado de mudança interna.
 - **Skill vinculada no cenário.** Pede para conferir o que muda, a data de início, o responsável e o canal de dúvidas.
@@ -69,7 +69,7 @@ A minuta de teste omite a data de início. O resultado esperado aponta essa lacu
 
 ### Acionamento do piloto
 
-No chat escrito, anexe a minuta e peça que a Sophia revise o texto usando uma skill ou um treinamento pelo nome publicado, como “Revise a minuta usando a skill Revisão de comunicados”. O backend confirma que o título aparece na mensagem do usuário, procura uma única correspondência, confere a publicação durante a leitura e entrega até 4 mil caracteres ao `trained_task` antes da primeira chamada. A indicação de continuidade permite consultar o restante. Se o título estiver ambíguo ou indisponível, o subagente continua com as ferramentas de busca existentes. A análise consulta o documento antes de afirmar o que ele contém e pode citar tanto o anexo quanto a orientação aplicada. [Seleção da orientação](../../edict-backend/src/agents/knowledge-context.ts) · [Teste de regressão](../../edict-backend/tests/knowledge-context.test.mjs)
+No chat escrito, anexe a minuta e peça que a Sophia revise o texto usando uma skill ou um treinamento pelo nome publicado, como “Revise a minuta usando a skill Revisão de comunicados”. O backend confirma que o título aparece na mensagem do usuário, procura uma única correspondência, confere a publicação durante a leitura e entrega até 4 mil caracteres ao `trained_task` antes da primeira chamada. A indicação de continuidade permite consultar o restante. Se o título estiver ambíguo ou indisponível, o subagente continua com as ferramentas de busca existentes. A análise consulta o documento antes de afirmar o que ele contém e pode citar tanto o anexo quanto a orientação aplicada. Seleção da orientação · Teste de regressão
 
 Validação de 08/12/2026 com o provedor real, o PDF fictício e um catálogo simulado. O subagente recebeu a skill na primeira chamada, leu o PDF pela ferramenta `document_read` e identificou a data de início ausente. A resposta registrou o anexo e a skill como fontes. O teste de regressão usa o leitor de documentos real e verifica que o contrato rejeita um ID isolado e aceita o objeto com ID e offset. No desktop, escolha o título de uma orientação publicada no catálogo da aplicação.
 

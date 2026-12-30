@@ -24,15 +24,15 @@ O harness continua responsável pela execução e pelo contexto. A autorização
 | Consultar a base jurídica | Trechos com fonte, versão e contexto de aplicabilidade | Fontes oficiais, jurisdições, atualização e revisão |
 | Acompanhar cobranças e avisos | Situação financeira conferida e comunicação pertinente | Integração Asaas, canal de WhatsApp e regras de cobrança |
 
-Nenhuma integração foi implementada ou teve seu mecanismo definido. Google Drive compartilhado, 3C e Asaas foram citados no fluxo. A exploração atual inclui o [comercial online e externo](../application/05-comercial-online-e-integracao-com-externo.md). Para o 3C, o escopo pedido é escuta e documentação; não inclui controle de chamadas. A necessidade de MCP será avaliada separadamente da disponibilidade de APIs, eventos ou áudio.
+Nenhuma integração foi implementada ou teve seu mecanismo definido. Google Drive compartilhado, 3C e Asaas foram citados no fluxo. A exploração atual inclui o [comercial online e externo](../../application/05-comercial-online-e-integracao-com-externo.md). Para o 3C, o escopo pedido é escuta e documentação; não inclui controle de chamadas. A necessidade de MCP será avaliada separadamente da disponibilidade de APIs, eventos ou áudio.
 
-ElevenLabs foi indicada pelo usuário para transcrição; resumo e feedback compõem uma etapa posterior de análise. Ver [transcrição e síntese](../application/06-transcricao-e-resumo-de-chamadas.md). Não há exigência de usar MCP para transmitir áudio nem seleção do modelo que fará a análise.
+ElevenLabs foi indicada pelo usuário para transcrição; resumo e feedback compõem uma etapa posterior de análise. Ver [transcrição e síntese](../../application/06-transcricao-e-resumo-de-chamadas.md). Não há exigência de usar MCP para transmitir áudio nem seleção do modelo que fará a análise.
 
-O usuário também deseja processar materiais enviados pelo externo e consolidar o contexto do cliente para análise. Identificação documental, transcrição e ferramentas do Drive terão responsabilidades distintas. Ver [visita externa e contexto](../application/07-visita-externa-documentos-e-contexto.md). Nenhum servidor MCP ou modelo de leitura de documentos foi escolhido para esse fluxo.
+O usuário também deseja processar materiais enviados pelo externo e consolidar o contexto do cliente para análise. Identificação documental, transcrição e ferramentas do Drive terão responsabilidades distintas. Ver [visita externa e contexto](../../application/07-visita-externa-documentos-e-contexto.md). Nenhum servidor MCP ou modelo de leitura de documentos foi escolhido para esse fluxo.
 
 Backblaze B2 foi definido para os arquivos da nova arquitetura, com referências no Supabase. Desktop, web e mobile terão base comum e capacidades próprias; o desktop é a primeira frente. A automação Selenium pertence ao componente local do desktop e pode ser exposta ao agente por uma ferramenta controlada, sem obrigar o uso de MCP. Ver [plataformas](../platforms/readme.md) e [desktop](../platforms/desktop/readme.md).
 
-As integrações a explorar agora cobrem a [esteira completa](../flows/readme.md), com atuação transversal da controladoria e do financeiro. Os [eventos de negócio](../harness/eventos-e-automacoes.md) devem criar tarefas rastreáveis, sem confundir recebimento de comunicação com tratamento concluído, preparação com protocolo ou resultado favorável com pagamento.
+As integrações a explorar agora cobrem a [esteira completa](../flows/readme.md), com atuação transversal da controladoria e do financeiro. Os eventos de negócio devem criar tarefas rastreáveis, sem confundir recebimento de comunicação com tratamento concluído, preparação com protocolo ou resultado favorável com pagamento.
 
 ## Execução central ou local
 

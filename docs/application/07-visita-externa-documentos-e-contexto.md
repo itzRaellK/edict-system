@@ -8,7 +8,7 @@ O fluxo continua em descoberta. Este registro não implementa integrações, def
 
 As entradas podem incluir fotos de documentos, arquivos já digitalizados, contratos, PDF, DOCX, anotações, áudios e vídeos. O usuário quer permitir que o colaborador envie o material pelo aplicativo e que o processamento seja iniciado a partir desse envio ou da captura disponibilizada à aplicação.
 
-O atendimento pode partir de agendamento do comercial online ou de captação direta. O contexto anterior deve continuar acessível conforme as permissões. O usuário definiu mobile como plataforma prevista principalmente para o comercial externo em campo, com desenvolvimento posterior ao desktop. Dispositivos específicos e comportamento sem conexão ainda não foram definidos. Ver [mobile](../platforms/mobile/readme.md).
+O atendimento pode partir de agendamento do comercial online ou de captação direta. O contexto anterior deve continuar acessível conforme as permissões. O usuário definiu mobile como plataforma prevista principalmente para o comercial externo em campo, com desenvolvimento posterior ao desktop. Dispositivos específicos e comportamento sem conexão ainda não foram definidos. Ver [mobile](../reference/platforms/mobile/readme.md).
 
 Preparar um contrato pode envolver preenchimento a partir de modelos do escritório, como possibilidade a detalhar. Contrato preparado, documento recebido e contrato assinado são estados diferentes; o sistema precisa preservar o que foi informado ou conferido, sem assumir assinatura a partir da simples existência do arquivo.
 

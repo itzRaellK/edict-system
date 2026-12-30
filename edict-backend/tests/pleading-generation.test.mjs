@@ -11,7 +11,7 @@ import {pleadingGuides} from '../dist/pleadings/guides/index.js';
 import {catalog,preference} from './fixtures/pleading-instructions.mjs';
 import {loasCase} from './fixtures/pleading-case.mjs';
 
-const folder=new URL('../../docs/pleadings/peticao-inicial/',import.meta.url),knowledge={guides:pleadingGuides,instructions:catalog};
+const folder=new URL('./fixtures/pleadings/',import.meta.url),knowledge={guides:pleadingGuides,instructions:catalog};
 const keys=pleadingGuides.flatMap(guide=>guide.information.map(item=>guide.id+'/'+item.id));
 const gathered=(changes={},checks=[])=>({residence:{city:'Caratinga',state:'MG'},subjects:['benefício assistencial renda'],checks,items:keys.map(key=>({key,status:'found',value:'x',sources:[{document:1,page:1}],note:null,...changes[key]}))});
 const chosen={choices:[1,2,4]}; // both guides and the preference instruction

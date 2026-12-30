@@ -148,7 +148,7 @@ export type ExecutionMode = 'development' | 'production';
 export const executionSettings = {
   /** Who has a record open (src/presence.ts): each screen answers every few seconds; without an answer, its place is freed. */
   presence: { limitMs: 20_000 },
-  /** Word editor (docs/application/22-editor-de-documentos.md). The desktop opens it at 127.0.0.1:3101 (compose.yaml). */
+  /** Word editor (docs/application/33-editor-de-documentos.md). The desktop opens it at 127.0.0.1:3101 (compose.yaml). */
   editor: {
     secretName: 'ONLYOFFICE_JWT_SECRET',
     keyFile: '/run/edict/jwt',

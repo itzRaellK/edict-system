@@ -126,7 +126,7 @@ Recolher o painel apenas muda a interface e não exclui conversas. A navegação
 
 ## Sophia e os demais agentes
 
-Sophia recebe a solicitação e coordena agentes especializados conforme o contexto e as ferramentas autorizadas. A coordenação deve usar o [harness existente](../harness/readme.md) e preservar o acesso do usuário em cada execução; delegar não amplia permissões.
+Sophia recebe a solicitação e coordena agentes especializados conforme o contexto e as ferramentas autorizadas. A coordenação deve usar o harness existente e preservar o acesso do usuário em cada execução; delegar não amplia permissões.
 
 A interface deve diferenciar pedido recebido, execução, conclusão e erro. Uma resposta textual do modelo não comprova que uma tarefa foi criada ou alterada: o resultado precisa vir da ferramenta responsável. O estado visual do cubo deve acompanhar esses eventos reais. Credenciais de provedores e integrações permanecem no serviço autorizado, fora do renderer e das mensagens.
 

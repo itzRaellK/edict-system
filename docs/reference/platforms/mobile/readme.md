@@ -6,7 +6,7 @@ A plataforma mobile faz parte do produto definido em 27/11/2026 e será desenvol
 
 O colaborador poderá consultar o contexto autorizado do atendimento, tirar fotos, gravar áudios e enviar documentos e outros materiais. Vídeos também foram citados no fluxo de visita. Os arquivos devem contribuir para a mesma organização e o mesmo contexto usados pelos demais setores.
 
-O fluxo em campo está descrito em [visita externa e documentos](../../application/07-visita-externa-documentos-e-contexto.md). Recebimento, identificação, transcrição e organização no armazenamento devem manter vínculo com o atendimento e o cliente correto.
+O fluxo em campo está descrito em [visita externa e documentos](../../../application/07-visita-externa-documentos-e-contexto.md). Recebimento, identificação, transcrição e organização no armazenamento devem manter vínculo com o atendimento e o cliente correto.
 
 ## Base comum e armazenamento local
 

@@ -50,4 +50,4 @@ O agente pode apoiar treinamento dos colaboradores com explicações de procedim
 
 O conhecimento jurídico compartilhado é distinto dos documentos privados de cada cliente. O acesso ao caso continua controlado por permissões, inclusive quando o agente cruza o relato com o conteúdo da base.
 
-Ver [skills e procedimentos](../skills/readme.md), [contexto unificado](../flows/contexto-e-encaminhamentos.md) e [eventos e automações](../harness/eventos-e-automacoes.md).
+Ver [skills e procedimentos](../../skills/readme.md), [contexto unificado](../flows/contexto-e-encaminhamentos.md) e eventos e automações.

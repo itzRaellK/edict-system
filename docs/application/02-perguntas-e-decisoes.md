@@ -138,7 +138,7 @@ O usuário posteriormente confirmou a tríade Backblaze B2 para arquivos, Supaba
 
 Em 27/11/2026, o usuário definiu a intenção de atender desktop, web e mobile com base unificada, mas capacidades próprias. Desktop terá recursos locais para navegação em tribunais com Chromium e automações Selenium. Web atenderá informações e funções pertinentes ao próprio aplicativo. Mobile deverá ser usado principalmente pelo comercial externo, incluindo fotos, áudios e coleta em campo.
 
-O usuário pediu pastas próprias para trabalhar cada frente e estabeleceu a prioridade no desktop, sem desenvolver tudo ao mesmo tempo. A documentação fica em [platforms](../platforms/readme.md). O código tem pastas próprias na raiz: `edict-desktop-app`, `edict-web-app` e `edict-mobile-app`. Apenas o desktop tem projeto executável nesta etapa. O mecanismo de persistência local web e quais dados serão sincronizados ainda serão detalhados.
+O usuário pediu pastas próprias para trabalhar cada frente e estabeleceu a prioridade no desktop, sem desenvolver tudo ao mesmo tempo. A documentação fica em [platforms](../reference/platforms/readme.md). O código tem pastas próprias na raiz: `edict-desktop-app`, `edict-web-app` e `edict-mobile-app`. Apenas o desktop tem projeto executável nesta etapa. O mecanismo de persistência local web e quais dados serão sincronizados ainda serão detalhados.
 
 ## Stack e início do desktop
 
@@ -176,7 +176,7 @@ A controladoria acompanha diariamente e-mails administrativos previdenciários e
 
 Após resultado favorável e recebimento, o financeiro acompanha honorários, boletos parcelados e inadimplentes, com avisos por WhatsApp. Resultado, recebimento pelo cliente e baixa de honorários permanecem distintos na proposta de acompanhamento.
 
-O usuário reforçou a importância de automatizar elementos Chromium no desktop com gatilhos e IA e manter uma base jurídica consolidada e atualizada. Cada etapa deve alimentar o contexto global do cliente e o contexto específico da demanda ou processo. Ver [mapa da esteira](../flows/readme.md), [base jurídica](../knowledge/readme.md) e [eventos e automações](../harness/eventos-e-automacoes.md). Nenhuma rotina ou integração foi ativada.
+O usuário reforçou a importância de automatizar elementos Chromium no desktop com gatilhos e IA e manter uma base jurídica consolidada e atualizada. Cada etapa deve alimentar o contexto global do cliente e o contexto específico da demanda ou processo. Ver [mapa da esteira](../reference/flows/readme.md), [base jurídica](../reference/knowledge/readme.md) e eventos e automações. Nenhuma rotina ou integração foi ativada.
 
 ## Gestão de acesso e solicitação de atualização de senha
 
@@ -198,7 +198,7 @@ Nenhuma tabela, notificação, geração ou envio de senha foi implementado. Est
 
 O usuário solicitou remover o painel “Conta conectada” e o rascunho provisório. O recorte atual é somente Início com saudação pelo nome do perfil autenticado, com uma topbar de abas abaixo da barra do aplicativo desktop. Início é fixa; futuras páginas poderão ser fechadas por um X vermelho. Preservar a barra desktop acima da topbar de abas; não criar sidebar, outras barras ou conteúdo fictício. Feedbacks visuais e sonoros fazem parte do fluxo e respeitam silêncio e movimento reduzido.
 
-Calendário, tarefas, processos fixados, notificações, mensagens e timeline social do escritório são evolução futura. Schemas `notifications` e `timeline` foram mencionados, mas a criação foi adiada pelo próprio recorte do usuário. Detalhes em [Início e navegação](04-inicio-e-navegacao.md).
+Calendário, tarefas, processos fixados, notificações, mensagens e timeline social do escritório são evolução futura. Schemas `notifications` e `timeline` foram mencionados, mas a criação foi adiada pelo próprio recorte do usuário. Detalhes em [Início e navegação](32-inicio-e-navegacao.md).
 
 Em seguida, o usuário determinou remover os ícones de som e saída da topbar. Ela contém somente as abas. Botões de ação destrutiva devem ter fundo vermelho e ícone branco. A saudação foi reduzida para escala compacta de 18 a 22 px, acompanhando largura e altura e sem alterar o zoom do usuário.
 
@@ -206,7 +206,7 @@ Em seguida, o usuário determinou remover os ícones de som e saída da topbar. 
 
 O usuário definiu processos fixados à esquerda, timeline mais larga no centro e calendário mensal vigente à direita, com tarefas em cards abaixo dele para o dia atual. O campo de publicação terá crescimento automático até uma altura máxima a definir, suporte a texto/imagem/vídeo/GIF e rodapé interno sutil com Publicar no canto inferior direito. Os atalhos de navegação da primeira proposta podem ser mantidos provisoriamente.
 
-Na topbar inferior, a ordem à direita será sino de notificações, tema e perfil. O perfil deverá permitir tratar os próprios dados e a intenção de redefinição de senha; o fluxo será detalhado antes da implementação. Esta revisão foi registrada para geração de imagem, sem alterar o aplicativo ou criar schemas. Ver [composição visual da Início](04-inicio-e-navegacao.md#composição-visual-em-definição).
+Na topbar inferior, a ordem à direita será sino de notificações, tema e perfil. O perfil deverá permitir tratar os próprios dados e a intenção de redefinição de senha; o fluxo será detalhado antes da implementação. Esta revisão foi registrada para geração de imagem, sem alterar o aplicativo ou criar schemas. Ver [composição visual da Início](32-inicio-e-navegacao.md#composição-visual-em-definição).
 
 ## Sophia e alternância no Início
 
@@ -232,7 +232,7 @@ Em seguida, o usuário autorizou e solicitou aplicar pelo `psql` com a connectio
 
 ## Sidebar e leitura dos temas — 01/12/2026
 
-O usuário substituiu a topbar de abas pela sidebar curta de ícones. Perfil e saída ficam na base, com saída sempre vermelha e ícone branco; notificações e tema passam à barra da janela, com divisor sutil antes dos controles nativos. Conversas/pastas começam recolhidas e têm animação suave de abertura/fechamento. A implementação ajusta a opacidade do cubo por tema e escurece o texto discreto do Light para corrigir a área preta que prejudicava a leitura, preservando a composição contínua. Esta decisão substitui as instruções anteriores de manter abas e não criar sidebar. Ver [navegação atual](04-inicio-e-navegacao.md).
+O usuário substituiu a topbar de abas pela sidebar curta de ícones. Perfil e saída ficam na base, com saída sempre vermelha e ícone branco; notificações e tema passam à barra da janela, com divisor sutil antes dos controles nativos. Conversas/pastas começam recolhidas e têm animação suave de abertura/fechamento. A implementação ajusta a opacidade do cubo por tema e escurece o texto discreto do Light para corrigir a área preta que prejudicava a leitura, preservando a composição contínua. Esta decisão substitui as instruções anteriores de manter abas e não criar sidebar. Ver [navegação atual](32-inicio-e-navegacao.md).
 
 Na revisão seguinte, o usuário pediu remover o contorno externo da janela e transformar a sidebar em um componente flutuante sobre a página, arredondado e afastado das bordas, seguindo a referência enviada. A implementação usa largura de 44 px, raio de 16 px e posicionamento absoluto; a página ocupa toda a área e seu conteúdo reserva espaço para as ações.
 

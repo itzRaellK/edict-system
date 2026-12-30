@@ -14,7 +14,7 @@ Nesta documentação, fluxo ou etapa significa o andamento do trabalho. Demanda 
 
 O comercial externo se desloca para regiões com apoio de guias. Preenche formulários para identificar possíveis demandas, recebe documentos e contratos assinados e tira fotos. Ao retornar ao escritório, costuma enviar os documentos digitalizados ao Google Drive.
 
-O usuário posteriormente definiu mobile como uma das plataformas do produto, prevendo seu uso principalmente pelo comercial externo durante as visitas. O fluxo atual de envio após o retorno permanece como contexto da rotina; a proposta futura inclui captura e envio pelo mobile. Dispositivos, conexão e operação offline ainda serão detalhados. Desktop será desenvolvido primeiro. Ver [plataforma mobile](../platforms/mobile/readme.md).
+O usuário posteriormente definiu mobile como uma das plataformas do produto, prevendo seu uso principalmente pelo comercial externo durante as visitas. O fluxo atual de envio após o retorno permanece como contexto da rotina; a proposta futura inclui captura e envio pelo mobile. Dispositivos, conexão e operação offline ainda serão detalhados. Desktop será desenvolvido primeiro. Ver [plataforma mobile](../reference/platforms/mobile/readme.md).
 
 O externo também pode atender um agendamento feito pelo comercial online após contato telefônico. A continuidade entre as duas equipes está em [comercial online e integração com o externo](05-comercial-online-e-integracao-com-externo.md). Captação direta e encaminhamento do online são caminhos do mesmo ecossistema; não implicam duplicar o cadastro da pessoa.
 

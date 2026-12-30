@@ -72,7 +72,7 @@ test('an uploaded file replaces the current draft only if its revision is curren
   await assert.rejects(service(current,{files}).pleadings.saveDraft(actor,id(5),2,async function*(){yield Buffer.from('texto');}()),{code:'pleading_file_invalid'});
 });
 test('a base without markers is refused',async()=>{
-  await assertBase(await readFile(new URL('../../docs/pleadings/peticao-inicial/base.docx',import.meta.url)));
+  await assertBase(await readFile(new URL('./fixtures/pleadings/base.docx',import.meta.url)));
   await assert.rejects(assertBase(Buffer.from('x')),{code:'pleading_base_invalid'});
 });
 test('the routes check their input and answer only a signed-in person',async()=>{

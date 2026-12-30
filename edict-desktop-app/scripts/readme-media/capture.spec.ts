@@ -15,7 +15,7 @@ import {resetMessagingFixture,serveMessagingFixture} from '../../tests/messaging
 
 test.describe.configure({timeout:180_000});
 const app=resolve(fileURLToPath(new URL('../../',import.meta.url)));
-const assets=resolve(app,'../docs/assets/readme');
+const assets=resolve(app,'../docs/reference/assets/readme');
 const frames=resolve(app,'.cache/readme-frames');
 const uid=(n:number)=>'50000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const now=Date.now(),ago=(minutes:number)=>new Date(now-minutes*60_000).toISOString();

@@ -1,6 +1,6 @@
 # Esteira de atendimento e trabalho do escritório
 
-> **Decisão de 05/12/2026:** o contexto do trabalho com um cliente é um só: o contexto documental, isto é, a anotação de cada documento da pasta do cliente (o que é, de quem é, fatos com página, transcrição e qualidade), ligada ao documento e ao cliente. As etapas leem e reaproveitam essas anotações; não haverá um contexto de esteira ou de processo guardado à parte. O andamento do trabalho (etapas, pendências, encaminhamentos) fica em registros operacionais próprios, quando forem desenhados. Ver [contexto documental do cliente](../application/19-documentos-e-acervo.md#contexto-documental-do-cliente-decisão-de-05122026-implementada).
+> **Decisão de 05/12/2026:** o contexto do trabalho com um cliente é um só: o contexto documental, isto é, a anotação de cada documento da pasta do cliente (o que é, de quem é, fatos com página, transcrição e qualidade), ligada ao documento e ao cliente. As etapas leem e reaproveitam essas anotações; não haverá um contexto de esteira ou de processo guardado à parte. O andamento do trabalho (etapas, pendências, encaminhamentos) fica em registros operacionais próprios, quando forem desenhados. Ver [contexto documental do cliente](../../application/19-documentos-e-acervo.md#contexto-documental-do-cliente-decisão-de-05122026-implementada).
 
 Registro em 27/11/2026. O usuário descreveu o fluxo desde a captação até atendimento, análise, acompanhamento e recebimento. Cada etapa deve acrescentar informações ao contexto global do cliente e ao contexto específico de suas demandas e processos. Desktop permanece como primeira plataforma; esta etapa é documental.
 
@@ -44,7 +44,7 @@ O mapa sintetiza a operação relatada e não fixa um rito jurídico universal. 
 | [Financeiro e cobrança](financeiro-e-cobranca.md) | Recebimento, honorários, parcelas, inadimplência e mensagens |
 | [Contexto e encaminhamentos](contexto-e-encaminhamentos.md) | Continuidade das informações e critérios de passagem entre etapas |
 | [Conhecimento jurídico](../knowledge/readme.md) | Fontes, atualização e aplicabilidade das orientações |
-| [Eventos e automações](../harness/eventos-e-automacoes.md) | Gatilhos de negócio, IA, filas de execução e navegador desktop |
+| Eventos e automações | Gatilhos de negócio, IA, filas de execução e navegador desktop |
 
 ## Distinções do produto
 

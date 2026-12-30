@@ -22,7 +22,7 @@ O restante desta página mantém o contexto das responsabilidades dos bancos e d
 
 Direção proposta pelo usuário em 26/11/2026: Supabase para dados centrais e Vault para informações de acesso e tokens de sistemas; SQLite no desktop para conversas, textos, anotações e outros dados locais. A divisão exata será refinada durante a descoberta.
 
-Em 27/11/2026, o usuário definiu a tríade Supabase, SQLite local e Backblaze B2, com o conteúdo dos arquivos no B2 e cadastros e referências no Supabase. Desktop, web e mobile terão base comum, com o desktop desenvolvido primeiro. A persistência local será adaptada por plataforma; o mecanismo web permanece em aberto. Ver [armazenamento de arquivos](../plans/armazenamento-de-arquivos.md) e [base compartilhada](../platforms/shared/readme.md). A substituição ou coexistência com o Drive não está definida.
+Em 27/11/2026, o usuário definiu a tríade Supabase, SQLite local e Backblaze B2, com o conteúdo dos arquivos no B2 e cadastros e referências no Supabase. Desktop, web e mobile terão base comum, com o desktop desenvolvido primeiro. A persistência local será adaptada por plataforma; o mecanismo web permanece em aberto. Ver [armazenamento de arquivos](../plans/armazenamento-de-arquivos.md) e [base compartilhada](../reference/platforms/shared/readme.md). A substituição ou coexistência com o Drive não está definida.
 
 ## Papel do SQLite
 
@@ -48,7 +48,7 @@ Não é necessário manter os mesmos dados nos dois bancos. A proposta é separa
 
 O primeiro domínio comercial está descrito em [Comercial externo e captação](../application/03-comercial-externo-e-captacao.md). Esse cadastro central continua conceitual. A primeira estrutura local implementada atende somente ao rascunho do assistente, descrito em [sqlite](sqlite/readme.md).
 
-A operação completa acrescenta fila presencial, atendimentos financeiros, conferência documental, análises, requerimentos, comunicações, distribuição, eventos judiciais, recebimentos e parcelas. São conceitos para futura modelagem, mantendo [contexto e encaminhamentos](../flows/contexto-e-encaminhamentos.md) por cliente, demanda, processo e etapa. Isso não amplia a tabela mínima de leads nem fixa novas tabelas nesta fase.
+A operação completa acrescenta fila presencial, atendimentos financeiros, conferência documental, análises, requerimentos, comunicações, distribuição, eventos judiciais, recebimentos e parcelas. São conceitos para futura modelagem, mantendo [contexto e encaminhamentos](../reference/flows/contexto-e-encaminhamentos.md) por cliente, demanda, processo e etapa. Isso não amplia a tabela mínima de leads nem fixa novas tabelas nesta fase.
 
 O recorte anterior do lead contém nome, CPF, telefone, FK do guia, FK do tipo de captação e campos de identificação, autoria e datas. Outros campos e relacionamentos estão adiados. A regra atual é soft delete para operações comuns autorizadas, hard delete somente por admin e histórico em `audit`. Ver [exclusão e auditoria](../plans/exclusao-e-log-de-movimentacoes.md). Esse padrão ainda não foi implementado no Supabase; o log do rascunho SQLite mantém o comportamento anterior.
 

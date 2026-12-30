@@ -64,7 +64,7 @@ const modes={
   async whole(provider){
     const start=performance.now(),result=await generatePleading(provider,knowledge,loasCase,signal),text=JSON.stringify(result.draft);
     await mkdir(output,{recursive:true});
-    await writeFile(new URL(`LOAS pela IA (${name}).docx`,output),await renderPleading(await readFile(new URL('../../docs/pleadings/peticao-inicial/base.docx',import.meta.url)),result.content));
+    await writeFile(new URL(`LOAS pela IA (${name}).docx`,output),await renderPleading(await readFile(new URL('../tests/fixtures/pleadings/base.docx',import.meta.url)),result.content));
     await writeFile(new URL(`LOAS pela IA (${name}).json`,output),JSON.stringify(result,null,1));
     console.log(JSON.stringify({seconds:Math.round((performance.now()-start)/1000),tokens:result.usage.map(item=>item.inputTokens+'+'+item.outputTokens),
       guias:result.work.guides.map(item=>item.title),treinamentos:result.work.trainings.map(item=>item.title),

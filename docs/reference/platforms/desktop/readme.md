@@ -1,6 +1,6 @@
 # Desktop e automações locais
 
-Desktop é a primeira plataforma a desenvolver. Em 27/11/2026, o usuário escolheu Electron e TypeScript e autorizou iniciar a interface, começando pelo login. A interface utiliza React. A implementação fica em [edict-desktop-app](../../../edict-desktop-app/readme.md), com web e mobile reservados para etapas posteriores. Rust não integra a stack atual.
+Desktop é a primeira plataforma a desenvolver. Em 27/11/2026, o usuário escolheu Electron e TypeScript e autorizou iniciar a interface, começando pelo login. A interface utiliza React. A implementação fica em [edict-desktop-app](../../../../edict-desktop-app/readme.md), com web e mobile reservados para etapas posteriores. Rust não integra a stack atual.
 
 ## Escopo informado
 
@@ -8,7 +8,7 @@ Disponibilizar a base funcional do escritório no computador, com cadastros, doc
 
 O usuário também deseja acessar portais de tribunais pelo desktop, utilizando um navegador baseado em Chromium e Selenium para automatizar algumas tarefas. Tribunais, operações e credenciais aplicáveis ainda não foram especificados.
 
-O usuário reforçou que o desktop será crucial para ligar eventos, gatilhos, IA e ações nos elementos dos sites, apoiando os colaboradores na esteira. A proposta separa evento de negócio, tarefa e resultado efetivo. Ver [eventos e automações](../../harness/eventos-e-automacoes.md) e [controladoria e protocolo](../../flows/controladoria-e-protocolo.md).
+O usuário reforçou que o desktop será crucial para ligar eventos, gatilhos, IA e ações nos elementos dos sites, apoiando os colaboradores na esteira. A proposta separa evento de negócio, tarefa e resultado efetivo. Ver eventos e automações e [controladoria e protocolo](../../flows/controladoria-e-protocolo.md).
 
 ## Navegador e execução das tarefas
 
@@ -28,4 +28,4 @@ Credenciais corporativas de Backblaze e provedores permanecem fora do instalador
 
 ## Próximas definições do desktop
 
-O primeiro recorte implementado é login com e-mail e senha no Supabase Auth e confirmação da sessão. Perfil, setor, permissões, navegação interna e armazenamento local ainda serão acrescentados. A automação de tribunais terá definição e implementação próprias. Ver [base compartilhada](../shared/readme.md), [decisão de tecnologia](../../application/01-arquitetura-e-tecnologias.md) e [execução do desktop](../../../edict-desktop-app/readme.md).
+O primeiro recorte implementado é login com e-mail e senha no Supabase Auth e confirmação da sessão. Perfil, setor, permissões, navegação interna e armazenamento local ainda serão acrescentados. A automação de tribunais terá definição e implementação próprias. Ver [base compartilhada](../shared/readme.md), [decisão de tecnologia](../../../application/01-arquitetura-e-tecnologias.md) e [execução do desktop](../../../../edict-desktop-app/readme.md).
