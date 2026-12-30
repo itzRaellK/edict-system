@@ -2,7 +2,7 @@
 
 ## Estado em 11/12/2026
 
-O desktop tem uma prévia do aviso em **Privacidade e LGPD**, acessível no login e na segunda aba da página **Meu perfil**. A organização aparece como `ORGANIZAÇÃO SERÁ INCLUIDA AQUI`, conforme decisão do usuário. A identificação oficial da organização e o canal de privacidade serão definidos em uma etapa posterior.
+O desktop tem uma prévia do aviso em **Privacidade e LGPD**, acessível no login e na segunda aba da página **Meu perfil**. O responsável pelos dados aparece de forma genérica, como o escritório que usa o Edict. A identificação oficial da organização e o canal de privacidade serão definidos em uma etapa posterior.
 
 **Meu perfil** usa a mesma largura e margens das páginas da plataforma. Em **Meus dados**, CPF e vínculo profissional usam os campos compartilhados em modo somente leitura, com cadeado e valores selecionáveis.
 

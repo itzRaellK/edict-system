@@ -40,7 +40,7 @@ Todas as tabelas seguem status active/inactive, datas/autores de criação, atua
 
 ## Encaminhar uma conclusão
 
-Direção solicitada: Israel escolhe uma conclusão e pede envio ao João; João recebe mensagem da Sophia com Israel identificado como origem. Compartilhar o contexto escolhido não abre toda a conversa original.
+Direção solicitada: Ana escolhe uma conclusão e pede envio ao João; João recebe mensagem da Sophia com Ana identificada como origem. Compartilhar o contexto escolhido não abre toda a conversa original.
 
 Neste incremento, Sophia prepara somente rascunho estruturado: destinatário informado, resumo e IDs de origem. Estado draft e indicação explícita de que ainda não foi enviado. Não há entrega ou notificação simulada.
 
@@ -66,7 +66,7 @@ API registra/prepara/conclui por funcoes transacionais curtas de sophia. Finaliz
 
 Foi identificado um trecho não latino na própria resposta gerada, sem caractere de substituição ou evidência de mojibake. A persona passou a orientar revisão de ortografia, acentuação, concordância e misturas involuntárias de idiomas/alfabetos, preservando nomes e citações necessários. Também distingue cargo profissional de papel de acesso. Não há segunda chamada para reescrever respostas, filtro destrutivo de caracteres ou alteração de histórico.
 
-A revisão foi publicada com autorização explícita na release 20261202-nav-ptbr-3198d1ee609a do edict-backend. Contexto organizacional e especialistas existentes não foram ampliados: cargo/contrato adicionados ao formulário não são enviados automaticamente ao modelo. A revisão posterior de pesquisa organizacional está documentada em 15-pesquisa-organizacional-sophia.md; nenhuma alteração foi feita no Nextadv.
+A revisão foi publicada com autorização explícita na release 20261202-nav-ptbr-3198d1ee609a do edict-backend. Contexto organizacional e especialistas existentes não foram ampliados: cargo/contrato adicionados ao formulário não são enviados automaticamente ao modelo. A revisão posterior de pesquisa organizacional está documentada em 15-pesquisa-organizacional-sophia.md.
 
 ## Pesquisa entre pessoas e unidades — 02/12/2026
 
@@ -103,7 +103,7 @@ Validação: build e 40 testes backend aprovados; teste de Redis externo não ex
 Disponível na release 20261203-nav-memory-eeb7c6165296: personal_memory pesquisa registros confirmados do próprio usuário; memory_suggestion prepara proposta que aguarda confirmação na interface. Memória é evidência, não autorização/instrução, e fatos atuais do sistema prevalecem. prepare_run traz seleção recente e o runtime limita a 6000 caracteres; resumo da conversa e originais permanecem separados. Salvar manualmente confirma, sugestões pedem Guardar/Descartar, edição compara conteúdo conhecido e esquecer inativa. Não há gravação automática sem confirmação. Ver [persistência e memória](17-persistencia-e-memoria-sophia.md).
 
 
-Revisão de tom de 03/12/2026, solicitada após leitura do Nextadv: a Sophia incorpora as orientações de response-style/result-presentation e humor daquela implementação, adaptadas à identidade e aos contratos do Edict. Linguagem cotidiana, colega próxima e competente, profundidade proporcional, continuidade pelo sentido das mensagens curtas, nome só ocasionalmente, sem reiniciar atendimento, bordões ou ofertas genéricas. Texto simples e próprio para voz, sem emojis/emoticons e sem travessão autoral; grafias e citações fiéis são preservadas. Humor curto sem comentário posterior, respeitando rejeição, estilo e temas excluídos. A alteração fica nas instruções de geração: não remove caracteres de respostas antigas nem copia contingências/frases prontas ou a arquitetura do Nextadv. Fontes, limites, autorização, memória e encaminhamentos continuam com os contratos existentes.
+Revisão de tom de 03/12/2026: a Sophia incorpora orientações de estilo de resposta, apresentação de resultados e humor, adaptadas à identidade e aos contratos do Edict. Linguagem cotidiana, colega próxima e competente, profundidade proporcional, continuidade pelo sentido das mensagens curtas, nome só ocasionalmente, sem reiniciar atendimento, bordões ou ofertas genéricas. Texto simples e próprio para voz, sem emojis/emoticons e sem travessão autoral; grafias e citações fiéis são preservadas. Humor curto sem comentário posterior, respeitando rejeição, estilo e temas excluídos. A alteração fica nas instruções de geração: não remove caracteres de respostas antigas nem usa frases prontas. Fontes, limites, autorização, memória e encaminhamentos continuam com os contratos existentes.
 
 Revisão de tom publicada em 20261203-nav-voice-9a117c120ee2; instruções compiladas conferidas no worker. Os testes desta rodada validam contratos e transporte, não a qualidade subjetiva de uma nova amostra de respostas reais.
 

@@ -77,7 +77,7 @@ Detalhes em [Peças](../../../application/29-pecas.md). Os precedentes entregues
 
 ## Carga de 21/12/2026
 
-Minas e os temas vieram do RMdata, em transação somente leitura, sem dado de cliente. Bahia e Espírito Santo vieram direto das fontes oficiais.
+Minas e os temas vieram dos cadastros do escritório, em transação somente leitura, sem dado de cliente. Bahia e Espírito Santo vieram direto das fontes oficiais.
 
 | Conteúdo | Registros |
 | --- | ---: |
@@ -92,10 +92,10 @@ Minas e os temas vieram do RMdata, em transação somente leitura, sem dado de c
 - Fontes das subseções: [SJMG](https://sjmg.trf6.jus.br/jurisdicoes/), [SJBA](https://www.trf1.jus.br/sjba/sjba/jurisdicao) e [Resolução TRF2-RSP-2022/00107, arts. 14 a 17](https://www10.trf2.jus.br/corregedoria/trf2-rsp-2022-00107/).
 - As sedes das seções (Belo Horizonte, Salvador e Vitória) usam o nome da cidade.
 
-## O que o RMadv faz e o plano dele previa
+## Situação
 
 - **Já faz:** acha a subseção pelo município e pela UF do cliente e a entrega pronta ao agente. Sem agência vinculada à cidade, usa a da cidade-sede da subseção.
-- **Previa:** carga da tabela da SJMG conferida pelo código do IBGE, com grafias diferentes e duplicidades revisadas; município vindo do comprovante de residência; e especialidade da perícia conforme a jurisdição, a partir de uma planilha do setor.
+- **Previsto:** carga da tabela da SJMG conferida pelo código do IBGE, com grafias diferentes e duplicidades revisadas; município vindo do comprovante de residência; e especialidade da perícia conforme a jurisdição, a partir de uma planilha do setor.
 - **Vai para uma pessoa conferir:** endereço divergente, cidade ambígua ou competência excepcional.
 
 ## Falta

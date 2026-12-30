@@ -22,7 +22,7 @@ const REQUIRED:readonly Marker[]=['corpo'];
 
 /** Who signs, by line and place in the line; a null name is a responsible person not yet known. */
 export interface Signature {line:number;position:number;name:string|null;oab:string|null}
-/** MG221911, as the registration keeps it, becomes OAB/MG 221.911. */
+/** MG123456, as the registration keeps it, becomes OAB/MG 123.456. */
 export const formatOab=(oab:string)=>`OAB/${oab.slice(0,2)} ${oab.slice(2).replace(/^\d+/,digits=>digits.replace(/\B(?=(\d{3})+$)/g,'.'))}`;
 
 export interface PleadingContent {

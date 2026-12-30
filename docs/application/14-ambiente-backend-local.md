@@ -198,7 +198,7 @@ Release ativa: 20261203-nav-history-89737e495235, imagem edict-backend:20261203-
 Validação local: builds de backend/desktop, 45 testes backend aprovados (um teste externo Redis ignorado); cenários Electron de paginação automática sem salto/duplicação, troca durante busca e recuperação de histórico passaram. Cursor preserva pares; inserção anterior mantém posição antes da pintura e não força o final enquanto a pessoa lê.
 
 
-## Tom conversacional do Nextadv adaptado à Sophia — 03/12/2026
+## Tom conversacional da Sophia — 03/12/2026
 
 Release ativa: 20261203-nav-voice-9a117c120ee2. Artefato difere do anterior apenas em src/agents/sophia-persona.ts; sem DDL ou alteração de modelos, memória, contexto e transporte. API/worker saudáveis, instruções compiladas verificadas e limite de histórico 20 preservado. Requisição sem sessão retorna 401. Redis, 19 containers alheios e suas imagens/redes/volumes preservados; nenhuma alteração de DNS/domínio/proxy ou credenciais.
 

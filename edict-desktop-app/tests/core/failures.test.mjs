@@ -4,10 +4,10 @@ import {errorReport,failureReport,failedBridgeResult,newTraceId,traceparentOf,fa
 import {FailureReporter} from '../../dist-electron/shared/failures.js';
 
 test('falhas do desktop: erro vira relato com código, mensagem e só o começo da pilha, sem caminhos', () => {
-  const error=new TypeError('x is undefined');error.stack='TypeError: x is undefined\n    at load (C:\\Users\\israel\\edict\\dist\\assets\\index.js:10:5)\n    at a\n    at b\n    at c\n    at d\n    at e\n    at f';
+  const error=new TypeError('x is undefined');error.stack='TypeError: x is undefined\n    at load (C:\\Users\\usuario1\\edict\\dist\\assets\\index.js:10:5)\n    at a\n    at b\n    at c\n    at d\n    at e\n    at f';
   const report=errorReport('screen','#/integracoes/runpod',error);
   assert.equal(report.code,'type_error');assert.equal(report.message,'x is undefined');
-  assert.equal(report.stack.split('\n').length,6);assert.equal(report.stack.includes('israel'),false);assert.match(report.stack,/index\.js:10:5/);
+  assert.equal(report.stack.split('\n').length,6);assert.equal(report.stack.includes('usuario1'),false);assert.match(report.stack,/index\.js:10:5/);
   assert.equal(errorReport('main','x',Object.assign(new Error('y'),{code:'econn_refused'})).code,'econn_refused');
   assert.deepEqual(failureReport({where:'nowhere',place:'x',code:'a'}),null);
   assert.equal(failureReport({where:'bridge',place:'x',code:'Not Snake'}).code,'other');

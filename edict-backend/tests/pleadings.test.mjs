@@ -42,7 +42,7 @@ const rows=xml=>(xml.match(/<w:tbl>(?:(?!<w:tbl>)[\s\S])*?<\/w:tbl>/g)??[]).filt
   .map(table=>table.match(/<w:tc>[\s\S]*?<\/w:tc>/g).map(cell=>paragraphs(cell).map(item=>item.text)));
 test('the partners sign side by side and the responsible lawyer below, as in the models of the office',async()=>{
   assert.deepEqual(rows(await part(await renderPleading(base,content(loas)),'word/document.xml')),[
-    [['RAFAEL MORAES PEREIRA','OAB/MG 142.862'],['PHILIPE SILVA REIS PEREIRA','OAB/MG 167.582']],
+    [['ADVOGADO SÓCIO UM','OAB/MG 000.001'],['ADVOGADO SÓCIO DOIS','OAB/MG 000.002']],
     [['ADVOGADA EXEMPLO','[A conferir: OAB de Advogada Exemplo]']]]);
 });
 test('names and places of the signatures are data, not part of the base',async()=>{

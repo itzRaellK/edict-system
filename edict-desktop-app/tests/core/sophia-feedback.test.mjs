@@ -32,7 +32,7 @@ test('erro do modelo e falha terminal usam aviso de erro; transporte só uma vez
  assert.equal(tracker.completion(chat(),done()),'reply');
 });
 test('saudações locais usam somente o primeiro nome, sem mudar o cadastro',()=>{
- assert.equal(firstName('  Israel Kessler Ramos '),'Israel');
+ assert.equal(firstName('  Teodoro Ferrante Ramos '),'Teodoro');
  assert.equal(firstName('Ana	Maria'),'Ana');assert.equal(firstName('João'),'João');assert.equal(firstName(' '),'');
 });
 test('esfera suaviza a troca de estado sem reiniciar a rotação',()=>{

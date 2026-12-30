@@ -26,7 +26,7 @@ Cada lugar é um colaborador (`user_id`, com nome e OAB do cadastro), um nome di
 
 A view `pleading_signatures` resolve os nomes de cada peça. O responsável que já assina em outro lugar, pela OAB ou pelo nome, não se repete.
 
-A OAB do colaborador fica em `users.users.oab`, como `MG221911`, opcional e única. Cada pessoa preenche a sua em Meu perfil.
+A OAB do colaborador fica em `users.users.oab`, como `MG123456`, opcional e única. Cada pessoa preenche a sua em Meu perfil.
 
 ## Responsável e tarefas
 

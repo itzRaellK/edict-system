@@ -17,7 +17,7 @@ export function PrivacyNoticeContent({ autoFocus = false }: { autoFocus?: boolea
       <p className="text-ink-muted" tabIndex={autoFocus ? -1 : undefined} data-modal-autofocus={autoFocus || undefined}>Prévia do aviso de privacidade, em revisão.</p>
 
       <h3 className="text-subtitle font-medium">Quem é responsável pelos dados</h3>
-      <p>ORGANIZAÇÃO SERÁ INCLUIDA AQUI</p>
+      <p>O escritório que usa o Edict é o controlador dos dados. A identificação completa e o canal de contato serão informados na versão oficial deste aviso.</p>
 
       <h3 className="text-subtitle font-medium">Colaboradores e acesso</h3>
       <p>O Edict usa dados de conta e perfil profissional para identificar quem entra e vincular as atividades à pessoa responsável. O serviço de autenticação pode guardar o identificador da conta, a data da sessão e o IP. O histórico de acessos em desenvolvimento terá consulta administrativa para fins de segurança.</p>

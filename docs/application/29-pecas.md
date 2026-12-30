@@ -4,7 +4,7 @@ Data: 18/12/2026. Estado: **etapas 1 a 5 implementadas: visual, guias e agentes,
 
 O módulo prepara e corrige petições a partir do processo e dos documentos do cliente. A IA escreve, o código formata e uma pessoa confere, edita e conclui.
 
-A referência é o módulo já testado no RMadv, descrito em `docs/archives/pleadings/pecas.md`. As tabelas estão no [schema `pleadings`](../database/supabase/pleadings/readme.md).
+As tabelas estão no [schema `pleadings`](../database/supabase/pleadings/readme.md).
 
 ## Ideia central
 
@@ -18,7 +18,7 @@ Decisões do usuário em 18/12/2026: um único DOCX base por tipo de peça, uma 
 | **Treinamentos** | Ajustes e preferências do escritório | Escritório, na página Memórias |
 | **Caso** | Processo, documentos do cliente e orientação da pessoa | Quem pede a peça |
 
-Os sete modelos LOAS do RMadv sustentam a decisão. Eles têm 43 parágrafos em comum e diferem só em texto. A formatação é manual em todos, sem estilos nomeados, e um deles já usa outro tamanho de fonte em parte do texto.
+Os sete modelos LOAS do escritório sustentam a decisão. Eles têm 43 parágrafos em comum e diferem só em texto. A formatação é manual em todos, sem estilos nomeados, e um deles já usa outro tamanho de fonte em parte do texto.
 
 ## DOCX base
 
@@ -113,7 +113,7 @@ Um guia é a ficha de um assunto, em dados, separada do motor (`edict-backend/sr
 | `checks` | Lista que só a correção recebe e confirma item a item |
 | `fixed` | Textos literais, inseridos pelo código |
 
-Há dois: **Petição inicial: regras gerais** (parte da orientação do escritório que vale para qualquer benefício) e **BPC/LOAS** (parte específica de LOAS deficiente, modelos LIA e prompts do RMadv). BPC/LOAS reúne concessão, pedido sem decisão, restabelecimento e menor de idade. Pessoa idosa não tem orientação do escritório. Um advogado ainda precisa validar os dois.
+Há dois: **Petição inicial: regras gerais** (parte da orientação do escritório que vale para qualquer benefício) e **BPC/LOAS** (parte específica de LOAS deficiente, modelos LOAS e prompts do escritório). BPC/LOAS reúne concessão, pedido sem decisão, restabelecimento e menor de idade. Pessoa idosa não tem orientação do escritório. Um advogado ainda precisa validar os dois.
 
 Assunto novo é um arquivo novo e uma linha em `index.ts`. O motor recebe a lista pronta, então ela pode passar a vir do banco sem mudar os agentes.
 
@@ -159,19 +159,6 @@ A IA só indica `inss` e o código insere a redação exata. Assim, o DOCX únic
 8. **Conclusão.** O DOCX vai para a pasta do processo. A atividade do processo continua sendo concluída em Andamento.
 
 A correção lê o rascunho atual de volta em blocos, pelos estilos nomeados, e segue do passo 3. Uma peça feita fora do Edict entra como referência de conteúdo e sai no padrão do escritório.
-
-## O que muda em relação ao RMadv
-
-| Assunto | RMadv | Edict |
-| --- | --- | --- |
-| Modelo | Um DOCX por cenário, com cerca de 40 campos | Um DOCX por tipo de peça, com 5 marcadores |
-| Variação | Novo arquivo | Treinamento |
-| Entrada | Tarefa do ADVBOX | Pessoa inicia pelo processo |
-| Provas | Pasta do Drive lida em cada geração | Leitura já guardada por documento |
-| Rascunhos | SQLite por 48 horas | Uma pasta temporária do backend, com 48 horas de retenção e somente o rascunho atual |
-| Destino | Google Drive | Pasta do processo no Edict |
-
-Continuam iguais: versões publicadas imutáveis, saída estruturada, duas passagens da IA, fontes, pendências e conferência humana.
 
 ## Interface
 

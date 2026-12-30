@@ -7,19 +7,19 @@ import {createApp,correlationId} from '../dist/app.js';
 
 test('global failure record: one cleaned item per failure, grouped by origin, client, where and code', () => {
   const item=failureItem({origin:'client',client:'desktop',where:'ponte · runpod:start',code:'unavailable',correlationId:'4bf92f3577b34da6a3ce929d0e0e4736',
-    exceptionType:'TypeError',exceptionMessage:'falhou para 529.982.247-25 em pessoa@exemplo.com',exceptionStacktrace:'at load (C:\\Users\\israel\\app\\main.js:10:5)',
+    exceptionType:'TypeError',exceptionMessage:'falhou para 529.982.247-25 em pessoa@exemplo.com',exceptionStacktrace:'at load (C:\\Users\\usuario1\\app\\main.js:10:5)',
     detail:'GET postgres://admin:SECRET@host/db'});
   assert.deepEqual({origin:item.origin,client:item.client,place:item.place,code:item.code,actorId:item.actorId,type:item.exceptionType},
     {origin:'client',client:'desktop',place:'ponte · runpod:start',code:'unavailable',actorId:null,type:'TypeError'});
   const text=JSON.stringify(item);
-  for(const secret of ['SECRET','529','exemplo.com','israel'])assert.equal(text.includes(secret),false,secret);
+  for(const secret of ['SECRET','529','exemplo.com','usuario1'])assert.equal(text.includes(secret),false,secret);
   assert.equal(failureItem({origin:'job',where:'x',code:'Bad Code'}).code,'other');
   assert.equal(failureItem({origin:'job',where:'x',code:'abc',client:'web'}).client,null);
   assert.equal(scrubFailureText('mail pessoa@exemplo.com.br'),'mail [e-mail]');
   // Routes stay; local file paths (drive letter, or a file with an extension) become the file name.
   assert.equal(scrubFailureText('GET /v1/runpod/pods/:id → 401'),'GET /v1/runpod/pods/:id → 401');
   assert.equal(scrubFailureText('at load (/app/dist/integrations/runpod.js:10:5)'),'at load (runpod.js:10:5)');
-  assert.equal(scrubFailureText('em C:\\Users\\israel\\edict'),'em edict');
+  assert.equal(scrubFailureText('em C:\\Users\\usuario1\\edict'),'em edict');
   assert.deepEqual(describeError(new ServiceError('gpu_unavailable',409,'RunPod respondeu 400')),{code:'gpu_unavailable',detail:'RunPod respondeu 400',exceptionType:'ServiceError',exceptionMessage:null,exceptionStacktrace:null});
   assert.equal(describeError(new TypeError('x is undefined')).exceptionType,'TypeError');
 });

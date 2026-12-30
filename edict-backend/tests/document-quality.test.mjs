@@ -528,12 +528,12 @@ test('whose the document is: same CPF, or same first and last name when no CPF i
   const none={name:null,document:null};
   assert.equal(holderMatches(none,'52998224725','Fernanda Oliveira Prates'),true);
   assert.equal(holderMatches({name:'FERNANDA OLIVEIRA PRATES',document:'529.982.247-25'},'52998224725','Fernanda Oliveira Prates'),true);
-  assert.equal(holderMatches({name:'ISRAEL KESSLER RAMOS',document:'111.444.777-35'},'52998224725','Fernanda Oliveira Prates'),false);
+  assert.equal(holderMatches({name:'TEODORO FERRANTE RAMOS',document:'111.444.777-35'},'52998224725','Fernanda Oliveira Prates'),false);
   assert.equal(holderMatches({name:'Fernanda O. Prates',document:null},'52998224725','Fernanda Oliveira Prates'),true);
   assert.equal(holderMatches({name:'Prates Fernanda Oliveira',document:'BR12345678901'},'52998224725','Fernanda Oliveira Prates'),true);
   assert.equal(holderMatches({name:'Fernanda Oliveira Prates',document:'12345678901'},'52998224725','Fernanda Oliveira Prates'),true);
-  assert.equal(holderMatches({name:'Israel Kessler Ramos',document:null},'52998224725','Fernanda Oliveira Prates'),false);
-  assert.equal(holderMatches({name:'Israel Kessler Ramos',document:null},'52998224725',null),true);
+  assert.equal(holderMatches({name:'Teodoro Ferrante Ramos',document:null},'52998224725','Fernanda Oliveira Prates'),false);
+  assert.equal(holderMatches({name:'Teodoro Ferrante Ramos',document:null},'52998224725',null),true);
 });
 
 test('another holder is reported even when the request groups every page in one PDF',async()=>{
@@ -555,8 +555,8 @@ test('whose a document is: a legible CPF decides; otherwise one page with the cl
   const client='Fernanda Oliveira Prates',cpf='52998224725';
   // Front with the client, back with the father's name (filiation): the client's.
   assert.equal(documentHolder([{name:'Fernanda Oliveira Prates',document:null},{name:'Joao Prates',document:null}],cpf,client),null);
-  assert.equal(documentHolder([{name:'Israel Kessler Ramos',document:'111.444.777-35'},{name:'Edson Ramos',document:null}],cpf,client),'Israel Kessler Ramos');
-  assert.equal(documentHolder([{name:'Israel Kessler Ramos',document:null}],cpf,client),'Israel Kessler Ramos');
+  assert.equal(documentHolder([{name:'Teodoro Ferrante Ramos',document:'111.444.777-35'},{name:'Edson Ramos',document:null}],cpf,client),'Teodoro Ferrante Ramos');
+  assert.equal(documentHolder([{name:'Teodoro Ferrante Ramos',document:null}],cpf,client),'Teodoro Ferrante Ramos');
   assert.equal(documentHolder([{name:null,document:null}],cpf,client),null);
   assert.equal(documentHolder([{name:'Fernanda Oliveira Prates',document:'529.982.247-25'}],cpf,client),null);
 });
@@ -564,7 +564,7 @@ test('whose a document is: a legible CPF decides; otherwise one page with the cl
 test('a name the page lists as filiation is not taken as the holder', async () => {
   const {pageHolder}=await import('../dist/document-processing/quality.js');
   assert.deepEqual(pageHolder({identification:'Carteira de identidade, verso. Filiação: ROSALINA ALVES RAMOS; EDSON ALLAN KARDEC RAMOS',holder:{name:'EDSON ALLAN KARDEC RAMOS',document:null}}),{name:null,document:null});
-  assert.deepEqual(pageHolder({identification:'Carteira de identidade, frente. Nome: ISRAEL KESSLER RAMOS',holder:{name:'ISRAEL KESSLER RAMOS',document:null}}),{name:'ISRAEL KESSLER RAMOS',document:null});
+  assert.deepEqual(pageHolder({identification:'Carteira de identidade, frente. Nome: TEODORO FERRANTE RAMOS',holder:{name:'TEODORO FERRANTE RAMOS',document:null}}),{name:'TEODORO FERRANTE RAMOS',document:null});
 });
 
 test('agrupamento: resposta estranha nunca derruba o lote; o que fica em dúvida vai para conferência',async()=>{

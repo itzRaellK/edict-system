@@ -16,7 +16,7 @@ Base visual aprovada pelo usuário em 30/11/2026, com autorização para impleme
 
 ## Base visual inicial e histórico de decisões
 
-A [imagem de referência aprovada](../design/sophia/base-inicial.png) fixa a composição contínua, sem caixas aparentes, com cubo desfocado e camada preta atrás dos textos. Os textos da imagem foram considerados grandes; a implementação usa corpo de 13–14 px, controles de 11–13 px e saudação de 16–18 px. Em dispositivos com ponteiro impreciso, a escrita usa 16 px para evitar zoom de entrada e mantém ações com área de toque adequada.
+A imagem de referência aprovada fixava a composição contínua, sem caixas aparentes, com cubo desfocado e camada preta atrás dos textos. Os textos da imagem foram considerados grandes; a implementação usa corpo de 13–14 px, controles de 11–13 px e saudação de 16–18 px. Em dispositivos com ponteiro impreciso, a escrita usa 16 px para evitar zoom de entrada e mantém ações com área de toque adequada.
 
 O Início abre na Sophia e permite alternar para Visão geral, que preserva apenas a saudação existente. Timeline, calendário e tarefas ainda não foram implementados. A troca de visualização preserva conversa e rascunho; a navegação não grava uma preferência inicial entre sessões.
 

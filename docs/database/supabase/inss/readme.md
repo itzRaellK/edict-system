@@ -45,7 +45,7 @@ A view `agencies_overview` traz a agência com a cidade e as cidades que ela ate
 
 ## Carga de 21/12/2026
 
-Fonte: [relação de unidades do INSS de 2026](https://www.gov.br/inss/pt-br/acesso-a-informacao/licitacoes-e-contratos/contratos-termos-aditivos-e-de-rescisao-administracao-central-em-brasilia/outros/2026/Localidades_de_entregas_do_equipamentos.pdf). São 332 agências: as 8 do RMdata, conferidas e corrigidas nela, e 324 de Minas, Bahia e Espírito Santo, nas cidades que têm uma única agência.
+Fonte: [relação de unidades do INSS de 2026](https://www.gov.br/inss/pt-br/acesso-a-informacao/licitacoes-e-contratos/contratos-termos-aditivos-e-de-rescisao-administracao-central-em-brasilia/outros/2026/Localidades_de_entregas_do_equipamentos.pdf). São 332 agências: as 8 já cadastradas pelo escritório, conferidas e corrigidas nela, e 324 de Minas, Bahia e Espírito Santo, nas cidades que têm uma única agência.
 
 - **Conferidas:** 301. As outras 31 estão incompletas ou ambíguas na própria relação (sem número, por exemplo), com `verified_on` vazio.
 - **Acentos:** a relação omite parte deles. Foram recuperados quando a mesma palavra aparecia acentuada em outra linha.

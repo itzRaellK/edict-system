@@ -1,6 +1,6 @@
 import type {PleadingGuide} from './contract.js';
 
-/** From the LOAS part of the office guidance (passo 3), the seven LIA models and the RMadv prompts. */
+/** From the LOAS part of the office guidance (passo 3), the seven LOAS models and their prompts. */
 export const bpcLoas:PleadingGuide={
   id:'bpc-loas',title:'BPC/LOAS: petição inicial',
   covers:'Petição inicial de Benefício de Prestação Continuada (BPC/LOAS) à pessoa com deficiência: concessão negada, pedido sem decisão, restabelecimento e parte menor de idade. Para pessoa idosa ainda não há orientação do escritório: escreva só o que os documentos sustentam e registre isso em notes.',

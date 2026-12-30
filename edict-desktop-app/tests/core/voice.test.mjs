@@ -7,16 +7,16 @@ const {speechParts,speechText}=require('../../dist-electron/shared/voice-text.js
 
 test('the activation phrase is removed with or without accents; the request after it is kept as said',()=>{
  for(const said of ['Sofia.','Ei, Sofia!','Oi Sophia','Olá, Sofía.','E aí, Sofia?','Hey Sofia'])assert.equal(withoutWakePhrase(said),'',said);
- assert.equal(withoutWakePhrase('Ei Sofia, quais documentos o Israel tem?'),'quais documentos o Israel tem?');
+ assert.equal(withoutWakePhrase('Ei Sofia, quais documentos o Teodoro tem?'),'quais documentos o Teodoro tem?');
  assert.equal(withoutWakePhrase('Olá, Sofía, você está aí?'),'você está aí?');
  assert.equal(withoutWakePhrase('Quais documentos a Sofia tem?'),'Quais documentos a Sofia tem?');
  assert.equal(afterWakePhrase('Isso, o que? Oi Sofia, me mostra o RG.'),'me mostra o RG.');
  assert.equal(afterWakePhrase('Oi, Sofía.'),'');
  assert.equal(afterWakePhrase('Isso, o que?'),null);
  // Her own voice picked up while she speaks is not an interruption; something else the person says is.
- const spoken='Achei o RG do Israel Kessler Ramos e já deixei aberto na sua tela.';
+ const spoken='Achei o RG do Teodoro Ferrante Ramos e já deixei aberto na sua tela.';
  assert.equal(isEcho('deixei aberto na sua tela',spoken),true);
- assert.equal(isEcho('Achei o RG do Israel',spoken),true);
+ assert.equal(isEcho('Achei o RG do Teodoro',spoken),true);
  assert.equal(isEcho('espera, não é esse cliente',spoken),false);
  assert.equal(isEcho('para',spoken),false);
  // The name as the transcription may write it counts as the call, not as a request.
@@ -29,10 +29,10 @@ test('the activation phrase is removed with or without accents; the request afte
 
 test('replies are spoken without formatting and cut only at real sentence ends',()=>{
  assert.equal(speechText('**Pronto!** Veja o [link](https://x.y) e:\n- item'),'Pronto! Veja o link e: item');
- const parts=speechParts('O CPF é 125.018.036-80 e o valor é R$ 75,50. Falei com o Dr. Paulo ontem à tarde sobre o processo do cliente. Tudo certo?',80);
+ const parts=speechParts('O CPF é 390.533.447-05 e o valor é R$ 75,50. Falei com o Dr. Paulo ontem à tarde sobre o processo do cliente. Tudo certo?',80);
  assert.ok(parts.every(part=>!/^\d/.test(part)),JSON.stringify(parts));
  assert.ok(parts.some(part=>part.includes('Dr. Paulo')),JSON.stringify(parts));
- assert.ok(parts.join(' ').includes('125.018.036-80'));
+ assert.ok(parts.join(' ').includes('390.533.447-05'));
 });
 
 test('voice record decisions require an explicit confirmation or discard of the proposal',()=>{

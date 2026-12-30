@@ -202,15 +202,15 @@ test('without the CPF the Sophia finds the client by name, and homonyms come bac
 test('saving and treating by the client name: one client gives the CPF, homonyms come back to choose',async()=>{
  const {resolveClientByName}=await import('../dist/agents/client-folder.js');
  const actor={id:'a',authId:'b'};
- const one=await resolveClientByName(async()=>[{name:'Israel Kessler Ramos',document:'12501803680'}],actor,'israel kessler ramos');
- assert.deepEqual(one,{document:'12501803680',name:'Israel Kessler Ramos'});
+ const one=await resolveClientByName(async()=>[{name:'Teodoro Ferrante Ramos',document:'39053344705'}],actor,'teodoro ferrante ramos');
+ assert.deepEqual(one,{document:'39053344705',name:'Teodoro Ferrante Ramos'});
  const many=await resolveClientByName(async()=>[{name:'Ana Souza',document:'52998224725'},{name:'Ana Souza Lima',document:'11144477735'}],actor,'ana souza');
  assert.equal(many.note.candidates.length,2);assert.equal(many.note.candidates[0].document,'***.982.247-**');
  // A misheard name: no exact match, the close names are offered to confirm.
- const clients=[{name:'Israel Kessler Ramos',document:'12501803680'},{name:'Isabela Costa',document:'52998224725'}];
+ const clients=[{name:'Teodoro Ferrante Ramos',document:'39053344705'},{name:'Isabela Costa',document:'52998224725'}];
  const lookup=async(_actor,term)=>clients.filter(item=>term.split(' ').every(word=>item.name.toLowerCase().includes(word)));
- const close=await resolveClientByName(lookup,actor,'israel kesler ramos');
- assert.deepEqual(close.note.candidates.map(item=>item.name),['Israel Kessler Ramos']);
+ const close=await resolveClientByName(lookup,actor,'teodoro ferante ramos');
+ assert.deepEqual(close.note.candidates.map(item=>item.name),['Teodoro Ferrante Ramos']);
  const none=await resolveClientByName(async()=>[],actor,'ninguém');
  assert.equal(none.note.client,null);
 });

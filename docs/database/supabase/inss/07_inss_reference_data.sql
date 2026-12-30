@@ -1,2 +1,2 @@
 -- Edict | schema inss | reference_data
--- Sem dados fixos: as agencias vieram do RMdata em 21/12/2026 (readme.md).
+-- Sem dados fixos: as agencias vieram dos cadastros do escritorio em 21/12/2026 (readme.md).

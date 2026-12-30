@@ -1,4 +1,4 @@
-/** OAB registration: state and number, kept as MG221911. Accepts what people type, such as "OAB/MG 221.911". */
+/** OAB registration: state and number, kept as MG123456. Accepts what people type, such as "OAB/MG 123.456". */
 export function oabValue(text: string): string | null {
   const value = text.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^OAB/, '');
   return /^[A-Z]{2}[0-9]{1,6}[A-Z]?$/.test(value) ? value : null;

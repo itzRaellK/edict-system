@@ -37,7 +37,6 @@ Registro inicial em 26/11/2026. Estamos explorando possibilidades; as propostas 
 | [Geografia e CEP](database/supabase/geo/readme.md) | Estados/cidades oficiais, identificação por código IBGE e consulta de CEP sob demanda |
 | [Integrações e secrets](database/supabase/integrations/readme.md) | Cadastro mínimo de secrets no Vault e metadados de estado/autoria |
 | [Schema audit](database/supabase/audit/readme.md) | Eventos automáticos imutáveis de movimentações, erros e gastos por aplicação/funcionalidade |
-| [Harness do agente](harness/readme.md) | Contexto, execução de ferramentas, permissões e avaliação |
 | [Integrações e MCP](mcp/readme.md) | Quando usar MCP e como conectar sistemas |
 | [Skills e procedimentos](skills/readme.md) | Procedimentos reutilizáveis e conhecimento aprovado |
 

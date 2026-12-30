@@ -12,7 +12,7 @@
 2  "servers": {
 3    "supabase": {
 4      "type": "http",
-5      "url": "https://mcp.supabase.com/mcp?project_ref=mffcdiyuqawcyirxyzxz&features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback%2Cnotebooks"
+5      "url": "https://mcp.supabase.com/mcp?project_ref=<project-ref>&features=docs%2Caccount%2Cdatabase%2Cdebugging%2Cdevelopment%2Cfunctions%2Cbranching%2Cfeedback%2Cnotebooks"
 6    }
 7  }
 8}

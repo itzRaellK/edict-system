@@ -495,7 +495,7 @@ test('a prévia de privacidade pode ser lida antes do login e pelo perfil', asyn
   const email = page.getByLabel('E-mail corporativo');
   await email.fill('colaborador@example.com');
   await loginPrivacy.click();
-  await expect(notice.getByText('ORGANIZAÇÃO SERÁ INCLUIDA AQUI', { exact: true })).toBeVisible();
+  await expect(notice.getByText('O escritório que usa o Edict é o controlador dos dados. A identificação completa e o canal de contato serão informados na versão oficial deste aviso.', { exact: true })).toBeVisible();
   await expect(notice.getByRole('heading', { name: 'Leads, clientes e processos' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(notice).toHaveCount(0);
@@ -579,11 +579,11 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await profile.getByLabel('Celular').fill('11999990000');
   await profile.getByLabel('Tamanho de roupa').fill('M');
   const oab = profile.getByLabel('OAB', { exact: true });
-  await oab.fill('221.911');
+  await oab.fill('123.456');
   await save.click();
   await expect(page.locator('.toaster').getByRole('alert').last()).toContainText('OAB com a UF');
   expect(personalWrites).toHaveLength(0);
-  await oab.fill('oab/mg 221.911');
+  await oab.fill('oab/mg 123.456');
   await profile.getByLabel('CEP', { exact: true }).fill('01001000');
   await profile.getByLabel('Logradouro').fill('Praça da Sé');
   await profile.getByRole('combobox', { name: 'Cidade e UF' }).fill('São Paulo');
@@ -601,7 +601,7 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await expect(page.getByText('Perfil atualizado.', { exact: true })).toBeVisible();
   expect(personalWrites).toEqual([{
     name: 'Pessoa Atualizada', gender: 'Outros', personal_email: 'pessoa@example.com', birth_date: '1996-02-29',
-    phone: '11999990000', postal_code: '01001000', address: 'Praça da Sé', city_id: profileCity.value, clothing_size: 'M', oab: 'MG221911',
+    phone: '11999990000', postal_code: '01001000', address: 'Praça da Sé', city_id: profileCity.value, clothing_size: 'M', oab: 'MG123456',
   }]);
   const rejected = await page.evaluate(() => window.edict!.auth.savePersonalProfile({ id: 'outro' } as never));
   expect(rejected).toEqual({ ok: false, code: 'validation' });
@@ -610,7 +610,7 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await expect(name).toHaveValue('Pessoa Atualizada');
   await expect(birth).toHaveValue('29/02/1996');
   await expect(gender).toHaveValue('Outros');
-  await expect(oab).toHaveValue('MG 221.911');
+  await expect(oab).toHaveValue('MG 123.456');
   await expect(profile.getByRole('combobox', { name: 'Cidade e UF' })).toHaveValue('São Paulo - SP');
   const theme = page.getByRole('button', { name: 'Alternar tema', exact: true });
   await theme.click();

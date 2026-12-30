@@ -1,12 +1,12 @@
 # Pesquisa organizacional da Sophia
 
-Definição aprovada em 02/12/2026; implementação aplicada no Supabase e publicada na VPS após aprovação explícita do usuário. Referência estudada: Nextadv, `docs/database/schemas/ai_assistant` e `internal_knowledge`, além dos contratos de organização no código. Não altera aquele projeto.
+Definição aprovada em 02/12/2026; implementação aplicada no Supabase e publicada na VPS após aprovação explícita do usuário.
 
 ## Responsabilidades
 
 A Sophia conversa e coordena. O Agente de Conhecimento Organizacional (`organizational_knowledge`) interpreta objetivos, seleciona ferramentas, combina resultados e devolve fatos com fontes. RPC é ferramenta, não agente. Inicialmente só há fatos do schema users: não anunciar tarefas, dígitos, cobertura de cidades ou integrações ainda inexistentes.
 
-O Nextadv separa consulta estruturada de busca semântica: um gateway aceita contratos/operacoes fechados e encaminha aos handlers de tarefas, dígitos e cobertura. Índice, projeções e embeddings são outra infraestrutura. Aqui não haverá cópia de cadastros, embeddings, tokenização ou gateway SQL genérico. As tabelas de origem continuam canônicas.
+Consulta estruturada e busca semântica ficam separadas. Não haverá cópia de cadastros, embeddings, tokenização ou gateway SQL genérico. As tabelas de origem continuam canônicas.
 
 ## Perguntas e escopos
 

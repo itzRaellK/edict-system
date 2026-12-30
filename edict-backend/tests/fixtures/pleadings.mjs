@@ -2,7 +2,7 @@
 const p=text=>({type:'paragraph',text}),h=(text,numbered=true)=>({type:'heading',text,numbered});
 const fixed=(name,values={})=>({type:'fixed',name,values:Object.entries(values).map(([name,value])=>({name,value}))});
 
-export const signatures=[{line:1,position:1,name:'Rafael Moraes Pereira',oab:'MG142862'},{line:1,position:2,name:'Philipe Silva Reis Pereira',oab:'MG167582'},
+export const signatures=[{line:1,position:1,name:'Advogado Sócio Um',oab:'MG000001'},{line:1,position:2,name:'Advogado Sócio Dois',oab:'MG000002'},
   {line:2,position:1,name:'Advogada Exemplo',oab:null}];
 
 export const prompt=`
