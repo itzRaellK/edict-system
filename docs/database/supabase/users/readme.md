@@ -1,6 +1,6 @@
 # Schema `users` — estrutura inicial
 
-> **Atualização de 05/12/2026 (decisão do usuário):** nesta fase de desenvolvimento não há permissões nem travas por papel. Foram removidos `users.permissions`, `users.role_permissions`, `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage`, `commercial_*.access`, `is_admin()`, `admin_access` e `settings_access`. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui; a única checagem é `users.require_session()` / `users.session_access`. Menções a permissões ou admin neste documento são históricas. Regra vigente no AGENTS.md.
+> **Permissões (31/12/2026).** Vigente: desde 05/12/2026 não há permissões por papel. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui, e a única checagem é `users.require_session()` / `users.session_access`. Em revisão: o modelo novo, em que papéis recebem permissões e `admin` é um papel como os outros, está no [plano de permissões e papéis](../../../plans/permissoes-e-papeis.md) e especificado na seção [Permissões e papéis — proposta de 31/12/2026](#permissões-e-papéis--proposta-de-31122026). As seções com data anterior que falam de permissões, `is_admin()`, `settings_access` ou admin com acesso automático descrevem desenhos já removidos.
 
 Data: 30/11/2026. Estado: schema `users` recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário. Aplicação confirmada em `2026-11-30T15:15:37.399437Z` e estrutura conferida em `2026-11-30T15:16:14.206078Z`. Os sete SQLs de criação refletem a estrutura observada, com os limites operacionais descritos abaixo.
 
@@ -17,7 +17,7 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 - Salários preservam valor e moeda e permitem somente um registro ativo por usuário. A troca deve inativar o anterior e inserir o novo na mesma transação; ainda não existe RPC operacional de alteração salarial.
 - Pix exige usuário e conta pertencente ao mesmo usuário, por FK composta. Não há array nem indicador de conta/chave principal.
 - `city_id` é `uuid` opcional com FK para `geo.cities.id`, criada na implantação de geo em 30/11/2026. O catálogo possui 27 UFs e 5.571 cidades da base municipal oficial do IBGE; a relação é completada por `01_geo_tables.sql`, depois de instalar a base de `users`.
-- O primeiro perfil foi vinculado à conta Auth existente, com unidade, setor e papel `admin` ativos, conforme solicitado. Não foi inventado um catálogo de permissões: admin mantém acesso integral pelas regras do papel. Dados pessoais e IDs dessa configuração não entram nos scripts de criação.
+- O primeiro perfil foi vinculado à conta Auth existente, com unidade, setor e papel `admin` ativos, conforme solicitado. Dados pessoais e IDs dessa configuração não entram nos scripts de criação.
 - RLS permanece habilitada sem políticas permissivas e sem acesso direto às tabelas para clientes. `authenticated` recebe USAGE no schema e EXECUTE na RPC `users.get_my_profile()` e nas sete RPCs de gestão descritas abaixo, que exigem admin ativo. Essa função SECURITY DEFINER usa `search_path` fixo, resolve `auth.uid()` sem parâmetros e retorna apenas o contexto de um usuário e papel ativos. Chamadas anônimas são recusadas. O desktop já usa essa RPC antes de abrir Início; telas de RH, gestores e TI continuam pendentes.
 - **Escrita direta (06/12/2026, decisão do usuário):** sem RPC de CRUD. Criar, editar, inativar/reativar e excluir `users.users` e os catálogos (`sectors`, `units`, `job_positions`, `contract_types`, `roles`) são `INSERT`/`UPDATE`/`DELETE` direto, por qualquer usuário logado e ativo (RLS com `users.current_actor_id()`). Grants por coluna: `users.users` aceita só os dez campos do cadastro inicial e `status`; catálogos aceitam `name`, `description` e `status` (o `code` de papéis é gerado no banco). Validações: CHECKs da tabela (inclusive nome até 120 e descrição até 4096 nos catálogos) e triggers `users.check_user` (formato do e-mail, e-mail igual ao da conta de login, reativação só com unidade/setor/papel ativos) e `users.require_active_references` (referência escolhida ou trocada precisa estar ativa; trigger comum a todos os schemas). Campos universais por `set_record_metadata`, audit pelos triggers. FKs RESTRICT continuam bloqueando a exclusão de registros em uso (`23503`). As linhas abaixo que citam RPCs e funções de escrita são históricas.
 - Exclusão física (revisão de 05/12/2026, substituída pela escrita direta em 06/12/2026): o `DELETE` é direto, por qualquer usuário ativo. Não há trigger de guarda nem proteção do papel admin/último admin. Tabelas sem função de exclusão (bank_accounts, pix, salaries) não são excluídas. FKs RESTRICT são preservadas.
@@ -28,9 +28,8 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 | Função | Responsabilidade |
 | --- | --- |
 | `users.current_actor_id()` | Resolver o usuário ativo pelo identificador de `auth.uid()` |
-| `users.is_admin()` | Verificar usuário e papel ativos com código `admin` |
 | `users.set_record_metadata()` | Preencher e preservar criação, atualização e inativação; usada por trigger |
-| `users.get_my_profile()` | Retornar somente o contexto do próprio perfil ativo, com unidade, setor, papel e permissões ativas; sem dados financeiros |
+| `users.get_my_profile()` | Retornar somente o contexto do próprio perfil ativo, com unidade, setor e papel; sem dados financeiros. Passa a devolver as permissões com a proposta de 31/12/2026 |
 
 As funções têm `search_path` fixo. `users.get_my_profile()` e as sete RPCs administrativas descritas no recorte de gestão são executáveis por clientes autenticados; as auxiliares permanecem internas. Em operações de instalação sem identidade de sessão, a autoria humana pode ficar nula, conforme a regra já documentada para bootstrap e sistema.
 
@@ -62,7 +61,7 @@ Esse teste não constitui validação dos fluxos reais de autenticação e gest�
 - Unidade, setor, papel, tipo de contrato e cargo em tabelas próprias, referenciadas pelo usuário.
 - Setores e unidades independentes: nenhum vínculo restringe quais setores podem existir em cada unidade.
 - Flags de gestor da unidade e líder do setor. A liderança de setor vale somente dentro da unidade do usuário, determinada pelo par `unit_id` + `sector_id`.
-- Papéis configuráveis, com permissões atribuídas aos papéis. O papel `admin` tem todas as permissões da aplicação; somente usuários com esse papel podem excluir fisicamente registros.
+- Papéis configuráveis, com permissões atribuídas aos papéis. `admin` é um papel como os outros: pode tudo porque recebeu todas as permissões. A exclusão física exige a permissão `records.delete` (proposta de 31/12/2026).
 - Todas as tabelas de negócio da aplicação, em qualquer banco e schema, seguem `status` (`active`/`inactive`), `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at` e `inactivated_by`. O conjunto inclui associações e históricos. O usuário definiu `audit` como schema próprio de eventos imutáveis, fora desse bloco de CRUD; não inventar outras exceções.
 - Salários em tabela própria com histórico. Contas bancárias em `bank_accounts`; chaves Pix em `pix`, vinculadas ao usuário e à conta, com criação, atualização e inativação individuais.
 - Movimentações, exclusões físicas, erros do banco/backend/frontend, resultados de integrações e gastos por aplicação/funcionalidade são registrados em `audit`, sem edição ou exclusão dos eventos.
@@ -76,8 +75,8 @@ Esse teste não constitui validação dos fluxos reais de autenticação e gest�
 | `users.users`            | Cadastro, dados pessoais, endereço, vestuário, vínculos e liderança |
 | `users.units`            | Unidades do escritório                                              |
 | `users.sectors`          | Setores independentes das unidades                                  |
-| `users.roles`            | Papéis, incluindo `admin`                                           |
-| `users.permissions`      | Catálogo de permissões por funcionalidade e operação                |
+| `users.roles`            | Papéis, como `admin`; cada um recebe permissões                     |
+| `users.permissions`      | Catálogo de permissões, copiado do código (proposta de 31/12/2026)  |
 | `users.role_permissions` | Permissões atribuídas aos papéis                                    |
 | `users.contract_types`   | Tipos de contrato                                                   |
 | `users.job_positions`    | Cargos                                                              |
@@ -181,29 +180,9 @@ Cada tabela abaixo utiliza o bloco comum de identificação, estado e autoria.
 | `users.sectors`        | `name text`, `description text` opcional                    | Nome do setor; sem `unit_id`                                              |
 | `users.contract_types` | `name text`, `description text` opcional                    | Tipos configuráveis, sem valores semeados nesta etapa                              |
 | `users.job_positions`  | `name text`, `description text` opcional                    | Cargos configuráveis; sem associação obrigatória a setor ou unidade                |
-| `users.roles`          | `code text`, `name text`, `description text` opcional                    | Papéis; `code = admin` é reservado e protegido contra edição comum                 |
-| `users.permissions`    | `code text`, `resource text`, `action text`, `description text` opcional | Código reconhecido pelo serviço, recurso e operação                                |
+| `users.roles`          | `code text` (gerado), `name text`, `description text` opcional           | Papéis; o `code` não concede nada                                                  |
 
-`code` e `name` são obrigatórios; `resource` e `action` também, nas permissões. Unicidade de nomes e códigos cadastrais deve ser decidida por tabela. Códigos técnicos de papéis e permissões permanecem globalmente únicos, inclusive inativos, para não representar poderes diferentes no histórico. Nomes exibidos podem mudar sem alterar o código.
-
-O catálogo de permissões acompanha capacidades implementadas. Criar um registro no painel não cria uma função nova nem faz o serviço reconhecê-la. A gestão cria papéis e associa permissões existentes.
-
-### `users.role_permissions`
-
-| Coluna                             | Tipo proposto                     | Descrição                                  |
-| ---------------------------------- | --------------------------------- | ------------------------------------------ |
-| `role_id`                          | `uuid`                            | FK obrigatória para `users.roles.id`       |
-| `permission_id`                    | `uuid`                            | FK obrigatória para `users.permissions.id` |
-| `status`                           | `text`                            | `active` concede; `inactive` revoga        |
-| `created_at`, `updated_at`         | `timestamptz`                     | Criação e última alteração                 |
-| `created_by`, `updated_by`         | `uuid`, opcionais                 | Autoria humana, conforme convenção comum   |
-| `inactivated_at`, `inactivated_by` | `timestamptz` e `uuid`, opcionais | Momento e autor da revogação vigente       |
-
-Proposta: PK composta por `role_id` e `permission_id`, sem `id` adicional. Revogar e reativar por atualização do mesmo par; audit preserva mudanças. A concessão exige usuário, papel, permissão e associação ativos.
-
-Admin ativo recebe todas as permissões operacionais por uma regra central, inclusive novas permissões, sem depender de associações individuais. Identificá-lo pelo código reservado e protegido, não pelo nome exibido ou booleano editável pelo próprio usuário.
-
-Hard delete exige papel `admin` mesmo que outro papel receba uma permissão com esse nome. Recomenda-se impedir exclusão, inativação ou rebaixamento do último admin ativo, inclusive em operações concorrentes. O primeiro admin exige procedimento controlado, ainda a desenhar.
+`users.permissions` e `users.role_permissions` estão especificadas na seção [Permissões e papéis — proposta de 31/12/2026](#permissões-e-papéis--proposta-de-31122026).
 
 ## Salários, contas bancárias e chaves Pix
 
@@ -260,22 +239,14 @@ Não criar indicador de chave principal. Regras de unicidade das chaves e quanti
 
 ## Acessos de RH, gestores e TI
 
-| Acesso               | Administração pretendida                                                                       |
-| -------------------- | ---------------------------------------------------------------------------------------------- |
-| RH                   | Cadastrar, ativar, inativar e atualizar dados, salário, contrato, cargo, setor e unidade       |
-| Gestor de unidade    | Administrar os colaboradores da própria unidade, com as operações autorizadas para essa função |
-| TI com papel `admin` | Todas as permissões, incluindo redefinição de senha e exclusão física                          |
-
-Usar telas próprias para cada finalidade, compartilhando cadastro e funções. As permissões são atribuídas aos papéis; não criar tabela de autorizações por registro ou exigir concessão manual por colaborador. A equipe do gestor é determinada automaticamente pela unidade dele.
-
-As operações devem conferir o papel, os campos permitidos e a unidade aplicável no serviço. Os detalhes de cada permissão de RH e gestores ainda serão validados; não conceder administração de papéis ou exclusão física a essas funções por consequência de poder editar o cadastro.
+Fora do escopo atual. O [plano de permissões](../../../plans/permissoes-e-papeis.md) não tem permissão por setor, unidade ou registro, nem para dados de RH (salário, contas e Pix), que continuam sem tela. O desenho antigo de RH, gestor de unidade e TI como admin foi abandonado.
 
 ## Soft delete, duplicidades e relacionamentos
 
 Padrão geral em [exclusão e auditoria](../../../plans/exclusao-e-log-de-movimentacoes.md).
 
-- Usuário comum com permissão pode inativar dentro de seu escopo; isso não autoriza inativar qualquer registro.
-- Consultas operacionais listam ativos. Ver inativos e reativar exige permissão própria.
+- Quem tem a permissão de uma página inativa, reativa e vê os inativos dela. Nas páginas livres, todo usuário ativo.
+- Consultas operacionais listam ativos; o filtro Status mostra os inativos.
 - `inactive` preserva registro, vínculos e identificador. Inativar unidade ou setor não altera automaticamente seus usuários; impedir novas atribuições a cadastros inativos.
 - Recomendação para FKs de negócio: bloquear hard delete de registros referenciados, sem cascatas genéricas. Dependências devem ser resolvidas explicitamente, mesmo por admin.
 - Cadastro, conta Auth e arquivos externos possuem exclusões distintas. Remover uma conta Auth não deve apagar automaticamente dados corporativos.
@@ -301,11 +272,11 @@ Contratos pretendidos para as próximas operações; as cinco funções listadas
 | Contrato               | Responsabilidade                                                                  |
 | ---------------------- | --------------------------------------------------------------------------------- |
 | Resolver usuário atual | Partir da identidade autenticada; conferir cadastro e papel ativos                |
-| Conferir permissão     | Admin ou concessão vigente do papel, recurso, ação e escopo; negar por padrão     |
+| Conferir permissão     | Concessão vigente ao papel da sessão; negar por padrão                            |
 | Atualizar datas        | Compartilhar função de trigger entre metadados compatíveis                        |
 | Registrar auditoria    | Compartilhar autoria, correlação e formato; cada domínio define campos permitidos |
 | Inativar/reativar      | Validar estado, escopo, dependências e conflitos de unicidade                     |
-| Excluir fisicamente    | Conferir admin ativo, validar FKs e auditar resultado confirmado                  |
+| Excluir fisicamente    | Conferir `records.delete`, validar FKs e auditar resultado confirmado             |
 | Editar cadastro        | Limitar campos: editar contato não autoriza mudar papel, salário ou liderança     |
 
 Não duplicar autorização por tela ou criar uma RPC por campo. Também não expor RPC genérica que aceite qualquer tabela, coluna ou SQL do cliente. Reutilizar funções internas e oferecer operações públicas de domínio delimitadas.
@@ -316,14 +287,14 @@ Escolher schemas e RPCs expostos na API. Criar `users` não o publica automatica
 
 Papéis da aplicação diferem de `anon`, `authenticated` e `service_role` do Supabase/PostgreSQL. Admin da aplicação não recebe credencial privilegiada do banco.
 
-O controle definido é por papel, funcionalidade e operação, com a equipe do gestor determinada pela unidade. Não implementar permissões individuais por registro. Concessões individuais do planejamento antigo não fazem parte deste desenho.
+O controle é por papel e permissão. Não implementar permissão por registro, por setor ou por unidade.
 
 ## Views, consultas e componentes
 
 - As leituras administrativas de Configurações usam projeções privadas em views, com colunas explícitas; listagens, filtros e retornos de gravação reutilizam essas projeções.
 - Usuários usa user_overview; os cinco catálogos usam sectors_overview, units_overview, job_positions_overview, contract_types_overview e roles_overview. Não materializar nem duplicar registros.
 - Clientes consultam as views diretamente pelo Supabase, com filtros/paginação e perfil carregado no login. SELECT nas tabelas continua bloqueado; funções permanecem nas gravações.
-- Componentes previstos: formulário cadastral, seletor de cadastros ativos, estado ativo/inativo, listagem paginada, conflitos e confirmação de exclusão física para admin.
+- Componentes previstos: formulário cadastral, seletor de cadastros ativos, estado ativo/inativo, listagem paginada, conflitos e confirmação de exclusão física para quem tem `records.delete`.
 - Ocultar ações na interface não substitui autorização no serviço.
 - Não criar gerador de CRUD nem componentes executáveis antes de fechar o contrato de usuários.
 
@@ -434,7 +405,7 @@ Revisao de Papeis: formulario possui somente nome, descricao e permissoes existe
 Validacao dos catalogos e Papeis simplificado: 84 verificacoes transacionais com rollback de fixtures/eventos, incluindo ACLs, limites 100/20, auditoria, permissoes fora da primeira pagina, codigo de papel gerado/preservado e payload de codigo recusado, protecao do admin, FKs RESTRICT e reuso de codigos ativos nos demais catalogos. Corpos das 28 funcoes comparados aos SQLs e grants/triggers conferidos. RPCs novas: list_catalog, catalog_options, role_permission_options, save_catalog, set_catalog_status e delete_catalog. Auxiliares catalog_table/catalog_row e triggers protect_admin_role/log_catalog_change permanecem privados. Nao foram criadas tabelas/views, alterados dados pessoais ou ampliados privilegios do executor edict_backend.
 
 
-## Correcao de campos e permissao settings.manage - 02/12/2026
+## Correcao de campos e permissao settings.manage - 02/12/2026 (histórico; permissões removidas em 05/12/2026)
 
 Cadastro de setores, unidades, cargos e tipos de contratos tem somente nome/descricao. code foi um campo nao solicitado; a remocao fisica da coluna foi expressamente autorizada e aplicada nesses quatro catalogos, sem CASCADE e com FKs preservadas. Nao ha campo de codigo no cadastro nem na listagem. Apenas roles preserva code tecnico automatico, necessario a identidade admin. Contratos/RPCs/tabelas da interface usam nome/descricao e o papel inclui permissoes existentes.
 
@@ -545,3 +516,73 @@ Conferência posterior à publicação: 60 verificações do diretório aprovada
 
 
 Permissões Sophia aplicadas em 03/12/2026: sophia.run (Conversar com a Sophia, acesso já validado pelo backend) e sophia.train (Treinar a Sophia, publicar/gerenciar conhecimento do escritório). Os papéis continuam atribuindo permissões; pessoais não exigem treinamento. get_my_profile/resolve_sophia_actor retornam todas as permissões ativas para admin automaticamente; outros papéis mantêm somente vínculos ativos. Nenhum papel adicional recebeu permissões automaticamente.
+
+## Permissões e papéis — proposta de 31/12/2026
+
+Estado: **proposta**, não aplicada no banco. Decisões do usuário no [plano de permissões e papéis](../../../plans/permissoes-e-papeis.md); aqui fica o desenho das tabelas, funções e travas de `users`, antes do SQL.
+
+### Modelo
+
+- O catálogo de permissões é uma lista fixa no código (`edict-backend/src/permissions.ts`, a criar), copiada para o banco pelo worker ao iniciar, como as fichas dos agentes. Ninguém cria permissão pela tela nem à mão.
+- Papéis recebem permissões em Configurações → Papéis. O usuário tem um papel e pode o que esse papel recebeu.
+- `admin` é um papel como os outros. Nenhuma função ou policy confere o `code` do papel; `users.roles.code` continua existindo, gerado, sem conceder nada.
+
+### `users.permissions`
+
+Catálogo copiado do código. Bloco universal de colunas; `created_by` e `updated_by` nulos, porque quem grava é o sistema (autor exibido "Edict").
+
+| Coluna | Tipo | Descrição |
+| :--- | :--- | :--- |
+| `id` | `uuid` | PK |
+| `code` | `varchar(80)` | Chave estável, única, no padrão `<escopo>.<nível>` (`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`), terminando em `manage`, `own`, `access` ou `delete` |
+| `name` | `varchar(120)` | Nome na tela, no molde "Escopo · nível" |
+| `description` | `varchar(3000)` | O que a permissão cobre, mostrado em Papéis |
+| `queue_name` | `varchar(80)`, opcional | Nome da fila de `messaging.queues` que a permissão cobre |
+| `practice_area_name` | `varchar(80)`, opcional | Nome da área de `matters.practice_areas` que a permissão cobre |
+| `sort_order` | `integer` | Ordem em Papéis, vinda do código |
+| bloco universal | | `status`, `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at`, `inactivated_by` |
+
+- **Ligação a fila e área pelo nome:** é a pendência 1 do plano, na proposta de ligar pelo nome, como o desktop já faz nas abas de Peças. No máximo uma das duas colunas é preenchida. As tabelas `messaging.queues` e `matters.practice_areas` não mudam.
+- **Sincronização:** o worker insere as novas, atualiza nome, descrição e alvo das existentes e inativa as que saíram do código. Quando o nome de fila ou área não existe no banco, registra em `failures` (`permission_target_missing`) e a permissão não libera nada até ser corrigida.
+- **Escrita:** só pelo backend (`edict_backend`). Clientes leem pela view.
+
+### `users.role_permissions`
+
+| Coluna | Tipo | Descrição |
+| :--- | :--- | :--- |
+| `role_id` | `uuid` | FK para `users.roles.id`, RESTRICT |
+| `permission_id` | `uuid` | FK para `users.permissions.id`, RESTRICT |
+| bloco universal | | `active` concede; `inactive` revoga |
+
+- PK composta (`role_id`, `permission_id`). Revogar e conceder de novo é atualizar o mesmo par, e o audit registra cada mudança.
+- A concessão vale só com papel, permissão e par ativos.
+- Escrita direta em Configurações → Papéis, com `settings.manage`, como os outros cadastros (sem RPC de CRUD).
+
+### Funções
+
+| Função | Responsabilidade |
+| :--- | :--- |
+| `users.my_permissions()` | `text[]` com os códigos ativos do papel do usuário da sessão; vazio sem sessão. `STABLE`, `SECURITY DEFINER`, `search_path` fixo. Usada como `(SELECT users.my_permissions())` para calcular uma vez por consulta |
+| `users.has_permission(code)` | Atalho para `code = ANY(users.my_permissions())`, usado em policies e funções |
+| `users.get_my_profile()` | Passa a devolver `permissions` (os códigos). O desktop monta sidebar, abas, rotas e botões a partir dela |
+| `users.guard_settings_access()` | Trigger: recusa a gravação que deixaria nenhum usuário ativo com `settings.manage` |
+
+### Travas
+
+- **Último acesso a Configurações.** `users.guard_settings_access()` confere, ao fim da gravação, se ainda existe usuário ativo com papel ativo que tem `settings.manage` ativa. Se não existir, recusa com uma mensagem própria, que a tela mostra no toaster ("Essa é a última pessoa com acesso a Configurações."). Roda em:
+  - `users.role_permissions`: revogar ou excluir o par;
+  - `users.users`: trocar o papel, inativar ou excluir;
+  - `users.roles`: inativar ou excluir o papel.
+  Usa um lock transacional para duas gravações simultâneas não passarem juntas.
+- **Próprio papel.** `users.check_user` recusa quando o usuário da sessão altera o próprio `role_id`, mesmo com `settings.manage`.
+- **Exclusão definitiva.** As policies `FOR DELETE` de todos os schemas passam a exigir `users.has_permission('records.delete')`, fora as exceções do plano (conversas e pastas da Sophia pelo dono, limpezas do sistema).
+
+### Leitura em `users`
+
+- `roles_overview` passa a trazer as permissões de cada papel. Uma view `permissions_overview` lista o catálogo ativo para o bloco de Papéis.
+- As views das abas de Configurações (`user_overview`, `user_edit_details`, `*_overview` dos catálogos) passam a exigir `settings.manage`. As listas de opções usadas por outras páginas (`catalog_filter_options`, `user_filter_options`) e `my_personal_profile` continuam só com a sessão.
+- `organization_directory` e `users.query_organization` continuam livres para todo usuário ativo, com os campos já limitados.
+
+### Dia da troca
+
+Sem dados no SQL de criação. Na aplicação, em transação: o worker copia o catálogo; o papel `admin` recebe todas as permissões; os outros papéis em uso recebem as permissões que seus usuários precisam, combinadas com o usuário antes. Só depois as policies passam a conferir.
