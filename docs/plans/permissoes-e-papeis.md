@@ -1,89 +1,154 @@
-# Permissões e papéis (plano, 30/12/2026)
+# Permissões e papéis (plano, 31/12/2026)
 
-Proposta em revisão. Nada deste documento está implementado; o estado vigente continua sendo o da seção [Hoje](#hoje). As decisões em aberto estão na seção [Decisões](#decisões).
+Em revisão. Nada deste documento está implementado: o que vale hoje é a seção [Hoje](#hoje). As decisões do usuário estão em [Modelo](#modelo), [Catálogo](#catálogo) e [Regras decididas](#regras-decididas). O que falta está em [Pendências](#pendências). Este plano volta a ser passado a limpo conforme a aplicação for revista.
+
+## Objetivo
+
+Trocar a regra de hoje, em que qualquer usuário ativo vê e faz tudo, por permissões atribuídas a papéis.
+
+- **O que se quer:** cada pessoa entra só nas páginas e abas que o papel dela permite e gerencia só o que lhe cabe ali dentro. A exclusão definitiva fica restrita a quem tem essa permissão.
+- **Onde vale:** no banco, que é a garantia; no backend e na Sophia, que seguem as mesmas permissões; e no desktop, que esconde o que a pessoa não pode usar.
+- **Fora do escopo:** permissão por setor, por unidade ou por registro individual; dados de RH; e a reestruturação da página de Conversas, que tem plano próprio quando for feita.
+- **Pronto quando:**
+  - o catálogo, os papéis e a ligação entre eles estiverem no banco;
+  - views, policies, funções do backend e ferramentas da Sophia conferirem as permissões, com testes de acesso negado;
+  - o desktop mostrar só o que o papel permite;
+  - Configurações → Papéis permitir atribuir as permissões;
+  - o AGENTS.md, o README e o readme de `users` descreverem a regra nova;
+  - no dia da troca, ninguém tiver perdido acesso sem querer.
 
 ## Hoje
 
 Decisão do usuário em 05/12/2026, para a fase de desenvolvimento:
 
-- Não há permissão nem trava por papel. Todo usuário ativo logado vê e usa todas as páginas, inclusive registros inativos, filtro Status, edição, inativação e hard delete.
-- A única checagem é a sessão: `users.session_access` e `users.current_actor_id()`. As policies de todos os schemas conferem só `current_actor_id() IS NOT NULL`.
-- `users.roles` tem só nome e descrição. `admin` é apenas um nome.
-- Continua a separação por dono do que é pessoal: chats, pastas e memórias pessoais da Sophia.
-- Foram removidos `users.permissions`, `users.role_permissions`, `users.is_admin()`, `users.settings_access`, `admin_access` e as permissões `settings.manage`, `sophia.run`, `sophia.train`, `leads.manage` e `commercial_*.access`, além da proteção do papel admin e do último admin.
+- Não há permissão nem trava por papel. Todo usuário ativo logado vê e usa todas as páginas. Isso inclui registros inativos, o filtro Status, edição, inativação e hard delete.
+- A única checagem é a sessão (`users.session_access` e `users.current_actor_id()`):
+  - as views de leitura filtram por `WHERE (SELECT allowed FROM users.session_access)`;
+  - as policies de escrita conferem `(SELECT users.current_actor_id()) IS NOT NULL`.
+- `users.roles` tem só nome e descrição.
+- A separação por dono do que é pessoal continua: chats, pastas e memórias pessoais da Sophia.
+- A Sophia lê e grava na sessão da pessoa (`withSession`), então segue as mesmas views e policies. As funções `SECURITY DEFINER` chamadas pelo backend não as seguem.
 
-No código:
+O desenho de 30/11 a 04/12/2026 foi removido em 05/12 e está registrado em [31-historico-de-decisoes.md](../application/31-historico-de-decisoes.md). O [readme de `users`](../database/supabase/users/readme.md) ainda o descreve e deve ser corrigido junto com este plano.
 
-| Camada | Onde o papel aparece |
+## Modelo
+
+- **Permissões** são uma lista fixa, definida no código. Cada uma diz o que a pessoa pode fazer num escopo: uma página, uma aba ou uma funcionalidade.
+- **Papéis** recebem permissões, que são as atribuições do papel. Podem existir quantos papéis forem necessários, cada um com a combinação de permissões que fizer sentido.
+- **O usuário tem um papel** e pode exatamente o que esse papel recebeu.
+- **`admin` é um papel como os outros.** Pode tudo porque recebeu todas as permissões, não por uma regra. Nenhuma checagem pergunta "é admin": o banco e as telas só perguntam se o papel da pessoa tem aquela permissão.
+- **Permissão não é de setor.** O setor, a unidade, o cargo e as flags de líder e gestor não concedem nada.
+- **Sem a permissão, não existe.** Quem não a tem não vê a aba. Quem não tem nenhuma aba de uma página não vê a página na sidebar nem entra pela rota. Na Sophia, as funções ligadas a uma permissão que a pessoa não tem nem aparecem.
+
+## Catálogo
+
+### Padrão de nomes
+
+O código é `<escopo>.<nível>`. O escopo é a página, ou a página e a aba. O nível vem de um vocabulário fixo, igual em todo o catálogo:
+
+| Nível | Significa |
 | :--- | :--- |
-| Banco | Em nenhuma policy. `get_my_profile()` devolve o papel (id, nome e código). |
-| Backend | Em nenhuma checagem. `users.resolve_sophia_actor` resolve a pessoa da sessão. |
-| Desktop | Só como texto em Meu perfil e como filtro em Configurações → Usuários. A sidebar mostra todas as páginas. O harness legado (`electron/agent`) ainda tem um conjunto de permissões no contexto, sem uso. |
+| `manage` | Entrar, ver e gerenciar tudo daquele escopo. |
+| `own` | Entrar, ver e gerenciar só o que a própria pessoa cadastrou. |
+| `access` | Só entrar e ver, sem gerenciar. Reservado: nenhuma permissão usa hoje. |
+| `delete` | Exclusão definitiva. |
 
-## O desenho anterior (30/11 a 04/12/2026)
+Na tela, o nome segue o mesmo molde: "Escopo · nível".
 
-Fica como referência do que já foi pensado:
+### Permissões
 
-- Catálogo `users.permissions` (código, recurso e operação) ligado aos papéis por `users.role_permissions`. Sem permissão individual por registro.
-- `admin` recebia todas as permissões por regra, inclusive as novas, e era o único com hard delete. O último admin ativo era protegido.
-- Ver inativos e reativar exigiam permissão própria.
-- O gestor de unidade administraria a própria equipe; o RH cuidaria dos dados pessoais. Líder, gestor e cargo descrevem responsabilidades e não concedem permissão.
-- Papéis da aplicação são diferentes dos papéis do Postgres (`anon`, `authenticated`, `service_role`); admin da aplicação não ganha credencial privilegiada do banco.
+| Código | Nome na tela | Cobre |
+| :--- | :--- | :--- |
+| `settings.manage` | Configurações · gerenciar | A página inteira e todas as abas. |
+| `integrations.manage` | Integrações · gerenciar | A página inteira (RunPod, IA e as que vierem), inclusive ligar e desligar pods. |
+| `audit.manage` | Auditoria · gerenciar | A página inteira (Movimentações e Falhas) e o inspetor de auditoria da Sophia. |
+| `knowledge.manage` | Conhecimento do escritório · gerenciar | Criar, editar e excluir memória do escritório, treinamentos e instruções, pela tela e pela Sophia. Ler é livre. |
+| `pleadings.social_security.manage` | Peças · Previdenciário · gerenciar | A aba: ver, criar, gerar, editar no Word e concluir. |
+| `pleadings.consumer.manage` | Peças · Consumidor · gerenciar | Idem. |
+| `pleadings.labor.manage` | Peças · Trabalhista · gerenciar | Idem. |
+| `leads.external.own` | Comercial externo · próprios | Os leads que a pessoa cadastrou e as conversas dela com eles. |
+| `leads.external.manage` | Comercial externo · gerenciar | Todos os leads e todas as conversas do Comercial externo. |
+| `leads.online.own` | Comercial online · próprios | Os leads que a pessoa cadastrou e as conversas dela com eles. |
+| `leads.online.manage` | Comercial online · gerenciar | Todos os leads e todas as conversas do Comercial online. |
+| `messaging.service.manage` | Conversas · Atendimento · gerenciar | Todas as conversas da aba. |
+| `messaging.financial.manage` | Conversas · Financeiro · gerenciar | Todas as conversas da aba. |
+| `messaging.hr.manage` | Conversas · RH · gerenciar | Todas as conversas da aba. |
+| `records.delete` | Exclusão definitiva | O hard delete pelas telas, em qualquer página. |
 
-O `docs/database/supabase/users/readme.md` ainda descreve esse desenho em várias seções, abaixo do aviso de 05/12. Ele deve ser corrigido junto com a decisão deste plano.
+Hoje, o papel `admin` recebe todas.
 
-## Proposta
+## Regras decididas
 
-Segue o padrão já combinado para a volta das permissões: **uma permissão de acesso por página e uma de gerenciamento**.
+### Livre para todo usuário ativo
 
-### Catálogo
-
-- Gerado pelo código, como as fichas dos agentes: uma lista única no repositório, copiada para o banco pelo worker ao iniciar. Ninguém cria permissão pela tela, porque uma permissão só existe se o código souber conferir.
-- Para cada página, `<página>.access` e `<página>.manage`:
-
-| Página | Código |
+| Página | O que fica livre |
 | :--- | :--- |
-| Clientes | `clients` |
-| Comercial | `leads` |
-| Processos (e tarefas) | `cases` |
-| Peças | `pleadings` |
-| Conversas | `messaging` |
-| Memórias (escritório, treinamentos e instruções) | `knowledge` |
-| Auditoria | `audit` |
-| Integrações | `integrations` |
-| Configurações → Usuários | `users` |
-| Configurações → catálogos | `catalogs` |
-| Configurações → Secrets | `secrets` |
+| Início (chat da Sophia) | Conversar, criar pastas e excluir as próprias conversas e pastas. |
+| Memórias → Pessoais | Particulares: cada pessoa só vê e mexe nas próprias, inclusive pela Sophia. |
+| Memórias → Escritório, Treinamentos e Instruções | Só a leitura. |
+| Clientes | A página e as funcionalidades: pasta de documentos, processos do cliente e tarefas. |
+| Processos | A página, as tarefas e a mudança de fase e etapa. |
+| Meu perfil | Meus dados e Privacidade e LGPD. |
 
-- Início, Sophia, Meu perfil e as memórias pessoais não têm permissão: são de todo usuário ativo, com a separação por dono que já existe.
+### Por página
 
-### Papéis
+- **Configurações:** uma permissão cobre entrar e gerenciar tudo lá dentro. As listas de opções que os formulários de outras páginas usam (unidade, origem, responsável) continuam disponíveis para quem preenche esses formulários.
+- **Integrações e Auditoria:** o mesmo padrão de Configurações, uma permissão para a página inteira.
+- **Peças:** uma permissão por aba. Criar a tarefa de redigir ou corrigir e pedir a peça à Sophia não exige a permissão da área. A permissão só controla a página Peças.
+- **Comercial:**
+  - **Dois níveis por canal:** `own` vê e gerencia só os leads que a pessoa cadastrou; `manage` vê e gerencia todos os leads do canal e inclui o `own`.
+  - **"Próprios" é quem cadastrou** o lead (`created_by`). Vale igual no externo e no online, porque quem cadastra é quem captou.
+  - **Converter lead em cliente:** criar um cliente com o CPF de um lead converte o lead, mesmo que ele seja de um canal ao qual a pessoa não tem acesso.
+- **Conversas:**
+  - **Cinco abas:** Atendimento, Financeiro, RH, Comercial externo e Comercial online. A aba Comercial de hoje se divide em duas.
+  - **Atendimento, Financeiro e RH:** quem tem a permissão vê todas as conversas da aba.
+  - **Comercial externo e Comercial online:** usam as permissões do Comercial. Com `own`, a pessoa vê só as conversas dela com os leads e clientes que ela cadastrou: o contato é dela **e** a conversa é dela. A conversa de um colega com um cliente dela não aparece. Com `manage`, vê todas as conversas do canal.
+- **Exclusão definitiva:**
+  - **Nas telas:** só quem tem `records.delete`. Sem ela, o botão não aparece e a pessoa inativa.
+  - **Pelo chat:** nunca, para ninguém, mesmo com `records.delete`. A Sophia só inativa e reativa, e a operação de exclusão sai das ferramentas dela.
+  - **Fica fora da permissão:** excluir as próprias conversas e pastas da Sophia, que são do dono, e as limpezas automáticas do sistema, como prazos de auditoria, falhas, rastros e rascunhos.
+- **Sophia:** segue as permissões da pessoa. O que a pessoa não pode fazer na tela, a Sophia não oferece.
 
-- `users.role_permissions` volta, com as colunas universais. Configurações → Papéis volta a ter o bloco de permissões, com `SelectionChip`.
-- `admin` tem todas as permissões por regra, identificado pelo código reservado, não pelo nome. Protege-se o último admin ativo.
+### Papéis e usuários
 
-### Onde a regra vale
+- **Ninguém muda o próprio papel**, nem quem tem `settings.manage`.
+- **Sempre há alguém com acesso a Configurações.** O banco recusa a gravação que deixaria nenhum usuário ativo com `settings.manage`, e a tela avisa que aquela é a última pessoa com acesso a Configurações. Vale para tirar a permissão de um papel, trocar o papel de um usuário e inativar um usuário.
+- **Mudanças em papéis e permissões** geram evento de auditoria pelo trigger comum.
 
-1. **Banco (a garantia).** Uma função `users.has_permission(code)` lê o papel da sessão. As policies trocam `current_actor_id() IS NOT NULL` por `has_permission('<página>.access')` na leitura e no que for de acesso, e por `has_permission('<página>.manage')` no que for gerenciamento. As views de leitura fazem a mesma conferência.
-2. **Backend.** O Agente de Registros já grava simulando a sessão da pessoa (`request.jwt.claim.sub` e `current_actor_id()`), então herda as policies sem mudança. As leituras por funções `SECURITY DEFINER` (contexto do cliente, busca em documentos, contagens, pesquisa organizacional e auditoria) não herdam e precisam conferir a permissão por dentro. Sem isso, a Sophia mostraria a alguém sem acesso o que a página esconde.
-3. **Desktop (conveniência).** `get_my_profile()` passa a devolver as permissões; a sidebar, as rotas e as ações de cada tabela escondem o que a pessoa não pode usar. A tela não é a garantia.
-4. **Auditoria.** Mudanças em papéis e em `role_permissions` geram evento pelo trigger comum.
+## Onde a regra vale
 
-### Ordem sugerida
+1. **Banco, que é a garantia.**
+   - **Tabelas:** o catálogo de permissões é copiado do código para o banco pelo worker, como as fichas dos agentes. Uma tabela liga papéis e permissões.
+   - **Views e policies:** passam a conferir a permissão do papel da sessão, e não só a sessão.
+2. **Backend.** As funções `SECURITY DEFINER` e as rotas que não passam pela sessão (contagens, auditoria, busca de clientes, contexto do cliente, rotas do RunPod) conferem a permissão por dentro. As ferramentas da Sophia são montadas a partir das permissões da pessoa.
+3. **Desktop, que é conveniência.** O perfil devolve as permissões. A sidebar, as abas, as rotas e o botão de excluir somem para quem não as tem. Configurações → Papéis ganha o bloco de permissões.
 
-1. Fechar as [decisões](#decisões) e corrigir o readme de `users`.
-2. Documentar as tabelas e colunas em Markdown antes do SQL, como manda a skill de bancos.
-3. Catálogo no código, tabelas, `has_permission` e `get_my_profile`. Um papel com todas as permissões é dado a todos os usuários atuais, para nada mudar no dia da troca.
-4. Policies e views, schema a schema, com testes de acesso negado.
-5. Conferência nas funções do backend usadas pela Sophia, com casos nos evals.
-6. Desktop: sidebar, rotas, ações e o bloco de permissões em Papéis.
-7. Atualizar o AGENTS.md, o README (que hoje diz não haver permissões por papel) e o histórico.
+## Ordem sugerida
 
-## Decisões
+1. Fechar as [pendências](#pendências) e corrigir o readme de `users`.
+2. Documentar tabelas e colunas em Markdown antes do SQL.
+3. Catálogo, ligação papel ↔ permissão e perfil com permissões.
+   - No dia da troca, o papel `admin` recebe todas as permissões. Os outros papéis em uso recebem as permissões que os usuários atuais precisam, para ninguém perder acesso de surpresa.
+4. Views e policies, schema a schema, com testes de acesso negado.
+5. Backend e ferramentas da Sophia, com casos nos evals.
+6. Desktop: sidebar, abas, rotas, botão de excluir e bloco de permissões em Papéis.
+7. Atualizar o AGENTS.md, o README (que hoje diz não haver permissões) e o histórico.
 
-1. **O que `access` permite:** só ler, ou ler, criar e editar?
-2. **O que entra em `manage`:** inativar, reativar, ver inativos e hard delete, ou só o hard delete?
-3. **Escopo por unidade** (o gestor vê só a própria unidade, por exemplo): entra agora ou depois?
-4. **Dados de RH** (salário, conta bancária, Pix): permissão própria, separada de `users`?
-5. **A Sophia sem permissão:** recusa dizendo que a pessoa não tem acesso, ou age como se o dado não existisse?
-6. **Granularidade:** Comercial externo e online, e as abas de Configurações, ficam juntos ou separados?
+## Pendências
+
+1. **Como a view sabe qual permissão vale para cada fila e cada área**, sem acrescentar coluna às tabelas que já existem. As filas estão em `messaging.queues` e as áreas em `matters.practice_areas`, identificadas por nome e id.
+   - **Proposta:** a própria permissão, no catálogo do código, diz qual fila ou área cobre, pelo nome. É o que o desktop já faz nas abas de Peças (`area:'Previdenciário'` em `PleadingsPage.tsx`). O catálogo copiado para o banco leva essa informação, e as views conferem por ela. Os leads não precisam disso: o canal já está na linha (`channel`).
+   - **Cuidado:** renomear uma fila ou área desliga a permissão. A cópia do catálogo pelo worker avisa (`failures`) quando um nome não é encontrado.
+2. **Reestruturação de Conversas** (não impede começar: o nível `own` das conversas comerciais fica para quando ela estiver pronta):
+   - **Números por setor:** um número para o atendimento, o RH e o financeiro, e um por prospectador no comercial. Hoje cada número é um registro de `messaging.channels`, sem ligação com uma pessoa.
+   - **"Conversa dela":** com o número por prospectador, como identificar de quem é a conversa.
+   - **Lista de contatos:** aberta a todos os setores, para qualquer um chamar a pessoa pelo próprio número. Falta decidir como ela convive com o recorte de leads por canal.
+
+## Tarefa separada: Tipos de documento
+
+Decisão do usuário em 30/12/2026: os tipos de documento e a pasta de cada um passam a ser uma lista no código, e a aba Tipos de documento deixa de existir. É uma tarefa à parte, depois das permissões.
+
+- **Banco:** saem as tabelas `documents.document_types`, `document_type_aliases`, `document_type_markers` e `document_type_settings`, as views `document_types_overview`, `document_type_history` e `document_catalog`, a função `save_document_type` e as suas verificações, e o seed dos 13 tipos.
+- **Backend:** `document-processing/catalog.ts` deixa de ler o banco. Os tipos vão para um arquivo no molde de `edict-backend/src/file-types.ts`, e o dossiê guarda a chave do código em vez do id.
+- **Desktop:** saem a aba em `SettingsPage.tsx`, o `DocumentTypeHistoryModal.tsx` e `shared/document-types.ts`.
+- **Documentação:** saem do AGENTS.md a exceção da `save_document_type` e a aba da lista de Configurações. Sai também a regra do catálogo sem prazo em `audit.snapshot_keep`. A [pipeline documental](pipeline-documental-integrado.md) e o readme de `documents` são atualizados.
