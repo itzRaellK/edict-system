@@ -22,8 +22,9 @@ let responseMode: 'success' | 'invalid' | 'unavailable';
 let responseDelay = 0;
 let profileMode: 'active' | 'denied' | 'unavailable' = 'active';
 const profileCity = { value: '00000000-0000-4000-8000-000000000138', label: 'São Paulo - SP' };
+const profileGenders = ['Masculino','Feminino','Outros'].map((label,index)=>({value:`00000000-0000-4000-8000-00000000014${index}`,label}));
 const samplePersonalProfile: PersonalProfile = {
-  name: 'Pessoa de Teste', gender: null, personal_email: null, birth_date: '1996-03-05', phone: null, postal_code: null,
+  name: 'Pessoa de Teste', gender_id: null, gender_label: null, personal_email: null, birth_date: '1996-03-05', phone: null, postal_code: null,
   address: null, address_number: null, address_complement: null, neighborhood: null, city_id: null, clothing_size: null, oab: null,
   cpf: '12345678901', corporate_email: 'colaborador@example.com', city_label: null, job_position: 'Analista',
   contract_type: 'CLT',
@@ -36,7 +37,7 @@ const testProfile = {
   id: 'test-profile', name: 'Pessoa de Teste',
   unit: { id: 'test-unit', name: 'Unidade de Teste' },
   sector: { id: 'test-sector', name: 'Setor de Teste' },
-  role: { id: 'test-role', code: 'admin', name: 'Administrador' },
+  role: { id: 'test-role', name: 'Administrador' },
 };
 let profileRequests: { authorized: boolean; schema?: string; body: unknown }[] = [];
 let secrets: { id: string; name: string; status: string; updated_at: string; integration_id?:string;integration_name?:string }[] = [];
@@ -125,12 +126,13 @@ test.beforeAll(async () => {
         personalWrites.push(changes);
         personalProfile = { ...personalProfile, ...changes };
         if ('city_id' in changes) personalProfile.city_label = changes.city_id === profileCity.value ? profileCity.label : null;
+        if ('gender_id' in changes) personalProfile.gender_label = profileGenders.find(option=>option.value===changes.gender_id)?.label??null;
       } else if (personalReadGate) await personalReadGate;
       response.end(JSON.stringify([personalProfile]));
     } else if (request.url?.startsWith('/rest/v1/user_filter_options') && new URL(request.url, 'http://localhost').searchParams.get('field') === 'eq.city') {
       response.end(JSON.stringify([profileCity]));
     } else if (request.url?.startsWith('/rest/v1/user_filter_options') && new URL(request.url, 'http://localhost').searchParams.get('field') === 'eq.gender') {
-      response.end(JSON.stringify(['Masculino', 'Feminino', 'Outros'].map(label => ({value:label,label}))));
+      response.end(JSON.stringify(profileGenders));
     } else if(request.url?.startsWith('/rest/v1/pods_overview')) {
       const query=new URL(request.url,'http://localhost').searchParams;
       response.end(JSON.stringify(query.has('id')?newPod:[configuredPod,communityPod,...(podRegistrations.length?[newPod]:[])]));
@@ -600,7 +602,7 @@ test('Meu perfil lê e salva somente os dados pessoais da sessão', async ({}, t
   await save.click();
   await expect(page.getByText('Perfil atualizado.', { exact: true })).toBeVisible();
   expect(personalWrites).toEqual([{
-    name: 'Pessoa Atualizada', gender: 'Outros', personal_email: 'pessoa@example.com', birth_date: '1996-02-29',
+    name: 'Pessoa Atualizada', gender_id: profileGenders[2].value, personal_email: 'pessoa@example.com', birth_date: '1996-02-29',
     phone: '11999990000', postal_code: '01001000', address: 'Praça da Sé', city_id: profileCity.value, clothing_size: 'M', oab: 'MG123456',
   }]);
   const rejected = await page.evaluate(() => window.edict!.auth.savePersonalProfile({ id: 'outro' } as never));

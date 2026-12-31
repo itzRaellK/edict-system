@@ -14,6 +14,9 @@ test('the desktop gets a single-use transcription token; the API key stays in th
  assert.equal(calls[0].init.headers['xi-api-key'],'chave-de-teste');
  const failing=new Voice(vault,async()=>new Response('{}',{status:401}));
  await assert.rejects(failing.transcriptionToken(),/voice_unavailable/);
+ const unpaid=new Voice(vault,async()=>new Response(JSON.stringify({detail:{type:'payment_required',status:'payment_issue'}}),{status:401}));
+ await assert.rejects(unpaid.speech('Oi.'),/provider_billing_elevenlabs/);
+ await assert.rejects(unpaid.transcriptionToken(),/provider_billing_elevenlabs/);
 });
 
 test('speech uses the chosen voice, the natural model and its settings, and refuses empty, long or unknown requests',async()=>{

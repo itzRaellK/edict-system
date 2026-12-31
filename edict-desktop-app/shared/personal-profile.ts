@@ -4,7 +4,7 @@ import { postalDigits } from './postal-code.js';
 
 export interface PersonalProfileFields {
   name: string;
-  gender: string | null;
+  gender_id: string | null;
   personal_email: string | null;
   birth_date: string | null;
   phone: string | null;
@@ -19,6 +19,7 @@ export interface PersonalProfileFields {
 }
 
 export interface PersonalProfile extends PersonalProfileFields {
+  gender_label: string | null;
   cpf: string | null;
   corporate_email: string | null;
   city_label: string | null;
@@ -31,7 +32,7 @@ export type PersonalProfileResult = { ok: true; data: PersonalProfile }
 
 const detailLimits = { address: 240, address_number: 32, address_complement: 120, neighborhood: 120, clothing_size: 32 } as const;
 const nullableColumns = [
-  'gender', 'personal_email', 'birth_date', 'phone', 'postal_code', 'city_id', 'oab', ...Object.keys(detailLimits),
+  'gender_id', 'gender_label', 'personal_email', 'birth_date', 'phone', 'postal_code', 'city_id', 'oab', ...Object.keys(detailLimits),
   'cpf', 'corporate_email', 'city_label', 'job_position', 'contract_type',
 ];
 export const personalProfileColumns = ['name', ...nullableColumns].join(',');
@@ -55,10 +56,6 @@ export function personalProfileUpdate(data: unknown): Partial<PersonalProfileFie
         if (!text || text.length > 120) return null;
         update.name = text;
         break;
-      case 'gender':
-        if (text && (text.length > 120 || /[\r\n]/.test(text))) return null;
-        update.gender = text;
-        break;
       case 'personal_email':
         if (text && (text.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text))) return null;
         update.personal_email = text;
@@ -79,9 +76,9 @@ export function personalProfileUpdate(data: unknown): Partial<PersonalProfileFie
         if (text && !postalDigits(text)) return null;
         update.postal_code = text ? postalDigits(text) : null;
         break;
-      case 'city_id':
+      case 'city_id': case 'gender_id':
         if (text && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text)) return null;
-        update.city_id = text;
+        update[key] = text;
         break;
       case 'address': case 'address_number': case 'address_complement': case 'neighborhood': case 'clothing_size':
         if (text && (text.length > detailLimits[key] || /[\r\n]/.test(text))) return null;

@@ -1,5 +1,5 @@
 /** Who has a record open: one person edits, the others look, and everyone sees who is there (edict-backend/src/presence.ts). */
-export const presenceKinds=['pleading'] as const;
+export const presenceKinds=['pleading','user'] as const;
 export type PresenceKind=typeof presenceKinds[number];
 /** `version` is what the person editing has open; when it changes, the ones looking read it again. */
 export interface PresencePerson {session:string;userId:string;name:string;editing:boolean;since:number;version:string|null}

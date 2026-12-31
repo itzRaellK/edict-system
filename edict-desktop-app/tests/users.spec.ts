@@ -54,6 +54,24 @@ async function choose(label:string,name:string){
  await page.getByRole('option',{name,exact:true}).click();
 }
 
+test('a stale user edit keeps its draft until the current record is reloaded',async()=>{
+ await openUsers();
+ await page.getByRole('button',{name:'Editar Colaborador 001',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'Usuário',exact:true});
+ const name=modal.getByRole('textbox',{name:'Nome',exact:true});
+ await expect(name).toHaveValue('Colaborador 001');
+ await name.fill('Alteração local');
+ const current=userRows.find(row=>row.id===uid(1))!;
+ current.name='Alteração em outra sessão';
+ current.updated_at='2026-12-31T12:00:00Z';
+ userFields.get(current.id)!.name=current.name;
+ await modal.getByRole('button',{name:'Salvar',exact:true}).click();
+ await expect(page.getByText('O cadastro foi alterado em outra sessão. Recarregue o cadastro para continuar.')).toBeVisible();
+ await expect(name).toHaveValue('Alteração local');
+ await modal.getByRole('button',{name:'Recarregar cadastro',exact:true}).click();
+ await expect(name).toHaveValue('Alteração em outra sessão');
+});
+
 test('users reuses settings, edits in a fixed modal and reconciles only changed rows',async()=>{
  test.setTimeout(60000);await page.emulateMedia({reducedMotion:'reduce'});
  await openUsers();
@@ -230,11 +248,11 @@ test('users keeps the shared themes and compact density, with one input per row 
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-test('admin form exposes operational fields and preserves RH data on edit',async()=>{
+test('user form exposes operational fields and sends only the changes on edit',async()=>{
  await page.emulateMedia({reducedMotion:'reduce'});await openUsers();
  await expect(page).toHaveURL(/configuracoes\/usuarios$/);
  await expect(page.locator('.page-tabs a').first()).toHaveText('Usuários');
- await expect(page.locator('th')).toHaveText(['Nome','E-mail corporativo','Setor','Unidade','Papel','Status','Ações']);
+ await expect(page.locator('th')).toHaveText(['Nome','E-mail corporativo','Setor','Unidade','Papel','Status','Atualizado em','Ações']);
  await page.getByRole('button',{name:'Novo usuário',exact:true}).click();
  const modal=page.getByRole('dialog',{name:'Usuário',exact:true});
  const allowed=['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id','is_unit_manager','is_sector_leader'].sort();
@@ -271,7 +289,7 @@ test('admin form exposes operational fields and preserves RH data on edit',async
  await modal.getByRole('textbox',{name:'CPF',exact:true}).fill('12345678909');
  await expect(modal.getByRole('textbox',{name:'CPF',exact:true})).toHaveValue('123.456.789-09');
  await modal.getByRole('button',{name:'Salvar',exact:true}).click();await expect(modal).not.toBeVisible();
- expect(Object.keys(userCalls.filter(call=>call.operation==='save_user').at(-1)!.args.p_data as object).sort()).toEqual(allowed);
+ expect(Object.keys(userCalls.filter(call=>call.operation==='save_user').at(-1)!.args.p_data as object).sort()).toEqual(['contract_type_id','cpf','job_position_id']);
  expect(userFields.get(uid(1))).toMatchObject({...rh,cpf:'12345678909',job_position_id:catalogRows.job_positions[0].id,contract_type_id:catalogRows.contract_types[0].id});
  await page.getByRole('button',{name:'Editar Colaborador 001',exact:true}).click();
  await expect(modal.getByRole('combobox',{name:'Cargo',exact:true})).toHaveValue(catalogRows.job_positions[0].name);
@@ -371,7 +389,7 @@ test('global table and option skeletons preserve records while paging and respec
  const table=page.getByRole('table',{name:'Usu\u00e1rios'});
  await expect(table).toHaveAttribute('aria-busy','true');
  await expect(table.locator('.skeleton-table-row')).toHaveCount(20);
- await expect(table.locator('thead th')).toHaveCount(7);
+ await expect(table.locator('thead th')).toHaveCount(8);
  await expect(page.getByText('Carregando\u2026',{exact:true})).toHaveCount(0);
  expect(await table.locator('.skeleton').first().evaluate(element=>getComputedStyle(element).animationName)).toBe('none');
  await expect(page.locator('.data-row')).toHaveCount(100);
@@ -408,7 +426,7 @@ test('lazy settings page shows its table-shaped skeleton without a duplicate tit
  const skeleton=page.locator('.skeleton-page');
  await expect(skeleton).toBeVisible();
  await expect(skeleton.locator('.skeleton-table-row')).toHaveCount(20);
- await expect(skeleton.locator('th')).toHaveCount(7);
+ await expect(skeleton.locator('th')).toHaveCount(8);
  await expect(skeleton.locator('.skeleton-page-heading')).toHaveCount(0);
  await expect(page.getByText('Carregando p\u00e1gina\u2026',{exact:true})).toHaveCount(0);
  await expect(page.getByRole('table',{name:'Usu\u00e1rios'})).toBeVisible();
@@ -450,7 +468,7 @@ for(const tab of ['users','secrets'] as const)for(const [width,height] of [[1360
    return {content:rect(document.querySelector('.workspace-page-content')),tabs:rect(document.querySelector('.page-tabs')),toolbar:rect(container.querySelector('.data-toolbar,.skeleton-page-toolbar')),table:rect(container.querySelector('table')),headers:[...container.querySelectorAll('th')].map(rect),overflow:document.documentElement.scrollWidth>innerWidth};
   });
   await expect(page.locator('.workspace-page-body')).toHaveAttribute('aria-labelledby',`settings-${tab}-tab`);
-  await expect(page.locator('.skeleton-page')).toBeVisible();await expect(page.locator('.skeleton-page th')).toHaveCount(tab==='users'?7:5);const lazy=await measure();
+  await expect(page.locator('.skeleton-page')).toBeVisible();await expect(page.locator('.skeleton-page th')).toHaveCount(tab==='users'?8:5);const lazy=await measure();
   const table=page.getByRole('table',{name:label});await expect(table).toHaveAttribute('aria-busy','true');const loading=await measure();
   await expect(page.locator('.data-row')).toHaveCount(100);const loaded=await measure();
   await test.info().attach('geometry',{body:JSON.stringify({lazy,loading,loaded}),contentType:'application/json'});

@@ -59,7 +59,7 @@ Os documentos distinguem o que está implementado, o que foi decidido e o que ai
 | Documentos | [Pipeline documental integrado](plans/pipeline-documental-integrado.md) · [Avaliação da etapa 9](plans/avaliacao-etapa-9.md) · [Diagnóstico dos agentes documentais](plans/diagnostico-agentes-documentais.md) · [Diagnóstico do armazenamento documental](plans/diagnostico-armazenamento-documental.md) · [Limites do contexto documental](plans/limites-e-persistencia-do-contexto-documental.md) · [Armazenamento de arquivos](plans/armazenamento-de-arquivos.md) · [OCR local e tarjas](plans/ocr-local-tarjas.md) |
 | Modelos e custos | [Modelo local em GPU](plans/modelo-local-em-gpu.md) · [Controle dos pods](plans/controle-dos-pods.md) · [Diagnóstico de custos de IA](plans/diagnostico-de-custos-de-ia.md) · [Custo e tempo por ação](plans/custo-e-tempo-por-acao.md) |
 | Processos e trabalho | [Tarefas](plans/tarefas.md) · [Etapas dos processos](plans/etapas-dos-processos.md) · [Peças pela Sophia](plans/pecas-pela-sophia.md) · [Conversas](plans/central-de-contatos.md) |
-| Acesso | [Permissões e papéis](plans/permissoes-e-papeis.md) (proposta) |
+| Acesso | [Revisão de Usuários](plans/revisao-de-usuarios.md) · [Permissões e papéis](plans/permissoes-e-papeis.md) (proposta) |
 | Plataforma | [Padrão de falhas e observabilidade](plans/padrao-de-falhas-e-observabilidade.md) · [Exclusão e auditoria](plans/exclusao-e-log-de-movimentacoes.md) · [Fila de processamento](plans/fila-de-processamento.md) · [Organização e acessos](plans/organizacao-e-acessos.md) |
 
 ## reference

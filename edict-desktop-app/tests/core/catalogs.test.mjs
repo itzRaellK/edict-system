@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
 const {catalogRequest,catalogRow,catalogPage}=require('../../dist-electron/shared/catalogs.js');
 const id=n=>'30000000-0000-4000-8000-'+String(n).padStart(12,'0');
-const row=n=>({id:id(n),name:'Catalogo',code:'code-'+n,description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'});
+const row=n=>({id:id(n),name:'Catalogo',description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'});
 test('catalog view/write contract whitelists tables and fields',()=>{
  assert.equal(catalogRequest('list',{catalog:'users'}),null);
  // The name is a typed search: empty is refused, not read as NULL.
@@ -25,8 +25,8 @@ test('catalog view/write contract whitelists tables and fields',()=>{
 });
 test('catalog responses strip authors and bound records/options with independent cursors',()=>{
  assert.deepEqual(catalogRow({...row(1),created_by:id(99),auth_user_id:id(98)}),row(1));
- assert.deepEqual(catalogRow({...row(1),code:null}),{...row(1),code:null});
- assert.equal(catalogPage('list',[{...row(1),code:null}],{catalog:'units'}).rows.length,1);
+ assert.deepEqual(catalogRow({...row(1),code:'legacy'}),row(1));
+ assert.equal(catalogPage('list',[row(1)],{catalog:'units'}).rows.length,1);
  assert.equal(catalogPage('list',Array.from({length:101},(_,n)=>row(n+1)),{}),null);
  assert.equal(catalogPage('list',[row(1),row(1)],{}),null);
  assert.equal(catalogPage('list',Array.from({length:100},(_,n)=>row(n+1)),{}).nextCursor,id(100));

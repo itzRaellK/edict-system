@@ -33,6 +33,9 @@
 .user-form .searchable-select { margin-top: 0; }
 .user-form .user-flag { display:flex; align-items:center; gap:8px; font-size:var(--font-body); color:var(--color-text); }
 .user-form .user-flag input { flex:0 0 14px; width:14px; height:14px; padding:0; accent-color:var(--color-accent); }
+.user-modal .presence-person { width:var(--action-size-xs); height:var(--action-size-xs); }
+.user-modal .presence [role="status"] { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.user-modal .presence ul { margin-right:0; flex-shrink:0; }
 }
 
 @layer components {

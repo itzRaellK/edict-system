@@ -17,7 +17,7 @@ export const RunInputSchema = z.object({
 export type RunInput = z.infer<typeof RunInputSchema>;
 export const backgroundDocumentRun=(input:RunInput)=>Boolean(input.documentIds?.length&&input.purpose!=='training'&&input.purpose!=='voice');
 export interface Actor {
-  id:string; authId:string; name:string; role:string;
+  id:string; authId:string; name:string;
 }
 export interface RunTask { actorId:string; authId:string; input:RunInput; fingerprint:string; background?:true; visualAttachments?:boolean }
 export interface DocumentProcessingTask {

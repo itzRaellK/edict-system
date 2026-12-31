@@ -3,7 +3,7 @@ import {rowQuery as documentTypeRowQueryBase} from '../shared/table-write.js';
 const documentTypeRowQuery=()=>documentTypeRowQueryBase('documents','document_types_overview','id,name,description,status,updated_at,aliases,markers,settings_id,category,title_pattern,review_back_side,review_valid_days');
 import type {TableWrite} from '../shared/table-write.js';
 import {readView} from './read-view.cjs';
-import {catalogRequest,catalogRow,catalogPage,type CatalogOperation,type CatalogFailure,type CatalogResult,type CatalogRow,type CatalogPage,type CatalogOptions} from '../shared/catalogs.js';
+import {catalogRequest,catalogRow,catalogPage,type CatalogOperation,type CatalogFailure,type CatalogResult,type CatalogRow,type CatalogPage,type CatalogOptions,type CatalogWriteResult} from '../shared/catalogs.js';
 import {lookupPostalAddress} from './postal-code.cjs';
 import {postalDigits,type PostalResult} from '../shared/postal-code.js';
 import {documentListRequest,referencesRequest,casesRequest,documentPage,clientCase,clientDocument,uuid as isUuid,type DocumentFailure,type DocumentResult,clientFolder,folderWrite,foldersRequest} from '../shared/client-documents.js';
@@ -20,7 +20,7 @@ import {caseRequest,caseResponse,caseRowQuery,caseValues,secondaryDelta,type Cas
 import {applyWrite,writeTable} from './write-table.cjs';
 import {timelineRequest,timelinePage,type ContextResult,type TimelineEvent} from '../shared/context.js';
 import {leadRequest,leadPage,leadDetail,lead,type LeadOperation,type LeadFailure,type LeadResult,type Lead,type LeadDetail,type LeadPage,type LeadOptionPage} from '../shared/leads.js';
-import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type ManagedUser,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
+import {userRequest,userPage,userDetail,managedUser,type UserOperation,type UserFailure,type UserResult,type UserWriteResult,type UserDetail,type UserPage,type UserOptionPage} from '../shared/users.js';
 import { backendAddress } from './backend-config.cjs';
 import { sophiaRequest, type SophiaOperation, type SophiaResult } from '../shared/sophia.js';
 import {messagingBriefing,messagingContext,messagingRequest,type MessagingOperation,type MessagingResult} from '../shared/messaging.js';
@@ -137,7 +137,7 @@ export class DesktopAuth {
     if (!account || !client) return null;
     const { data: profile, error } = await client.schema('users').rpc('get_my_profile');
     if (version !== this.sessionVersion || this.client !== client) return null;
-    if (error) throw new Error('Não foi possível verificar o perfil.');
+    if (error) throw new Error('profile_verification_failed');
     if (!isUserProfile(profile)) { await this.signOut(); return null; }
     this.account = { ...account, profile };
     if (JSON.stringify(account.profile) !== JSON.stringify(profile)) this.changed(this.account);
@@ -192,36 +192,40 @@ export class DesktopAuth {
     } catch { return { ok: false, code: 'unavailable' }; }
   }
 
-  async manageUsers(operation:UserOperation,input?:unknown):Promise<UserResult<ManagedUser|UserDetail|UserPage|UserOptionPage|null>> {
+  async manageUsers(operation:UserOperation,input?:unknown):Promise<UserResult<UserDetail|UserPage|UserOptionPage|null>|UserWriteResult> {
     const request=userRequest(operation,input);
     if(!request)return {ok:false,code:'validation'};
     const version=this.sessionVersion,client=this.client;
     try {
-      // Profile is reused locally; view authorization and write functions enforce access in PostgreSQL.
       const account=this.account;
       if(!account||!client||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
-      const {data,error}='view' in request?await readView(client,request):await applyWrite(client,request);
+      const result='view' in request?await readView(client,request):await applyWrite(client,request);
       if(version!==this.sessionVersion||client!==this.client||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      const {data,error}=result;
+      if('writtenId' in result&&result.writtenId){
+        const id=result.writtenId;
+        if(id===account.profile.id)await this.refreshAccount().catch(()=>null);
+        if(operation==='remove')return {ok:true,data:null};
+        return {ok:true,id,data:error?null:managedUser(data)};
+      }
       if(error) {
-        if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* The RPC already denied access. */ }}
+        if(error.code==='42501')await this.refreshAccount().catch(()=>null);
+        if(error.code==='P0002'&&'write' in request&&request.write==='update'&&request.expectedUpdatedAt!==undefined){
+          const current=await this.refreshAccount();
+          if(!current||client!==this.client||version!==this.sessionVersion)return {ok:false,code:'denied'};
+          const existing=await client.schema('users').from('users').select('id').eq('id',request.id).retry(false).maybeSingle();
+          if(client!==this.client||version!==this.sessionVersion||existing.error?.code==='42501')return {ok:false,code:'denied'};
+          return {ok:false,code:existing.error?'unavailable':existing.data?'stale_record':'not_found'};
+        }
         const code:UserFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':
-          error.code==='23505'?'conflict':error.code==='23503'?'in_use':
-          error.message==='last_admin'?'last_admin':error.message==='email_mismatch'?'email_mismatch':
+          error.code==='23505'?'conflict':['23503','23001'].includes(error.code)?'in_use':
+          error.message==='email_mismatch'?'email_mismatch':
           ['22023','22P02','22007','22008','22001','23514','23502'].includes(error.code)?'validation':'unavailable';
         return {ok:false,code};
       }
-      let result:ManagedUser|UserDetail|UserPage|UserOptionPage|null;
-      if(operation==='remove')result=null;
-      else if(operation==='list'||operation==='options')result=userPage(operation,data,input);
-      else if(operation==='get'){if(data===null)return {ok:false,code:'not_found'};result=userDetail(data);}
-      // A row no longer visible to this session (inactivated by a non-admin) comes back empty.
-      else if(operation==='setStatus'&&data===null)return {ok:true,data:null};
-      else result=managedUser(data);
-      if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
-      if(['save','setStatus','remove'].includes(operation)&&(input as {id?:string})?.id===account.profile.id) {
-        await this.refreshAccount();
-      }
-      return {ok:true,data:result};
+      if(operation==='get'&&data===null)return {ok:false,code:'not_found'};
+      const row=operation==='list'||operation==='options'?userPage(operation,data,input):userDetail(data);
+      return row?{ok:true,data:row}:{ok:false,code:'failed'};
     } catch {return {ok:false,code:'unavailable'};}
   }
 
@@ -689,25 +693,29 @@ export class DesktopAuth {
     } catch {return {ok:false,code:'unavailable'};}
   }
 
-  async manageCatalogs(operation:CatalogOperation,input:unknown):Promise<CatalogResult<CatalogRow|CatalogPage|CatalogOptions|null>> {
+  async manageCatalogs(operation:CatalogOperation,input:unknown):Promise<CatalogResult<CatalogRow|CatalogPage|CatalogOptions|null>|CatalogWriteResult> {
     const request=catalogRequest(operation,input);if(!request)return {ok:false,code:'validation'};
     const client=this.client,account=this.account,version=this.sessionVersion;
     if(!client||!account)return {ok:false,code:'denied'};
     try {
-      const {data,error}='view' in request?await readView(client,request):await applyWrite(client,request);
+      const result='view' in request?await readView(client,request):await applyWrite(client,request);
       if(client!==this.client||version!==this.sessionVersion||this.account?.id!==account.id)return {ok:false,code:'denied'};
+      const {data,error}=result;
+      if('writtenId' in result&&result.writtenId){
+        const mutation=input as {catalog?:string};
+        const ownId=mutation.catalog==='roles'?account.profile.role.id:mutation.catalog==='units'?account.profile.unit.id:mutation.catalog==='sectors'?account.profile.sector.id:null;
+        if(result.writtenId===ownId)await this.refreshAccount().catch(()=>null);
+        if(operation==='remove')return {ok:true,data:null};
+        return {ok:true,id:result.writtenId,data:error?null:catalogRow(data)};
+      }
       if(error){
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}
-        const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':error.code==='23503'?'in_use':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
+        const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':['23503','23001'].includes(error.code)?'in_use':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
         return {ok:false,code};
       }
-      if(operation==='setStatus'&&data===null)return {ok:true,data:null};
-      const result=operation==='remove'?null:operation==='list'||operation==='options'?catalogPage(operation,data,input):catalogRow(data);
-      if(operation!=='remove'&&!result)return {ok:false,code:'failed'};
-      const mutation=input as {catalog?:string;id?:string};
-      const ownId=mutation.catalog==='roles'?account.profile.role.id:mutation.catalog==='units'?account.profile.unit.id:mutation.catalog==='sectors'?account.profile.sector.id:null;
-      if(['save','setStatus','remove'].includes(operation)&&mutation.id===ownId)await this.refreshAccount();
-      return {ok:true,data:result};
+      if(operation==='get'&&data===null)return {ok:false,code:'not_found'};
+      const row=operation==='list'||operation==='options'?catalogPage(operation,data,input):catalogRow(data);
+      return row?{ok:true,data:row}:{ok:false,code:'failed'};
     }catch{return {ok:false,code:'unavailable'};}
   }
 

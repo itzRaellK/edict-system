@@ -51,7 +51,7 @@ test('what the document server sends is accepted only signed, and its files come
   await assert.rejects(editing.callback(address,'Bearer '+await signed({payload:body},'outra-chave-com-mais-de-32-caracteres!!')),{code:'unauthorized'});
   // One address does not serve for the other purpose.
   await assert.rejects(editing.callback(file,await notice(body)),{code:'unauthorized'});await assert.rejects(editing.file(address),{code:'unauthorized'});await assert.rejects(editing.file('x'),{code:'unauthorized'});
-  assert.equal(kept.length,0);assert.deepEqual(await editing.file(file),{actor:{id:ana.id,authId:ana.authId,name:'',role:''},draft:id(20)});
+  assert.equal(kept.length,0);assert.deepEqual(await editing.file(file),{actor:{id:ana.id,authId:ana.authId,name:''},draft:id(20)});
   await editing.callback(address,await notice(body));assert.equal(asked.at(-1).url,'http://editor/roubo.docx?x=1');
 });
 test('a failure to keep what was edited is told to the document server and leaves the document open',async()=>{

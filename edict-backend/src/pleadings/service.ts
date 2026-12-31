@@ -202,7 +202,7 @@ export class Pleadings {
   /** One generation of a pleading; its model calls are counted under Peças (ai.usage). */
   run(task:PleadingTask){return withUsage('pleadings',{actorId:task.actorId},()=>this.runGeneration(task));}
   private async runGeneration(task:PleadingTask){
-    const actor:Actor={id:task.actorId,authId:task.authId,name:'',role:''},{limitMs}=executionSettings.pleadings,signal=AbortSignal.timeout(limitMs);
+    const actor:Actor={id:task.actorId,authId:task.authId,name:''},{limitMs}=executionSettings.pleadings,signal=AbortSignal.timeout(limitMs);
     const loaded=await this.session(actor,async db=>{
       const generation=(await db.query<{base_key:string;current_file:string|null;kind:string;instructions:string|null}>(`UPDATE pleadings.generations g SET state='running',run_until=now()+$2*interval '1 millisecond'
         FROM pleadings.pleading_bases b WHERE g.id=$1 AND g.state='queued' AND b.id=g.pleading_base_id RETURNING b.storage_key AS base_key,g.kind,g.instructions,

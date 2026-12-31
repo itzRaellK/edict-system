@@ -98,7 +98,7 @@ Arquivo sem leitura disponível aparece só pelo nome: diga isso, sem supor o co
 export class KnowledgeContext {
  constructor(private readonly database:pg.Pool,private readonly archive:Pick<DocumentArchive,'process'>,private readonly provider:ModelProvider){}
  async run(task:KnowledgeContextTask,signal:AbortSignal){
-  const actor:Actor={id:task.actorId,authId:task.authId,name:'',role:''};
+  const actor:Actor={id:task.actorId,authId:task.authId,name:''};
   return withUsage('knowledge',{actorId:task.actorId},()=>runAgent(AGENTS.document_reading,task.trainingId??task.instructionId,async()=>{
    for(let attempt=0;attempt<3;attempt++){
     const record=await this.record(task);

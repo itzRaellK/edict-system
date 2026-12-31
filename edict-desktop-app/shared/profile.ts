@@ -4,7 +4,7 @@ export interface UserProfile {
   name: string;
   unit: ProfileReference;
   sector: ProfileReference;
-  role: ProfileReference & { code: string };
+  role: ProfileReference;
 }
 
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -13,7 +13,7 @@ const reference = (value: unknown): value is ProfileReference => record(value) &
 
 export function isUserProfile(value: unknown): value is UserProfile {
   return record(value) && text(value.id) && text(value.name) && reference(value.unit) && reference(value.sector)
-    && reference(value.role) && 'code' in value.role && text(value.role.code);
+    && reference(value.role);
 }
 
 export function firstName(name:string):string { return name.trim().split(/\s+/)[0]??''; }

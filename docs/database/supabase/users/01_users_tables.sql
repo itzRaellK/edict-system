@@ -1,8 +1,5 @@
 -- Edict | schema users | tables
--- Scripts de criacao para schema novo; nao sao migrations.
--- Aplicado no Supabase PostgreSQL 17.12; integracao com geo conferida em 2026-11-30T15:39:59.356318Z.
--- Escopo observado: somente users; sem dados pessoais nestes arquivos.
--- Ordem de instalacao e dependencias: readme.md.
+-- Clean installation only. See readme.md for dependencies.
 
 CREATE SCHEMA users;
 
@@ -42,7 +39,6 @@ CREATE TABLE users.sectors (
 
 CREATE TABLE users.roles (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL DEFAULT gen_random_uuid()::text CHECK (btrim(code) <> ''),
   name text NOT NULL CHECK (btrim(name) <> ''),
   description text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
@@ -112,9 +108,9 @@ CREATE TABLE users.users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   auth_user_id uuid UNIQUE REFERENCES auth.users (id) ON DELETE RESTRICT,
   name varchar(120) NOT NULL CHECK (btrim(name) <> ''),
-  cpf text,
+  cpf text CONSTRAINT users_cpf_format CHECK (cpf ~ '^[0-9]{11}$'),
   birth_date date,
-  gender text CONSTRAINT users_gender_fkey REFERENCES users.gender_types (name) ON UPDATE RESTRICT ON DELETE RESTRICT,
+  gender_id uuid CONSTRAINT users_gender_id_fkey REFERENCES users.gender_types (id) ON DELETE RESTRICT,
   corporate_email text,
   personal_email text,
   phone text,
@@ -125,7 +121,7 @@ CREATE TABLE users.users (
   neighborhood text,
   city_id uuid,
   clothing_size text,
-  -- UF e numero, como MG123456; opcional, so para advogados.
+  -- Optional bar registration, stored as the state abbreviation and registration number.
   oab varchar(9) CONSTRAINT users_oab_check CHECK (oab ~ '^[A-Z]{2}[0-9]{1,6}[A-Z]?$') CONSTRAINT users_oab_key UNIQUE,
   unit_id uuid REFERENCES users.units (id) ON DELETE RESTRICT,
   sector_id uuid REFERENCES users.sectors (id) ON DELETE RESTRICT,
@@ -211,7 +207,7 @@ CREATE TABLE users.pix (
     REFERENCES users.bank_accounts (id, user_id) ON DELETE RESTRICT
 );
 
--- Autoria: referencias adicionadas apos a criacao de users.users.
+-- Actor references are added after users.users exists.
 ALTER TABLE users.units
   ADD FOREIGN KEY (created_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
@@ -262,7 +258,6 @@ ALTER TABLE users.pix
   ADD FOREIGN KEY (updated_by) REFERENCES users.users (id) ON DELETE SET NULL,
   ADD FOREIGN KEY (inactivated_by) REFERENCES users.users (id) ON DELETE SET NULL;
 
-CREATE UNIQUE INDEX roles_code_uidx ON users.roles (lower(code));
 CREATE UNIQUE INDEX users_active_corporate_email_uidx ON users.users (lower(corporate_email)) WHERE status = 'active' AND corporate_email IS NOT NULL;
 CREATE UNIQUE INDEX salaries_active_user_uidx ON users.salaries (user_id) WHERE status = 'active';
 CREATE INDEX users_unit_idx ON users.users (unit_id);
@@ -272,10 +267,10 @@ CREATE INDEX salaries_user_history_idx ON users.salaries (user_id, created_at DE
 CREATE INDEX bank_accounts_user_idx ON users.bank_accounts (user_id);
 CREATE INDEX pix_account_user_idx ON users.pix (bank_account_id, user_id);
 
--- A FK users_city_id_fkey e criada por 01_geo_tables.sql, apos ambos os schemas.
-COMMENT ON COLUMN users.users.city_id IS 'Cidade vinculada a geo.cities; a relacao e criada por 01_geo_tables.sql.';
+-- 01_geo_tables.sql adds users_city_id_fkey after both schemas exist.
+COMMENT ON COLUMN users.users.city_id IS 'References geo.cities after 01_geo_tables.sql has been installed.';
 
--- Limites dos catalogos (06/12/2026), antes conferidos pelas funcoes.
+-- Catalog name and description limits for direct writes.
 ALTER TABLE users.sectors ADD CONSTRAINT sectors_name_length CHECK (char_length(name)<=120), ADD CONSTRAINT sectors_description_length CHECK (char_length(description)<=4096);
 ALTER TABLE users.units ADD CONSTRAINT units_name_length CHECK (char_length(name)<=120), ADD CONSTRAINT units_description_length CHECK (char_length(description)<=4096);
 ALTER TABLE users.job_positions ADD CONSTRAINT job_positions_name_length CHECK (char_length(name)<=120), ADD CONSTRAINT job_positions_description_length CHECK (char_length(description)<=4096);

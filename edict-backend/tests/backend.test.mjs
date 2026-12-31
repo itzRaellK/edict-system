@@ -42,7 +42,7 @@ test('a full Supavisor session pool gives document users a specific retry notice
  assert.equal(publicError({code:'XX000',message:'other database error'}).code,'unavailable');
 });
 
-const actor={id:randomUUID(),authId:randomUUID(),name:'Teste',role:'admin'};
+const actor={id:randomUUID(),authId:randomUUID(),name:'Teste'};
 const input=()=>({requestId:randomUUID(),conversationId:randomUUID(),message:'Olá'});
 function services(overrides={}) {
  return {

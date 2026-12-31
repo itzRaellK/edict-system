@@ -8,6 +8,7 @@ export const usersTableColumns=[
  {key:'unit',title:'Unidade',grow:1.4},
  {key:'role',title:'Papel',grow:1.2},
  {key:'status',title:'Status',kind:'status',className:'data-status-column'},
+ updatedAtColumn,
  {key:'actions',title:'A\u00e7\u00f5es',kind:'actions',className:'data-actions-column'},
 ] as const satisfies readonly TableColumnLayout[];
 export const integrationsTableColumns=[

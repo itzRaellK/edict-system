@@ -5,7 +5,7 @@ import {redisConnection} from './jobs.js';
 import {executionSettings} from './settings.js';
 
 /** Records where the people looking see each other. A new screen adds its kind here and uses the same routes and components. */
-export const presenceKinds=['pleading'] as const;
+export const presenceKinds=['pleading','user'] as const;
 export type PresenceKind=typeof presenceKinds[number];
 /** session: one open screen. version: what the person editing has open, so the ones looking know when to read it again. */
 export const PresenceBody=z.object({session:z.uuid(),edit:z.boolean().optional(),version:z.string().max(120).optional(),leave:z.boolean().optional()}).strict();

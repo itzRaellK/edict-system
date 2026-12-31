@@ -7,7 +7,7 @@ import {viewQuery,type ViewQuery} from './view-query.js';
 export type TableSchema='users'|'customers'|'matters'|'documents'|'runpod'|'failures'|'tasks'|'notifications';
 export type TableWrite=
  |{write:'insert';schema:TableSchema;table:string;values:Record<string,unknown>;row?:ViewQuery}
- |{write:'update';schema:TableSchema;table:string;id:string;values:Record<string,unknown>;row?:ViewQuery}
+ |{write:'update';schema:TableSchema;table:string;id:string;values:Record<string,unknown>;row?:ViewQuery;expectedUpdatedAt?:string}
  |{write:'delete';schema:TableSchema;table:string;id:string};
 /** Single-row read of a view, without the id filter (the executor adds the written id). */
 export function rowQuery(schema:ViewQuery['schema'],view:string,select:string):ViewQuery{const query=viewQuery(schema,view,select,1);query.single=true;return query;}

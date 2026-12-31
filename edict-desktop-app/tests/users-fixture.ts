@@ -6,14 +6,14 @@ import type {IncomingMessage,ServerResponse} from 'node:http';
 import {emptyUserFields,userTextFields,userReferenceFields,type ManagedUser,type UserFields} from '../shared/users';
 
 export const uid=(n:number)=>'20000000-0000-4000-8000-'+String(n).padStart(12,'0');
-export const unit={id:uid(900),name:'Unidade A'},sector={id:uid(901),name:'Setor A'},role={id:uid(902),name:'Colaborador',code:'member'};
-export const profile={id:uid(999),name:'Administração',unit,sector,role:{id:uid(903),name:'Administrador',code:'admin'}};
+export const unit={id:uid(900),name:'Unidade A'},sector={id:uid(901),name:'Setor A'},role={id:uid(902),name:'Colaborador'};
+export const profile={id:uid(999),name:'Administração',unit,sector,role:{id:uid(903),name:'Administrador'}};
 
 export const catalogRows={} as Record<CatalogKey,CatalogRow[]>;
-export function seedCatalogs(catalog:CatalogKey,count:number){catalogRows[catalog]=Array.from({length:count},(_,index)=>({id:uid(3000+index),name:'Registro '+String(index+1).padStart(3,'0'),code:null,description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'}));}
+export function seedCatalogs(catalog:CatalogKey,count:number){catalogRows[catalog]=Array.from({length:count},(_,index)=>({id:uid(3000+index),name:'Registro '+String(index+1).padStart(3,'0'),description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'}));}
 function resetCatalogs(){
- for(const [index,key]of catalogKeys.entries())catalogRows[key]=[{id:uid(1500+index),name:'Cadastro '+key,code:key==='roles'?'fixture-'+key:null,description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'}];
- catalogRows.roles=[{...catalogRows.roles[0],id:role.id,name:role.name,code:role.code},{...catalogRows.roles[0],id:profile.role.id,name:profile.role.name,code:'admin'}];
+ for(const [index,key]of catalogKeys.entries())catalogRows[key]=[{id:uid(1500+index),name:'Cadastro '+key,description:null,status:'active',updated_at:'2026-12-02T12:00:00Z'}];
+ catalogRows.roles=[{...catalogRows.roles[0],...role},{...catalogRows.roles[0],...profile.role}];
 }
 
 export let profileReadCount=0;
@@ -39,7 +39,7 @@ export function resetUsers(count=3){
 function saveUser(wanted:string|null,data:UserFields){
  const fields=data;
   const id=wanted??randomUUID(),old=userRows.find(row=>row.id===id);
-  const row:ManagedUser={id,name:fields.name,corporate_email:fields.corporate_email,status:old?.status??'active',updated_at:new Date().toISOString(),has_access:false,
+  const row:ManagedUser={id,name:fields.name,cpf:fields.cpf,corporate_email:fields.corporate_email,status:old?.status??'active',updated_at:new Date().toISOString(),has_access:false,
    unit:fields.unit_id?{id:fields.unit_id,name:fields.unit_id===uid(904)?'Unidade B':unit.name}:null,
    sector:fields.sector_id?sector:null,role:fields.role_id?role:null,contract_type:fields.contract_type_id?{id:fields.contract_type_id,name:catalogRows.contract_types.find(row=>row.id===fields.contract_type_id)?.name??'Contrato'}:null,job_position:fields.job_position_id?{id:fields.job_position_id,name:catalogRows.job_positions.find(row=>row.id===fields.job_position_id)?.name??'Cargo'}:null};
   userFields.set(id,{...userFields.get(id),...fields});userRows=old?userRows.map(current=>current.id===id?row:current):[row,...userRows];
@@ -53,6 +53,11 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
  }
  if(request.url?.startsWith('/auth/v1/logout')){response.writeHead(204).end();return;}
  if(request.url?.startsWith('/v1/sophia/conversations')){response.end(JSON.stringify({items:[],nextCursor:null}));return;}
+ if(request.url?.startsWith('/v1/presence/user/')){
+  let raw='';for await(const chunk of request)raw+=chunk;
+  const {session,edit,version,leave}=JSON.parse(raw);
+  response.end(JSON.stringify({people:leave?[]:[{session,userId:profile.id,name:profile.name,editing:!!edit,version:version??null,since:Date.now()}]}));return;
+ }
  const url=new URL(request.url??'','http://fixture');
  if(await serveDocumentTypes(request,response,url))return;
  // Catalogs are written straight to their tables since 06/12/2026 (no save_catalog RPC): insert, update, status and delete, and the
@@ -67,7 +72,7 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
   userCalls.push({operation,args:{p_catalog:catalogTable,p_id:catalogRowId??null,p_data:values},method:request.method,url:request.url});
   const rows=catalogRows[catalogTable],existing=rows.find(row=>row.id===catalogRowId);
   if(request.method==='POST'){
-   const row:CatalogRow={id:randomUUID(),code:catalogTable==='roles'?randomUUID():null,description:null,...values,status:'active',updated_at:new Date().toISOString()};
+   const row:CatalogRow={id:randomUUID(),description:null,...values,status:'active',updated_at:new Date().toISOString()};
    catalogRows[catalogTable]=[row,...rows];send([{id:row.id}]);return;
   }
   if(!existing){send([]);return;}
@@ -79,6 +84,9 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
   const row=catalogRows[overview].find(item=>item.id===catalogRowId);response.end(JSON.stringify(row?[row]:[]));return;
  }
  const rowId=url.searchParams.get('id')?.replace(/^eq\./,'');
+ if(request.method==='GET'&&url.pathname==='/rest/v1/users'&&rowId){
+  response.end(JSON.stringify(userRows.some(row=>row.id===rowId)?[{id:rowId}]:[]));return;
+ }
  if(request.method==='PATCH'&&url.pathname==='/rest/v1/users'&&rowId){
   let body='';for await(const chunk of request)body+=chunk;
   const values=JSON.parse(body);
@@ -86,12 +94,13 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
    userCalls.push({operation:'set_user_status',args:{p_id:rowId,p_status:values.status},method:request.method,url:request.url});
    const delay=operationDelays.get('set_user_status');if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
    const row=userRows.find(item=>item.id===rowId);
-   if(row){row.status=values.status;row.updated_at=new Date().toISOString();}
-   response.end(JSON.stringify(row?[{id:row.id}]:[]));return;
+   const matched=row&&url.searchParams.get('updated_at')==='eq.'+row.updated_at;
+   if(matched){row.status=values.status;row.updated_at=new Date().toISOString();}
+   response.end(JSON.stringify(matched?[{id:row.id}]:[]));return;
   }
   // The other fields: the save of the user (direct write since 06/12/2026).
   userCalls.push({operation:'save_user',args:{p_id:rowId,p_data:values},method:request.method,url:request.url});
-  if(!userRows.some(row=>row.id===rowId)){response.end('[]');return;}
+  if(!userRows.some(row=>row.id===rowId&&url.searchParams.get('updated_at')==='eq.'+row.updated_at)){response.end('[]');return;}
   saveUser(rowId,{...userFields.get(rowId),...values} as UserFields);response.end(JSON.stringify([{id:rowId}]));return;
  }
  if(request.method==='DELETE'&&url.pathname==='/rest/v1/users'&&rowId){
@@ -124,24 +133,12 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
 
  if(operation==='list_catalog'){
   const filters=args.p_filters??{};
-  response.end(JSON.stringify(catalogRows[args.p_catalog as CatalogKey].filter(row=>(!args.p_after||row.id>args.p_after)&&(!args.p_search||row.name.toLowerCase().includes(String(args.p_search).toLowerCase()))&&Object.entries(filters).every(([key,value])=>row[key as 'name'|'code'|'status']===value)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,100)));return;
+  response.end(JSON.stringify(catalogRows[args.p_catalog as CatalogKey].filter(row=>(!args.p_after||row.id>args.p_after)&&(!args.p_search||row.name.toLowerCase().includes(String(args.p_search).toLowerCase()))&&Object.entries(filters).every(([key,value])=>row[key as 'name'|'status']===value)).sort((a,b)=>a.id.localeCompare(b.id)).slice(0,100)));return;
  }
  if(operation==='catalog_options'){
   const field=args.p_field as 'name'|'status',search=String(args.p_search??'').toLowerCase();
-  const options=[...new Set(catalogRows[args.p_catalog as CatalogKey].map(row=>row[field]))].sort().map(value=>({value,label:field==='status'?(value==='active'?'Ativo':'Inativo'):value}));
+  const options=[...new Set(catalogRows[args.p_catalog as CatalogKey].map(row=>row[field]))].sort().map(value=>({value,label:value}));
   response.end(JSON.stringify(options.filter(option=>option.label.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+20)));return;
- }
- if(operation==='save_catalog'){
-  const catalog=args.p_catalog as CatalogKey,existing=catalogRows[catalog].find(row=>row.id===args.p_id);
-  if(args.p_data.code&&catalogRows[catalog].some(row=>row.id!==args.p_id&&row.code.toLowerCase()===args.p_data.code.toLowerCase()&&(catalog==='roles'||row.status==='active'))){fail('conflict','23505');return;}
-  const row:CatalogRow={...args.p_data,code:catalog==='roles'?(existing?.code??randomUUID()):null,id:args.p_id??randomUUID(),status:existing?.status??'active',updated_at:new Date().toISOString()};
-  catalogRows[catalog]=existing?catalogRows[catalog].map(item=>item.id===row.id?row:item):[row,...catalogRows[catalog]];
-  response.end(JSON.stringify(row));return;
- }
- if(operation==='set_catalog_status'||operation==='delete_catalog'){
-  const catalog=args.p_catalog as CatalogKey,row=catalogRows[catalog].find(row=>row.id===args.p_id);if(!row){fail('not_found');return;}
-  if(operation==='delete_catalog'){catalogRows[catalog]=catalogRows[catalog].filter(item=>item.id!==row.id);response.end('null');}
-  else {row.status=args.p_status;row.updated_at=new Date().toISOString();response.end(JSON.stringify(row));}return;
  }
  if(operation==='list_secrets'){response.end(JSON.stringify(integrationRows.filter(row=>!args.p_after||row.id>args.p_after).slice(0,100)));return;}
  if(operation==='secret_filter_options'){response.end('[]');return;}
@@ -156,7 +153,7 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
   if(args.p_purpose==='form'){
    options=field==='unit'?[{value:unit.id,label:unit.name},{value:uid(904),label:'Unidade B'}]:field==='sector'?[{value:sector.id,label:sector.name}]:field==='role'?[{value:role.id,label:role.name}]:field==='city'?[{value:uid(905),label:'Cidade Exemplo - SP'}]:field==='job_position'||field==='contract_type'?catalogRows[field==='job_position'?'job_positions':'contract_types'].filter(row=>row.status==='active').map(row=>({value:row.id,label:row.name})):[];
   }else if(field==='name')options=[...new Set(userRows.map(row=>row.name))].sort().map(value=>({value,label:value}));
-  else if(field==='status')options=[{value:'active',label:'Ativo'},{value:'inactive',label:'Inativo'}];
+  else if(field==='status')options=[{value:'active',label:'active'},{value:'inactive',label:'inactive'}];
   else options=[...new Map(userRows.flatMap(row=>row[field as 'unit'|'sector'|'role']?[row[field as 'unit'|'sector'|'role']!]:[]).map(item=>[item.id,{value:item.id,label:item.name}])).values()];
   const search=String(args.p_search??'').toLowerCase();
   response.end(JSON.stringify(options.filter(option=>option.label.toLowerCase().includes(search)).slice(args.p_offset,args.p_offset+20)));return;
@@ -166,18 +163,6 @@ export async function serveUsers(request:IncomingMessage,response:ServerResponse
   completedUserReads++;
   const row=userRows.find(row=>row.id===args.p_id);if(!row){fail('not_found');return;}
   response.end(JSON.stringify({row,fields:Object.fromEntries([...userTextFields,...userReferenceFields,'is_unit_manager','is_sector_leader'].map(key=>[key,userFields.get(row.id)![key as keyof UserFields]]))}));return;
- }
- if(operation==='save_user'){
- const row=saveUser(args.p_id??null,args.p_data as UserFields);
-  response.end(JSON.stringify({...row,auth_user_id:'must-not-cross-the-bridge'}));return;
- }
- if(operation==='set_user_status'){
-  const row=userRows.find(row=>row.id===args.p_id);if(!row){fail('not_found');return;}
-  row.status=args.p_status;row.updated_at=new Date().toISOString();response.end(JSON.stringify(row));return;
- }
- if(operation==='delete_user'){
-  if(!userRows.some(row=>row.id===args.p_id)){fail('not_found');return;}
-  userRows=userRows.filter(row=>row.id!==args.p_id);userFields.delete(args.p_id);response.end('null');return;
  }
  fail('unsupported','22023');
 }

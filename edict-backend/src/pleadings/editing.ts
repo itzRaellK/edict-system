@@ -11,7 +11,7 @@ import type {Pleadings} from './service.js';
 
 export const PleadingEditorBody=z.object({session:z.uuid(),theme:z.enum(['dark','light'])}).strict();
 const person={user:z.uuid(),auth:z.uuid()},FileClaims=z.object({draft:z.uuid(),...person}),CallbackClaims=z.object({pleading:z.uuid(),draft:z.uuid(),...person});
-const actorOf=({user,auth}:{user:string;auth:string}):Actor=>({id:user,authId:auth,name:'',role:''});
+const actorOf=({user,auth}:{user:string;auth:string}):Actor=>({id:user,authId:auth,name:''});
 const openKey=(pleading:string)=>'edict:editor:open:'+pleading,closedKey=(document:string)=>'edict:editor:closed:'+document,KEPT_SECONDS=30*86400;
 interface Services {pleadings:Pick<Pleadings,'current'|'draft'|'keep'>;editor:Pick<DocumentEditor,'healthy'|'config'|'claims'|'notice'|'save'|'download'>;
   presence:Pick<Presence,'editor'>;redis:Pick<Redis,'get'|'set'>}

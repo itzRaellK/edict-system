@@ -2,12 +2,12 @@ import {Readable} from 'node:stream';
 import type {ReadableStream as WebReadableStream} from 'node:stream/web';
 import {ServiceError,billingError} from './errors.js';
 
-/** ElevenLabs without credit answers 402 or 401 with quota_exceeded: a billing failure, not an unavailable service. */
+/** ElevenLabs without credit or with an unpaid invoice answers 402, or 401 with quota_exceeded or payment_issue: a billing failure, not an unavailable service. */
 async function voiceFailure(response:Response|null|undefined):Promise<ServiceError>{
   if(response?.status===402)return billingError('elevenlabs');
   if(response?.status===401){
-    const body=await response.clone().json().catch(()=>null) as {detail?:{status?:string}}|null;
-    if(body?.detail?.status==='quota_exceeded')return billingError('elevenlabs');
+    const body=await response.clone().json().catch(()=>null) as {detail?:{status?:string;type?:string}}|null;
+    if(['quota_exceeded','payment_issue'].includes(body?.detail?.status??'')||body?.detail?.type==='payment_required')return billingError('elevenlabs');
   }
   return new ServiceError('voice_unavailable',502);
 }

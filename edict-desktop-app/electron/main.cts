@@ -160,7 +160,7 @@ void app.whenReady().then(() => {
   for(const operation of messagingOperations) {
     ipcMain.handle('messaging:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.messaging(operation,input);});
   }
-  for(const operation of ['list','options','save','setStatus','remove'] as const) {
+  for(const operation of ['list','get','options','save','setStatus','remove'] as const) {
     ipcMain.handle('catalogs:'+operation,(event,input:unknown)=>{assertTrusted(event);return auth.manageCatalogs(operation,input);});
   }
   for(const operation of ['list','references','cases','setReference','folders','saveFolder','removeFolder'] as const) {

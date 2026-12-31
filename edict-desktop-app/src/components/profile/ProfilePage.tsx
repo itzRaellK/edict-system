@@ -19,7 +19,7 @@ import { ProfileLayout, ProfileSkeleton, profileTab } from './ProfileLayout';
 type Field = { key: keyof PersonalProfileFields; label: string; wide?: boolean } & InputHTMLAttributes<HTMLInputElement>;
 const personalFields: Field[] = [
   { key: 'name', label: 'Nome', maxLength: 120, autoComplete: 'name', required: true, wide: true },
-  { key: 'gender', label: 'Gênero' },
+  { key: 'gender_id', label: 'Gênero' },
   { key: 'birth_date', label: 'Data de nascimento' },
   { key: 'personal_email', label: 'E-mail pessoal', type: 'email', maxLength: 320, autoComplete: 'email' },
   { key: 'phone', label: 'Celular', type: 'tel', maxLength: 21, autoComplete: 'tel' },
@@ -33,12 +33,13 @@ const addressFields: Field[] = [
   { key: 'neighborhood', label: 'Bairro', maxLength: 120, autoComplete: 'address-level3', wide: true },
 ];
 const editableKeys = [...personalFields.map(field => field.key), ...addressFields.map(field => field.key), 'postal_code', 'city_id'] as const;
-type Draft = Record<keyof PersonalProfileFields, string> & { city_label: string };
+type Draft = Record<keyof PersonalProfileFields, string> & { city_label: string; gender_label: string };
 
 function toDraft(profile: PersonalProfile): Draft {
   return {
     ...Object.fromEntries(editableKeys.map(key => [key, profile[key] ?? ''])) as Record<keyof PersonalProfileFields, string>,
     city_label: profile.city_label ?? '',
+    gender_label: profile.gender_label ?? '',
     phone: formatPhone(profile.phone), postal_code: formatPostalCode(profile.postal_code),
     oab: formatOab(profile.oab),
   };
@@ -204,12 +205,14 @@ export default function ProfilePage({ profile }: { profile: UserProfile }) {
   }
 
   function renderField({ key, label, wide, ...input }: Field) {
-    if (key === 'gender') {
-      const gender = draft?.gender;
+    if (key === 'gender_id') {
+      const genderId = draft?.gender_id;
       return <div className="profile-field" key={key}>
         <span className="text-ink-secondary" aria-hidden="true">{label}</span>
-        <SearchableSelect label={label} selected={gender ? { value: gender, label: gender } : undefined}
-          loadOptions={loadGenders} disabled={saving} onChange={option => edit(key, option?.value ?? '')} />
+        <SearchableSelect label={label} selected={genderId ? { value: genderId, label: draft.gender_label } : undefined}
+          loadOptions={loadGenders} disabled={saving} onChange={option => {
+            setDraft(current => current && { ...current, gender_id: option?.value ?? '', gender_label: option?.label ?? '' });
+          }} />
       </div>;
     }
     if (key === 'birth_date') return <div className="profile-field" key={key}>

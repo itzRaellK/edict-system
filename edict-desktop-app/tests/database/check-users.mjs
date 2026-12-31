@@ -1,123 +1,92 @@
-import {users,userRequest} from './direct-reads.mjs';
-// Manual database verification: uses the existing root connection, writes only in a rolled-back transaction.
-// Requires edict-backend build and explicit authorization for the target environment. No provider calls.
-import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {parseEnv} from 'node:util';
-import {createDatabase} from '../../../edict-backend/dist/database.js';
+import {checkUsersSchema,people} from './users-sandbox.mjs';
 
-const database=createDatabase(parseEnv(await readFile(new URL('../../../.env.local',import.meta.url),'utf8')));
-const client=await database.connect();
-let step='begin',assertions=0;
-const equal=(a,b)=>{assert.equal(a,b);assertions++;};
-async function denied(query,params,code){
- await client.query('SAVEPOINT expected_error');
- let caught;
- try{await client.query(query,params);}catch(error){caught=error;}
- await client.query('ROLLBACK TO expected_error');await client.query('RELEASE expected_error');
- equal(caught?.code,code);
-}
-try {
- const initial=(await client.query("SELECT (SELECT count(*) FROM users.users)::int AS users,(SELECT count(*) FROM audit.events)::int AS events,(SELECT count(*) FROM users.roles)::int AS roles")).rows[0];
- await client.query('BEGIN');
- step='actor';
- const adminCount=(await client.query("SELECT count(*)::int AS count FROM users.users u JOIN users.roles r ON r.id=u.role_id WHERE u.status='active' AND r.code='admin' AND r.status='active' AND u.auth_user_id IS NOT NULL")).rows[0].count;
- const actor=(await client.query("SELECT u.id,u.auth_user_id,u.unit_id,u.sector_id,u.role_id FROM users.users u JOIN users.roles r ON r.id=u.role_id WHERE u.status='active' AND r.code='admin' AND r.status='active' AND u.auth_user_id IS NOT NULL LIMIT 1")).rows[0];
- assert.ok(actor);
- await client.query("SELECT set_config('request.jwt.claim.sub',$1,true),set_config('request.jwt.claims',$2,true)",[actor.auth_user_id,JSON.stringify({sub:actor.auth_user_id,role:'authenticated'})]);
- await client.query('SET LOCAL ROLE anon');
- await denied('SELECT * FROM users.user_overview',[],'42501');
- await client.query('SET LOCAL ROLE authenticated');
- await denied('SELECT * FROM users.users',[],'42501');
- equal((await client.query("SELECT has_table_privilege('authenticated','users.user_overview','UPDATE') AS allowed")).rows[0].allowed,false);
- await denied('SELECT users.managed_user_row($1)',[actor.id],'42501');
- equal(userRequest('list',{filters:{salary:'all'}}),null);
- step='operational_references';await client.query('SET LOCAL ROLE postgres');
- const job=(await client.query("INSERT INTO users.job_positions(name) VALUES('Cargo de verificacao') RETURNING id")).rows[0].id;
- const contract=(await client.query("INSERT INTO users.contract_types(name) VALUES('Contrato de verificacao') RETURNING id")).rows[0].id;
- await client.query('SET LOCAL ROLE authenticated');
- step='create';
- const fields=Object.fromEntries(['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id'].map(key=>[key,null]));
- Object.assign(fields,{name:'Verificacao transacional',corporate_email:'edict-users-transaction@example.invalid',unit_id:actor.unit_id,sector_id:actor.sector_id,role_id:actor.role_id,is_unit_manager:false,is_sector_leader:false,job_position_id:job,contract_type_id:contract});
- await denied('SELECT users.save_user(NULL,$1)',[{...fields,auth_user_id:actor.auth_user_id}],'22023');
- const saved=(await client.query('SELECT users.save_user(NULL,$1) AS row',[fields])).rows[0].row;
- equal(saved.name,fields.name);equal(saved.has_access,false);equal('cpf' in saved,false);equal('auth_user_id' in saved,false);
- const id=saved.id;
- const detail=(await users(client,'get',{id})).rows[0];
- equal(detail.fields.job_position_id,job);equal(detail.fields.contract_type_id,contract);equal(detail.row.job_position.id,job);equal(detail.row.contract_type.id,contract);
- equal(detail.fields.unit_id,actor.unit_id);equal(detail.fields.is_sector_leader,false);equal('auth_user_id' in detail.fields,false);
- equal(Object.keys(detail.fields).length,10);equal('phone' in detail.fields,false);equal('city' in detail,false);
- await denied('SELECT users.save_user($1,$2)',[id,{...fields,personal_email:'forged@example.invalid'}],'22023');
- await client.query('SET LOCAL ROLE postgres');
- await client.query("UPDATE users.users SET personal_email='rh@example.invalid',phone='31999999999',birth_date='1990-12-31',gender='F',postal_code='01001-000',address='Endereco RH',address_number='10',address_complement='Sala RH',neighborhood='Centro',clothing_size='M' WHERE id=$1",[id]);
- const untouched=async()=>(await client.query("SELECT to_jsonb(u)-ARRAY['name','cpf','corporate_email','unit_id','sector_id','job_position_id','contract_type_id','role_id','is_unit_manager','is_sector_leader','updated_at','updated_by'] AS data FROM users.users u WHERE u.id=$1",[id])).rows[0].data;
- const rhBefore=await untouched();
- await client.query('SET LOCAL ROLE authenticated');
- const minimal=(await users(client,'get',{id})).rows[0];
- equal(Object.keys(minimal.fields).length,10);equal('personal_email' in minimal.fields,false);
- step='edit';
- const edited=(await client.query('SELECT users.save_user($1,$2) AS row',[id,{...fields,name:'Verificacao atualizada',cpf:'12345678909',job_position_id:null,contract_type_id:null}])).rows[0].row;
- equal(edited.name,'Verificacao atualizada');equal(edited.job_position,null);equal(edited.contract_type,null);
- await denied('SELECT users.save_user($1,$2)',[id,{...fields,job_position_id:actor.id}],'22023');await denied('SELECT users.save_user($1,$2)',[id,{...fields,contract_type_id:actor.id}],'22023');
- await client.query('SET LOCAL ROLE postgres');
- assert.deepEqual(await untouched(),rhBefore);assertions++;
- const created=(await client.query('SELECT created_at,created_by FROM users.users WHERE id=$1',[id])).rows[0];
- equal(created.created_by,actor.id);
- await client.query('SET LOCAL ROLE authenticated');
- step='status';
- await client.query('SELECT users.set_user_status($1,$2)',[id,'inactive']);
- await client.query('SELECT users.set_user_status($1,$2)',[id,'inactive']);
- await client.query('SET LOCAL ROLE postgres');
- let inactive=(await client.query('SELECT status,inactivated_at,inactivated_by,created_at FROM users.users WHERE id=$1',[id])).rows[0];
- equal(inactive.status,'inactive');assert.ok(inactive.inactivated_at);equal(inactive.inactivated_by,actor.id);
- equal(inactive.created_at.toISOString(),created.created_at.toISOString());
- await client.query('SET LOCAL ROLE authenticated');
- await client.query('SELECT users.set_user_status($1,$2)',[id,'active']);
- await client.query('SET LOCAL ROLE postgres');
- const active=(await client.query('SELECT inactivated_at,inactivated_by FROM users.users WHERE id=$1',[id])).rows[0];
- equal(active.inactivated_at,null);equal(active.inactivated_by,null);
- await client.query('SET LOCAL ROLE authenticated');
- step='last admin';
- if(adminCount===1){
-  await denied('SELECT users.set_user_status($1,$2)',[actor.id,'inactive'],'P0001');
-  await denied('SELECT users.delete_user($1)',[actor.id],'P0001');
- }
- step='delete';
- await client.query('SELECT users.delete_user($1)',[id]);
- equal((await users(client,'get',{id})).rows.length,0);
- await client.query('SET LOCAL ROLE postgres');
- const events=(await client.query("SELECT event_type,actor_id,notes FROM audit.events WHERE source_schema='users' AND source_table='users' AND record_id=$1 ORDER BY occurred_at",[id])).rows;
- assert.deepEqual(events.map(row=>row.event_type),['created','updated','updated','inactivated','reactivated','deleted']);assertions++;
- assert.ok(events.every(row=>row.actor_id===actor.id&&!row.notes.includes('31999999999')&&!row.notes.includes('12345678909')));assertions++;
- step='dependencies';
- const dependent=(await client.query('SELECT users.save_user(NULL,$1) AS row',[{...fields,corporate_email:'dependent-transaction@example.invalid'}])).rows[0].row;
- await client.query('SET LOCAL ROLE postgres');
- await client.query("INSERT INTO users.salaries(user_id,amount,currency_code) VALUES($1,100,'BRL')",[dependent.id]);
- await client.query('SET LOCAL ROLE authenticated');
- await denied('SELECT users.delete_user($1)',[dependent.id],'23503');
- step='form options';
- for(const field of ['unit','sector','role','contract_type','job_position','city']) {
-  const page=(await users(client,'options',{field,purpose:'form',offset:0,search:''})).rows;
-  assert.ok(page.length<=20);assertions++;
- }
- step='pagination';
- await client.query('SET LOCAL ROLE postgres');
- await client.query(`INSERT INTO users.users(name,unit_id,sector_id,role_id) SELECT 'Verificacao paginada '||lpad(n::text,3,'0'),$1,$2,$3 FROM generate_series(1,105)n`,[actor.unit_id,actor.sector_id,actor.role_id]);
- await client.query('SET LOCAL ROLE authenticated');
- const first=(await users(client,'list',{})).rows;
- equal(first.length,100);
- const second=(await users(client,'list',{after:first.at(-1).id})).rows;
- assert.ok(second.length>0);assert.ok(second.every(row=>!first.some(previous=>previous.id===row.id)));assertions+=2;
- step='options';
- const options=(await users(client,'options',{field:'name',purpose:'filter',search:'Verificacao paginada',offset:0})).rows;
- const more=(await users(client,'options',{field:'name',purpose:'filter',search:'Verificacao paginada',offset:20})).rows;
- equal(options.length,20);equal(more.length,20);assert.ok(more.every(row=>!options.some(previous=>previous.value===row.value)));assertions++;
- equal((await users(client,'list',{filters:{name:null}})).rows.length,0);
- await client.query("SELECT set_config('request.jwt.claim.sub',gen_random_uuid()::text,true)");
- equal((await users(client,'list',{})).rows.length,0);
- await client.query('ROLLBACK');
- const final=(await client.query("SELECT (SELECT count(*) FROM users.users)::int AS users,(SELECT count(*) FROM audit.events)::int AS events,(SELECT count(*) FROM users.roles)::int AS roles")).rows[0];
- assert.deepEqual(final,initial);assertions++;
- console.log(JSON.stringify({usersDatabaseCheck:'passed',assertions,lastAdminChecked:adminCount===1,rolledBack:true}));
-} catch(error){console.error(JSON.stringify({usersDatabaseCheck:'failed',step,code:error.code??error.name,message:'Database verification failed; no record values logged.'}));process.exitCode=1;}
-finally {await client.query('ROLLBACK');client.release();await database.end();}
+checkUsersSchema(`${people}
+SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+SET ROLE authenticated;
+DO $$
+DECLARE
+  own_id constant uuid := '20000000-0000-4000-8000-000000000001';
+  other_id constant uuid := '20000000-0000-4000-8000-000000000002';
+  gender_option uuid;
+  original_version timestamptz;
+  changed integer;
+BEGIN
+  SELECT value::uuid INTO STRICT gender_option FROM users.user_filter_options WHERE field='gender' AND label='Outros';
+  UPDATE users.my_personal_profile SET gender_id=gender_option WHERE id=own_id;
+  IF NOT EXISTS (SELECT 1 FROM users.my_personal_profile WHERE gender_id=gender_option AND gender_label='Outros') THEN
+    RAISE EXCEPTION 'profile_gender_identity_mismatch';
+  END IF;
+  UPDATE users.my_personal_profile SET gender_id=NULL WHERE id=other_id;
+  IF FOUND THEN RAISE EXCEPTION 'personal_profile_owner_scope_changed'; END IF;
+  BEGIN
+    UPDATE users.my_personal_profile SET corporate_email='changed@example.invalid' WHERE id=own_id;
+    RAISE EXCEPTION 'personal_profile_changed_corporate_email';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
+  BEGIN
+    UPDATE users.users SET cpf='123' WHERE id=other_id;
+    RAISE EXCEPTION 'partial_cpf_accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
+  UPDATE users.users SET cpf='12345678909' WHERE id=other_id;
+  IF NOT EXISTS (SELECT 1 FROM users.user_overview WHERE id=other_id AND cpf='12345678909') THEN
+    RAISE EXCEPTION 'valid_cpf_not_returned';
+  END IF;
+  UPDATE users.users SET cpf=NULL WHERE id=other_id;
+
+  SELECT updated_at INTO STRICT original_version FROM users.users WHERE id=other_id;
+  UPDATE users.users SET name='Edited Fixture' WHERE id=other_id AND updated_at=original_version;
+  IF NOT FOUND THEN RAISE EXCEPTION 'versioned_write_failed'; END IF;
+  UPDATE users.users SET name='Stale Fixture' WHERE id=other_id AND updated_at=original_version;
+  GET DIAGNOSTICS changed=ROW_COUNT;
+  IF changed<>0 THEN RAISE EXCEPTION 'stale_write_accepted'; END IF;
+
+  UPDATE users.users SET sector_id=(SELECT id FROM users.sectors_overview WHERE name='Service') WHERE id=own_id;
+  IF EXISTS (SELECT 1 FROM users.user_edit_details WHERE id=own_id AND (fields->>'is_sector_leader')::boolean)
+    OR NOT EXISTS (SELECT 1 FROM users.user_edit_details WHERE id=own_id AND (fields->>'is_unit_manager')::boolean) THEN
+    RAISE EXCEPTION 'sector_move_flags_mismatch';
+  END IF;
+  UPDATE users.users SET unit_id=(SELECT id FROM users.units_overview WHERE name='Unit B') WHERE id=own_id;
+  IF EXISTS (SELECT 1 FROM users.user_edit_details WHERE id=own_id AND (fields->>'is_unit_manager')::boolean) THEN
+    RAISE EXCEPTION 'unit_move_kept_manager_flag';
+  END IF;
+  UPDATE users.users SET status='inactive' WHERE id=own_id;
+END;
+$$;
+RESET ROLE;
+DO $$
+DECLARE own_id constant text := '20000000-0000-4000-8000-000000000001';
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM audit.events e JOIN audit.event_snapshots s ON s.event_id=e.id
+    WHERE e.source_schema='users' AND e.source_table='users' AND e.record_id=own_id
+      AND e.event_type='inactivated' AND e.actor_id=own_id
+      AND s.content LIKE '%inactivated_at:%' AND s.content LIKE '%inactivated_by:%'
+  ) THEN RAISE EXCEPTION 'self_inactivation_audit_missing'; END IF;
+END;
+$$;
+SET request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002';
+SET ROLE authenticated;
+UPDATE users.users SET status='active' WHERE id='20000000-0000-4000-8000-000000000001';
+RESET ROLE;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM users.users WHERE id='20000000-0000-4000-8000-000000000001' AND (status<>'active' OR inactivated_at IS NOT NULL OR inactivated_by IS NOT NULL)) THEN
+    RAISE EXCEPTION 'reactivation_metadata_mismatch';
+  END IF;
+END;
+$$;
+SET ROLE authenticated;
+DELETE FROM users.users WHERE id='20000000-0000-4000-8000-000000000002';
+RESET ROLE;
+DO $$
+DECLARE deleted_actor constant text := '20000000-0000-4000-8000-000000000002';
+BEGIN
+  IF EXISTS (SELECT FROM users.users WHERE id=deleted_actor::uuid) OR NOT EXISTS (
+    SELECT FROM audit.events WHERE source_schema='users' AND source_table='users' AND event_type='deleted'
+      AND record_id=deleted_actor AND actor_id=deleted_actor
+  ) THEN RAISE EXCEPTION 'self_delete_audit_missing'; END IF;
+END;
+$$;
+`);

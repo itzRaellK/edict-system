@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('edict', {
   },
   catalogs: {
     list: input => ipcRenderer.invoke('catalogs:list',input),
+    get: input => ipcRenderer.invoke('catalogs:get',input),
     options: input => ipcRenderer.invoke('catalogs:options',input),
     save: input => ipcRenderer.invoke('catalogs:save',input),
     setStatus: input => ipcRenderer.invoke('catalogs:setStatus',input),

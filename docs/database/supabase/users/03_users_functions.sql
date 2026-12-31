@@ -1,11 +1,11 @@
--- Pesquisa organizacional aplicada e conferida no Supabase em 02/12/2026, coordenada com o backend.
--- Gestao administrativa users.users aplicada e conferida em 02/12/2026.
 -- Edict | schema users | functions
--- Scripts de criacao para schema novo; nao sao migrations.
--- Aplicado e conferido no Supabase PostgreSQL 17.12 em 2026-11-30T15:16:14.206078Z.
--- Escopo observado: somente users; sem dados pessoais nestes arquivos.
--- Ordem de instalacao e dependencias: readme.md.
--- RPC do proprio perfil e privilegios conferidos em 2026-11-30T18:01:32.969716Z.
+-- Installation order and prerequisites are documented in readme.md.
+
+-- Private lookup shared by the session and backend entry points.
+CREATE FUNCTION users.active_actor_id(p_auth_id uuid)
+RETURNS uuid LANGUAGE sql STABLE SET search_path=pg_catalog AS $$
+  SELECT u.id FROM users.users u WHERE u.auth_user_id=p_auth_id AND u.status='active';
+$$;
 
 CREATE FUNCTION users.current_actor_id()
 RETURNS uuid
@@ -14,10 +14,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
-  SELECT u.id
-  FROM users.users AS u
-  WHERE u.auth_user_id = auth.uid()
-    AND u.status = 'active';
+  SELECT users.active_actor_id(auth.uid());
 $$;
 
 CREATE FUNCTION users.set_record_metadata()
@@ -60,15 +57,15 @@ BEGIN
 END;
 $$;
 
--- Unica checagem de acesso: usuario logado e ativo (sem permissoes nesta fase de desenvolvimento).
+-- The session must belong to an active user.
 CREATE FUNCTION users.require_session()
 RETURNS void LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 BEGIN
-  IF NOT (SELECT allowed FROM users.session_access) THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
+  IF users.current_actor_id() IS NULL THEN RAISE EXCEPTION 'access_denied' USING ERRCODE='42501'; END IF;
 END;
 $$;
 
--- Contexto da propria sessao; sem parametro de identidade ou dados financeiros.
+-- The current session's profile, without personal or financial details.
 CREATE FUNCTION users.get_my_profile()
 RETURNS jsonb
 LANGUAGE sql
@@ -87,7 +84,7 @@ AS $$
 
     'sector', jsonb_build_object('id', s.id, 'name', s.name),
 
-    'role', jsonb_build_object('id', r.id, 'code', r.code, 'name', r.name)
+    'role', jsonb_build_object('id', r.id, 'name', r.name)
 
   )
 
@@ -99,17 +96,11 @@ AS $$
 
   JOIN users.sectors AS s ON s.id = u.sector_id
 
-  WHERE u.auth_user_id = auth.uid()
-
-    AND u.status = 'active'
-
-    AND r.status = 'active';
+  WHERE u.id = users.current_actor_id();
 
 $$;
 
--- users.log_user_change foi substituida pelo trigger unico audit.log_change() em 11/12/2026.
-
--- Consulta de cidade oficial pelo IBGE recebido do ViaCEP; nao importa CEPs.
+-- Resolve a city by the official IBGE code received from ViaCEP.
 CREATE FUNCTION users.resolve_postal_city(p_ibge_code text,p_state text)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 
@@ -133,14 +124,14 @@ END;
 
 $$;
 
--- Contexto da Sophia. Somente o executor autenticado pode fornecer a identidade Auth.
+-- Only the restricted backend can supply an Auth identity explicitly.
 CREATE FUNCTION users.resolve_sophia_actor(p_auth_id uuid,p_actor_id uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE actor jsonb;
 BEGIN
-  SELECT jsonb_build_object('id',u.id,'authId',u.auth_user_id,'name',u.name,'role',r.code)
-  INTO actor FROM users.users u JOIN users.roles r ON r.id=u.role_id AND r.status='active'
-  WHERE u.auth_user_id=p_auth_id AND u.status='active' AND (p_actor_id IS NULL OR u.id=p_actor_id);
+  SELECT jsonb_build_object('id',u.id,'authId',u.auth_user_id,'name',u.name)
+  INTO actor FROM users.users u
+  WHERE u.id=users.active_actor_id(p_auth_id) AND (p_actor_id IS NULL OR u.id=p_actor_id);
   IF actor IS NULL THEN
     RAISE EXCEPTION 'access_denied' USING ERRCODE='42501';
   END IF;
@@ -148,7 +139,7 @@ BEGIN
 END;
 $$;
 
--- Auxiliares privados do contrato profissional. Nenhuma identidade de acesso no retorno.
+-- Private helpers for the professional directory.
 CREATE FUNCTION users.organization_search_key(p_value text)
 RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
 
@@ -157,9 +148,10 @@ RETURNS text LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
 $$;
 
 CREATE FUNCTION users.organization_profile(p_user_id uuid)
-RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
 
- SELECT to_jsonb(p)||jsonb_build_object(
+  RETURN (SELECT to_jsonb(p)||jsonb_build_object(
 
   'sectorLeaders',coalesce((SELECT jsonb_agg(v.person ORDER BY v.name,v.id) FROM (
 
@@ -183,7 +175,8 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS
 
   'unitManagersTotal',(SELECT count(*) FROM users.organization_directory l WHERE l."isUnitManager" AND p.unit IS NOT NULL AND l.unit->>'id'=p.unit->>'id'))
 
- FROM users.organization_directory p WHERE p."userId"=p_user_id;
+  FROM users.organization_directory p WHERE p."userId"=p_user_id);
+END;
 
 $$;
 
@@ -197,7 +190,7 @@ END;
 $$;
 
 -- BEGIN ORGANIZATION QUERY
--- Operacoes e filtros fechados: somente o backend validado fornece IDs resolvidos.
+-- Only the backend can provide resolved IDs for the supported operations and filters.
 CREATE FUNCTION users.query_organization(p_auth_id uuid,p_query jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE op text; selection text; leadership text; term text; cap integer; after_id uuid;
@@ -267,9 +260,7 @@ END;
 $$;
 -- END ORGANIZATION QUERY
 
--- users.log_catalog_change foi substituida pelo trigger unico audit.log_change() em 11/12/2026.
-
--- Sem RPC de CRUD (06/12/2026): escritas diretas nas tabelas; validacoes em triggers.
+-- Direct writes validate new or changed references in the database.
 CREATE FUNCTION users.require_active_references()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
 DECLARE pair text; col text; value text; previous text; ok boolean;
@@ -292,11 +283,13 @@ BEGIN
   IF NEW.corporate_email IS NOT NULL AND (char_length(NEW.corporate_email)>320 OR NEW.corporate_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$') THEN
     RAISE EXCEPTION 'invalid_email' USING ERRCODE='22023';
   END IF;
-  IF NEW.gender IS NOT NULL AND (TG_OP='INSERT' OR NEW.gender IS DISTINCT FROM OLD.gender)
-     AND NOT EXISTS (SELECT 1 FROM users.gender_types g WHERE g.name=NEW.gender AND g.status='active') THEN
-    RAISE EXCEPTION 'invalid_gender' USING ERRCODE='22023';
-  END IF;
   IF TG_OP='UPDATE' THEN
+    IF NEW.unit_id IS DISTINCT FROM OLD.unit_id THEN
+      NEW.is_unit_manager := false;
+      NEW.is_sector_leader := false;
+    ELSIF NEW.sector_id IS DISTINCT FROM OLD.sector_id THEN
+      NEW.is_sector_leader := false;
+    END IF;
     IF NEW.personal_email IS DISTINCT FROM OLD.personal_email AND NEW.personal_email IS NOT NULL
        AND (char_length(NEW.personal_email)>320 OR NEW.personal_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$') THEN
       RAISE EXCEPTION 'invalid_personal_email' USING ERRCODE='22023';
@@ -332,12 +325,12 @@ BEGIN
     ) THEN
       RAISE EXCEPTION 'invalid_personal_details' USING ERRCODE='22023';
     END IF;
-    -- Perfil com acesso: o e-mail corporativo é o da conta de login.
+    -- The corporate email must match the linked Auth account.
     IF NEW.auth_user_id IS NOT NULL AND NEW.corporate_email IS DISTINCT FROM OLD.corporate_email
        AND NOT EXISTS(SELECT 1 FROM auth.users a WHERE a.id=NEW.auth_user_id AND lower(a.email)=lower(NEW.corporate_email)) THEN
       RAISE EXCEPTION 'email_mismatch' USING ERRCODE='P0001';
     END IF;
-    -- Reativar exige unidade, setor e papel ativos.
+    -- Reactivation requires active organizational references.
     IF OLD.status='inactive' AND NEW.status='active' AND NOT EXISTS(
       SELECT 1 FROM users.units un JOIN users.sectors s ON s.id=NEW.sector_id JOIN users.roles r ON r.id=NEW.role_id
       WHERE un.id=NEW.unit_id AND un.status='active' AND s.status='active' AND r.status='active') THEN

@@ -123,7 +123,7 @@ async function main() {
   // the person responsible. Written by code; a notice never fails the run.
   const notices=new PleadingNotices(database),bell=new Notifications(database);
   const notify=(task:PleadingTask)=>{
-    const actor={id:task.actorId,authId:task.authId,name:'',role:''};
+    const actor={id:task.actorId,authId:task.authId,name:''};
     guard(notices.deliver(actor,task.generationId).then(()=>{}),'Peças · aviso na conversa',task.actorId);
     guard(bell.pleading(actor,task.generationId).then(()=>{}),'Peças · aviso no sino',task.actorId);
   };
@@ -200,7 +200,7 @@ async function main() {
   pleadingWorker.on('failed',(job,error)=>{
     if(!job)return;
     const code=/^[a-z_]{3,60}$/.test(error?.message??'')?error.message:'other',{actorId,authId,generationId}=job.data;
-    void pleadings.fail({id:actorId,authId,name:'',role:''},generationId,code).catch(()=>{}).then(()=>notify(job.data));
+    void pleadings.fail({id:actorId,authId,name:''},generationId,code).catch(()=>{}).then(()=>notify(job.data));
     void reportFailure({origin:'job',where:'Worker · criação de peça',code,actorId,correlationId:generationId});
   });
   // Maintenance and schedules (cleanup, GPU opening): each failed attempt is recorded with the job's own reason.

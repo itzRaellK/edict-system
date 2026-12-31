@@ -1,5 +1,28 @@
 # Schema `users` — estrutura inicial
 
+## Revisão de Usuários de 31/12/2026
+
+O espelho desta pasta foi revisado no repositório e validado por instalação limpa em PostgreSQL descartável. Em 31/12/2026, a revisão foi aplicada no Supabase PostgreSQL 17.12 por DDL transitório em uma transação, depois de um ensaio com rollback no próprio banco. Os 16 cadastros e o papel existente mantiveram IDs, vínculos, CPF e `updated_at`, o gênero preenchido passou para `gender_id` e a troca não gerou movimentações no audit. API e worker foram recriados com o código novo logo depois. O acompanhamento está no [plano do vertical slice](../../../plans/revisao-de-usuarios.md). As seções datadas abaixo registram o desenho anterior.
+
+Conferido no Supabase depois da aplicação, em transação desfeita: colunas, constraints, índices, ordem dos triggers de `users.users`, corpo das 13 funções igual ao espelho, grants por coluna (`authenticated` lê só `id` e `updated_at` da tabela; `edict_backend` lê `id` e `status` de papéis) e `active_actor_id` privada. Com a identidade de um cadastro ativo, `current_actor_id()`, `get_my_profile()`, as listas e opções da ponte, o perfil pessoal (só o titular, gênero por ID), a recusa de CPF parcial, a escrita versionada por `updated_at` com uma movimentação por gravação e as 59 views de outros schemas que dependem de `session_access` funcionaram. A conexão real do `edict_backend` resolve o mesmo ator que a sessão e recusa identidade sem cadastro; o cadastro inativado perde ator, perfil e listas.
+
+- São dez tabelas de negócio. `users.users.gender_id` referencia `users.gender_types.id`; `my_personal_profile` fornece `gender_id` e `gender_label` separadamente. O CPF é opcional e, quando preenchido, tem 11 dígitos.
+- Papéis têm UUID, nome e descrição, com os metadados comuns. O perfil devolve `role.id` e `role.name`. O ator da API e do worker leva `id`, `authId` e `name`. O estado do papel participa da validação ao escolher uma referência. Sessão é a identidade Auth vinculada a um cadastro ativo.
+- Edição de usuários pelo desktop filtra pelo `updated_at` lido e envia apenas os campos alterados. O banco limpa as flags de gestão e liderança ao mudar unidade e a flag de liderança ao mudar setor. A atribuição na nova lotação é feita em uma gravação subsequente. `user_change_audit` registra a foto depois do preenchimento dos metadados.
+- As views de opções usam `active` e `inactive` como valores técnicos. O renderer exibe os rótulos. O perfil pessoal mantém leitura e escrita restritas ao titular, com grants por coluna na view.
+
+### Instalação limpa deste recorte
+
+Pré-requisitos: `auth.users`, `auth.uid()`, `gen_random_uuid()` e os papéis `anon`, `authenticated`, `service_role` e `edict_backend`. Para instalar `users` com as suas dependências em uma base vazia, execute na ordem abaixo. Complete os demais objetos de `geo` e `audit` na instalação desses domínios.
+
+1. `users/01_users_tables.sql`, `geo/01_geo_tables.sql` e `audit/01_audit_tables.sql`. A categoria de tabelas de `geo` adiciona a FK da cidade do usuário.
+2. `users/03_users_functions.sql`, `users/02_users_views.sql` e `audit/03_audit_functions.sql`. As funções que consultam o diretório são resolvidas quando chamadas, após a instalação das views.
+3. `users/04_users_triggers.sql`, `users/05_users_rls.sql`, `users/06_users_grants.sql` e `users/07_users_reference_data.sql`.
+
+Os verificadores `check-users.mjs`, `check-catalogs.mjs` e `check-settings-policy.mjs` em `edict-desktop-app/tests/database` usam essa ordem em bancos descartáveis, com identidades e registros fictícios. Os espelhos são scripts de criação. O SQL de atualização da instância existente é transitório.
+
+## Histórico do schema
+
 > **Permissões (31/12/2026).** Vigente: desde 05/12/2026 não há permissões por papel. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui, e a única checagem é `users.require_session()` / `users.session_access`. Em revisão: o modelo novo, em que papéis recebem permissões e `admin` é um papel como os outros, está no [plano de permissões e papéis](../../../plans/permissoes-e-papeis.md) e especificado na seção [Permissões e papéis — proposta de 31/12/2026](#permissões-e-papéis--proposta-de-31122026). As seções com data anterior que falam de permissões, `is_admin()`, `settings_access` ou admin com acesso automático descrevem desenhos já removidos.
 
 Data: 30/11/2026. Estado: schema `users` recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário. Aplicação confirmada em `2026-11-30T15:15:37.399437Z` e estrutura conferida em `2026-11-30T15:16:14.206078Z`. Os sete SQLs de criação refletem a estrutura observada, com os limites operacionais descritos abaixo.
@@ -310,7 +333,7 @@ O controle é por papel e permissão. Não implementar permissão por registro, 
 | `06_users_grants.sql`         | Privilégios mínimos                                     |
 | `07_users_reference_data.sql` | Referências aprovadas; nenhum dado pessoal              |
 
-Para este conjunto inicial, a ordem validada é `01` → `02` → `03` → `04` → `05` → `06` → `07`, em uma única transação. Requer PostgreSQL com `gen_random_uuid()`, `auth.users`, `auth.uid()` e os papéis PostgreSQL `anon`, `authenticated` e `service_role`, já existentes no Supabase. O schema `users` deve estar ausente. Esses scripts não criam geo ou audit. Instalar os sete scripts de `geo` depois: `01_geo_tables.sql` acrescenta a FK de cidade, resolvendo a dependência entre os dois schemas. Audit continua separado.
+A instalação inicial de 30/11/2026 usava `01` → `02` → `03` → `04` → `05` → `06` → `07`. A ordem do espelho revisado está em [Instalação limpa deste recorte](#instalação-limpa-deste-recorte).
 
 Os arquivos são scripts objetivos de criação, sem ruído de `pg_dump`, proprietários do ambiente original ou comandos destrutivos. Não são migrations, scripts de drop ou atualização automática de banco existente. Arquivos sem objetos possuem comentário explicativo, sem simular funcionalidade implementada.
 
@@ -525,7 +548,7 @@ Estado: **proposta**, não aplicada no banco. Decisões do usuário no [plano de
 
 - O catálogo de permissões é uma lista fixa no código (`edict-backend/src/permissions.ts`, a criar), copiada para o banco pelo worker ao iniciar, como as fichas dos agentes. Ninguém cria permissão pela tela nem à mão.
 - Papéis recebem permissões em Configurações → Papéis. O usuário tem um papel e pode o que esse papel recebeu.
-- `admin` é um papel como os outros. Nenhuma função ou policy confere o `code` do papel; `users.roles.code` continua existindo, gerado, sem conceder nada.
+- `admin` é um papel como os outros. A atribuição de permissões usa `users.roles.id`. O nome do papel é de apresentação.
 
 ### `users.permissions`
 

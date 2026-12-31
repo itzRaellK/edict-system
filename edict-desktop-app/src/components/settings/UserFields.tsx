@@ -6,9 +6,9 @@ import {cpfDigits,formatCpf} from '../../../shared/cpf';
 import {FormInput} from '../../design-system/primitives';
 import {SearchableSelect,type SelectedOption} from '../data/SearchableSelect';
 
-export interface UserEditor {id:string|null;fields:Fields;refs:Partial<Record<keyof Fields,ProfileReference|null>>;active:boolean}
+export interface UserEditor {id:string|null;original?:UserDetail;fields:Fields;refs:Partial<Record<keyof Fields,ProfileReference|null>>;active:boolean}
 export function editorFromUser(detail:UserDetail):UserEditor {
- return {id:detail.row.id,fields:{...detail.fields,cpf:cpfDigits(detail.fields.cpf)||null},active:detail.row.status==='active',refs:{
+ return {id:detail.row.id,original:detail,fields:{...detail.fields,cpf:cpfDigits(detail.fields.cpf)||null},active:detail.row.status==='active',refs:{
   unit_id:detail.row.unit,sector_id:detail.row.sector,job_position_id:detail.row.job_position,contract_type_id:detail.row.contract_type,role_id:detail.row.role,
  }};
 }
@@ -21,6 +21,8 @@ function ReferenceField({field,label,selected,busy,onChange}:{field:UserOptionFi
  return <SearchableSelect label={label} disabled={busy} selected={selected?{value:selected.id,label:selected.name}:undefined} loadOptions={load} onChange={onChange}/>;
 }
 export function UserFields({editor,busy,onChange}:{editor:UserEditor;busy:boolean;onChange(editor:UserEditor):void}){
+ const movedUnit=!!editor.original&&editor.fields.unit_id!==editor.original.fields.unit_id;
+ const movedSector=!!editor.original&&editor.fields.sector_id!==editor.original.fields.sector_id;
  const change=<K extends keyof Fields>(key:K,value:Fields[K])=>onChange({...editor,fields:{...editor.fields,[key]:value}});
  const reference=(key:keyof UserEditor['refs'],option:SelectedOption|undefined)=>{
   const fields={...editor.fields,[key]:option?.value??null};
@@ -43,8 +45,8 @@ export function UserFields({editor,busy,onChange}:{editor:UserEditor;busy:boolea
    <ReferenceField field="contract_type" label="Tipo de contrato" selected={editor.refs.contract_type_id} busy={busy} onChange={option=>reference('contract_type_id',option)}/>
    <ReferenceField field="role" label="Papel" selected={editor.refs.role_id} busy={busy} onChange={option=>reference('role_id',option)}/>
    <div className="user-flags">
-    <label className="user-flag"><input type="checkbox" aria-label="Líder do setor nesta unidade" disabled={busy||!editor.fields.unit_id||!editor.fields.sector_id} checked={editor.fields.is_sector_leader} onChange={event=>change('is_sector_leader',event.target.checked)}/>Líder do setor</label>
-    <label className="user-flag"><input type="checkbox" disabled={busy||!editor.fields.unit_id} checked={editor.fields.is_unit_manager} onChange={event=>change('is_unit_manager',event.target.checked)}/>Gestor da unidade</label>
+     <label className="user-flag"><input type="checkbox" aria-label="Líder do setor nesta unidade" disabled={busy||movedUnit||movedSector||!editor.fields.unit_id||!editor.fields.sector_id} checked={editor.fields.is_sector_leader} onChange={event=>change('is_sector_leader',event.target.checked)}/>Líder do setor</label>
+     <label className="user-flag"><input type="checkbox" disabled={busy||movedUnit||!editor.fields.unit_id} checked={editor.fields.is_unit_manager} onChange={event=>change('is_unit_manager',event.target.checked)}/>Gestor da unidade</label>
    </div>
   </fieldset>
  </>;
