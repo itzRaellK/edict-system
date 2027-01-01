@@ -22,6 +22,11 @@ const installation=[
   'users/04_users_triggers.sql','users/05_users_rls.sql','users/06_users_grants.sql','users/07_users_reference_data.sql',
 ];
 
+export function usersSchema() {
+  return [prerequisites, ...installation.map(path =>
+    readFileSync(new URL(`../../../docs/database/supabase/${path}`, import.meta.url), 'utf8'))].join('\n');
+}
+
 export const people=`
 INSERT INTO auth.users VALUES
   ('10000000-0000-4000-8000-000000000001','first@example.invalid'),
@@ -47,8 +52,7 @@ export function checkUsersSchema(sql){
     const init=spawnSync('initdb',['-D',cluster,'--no-sync','--no-locale','--encoding=UTF8','--auth=trust','--username=postgres'],
       {encoding:'utf8',windowsHide:true});
     if(init.error||init.status!==0)throw new Error(init.error?.message||init.stderr||'initdb_failed');
-    const scripts=installation.map(path=>readFileSync(new URL(`../../../docs/database/supabase/${path}`,import.meta.url),'utf8'));
-    const input=[prerequisites,...scripts,sql,"SELECT 'users_fixture_passed' AS verification;"].join('\n').replace(/^[\t \r]*\n/gm,'')+'\n\n';
+    const input=[usersSchema(),sql,"SELECT 'users_fixture_passed' AS verification;"].join('\n').replace(/^[\t \r]*\n/gm,'')+'\n\n';
     const test=spawnSync('postgres',['--single','-j','-D',cluster,'postgres'],{input,encoding:'utf8',windowsHide:true});
     const errors=(test.stderr??'').split(/\r?\n/).filter(line=>/\b(?:ERROR|FATAL|PANIC):/.test(line));
     if(test.error||test.status!==0||errors.length||!test.stdout?.includes('users_fixture_passed'))

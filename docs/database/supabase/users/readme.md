@@ -19,11 +19,11 @@ Pré-requisitos: `auth.users`, `auth.uid()`, `gen_random_uuid()` e os papéis `a
 2. `users/03_users_functions.sql`, `users/02_users_views.sql` e `audit/03_audit_functions.sql`. As funções que consultam o diretório são resolvidas quando chamadas, após a instalação das views.
 3. `users/04_users_triggers.sql`, `users/05_users_rls.sql`, `users/06_users_grants.sql` e `users/07_users_reference_data.sql`.
 
-Os verificadores `check-users.mjs`, `check-catalogs.mjs` e `check-settings-policy.mjs` em `edict-desktop-app/tests/database` usam essa ordem em bancos descartáveis, com identidades e registros fictícios. Os espelhos são scripts de criação. O SQL de atualização da instância existente é transitório.
+Os verificadores `check-users.mjs`, `check-catalogs.mjs`, `check-settings-policy.mjs` e `check-permissions.mjs` em `edict-desktop-app/tests/database` usam essa ordem em bancos descartáveis, com identidades e registros fictícios. Os espelhos são scripts de criação. O SQL de atualização da instância existente é transitório.
 
 ## Histórico do schema
 
-> **Permissões (31/12/2026).** Vigente: desde 05/12/2026 não há permissões por papel. Todo usuário ativo logado usa todas as páginas, vê inativos e exclui, e a única checagem é `users.require_session()` / `users.session_access`. Em revisão: o modelo novo, em que papéis recebem permissões e `admin` é um papel como os outros, está no [plano de permissões e papéis](../../../plans/permissoes-e-papeis.md) e especificado na seção [Permissões e papéis — proposta de 31/12/2026](#permissões-e-papéis--proposta-de-31122026). As seções com data anterior que falam de permissões, `is_admin()`, `settings_access` ou admin com acesso automático descrevem desenhos já removidos.
+> **Permissões (31/12/2026).** As páginas usam a sessão ativa na fase de desenvolvimento. O catálogo inicial, as funções da sessão e a proteção transacional estão no [primeiro recorte](../../../plans/acesso-a-configuracoes.md). A ativação das permissões por página segue o [plano de permissões e papéis](../../../plans/permissoes-e-papeis.md). As seções com data anterior registram desenhos removidos.
 
 Data: 30/11/2026. Estado: schema `users` recriado em transação no Supabase PostgreSQL 17.12, após autorização do usuário. Aplicação confirmada em `2026-11-30T15:15:37.399437Z` e estrutura conferida em `2026-11-30T15:16:14.206078Z`. Os sete SQLs de criação refletem a estrutura observada, com os limites operacionais descritos abaixo.
 
@@ -52,7 +52,7 @@ O usuário apresenta as necessidades; avaliamos as consequências e validamos um
 | --- | --- |
 | `users.current_actor_id()` | Resolver o usuário ativo pelo identificador de `auth.uid()` |
 | `users.set_record_metadata()` | Preencher e preservar criação, atualização e inativação; usada por trigger |
-| `users.get_my_profile()` | Retornar somente o contexto do próprio perfil ativo, com unidade, setor e papel; sem dados financeiros. Passa a devolver as permissões com a proposta de 31/12/2026 |
+| `users.get_my_profile()` | Retornar o contexto do próprio perfil ativo, com unidade, setor, papel e códigos das permissões efetivas |
 
 As funções têm `search_path` fixo. `users.get_my_profile()` e as sete RPCs administrativas descritas no recorte de gestão são executáveis por clientes autenticados; as auxiliares permanecem internas. Em operações de instalação sem identidade de sessão, a autoria humana pode ficar nula, conforme a regra já documentada para bootstrap e sistema.
 
@@ -99,7 +99,7 @@ Esse teste não constitui validação dos fluxos reais de autenticação e gest�
 | `users.units`            | Unidades do escritório                                              |
 | `users.sectors`          | Setores independentes das unidades                                  |
 | `users.roles`            | Papéis, como `admin`; cada um recebe permissões                     |
-| `users.permissions`      | Catálogo de permissões, copiado do código (proposta de 31/12/2026)  |
+| `users.permissions`      | Catálogo de permissões publicado pelo worker |
 | `users.role_permissions` | Permissões atribuídas aos papéis                                    |
 | `users.contract_types`   | Tipos de contrato                                                   |
 | `users.job_positions`    | Cargos                                                              |
@@ -205,7 +205,7 @@ Cada tabela abaixo utiliza o bloco comum de identificação, estado e autoria.
 | `users.job_positions`  | `name text`, `description text` opcional                    | Cargos configuráveis; sem associação obrigatória a setor ou unidade                |
 | `users.roles`          | `code text` (gerado), `name text`, `description text` opcional           | Papéis; o `code` não concede nada                                                  |
 
-`users.permissions` e `users.role_permissions` estão especificadas na seção [Permissões e papéis — proposta de 31/12/2026](#permissões-e-papéis--proposta-de-31122026).
+`users.permissions` e `users.role_permissions` estão especificadas na seção [Permissões e papéis](#permissões-e-papéis--desenho-de-31122026).
 
 ## Salários, contas bancárias e chaves Pix
 
@@ -540,13 +540,15 @@ Conferência posterior à publicação: 60 verificações do diretório aprovada
 
 Permissões Sophia aplicadas em 03/12/2026: sophia.run (Conversar com a Sophia, acesso já validado pelo backend) e sophia.train (Treinar a Sophia, publicar/gerenciar conhecimento do escritório). Os papéis continuam atribuindo permissões; pessoais não exigem treinamento. get_my_profile/resolve_sophia_actor retornam todas as permissões ativas para admin automaticamente; outros papéis mantêm somente vínculos ativos. Nenhum papel adicional recebeu permissões automaticamente.
 
-## Permissões e papéis — proposta de 31/12/2026
+## Permissões e papéis — desenho de 31/12/2026
 
-Estado: **proposta**, não aplicada no banco. Decisões do usuário no [plano de permissões e papéis](../../../plans/permissoes-e-papeis.md); aqui fica o desenho das tabelas, funções e travas de `users`, antes do SQL.
+O [primeiro recorte](../../../plans/acesso-a-configuracoes.md) cobre o catálogo inicial, as atribuições, as consultas da sessão e a proteção do último acesso. A autorização das páginas e a edição das atribuições na interface seguem o [plano de permissões e papéis](../../../plans/permissoes-e-papeis.md).
+
+Estrutura conferida no Supabase PostgreSQL 17.12. O worker publicou `settings.manage`. A primeira atribuição efetiva ainda faz parte da preparação da troca de acesso.
 
 ### Modelo
 
-- O catálogo de permissões é uma lista fixa no código (`edict-backend/src/permissions.ts`, a criar), copiada para o banco pelo worker ao iniciar, como as fichas dos agentes. Ninguém cria permissão pela tela nem à mão.
+- O catálogo de permissões vem de `edict-backend/src/permissions.ts` e é publicado pelo worker ao iniciar.
 - Papéis recebem permissões em Configurações → Papéis. O usuário tem um papel e pode o que esse papel recebeu.
 - `admin` é um papel como os outros. A atribuição de permissões usa `users.roles.id`. O nome do papel é de apresentação.
 
@@ -558,16 +560,12 @@ Catálogo copiado do código. Bloco universal de colunas; `created_by` e `update
 | :--- | :--- | :--- |
 | `id` | `uuid` | PK |
 | `code` | `varchar(80)` | Chave estável, única, no padrão `<escopo>.<nível>` (`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`), terminando em `manage`, `own`, `access` ou `delete` |
-| `name` | `varchar(120)` | Nome na tela, no molde "Escopo · nível" |
-| `description` | `varchar(3000)` | O que a permissão cobre, mostrado em Papéis |
-| `queue_name` | `varchar(80)`, opcional | Nome da fila de `messaging.queues` que a permissão cobre |
-| `practice_area_name` | `varchar(80)`, opcional | Nome da área de `matters.practice_areas` que a permissão cobre |
-| `sort_order` | `integer` | Ordem em Papéis, vinda do código |
+| `name` | `varchar(120)` | Rótulo do catálogo, em inglês |
+| `description` | `varchar(3000)` | O que a permissão cobre, em inglês. A interface localiza o texto |
 | bloco universal | | `status`, `created_at`, `created_by`, `updated_at`, `updated_by`, `inactivated_at`, `inactivated_by` |
 
-- **Ligação a fila e área pelo nome:** é a pendência 1 do plano, na proposta de ligar pelo nome, como o desktop já faz nas abas de Peças. No máximo uma das duas colunas é preenchida. As tabelas `messaging.queues` e `matters.practice_areas` não mudam.
-- **Sincronização:** o worker insere as novas, atualiza nome, descrição e alvo das existentes e inativa as que saíram do código. Quando o nome de fila ou área não existe no banco, registra em `failures` (`permission_target_missing`) e a permissão não libera nada até ser corrigida.
-- **Escrita:** só pelo backend (`edict_backend`). Clientes leem pela view.
+- **Catálogo inicial:** `settings.manage`. O worker insere e reconcilia a definição pelo código, preservando o UUID. O desktop recebe os códigos do próprio perfil. Conversas e Peças terão os seus recortes de autorização, com vínculos por IDs.
+- **Escrita:** o worker usa grants por coluna para publicar o catálogo.
 
 ### `users.role_permissions`
 
@@ -579,26 +577,24 @@ Catálogo copiado do código. Bloco universal de colunas; `created_by` e `update
 
 - PK composta (`role_id`, `permission_id`). Revogar e conceder de novo é atualizar o mesmo par, e o audit registra cada mudança.
 - A concessão vale só com papel, permissão e par ativos.
-- Escrita direta em Configurações → Papéis, com `settings.manage`, como os outros cadastros (sem RPC de CRUD).
+- A carga inicial das atribuições é administrativa. A edição direta em Configurações → Papéis entra na troca das policies.
 
 ### Funções
 
 | Função | Responsabilidade |
 | :--- | :--- |
 | `users.my_permissions()` | `text[]` com os códigos ativos do papel do usuário da sessão; vazio sem sessão. `STABLE`, `SECURITY DEFINER`, `search_path` fixo. Usada como `(SELECT users.my_permissions())` para calcular uma vez por consulta |
-| `users.has_permission(code)` | Atalho para `code = ANY(users.my_permissions())`, usado em policies e funções |
+| `users.has_permission(code)` | Testa um único vínculo efetivo do papel da sessão com `EXISTS` e consulta indexável. Retorna `false` sem sessão ou vínculo ativo |
 | `users.get_my_profile()` | Passa a devolver `permissions` (os códigos). O desktop monta sidebar, abas, rotas e botões a partir dela |
 | `users.guard_settings_access()` | Trigger: recusa a gravação que deixaria nenhum usuário ativo com `settings.manage` |
 
 ### Travas
 
-- **Último acesso a Configurações.** `users.guard_settings_access()` confere, ao fim da gravação, se ainda existe usuário ativo com papel ativo que tem `settings.manage` ativa. Se não existir, recusa com uma mensagem própria, que a tela mostra no toaster ("Essa é a última pessoa com acesso a Configurações."). Roda em:
-  - `users.role_permissions`: revogar ou excluir o par;
-  - `users.users`: trocar o papel, inativar ou excluir;
-  - `users.roles`: inativar ou excluir o papel.
-  Usa um lock transacional para duas gravações simultâneas não passarem juntas.
-- **Próprio papel.** `users.check_user` recusa quando o usuário da sessão altera o próprio `role_id`, mesmo com `settings.manage`.
-- **Exclusão definitiva.** As policies `FOR DELETE` de todos os schemas passam a exigir `users.has_permission('records.delete')`, fora as exceções do plano (conversas e pastas da Sophia pelo dono, limpezas do sistema).
+**Último acesso a Configurações.** A primeira atribuição de `settings.manage` inicia a proteção e precisa deixar um perfil ativo com login Auth vinculado, papel ativo e atribuição efetiva. Os triggers conferem o resultado no fim da transação em alterações que afetam o login, o status ou o papel do usuário, o status do papel ou da permissão e a atribuição. O controle interno `users.settings_access_guard` tem uma linha privada com `id` fixo e `enabled` persistente. A atualização dessa linha serializa as transações. A recusa `last_settings_access` aparece no toaster de Configurações.
+
+**Próprio papel.** Quem tem acesso de edição de Usuários pode trocar o próprio `role_id`, sujeito à proteção do último acesso. Em `users.role_permissions`, `users.guard_own_settings_permission()` protege o vínculo `settings.manage` do papel do titular contra inativação, exclusão e alteração de IDs. A checagem usa o papel atual no banco, com lock da linha do usuário nas revogações de `settings.manage`. A recusa usa `own_settings_permission_removal`. [Plano do ponto 3](../../../plans/protecao-do-proprio-papel.md)
+
+**Exclusão definitiva (próxima fase).** As policies `FOR DELETE` passam a exigir `users.has_permission('records.delete')` nos casos definidos no plano.
 
 ### Leitura em `users`
 
@@ -608,4 +604,4 @@ Catálogo copiado do código. Bloco universal de colunas; `created_by` e `update
 
 ### Dia da troca
 
-Sem dados no SQL de criação. Na aplicação, em transação: o worker copia o catálogo; o papel `admin` recebe todas as permissões; os outros papéis em uso recebem as permissões que seus usuários precisam, combinadas com o usuário antes. Só depois as policies passam a conferir.
+O worker publica o catálogo. Atribuir as permissões aos papéis acordados pelos UUIDs em transação, verificando o primeiro acesso a Configurações. Depois as policies passam a conferir as permissões nos escopos definidos para a troca.

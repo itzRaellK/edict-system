@@ -1,6 +1,6 @@
 # Permissões e papéis (plano, 31/12/2026)
 
-Em revisão. Nada deste documento está implementado: o que vale hoje é a seção [Hoje](#hoje). As decisões do usuário estão em [Modelo](#modelo), [Catálogo](#catálogo) e [Regras decididas](#regras-decididas). O que falta está em [Pendências](#pendências). Este plano volta a ser passado a limpo conforme a aplicação for revista.
+A implantação começa pelo [recorte de permissões da sessão e último acesso a Configurações](acesso-a-configuracoes.md). A seção [Hoje](#hoje) descreve a autorização das páginas na fase de desenvolvimento. As demais regras permanecem no plano de ativação.
 
 ## Objetivo
 
@@ -29,14 +29,14 @@ Decisão do usuário em 05/12/2026, para a fase de desenvolvimento:
 - A separação por dono do que é pessoal continua: chats, pastas e memórias pessoais da Sophia.
 - A Sophia lê e grava na sessão da pessoa (`withSession`), então segue as mesmas views e policies. As funções `SECURITY DEFINER` chamadas pelo backend não as seguem.
 
-O desenho de 30/11 a 04/12/2026 foi removido em 05/12 e está registrado em [31-historico-de-decisoes.md](../application/31-historico-de-decisoes.md). O [readme de `users`](../database/supabase/users/readme.md) ainda o descreve e deve ser corrigido junto com este plano.
+O desenho de 30/11 a 04/12/2026 foi removido em 05/12 e está registrado no [histórico](../application/31-historico-de-decisoes.md). O [readme de `users`](../database/supabase/users/readme.md) descreve o contrato de banco do recorte atual.
 
 ## Modelo
 
 - **Permissões** são uma lista fixa, definida no código. Cada uma diz o que a pessoa pode fazer num escopo: uma página, uma aba ou uma funcionalidade.
 - **Papéis** recebem permissões, que são as atribuições do papel. Podem existir quantos papéis forem necessários, cada um com a combinação de permissões que fizer sentido.
 - **O usuário tem um papel** e pode exatamente o que esse papel recebeu.
-- **`admin` é um papel como os outros.** Pode tudo porque recebeu todas as permissões, não por uma regra. Nenhuma checagem pergunta "é admin": o banco e as telas só perguntam se o papel da pessoa tem aquela permissão.
+- **`admin` é um papel como os outros.** O banco e as telas consultam as permissões efetivamente atribuídas ao papel da pessoa. O nome do papel é de apresentação.
 - **Permissão não é de setor.** O setor, a unidade, o cargo e as flags de líder e gestor não concedem nada.
 - **Sem a permissão, não existe.** Quem não a tem não vê a aba. Quem não tem nenhuma aba de uma página não vê a página na sidebar nem entra pela rota. Na Sophia, as funções ligadas a uma permissão que a pessoa não tem nem aparecem.
 
@@ -75,8 +75,6 @@ Na tela, o nome segue o mesmo molde: "Escopo · nível".
 | `messaging.hr.manage` | Conversas · RH · gerenciar | Todas as conversas da aba. |
 | `records.delete` | Exclusão definitiva | O hard delete pelas telas, em qualquer página. |
 
-Hoje, o papel `admin` recebe todas.
-
 ## Regras decididas
 
 ### Livre para todo usuário ativo
@@ -111,8 +109,8 @@ Hoje, o papel `admin` recebe todas.
 
 ### Papéis e usuários
 
-- **Ninguém muda o próprio papel**, nem quem tem `settings.manage`.
-- **Sempre há alguém com acesso a Configurações.** O banco recusa a gravação que deixaria nenhum usuário ativo com `settings.manage`, e a tela avisa que aquela é a última pessoa com acesso a Configurações. Vale para tirar a permissão de um papel, trocar o papel de um usuário e inativar um usuário.
+- **Proteção do próprio papel.** Quem tem acesso de edição de Usuários pode trocar o próprio `role_id`, respeitada a trava do último acesso. Quem tem `settings.manage` pode editar as demais permissões do papel que ocupa. O vínculo de `settings.manage` desse papel só pode ser revogado diretamente por outra pessoa autorizada, respeitada a mesma trava. [Plano do ponto 3](protecao-do-proprio-papel.md)
+- **Sempre há alguém com acesso a Configurações após a primeira atribuição.** O banco exige um perfil ativo com login Auth vinculado e `settings.manage` efetiva, inclusive se duas gravações concorrentes afetarem pessoas ou papéis diferentes. Os casos e o contrato da proteção estão no [plano do primeiro recorte](acesso-a-configuracoes.md).
 - **Mudanças em papéis e permissões** geram evento de auditoria pelo trigger comum.
 
 ## Onde a regra vale
@@ -128,7 +126,7 @@ Hoje, o papel `admin` recebe todas.
 1. Fechar as [pendências](#pendências) e corrigir o readme de `users`.
 2. Documentar tabelas e colunas em Markdown antes do SQL.
 3. Catálogo, ligação papel ↔ permissão e perfil com permissões.
-   - No dia da troca, o papel `admin` recebe todas as permissões. Os outros papéis em uso recebem as permissões que os usuários atuais precisam, para ninguém perder acesso de surpresa.
+   - No dia da troca, os papéis em uso recebem as permissões acordadas para os usuários atuais. Confirmar o primeiro acesso efetivo a Configurações antes de ativar as policies da página.
 4. Views e policies, schema a schema, com testes de acesso negado.
 5. Backend e ferramentas da Sophia, com casos nos evals.
 6. Desktop: sidebar, abas, rotas, botão de excluir e bloco de permissões em Papéis.

@@ -65,6 +65,96 @@ BEGIN
 END;
 $$;
 
+-- BEGIN SESSION PERMISSIONS
+CREATE FUNCTION users.my_permissions()
+RETURNS text[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+  SELECT ARRAY(
+    SELECT p.code::text
+    FROM users.users u
+    JOIN users.roles r ON r.id = u.role_id AND r.status = 'active'
+    JOIN users.role_permissions rp ON rp.role_id = r.id AND rp.status = 'active'
+    JOIN users.permissions p ON p.id = rp.permission_id AND p.status = 'active'
+    WHERE u.id = users.current_actor_id()
+    ORDER BY p.code
+  );
+$$;
+
+CREATE FUNCTION users.has_permission(p_code text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM users.users u
+    JOIN users.roles r ON r.id = u.role_id AND r.status = 'active'
+    JOIN users.permissions p ON p.code = p_code AND p.status = 'active'
+    JOIN users.role_permissions rp ON rp.role_id = r.id AND rp.permission_id = p.id AND rp.status = 'active'
+    WHERE u.id = users.current_actor_id()
+  );
+$$;
+
+CREATE FUNCTION users.guard_settings_access()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE protection_enabled boolean;
+BEGIN
+  -- The write serializes the checks. At stronger isolation levels a stale writer fails with 40001.
+  UPDATE users.settings_access_guard SET enabled = enabled WHERE id
+  RETURNING enabled INTO STRICT protection_enabled;
+
+  IF NOT protection_enabled AND NOT EXISTS (
+    SELECT 1 FROM users.permissions p
+    JOIN users.role_permissions rp ON rp.permission_id = p.id
+    WHERE p.code = 'settings.manage'
+  ) THEN
+    RETURN NULL;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM users.permissions p
+    JOIN users.role_permissions rp ON rp.permission_id = p.id AND rp.status = 'active'
+    JOIN users.roles r ON r.id = rp.role_id AND r.status = 'active'
+    JOIN users.users u ON u.role_id = r.id AND u.status = 'active' AND u.auth_user_id IS NOT NULL
+    WHERE p.code = 'settings.manage' AND p.status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'last_settings_access' USING ERRCODE = '23514';
+  END IF;
+
+  IF NOT protection_enabled THEN
+    UPDATE users.settings_access_guard SET enabled = true WHERE id;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+-- END SESSION PERMISSIONS
+
+CREATE FUNCTION users.guard_own_settings_permission()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+DECLARE
+  actor_login uuid := auth.uid();
+  actor_role_id uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF NEW.role_id = OLD.role_id AND NEW.permission_id = OLD.permission_id
+       AND (OLD.status = 'inactive' OR NEW.status = 'active') THEN
+      RETURN NEW;
+    END IF;
+  END IF;
+
+  IF actor_login IS NOT NULL AND EXISTS (
+    SELECT 1 FROM users.permissions p WHERE p.id = OLD.permission_id AND p.code = 'settings.manage'
+  ) THEN
+    -- Keep the actor's role stable while evaluating a revocation.
+    SELECT u.role_id INTO actor_role_id
+    FROM users.users u WHERE u.auth_user_id = actor_login
+    FOR SHARE;
+    IF OLD.role_id = actor_role_id THEN
+      RAISE EXCEPTION 'own_settings_permission_removal' USING ERRCODE = '23514';
+    END IF;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END;
+$$;
+
 -- The current session's profile, without personal or financial details.
 CREATE FUNCTION users.get_my_profile()
 RETURNS jsonb
@@ -84,7 +174,9 @@ AS $$
 
     'sector', jsonb_build_object('id', s.id, 'name', s.name),
 
-    'role', jsonb_build_object('id', r.id, 'name', r.name)
+    'role', jsonb_build_object('id', r.id, 'name', r.name),
+
+    'permissions', users.my_permissions()
 
   )
 

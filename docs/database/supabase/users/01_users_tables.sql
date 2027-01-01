@@ -267,6 +267,51 @@ CREATE INDEX salaries_user_history_idx ON users.salaries (user_id, created_at DE
 CREATE INDEX bank_accounts_user_idx ON users.bank_accounts (user_id);
 CREATE INDEX pix_account_user_idx ON users.pix (bank_account_id, user_id);
 
+-- BEGIN SESSION PERMISSIONS
+CREATE TABLE users.permissions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code varchar(80) NOT NULL UNIQUE CHECK (code ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*\.(manage|own|access|delete)$'),
+  name varchar(120) NOT NULL CHECK (btrim(name) <> ''),
+  description varchar(3000) NOT NULL CHECK (btrim(description) <> ''),
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid REFERENCES users.users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid REFERENCES users.users (id) ON DELETE SET NULL,
+  inactivated_at timestamptz,
+  inactivated_by uuid REFERENCES users.users (id) ON DELETE SET NULL,
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);
+
+CREATE TABLE users.role_permissions (
+  role_id uuid NOT NULL REFERENCES users.roles (id) ON DELETE RESTRICT,
+  permission_id uuid NOT NULL REFERENCES users.permissions (id) ON DELETE RESTRICT,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  created_by uuid REFERENCES users.users (id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by uuid REFERENCES users.users (id) ON DELETE SET NULL,
+  inactivated_at timestamptz,
+  inactivated_by uuid REFERENCES users.users (id) ON DELETE SET NULL,
+  PRIMARY KEY (role_id, permission_id),
+  CHECK (
+    (status = 'active' AND inactivated_at IS NULL AND inactivated_by IS NULL)
+    OR (status = 'inactive' AND inactivated_at IS NOT NULL)
+  )
+);
+CREATE INDEX role_permissions_permission_idx ON users.role_permissions (permission_id);
+
+-- Private synchronization state. Updating the singleton makes concurrent writers conflict at every isolation level.
+CREATE TABLE users.settings_access_guard (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id),
+  enabled boolean NOT NULL DEFAULT false
+);
+INSERT INTO users.settings_access_guard DEFAULT VALUES;
+-- END SESSION PERMISSIONS
+
 -- 01_geo_tables.sql adds users_city_id_fkey after both schemas exist.
 COMMENT ON COLUMN users.users.city_id IS 'References geo.cities after 01_geo_tables.sql has been installed.';
 

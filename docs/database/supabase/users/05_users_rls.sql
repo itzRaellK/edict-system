@@ -40,3 +40,13 @@ CREATE POLICY session_select ON users.roles FOR SELECT TO authenticated USING ((
 CREATE POLICY session_insert ON users.roles FOR INSERT TO authenticated WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_update ON users.roles FOR UPDATE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL) WITH CHECK ((SELECT users.current_actor_id()) IS NOT NULL);
 CREATE POLICY session_delete ON users.roles FOR DELETE TO authenticated USING ((SELECT users.current_actor_id()) IS NOT NULL);
+
+-- BEGIN SESSION PERMISSIONS
+ALTER TABLE users.permissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.role_permissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users.settings_access_guard ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY edict_backend_read ON users.permissions FOR SELECT TO edict_backend USING (true);
+CREATE POLICY edict_backend_insert ON users.permissions FOR INSERT TO edict_backend WITH CHECK (true);
+CREATE POLICY edict_backend_update ON users.permissions FOR UPDATE TO edict_backend USING (true) WITH CHECK (true);
+-- END SESSION PERMISSIONS

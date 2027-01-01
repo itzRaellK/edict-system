@@ -6,15 +6,23 @@ import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join,resolve,dirname,basename} from 'node:path';
 import {documentTypeWrites} from './document-types-fixture';
-import {resetUsers,serveUsers,userCalls,userRows,uid,userFields,delayUserReads,completedUserReads,delayUserOperation,integrationRows,catalogRows,seedCatalogs,role,profileReadCount} from './users-fixture';
+import {resetUsers,serveUsers,userCalls,userRows,uid,userFields,delayUserReads,completedUserReads,delayUserOperation,integrationRows,catalogRows,seedCatalogs,role,profile,profileReadCount} from './users-fixture';
 
 test.describe.configure({timeout:60000});
 const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
 let app:ElectronApplication,page:Page,server:Server,directory:string,address:string;
+let rejectLastSettingsAccess:boolean;
 test.beforeEach(async()=>{
  resetUsers();
+ rejectLastSettingsAccess=false;
  directory=await mkdtemp(join(root,'.cache/users-ui-'));
- server=createServer((request,response)=>{void serveUsers(request,response);});
+ server=createServer((request,response)=>{
+  if(rejectLastSettingsAccess&&request.method==='PATCH'&&request.url?.startsWith('/rest/v1/users?')){
+   response.writeHead(400,{'content-type':'application/json'}).end(JSON.stringify({code:'23514',message:'last_settings_access'}));
+   return;
+  }
+  void serveUsers(request,response);
+ });
  await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
  address='http://127.0.0.1:'+(server.address() as {port:number}).port;
  const environment:Record<string,string>={};
@@ -70,6 +78,34 @@ test('a stale user edit keeps its draft until the current record is reloaded',as
  await expect(name).toHaveValue('Alteração local');
  await modal.getByRole('button',{name:'Recarregar cadastro',exact:true}).click();
  await expect(name).toHaveValue('Alteração em outra sessão');
+});
+
+test('shows the last Settings access rejection without changing the user row',async()=>{
+ await openUsers();
+ rejectLastSettingsAccess=true;
+ const inactivate=page.getByRole('button',{name:'Inativar Colaborador 001',exact:true});
+ await inactivate.click();
+ await expect(page.getByText('Essa é a última pessoa com acesso a Configurações.',{exact:true})).toBeVisible();
+ await expect(inactivate).toBeEnabled();
+});
+
+test('allows changing your own role when another person retains Settings access',async()=>{
+ const self={...userRows[0],id:profile.id,has_access:true,role:profile.role};
+ userRows[0]=self;
+ userFields.set(self.id,{...userFields.get(uid(1))!,role_id:self.role.id});
+ await openUsers();
+ const dialog=page.getByRole('dialog',{name:'Usuário',exact:true});
+ await page.getByRole('button',{name:'Editar Colaborador 001',exact:true}).click();
+ await choose('Papel','Colaborador');
+ const save=dialog.getByRole('button',{name:'Salvar',exact:true});
+ rejectLastSettingsAccess=true;
+ await save.click();
+ await expect(page.getByText('Essa é a última pessoa com acesso a Configurações.',{exact:true})).toBeVisible();
+ await expect(dialog).toBeVisible();
+ rejectLastSettingsAccess=false;
+ await save.click();
+ await expect(dialog).not.toBeVisible();
+ expect(userFields.get(self.id)?.role_id).toBe(role.id);
 });
 
 test('users reuses settings, edits in a fixed modal and reconciles only changed rows',async()=>{

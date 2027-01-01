@@ -32,7 +32,7 @@ import { join } from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Account, SignInResult } from '../shared/auth.js';
 import { LoginMemory } from './login-memory.cjs';
-import { isUserProfile } from '../shared/profile.js';
+import { readUserProfile } from '../shared/profile.js';
 import { personalProfileColumns, personalProfileUpdate, readPersonalProfile, type PersonalProfileResult } from '../shared/personal-profile.js';
 import { integrationRequest, integrationPage, secretSummary, secretBatchSummary, type IntegrationAction, type IntegrationResult, type SecretSummary, type SecretPage, type FilterOptionsPage, type SecretBatchSummary } from '../shared/integrations.js';
 
@@ -112,9 +112,10 @@ export class DesktopAuth {
         return { ok: false, code: 'invalid_credentials' };
       }
       if (!data.session || !data.user?.email) return { ok: false, code: 'unavailable' };
-      const { data: profile, error: profileError } = await client.schema('users').rpc('get_my_profile');
+      const { data: rawProfile, error: profileError } = await client.schema('users').rpc('get_my_profile');
       if (version !== this.sessionVersion || this.client !== client) return { ok: false, code: 'unavailable' };
-      if (profileError || !isUserProfile(profile)) {
+      const profile = readUserProfile(rawProfile);
+      if (profileError || !profile) {
         await this.signOut();
         return { ok: false, code: profileError ? 'unavailable' : 'access_denied' };
       }
@@ -135,10 +136,11 @@ export class DesktopAuth {
   async refreshAccount(): Promise<Account | null> {
     const account = this.account, client = this.client, version = this.sessionVersion;
     if (!account || !client) return null;
-    const { data: profile, error } = await client.schema('users').rpc('get_my_profile');
+    const { data: rawProfile, error } = await client.schema('users').rpc('get_my_profile');
     if (version !== this.sessionVersion || this.client !== client) return null;
     if (error) throw new Error('profile_verification_failed');
-    if (!isUserProfile(profile)) { await this.signOut(); return null; }
+    const profile = readUserProfile(rawProfile);
+    if (!profile) { await this.signOut(); return null; }
     this.account = { ...account, profile };
     if (JSON.stringify(account.profile) !== JSON.stringify(profile)) this.changed(this.account);
     return this.account;
@@ -220,6 +222,7 @@ export class DesktopAuth {
         const code:UserFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':
           error.code==='23505'?'conflict':['23503','23001'].includes(error.code)?'in_use':
           error.message==='email_mismatch'?'email_mismatch':
+          error.code==='23514'&&error.message==='last_settings_access'?'last_settings_access':
           ['22023','22P02','22007','22008','22001','23514','23502'].includes(error.code)?'validation':'unavailable';
         return {ok:false,code};
       }
@@ -710,7 +713,9 @@ export class DesktopAuth {
       }
       if(error){
         if(error.code==='42501'){try{await this.refreshAccount();}catch{ /* Access was already refused. */ }}
-        const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':['23503','23001'].includes(error.code)?'in_use':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
+        const code:CatalogFailure=error.code==='42501'?'denied':error.code==='P0002'?'not_found':error.code==='23505'?'conflict':
+          error.code==='23514'&&error.message==='last_settings_access'?'last_settings_access':
+          ['23503','23001'].includes(error.code)?'in_use':['22023','22P02','23514','23502'].includes(error.code)?'validation':'unavailable';
         return {ok:false,code};
       }
       if(operation==='get'&&data===null)return {ok:false,code:'not_found'};

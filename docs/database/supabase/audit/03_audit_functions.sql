@@ -118,7 +118,7 @@ $$;
 -- operacoes encadeadas sem sessao (cascatas). Serve como BEFORE ou AFTER.
 CREATE FUNCTION audit.log_change()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
-DECLARE actor uuid:=users.current_actor_id(); kind text; entry jsonb; event uuid;
+DECLARE actor uuid:=users.current_actor_id(); kind text; entry jsonb; event uuid; record_key text;
 BEGIN
   IF actor IS NOT NULL THEN PERFORM set_config('edict.audit_actor',actor::text,true);
   ELSE actor:=nullif(current_setting('edict.audit_actor',true),'')::uuid; END IF;
@@ -128,8 +128,12 @@ BEGIN
     kind:=CASE WHEN entry->'status' IS DISTINCT FROM to_jsonb(OLD)->'status'
       THEN CASE WHEN entry->>'status'='inactive' THEN 'inactivated' ELSE 'reactivated' END ELSE 'updated' END;
   END IF;
+  IF TG_NARGS > 0 THEN
+    SELECT string_agg(entry->>field, ':' ORDER BY position) INTO record_key
+    FROM unnest(TG_ARGV) WITH ORDINALITY AS keys(field, position);
+  ELSE record_key:=entry->>'id'; END IF;
   INSERT INTO audit.events(event_type,actor_id,source_schema,source_table,record_id,notes)
-  VALUES(kind,coalesce(actor::text,'system'),TG_TABLE_SCHEMA,TG_TABLE_NAME,coalesce(entry->>'id',''),kind)
+  VALUES(kind,coalesce(actor::text,'edict'),TG_TABLE_SCHEMA,TG_TABLE_NAME,coalesce(record_key,''),kind)
   RETURNING id INTO event;
   INSERT INTO audit.event_snapshots(event_id,content)
   VALUES(event,audit.snapshot_text(entry,CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD) END));

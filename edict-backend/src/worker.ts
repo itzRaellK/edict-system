@@ -42,6 +42,7 @@ import {pleadingStatusTool} from './pleading-records.js';
 import {PleadingNotices} from './pleading-notices.js';
 import {Notifications} from './notifications.js';
 import {syncAgentCatalog} from './agents/catalog-sync.js';
+import {syncPermissionCatalog} from './permissions.js';
 import {flushUsage,installUsageRecorder,syncAiCatalog} from './ai-usage.js';
 import {auditQueryTool} from './audit-inspector.js';
 
@@ -49,6 +50,7 @@ async function main() {
   const config=readConfig(),database=keepDatabaseWarm(createDatabase(config));
   useFailureDatabase(database);captureProcessFailures('worker');
   guard(syncAgentCatalog(database),'Worker · fichas dos agentes');
+  guard(syncPermissionCatalog(database),'Worker · permission catalog');
   guard(syncAiCatalog(database),'Worker · funcionalidades e preços de IA');
   installUsageRecorder(database);
   const documents=new Documents(config.settings.documentsDirectory);

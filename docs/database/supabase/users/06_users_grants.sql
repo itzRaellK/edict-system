@@ -64,3 +64,16 @@ GRANT SELECT (id,updated_at),
   DELETE ON users.users TO authenticated;
 GRANT SELECT (id), INSERT (name,description), UPDATE (name,description,status), DELETE
   ON users.sectors, users.units, users.job_positions, users.contract_types, users.roles TO authenticated;
+
+-- BEGIN SESSION PERMISSIONS
+REVOKE ALL ON users.permissions, users.role_permissions, users.settings_access_guard
+  FROM PUBLIC, anon, authenticated, service_role, edict_backend;
+REVOKE ALL ON FUNCTION users.my_permissions(), users.has_permission(text), users.guard_settings_access()
+  FROM PUBLIC, anon, authenticated, service_role, edict_backend;
+GRANT EXECUTE ON FUNCTION users.my_permissions(), users.has_permission(text) TO authenticated, edict_backend;
+GRANT SELECT (code, name, description, status), INSERT (code, name, description), UPDATE (name, description, status)
+  ON users.permissions TO edict_backend;
+-- END SESSION PERMISSIONS
+
+REVOKE ALL ON FUNCTION users.guard_own_settings_permission()
+  FROM PUBLIC, anon, authenticated, service_role, edict_backend;

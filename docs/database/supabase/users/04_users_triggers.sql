@@ -70,3 +70,32 @@ CREATE TRIGGER require_active_references BEFORE INSERT OR UPDATE ON users.users 
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON users.salaries FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON users.bank_accounts FOR EACH ROW EXECUTE FUNCTION audit.log_change();
 CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON users.pix FOR EACH ROW EXECUTE FUNCTION audit.log_change();
+
+-- BEGIN SESSION PERMISSIONS
+CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON users.permissions
+FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
+CREATE TRIGGER set_record_metadata BEFORE INSERT OR UPDATE ON users.role_permissions
+FOR EACH ROW EXECUTE FUNCTION users.set_record_metadata();
+
+CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON users.permissions
+FOR EACH ROW EXECUTE FUNCTION audit.log_change();
+CREATE TRIGGER audit_change AFTER INSERT OR UPDATE OR DELETE ON users.role_permissions
+FOR EACH ROW EXECUTE FUNCTION audit.log_change('role_id', 'permission_id');
+
+CREATE CONSTRAINT TRIGGER guard_settings_access
+AFTER INSERT OR DELETE OR UPDATE OF role_id, status, auth_user_id ON users.users
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION users.guard_settings_access();
+CREATE CONSTRAINT TRIGGER guard_settings_access
+AFTER DELETE OR UPDATE OF status ON users.roles
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION users.guard_settings_access();
+CREATE CONSTRAINT TRIGGER guard_settings_access
+AFTER DELETE OR UPDATE OF code, status ON users.permissions
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION users.guard_settings_access();
+CREATE CONSTRAINT TRIGGER guard_settings_access
+AFTER INSERT OR DELETE OR UPDATE OF role_id, permission_id, status ON users.role_permissions
+DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION users.guard_settings_access();
+-- END SESSION PERMISSIONS
+
+CREATE TRIGGER guard_own_settings_permission
+BEFORE DELETE OR UPDATE OF role_id, permission_id, status ON users.role_permissions
+FOR EACH ROW EXECUTE FUNCTION users.guard_own_settings_permission();

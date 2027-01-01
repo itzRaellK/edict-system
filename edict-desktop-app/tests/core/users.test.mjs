@@ -35,9 +35,11 @@ test('users requests distinguish absent and NULL filters, bound pages and whitel
 test('a committed user write survives a failed view read and updates use the expected version',async()=>{
  const {DesktopAuth}=require('../../dist-electron/electron/auth.cjs');
  const auth=Object.create(DesktopAuth.prototype),record=row(1),steps=[];
+ let writeError=null;
  const client=viewClient(request=>{
   if(request.view==='users'){
    steps.push(...request.steps);
+   if(writeError)return {data:null,error:writeError};
    return {data:{id:record.id},error:null};
   }
   return {data:null,error:{code:'503',message:'unavailable'}};
@@ -46,6 +48,8 @@ test('a committed user write survives a failed view read and updates use the exp
  const edit={id:record.id,fields:{name:'Changed'},expectedUpdatedAt:record.updated_at};
  assert.deepEqual(await auth.manageUsers('save',edit),{ok:true,id:record.id,data:null});
  assert.ok(steps.some(step=>step[0]==='eq'&&step[1]==='updated_at'&&step[2]===record.updated_at));
+ writeError={code:'23514',message:'last_settings_access'};
+ assert.deepEqual(await auth.manageUsers('save',{...edit,fields:{role_id:id(8)}}),{ok:false,code:'last_settings_access'});
 });
 test('users responses strip unexpected personal/auth fields and reject incoherent details or pagination',()=>{
  const source=row(1),parsed=managedUser({...source,auth_user_id:id(99),cpf:'12345678901',password:'must-not-cross'});

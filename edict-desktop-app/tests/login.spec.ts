@@ -38,6 +38,7 @@ const testProfile = {
   unit: { id: 'test-unit', name: 'Unidade de Teste' },
   sector: { id: 'test-sector', name: 'Setor de Teste' },
   role: { id: 'test-role', name: 'Administrador' },
+  permissions: ['settings.manage'],
 };
 let profileRequests: { authorized: boolean; schema?: string; body: unknown }[] = [];
 let secrets: { id: string; name: string; status: string; updated_at: string; integration_id?:string;integration_name?:string }[] = [];

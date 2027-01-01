@@ -8,7 +8,7 @@ export type CatalogStatus='active'|'inactive';
 export interface CatalogFields {name:string;description:string|null}
 export interface CatalogRow extends CatalogFields {id:string;status:CatalogStatus;updated_at:string}
 export type CatalogFilters=Partial<Record<'name'|'status',string|null>>;
-export type CatalogFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'unavailable'|'failed';
+export type CatalogFailure='denied'|'validation'|'not_found'|'conflict'|'in_use'|'last_settings_access'|'unavailable'|'failed';
 export type CatalogResult<T>={ok:true;data:T}|{ok:false;code:CatalogFailure};
 export type CatalogWriteResult={ok:true;data:CatalogRow|null;id:string}|{ok:false;code:CatalogFailure};
 export interface CatalogPage {rows:CatalogRow[];nextCursor:string|null}

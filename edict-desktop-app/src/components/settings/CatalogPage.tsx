@@ -16,7 +16,7 @@ const labels:Record<CatalogKey,{plural:string;singular:string;add:string}>={
  sectors:{plural:'Setores',singular:'Setor',add:'Novo setor'},units:{plural:'Unidades',singular:'Unidade',add:'Nova unidade'},
  job_positions:{plural:'Cargos',singular:'Cargo',add:'Novo cargo'},contract_types:{plural:'Tipos de contratos',singular:'Tipo de contrato',add:'Novo tipo de contrato'},roles:{plural:'Papéis',singular:'Papel',add:'Novo papel'},
 };
-const messages:Record<CatalogFailure,string>={denied:'Sua sessão não permite esta operação. Entre novamente.',validation:'Confira os campos preenchidos.',not_found:'Registro não encontrado.',conflict:'Já existe um registro com esse identificador.',in_use:'Este registro possui vínculos. Inative-o para preservar esses dados.',unavailable:'Não foi possível acessar os dados. Tente novamente.',failed:'Não foi possível concluir a operação.'};
+const messages:Record<CatalogFailure,string>={denied:'Sua sessão não permite esta operação. Entre novamente.',validation:'Confira os campos preenchidos.',not_found:'Registro não encontrado.',conflict:'Já existe um registro com esse identificador.',in_use:'Este registro possui vínculos. Inative-o para preservar esses dados.',last_settings_access:'Essa é a última pessoa com acesso a Configurações.',unavailable:'Não foi possível acessar os dados. Tente novamente.',failed:'Não foi possível concluir a operação.'};
 const matches=(row:CatalogRow,filters:FilterValues)=>Object.entries(filters).every(([key,option])=>option===undefined||(key==='name'?includesText(row.name,option.value):row.status===option.value));
 export default function CatalogPage({catalog}:{catalog:CatalogKey}){
  const label=labels[catalog],alive=useRef(false),{play}=useExperience();

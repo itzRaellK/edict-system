@@ -20,6 +20,7 @@ const messages:Record<UserFailure,string>={
   denied:'Sua sessão não permite esta operação. Entre novamente.',validation:'Confira os campos e selecione unidade, setor e papel para o usuário ativo.',
  not_found:'Usuário não encontrado. Atualize a lista.',conflict:'Já existe um usuário ativo com esse e-mail corporativo.',
  in_use:'Este usuário possui registros vinculados. Inative o cadastro para preservar esses vínculos.',
+ last_settings_access:'Essa é a última pessoa com acesso a Configurações.',
   stale_record:'O cadastro foi alterado em outra sessão. Recarregue o cadastro para continuar.',
  email_mismatch:'O e-mail corporativo deve corresponder ao e-mail da conta de acesso vinculada.',
  unavailable:'Não foi possível acessar os usuários. Tente novamente.',failed:'Não foi possível concluir a operação.',
